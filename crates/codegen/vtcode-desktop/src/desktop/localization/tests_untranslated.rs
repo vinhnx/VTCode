@@ -378,6 +378,8 @@ fn workspace_trust_copy_resolves_in_every_language() {
             "app.trust.banner_manage",
             "app.trust.banner_learn_more",
             "app.trust.banner_dismiss",
+            "app.trust.chip_label",
+            "app.trust.chip_tooltip",
             "app.trust.wizard_title",
             "app.trust.wizard_description",
             "app.trust.wizard_settings_prefix",

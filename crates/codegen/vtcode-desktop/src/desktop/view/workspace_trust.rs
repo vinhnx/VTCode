@@ -34,6 +34,34 @@ impl DesktopView {
             .is_none_or(|key| !self.preferences.trust_ui(&key).wizard_dismissed)
     }
 
+    /// Persistent CTA predicate. Unlike the banner and wizard, the chip
+    /// deliberately ignores local dismissal flags: restricted mode must stay
+    /// discoverable from any route, in Zen, and after a user dismisses the
+    /// inline notice.
+    pub(in crate::desktop::view) fn should_show_trust_chip(&self) -> bool {
+        self.workspace.is_some()
+            && self
+                .configuration
+                .as_ref()
+                .is_some_and(|config| config.workspace_trust.is_restricted())
+    }
+
+    /// Small cross-route button that opens the wizard. It carries the state in
+    /// its label and an accessible explanation, so the affordance does not
+    /// depend on the shield icon alone.
+    pub(super) fn render_trust_chip(&self, cx: &mut Context<Self>) -> Button {
+        let colors = cx.theme().colors;
+        let label = rust_i18n::t!("app.trust.chip_label").to_string();
+        let tooltip = rust_i18n::t!("app.trust.chip_tooltip").to_string();
+        desktop_ghost_button("workspace-trust-chip")
+            .icon(Icon::new(IconName::ShieldAlert).text_color(colors.warning))
+            .label(label)
+            .small()
+            .accessibility_label(tooltip.clone())
+            .tooltip(tooltip)
+            .on_click(cx.listener(|view, _, window, cx| view.manage_workspace_trust(window, cx)))
+    }
+
     /// `Manage` opens the wizard from the banner even while a thread is
     /// selected. The welcome prelude owns the automatic first-open wizard; the
     /// forced copy mounts inline above the transcript instead, so reopening
@@ -95,7 +123,7 @@ impl DesktopView {
                         desktop_ghost_button("workspace-trust-manage")
                             .label(manage)
                             .small()
-                            .on_click(cx.listener(|view, _, _, cx| view.manage_workspace_trust(cx))),
+                            .on_click(cx.listener(|view, _, window, cx| view.manage_workspace_trust(window, cx))),
                     )
                     .child(
                         desktop_ghost_button("workspace-trust-learn-more")
@@ -432,8 +460,13 @@ impl DesktopView {
     }
 
     /// Manage reopens the wizard in place, without closing the active thread.
-    pub(super) fn manage_workspace_trust(&mut self, cx: &mut Context<Self>) {
+    /// From another route it first returns to the workspace surface so the
+    /// forced panel has somewhere to mount.
+    pub(super) fn manage_workspace_trust(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.workspace_trust_wizard_forced = true;
+        if self.current_route() != Route::Workspace {
+            self.go_home(window, cx);
+        }
         cx.notify();
     }
 

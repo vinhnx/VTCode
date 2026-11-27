@@ -635,6 +635,9 @@ impl DesktopView {
             .child(self.render_new_thread_button())
             .child(self.render_utilities_button(cx))
             .child(self.render_navigation_buttons())
+            // The trust CTA stays reachable in Zen even though the status bar
+            // and most chrome are hidden there. The zen toggle remains last.
+            .when(self.should_show_trust_chip(), |row| row.child(self.render_trust_chip(cx)))
             .child(zen_mode_toggle(true, None, &self.focus_handle))
     }
 
@@ -643,6 +646,9 @@ impl DesktopView {
     /// compact size on `.child()` controls, while `.content()` items carry
     /// their own size.
     fn render_header_actions(&self, show_details: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        // Build the chip before borrowing the theme: it needs a mutable context
+        // for its click listener, while the toolbar keeps a theme borrow.
+        let trust_chip = self.should_show_trust_chip().then(|| self.render_trust_chip(cx));
         let theme = cx.theme();
         let mut group = ToolbarGroup::new("header-actions-group")
             .label(rust_i18n::t!("app.navigation.workspace_actions").to_string())
@@ -658,6 +664,11 @@ impl DesktopView {
                 )
                 .dispatches_desktop_action(OpenCommandPalette, self.focus_handle.clone()),
         );
+        // Cross-route safety CTA: unlike the inline banner and wizard, the
+        // chip survives dismissal, thread changes, and route changes.
+        if let Some(chip) = trust_chip {
+            group = group.child(chip);
+        }
         // Redundant with the composer model pill: first to go when the main
         // column narrows, together with the workspace suffix.
         if show_details {

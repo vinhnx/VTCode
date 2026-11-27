@@ -110,7 +110,7 @@ fn stay_restricted_retires_wizard_and_manage_reopens_it(cx: &mut TestAppContext)
         assert!(view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed);
         // Manage is the documented way back into the wizard.
         assert!(window.try_find("workspace-trust-manage").is_some());
-        view.update(cx, |view, cx| view.manage_workspace_trust(cx));
+        view.update(cx, |view, cx| view.manage_workspace_trust(window, cx));
         window.render_frame(cx);
         assert!(window.try_find("workspace-trust-wizard").is_some());
     })
@@ -211,10 +211,88 @@ fn manage_reopens_the_wizard_while_a_thread_is_selected(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert!(window.try_find("workspace-trust-banner").is_some());
         assert!(window.try_find("workspace-trust-wizard").is_none(), "no welcome wizard over a thread");
-        view.update(cx, |view, cx| view.manage_workspace_trust(cx));
+        view.update(cx, |view, cx| view.manage_workspace_trust(window, cx));
         window.render_frame(cx);
         assert!(window.try_find("workspace-trust-wizard").is_some(), "Manage opens the wizard in place");
         assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("session"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn trust_chip_persists_after_both_notices_are_dismissed(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let chip = window.find("workspace-trust-chip");
+        assert_eq!(chip.role(), Some(gpui_kit::Role::Button));
+        assert_eq!(chip.label(), Some("This workspace is restricted. Trust it to enable all VT Code features."));
+
+        view.update(cx, |view, cx| {
+            view.stay_restricted(cx);
+            view.dismiss_trust_banner(cx);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-wizard").is_none());
+        assert!(window.try_find("workspace-trust-banner").is_none());
+        assert!(window.try_find("workspace-trust-chip").is_some(), "the CTA outlives both notices");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn trust_chip_opens_the_wizard_from_another_route(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, cx| view.stay_restricted(cx));
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Settings);
+        assert!(window.try_find("workspace-trust-chip").is_some(), "the CTA is cross-route");
+        window.click("workspace-trust-chip", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Workspace);
+        assert!(window.try_find("workspace-trust-wizard").is_some(), "Manage reopens the wizard");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn trust_chip_hides_once_the_workspace_is_trusted(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, _| {
+        if let Some(config) = view.configuration.as_mut() {
+            config.workspace_trust.current = Some(WorkspaceTrustLevelWire::FullAuto);
+        }
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-chip").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn trust_chip_stays_reachable_in_zen(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, cx| {
+        view.zen_mode = true;
+        cx.notify();
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-chip").is_some(), "Zen must not hide the safety CTA");
+        let zen_toggle = window.find(super::super::ZEN_MODE_TOGGLE_ELEMENT_ID).bounds();
+        let chip = window.find("workspace-trust-chip").bounds();
+        assert!(chip.origin.x + chip.size.width <= zen_toggle.origin.x, "the zen toggle stays trailing");
     })
     .unwrap();
 }

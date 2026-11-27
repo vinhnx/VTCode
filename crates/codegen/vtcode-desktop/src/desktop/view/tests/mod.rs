@@ -602,6 +602,9 @@ fn runtime_options_config() -> vtcode_desktop_protocol::ConfigurationSnapshot {
     serde_json::from_value(json!({
         "provider": "openai", "model": "gpt-5.6-sol", "authenticated": true, "credentialSetupCommand": "",
         "sandbox": "Ask before protected actions",
+        // Common fixture: a trusted workspace. Trust-specific UI tests seed
+        // their own restricted snapshot instead of inheriting a CTA globally.
+        "workspaceTrust": {"current": "full_auto"},
         "sessionOptions": {"permissionMode": "ask", "mode": "build", "availableModes": [
             {"name":"build", "displayName":"build", "description":"Implementation"},
             {"name":"plan", "displayName":"plan", "description":"Planning"},
