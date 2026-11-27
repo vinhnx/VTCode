@@ -771,42 +771,7 @@ pub fn has_session_input(args: &Value) -> bool {
 /// Conversational surfaces (CLI transcript, desktop transcript) filter
 /// through this; forensic surfaces (log viewers, event exports) keep the
 /// complete stream.
-#[must_use]
-pub fn harness_is_user_visible(kind: &vtcode_exec_events::HarnessEventKind) -> bool {
-    use vtcode_exec_events::HarnessEventKind::*;
-    match kind {
-        ToolLatencyRecorded
-        | PlanningStarted
-        | PlanningCompleted
-        | ContinuationStarted
-        | ContinuationSkipped
-        | EvaluationStarted
-        | EvaluationPassed
-        | RevisionStarted
-        | VerificationStarted
-        | VerificationPassed
-        | SnapshotCreated
-        | DelegatedAgentStatus
-        | SessionMessageSent
-        | SessionMessageReceived => false,
-        SessionMessageExpired
-        | TurnBlocked
-        | BlockedRecoveryStarted
-        | BlockedRecoveryFinished
-        | BlockedHandoffWritten
-        | BlockedHandoffResolved
-        | EvaluationFailed
-        | EscalationTriggered
-        | EscalationBypassed
-        | VerificationFailed
-        | ErrorRecovered
-        | ToolRetryAttempted
-        | SnapshotRestored
-        | SessionToolLimitIncreased
-        | ToolLoopLimitIncreased
-        | BackgroundSubprocessCompleted => true,
-    }
-}
+pub use vtcode_exec_events::harness_is_user_visible;
 
 mod session_poll;
 
