@@ -787,6 +787,7 @@ mod workspace_trust;
 mod worktree_a11y;
 mod zen_chrome;
 mod zen_options;
+mod zen_thread_transitions;
 mod zen_workspace;
 
 #[test]

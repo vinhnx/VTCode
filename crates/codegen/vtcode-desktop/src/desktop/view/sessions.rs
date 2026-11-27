@@ -739,7 +739,13 @@ impl DesktopView {
     }
 
     /// Clear session-owned projections together so another conversation cannot inherit them.
+    ///
+    /// Zen is app-level, not session-owned: a thread creation or switch must
+    /// keep the user's choice in both directions. The only legitimate writers
+    /// are `toggle_zen_mode` and the inspector CTAs, never this reset.
     pub(super) fn reset_session_state(&mut self) {
+        let zen_mode = self.zen_mode;
+        let zen_inspector_revealed = self.zen_inspector_revealed;
         self.ui_progress_active = false;
         self.cancel_session_load_task();
         self.active_primary_agent_display = None;
@@ -814,6 +820,11 @@ impl DesktopView {
         self.computer_preview_bodies.clear();
         self.computer_preview_errors.clear();
         self.computer_preview_expired.clear();
+        // Guard the invariant at the one reset every session transition shares:
+        // no step above may silently change the user's Zen choice or a
+        // Zen-scoped inspector reveal while swapping thread-owned state.
+        self.zen_mode = zen_mode;
+        self.zen_inspector_revealed = zen_inspector_revealed;
     }
 
     /// Reset session state while preserving the composer's attached sources
