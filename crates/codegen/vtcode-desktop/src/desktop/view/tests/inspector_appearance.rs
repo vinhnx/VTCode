@@ -722,6 +722,50 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn welcome_workspace_chip_insets_content_and_does_not_move_on_hover(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        view.workspace = Some(PathBuf::from("/projects/vtcode"));
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let chip = window.find("welcome-workspace").bounds();
+        let label = window.find("welcome-workspace-label").bounds();
+        let chevron = window.find("welcome-workspace-chevron").bounds();
+
+        // The ghost hover fill paints the button bounds: the name and caret
+        // must sit inside that pill, not flush against either edge, and the
+        // insets have to match or the pill still reads as lopsided.
+        let leading = label.left() - chip.left();
+        let trailing = chip.right() - chevron.right();
+        assert!(leading >= px(6.), "label hugs the chip edge: chip={chip:?} label={label:?}");
+        assert!(trailing >= px(6.), "caret hugs the chip edge: chip={chip:?} chevron={chevron:?}");
+        assert!(
+            (leading - trailing).abs() <= px(1.),
+            "chip content is lopsided: leading={leading:?} trailing={trailing:?}"
+        );
+        assert!(label.right() <= chevron.left(), "name and caret must not overlap");
+        assert!((label.center().y - chip.center().y).abs() <= px(2.), "name must stay on the chip center line");
+        assert!((chevron.center().y - chip.center().y).abs() <= px(2.), "caret must stay on the chip center line");
+
+        window.hover("welcome-workspace", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("welcome-workspace").bounds(), chip, "hover must not reflow the chip");
+        assert_eq!(
+            window.find("welcome-workspace-label").bounds(),
+            label,
+            "hover must not shift the name inside the chip"
+        );
+        assert_eq!(
+            window.find("welcome-workspace-chevron").bounds(),
+            chevron,
+            "hover must not shift the caret inside the chip"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 600., 700.);
     let workspace_name = "A workspace with a deliberately long name for responsive welcome typography".repeat(3);

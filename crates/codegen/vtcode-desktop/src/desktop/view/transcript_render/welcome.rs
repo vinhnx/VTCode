@@ -114,7 +114,11 @@ impl DesktopView {
             .text_sm()
             .text_color(color)
             .h_full()
-            .p_0()
+            // The ghost hover fill paints the button bounds; keep the label and
+            // chevron inset from both edges so the pill reads as a chip instead
+            // of a highlight clipped to the text.
+            .py_0()
+            .px_2()
             .min_w_0()
             .max_w_full()
             .accessibility_label(label.clone())
@@ -123,8 +127,21 @@ impl DesktopView {
                 !self.workspace_switch_idle() || self.workspace_picker_open || self.retained_submission.is_some(),
             )
             .dispatches_desktop_action(ChooseWorkspace, self.focus_handle.clone())
-            .child(div().min_w_0().truncate().child(name))
-            .child(Icon::new(IconName::ChevronDown).size_3().flex_shrink_0())
+            .child(
+                div()
+                    .id("welcome-workspace-label")
+                    .test_support()
+                    .min_w_0()
+                    .truncate()
+                    .child(name),
+            )
+            .child(
+                div()
+                    .id("welcome-workspace-chevron")
+                    .test_support()
+                    .flex_shrink_0()
+                    .child(Icon::new(IconName::ChevronDown).size_3()),
+            )
             .into_any_element()
     }
 }
