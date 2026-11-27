@@ -1,0 +1,456 @@
+use super::*;
+use rio_vt::config::colors::{AnsiColor, Colors, NamedColor};
+use rio_vt::crosswords::style::StyleFlags;
+
+fn text(screen: &TerminalScreen) -> String {
+    screen.grid().display_iter().map(|cell| cell.square.c()).collect()
+}
+
+#[test]
+fn terminal_screen_revision_tracks_grid_mutations_only() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let palette = List::from(&Colors::default());
+    let initial = screen.revision();
+    let _events = screen.process(b"a");
+    assert_ne!(screen.revision(), initial, "output invalidates the row projection");
+    let after_output = screen.revision();
+    let _rows = screen.display_rows(&palette);
+    assert_eq!(screen.revision(), after_output, "reading the grid must not invalidate it");
+    let _events = screen.resize(10, 3);
+    assert_ne!(screen.revision(), after_output, "resize invalidates the projection");
+    let after_resize = screen.revision();
+    screen.start_selection(0, 0, Side::Left, SelectionType::Simple);
+    assert_ne!(screen.revision(), after_resize, "selection invalidates the projection");
+    let after_selection = screen.revision();
+    screen.clear_selection();
+    assert_ne!(screen.revision(), after_selection, "clearing selection invalidates the projection");
+}
+
+#[test]
+fn terminal_screen_preserves_style_and_cursor_motion() {
+    let mut screen = TerminalScreen::new(8, 3, 10);
+    let _events = screen.process(b"ab\x1b[1;31mC\x1b[0m\x1b[2;4HZ");
+    let cells: Vec<_> = screen.grid().display_iter().collect();
+    assert_eq!(cells[2].square.c(), 'C');
+    let style = screen.grid().style_of(cells[2].square);
+    assert_eq!(style.fg, AnsiColor::Named(NamedColor::Red));
+    assert!(style.flags.contains(StyleFlags::BOLD));
+    assert_eq!(cells[11].square.c(), 'Z');
+    assert_eq!(screen.cursor().pos.row.0, 1);
+    assert_eq!(screen.cursor().pos.col.0, 4);
+    let events = screen.process(b"\x1b[6n");
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, RioEvent::PtyWrite(_, reply) if reply == "\x1b[2;5R"))
+    );
+}
+
+#[test]
+fn terminal_screen_keeps_alternate_screen_and_sessions_independent() {
+    let mut first = TerminalScreen::new(12, 3, 10);
+    let mut second = TerminalScreen::new(12, 3, 10);
+    let _events = first.process(b"first\x1b[?1049halt");
+    let _events = second.process(b"second");
+    assert!(first.in_alternate_screen());
+    assert!(!second.in_alternate_screen());
+    assert!(text(&first).contains("alt"));
+    assert!(!text(&first).contains("first"));
+    assert!(text(&second).contains("second"));
+    let _events = first.process(b"\x1b[?1049l");
+    assert!(!first.in_alternate_screen());
+    assert!(text(&first).contains("first"));
+    assert!(!text(&first).contains("alt"));
+    assert!(text(&second).contains("second"));
+}
+
+#[test]
+fn terminal_screen_scrollback_resize_and_device_reply() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"one\r\ntwo\r\nthree");
+    assert!(screen.history_size() > 0);
+    assert!(!text(&screen).contains("one"));
+    let _events = screen.scroll(1);
+    assert!(text(&screen).contains("one"));
+    assert_eq!(screen.cursor().content, CursorShape::Hidden);
+    let _events = screen.scroll(-1);
+    let _events = screen.resize(10, 3);
+    assert_eq!(screen.grid().display_iter().count(), 30);
+    let events = screen.process(b"\x1b[6n");
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, RioEvent::PtyWrite(_, reply) if reply.ends_with('R')))
+    );
+}
+
+#[test]
+fn terminal_screen_handles_split_utf8_and_zero_dimensions() {
+    let mut screen = TerminalScreen::new(0, 0, 10);
+    assert_eq!(screen.grid().display_iter().count(), 1);
+    let _events = screen.resize(4, 2);
+    let _events = screen.process(&[0xe7, 0x95]);
+    let _events = screen.process(&[0x8c]);
+    assert_eq!(screen.grid().display_iter().next().unwrap().square.c(), '界');
+    assert_eq!(screen.grid().display_iter().count(), 8);
+}
+
+#[test]
+fn terminal_screen_scroll_events_do_not_accumulate() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    for _ in 0..100 {
+        let _events = screen.scroll(1);
+    }
+    assert!(screen.events.0.borrow().is_empty());
+    assert!(screen.process(b"x").len() < 10);
+}
+
+#[test]
+fn terminal_screen_selects_scrollback_and_rejects_invalid_cells() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"alpha\r\nbeta\r\ngamma");
+    let _events = screen.scroll(1);
+    screen.start_selection(0, 1, Side::Left, SelectionType::Simple);
+    screen.update_selection(0, 3, Side::Right);
+    assert_eq!(screen.selected_text().as_deref(), Some("lph"));
+    let range = screen.selection_range().unwrap();
+    assert_eq!(range.start.row.0, -1);
+    screen.update_selection(99, 99, Side::Right);
+    assert_eq!(screen.selected_text().as_deref(), Some("lph"));
+    screen.start_selection(2, 0, Side::Left, SelectionType::Simple);
+    assert!(screen.selected_text().is_none());
+    screen.start_selection(1, 0, Side::Left, SelectionType::Simple);
+    screen.update_selection(1, 3, Side::Right);
+    assert_eq!(screen.selected_text().as_deref(), Some("beta"));
+    screen.start_selection(1, 3, Side::Right, SelectionType::Simple);
+    screen.update_selection(1, 0, Side::Left);
+    assert_eq!(screen.selected_text().as_deref(), Some("beta"));
+    screen.clear_selection();
+    assert!(screen.selection_range().is_none());
+}
+
+#[test]
+fn terminal_screen_uses_each_sessions_input_modes_for_paste() {
+    let mut first = TerminalScreen::new(8, 2, 10);
+    let second = TerminalScreen::new(8, 2, 10);
+    let _events = first.process(b"\x1b[?2004h\x1b[?1h");
+    assert_eq!(first.paste_bytes("a\nb"), b"\x1b[200~a\nb\x1b[201~");
+    assert_eq!(first.paste_bytes("a\x1b[201~b"), b"\x1b[200~a[201~b\x1b[201~");
+    assert!(first.mode().contains(Mode::APP_CURSOR));
+    assert_eq!(second.paste_bytes("a\nb"), b"a\nb");
+    assert!(!second.mode().contains(Mode::APP_CURSOR));
+    let _events = first.process(b"\x1b[?2004l\x1b[?1l");
+    assert_eq!(first.paste_bytes("a\nb"), b"a\nb");
+    assert!(!first.mode().contains(Mode::APP_CURSOR));
+}
+
+#[test]
+fn terminal_screen_palette_overrides_are_isolated_and_resettable() {
+    let mut first = TerminalScreen::new(8, 2, 10);
+    let second = TerminalScreen::new(8, 2, 10);
+    let _events = first.process(b"\x1b]4;1;rgb:ff/00/00\x07");
+    assert!(first.color_overrides()[1].is_some());
+    assert!(second.color_overrides()[1].is_none());
+    let fallback = [0.1, 0.2, 0.3, 1.0];
+    assert_eq!(first.palette_color(1, fallback), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(second.palette_color(1, fallback), fallback);
+    let _events = first.process(b"\x1b]104;1\x07");
+    assert!(first.color_overrides()[1].is_none());
+    assert_eq!(first.palette_color(1, fallback), fallback);
+}
+
+fn rgba_of(palette: &List, named: NamedColor) -> Rgba {
+    let color = palette[named];
+    Rgba { r: color[0], g: color[1], b: color[2], a: color[3] }
+}
+
+fn rgba_slot(palette: &List, index: usize) -> Rgba {
+    let color = palette[index];
+    Rgba { r: color[0], g: color[1], b: color[2], a: color[3] }
+}
+
+#[test]
+fn terminal_screen_display_rows_coalesce_styles_and_invert_cursor() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"ab\x1b[1;31mC");
+    let rows = screen.display_rows(&palette);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].len(), 4);
+    assert_eq!(rows[0][0].text, "ab");
+    assert!(!rows[0][0].bold);
+    assert_eq!(rows[0][1].text, "C");
+    assert!(rows[0][1].bold);
+    assert_eq!(rows[0][1].fg, rgba_of(&palette, NamedColor::Red));
+    assert_eq!(rows[0][2].text, " ");
+    assert_eq!(rows[0][2].fg, rows[0][0].bg);
+    assert_eq!(rows[0][2].bg, rows[0][0].fg);
+    assert_eq!(rows[0][3].text, "    ");
+    assert_eq!(rows[1].len(), 1);
+    assert_eq!(rows[1][0].text, "        ");
+    assert!(rows[0][0].default_bg, "plain run must stay transparent");
+    assert!(!rows[0][2].default_bg, "cursor swap must paint");
+}
+
+#[test]
+fn terminal_screen_display_rows_swap_inverse_cells() {
+    let mut screen = TerminalScreen::new(8, 1, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"\x1b[7mZ\x1b[0mXY");
+    let rows = screen.display_rows(&palette);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].len(), 4);
+    assert_eq!(rows[0][0].text, "Z");
+    assert_eq!(rows[0][0].fg, rows[0][1].bg);
+    assert_eq!(rows[0][0].bg, rows[0][1].fg);
+    assert_eq!(rows[0][1].text, "XY");
+    assert_eq!(rows[0][2].text, " ");
+    assert_eq!(rows[0][2].fg, rows[0][1].bg);
+    assert_eq!(rows[0][3].text, "    ");
+    // Inverse and cursor swaps repaint: only the plain runs stay transparent.
+    assert!(!rows[0][0].default_bg);
+    assert!(rows[0][1].default_bg);
+    assert!(!rows[0][2].default_bg);
+    assert!(rows[0][3].default_bg);
+}
+
+#[test]
+fn terminal_screen_display_rows_paint_explicit_backgrounds() {
+    let mut screen = TerminalScreen::new(8, 1, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"a\x1b[44mB\x1b[0m");
+    let rows = screen.display_rows(&palette);
+    assert!(rows[0][0].default_bg, "plain cell must stay transparent");
+    assert_eq!(rows[0][1].text, "B");
+    assert!(!rows[0][1].default_bg, "SGR background must paint");
+    assert_eq!(rows[0][1].bg, rgba_of(&palette, NamedColor::Blue));
+}
+
+#[test]
+fn terminal_screen_default_bg_flag_ignores_palette_background() {
+    // Structural sync proof: the flag is derived from the cell style,
+    // so a stale palette changes resolved values without repainting
+    // default cells (the renderer skips their bg fill entirely).
+    let mut screen = TerminalScreen::new(8, 1, 10);
+    let _events = screen.process(b"\x1b[44mB\x1b[0mC");
+    let fresh = List::from(&Colors::default());
+    let mut stale = List::from(&Colors::default());
+    stale[NamedColor::Background] = [1.0, 0.0, 0.0, 1.0];
+    let fresh_rows = screen.display_rows(&fresh);
+    let stale_rows = screen.display_rows(&stale);
+    let flags = |rows: &[Vec<TerminalRowRun>]| rows.iter().flatten().map(|run| run.default_bg).collect::<Vec<_>>();
+    assert_eq!(flags(&fresh_rows), flags(&stale_rows));
+    assert!(flags(&fresh_rows).iter().any(|flag| *flag));
+    assert!(flags(&fresh_rows).iter().any(|flag| !flag));
+    let fresh_default = fresh_rows.iter().flatten().find(|run| run.default_bg).unwrap();
+    let stale_default = stale_rows.iter().flatten().find(|run| run.default_bg).unwrap();
+    assert_ne!(fresh_default.bg, stale_default.bg, "palettes must actually differ");
+}
+
+#[test]
+fn terminal_screen_display_rows_paint_selected_runs() {
+    use rio_vt::crosswords::pos::Side;
+    use rio_vt::selection::SelectionType;
+    let mut screen = TerminalScreen::new(8, 1, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"abcdef");
+    screen.start_selection(0, 1, Side::Left, SelectionType::Simple);
+    screen.update_selection(0, 2, Side::Right);
+    let rows = screen.display_rows(&palette);
+    assert!(rows[0][0].default_bg, "unselected edge must stay transparent");
+    assert!(rows[0].iter().any(|run| !run.default_bg), "selection and cursor swaps must paint");
+}
+
+#[test]
+fn terminal_screen_display_rows_resolve_indexed_override_and_rgb() {
+    let mut screen = TerminalScreen::new(8, 1, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"\x1b[38;5;9mX");
+    let rows = screen.display_rows(&palette);
+    assert_eq!(rows[0][0].text, "X");
+    assert_eq!(rows[0][0].fg, rgba_slot(&palette, 9));
+    assert_ne!(rows[0][0].fg, rgba_slot(&palette, 1));
+    let _events = screen.process(b"\x1b]4;9;rgb:00/ff/00\x07\x1b[38;5;9mY\x1b[38;2;10;20;30mZ");
+    let rows = screen.display_rows(&palette);
+    assert_eq!(rows[0][0].text, "XY");
+    assert_eq!(
+        rows[0][0].fg,
+        Rgba {
+            r: 0.0 / 255.0,
+            g: 255.0 / 255.0,
+            b: 0.0 / 255.0,
+            a: 1.0
+        }
+    );
+    assert_eq!(rows[0][1].text, "Z");
+    assert_eq!(
+        rows[0][1].fg,
+        Rgba {
+            r: 10.0 / 255.0,
+            g: 20.0 / 255.0,
+            b: 30.0 / 255.0,
+            a: 1.0
+        }
+    );
+}
+
+#[test]
+fn terminal_screen_display_rows_skip_inversion_when_cursor_hidden() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"one\r\ntwo\r\nthree");
+    let _events = screen.scroll(1);
+    let rows = screen.display_rows(&palette);
+    let background = rgba_of(&palette, NamedColor::Background);
+    assert!(rows.iter().flatten().all(|run| run.bg == background));
+}
+
+#[test]
+fn terminal_screen_display_rows_keep_wide_glyphs_without_spacer_runs() {
+    let mut screen = TerminalScreen::new(8, 1, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process("界x".as_bytes());
+    let rows = screen.display_rows(&palette);
+    assert_eq!(rows.len(), 1);
+    let text: String = rows[0].iter().map(|run| run.text.as_str()).collect();
+    assert!(text.starts_with("界x"), "{text:?}");
+}
+
+#[test]
+fn terminal_screen_display_rows_highlight_selection_both_directions() {
+    let palette = List::from(&Colors::default());
+    let project = |reverse: bool| {
+        let mut screen = TerminalScreen::new(8, 3, 10);
+        let _events = screen.process(b"aaa\r\nbbb\r\nccc");
+        if reverse {
+            screen.start_selection(1, 2, Side::Right, SelectionType::Simple);
+            screen.update_selection(0, 1, Side::Left);
+        } else {
+            screen.start_selection(0, 1, Side::Left, SelectionType::Simple);
+            screen.update_selection(1, 2, Side::Right);
+        }
+        screen.display_rows(&palette)
+    };
+    let (forward, reversed) = (project(false), project(true));
+    assert_eq!(forward, reversed);
+    let plain = rgba_of(&palette, NamedColor::Foreground);
+    let ground = rgba_of(&palette, NamedColor::Background);
+    assert_eq!(forward[0].len(), 2);
+    assert_eq!(forward[0][0].text, "a");
+    assert_eq!(forward[0][0].fg, plain);
+    assert_eq!(forward[0][1].text, "aa     ");
+    assert_eq!(forward[0][1].fg, ground);
+    assert_eq!(forward[0][1].bg, plain);
+    assert_eq!(forward[1][0].text, "bbb");
+    assert_eq!(forward[1][0].fg, ground);
+}
+
+#[test]
+fn terminal_screen_select_all_covers_viewport_text() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"ab\r\ncd");
+    screen.select_all();
+    let text = screen.selected_text().unwrap();
+    assert!(text.contains("ab") && text.contains("cd"), "{text:?}");
+}
+
+#[test]
+fn terminal_screen_display_rows_highlight_scrolled_selection() {
+    let mut screen = TerminalScreen::new(8, 3, 10);
+    let palette = List::from(&Colors::default());
+    let _events = screen.process(b"aaa\r\nbbb\r\nccc\r\nddd");
+    let _events = screen.scroll(1);
+    screen.start_selection(0, 0, Side::Left, SelectionType::Simple);
+    screen.update_selection(0, 2, Side::Right);
+    let rows = screen.display_rows(&palette);
+    let plain = rgba_of(&palette, NamedColor::Foreground);
+    let ground = rgba_of(&palette, NamedColor::Background);
+    assert_eq!(rows[0][0].text, "aaa");
+    assert_eq!(rows[0][0].fg, ground);
+    assert_eq!(rows[0][0].bg, plain);
+    assert_eq!(rows[0][1].fg, plain);
+    assert_eq!(rows[1][0].fg, plain);
+}
+
+#[test]
+fn terminal_screen_output_flood_keeps_scrollback_capped() {
+    let mut screen = TerminalScreen::new(80, 24, 100);
+    for line in 0..500 {
+        let _events = screen.process(format!("flood line {line:04}\n").as_bytes());
+    }
+    assert_eq!(screen.history_size(), 100);
+    // The grid still renders the latest viewport after the flood.
+    let rendered = text(&screen);
+    assert!(rendered.contains("flood line 0499"), "latest output must survive");
+    assert!(!rendered.contains("flood line 0000"), "oldest output must scroll out");
+}
+
+#[test]
+fn terminal_screen_unterminated_osc_parks_until_st_without_hanging() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let mut hostile = b"\x1b]52;c;".to_vec();
+    hostile.extend(std::iter::repeat_n(b'A', 1_000_000));
+    let parked = screen.process(&hostile);
+    assert!(
+        !parked.iter().any(|event| matches!(event, RioEvent::ClipboardStore(..))),
+        "unterminated OSC must not emit"
+    );
+    let completed = screen.process(b"\x07");
+    assert_eq!(
+        completed
+            .iter()
+            .filter(|event| matches!(event, RioEvent::ClipboardStore(..)))
+            .count(),
+        1,
+        "terminator completes exactly one store"
+    );
+}
+
+#[test]
+fn terminal_screen_point_selections_expand_word_and_line() {
+    let mut screen = TerminalScreen::new(20, 3, 10);
+    let _events = screen.process(b"alpha beta\r\ngamma");
+    screen.start_selection(0, 7, Side::Left, SelectionType::Semantic);
+    assert_eq!(screen.selected_text().as_deref(), Some("beta"));
+    screen.start_selection(0, 0, Side::Left, SelectionType::Semantic);
+    assert_eq!(screen.selected_text().as_deref(), Some("alpha"));
+    screen.start_selection(1, 2, Side::Left, SelectionType::Lines);
+    let line = screen.selected_text().unwrap();
+    assert!(line.contains("gamma"), "line select must cover the row: {line:?}");
+    assert!(!line.contains("alpha"), "line select must not leak rows: {line:?}");
+}
+
+#[test]
+fn terminal_screen_tracks_osc7_directory() {
+    let mut screen = TerminalScreen::new(20, 3, 10);
+    assert_eq!(screen.current_directory(), None);
+    let _events = screen.process(b"\x1b]7;file://localhost/tmp/osc7dir\x07");
+    assert_eq!(
+        screen.current_directory().map(|dir| dir.to_string_lossy().into_owned()),
+        Some("/tmp/osc7dir".to_string())
+    );
+    // A non-file payload leaves the stored directory untouched.
+    let _events = screen.process(b"\x1b]7;https://example.com/x\x07");
+    assert_eq!(
+        screen.current_directory().map(|dir| dir.to_string_lossy().into_owned()),
+        Some("/tmp/osc7dir".to_string())
+    );
+}
+
+#[test]
+fn terminal_screen_scroll_to_clamps_targets() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"l0\r\nl1\r\nl2\r\nl3\r\nl4");
+    assert_eq!(screen.grid().display_offset(), 0);
+    let _events = screen.scroll_to(Scroll::PageUp);
+    assert_eq!(screen.grid().display_offset(), 2);
+    let _events = screen.scroll_to(Scroll::PageUp);
+    assert_eq!(screen.grid().display_offset(), 3);
+    let _events = screen.scroll_to(Scroll::PageDown);
+    assert_eq!(screen.grid().display_offset(), 1);
+    let _events = screen.scroll_to(Scroll::Top);
+    assert_eq!(screen.grid().display_offset(), 3);
+    let _events = screen.scroll_to(Scroll::Bottom);
+    assert_eq!(screen.grid().display_offset(), 0);
+}
+

@@ -1,23 +1,10 @@
 //! Composer behavior: slash actions, suggestions, and composer pickers.
 use super::composer_controls::{
-    ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, file_mention_token, position_at,
+    ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, effort_slider_value_changed,
+    file_mention_token, position_at,
 };
 use super::composer_render::COMPOSER_MIN_LINES;
 use super::*;
-
-/// Forward an effort-slider notify only when the snapped value actually moved.
-/// `SliderState::set_value` notifies unconditionally, so repeated drag ticks
-/// inside one step would otherwise repaint the whole model-options palette.
-fn effort_slider_value_changed(
-    observed: &mut Option<gpui_kit::component::slider::SliderValue>,
-    current: gpui_kit::component::slider::SliderValue,
-) -> bool {
-    if *observed == Some(current) {
-        return false;
-    }
-    *observed = Some(current);
-    true
-}
 
 impl DesktopView {
     /// True when the draft needs more than the compact row budget.
@@ -797,20 +784,6 @@ impl DesktopView {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use gpui_kit::component::slider::SliderValue;
 
-    #[test]
-    fn effort_slider_guard_skips_repeated_snapped_values() {
-        let mut observed = None;
-        assert!(effort_slider_value_changed(&mut observed, SliderValue::Single(1.)));
-        assert!(!effort_slider_value_changed(&mut observed, SliderValue::Single(1.)));
-        assert!(effort_slider_value_changed(&mut observed, SliderValue::Single(2.)));
-        assert!(!effort_slider_value_changed(&mut observed, SliderValue::Single(2.)));
-        assert_eq!(observed, Some(SliderValue::Single(2.)));
-        // A range is a distinct value even when its start matches the single.
-        assert!(effort_slider_value_changed(&mut observed, SliderValue::Range(2., 3.)));
-    }
-}
+#[cfg(test)]
+mod tests;

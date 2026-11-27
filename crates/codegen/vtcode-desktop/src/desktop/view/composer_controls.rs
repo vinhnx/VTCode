@@ -654,6 +654,21 @@ fn jump_effort(
 }
 
 // Match the small capability list directly: no float-to-index cast, saturation, or panic.
+
+/// Forward an effort-slider notify only when the snapped value actually moved.
+/// `SliderState::set_value` notifies unconditionally, so repeated drag ticks
+/// inside one step would otherwise repaint the whole model-options palette.
+pub(super) fn effort_slider_value_changed(
+    observed: &mut Option<gpui_kit::component::slider::SliderValue>,
+    current: gpui_kit::component::slider::SliderValue,
+) -> bool {
+    if *observed == Some(current) {
+        return false;
+    }
+    *observed = Some(current);
+    true
+}
+
 pub(super) fn effort_at(levels: &[String], value: f32) -> Option<&String> {
     if !value.is_finite() || value < 0. {
         return None;
