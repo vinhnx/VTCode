@@ -1,5 +1,6 @@
-//! Embedded-terminal preferences: panel height bounds and the ANSI palette
-//! selection. Split from `preferences.rs` to hold the 1000-line ceiling.
+//! Embedded-terminal preferences: panel geometry, ANSI palette, font
+//! family/size, and the macOS smoothing write. Split from `preferences.rs`
+//! to hold the 1000-line ceiling.
 
 use gpui_kit::SharedString;
 use gpui_kit::component::IndexPath;
