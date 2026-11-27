@@ -130,6 +130,10 @@ fn escaping_the_trust_consent_modal_restores_the_composer(cx: &mut TestAppContex
         window.render_frame(cx);
         assert!(view.read(cx).workspace_trust_confirm.is_none());
         assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
+        assert!(
+            !view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed,
+            "a manual cancel is not a Stay restricted decision"
+        );
         assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
     })
     .unwrap();
@@ -293,6 +297,317 @@ fn trust_chip_stays_reachable_in_zen(cx: &mut TestAppContext) {
         let zen_toggle = window.find(super::super::ZEN_MODE_TOGGLE_ELEMENT_ID).bounds();
         let chip = window.find("workspace-trust-chip").bounds();
         assert!(chip.origin.x + chip.size.width <= zen_toggle.origin.x, "the zen toggle stays trailing");
+    })
+    .unwrap();
+}
+
+fn trigger_first_trust_prompt(cx: &mut TestAppContext, window: AnyWindowHandle, view: &Entity<DesktopView>) {
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.maybe_open_workspace_trust_consent(window, cx));
+        window.render_frame(cx);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn config_discover_snapshot_triggers_the_first_open_trust_prompt(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    let snapshot = serde_json::to_value(trust_config(Vec::new())).expect("snapshot json");
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.event_tx
+                .send(BackendEvent::Response {
+                    method: vtcode_desktop_protocol::method::CONFIG_DISCOVER.into(),
+                    result: Some(snapshot),
+                    error: None,
+                })
+                .expect("event channel open");
+            let _batch_full = view.drain_events(window, cx);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
+        assert_eq!(view.read(cx).workspace_trust_prompted_for.as_deref(), Some("/workspace"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_opens_once_without_granting(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
+        assert_eq!(window.find("workspace-trust-cancel").label(), Some("Stay restricted"));
+        assert_eq!(view.read(cx).workspace_trust_prompted_for.as_deref(), Some("/workspace"));
+        // A second snapshot must not re-arm or stack the same dialog.
+        view.update(cx, |view, cx| view.maybe_open_workspace_trust_consent(window, cx));
+        assert!(view.read(cx).workspace_trust_confirm.is_some());
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err(), "no trust write without acknowledgement");
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_stay_restricted_persists_and_suppresses(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    trigger_first_trust_prompt(cx, window, &view);
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("workspace-trust-cancel", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
+        assert!(view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed);
+        // A later configuration refresh in the same launch stays dismissed.
+        view.update(cx, |view, cx| view.maybe_open_workspace_trust_consent(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err(), "declining must not write trust");
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_escape_counts_as_stay_restricted(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    trigger_first_trust_prompt(cx, window, &view);
+
+    cx.update_window(window, |_, window, cx| {
+        window.press("escape", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed);
+        assert!(window.try_find("workspace-trust-banner").is_some(), "restricted UI remains discoverable");
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err());
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_grant_sends_one_attested_request(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    trigger_first_trust_prompt(cx, window, &view);
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("workspace-trust-confirm", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).workspace_trust_confirm.is_some(), "checkbox gates the grant");
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err());
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("workspace-trust-acknowledge", cx);
+        window.render_frame(cx);
+        window.click("workspace-trust-confirm", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).workspace_trust_confirm.is_none());
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("attested grant") else {
+        panic!("a request is expected");
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::WORKSPACE_TRUST_UPDATE);
+    assert_eq!(params["level"], "full_auto");
+    assert_eq!(params["confirmed"], true);
+    assert!(params.get("workspace").is_none(), "grants target the active workspace");
+    assert!(requests.try_recv().is_err(), "exactly one request");
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_defers_while_a_turn_is_active(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    running_turn_without_content(cx, &view);
+
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
+        assert!(view.read(cx).workspace_trust_prompted_for.is_none(), "the prompt stays armed");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_skips_an_already_trusted_workspace(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, _| {
+        if let Some(config) = view.configuration.as_mut() {
+            config.workspace_trust.current = Some(WorkspaceTrustLevelWire::FullAuto);
+        }
+    });
+
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
+        assert!(view.read(cx).workspace_trust_prompted_for.is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn another_restricted_folder_gets_its_own_first_open_prompt(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        window.click("workspace-trust-cancel", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    view.update(cx, |view, cx| {
+        view.workspace = Some(PathBuf::from("/other/project"));
+        if let Some(info) = view.service_info.as_mut() {
+            info.workspace = "/other/project".to_owned();
+        }
+        cx.notify();
+    });
+
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
+        assert_eq!(view.read(cx).workspace_trust_prompted_for.as_deref(), Some("/other/project"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn revocation_rearms_the_first_open_prompt(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        window.click("workspace-trust-confirm", cx);
+        let granted = serde_json::json!({
+            "current": "full_auto",
+            "entries": [{ "workspace": "/workspace", "level": "full_auto", "trustedAt": 7 }]
+        });
+        view.update(cx, |view, cx| view.apply_workspace_trust_response(granted, cx));
+        assert!(view.read(cx).workspace_trust_prompted_for.is_none());
+        // A revocation reported by a later snapshot returns this folder to
+        // Restricted Mode, where the first-open prompt applies again.
+        view.update(cx, |view, cx| {
+            if let Some(config) = view.configuration.as_mut() {
+                config.workspace_trust.current = None;
+            }
+            cx.notify();
+        });
+    })
+    .unwrap();
+
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, _cx| {
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn first_open_trust_prompt_defers_while_a_paint_above_overlay_is_open(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, cx| {
+        view.tag_manager_open = true;
+        cx.notify();
+    });
+
+    trigger_first_trust_prompt(cx, window, &view);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
+        assert!(view.read(cx).workspace_trust_prompted_for.is_none(), "the prompt is still armed");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn declining_after_a_workspace_change_does_not_record_the_old_folder(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    trigger_first_trust_prompt(cx, window, &view);
+    view.update(cx, |view, cx| {
+        view.workspace = Some(PathBuf::from("/other/project"));
+        cx.notify();
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.cancel_trust_consent(window, cx));
+        window.render_frame(cx);
+        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(
+            !view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed,
+            "a stale prompt cannot decline a different folder"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn skills_consent_retries_after_a_rejected_grant(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, _| {
+        if let Some(config) = view.configuration.as_mut() {
+            config.bundled_skills_consent = Some(vtcode_desktop_protocol::BundledSkillsConsent::Unasked);
+        }
+    });
+    trigger_first_trust_prompt(cx, window, &view);
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.confirm_trust_consent(window, cx));
+        window.render_frame(cx);
+        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(window.try_find("skills-consent-dialog").is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn skills_consent_waits_for_the_trust_prompt(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, _| {
+        if let Some(config) = view.configuration.as_mut() {
+            config.bundled_skills_consent = Some(vtcode_desktop_protocol::BundledSkillsConsent::Unasked);
+        }
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.maybe_open_workspace_trust_consent(window, cx);
+            view.maybe_open_skills_consent(window, cx);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
+        assert!(window.try_find("skills-consent-dialog").is_none(), "overlays must not stack");
+
+        view.update(cx, |view, cx| view.cancel_trust_consent(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("skills-consent-dialog").is_some(), "the deferred card opens after trust");
     })
     .unwrap();
 }

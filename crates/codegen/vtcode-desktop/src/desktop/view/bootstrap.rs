@@ -545,6 +545,7 @@ impl DesktopView {
             workspace_trust_confirm: None,
             workspace_trust_focus: cx.focus_handle(),
             workspace_trust_pending: false,
+            workspace_trust_prompted_for: None,
             workspace_trust_wizard_forced: false,
             workspace_trust_entries_expanded: false,
             diagnostics_repairs: None,

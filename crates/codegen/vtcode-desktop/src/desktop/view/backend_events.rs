@@ -126,6 +126,9 @@ impl DesktopView {
             changed = true;
         }
         if config_discover_refresh {
+            // Workspace trust is security-critical, so it owns the first modal
+            // slot; the skills card retries from the trust dialog's close path.
+            self.maybe_open_workspace_trust_consent(window, cx);
             self.maybe_open_skills_consent(window, cx);
             changed = true;
         }

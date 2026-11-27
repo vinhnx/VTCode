@@ -1,8 +1,11 @@
-//! Restricted Mode surface: a passive banner plus a workspace-trust wizard.
+//! Restricted Mode surface: a first-open confirmation dialog, a passive
+//! banner, and a workspace-trust wizard.
 //!
 //! Trust is owned by the shared CLI store and arrives in `ConfigurationSnapshot`.
 //! This module only presents that state and sends explicit, consent-gated
-//! grants or revocations back to the service. Local dismissal flags are
+//! grants or revocations back to the service. The confirmation dialog opens
+//! once per newly selected untrusted folder; the wizard stays available for
+//! later management from the banner or the cross-route chip. Local dismissal flags are
 //! desktop preferences, never a source of trust.
 
 use super::*;
@@ -479,8 +482,48 @@ impl DesktopView {
         cx.notify();
     }
 
+    /// Open the first-open trust dialog once the service confirms the active
+    /// folder is untrusted. The shared CLI store is the only authority for a
+    /// folder's trust state, so the snapshot is the earliest trustworthy point.
+    pub(super) fn maybe_open_workspace_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.permission_workspace_key() else {
+            return;
+        };
+        if self.workspace.is_none()
+            || self.workspace_trust_prompted_for.as_deref() == Some(key.as_str())
+            || self.workspace_trust_confirm.is_some()
+            || self.workspace_trust_pending
+            || self.running
+            || self.preferences.trust_ui(&key).wizard_dismissed
+            || self
+                .configuration
+                .as_ref()
+                .is_none_or(|config| !config.workspace_trust.is_restricted())
+            || self.skills_consent_open
+            || self.full_access_confirm.is_some()
+            || self.running_confirm.is_some()
+            || self.tag_manager_open
+            || self.file_rename.is_some()
+            || self.about_open
+        {
+            return;
+        }
+        self.open_first_trust_prompt(window, cx);
+        if self.workspace_trust_confirm.is_some() {
+            // Only consume the one-shot slot when the dialog actually opened;
+            // a guard inside `begin_trust_consent` must not swallow the prompt.
+            self.workspace_trust_prompted_for = Some(key);
+        }
+    }
+
     pub(super) fn stay_restricted(&mut self, cx: &mut Context<Self>) {
         self.workspace_trust_wizard_forced = false;
+        self.record_stay_restricted(cx);
+    }
+
+    /// Remember the per-folder decision locally; trust itself stays in the
+    /// shared CLI store.
+    fn record_stay_restricted(&mut self, cx: &mut Context<Self>) {
         if let Some(key) = self.permission_workspace_key()
             && self.preferences.dismiss_trust_wizard(&key)
         {
@@ -489,9 +532,20 @@ impl DesktopView {
         cx.notify();
     }
 
+    /// Open the consent dialog from the wizard or the cross-route trust chip.
     pub(super) fn open_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_trust_consent(window, cx, false);
+    }
+
+    /// Open the checkbox-gated dialog for a folder that was never trusted.
+    pub(super) fn open_first_trust_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_trust_consent(window, cx, true);
+    }
+
+    fn begin_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>, first_prompt: bool) {
         if self.workspace_trust_pending
             || self.running
+            || self.skills_consent_open
             || self.configuration.as_ref().is_some_and(|c| c.workspace_trust.is_full_auto())
         {
             return;
@@ -501,15 +555,28 @@ impl DesktopView {
         self.workspace_trust_confirm = Some(WorkspaceTrustConfirmState {
             workspace: self.workspace.clone(),
             acknowledged: false,
+            first_prompt,
         });
         self.workspace_trust_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn cancel_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A decline is only a decision for the folder the dialog was opened
+        // for; a workspace changed underneath it must not be marked declined.
+        let first_prompt = self
+            .workspace_trust_confirm
+            .as_ref()
+            .is_some_and(|state| state.first_prompt && self.workspace == state.workspace);
         self.disarm_double_escape();
         self.workspace_trust_confirm = None;
+        if first_prompt {
+            // Escape, backdrop click, and the decline button are all an
+            // explicit "Stay restricted" for a first-open prompt.
+            self.record_stay_restricted(cx);
+        }
         self.focus_composer(window, cx);
+        self.maybe_open_skills_consent(window, cx);
         cx.notify();
     }
 
@@ -526,10 +593,14 @@ impl DesktopView {
                 .as_ref()
                 .is_some_and(|config| config.workspace_trust.is_full_auto())
         {
+            // The dialog is closed even on a rejected grant, so the deferred
+            // skills card must get its turn here as well.
+            self.maybe_open_skills_consent(window, cx);
             cx.notify();
             return;
         }
         self.request_workspace_trust(None, Some(protocol::WorkspaceTrustLevelWire::FullAuto), cx);
+        self.maybe_open_skills_consent(window, cx);
     }
 
     pub(super) fn request_workspace_trust(
@@ -567,6 +638,9 @@ impl DesktopView {
                         let _ = self.preferences.reset_trust_ui(&key);
                         self.preferences.save();
                     }
+                    // Revoke can put this folder back into Restricted Mode;
+                    // allow the first-open prompt again for that new state.
+                    self.workspace_trust_prompted_for = None;
                     self.status = rust_i18n::t!("app.trust.notice_granted").to_string();
                 }
             }
@@ -597,6 +671,9 @@ pub(super) struct WorkspaceTrustConfirmState {
     workspace: Option<PathBuf>,
     /// Whether the risk checkbox is checked.
     acknowledged: bool,
+    /// First-open prompts treat dismissal as "Stay restricted"; wizard prompts
+    /// keep the ordinary Cancel behaviour.
+    first_prompt: bool,
 }
 
 impl DesktopView {
@@ -608,6 +685,11 @@ impl DesktopView {
             return div().into_any_element();
         };
         let acknowledged = state.acknowledged;
+        let decline_label = if state.first_prompt {
+            rust_i18n::t!("app.trust.stay_restricted").to_string()
+        } else {
+            rust_i18n::t!("app.trust.confirm_cancel").to_string()
+        };
         let title = rust_i18n::t!("app.trust.confirm_title").to_string();
 
         div()
@@ -669,7 +751,7 @@ impl DesktopView {
                             .gap_2()
                             .child(
                                 desktop_secondary_button("workspace-trust-cancel")
-                                    .label(rust_i18n::t!("app.trust.confirm_cancel").to_string())
+                                    .label(decline_label)
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.cancel_trust_consent(window, cx);
                                     })),

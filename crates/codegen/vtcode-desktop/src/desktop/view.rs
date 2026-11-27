@@ -505,6 +505,8 @@ struct DesktopView {
     workspace_trust_focus: FocusHandle,
     /// A trust write is in flight; trust actions stay disabled until it lands.
     workspace_trust_pending: bool,
+    /// Workspace key already offered the first-open trust prompt this session.
+    workspace_trust_prompted_for: Option<String>,
     /// `Manage` forces the wizard open even when it was previously dismissed.
     workspace_trust_wizard_forced: bool,
     /// Whether the trusted-folders list shows every row.
