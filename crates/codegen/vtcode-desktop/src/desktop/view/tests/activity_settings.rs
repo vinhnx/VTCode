@@ -782,8 +782,9 @@ fn header_overflow_menu_is_accessible_and_preserves_the_draft(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn compact_composer_caps_width_grows_with_text_and_preserves_controls(cx: &mut TestAppContext) {
+fn compact_composer_holds_five_rows_and_auto_expands_long_drafts(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
@@ -792,37 +793,41 @@ fn compact_composer_caps_width_grows_with_text_and_preserves_controls(cx: &mut T
         window.render_frame(cx);
         let compact = window.find("message-composer").bounds();
         assert!(compact.size.width <= px(960.));
-        assert!(compact.size.height <= px(120.), "empty composer height: {:?}", compact.size.height);
+        assert!(compact.size.height <= px(200.), "five-row composer height: {:?}", compact.size.height);
         assert_eq!(window.find("send-prompt").disabled(), Some(true));
         assert!(window.find_all("composer-settings").is_empty(), "global settings has one header entry");
         assert_eq!(window.find_all("header-overflow").len(), 1);
         assert_eq!(window.find("composer-policy").label(), Some("Execution policy: Permissions unavailable"));
+
+        // A draft that fits the five-row surface does not change its height.
+        let five_lines = "first\nsecond\nthird\nfourth\nfifth";
         view.update(cx, |view, cx| {
-            view.composer
-                .update(cx, |input, cx| input.set_value("first\nsecond\nthird\nfourth\nfifth", window, cx));
+            view.composer.update(cx, |input, cx| input.set_value(five_lines, window, cx));
         });
         window.render_frame(cx);
-        let expanded = window.find("message-composer").bounds();
-        assert!(expanded.size.height > compact.size.height, "multiline drafts should grow instead of clipping");
-        assert!(expanded.size.height <= px(240.));
-        assert_eq!(view.read(cx).composer.read(cx).value(), "first\nsecond\nthird\nfourth\nfifth");
+        assert_eq!(window.find("message-composer").bounds().size.height, compact.size.height);
+        assert_eq!(view.read(cx).composer.read(cx).value(), five_lines);
+
+        // Beyond the row budget the draft switches surfaces instead of
+        // clipping; the tall surface is capped at sixteen rows.
         let long_draft = (1..=30).map(|line| format!("Draft line {line}")).collect::<Vec<_>>().join("\n");
         view.update(cx, |view, cx| {
             view.composer
                 .update(cx, |input, cx| input.set_value(long_draft.clone(), window, cx));
         });
         window.render_frame(cx);
-        let capped = window.find("message-composer").bounds();
-        assert!(capped.size.height <= px(240.), "long drafts must scroll after six rows: {capped:?}");
+        let tall = window.find("message-composer").bounds();
+        assert!(tall.size.height > compact.size.height, "long drafts must engage the tall surface");
+        assert!(tall.size.height <= px(420.), "the tall surface is capped at sixteen rows: {tall:?}");
         assert_eq!(view.read(cx).composer.read(cx).value(), long_draft);
+
         view.update(cx, |view, cx| {
-            view.composer
-                .update(cx, |input, cx| input.set_value("first\nsecond\nthird\nfourth\nfifth", window, cx));
+            view.composer.update(cx, |input, cx| input.set_value(five_lines, window, cx));
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.toggle_settings(window, cx));
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "first\nsecond\nthird\nfourth\nfifth");
+        assert_eq!(view.read(cx).composer.read(cx).value(), five_lines);
     })
     .unwrap();
 }

@@ -3,6 +3,12 @@
 use super::*;
 use gpui_kit::base::ElementExt as _;
 
+/// Minimum rows the composer always gives the draft. A draft that needs more
+/// engages the tall surface instead of squeezing the text.
+pub(super) const COMPOSER_MIN_LINES: usize = 5;
+/// Row count of the tall editing surface, regardless of draft length.
+pub(super) const COMPOSER_EXPANDED_LINES: usize = 16;
+
 /// The composer trigger pills whose popups anchor to them. Each pill
 /// records its window-space bounds at prepaint (see
 /// [`DesktopView::composer_trigger_pill`]); the popup renderer reads the
@@ -57,6 +63,9 @@ impl ComposerPillBounds {
 impl DesktopView {
     pub(super) fn render_composer(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
+        // Expansion is derived from the live draft, not from an edit event:
+        // programmatic drafts and width changes take the same path as typing.
+        let (composer_expanded, composer_auto_expanded) = self.composer_expansion(cx);
         // Borderless on the transcript spine: the panel carries no horizontal
         // pad of its own, so the draft starts exactly where assistant body
         // text starts. The outer centering wrapper below owns the narrow-
@@ -65,7 +74,10 @@ impl DesktopView {
             .flex()
             .flex_col()
             .gap_2()
-            .pb_4()
+            // Keep the bottom inset tight: the block addon and the group add
+            // their own padding below the button row, so a roomy panel pad
+            // here reads as dead space under the composer.
+            .pb_2()
             .pt_2()
             // Zen tightens the bottom pad by the step the composer group
             // loosens below, so the bottom inset matches normal mode
@@ -168,12 +180,18 @@ impl DesktopView {
         // while the button frames below start on it too and their ghost
         // labels inset by button padding (matching transcript tool rows).
         let composer_size = gpui_kit::component::Size::default();
-        // `EditorState` (unlike `TextareaState`) can host the token highlighter,
-        // but has no `auto_grow`. Use the display map's wrapped row count — the
-        // same source the old textarea used — so soft-wrapped drafts grow too.
-        // The count is 0 before first layout; clamp keeps the one-row minimum.
-        let max_lines = if self.composer_expanded { 16 } else { 6 };
-        let lines = self.composer.read(cx).display_map().wrap_row_count().clamp(1, max_lines);
+        // Two fixed surfaces: five rows while compact, sixteen while tall.
+        // Deriving the height from the wrapped row count clipped drafts whose
+        // measured rows lagged the painted text, and made the toggle appear to
+        // do nothing whenever the draft was shorter than the cap. Long drafts
+        // switch surfaces instead of fighting for more rows; the sampled
+        // motion interpolates between the two heights on every toggle.
+        let target_lines = if composer_expanded {
+            COMPOSER_EXPANDED_LINES
+        } else {
+            COMPOSER_MIN_LINES
+        } as f32;
+        let lines = self.composer_height_motion.sample(target_lines, cx.theme(), window, cx);
         let line_height = self
             .composer
             .read(cx)
@@ -182,7 +200,7 @@ impl DesktopView {
             // Before first layout, match the `rems(1.25)` line height set on the
             // element instead of guessing from the UI font size.
             .unwrap_or(gpui_kit::rems(1.25).to_pixels(window.rem_size()));
-        let composer_height = px(line_height.as_f32() * lines as f32);
+        let composer_height = px(line_height.as_f32() * lines);
         // Strip the editor's code-editor chrome (border, background, mono font,
         // taller leading) so it renders like the Textarea it replaced.
         let input = Editor::new(&self.composer)
@@ -342,13 +360,13 @@ impl DesktopView {
                     })
                     .child(
                         desktop_ghost_button("composer-expand")
-                            .icon(if self.composer_expanded {
+                            .icon(if composer_expanded {
                                 IconName::Minimize2
                             } else {
                                 IconName::Maximize2
                             })
                             .accessibility_label(
-                                rust_i18n::t!(if self.composer_expanded {
+                                rust_i18n::t!(if composer_expanded {
                                     "app.composer.composer_collapse"
                                 } else {
                                     "app.composer.composer_expand"
@@ -356,7 +374,7 @@ impl DesktopView {
                                 .to_string(),
                             )
                             .tooltip(
-                                rust_i18n::t!(if self.composer_expanded {
+                                rust_i18n::t!(if composer_expanded {
                                     "app.composer.composer_collapse"
                                 } else {
                                     "app.composer.composer_expand"
@@ -623,7 +641,11 @@ impl DesktopView {
                             .when(self.computer_use_enabled(), |frame| {
                                 frame.child(self.computer_use_composer_badges(cx))
                             })
-                            .when(self.computer_use_running(), |frame| {
+                            // The accent marks both the computer-use armed
+                            // state and an auto-expanded draft: the tall
+                            // surface must announce itself without relying on
+                            // the tiny toggle glyph alone.
+                            .when(self.computer_use_running() || composer_auto_expanded, |frame| {
                                 frame
                                     .border_1()
                                     .border_color(cx.theme().colors.primary)
@@ -638,7 +660,12 @@ impl DesktopView {
                                     .bg(cx.theme().transparent)
                                     .focus_ring(false)
                                     .py_2()
-                                    .when(self.zen_mode, |group| group.py_3())
+                                    // Kit's block-end addon carries 8px of its
+                                    // own bottom padding; trim the group's
+                                    // share so the gap below the buttons stays
+                                    // a few pixels instead of a visible band.
+                                    .pb_1()
+                                    .when(self.zen_mode, |group| group.py_3().pb_1())
                                     .input(input)
                                     .addon(
                                         InputGroupAddon::new("composer-actions")
@@ -646,7 +673,11 @@ impl DesktopView {
                                             // Block addons inset by the size input
                                             // token; zero it so button frames start
                                             // on the transcript spine like the draft.
+                                            // Kit also applies `pb_2()` to block-end
+                                            // addons; cancel it here so the panel
+                                            // does not stack three bottom gaps.
                                             .px_0()
+                                            .pb_0()
                                             .child(buttons),
                                     );
                                 group.into_any_element()

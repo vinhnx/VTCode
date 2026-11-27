@@ -181,6 +181,71 @@ pub(super) trait NavigationFadeExt: AnimationExt + Sized {
 
 impl<T: AnimationExt + Sized> NavigationFadeExt for T {}
 
+/// Sampled height, in rows, for the composer's compact/tall surfaces.
+///
+/// `InputGroup::input` only accepts `Input`/`Textarea`, so the height cannot be
+/// driven by an animation element wrapper. This mirrors [`NavigationMotion`]'s
+/// clock: it resumes from the last painted value on retarget, so a toggle
+/// reversed mid-flight eases back from where it actually is instead of
+/// snapping to the previous extreme.
+#[derive(Default)]
+pub(super) struct ComposerHeightMotion {
+    initialized: Cell<bool>,
+    destination: Cell<f32>,
+    from: Cell<f32>,
+    sampled: Cell<f32>,
+    started_at: Cell<Option<Instant>>,
+}
+
+impl ComposerHeightMotion {
+    /// Row count to render this frame, sampled from the theme's motion curve.
+    pub(super) fn sample(&self, target: f32, theme: &Theme, window: &Window, cx: &App) -> f32 {
+        let (duration, curve) = fade_timing(theme, false, true);
+        if !self.initialized.replace(true) {
+            // First render mounts at the destination: no reveal from zero.
+            self.destination.set(target);
+            self.from.set(target);
+            self.sampled.set(target);
+            return target;
+        }
+        if cx.reduce_motion() {
+            self.destination.set(target);
+            self.sampled.set(target);
+            self.started_at.set(None);
+            return target;
+        }
+        let now = cx.background_executor().now();
+        if (self.destination.get() - target).abs() > f32::EPSILON {
+            self.from.set(self.sampled.get());
+            self.destination.set(target);
+            self.started_at.set(Some(now));
+        }
+        let Some(start) = self.started_at.get() else {
+            self.sampled.set(target);
+            return target;
+        };
+        let elapsed = now.saturating_duration_since(start);
+        if elapsed >= duration {
+            self.sampled.set(target);
+            self.started_at.set(None);
+            return target;
+        }
+        window.request_animation_frame();
+        let progress = elapsed.as_secs_f32() / duration.as_secs_f32();
+        let eased = curve.sample(progress).clamp(0.0, 1.0);
+        let value = self.from.get() + (target - self.from.get()) * eased;
+        self.sampled.set(value);
+        value
+    }
+
+    /// Row count painted on the last sampled frame. Test-only probe: the
+    /// production path samples through `sample` and renders the returned value.
+    #[cfg(test)]
+    pub(super) fn sampled(&self) -> f32 {
+        self.sampled.get()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

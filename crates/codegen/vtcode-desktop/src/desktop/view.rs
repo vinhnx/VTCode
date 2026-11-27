@@ -151,7 +151,7 @@ mod menu_bar;
 mod motion;
 mod navigation;
 mod navigation_history;
-use motion::{NavigationFadeExt as _, NavigationMotion};
+use motion::{ComposerHeightMotion, NavigationFadeExt as _, NavigationMotion};
 mod overlays;
 mod palette;
 mod palette_render;
@@ -557,16 +557,16 @@ struct DesktopView {
     /// the service default (selected row, else first row). Clicking a card
     /// moves this; digits still commit immediately and Confirm submits it.
     interaction_immediate_choice_id: Option<String>,
-    /// Whether the approval panel shows the full plan proposal. Reset on
-    /// every new interaction and when the interaction clears.
+    /// Approval panel's full-plan visibility; reset on every interaction.
     interaction_plan_expanded: bool,
-    /// The composer is an `EditorState` (not a `TextareaState`) so it can host
-    /// the token highlighter; it is styled to match the surrounding input.
+    /// `EditorState` hosts the token highlighter and matches the other inputs.
     composer: Entity<EditorState>,
-    /// Whether the composer uses the tall edit surface for long prompts.
     composer_expanded: bool,
-    /// Theme-derived colors shared with the composer highlighter, refreshed on
-    /// theme change without rebuilding the editor state.
+    /// Manual collapse override, retired in render once the draft fits again.
+    composer_collapse_override: Cell<bool>,
+    /// Sampled rows easing the composer between its two surfaces.
+    composer_height_motion: ComposerHeightMotion,
+    /// Theme-derived highlighter colors.
     composer_highlight_styles: composer_highlight::SharedComposerHighlightStyles,
     _composer_subscription: Subscription,
     ui_language_select: Entity<UiLanguageSelectState>,

@@ -52,24 +52,30 @@ fn composer_token_colors_follow_saved_theme_on_startup(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn composer_grows_for_soft_wrapped_single_line_drafts(cx: &mut TestAppContext) {
+fn composer_holds_a_five_row_minimum_with_a_tight_bottom_inset(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
-        let mut measure = |text: &str| {
-            view.update(cx, |view, cx| {
-                view.composer.update(cx, |input, cx| input.set_value(text, window, cx));
-            });
-            window.render_frame(cx);
-            window.find("message-composer-frame").bounds().size.height
-        };
-        let short_height = measure("ok");
-        // One logical line that wraps to many visual rows at the 720px cap.
-        let long_height = measure(&"longword ".repeat(200));
+        window.render_frame(cx);
+        let frame = window.find("message-composer-frame").bounds();
+        let send = window.find("send-prompt").bounds();
+        let line_height = view.read(cx).composer.read(cx).line_height().unwrap_or(px(20.));
         assert!(
-            long_height > short_height,
-            "soft-wrapped draft must grow the composer ({short_height:?} vs {long_height:?})"
+            frame.size.height >= px(line_height.as_f32() * 5.),
+            "the draft area must reserve five rows even when empty: {frame:?}"
         );
-        assert!(long_height <= short_height * 6, "growth must stay within the six-row cap ({long_height:?})");
+        let bottom_gap = frame.origin.y + frame.size.height - (send.origin.y + send.size.height);
+        assert!(
+            bottom_gap <= px(8.),
+            "no dead band under the button row: {bottom_gap:?} frame={frame:?} send={send:?}"
+        );
+
+        // Three painted rows must not clip inside the five-row surface.
+        view.update(cx, |view, cx| {
+            view.composer
+                .update(cx, |input, cx| input.set_value("one\ntwo\nthree", window, cx));
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("message-composer-frame").bounds().size.height, frame.size.height);
     })
     .unwrap();
 }
@@ -77,10 +83,13 @@ fn composer_grows_for_soft_wrapped_single_line_drafts(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn composer_expand_toggles_a_tall_edit_surface_without_losing_the_draft(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
+    // End-state assertions use reduced motion so the sampled height is exact;
+    // the motion itself is pinned by `composer_height_toggle_eases_between_surfaces`.
+    cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
-        let long = "longword ".repeat(200);
+        let draft = "one\ntwo\nthree";
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(long.clone(), window, cx));
+            view.composer.update(cx, |input, cx| input.set_value(draft, window, cx));
         });
         window.render_frame(cx);
         let compact = window.find("message-composer-frame").bounds().size.height;
@@ -91,15 +100,114 @@ fn composer_expand_toggles_a_tall_edit_surface_without_losing_the_draft(cx: &mut
         window.click("composer-expand", cx);
         window.render_frame(cx);
         let expanded = window.find("message-composer-frame").bounds().size.height;
-        assert!(expanded > compact, "expanded composer must be taller: {compact:?} -> {expanded:?}");
+        assert!(
+            expanded > compact + px(100.),
+            "expanded composer must be visibly taller: {compact:?} -> {expanded:?}"
+        );
         assert!(view.read(cx).composer_expanded);
         assert_eq!(window.find("composer-expand").label(), Some("Collapse composer"));
-        assert_eq!(view.read(cx).composer.read(cx).value(), long);
+        assert_eq!(view.read(cx).composer.read(cx).value(), draft);
 
         window.click("composer-expand", cx);
         window.render_frame(cx);
         assert_eq!(window.find("message-composer-frame").bounds().size.height, compact);
         assert!(!view.read(cx).composer_expanded);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let expanded_rows = super::super::composer_render::COMPOSER_EXPANDED_LINES as f32;
+    let compact = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            view.read(cx).composer_height_motion.sampled()
+        })
+        .unwrap();
+
+    cx.update_window(window, |_, window, cx| window.click("composer-expand", cx))
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(60));
+    let mid = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            view.read(cx).composer_height_motion.sampled()
+        })
+        .unwrap();
+    assert!(mid > compact && mid < expanded_rows, "the toggle must ease, not jump: {compact} -> {mid}");
+
+    cx.executor().advance_clock(Duration::from_secs(1));
+    let settled = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            view.read(cx).composer_height_motion.sampled()
+        })
+        .unwrap();
+    assert_eq!(settled, expanded_rows);
+
+    // Retarget mid-flight: the reverse starts from the painted value.
+    cx.update_window(window, |_, window, cx| window.click("composer-expand", cx))
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(60));
+    let reversing = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            view.read(cx).composer_height_motion.sampled()
+        })
+        .unwrap();
+    assert!(reversing < expanded_rows && reversing > 5.0, "reversal must resume mid-surface: {reversing}");
+}
+
+#[gpui_kit::test]
+fn composer_auto_expands_long_drafts_with_an_accent_ring(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let long = (1..=8).map(|line| format!("line {line}")).collect::<Vec<_>>().join("\n");
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.composer.update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
+        });
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let (expanded, auto) = view.read(cx).composer_expansion(cx);
+        assert!(expanded, "long drafts engage the tall surface");
+        assert!(auto, "auto mode owns the accent ring");
+        assert_eq!(window.find("composer-expand").label(), Some("Collapse composer"));
+        assert_eq!(view.read(cx).composer.read(cx).value(), long);
+    })
+    .unwrap();
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("composer-expand", cx);
+        window.render_frame(cx);
+        let (expanded, auto) = view.read(cx).composer_expansion(cx);
+        assert!(!expanded && !auto);
+        assert!(view.read(cx).composer_collapse_override.get(), "manual collapse suppresses auto-expansion");
+    })
+    .unwrap();
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.composer.update(cx, |input, cx| input.set_value("one\ntwo", window, cx));
+        });
+        window.render_frame(cx);
+        assert!(!view.read(cx).composer_collapse_override.get(), "shrinking clears the manual override");
+        let (expanded, _) = view.read(cx).composer_expansion(cx);
+        assert!(!expanded);
+    })
+    .unwrap();
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.composer.update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
+        });
+        window.render_frame(cx);
+        let (expanded, auto) = view.read(cx).composer_expansion(cx);
+        assert!(expanded && auto, "the next overflow re-engages auto-expansion");
     })
     .unwrap();
 }

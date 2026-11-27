@@ -584,6 +584,8 @@ impl DesktopView {
             interaction_plan_expanded: false,
             composer,
             composer_expanded: false,
+            composer_collapse_override: Cell::new(false),
+            composer_height_motion: ComposerHeightMotion::default(),
             composer_highlight_styles,
             _composer_subscription: composer_subscription,
             ui_language_select,

@@ -2,6 +2,7 @@
 use super::composer_controls::{
     ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, file_mention_token, position_at,
 };
+use super::composer_render::COMPOSER_MIN_LINES;
 use super::*;
 
 /// Forward an effort-slider notify only when the snapped value actually moved.
@@ -19,10 +20,37 @@ fn effort_slider_value_changed(
 }
 
 impl DesktopView {
+    /// True when the draft needs more than the compact row budget.
+    pub(super) fn composer_over_row_limit(&self, cx: &App) -> bool {
+        self.composer.read(cx).display_map().wrap_row_count() > COMPOSER_MIN_LINES
+    }
+
+    /// Resolve the composer surface each render: `(expanded, auto_expanded)`.
+    /// Deriving this from the current draft instead of an event covers programmatic
+    /// edits (`set_value` emits no `Change`) and window resizes alike. A stale
+    /// manual-collapse override retires as soon as the draft fits again.
+    pub(super) fn composer_expansion(&self, cx: &App) -> (bool, bool) {
+        let over = self.composer_over_row_limit(cx);
+        if !over {
+            self.composer_collapse_override.set(false);
+        }
+        let auto = over && !self.composer_expanded && !self.composer_collapse_override.get();
+        (self.composer_expanded || auto, auto)
+    }
+
     /// Toggle the tall composer surface used to edit long prompts. The same
     /// `EditorState` backs both sizes, so drafts and undo history survive.
+    /// A manual collapse while the draft is over the row limit suppresses
+    /// auto-expansion until the draft shrinks back down.
     pub(super) fn toggle_composer_expanded(&mut self, cx: &mut Context<Self>) {
-        self.composer_expanded = !self.composer_expanded;
+        let (expanded, _) = self.composer_expansion(cx);
+        if expanded {
+            self.composer_collapse_override.set(self.composer_over_row_limit(cx));
+            self.composer_expanded = false;
+        } else {
+            self.composer_expanded = true;
+            self.composer_collapse_override.set(false);
+        }
         cx.notify();
     }
 
