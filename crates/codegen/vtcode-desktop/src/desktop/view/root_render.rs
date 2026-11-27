@@ -51,9 +51,13 @@ impl DesktopView {
     /// rely on percentage `max_w` (the popup container has no definite width),
     /// so the welcome chip uses this value as an explicit cap.
     pub(super) fn conversation_column_width(&self, window: &Window) -> f32 {
-        const PANE_PADDING: f32 = 32.; // workspace-surface `p_4`, both sides
-        const COLUMN_PADDING: f32 = 48.; // centering wrapper `px_3` plus the measured content inset
-        const INSPECTOR_GAP: f32 = 12.; // root row `gap_3`
+        // All Kit spacing here is rem-based; fixed pixels would drift with
+        // the user's text-size setting.
+        let rem = window.rem_size().as_f32();
+        let workspace_padding = 2. * rem; // workspace-surface `p_4`
+        let pane_padding = if self.zen_mode { 0. } else { 1.5 * rem }; // pane-root `p_3` (Zen uses `p_0`)
+        let content_padding = 1.5 * rem; // centering wrapper `px_3`
+        let gap = 0.75 * rem; // root row `gap_3` and terminal dock's content-side `px_3`
 
         let navigation_visible = self.preferences.navigation_visible() && !self.zen_mode;
         let navigation_footprint = if !navigation_visible {
@@ -66,12 +70,25 @@ impl DesktopView {
         let inspector_visible =
             self.inspector_open && self.workspace.is_some() && (!self.zen_mode || self.zen_inspector_revealed);
         let inspector_footprint = if inspector_visible {
-            self.inspector_width + INSPECTOR_GAP
+            self.inspector_width + gap
         } else {
             0.
         };
-        let pane = window.viewport_size().width - px(navigation_footprint) - px(inspector_footprint) - px(PANE_PADDING);
-        (pane - px(COLUMN_PADDING)).min(px(self.content_width())).as_f32()
+        let terminal_position = self.preferences.terminal_position();
+        let side_terminal = self.terminal_visible
+            && matches!(terminal_position, preferences::TerminalPosition::Left | preferences::TerminalPosition::Right);
+        let terminal_footprint = if side_terminal {
+            self.preferences.terminal_panel_width() + if self.zen_mode { 0. } else { gap }
+        } else {
+            0.
+        };
+        let pane = window.viewport_size().width
+            - px(navigation_footprint)
+            - px(inspector_footprint)
+            - px(terminal_footprint)
+            - px(workspace_padding)
+            - px(pane_padding);
+        (pane - px(content_padding)).min(px(self.content_width())).as_f32()
     }
 
     fn render_workspace_route(
@@ -240,17 +257,17 @@ impl Render for DesktopView {
         // clear on definite unmount, never on a transient render state.
         if let Some(surface) = self.workspace_picker_popover {
             let mounted = match surface {
+                // The sidebar mounts beside every route, so the picker must
+                // work there too; only a hidden sidebar retires its flag.
                 WorkspacePickerSurface::Sidebar => {
-                    route == Route::Workspace
-                        && navigation_visible
-                        && (self.sidebar_open || self.navigation_peek)
-                        && !narrow_panel
+                    navigation_visible && (self.sidebar_open || self.navigation_peek) && !narrow_panel
                 }
-                WorkspacePickerSurface::Welcome => {
-                    route == Route::Workspace && self.workspace.is_some() && self.transcript.is_empty()
-                }
+                WorkspacePickerSurface::Welcome => route == Route::Workspace && self.welcome_workspace_chip_visible(),
                 WorkspacePickerSurface::Composer => {
-                    route == Route::Workspace && self.zen_mode && self.workspace.is_none()
+                    route == Route::Workspace
+                        && self.zen_mode
+                        && self.workspace.is_none()
+                        && !self.workspace_selection_pending
                 }
             };
             if !mounted {

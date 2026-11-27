@@ -7,6 +7,20 @@ mod rows;
 mod welcome;
 
 impl DesktopView {
+    /// Whether the conversation has no rows to show, including the paged
+    /// history states that replace the welcome surface while they settle.
+    pub(in crate::desktop::view) fn empty_conversation(&self) -> bool {
+        self.transcript.is_empty()
+            && !self.history_has_earlier
+            && !self.history_page_loading
+            && self.history_page_error.is_none()
+    }
+
+    /// The handshake replaces the welcome chip with a connecting shimmer.
+    pub(in crate::desktop::view) fn connecting(&self) -> bool {
+        self.backend.is_some() && self.session_request == Some(protocol::method::INITIALIZE)
+    }
+
     pub(super) fn append_or_update_item(&mut self, id: String, role: &str, title: &str, text: &str, expandable: bool) {
         self.transcript.upsert(TranscriptItem::new(
             id,
@@ -76,11 +90,8 @@ impl DesktopView {
         self.sync_transcript_layout(cx);
         // One style build per frame; rows clone it instead of rebuilding it each.
         self.transcript_markdown_style = Some(markdown_style(cx));
-        let empty_conversation = self.transcript.is_empty()
-            && !self.history_has_earlier
-            && !self.history_page_loading
-            && self.history_page_error.is_none();
-        let connecting = self.backend.is_some() && self.session_request == Some(protocol::method::INITIALIZE);
+        let empty_conversation = self.empty_conversation();
+        let connecting = self.connecting();
         let content = if self.pending_blank_transition() {
             let label = rust_i18n::t!(i18n::SESSION_PREPARING_NEW_THREAD).to_string();
             let colors = cx.theme().colors;

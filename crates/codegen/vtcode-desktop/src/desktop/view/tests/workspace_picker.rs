@@ -32,6 +32,10 @@ fn sidebar_header_opens_the_shared_workspace_picker(cx: &mut TestAppContext) {
 
         assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
         assert_eq!(window.find("open-workspace-folder").label(), Some("Choose folder…"));
+        assert!(
+            window.find("workspace-picker-list").bounds().top() > window.find("choose-workspace").bounds().bottom(),
+            "sidebar picker must open below its trigger"
+        );
         let row_id = opaque_path_element_id("recent-workspace-popover", &target_path.display().to_string());
         assert!(window.try_find(row_id.clone()).is_some(), "picker lists the recent project");
 
@@ -62,6 +66,10 @@ fn welcome_chip_opens_the_same_workspace_picker(cx: &mut TestAppContext) {
 
         assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
         assert_eq!(window.find("open-workspace-folder").label(), Some("Choose folder…"));
+        assert!(
+            window.find("workspace-picker-list").bounds().top() > window.find("welcome-workspace").bounds().bottom(),
+            "welcome picker must open below its trigger"
+        );
         let row_id = opaque_path_element_id("recent-workspace-popover", &target_path.display().to_string());
         assert!(window.try_find(row_id.clone()).is_some(), "main container lists the recent project");
 
@@ -103,6 +111,27 @@ fn only_one_workspace_picker_body_is_mounted(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn sidebar_picker_opens_from_a_route_panel(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.preferences.recent_workspaces = vec!["/project/alpha".into()];
+        cx.notify();
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("choose-workspace").is_some(), "sidebar stays open on Settings");
+        window.click("choose-workspace", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
+        assert!(window.try_find("open-workspace-folder").is_some(), "picker must open on a non-workspace route");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn picker_rows_follow_the_active_tag_filter(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view) = open_desktop(cx);
@@ -130,6 +159,65 @@ fn picker_rows_follow_the_active_tag_filter(cx: &mut TestAppContext) {
         let home = opaque_path_element_id("recent-workspace-popover", "/ws/home");
         assert!(window.try_find(work).is_some(), "tagged project stays in the picker");
         assert!(window.try_find(home).is_none(), "filtered-out project must not be offered");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_new_thread_transition_retires_the_welcome_picker(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, view) = open_desktop(cx);
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("welcome-workspace", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
+
+        // The pending new-thread page replaces the welcome chip with a shimmer.
+        view.update(cx, |view, cx| {
+            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_CLOSE);
+            view.pending_new_thread = true;
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).workspace_picker_popover, None);
+
+        view.update(cx, |view, cx| {
+            view.session_request = None;
+            view.pending_new_thread = false;
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("open-workspace-folder").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn welcome_chip_cap_accounts_for_a_side_terminal(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1280., 900.);
+    let long_name = "A workspace with a deliberately long name for responsive welcome typography".repeat(3);
+    view.update(cx, |view, cx| {
+        view.workspace = Some(PathBuf::from("/projects").join(long_name));
+        view.preferences
+            .set_chat_width(crate::desktop::preferences::ChatWidth::FullExtend);
+        view.preferences
+            .set_terminal_position(crate::desktop::preferences::TerminalPosition::Left);
+        view.terminal_visible = true;
+        cx.notify();
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let composer = window.find("message-composer-frame").bounds();
+        let chip = window.find("welcome-workspace").bounds();
+        assert!(
+            chip.right() <= composer.right(),
+            "chip {:?} must stay inside the column narrowed by the terminal {:?}",
+            chip,
+            composer
+        );
     })
     .unwrap();
 }

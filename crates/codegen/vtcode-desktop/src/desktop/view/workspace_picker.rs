@@ -118,7 +118,7 @@ fn workspace_picker_body(
     } else {
         recent_workspace_list(&click, "recent-workspace-popover", recent, current, disabled, cx)
     });
-    content.into_any_element()
+    content.test_support().into_any_element()
 }
 
 /// One controlled popover wrapping a trigger and the shared picker body.
@@ -137,8 +137,16 @@ pub(super) fn workspace_picker_popover(
 ) -> Popover {
     let open_view = view.clone();
     let body_view = view.clone();
+    // The composer pill sits at the window bottom and opens upward; the
+    // sidebar header and welcome chip sit high enough to open downward.
+    // `BottomLeft` would clamp a 360px surface to the window top and cover
+    // those triggers instead.
+    let anchor = match surface {
+        WorkspacePickerSurface::Composer => Anchor::BottomLeft,
+        WorkspacePickerSurface::Sidebar | WorkspacePickerSurface::Welcome => Anchor::TopLeft,
+    };
     Popover::new(id)
-        .anchor(Anchor::BottomLeft)
+        .anchor(anchor)
         .offset(px(8.))
         .open(open)
         .on_open_change(move |is_open, _, cx| {

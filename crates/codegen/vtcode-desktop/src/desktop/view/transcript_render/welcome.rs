@@ -3,6 +3,13 @@
 use super::*;
 
 impl DesktopView {
+    /// The workspace chip is the only welcome-surface trigger that mounts
+    /// across route/thread transitions. Shared with the picker-state guard so
+    /// a stale open flag cannot reopen a picker whose chip is gone.
+    pub(in crate::desktop::view) fn welcome_workspace_chip_visible(&self) -> bool {
+        self.workspace.is_some() && !self.connecting() && !self.pending_blank_transition() && self.empty_conversation()
+    }
+
     pub(super) fn render_welcome(&self, connecting: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let (group_id, group_label, title_id) = if self.zen_mode {
