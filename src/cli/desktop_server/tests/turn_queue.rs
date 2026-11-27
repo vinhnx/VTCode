@@ -154,6 +154,48 @@ async fn terminal_event_drains_one_batch_and_keeps_fifo_order() {
 }
 
 #[tokio::test]
+async fn terminal_event_dispatches_queued_batch_when_client_disconnects() {
+    let (state, mut input_receiver, runtime_task, exit_sender) = runtime_state("session");
+    let (notifications, mut received) = mpsc::channel(8);
+
+    enqueue_turn(&state, &notifications, "session", "running".into(), Vec::new(), EnqueueMode::Immediate)
+        .await
+        .expect("idle submit");
+    let Some(InlineEvent::Submit(_)) = input_receiver.recv().await else {
+        panic!("immediate prompt crosses the runtime boundary");
+    };
+    let _ = received.recv().await.expect("turn status");
+    enqueue_turn(
+        &state,
+        &notifications,
+        "session",
+        "queued".into(),
+        Vec::new(),
+        EnqueueMode::Queueable { batchable: false },
+    )
+    .await
+    .expect("busy submit queues");
+    let _ = received.recv().await.expect("queue status");
+
+    // Simulate a disconnected client: every notification send now fails.
+    // The terminal path used to propagate that failure and drop the popped
+    // batch, leaving the prompt displayed but never executed.
+    drop(received);
+    publish_thread_event("session", completed_turn(), &state, &notifications, &Notify::new())
+        .await
+        .expect("notification failure must not fail terminal publication");
+
+    let Some(InlineEvent::Submit(batch)) = input_receiver.recv().await else {
+        panic!("the queued batch must still cross the runtime boundary");
+    };
+    assert_eq!(batch.text, "queued");
+    assert!(state.lock().await.queue.is_empty(), "the batch must leave the queue exactly once");
+
+    drop(exit_sender);
+    runtime_task.abort();
+}
+
+#[tokio::test]
 async fn terminal_event_keeps_queued_prompts_during_session_transition() {
     let (state, mut input_receiver, runtime_task, exit_sender) = runtime_state("session");
     {

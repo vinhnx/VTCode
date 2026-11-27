@@ -110,7 +110,28 @@ impl DesktopView {
             return Err(draft);
         }
         self.ensure_session_title(&session_id, &draft.prompt);
+        let echo_id = draft.echo_id.clone();
+        let prompt = draft.prompt.clone();
+        let steerable = draft.attachments.is_empty() && !draft.prompt.trim_start().starts_with('/');
         self.queued_submissions.push(QueuedSubmission::from_draft(draft, false));
+
+        // Promote into the live turn so a newly entered message can steer a
+        // hung turn instead of sitting behind it. The FIFO row stays visible
+        // until the runtime's terminal steer result; rejection, timeout, or
+        // no live turn leaves it queued for normal dispatch. Single-flight:
+        // response receipts are correlated by the one pending row. Text-only
+        // plain prompts only: the steering channel drops attachments, and
+        // slash commands are runloop actions, not model input.
+        if steerable && self.active_turn_id.is_some() && self.steer_pending.is_empty() {
+            let steer_params = json!({
+                keys::SESSION_ID: session_id,
+                keys::TEXT: prompt,
+            });
+            if self.request(protocol::method::TURN_STEER, steer_params) {
+                let _ = self.steer_pending.insert(echo_id, String::new());
+            }
+        }
+
         // Only card metadata stays with the queue; the service owns the payload.
         self.prune_attachment_thumbnails();
         self.transcript.follow_latest();
@@ -381,7 +402,16 @@ impl DesktopView {
             .steer_pending
             .iter()
             .find(|(_, receipt_id)| **receipt_id == outcome.receipt_id)
-            .map(|(echo_id, _)| echo_id.clone());
+            .map(|(echo_id, _)| echo_id.clone())
+            .or_else(|| {
+                // The result notification can cross the TURN_STEER response on
+                // the wire. An entry still carrying an empty receipt id has no
+                // response yet, so it is the one this result belongs to.
+                self.steer_pending
+                    .iter()
+                    .find(|(_, receipt_id)| receipt_id.is_empty())
+                    .map(|(echo_id, _)| echo_id.clone())
+            });
         if let Some(echo_id) = echo_id {
             let _ = self.steer_pending.remove(&echo_id);
             if outcome.accepted {

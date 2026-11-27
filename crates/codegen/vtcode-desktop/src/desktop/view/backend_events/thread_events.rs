@@ -44,6 +44,17 @@ impl DesktopView {
                 label.to_string()
             };
             self.invalidate_webmcp_status();
+            // A queued batch is dispatched by the service without a
+            // `TURN_SUBMIT` ack, so without this the client never learns the
+            // new turn id and cannot steer or stop a hung turn. The terminal
+            // `TurnCompleted` projection already cleared the old id, and
+            // `notification_matches` rejects a stale id, so this is safe.
+            if label.eq_ignore_ascii_case(tool_status::RUNNING)
+                && let Some(turn_id) = status.get(keys::TURN_ID).and_then(Value::as_str)
+            {
+                self.running = true;
+                self.active_turn_id = Some(turn_id.to_owned());
+            }
             // A terminal turn end releases a stranded edit lock: the
             // runloop left the approval wait (stop, error) without a
             // re-show. Blocked turns still hold the wait, and a

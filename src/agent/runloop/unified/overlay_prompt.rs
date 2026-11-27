@@ -180,9 +180,11 @@ where
                 deferral?;
                 return Ok(OverlayWaitOutcome::Deferred);
             }
-            event @ (InlineEvent::Submit(_) | InlineEvent::QueueSubmit(_)) => {
+            event @ (InlineEvent::Submit(_) | InlineEvent::QueueSubmit(_) | InlineEvent::Steer(_)) => {
                 // A host can submit before it receives the startup overlay.
                 // InlineSession holds deferred events until the overlay closes.
+                // Steer must be deferred too: dropping it here silently loses
+                // a user's live input with no queue fallback.
                 if let Err(error) = session.defer_event(event) {
                     close_overlay(handle).await;
                     return Err(error);
@@ -302,6 +304,47 @@ mod tests {
         assert!(matches!(host.session.next_event().await, Some(InlineEvent::Submit(input)) if input == direct));
         assert!(matches!(host.session.next_event().await, Some(InlineEvent::QueueSubmit(input)) if input == queued));
         assert!(!handle.has_deferred_event());
+    }
+
+    #[tokio::test]
+    async fn startup_overlay_defers_an_early_steer_instead_of_dropping_it() {
+        use vtcode_ui::tui::app::InlineListSelection;
+        let mut host = new_host_session();
+        let handle = host.session.handle.clone();
+        let steer = SubmittedInput::new("steer while busy", Vec::new());
+        host.input.send(InlineEvent::Steer(steer.clone())).expect("steer submission");
+        host.input
+            .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+                InlineListSelection::ToolApproval(true),
+            ))))
+            .expect("answer");
+        show_overlay_and_wait(
+            &handle,
+            &mut host.session,
+            TransientRequest::List(ListOverlayRequest {
+                title: "Startup question".into(),
+                lines: Vec::new(),
+                footer_hint: None,
+                items: Vec::new(),
+                selected: None,
+                search: None,
+                hotkeys: Vec::new(),
+                status: None,
+                plan_markdown: None,
+            }),
+            &Arc::new(CtrlCState::new()),
+            &Arc::new(Notify::new()),
+            |answer| match answer {
+                TransientSubmission::Selection(InlineListSelection::ToolApproval(value)) => Some(value),
+                _ => None,
+            },
+        )
+        .await
+        .expect("overlay result");
+        assert!(
+            matches!(host.session.next_event().await, Some(InlineEvent::Steer(input)) if input == steer),
+            "a steer submitted before the overlay must be replayed, not silently dropped"
+        );
     }
 
     #[tokio::test]

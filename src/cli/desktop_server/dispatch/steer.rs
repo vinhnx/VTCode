@@ -11,6 +11,16 @@ use crate::agent::runloop::unified::stop_requests;
 use anyhow::{Result, bail};
 use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteerRejection, SteeringMessage};
 
+/// Maximum time a steer may hold the FIFO drain hostage while waiting for the
+/// runtime to admit or refuse it. The runtime resolves receipts only at
+/// tool/turn boundaries, so a hung tool can otherwise keep the reservation
+/// alive indefinitely and block every queued prompt. Matches the cancel
+/// watchdog's escalation window.
+#[cfg(not(test))]
+const STEER_RECEIPT_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const STEER_RECEIPT_TIMEOUT: Duration = Duration::from_millis(50);
+
 fn map_steer_rejection(reason: SteerRejection) -> protocol::TurnSteerRejection {
     match reason {
         SteerRejection::TurnClosing => protocol::TurnSteerRejection::TurnClosing,
@@ -22,11 +32,17 @@ fn map_steer_rejection(reason: SteerRejection) -> protocol::TurnSteerRejection {
 }
 
 /// Identifies the submitted steer across turn completion and session replacement.
+#[derive(Clone)]
 struct PendingSteer {
     session_id: String,
     turn_id: String,
     receipt_id: String,
     entry_id: String,
+    /// Text of the steered prompt. An entry-id-less steer is paired with a
+    /// concurrent `turn/submit` (the desktop composer promotes a fresh draft
+    /// optimistically), so on acceptance the server must drop that queued row
+    /// itself — the client only mirrors it and cannot address the server row.
+    text: String,
 }
 
 /// Resolve the receipt before any queued turn can take the reserved prompt.
@@ -34,7 +50,7 @@ async fn resolve_steer_receipt(
     state: std::sync::Arc<Mutex<ServerState>>,
     notifications: mpsc::Sender<protocol::Notification>,
     turn_finished: std::sync::Arc<Notify>,
-    PendingSteer { session_id, turn_id, receipt_id, entry_id }: PendingSteer,
+    PendingSteer { session_id, turn_id, receipt_id, entry_id, text }: PendingSteer,
     outcome: SteerOutcome,
 ) {
     let (accepted, reason, intent_id) = match outcome {
@@ -53,11 +69,22 @@ async fn resolve_steer_receipt(
             && (state.active_turn_id.as_deref() == Some(turn_id.as_str())
                 || (reserved && state.active_turn_id.is_none()));
         let accepted = current && accepted;
+        let mut removed_row = false;
         if accepted
             && reserved
             && let Some(position) = state.queue.iter().position(|queued| queued.entry_id() == entry_id)
         {
             state.queue.remove(position);
+            removed_row = true;
+        } else if accepted && entry_id.is_empty() {
+            // No reservation exists because the steer carried no entry id.
+            // The client submitted the same draft to the queue first; drop the
+            // newest matching row so the prompt is not executed twice (once as
+            // the admitted follow-up, once as the queued turn).
+            if let Some(position) = state.queue.iter().rposition(|queued| queued.input.text == text) {
+                state.queue.remove(position);
+                removed_row = true;
+            }
         }
         let notification = protocol::TurnSteerResultNotification {
             session_id: session_id.clone(),
@@ -80,11 +107,15 @@ async fn resolve_steer_receipt(
                 params: serde_json::to_value(notification).unwrap_or(Value::Null),
             });
         }
-        if accepted && reserved {
+        if removed_row {
             publish_queue_status_sync(&notifications, &state.queue_status(&session_id));
         }
         if reserved {
             state.queued_steer_entry_id = None;
+            // Wake the persistent FIFO driver: the reservation was the only
+            // thing blocking a drain, and its release may race a terminal
+            // event that already passed the driver's state check.
+            turn_finished.notify_waiters();
             state.pop_next_queued_turn()
         } else {
             None
@@ -94,6 +125,41 @@ async fn resolve_steer_receipt(
         && let Err(error) = dispatch_drained_turn(&state, &notifications, &turn_finished, &session_id, drained).await
     {
         tracing::warn!(target: "vtcode.desktop", %error, "could not resume queue after steering");
+    }
+}
+
+/// A steer admitted after its lease expired still applied to model-facing
+/// history, so its paired queued row must be consumed or the prompt runs twice.
+/// This publishes the removal as a dispatch snapshot so the client mirror
+/// follows the server instead of showing a row that will never execute.
+async fn consume_late_steer_row(
+    state: &std::sync::Arc<Mutex<ServerState>>,
+    notifications: &mpsc::Sender<protocol::Notification>,
+    turn_finished: &Notify,
+    pending: &PendingSteer,
+) {
+    let status = {
+        let mut state = state.lock().await;
+        if state.session_id.as_deref() != Some(pending.session_id.as_str()) {
+            return;
+        }
+        let position = if pending.entry_id.is_empty() {
+            state.queue.iter().rposition(|queued| queued.input.text == pending.text)
+        } else {
+            state.queue.iter().position(|queued| queued.entry_id() == pending.entry_id)
+        };
+        let Some(position) = position else {
+            return;
+        };
+        let entry_id = state.queue[position].entry_id();
+        state.queue.remove(position);
+        let mut status = state.queue_status(&pending.session_id);
+        status.dispatched_entry_ids = Some(vec![entry_id]);
+        Some(status)
+    };
+    if let Some(status) = status {
+        publish_queue_status_sync(notifications, &status);
+        turn_finished.notify_waiters();
     }
 }
 
@@ -144,15 +210,41 @@ pub(super) async fn handle_turn_steer(context: &ServiceContext, params: protocol
                             turn_id: turn_id.clone().unwrap_or_default(),
                             receipt_id: receipt_id.clone(),
                             entry_id: params.entry_id.clone().unwrap_or_default(),
+                            text: params.text.clone(),
                         };
                         let state = context.state.clone();
                         let notifications = context.notifications.clone();
                         let turn_finished = context.turn_finished.clone();
                         tokio::spawn(async move {
-                            let outcome = receipt
-                                .await
-                                .unwrap_or(SteerOutcome::Rejected { reason: SteerRejection::Superseded });
-                            resolve_steer_receipt(state, notifications, turn_finished, pending, outcome).await;
+                            // A hung tool never reaches a steering boundary, so
+                            // the receipt may stay unresolved past the lease.
+                            // Pin it so a timeout does not consume it: release
+                            // the reservation at 5 s to unblock the FIFO, then
+                            // keep waiting for the real outcome. A late
+                            // admission still changed model history, so its
+                            // paired queued row must be consumed then.
+                            let mut receipt = std::pin::pin!(receipt);
+                            match timeout(STEER_RECEIPT_TIMEOUT, &mut receipt).await {
+                                Ok(outcome) => {
+                                    let outcome = outcome
+                                        .unwrap_or(SteerOutcome::Rejected { reason: SteerRejection::Superseded });
+                                    resolve_steer_receipt(state, notifications, turn_finished, pending, outcome).await;
+                                }
+                                Err(_) => {
+                                    let late = pending.clone();
+                                    resolve_steer_receipt(
+                                        state.clone(),
+                                        notifications.clone(),
+                                        turn_finished.clone(),
+                                        pending,
+                                        SteerOutcome::Rejected { reason: SteerRejection::Superseded },
+                                    )
+                                    .await;
+                                    if matches!(receipt.await, Ok(SteerOutcome::Accepted { .. })) {
+                                        consume_late_steer_row(&state, &notifications, &turn_finished, &late).await;
+                                    }
+                                }
+                            }
                         });
                         true
                     } else {

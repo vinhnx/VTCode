@@ -555,7 +555,7 @@ impl DesktopView {
                                     let _ = self.steer_pending.remove(&echo_id);
                                 }
                                 self.error = Some(
-                                    "Could not steer the prompt. It may have changed, have attachments, or have no active turn."
+                                    "Could not steer the prompt (no live turn, or the turn did not reach a steering point in time). It stays queued and will run after this turn."
                                         .to_string(),
                                 );
                             }

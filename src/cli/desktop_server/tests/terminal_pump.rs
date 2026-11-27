@@ -98,7 +98,10 @@ async fn terminal_cleanup_wakes_when_notification_queue_is_full_or_closed() {
         let woke = tokio::select! {
             _ = &mut waiting => true,
             result = &mut publishing => {
-                assert!(closed && result.is_err(), "full queue must preserve the event");
+                // The terminal slot was already released under the state lock;
+                // a disconnected or saturated notification channel must never
+                // fail the publication (that used to drop the popped batch).
+                assert!(result.is_ok(), "notification failure must not fail terminal publication");
                 false
             },
             _ = tokio::time::sleep(Duration::from_secs(1)) => panic!("cleanup waiter not notified"),

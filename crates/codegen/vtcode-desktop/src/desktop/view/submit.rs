@@ -219,6 +219,10 @@ impl DesktopView {
             return;
         }
         let (Some(session_id), Some(turn_id)) = (self.selected_session_id.clone(), self.active_turn_id.clone()) else {
+            // `turn_status: running` now binds the id even for a drained turn,
+            // so this only happens before the turn is addressable. Retry on a
+            // later event rather than firing a session-wide stop: with no live
+            // turn that would kill unrelated foreground exec sessions.
             self.status = rust_i18n::t!("app.composer.cancellation_queued").to_string();
             return;
         };

@@ -256,8 +256,14 @@ pub(super) fn publish_queue_status_sync(
     }
 }
 
-/// Resume a queue preserved across a runtime restart only after startup and
-/// the session transition have both completed.
+/// Persistent FIFO driver for a runtime's queued turns.
+///
+/// One task owns queue advancement for the lifetime of the runtime. It wakes
+/// on every `turn_finished` notification and drains as many batches as the
+/// idle turn slot allows. It must never exit on an empty queue: a batch can be
+/// restored to the front after a failed handoff, or stranded by a session
+/// transition that has since completed, and losing the watcher would leave
+/// those prompts displayed but never executed.
 pub(super) fn spawn_resume_queue(
     session_id: String,
     generation: uuid::Uuid,
@@ -273,36 +279,42 @@ pub(super) fn spawn_resume_queue(
             _ = input.closed() => return,
         }
         loop {
+            // Register before draining so a terminal event fired mid-drain is
+            // never lost between the state check and the select below.
             let notified = turn_finished.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let drained = {
-                let mut state = state.lock().await;
-                if state.session_id.as_deref() != Some(session_id.as_str())
-                    || state.runtime_generation != Some(generation)
-                {
-                    return;
-                }
-                if state.session_transitioning
-                    || state.active_turn_id.is_some()
-                    || !state.pending_interactions.is_empty()
-                {
-                    None
-                } else if state.queue.is_empty() {
-                    return;
-                } else {
+
+            loop {
+                let drained = {
+                    let mut state = state.lock().await;
+                    if state.session_id.as_deref() != Some(session_id.as_str())
+                        || state.runtime_generation != Some(generation)
+                    {
+                        return;
+                    }
+                    if state.session_transitioning
+                        || state.active_turn_id.is_some()
+                        || state.queued_steer_entry_id.is_some()
+                        || !state.pending_interactions.is_empty()
+                    {
+                        break;
+                    }
                     state.pop_next_queued_turn()
-                }
-            };
-            if let Some(drained) = drained {
+                };
+                let Some(drained) = drained else {
+                    break;
+                };
                 if let Err(error) =
                     dispatch_drained_turn(&state, &notifications, &turn_finished, &session_id, drained).await
                 {
                     tracing::warn!(target: "vtcode.desktop", %error, "failed to resume queued turn");
-                    continue;
+                    // The batch was restored to the front. Wait for the next
+                    // wake rather than spinning against a closed runtime.
+                    break;
                 }
-                return;
             }
+
             tokio::select! {
                 _ = &mut notified => {}
                 _ = input.closed() => return,
@@ -363,20 +375,32 @@ pub(super) async fn dispatch_drained_turn(
         original_entries.iter().map(QueuedInput::entry_id).collect()
     });
     drop(guard);
-    send_runtime_notification(
+    // The batch has already crossed the runtime boundary. A notification
+    // failure here means the client disconnected or the runtime was replaced;
+    // it must not be reported as a dispatch failure, or a caller could restore
+    // the batch and execute it twice. The client reconciles on reconnect.
+    if let Err(error) = send_runtime_notification(
         notifications,
         protocol::method::TURN_STATUS,
         json!({ "sessionId": session_id, "turnId": turn_id, "status": "running" }),
         generation,
     )
-    .await?;
-    send_runtime_notification(
-        notifications,
-        protocol::method::TURN_QUEUE_STATUS,
-        serde_json::to_value(status)?,
-        generation,
-    )
-    .await?;
+    .await
+    {
+        tracing::warn!(target: "vtcode.desktop", %error, "queued turn dispatched but its running status could not be published");
+    }
+    let serialized = match serde_json::to_value(status) {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(target: "vtcode.desktop", %error, "queued turn dispatched but its queue snapshot could not be serialized");
+            return Ok(());
+        }
+    };
+    if let Err(error) =
+        send_runtime_notification(notifications, protocol::method::TURN_QUEUE_STATUS, serialized, generation).await
+    {
+        tracing::warn!(target: "vtcode.desktop", %error, "queued turn dispatched but its queue snapshot could not be published");
+    }
     Ok(())
 }
 

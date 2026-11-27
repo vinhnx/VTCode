@@ -67,6 +67,37 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
     });
 }
 
+#[gpui_kit::test]
+fn steer_result_that_overshoots_its_response_still_claims_the_pending_row(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        view.queued_submissions.push(QueuedSubmission {
+            echo_id: "echo-fast".into(),
+            entry_id: Some("qe-1".into()),
+            prompt: "ship it".into(),
+            user_attachments: Vec::new(),
+            acknowledged: true,
+        });
+        // The response has not arrived yet, so no receipt id is bound.
+        let _ = view.steer_pending.insert("echo-fast".into(), String::new());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-arrived-first",
+                "entryId": "qe-1",
+                "accepted": true,
+                "intentId": "intent-1",
+                "queueDepth": 0,
+            })),
+            cx,
+        );
+        assert!(view.queued_submissions.is_empty(), "the accepted row must leave the queue mirror");
+        assert!(view.steer_pending.is_empty(), "the pending steer must be released");
+    });
+}
+
 /// The service publishes the terminal result before the queue snapshot (see
 /// `resolve_steer_receipt`). Steering a non-oldest row must therefore leave the
 /// client mirror holding the two survivors with their authoritative ids: the

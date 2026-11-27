@@ -256,24 +256,32 @@ async fn publish_thread_event_for_runtime(
         turn_id: turn_id.clone(),
         event,
     };
-    send_runtime_notification(
-        notifications,
-        protocol::method::THREAD_EVENT,
-        serde_json::to_value(notification)?,
-        generation,
-    )
-    .await?;
+    // Notification delivery is advisory: the queue slot and the drained batch
+    // were already committed under the state lock above. A disconnected client
+    // must never cost the user a queued prompt — it reconciles from history on
+    // reconnect. Dispatch the batch even when publishing fails.
+    let serialized = serde_json::to_value(notification)?;
+    if let Err(error) =
+        send_runtime_notification(notifications, protocol::method::THREAD_EVENT, serialized, generation).await
+    {
+        tracing::warn!(target: "vtcode.desktop", %error, "terminal thread event could not be published; draining queue anyway");
+    }
     if let (Some(status), Some(turn_id)) = (terminal_status, turn_id) {
-        send_runtime_notification(
+        if let Err(error) = send_runtime_notification(
             notifications,
             protocol::method::TURN_STATUS,
             json!({ "sessionId": session_id, "turnId": turn_id, "status": status }),
             generation,
         )
-        .await?;
+        .await
+        {
+            tracing::warn!(target: "vtcode.desktop", %error, "terminal turn status could not be published; draining queue anyway");
+        }
     }
-    if let Some(drained) = drained {
-        dispatch_drained_turn(state, notifications, turn_finished, session_id, drained).await?;
+    if let Some(drained) = drained
+        && let Err(error) = dispatch_drained_turn(state, notifications, turn_finished, session_id, drained).await
+    {
+        tracing::warn!(target: "vtcode.desktop", %error, "failed to dispatch queued turn after terminal event");
     }
     Ok(())
 }
