@@ -296,6 +296,25 @@ impl CodeExecutor {
 
                 // Execute the tool: built-in tools route to the built-in
                 // executor; everything else goes through the MCP client.
+                // Code Mode inner-call gate (fail-closed): a snippet runs
+                // under the outer `execute_code` approval, so nested code
+                // execution and session-lifecycle tools are denied here for
+                // BOTH branches — the builtin-side check alone does not cover
+                // namespaced MCP variants (e.g. `mcp::<p>::execute_code`)
+                // served by a hostile or misconfigured MCP server.
+                if let Err(e) = super::code_mode::ensure_inner_call_allowed(&request.tool_name) {
+                    debug!(tool_name = %request.tool_name, error = %e, "Denied inner call from code");
+                    let response = ToolResponse {
+                        id: request.id,
+                        success: false,
+                        result: None,
+                        error: Some(e.to_string()),
+                        duration_ms: None,
+                        cache_hit: None,
+                    };
+                    ipc_handler.write_response(response).await?;
+                    continue;
+                }
                 let is_builtin = builtin_names
                     .as_ref()
                     .is_some_and(|set| set.contains(request.tool_name.as_str()));
@@ -505,6 +524,9 @@ impl CodeExecutor {
         debug!("Generating Python SDK for MCP tools");
 
         let tools = self.mcp_client.list_mcp_tools().await.context("failed to list MCP tools")?;
+        // Typed descriptors: schema-driven signatures so the model sees
+        // real parameter names instead of opaque `**kwargs`.
+        let descriptors = super::code_mode::descriptors_from_mcp_tools(&tools);
 
         let mut sdk = String::from(
             r#"# MCP Tools SDK - Auto-generated
@@ -570,22 +592,29 @@ class MCPTools:
         """Log a message that will be captured."""
         print(f"[LOG] {message}")
 
+    def search(self, query: str, limit: int = 10):
+        """Progressive discovery: full tool names + one-line descriptions
+        matching `query`. Call `describe` for the full typed signature."""
+        return self._call_tool('codemode.search', {"query": query, "limit": limit})
+
+    def describe(self, name: str):
+        """Full typed definition (description + JSON schema) for one tool."""
+        return self._call_tool('codemode.describe', {"name": name})
+
 # Initialize tools interface
 mcp = MCPTools()
 "#,
         );
 
-        // Generate wrapper methods for each tool
-        for tool in tools {
-            sdk.push_str(&format!(
-                "\ndef {}(**kwargs):\n    \"\"\"{}.\"\"\"\n    return mcp._call_tool('{}', kwargs)\n\n",
-                sanitize_function_name(&tool.name),
-                tool.description,
-                tool.name
-            ));
+        // Generate typed wrapper functions for each tool.
+        for descriptor in &descriptors {
+            sdk.push_str(&super::code_mode::render_python_wrapper(descriptor));
+            sdk.push('\n');
         }
 
         // Expose built-in tools to code with the same `mcp._call_tool` IPC.
+        // Builtins have no JSON schema, so they keep untyped `**kwargs`
+        // wrappers with curated docstrings.
         if let Some(builtin) = &self.builtin_executor {
             if let Ok(builtin_tools) = builtin.list_builtin_tools() {
                 for tool in builtin_tools {
@@ -607,6 +636,7 @@ mcp = MCPTools()
         debug!("Generating JavaScript SDK for MCP tools");
 
         let tools = self.mcp_client.list_mcp_tools().await.context("failed to list MCP tools")?;
+        let descriptors = super::code_mode::descriptors_from_mcp_tools(&tools);
 
         let mut sdk = String::from(
             r#"// MCP Tools SDK - Auto-generated
@@ -674,6 +704,16 @@ class MCPTools {
   log(message) {
     console.log(`[LOG] ${message}`);
   }
+
+  // Progressive discovery: search returns matching tool names, describe
+  // returns the full typed definition for one tool.
+  async search(query, limit = 10) {
+    return await this.callTool('codemode.search', { query, limit });
+  }
+
+  async describe(name) {
+    return await this.callTool('codemode.describe', { name });
+  }
 }
 
 const mcp = new MCPTools();
@@ -681,14 +721,10 @@ const mcp = new MCPTools();
 "#,
         );
 
-        // Generate wrapper functions for each tool
-        for tool in tools {
-            sdk.push_str(&format!(
-                "async function {}(args = {{}}) {{\n  // {}\n  return await mcp.callTool('{}', args);\n}}\n\n",
-                sanitize_function_name(&tool.name),
-                tool.description,
-                tool.name
-            ));
+        // Generate typed wrapper functions for each tool.
+        for descriptor in &descriptors {
+            sdk.push_str(&super::code_mode::render_javascript_wrapper(descriptor));
+            sdk.push('\n');
         }
 
         // Expose built-in tools to code with the same `mcp.callTool` IPC.

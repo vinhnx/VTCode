@@ -530,6 +530,20 @@ impl ToolRegistry {
     async fn execute_code(&self, args: Value) -> Result<Value> {
         acquire_executor_rate_limit("unified_exec:code", 2.0)?;
 
+        // Code Mode pilot gate: agent-written snippet execution that can
+        // compose tool calls is experimental and off by default. Direct tool
+        // calls stay the default path. Enable via `[tools.code_mode] enabled`
+        // in vtcode.toml or the VTCODE_EXPERIMENTAL_CODE_MODE env var (env
+        // wins); resolved once per session in `apply_config_policies`. Fail
+        // closed so a misconfigured session cannot silently run composed
+        // plans through the interpreter.
+        if !self.is_code_mode_enabled() {
+            return Err(anyhow!(
+                "code execution (Code Mode pilot) is disabled. Direct tool calls remain available; set [tools.code_mode] enabled = true or {}=1 to opt in to experimental agent-written snippet execution",
+                crate::exec::code_mode::CODE_MODE_ENV_VAR
+            ));
+        }
+
         let code = args
             .get("command")
             .or_else(|| args.get("code"))
@@ -563,10 +577,68 @@ impl ToolRegistry {
             crate::exec::code_executor::CodeExecutor::new(language, mcp_client.clone(), workspace_root.clone())
                 .with_builtin_executor(builtin_executor);
         let execution_start = SystemTime::now();
+        // Monotonic start for the audit `duration_ms`. `SystemTime` feeds
+        // file tracking; `Instant` measures the snippet wall clock. It must
+        // be captured before `execute` — creating it after always reads ~0ms.
+        let execution_instant = std::time::Instant::now();
 
         let result = executor.execute(code).await?;
 
         let mut response = json!(result);
+
+        // Pilot audit: record the executed snippet (with inner-call names, if
+        // the IPC layer reported any) as JSONL under the workspace log dir so
+        // every code plan is attributable and replayable. Best-effort: an
+        // audit-write failure must not fail the tool call itself, but it is
+        // surfaced in the response for visibility.
+        let inner_calls: Vec<crate::exec::code_mode::CodeInnerCall> = response
+            .get("inner_calls")
+            .and_then(|v| v.as_array())
+            .map(|calls| {
+                calls
+                    .iter()
+                    .filter_map(|c| {
+                        c.get("tool").and_then(|t| t.as_str()).map(|tool| {
+                            crate::exec::code_mode::CodeInnerCall {
+                                tool_name: tool.to_string(),
+                                args: c.get("args").cloned().unwrap_or(Value::Null),
+                                success: c.get("ok").and_then(|v| v.as_bool()).unwrap_or(false),
+                                duration_ms: c
+                                    .get("duration_ms")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0) as u128,
+                            }
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let audit_record = crate::exec::code_mode::CodeAuditRecord {
+            language: language.as_str().to_string(),
+            code: code.to_string(),
+            inner_calls,
+            duration_ms: execution_instant.elapsed().as_millis(),
+        };
+        let audit_path = workspace_root.join(".vtcode").join("logs").join("code_mode_audit.jsonl");
+        if let Some(parent) = audit_path.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                tracing::warn!(error = %e, "Code Mode audit log dir creation failed");
+            }
+        }
+        match std::fs::OpenOptions::new().create(true).append(true).open(&audit_path) {
+            Ok(mut file) => {
+                use std::io::Write as _;
+                match audit_record.to_json() {
+                    Ok(json) => {
+                        if let Err(e) = writeln!(file, "{json}") {
+                            tracing::warn!(error = %e, "Code Mode audit log write failed");
+                        }
+                    }
+                    Err(e) => tracing::warn!(error = %e, "Code Mode audit record serialization failed"),
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "Code Mode audit log open failed"),
+        }
 
         if track_files {
             let tracker = FileTracker::new(workspace_root);

@@ -182,6 +182,10 @@ pub struct ToolRegistry {
     cached_available_tools: Arc<parking_lot::RwLock<Option<Vec<String>>>>,
     /// Active model-facing profile used by catalogue and policy projections.
     active_tool_profile: Arc<RwLock<crate::config::ToolProfile>>,
+    /// Effective Code Mode flag resolved in `apply_config_policies`
+    /// (`[tools.code_mode] enabled` OR `VTCODE_EXPERIMENTAL_CODE_MODE`).
+    /// Fail-closed default: `false` until session config is applied.
+    code_mode_enabled: Arc<RwLock<bool>>,
     /// Callback for streaming tool output and progress
     progress_callback: Arc<RwLock<Option<ToolProgressCallback>>>,
     // Performance Observability
@@ -287,6 +291,11 @@ impl BuiltinToolExecutor for ToolRegistry {
         tool_name: &str,
         args: &serde_json::Value,
     ) -> anyhow::Result<serde_json::Value> {
+        // Code Mode inner-call gate: snippets run under the outer plan
+        // approval, so nested code execution and session-lifecycle tools are
+        // denied fail-closed here. Direct agent calls use the normal tool
+        // path, not this IPC executor, and are unaffected.
+        crate::exec::code_mode::ensure_inner_call_allowed(tool_name)?;
         if !BUILTIN_CODE_TOOLS.contains(&tool_name) {
             anyhow::bail!("tool '{tool_name}' is not exposed to code snippets");
         }

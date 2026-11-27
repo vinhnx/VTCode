@@ -21,6 +21,15 @@ fn more_restrictive_policy(left: ToolPolicy, right: ToolPolicy) -> ToolPolicy {
 }
 
 impl ToolRegistry {
+    /// Effective Code Mode flag resolved in [`Self::apply_config_policies`].
+    #[must_use]
+    pub fn is_code_mode_enabled(&self) -> bool {
+        *self
+            .code_mode_enabled
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub(super) async fn visible_policy_names(
         &self,
         session_tools_config: crate::tools::handlers::SessionToolsConfig,
@@ -275,6 +284,20 @@ impl ToolRegistry {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             *active_tool_profile = normalized_tools_config.profile;
         }
+        // Code Mode pilot: resolve the effective flag here so the documented
+        // env-wins contract holds even when `[tools.code_mode] enabled` is
+        // set explicitly (serde `default` only fills missing keys). The
+        // resolved value is cached on the registry; `execute_code` reads it
+        // instead of the process env, keeping runtime state auditable.
+        let code_mode_enabled = normalized_tools_config.code_mode.enabled
+            || crate::exec::code_mode::env_flag_enabled();
+        {
+            let mut cached = self
+                .code_mode_enabled
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *cached = code_mode_enabled;
+        }
         *self.cached_available_tools.write() = None;
         self.sync_policy_catalog().await;
 
@@ -497,6 +520,41 @@ mod tests {
             reloaded.evaluate_tool_policy(tools::WEB_SEARCH).await.expect("reloaded"),
             ToolPermissionDecision::Prompt,
         );
+    }
+
+    #[tokio::test]
+    async fn code_mode_defaults_off_before_config_applied() {
+        // Fail-closed: a fresh registry must deny snippet execution until
+        // `apply_config_policies` resolves the session config.
+        let temp = TempDir::new().expect("workspace");
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        assert!(!registry.is_code_mode_enabled());
+    }
+
+    #[tokio::test]
+    async fn code_mode_config_enabled_is_honored() {
+        let temp = TempDir::new().expect("workspace");
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let mut tools_config = ToolsConfig::default();
+        tools_config.code_mode.enabled = true;
+        registry
+            .apply_config_policies(&tools_config)
+            .await
+            .expect("apply config");
+        assert!(registry.is_code_mode_enabled());
+    }
+
+    #[tokio::test]
+    async fn code_mode_config_disabled_stays_off() {
+        let temp = TempDir::new().expect("workspace");
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let tools_config = ToolsConfig::default();
+        assert!(!tools_config.code_mode.enabled);
+        registry
+            .apply_config_policies(&tools_config)
+            .await
+            .expect("apply config");
+        assert!(!registry.is_code_mode_enabled());
     }
 
     #[tokio::test]

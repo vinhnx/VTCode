@@ -28,6 +28,11 @@ pub const VTCODE_HTTP_REQUEST_TIMEOUT_SECS: &str = "VTCODE_HTTP_REQUEST_TIMEOUT_
 /// when `[timeouts] http_download_seconds` is absent from `vtcode.toml`.
 pub const VTCODE_HTTP_DOWNLOAD_TIMEOUT_SECS: &str = "VTCODE_HTTP_DOWNLOAD_TIMEOUT_SECS";
 
+/// Opt-in flag for the experimental Code Mode pilot (agent-written snippet
+/// execution). Recognized booleans: `1/true/yes/on` enable,
+/// `0/false/no/off` disable. Unset or unrecognized means disabled.
+pub const VTCODE_EXPERIMENTAL_CODE_MODE: &str = "VTCODE_EXPERIMENTAL_CODE_MODE";
+
 pub const OLLAMA_BASE_URL: &str = "OLLAMA_BASE_URL";
 pub const MIMO_BASE_URL: &str = "MIMO_BASE_URL";
 pub const MIMO_TOKEN_PLAN_BASE_URL: &str = "MIMO_TOKEN_PLAN_BASE_URL";

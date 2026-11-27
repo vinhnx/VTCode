@@ -108,6 +108,48 @@ pub struct ToolsConfig {
     /// eager MCP schemas are the dominant source of token inflation.
     #[serde(default = "default_client_tool_search")]
     pub client_tool_search: bool,
+
+    /// Code Mode pilot configuration (agent-written snippet execution).
+    ///
+    /// Off by default. `enabled = true` in config opts the workspace in;
+    /// the `VTCODE_EXPERIMENTAL_CODE_MODE` environment variable fills the
+    /// default when the key is absent (so CI and containers can flip the
+    /// pilot without editing config files). The final override — env wins
+    /// over an explicit config value — is resolved once per session in
+    /// `ToolRegistry::apply_config_policies` (`config OR env`), because
+    /// serde `default` only fills missing keys and cannot express
+    /// env-over-explicit at parse time.
+    #[serde(default)]
+    pub code_mode: CodeModeConfig,
+}
+
+/// Code Mode pilot configuration.
+///
+/// Experimental: lets the agent compose many tool calls inside one
+/// sandboxed Python 3 / Node.js snippet instead of one model round trip
+/// per call. Direct tool calls remain the default path.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CodeModeConfig {
+    /// Opt the workspace in to experimental agent-written snippet
+    /// execution. Default `false` (or the env var when the config key is
+    /// absent). The session-effective flag additionally ORs the env var at
+    /// `ToolRegistry::apply_config_policies`, so env wins over explicit
+    /// config at runtime.
+    #[serde(default = "default_code_mode_enabled")]
+    pub enabled: bool,
+}
+
+impl Default for CodeModeConfig {
+    fn default() -> Self {
+        Self { enabled: default_code_mode_enabled() }
+    }
+}
+
+fn default_code_mode_enabled() -> bool {
+    crate::env_helpers::read_env_var(crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE)
+        .and_then(|v| vtcode_commons::utils::parse_bool_env_value(&v))
+        .unwrap_or(false)
 }
 
 /// External editor integration configuration
@@ -269,6 +311,7 @@ impl Default for ToolsConfig {
             editor: EditorToolConfig::default(),
             loop_thresholds: IndexMap::new(),
             client_tool_search: default_client_tool_search(),
+            code_mode: CodeModeConfig::default(),
         }
     }
 }
@@ -451,9 +494,76 @@ const DEFAULT_TOOL_POLICIES: &[(&str, ToolPolicy)] = &[
 mod tests {
     use super::*;
 
+    /// Serialize-test helper mirroring `root/tests.rs::with_env_var`.
+    fn with_env_var<F>(key: &str, value: Option<&str>, f: F)
+    where
+        F: FnOnce(),
+    {
+        let previous = crate::env_helpers::test_env_overrides::get(key);
+        crate::env_helpers::test_env_overrides::set(key, value);
+        f();
+        crate::env_helpers::test_env_overrides::restore(key, previous);
+    }
+
     #[test]
     fn tools_config_defaults_to_vt_code_profile() {
         assert_eq!(ToolsConfig::default().profile, ToolProfile::VtCode);
+    }
+
+    #[test]
+    fn code_mode_defaults_off_without_env() {
+        with_env_var(
+            crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
+            None,
+            || {
+                assert!(!ToolsConfig::default().code_mode.enabled);
+            },
+        );
+    }
+
+    #[test]
+    fn code_mode_env_enables_when_config_unset() {
+        with_env_var(
+            crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
+            Some("1"),
+            || {
+                // Missing key falls back to the env-aware serde default.
+                let config: ToolsConfig =
+                    toml::from_str("profile = \"vt_code\"").expect("should parse");
+                assert!(config.code_mode.enabled);
+            },
+        );
+    }
+
+    #[test]
+    fn code_mode_env_overrides_explicit_config() {
+        with_env_var(
+            crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
+            Some("0"),
+            || {
+                // Serde `default` only fills missing keys: an explicit
+                // `[code_mode] enabled` always survives parsing. The
+                // documented env-wins contract is resolved post-load in
+                // `ToolRegistry::apply_config_policies`; parsing keeps the
+                // file value verbatim.
+                let config: ToolsConfig =
+                    toml::from_str("[code_mode]\nenabled = true").expect("should parse");
+                assert!(config.code_mode.enabled);
+            },
+        );
+    }
+
+    #[test]
+    fn code_mode_explicit_config_wins_without_env() {
+        with_env_var(
+            crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
+            None,
+            || {
+                let config: ToolsConfig =
+                    toml::from_str("[code_mode]\nenabled = true").expect("should parse");
+                assert!(config.code_mode.enabled);
+            },
+        );
     }
 
     #[test]

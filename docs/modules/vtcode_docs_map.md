@@ -142,6 +142,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Checkpoints and combined rewind?", "How does Rewind in the terminal
     work?"
 
+- **File**: `docs/development/code-mode-pilot.md`
+  - **Content**: Code Mode Pilot (Experimental)
+  - **Topics**: What it is, When to use it, How it works in VT Code, Snippet authoring, Approval model
+  - **User Questions**: "What can you tell me about Code Mode Pilot (Experimental)?", "How does What it is work?", "How
+    does When to use it work?"
+
 - **File**: `docs/development/coderabbit.md`
   - **Content**: CodeRabbit Setup
   - **Topics**: What is configured today, Repository settings walkthrough, Verify (not configured), Local CLI review,
