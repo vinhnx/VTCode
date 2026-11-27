@@ -1,4 +1,5 @@
 use super::*;
+use super::tool_result_clearing::CLEARED_TOOL_INPUT_PLACEHOLDER;
 use crate::config::VTCodeConfig;
 use crate::llm::provider::{LLMError, LLMProvider, LLMRequest, LLMResponse, MessageRole, ToolCall};
 
