@@ -535,55 +535,7 @@ impl SearchableListItem for TurnCompletionModeOption {
 
 pub(super) type TurnCompletionModeSelectState = SelectState<SearchableVec<TurnCompletionModeOption>>;
 
-/// Client-local notification delivery preferences. Every toggle is optional
-/// so a missing value keeps existing installs on the default behavior.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub(super) struct NotificationPreferences {
-    /// Master toggle for desktop and in-app notifications.
-    pub enabled: Option<bool>,
-    /// When turn-terminal notifications post (`always`/`unfocused`/`never`).
-    pub turn_completion: Option<String>,
-    /// Notify on approval and permission prompts.
-    pub permission_prompts: Option<bool>,
-    /// Notify on questions needing input to continue.
-    pub questions: Option<bool>,
-    /// Notify when a newer VT Code release is available.
-    pub updates: Option<bool>,
-    /// Latest release version already announced; suppresses repeat banners.
-    pub last_notified_update: Option<String>,
-    /// Legacy client-local marker for the post-update "what's new" moment.
-    /// The shared update cache owns the real seen marker now (so the CLI and
-    /// desktop never repeat one release); this field is kept only so older
-    /// preference files deserialize without loss.
-    pub last_seen_changelog_version: Option<String>,
-}
-
-impl NotificationPreferences {
-    pub(super) fn enabled(&self) -> bool {
-        self.enabled.unwrap_or(true)
-    }
-
-    pub(super) fn turn_completion(&self) -> TurnCompletionMode {
-        TurnCompletionMode::from_saved(self.turn_completion.as_deref())
-    }
-
-    pub(super) fn set_turn_completion(&mut self, mode: TurnCompletionMode) {
-        self.turn_completion = Some(mode.id().to_owned());
-    }
-
-    pub(super) fn permission_prompts(&self) -> bool {
-        self.permission_prompts.unwrap_or(true)
-    }
-
-    pub(super) fn questions(&self) -> bool {
-        self.questions.unwrap_or(true)
-    }
-
-    pub(super) fn updates(&self) -> bool {
-        self.updates.unwrap_or(true)
-    }
-}
+pub(super) use notifications::NotificationPreferences;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -638,6 +590,10 @@ pub(super) struct Preferences {
     /// overrides so a workspace that was set up once stays set up.
     #[serde(default)]
     pub workspace_onboarding: std::collections::BTreeMap<String, onboarding::WorkspaceOnboardingState>,
+    /// Local dismissal state for the Restricted Mode wizard and banner.
+    /// Trust itself lives in the shared CLI store, never here.
+    #[serde(default)]
+    pub workspace_trust_ui: std::collections::BTreeMap<String, workspace_trust::WorkspaceTrustUiState>,
     /// Reasoning effort levels shown in model controls. Missing means every
     /// allowed level; unknown entries are ignored on read.
     pub available_efforts: Option<Vec<String>>,
@@ -916,9 +872,12 @@ impl Preferences {
         let onboarding_count = self.workspace_onboarding.len();
         self.workspace_onboarding
             .retain(|path, _| self.recent_workspaces.contains(path));
+        let trust_ui_count = self.workspace_trust_ui.len();
+        self.workspace_trust_ui.retain(|path, _| self.recent_workspaces.contains(path));
         !already_current
             || self.workspace_permissions.len() != permission_count
             || self.workspace_onboarding.len() != onboarding_count
+            || self.workspace_trust_ui.len() != trust_ui_count
     }
 
     /// The saved pane widths, applied without clamping surprises.
@@ -984,8 +943,10 @@ pub(super) use terminal::{
 
 mod chat_width;
 pub(super) use chat_width::{ChatWidth, ChatWidthOption, ChatWidthSelectState};
+mod notifications;
 mod onboarding;
 mod paths;
+mod workspace_trust;
 pub(super) use paths::*;
 mod storage;
 

@@ -19,6 +19,9 @@
   config file paths, full TOML, or credentials.
 - `config/secret/store` is the one credential-carrying command: the key travels the local channel only, responses and
   errors carry provider labels, and `SecretStoreParams` redacts the key in `Debug`.
+- `workspace/trust/update` grants or revokes shared CLI trust: grants target only the service workspace and require
+  `confirmed` from the desktop consent modal; revoke carries an exact stored key that the service matches as opaque data,
+  never as a filesystem path. Snapshot absence means restricted (fail closed).
 - Use `vtcode-exec-events` history types; review/activity snapshots never replay live lifecycle events.
 - Hidden model-only history rows retain archive indices; only system rows may be omitted from the visible transcript.
 - Shared scalar wire values (method names, sentinel ids like `SESSION_START_TURN_ID`) live as `pub const` here

@@ -107,6 +107,17 @@ pub struct WorkspaceTrustRecord {
     pub trusted_at: u64,
 }
 
+/// One persisted workspace trust entry, including its canonical key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceTrustEntry {
+    /// Canonical workspace path used as the store key.
+    pub workspace: String,
+    /// Trust level assigned to the workspace.
+    pub level: WorkspaceTrustLevel,
+    /// Unix timestamp when trust was granted.
+    pub trusted_at: u64,
+}
+
 /// Per-workspace approval record for workspace-controlled lifecycle hooks.
 ///
 /// The approval is bound to a digest of the exact workspace-sourced hook
@@ -337,7 +348,17 @@ impl DotManager {
     /// Persist a workspace trust level in the dot configuration.
     pub async fn update_workspace_trust(&self, workspace: &Path, level: WorkspaceTrustLevel) -> Result<(), DotError> {
         let workspace_key = workspace_trust_key(workspace);
+        self.update_workspace_trust_key(&workspace_key, level).await
+    }
+
+    /// Persist a trust level under an exact, already-canonical store key.
+    pub async fn update_workspace_trust_key(
+        &self,
+        workspace_key: &str,
+        level: WorkspaceTrustLevel,
+    ) -> Result<(), DotError> {
         let trusted_at = unix_timestamp_secs()?;
+        let workspace_key = workspace_key.to_owned();
 
         self.update_config(|cfg| {
             cfg.workspace_trust
@@ -345,6 +366,46 @@ impl DotManager {
                 .insert(workspace_key, WorkspaceTrustRecord { level, trusted_at });
         })
         .await
+    }
+
+    /// List every persisted trust entry, ordered by canonical path.
+    pub async fn workspace_trust_entries(&self) -> Result<Vec<WorkspaceTrustEntry>, DotError> {
+        let config = self.load_config().await?;
+        let mut entries: Vec<WorkspaceTrustEntry> = config
+            .workspace_trust
+            .entries
+            .into_iter()
+            .map(|(workspace, record)| WorkspaceTrustEntry {
+                workspace,
+                level: record.level,
+                trusted_at: record.trusted_at,
+            })
+            .collect();
+        entries.sort_by(|left, right| left.workspace.cmp(&right.workspace));
+        Ok(entries)
+    }
+
+    /// Revoke trust for a workspace identified by its canonical path.
+    pub async fn revoke_workspace_trust(&self, workspace: &Path) -> Result<bool, DotError> {
+        self.revoke_workspace_trust_key(&workspace_trust_key(workspace)).await
+    }
+
+    /// Revoke one exact persisted trust key, returning whether it existed.
+    ///
+    /// The key is treated as opaque data: it is never canonicalized or used as
+    /// a filesystem path, so a caller cannot widen the operation to another
+    /// workspace through path tricks.
+    pub async fn revoke_workspace_trust_key(&self, workspace_key: &str) -> Result<bool, DotError> {
+        let config = self.load_config().await?;
+        if !config.workspace_trust.entries.contains_key(workspace_key) {
+            return Ok(false);
+        }
+        let workspace_key = workspace_key.to_owned();
+        self.update_config(|cfg| {
+            cfg.workspace_trust.entries.remove(&workspace_key);
+        })
+        .await?;
+        Ok(true)
     }
 
     /// Load the lifecycle hook approval record for a workspace, if any.
@@ -768,6 +829,30 @@ pub async fn update_workspace_trust(workspace: &Path, level: WorkspaceTrustLevel
     manager.update_workspace_trust(workspace, level).await
 }
 
+/// Persist a trust level under an exact, already-canonical store key.
+pub async fn update_workspace_trust_key(workspace_key: &str, level: WorkspaceTrustLevel) -> Result<(), DotError> {
+    let manager = clone_manager()?;
+    manager.update_workspace_trust_key(workspace_key, level).await
+}
+
+/// List all persisted workspace trust entries, ordered by canonical path.
+pub async fn workspace_trust_entries() -> Result<Vec<WorkspaceTrustEntry>, DotError> {
+    let manager = clone_manager()?;
+    manager.workspace_trust_entries().await
+}
+
+/// Revoke trust for a workspace identified by its canonical path.
+pub async fn revoke_workspace_trust(workspace: &Path) -> Result<bool, DotError> {
+    let manager = clone_manager()?;
+    manager.revoke_workspace_trust(workspace).await
+}
+
+/// Revoke one exact persisted trust key without interpreting it as a path.
+pub async fn revoke_workspace_trust_key(workspace_key: &str) -> Result<bool, DotError> {
+    let manager = clone_manager()?;
+    manager.revoke_workspace_trust_key(workspace_key).await
+}
+
 /// Load the lifecycle hook approval record recorded for a workspace, if any.
 pub async fn load_lifecycle_hook_approval(workspace: &Path) -> Result<Option<LifecycleHookApprovalRecord>, DotError> {
     let manager = clone_manager()?;
@@ -799,132 +884,4 @@ pub async fn update_model_preference(provider: &str, model: &str) -> Result<(), 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
-
-    #[test]
-    fn desktop_notice_defaults_when_missing_from_stored_config() {
-        // Pre-feature config files lack the section entirely.
-        let mut stored = serde_json::to_value(DotConfig::default()).expect("serialize default");
-        stored.as_object_mut().expect("object").remove("desktop_notice");
-
-        let config: DotConfig = serde_json::from_value(stored).expect("old config parses");
-
-        assert_eq!(config.desktop_notice.last_shown_unix_secs, None);
-    }
-
-    #[tokio::test]
-    async fn test_dot_manager_initialization() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_dir = temp_dir.path().join(".vtcode");
-
-        // Test directory creation
-        assert!(!config_dir.exists());
-
-        let manager = DotManager {
-            config_dir: config_dir.clone(),
-            cache_dir: config_dir.join("cache"),
-            state_dir: config_dir.join("state"),
-            config_file: config_dir.join("config.toml"),
-        };
-
-        manager.initialize().await.unwrap();
-        assert!(config_dir.exists());
-        assert!(config_dir.join("cache").exists());
-        assert!(manager.logs_dir().exists());
-    }
-
-    #[tokio::test]
-    async fn test_config_save_load() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_dir = temp_dir.path().join(".vtcode");
-
-        let manager = DotManager {
-            config_dir: config_dir.clone(),
-            cache_dir: config_dir.join("cache"),
-            state_dir: config_dir.join("state"),
-            config_file: config_dir.join("config.toml"),
-        };
-
-        manager.initialize().await.unwrap();
-
-        let mut config = DotConfig::default();
-        config.preferences.default_model = "test-model".to_owned();
-
-        manager.save_config(&config).await.unwrap();
-        let loaded_config = manager.load_config().await.unwrap();
-
-        assert_eq!(loaded_config.preferences.default_model, "test-model");
-    }
-
-    #[tokio::test]
-    async fn lifecycle_hook_approval_round_trip() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_dir = temp_dir.path().join(".vtcode");
-
-        let manager = DotManager {
-            config_dir: config_dir.clone(),
-            cache_dir: config_dir.join("cache"),
-            state_dir: config_dir.join("state"),
-            config_file: config_dir.join("config.toml"),
-        };
-        manager.initialize().await.unwrap();
-
-        let workspace = temp_dir.path().join("ws");
-        std::fs::create_dir_all(&workspace).unwrap();
-
-        assert!(
-            manager.lifecycle_hook_approval(&workspace).await.unwrap().is_none(),
-            "no approval before any is granted"
-        );
-
-        manager
-            .update_lifecycle_hook_approval(&workspace, "digest-1".to_owned())
-            .await
-            .unwrap();
-        let record = manager.lifecycle_hook_approval(&workspace).await.unwrap().unwrap();
-        assert_eq!(record.config_digest, "digest-1");
-
-        // A newer approval replaces the earlier one for the same workspace.
-        manager
-            .update_lifecycle_hook_approval(&workspace, "digest-2".to_owned())
-            .await
-            .unwrap();
-        let record = manager.lifecycle_hook_approval(&workspace).await.unwrap().unwrap();
-        assert_eq!(record.config_digest, "digest-2");
-
-        // A different workspace keeps its own (absent) record.
-        let other_workspace = temp_dir.path().join("other");
-        std::fs::create_dir_all(&other_workspace).unwrap();
-        assert!(manager.lifecycle_hook_approval(&other_workspace).await.unwrap().is_none());
-    }
-
-    #[test]
-    fn legacy_top_level_default_provider_promotes_to_preferences() {
-        let mut value: toml::Value = toml::from_str("default_provider = \"ollama\"\n").expect("legacy toml");
-        normalize_legacy_top_level_provider_aliases(&mut value);
-        assert_eq!(
-            value
-                .get("preferences")
-                .and_then(|prefs| prefs.get("default_provider"))
-                .and_then(|v| v.as_str()),
-            Some("ollama")
-        );
-    }
-
-    #[test]
-    fn explicit_preferences_win_over_legacy_top_level_alias() {
-        let mut value: toml::Value =
-            toml::from_str("default_provider = \"ollama\"\n[preferences]\ndefault_provider = \"openai\"\n")
-                .expect("mixed toml");
-        normalize_legacy_top_level_provider_aliases(&mut value);
-        assert_eq!(
-            value
-                .get("preferences")
-                .and_then(|prefs| prefs.get("default_provider"))
-                .and_then(|v| v.as_str()),
-            Some("openai")
-        );
-    }
-}
+mod tests;

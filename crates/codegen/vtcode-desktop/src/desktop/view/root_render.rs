@@ -78,6 +78,8 @@ impl DesktopView {
                 |column| column.child(self.render_thread_header(cx.theme())),
             )
             .when(self.release_notes_banner_visible(), |column| column.child(self.render_release_notes_banner(cx)))
+            .when(self.should_show_trust_banner(), |column| column.child(self.render_trust_banner(cx)))
+            .when(self.should_render_forced_trust_panel(), |column| column.child(self.render_trust_wizard(cx)))
             .when(self.pending_navigation.is_some() && !self.pending_blank_transition(), |column| {
                 column.child(self.render_navigation_loading(cx))
             })
@@ -532,6 +534,9 @@ impl Render for DesktopView {
         }
         if self.full_access_confirm.is_some() {
             body = body.child(self.render_full_access_confirm(cx));
+        }
+        if self.workspace_trust_confirm.is_some() {
+            body = body.child(self.render_trust_consent(cx));
         }
         if self.running_confirm.is_some() {
             body = body.child(self.render_running_confirm(cx));

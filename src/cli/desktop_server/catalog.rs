@@ -210,6 +210,7 @@ pub(super) async fn configuration_snapshot(
     );
     Ok(ConfigurationSnapshot {
         bundled_skills_consent: bundled_skills_consent(&context.workspace),
+        workspace_trust: workspace_trust::snapshot(&context.workspace).await,
         session_options: Some(protocol::SessionOptionsSnapshot {
             permission_mode: if options.permission_mode == Some(protocol::PermissionMode::FullAccess) {
                 protocol::PermissionMode::FullAccess

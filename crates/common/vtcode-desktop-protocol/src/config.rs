@@ -37,6 +37,9 @@ pub struct ConfigurationSnapshot {
     /// Ask-first consent state for bundled system skills, absent on older services.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundled_skills_consent: Option<BundledSkillsConsent>,
+    /// Shared CLI workspace trust state, restricted when absent on older services.
+    #[serde(default)]
+    pub workspace_trust: super::trust::WorkspaceTrustSnapshot,
 }
 
 /// Ask-first consent state for installing bundled system skills.

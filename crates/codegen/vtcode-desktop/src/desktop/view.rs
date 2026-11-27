@@ -62,8 +62,8 @@ use gpui_kit::{
     Anchor, Animation, AnimationExt, AnyElement, App, Axis, Context, CursorStyle, DragMoveEvent, Entity, ExternalPaths,
     FocusHandle, Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, Menu, MenuItem, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, NavigationDirection, NoAction, OsAction, PathPromptOptions, Pixels, Render,
-    ScrollEvent, ScrollHandle, Size, Subscription, SystemMenuType, Task, TestSupportExt, WeakEntity, Window, actions,
-    anchored, deferred, div, img, point, px, size,
+    ScrollEvent, ScrollHandle, Size, Subscription, SystemMenuType, Task, TestSupportExt, WeakEntity, Window, anchored,
+    deferred, div, img, point, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -198,6 +198,7 @@ mod webmcp;
 mod welcome_copy;
 mod workspace;
 mod workspace_review;
+mod workspace_trust;
 use super::localization::{UiLanguageOption, UiLanguageSelectState};
 #[cfg(test)]
 use backend_events::*;
@@ -224,6 +225,7 @@ use typography::FontTarget;
 mod view_extras;
 pub(super) use view_extras::*;
 use workspace_review::WorkspaceReviewState;
+use workspace_trust::WorkspaceTrustConfirmState;
 
 const MAX_UI_EVENTS_PER_TICK: usize = 64;
 const DEFAULT_UI_FONT_SIZE: f32 = 16.;
@@ -313,98 +315,8 @@ fn detach_task_slot<T>(slot: &mut Option<Task<T>>) {
     }
 }
 
-actions!(
-    desktop,
-    [
-        OpenCommandPalette,
-        OpenConversationSearch,
-        OpenSettingsSearch,
-        OpenModelPicker,
-        OpenEffortPicker,
-        OpenAddContext,
-        OpenPermissions,
-        OpenModePicker,
-        OnboardingReady,
-        OpenSelectedFile,
-        SelectFirstFile,
-        SelectLastFile,
-        RenameSelectedFile,
-        DeleteSelectedFile,
-        NewSession,
-        CloseSession,
-        OpenCliHandoff,
-        ChooseWorkspace,
-        FocusComposer,
-        OpenUtilities,
-        OpenWorkspaceFiles,
-        OpenWorkspaceReview,
-        OpenThreadBrowser,
-        RefreshWorkspace,
-        GoHome,
-        NavigateBack,
-        NavigateForward,
-        ToggleInspector,
-        ToggleSidebar,
-        ToggleZenMode,
-        ToggleStatusBar,
-        ToggleFullScreen,
-        ToggleTerminal,
-        ReloadCliSettings,
-        SyncCliTheme,
-        NextInspectorTab,
-        PreviousInspectorTab,
-        FirstInspectorTab,
-        LastInspectorTab,
-        NextSettingsTab,
-        PreviousSettingsTab,
-        FirstSettingsTab,
-        LastSettingsTab,
-        NextReviewChange,
-        PreviousReviewChange,
-        NextReviewFile,
-        PreviousReviewFile,
-        CancelRun,
-        BackgroundOperation,
-        QueueBatched,
-        OpenPromptHistory,
-        CycleHistoryScope,
-        CancelPromptHistory,
-        TakeLatestQueued,
-        HistoryPrevious,
-        HistoryNext,
-        TranscriptPrevious,
-        TranscriptNext,
-        TranscriptFirst,
-        TranscriptLast,
-        SessionPrevious,
-        SessionNext,
-        SessionFirst,
-        SessionLast,
-        OpenSelectedSession,
-        NextThreadTab,
-        PreviousThreadTab,
-        FirstThreadTab,
-        LastThreadTab,
-        OpenSelectedThreadTab,
-        ActivityPrevious,
-        ActivityNext,
-        ActivityFirst,
-        ActivityLast,
-        DeleteHighlightedSession,
-        DismissOverlay,
-        OpenSettings,
-        CloseWindow,
-        MinimizeWindow,
-        ZoomWindow,
-        ShowMainWindow,
-        QuitApplication,
-        HideApplication,
-        HideOtherApplications,
-        ShowAllApplications,
-        AboutApplication,
-        OpenHelp
-    ]
-);
+mod actions;
+pub(super) use actions::*;
 
 struct DesktopView {
     focus_handle: FocusHandle,
@@ -588,6 +500,15 @@ struct DesktopView {
     pending_permission_choice: Option<protocol::PermissionMode>,
     full_access_confirm: Option<FullAccessConfirmState>,
     full_access_focus: FocusHandle,
+    /// Pending full-auto trust consent, plus the focus handle for its dialog.
+    workspace_trust_confirm: Option<WorkspaceTrustConfirmState>,
+    workspace_trust_focus: FocusHandle,
+    /// A trust write is in flight; trust actions stay disabled until it lands.
+    workspace_trust_pending: bool,
+    /// `Manage` forces the wizard open even when it was previously dismissed.
+    workspace_trust_wizard_forced: bool,
+    /// Whether the trusted-folders list shows every row.
+    workspace_trust_entries_expanded: bool,
     diagnostics_repairs: Option<Vec<protocol::DiagnosticsRepair>>,
     diagnostics_pending: bool,
     diagnostics_expanded: Option<String>,

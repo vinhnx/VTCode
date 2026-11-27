@@ -592,6 +592,10 @@ impl DesktopView {
         } else if self.running_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_running_confirm(window, cx);
+        } else if self.workspace_trust_confirm.is_some() {
+            // Painted after the full-access modal, so Escape reaches it first.
+            self.disarm_double_escape();
+            self.cancel_trust_consent(window, cx);
         } else if self.full_access_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_full_access_confirm(window, cx);

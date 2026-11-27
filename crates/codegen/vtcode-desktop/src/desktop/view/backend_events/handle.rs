@@ -21,6 +21,7 @@ impl DesktopView {
                     | protocol::method::CONFIG_OPTIONS
                     | protocol::method::CONFIG_THEME
                     | protocol::method::CONFIG_SETTINGS_WRITE
+                    | protocol::method::WORKSPACE_TRUST_UPDATE
                     | protocol::method::CONFIG_SECRET_STORE
                     | protocol::method::TURN_SUBMIT
             )
@@ -179,6 +180,9 @@ impl DesktopView {
                     }
                     protocol::method::CONFIG_SETTINGS_WRITE => {
                         self.handle_cli_config_write_response(result, cx);
+                    }
+                    protocol::method::WORKSPACE_TRUST_UPDATE => {
+                        self.apply_workspace_trust_response(result, cx);
                     }
                     protocol::method::CONFIG_OPEN_FILE => {
                         self.handle_config_open_file_response(cx);

@@ -18,7 +18,7 @@ impl DesktopView {
     /// sessions in a newly opened folder do not suppress the panel: completion
     /// is tracked per workspace, not per conversation.
     pub(in crate::desktop::view) fn should_show_onboarding(&self) -> bool {
-        if self.workspace.is_none() || !self.session_list_received {
+        if self.workspace.is_none() || !self.session_list_received || self.should_show_trust_wizard() {
             return false;
         }
         self.permission_workspace_key()

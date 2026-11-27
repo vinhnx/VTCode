@@ -3,7 +3,7 @@
 use super::*;
 
 impl DesktopView {
-    pub(super) fn render_welcome(&self, connecting: bool, window: &Window, cx: &App) -> impl IntoElement {
+    pub(super) fn render_welcome(&self, connecting: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let (group_id, group_label, title_id) = if self.zen_mode {
             ("zen-welcome", rust_i18n::t!("app.transcript.zen_start_label"), "zen-welcome-prompt")
@@ -92,8 +92,13 @@ impl DesktopView {
         );
         // First-workspace onboarding sits below the steady heading row so it
         // never shifts the greeting or brand mark.
-        let prelude =
-            prelude.when(self.should_show_onboarding(), |prelude| prelude.child(self.render_onboarding_panel(cx)));
+        // Restricted Mode takes the welcome slot until the workspace is
+        // trusted or the user dismisses it; the setup panel follows after.
+        let prelude = prelude
+            .when(self.should_show_onboarding(), |prelude| prelude.child(self.render_onboarding_panel(cx)))
+            .when(self.should_show_trust_wizard() && !self.workspace_trust_wizard_forced, |prelude| {
+                prelude.child(self.render_trust_wizard(cx))
+            });
 
         div()
             .id(group_id)

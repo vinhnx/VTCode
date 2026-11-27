@@ -468,6 +468,7 @@ fn optional_protocol_extensions_are_camel_cased() -> Result<(), Box<dyn Error>> 
         session_options: None,
         secret_store: None,
         bundled_skills_consent: Some(BundledSkillsConsent::Unasked),
+        workspace_trust: WorkspaceTrustSnapshot::default(),
     })?;
     assert_eq!(value["sandbox"], "Ask before protected actions");
     assert_eq!(value["contextWindow"], 131_072);

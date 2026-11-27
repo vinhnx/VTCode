@@ -66,6 +66,8 @@ pub const CONFIG_THEME: &str = "config/theme";
 pub const CONFIG_SETTINGS_READ: &str = "config/settings/read";
 /// Persist one CLI setting through the shared configuration service.
 pub const CONFIG_SETTINGS_WRITE: &str = "config/settings/write";
+/// Grant or revoke workspace trust in the shared CLI trust store.
+pub const WORKSPACE_TRUST_UPDATE: &str = "workspace/trust/update";
 /// Open one layered config file in the platform default editor.
 pub const CONFIG_OPEN_FILE: &str = "config/openFile";
 /// Discover installed CLI skills and Agent Plugins.

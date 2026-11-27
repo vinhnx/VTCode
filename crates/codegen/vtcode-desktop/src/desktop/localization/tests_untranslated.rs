@@ -366,3 +366,60 @@ fn terminal_program_status_copy_resolves_in_every_language() {
     assert_eq!(rust_i18n::t!("app.navigation.terminal_status_done", locale = "en").to_string(), "Done");
     assert_eq!(rust_i18n::t!("app.navigation.terminal_status_error", locale = "en").to_string(), "Failed");
 }
+
+#[test]
+fn workspace_trust_copy_resolves_in_every_language() {
+    // English literals by design until full translations ship: this pins
+    // resolution (no assert_ne) and keeps interpolation intact.
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for key in [
+            "app.trust.banner_text",
+            "app.trust.banner_manage",
+            "app.trust.banner_learn_more",
+            "app.trust.banner_dismiss",
+            "app.trust.wizard_title",
+            "app.trust.wizard_description",
+            "app.trust.wizard_settings_prefix",
+            "app.trust.wizard_settings_link",
+            "app.trust.wizard_or",
+            "app.trust.wizard_learn_more",
+            "app.trust.trusted_card_title",
+            "app.trust.trusted_card_description",
+            "app.trust.trusted_bullet_1",
+            "app.trust.trusted_bullet_2",
+            "app.trust.trusted_bullet_3",
+            "app.trust.restricted_card_title",
+            "app.trust.restricted_card_description",
+            "app.trust.restricted_bullet_1",
+            "app.trust.restricted_bullet_2",
+            "app.trust.restricted_bullet_3",
+            "app.trust.current_label",
+            "app.trust.trust_button",
+            "app.trust.stay_restricted",
+            "app.trust.trusted_section_title",
+            "app.trust.trusted_section_detail",
+            "app.trust.table_host",
+            "app.trust.table_path",
+            "app.trust.table_actions",
+            "app.trust.host_local",
+            "app.trust.revoke",
+            "app.trust.empty_entries",
+            "app.trust.confirm_title",
+            "app.trust.confirm_body",
+            "app.trust.confirm_risk",
+            "app.trust.confirm_cancel",
+            "app.trust.confirm_action",
+            "app.trust.notice_granted",
+        ] {
+            let text = rust_i18n::t!(key, locale = locale).to_string();
+            assert!(!text.is_empty(), "{locale}/{key}");
+            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
+        }
+        let revoke = rust_i18n::t!("app.trust.revoke_aria", locale = locale, path = "/tmp/ws").to_string();
+        assert!(revoke.contains("/tmp/ws"), "{locale} dropped the trust path");
+        let failure = rust_i18n::t!("app.trust.notice_failed", locale = locale, error = "EIO").to_string();
+        assert!(failure.contains("EIO"), "{locale} dropped the error");
+    }
+    assert_eq!(rust_i18n::t!("app.trust.wizard_title", locale = "en").to_string(), "You are in Restricted Mode");
+}

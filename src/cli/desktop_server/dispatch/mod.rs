@@ -14,6 +14,7 @@ pub(super) async fn handle_request(context: &ServiceContext, request: &Request) 
         request.method.as_str(),
         protocol::method::SHUTDOWN
             | protocol::method::CONFIG_SETTINGS_WRITE
+            | protocol::method::WORKSPACE_TRUST_UPDATE
             | protocol::method::CONFIG_SELECT
             | protocol::method::CONFIG_OPTIONS
             | protocol::method::CONFIG_THEME
@@ -219,6 +220,26 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
             // The write targets disk; keep the thread across the restart.
             restart_session_preserving_thread(context, |_| {}).await?;
             Ok((serde_json::to_value(result)?, false))
+        }
+        method::WORKSPACE_TRUST_UPDATE => {
+            let params: protocol::WorkspaceTrustUpdateParams = parse_params(&request.params)?;
+            ensure_no_active_turn(context).await?;
+            if !context.state.lock().await.pending_interactions.is_empty() {
+                bail!("Resolve the pending CLI interaction before changing workspace trust");
+            }
+            let snapshot = workspace_trust::update(&context.workspace, params).await?;
+            // Full access is session-only and cannot coexist with full-auto
+            // trust. Drop it so the restarted session has one authority path.
+            restart_session_preserving_thread(context, |state| {
+                if snapshot.is_full_auto()
+                    && state.session_options.permission_mode == Some(protocol::PermissionMode::FullAccess)
+                {
+                    state.session_options.permission_mode = None;
+                    state.permission_before_full_access = None;
+                }
+            })
+            .await?;
+            Ok((serde_json::to_value(snapshot)?, false))
         }
         method::CONFIG_OPEN_FILE => {
             let params: protocol::ConfigOpenFileParams = parse_params(&request.params)?;

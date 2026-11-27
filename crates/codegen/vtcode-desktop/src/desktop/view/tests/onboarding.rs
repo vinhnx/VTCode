@@ -1,13 +1,21 @@
 use super::*;
 use vtcode_desktop_protocol as protocol;
 
+/// The setup panel owns the welcome slot only after the Restricted Mode
+/// wizard retires; these fixtures describe an already-trusted workspace.
+fn trusted_config() -> vtcode_desktop_protocol::ConfigurationSnapshot {
+    let mut config = runtime_options_config();
+    config.workspace_trust.current = Some(vtcode_desktop_protocol::WorkspaceTrustLevelWire::FullAuto);
+    config
+}
+
 fn prepared_workspace(cx: &mut gpui_kit::App, view: &Entity<DesktopView>) {
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.workspace = Some(PathBuf::from("/work/first-project"));
         view.session_list_received = true;
         view.sessions = Vec::new();
-        view.configuration = Some(runtime_options_config());
+        view.configuration = Some(trusted_config());
         view.backend = Some(BackendHandle { commands });
     });
 }
@@ -197,7 +205,7 @@ fn onboarding_auth_row_falls_back_to_setup_command(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         prepared_workspace(cx, &view);
         view.update(cx, |view, _| {
-            let mut configuration = runtime_options_config();
+            let mut configuration = trusted_config();
             configuration.authenticated = false;
             configuration.credential_setup_command = "vtcode login openai".to_string();
             view.configuration = Some(configuration);

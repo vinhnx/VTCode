@@ -7,6 +7,7 @@ mod session_options;
 mod session_preferences;
 mod shared_preferences;
 mod theme_preferences;
+mod workspace_trust;
 
 use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
