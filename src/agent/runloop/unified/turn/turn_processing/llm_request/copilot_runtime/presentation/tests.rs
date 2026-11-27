@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anstyle::{AnsiColor, Color};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use vtcode_ui::tui::app::{InlineCommand, InlineHandle, InlineMessageKind, InlineSegment};
+use vtcode_ui::tui::app::{InlineCommand, InlineHandle, InlineSegment};
 
 use super::{CopilotPtyStream, ProgressReporter, PtyConfig};
 
@@ -23,7 +23,9 @@ fn final_pty_block(commands: &[InlineCommand]) -> &[Vec<InlineSegment>] {
         .iter()
         .rev()
         .find_map(|command| match command {
-            InlineCommand::ReplaceLast { kind: InlineMessageKind::Pty, lines, .. } => Some(lines.as_slice()),
+            InlineCommand::ReplaceTrailingPty { lines, .. } | InlineCommand::ReplaceLast { lines, .. } => {
+                Some(lines.as_slice())
+            }
             _ => None,
         })
         .expect("final PTY preview")
@@ -57,9 +59,8 @@ async fn finish_drains_queued_output_and_preserves_status_colors() {
         let commands = collect_commands_until_closed(&mut receiver).await;
         let block = final_pty_block(&commands);
         let text = block_text(block);
-        // The compact headline intentionally hides arguments (canonical
-        // `compact_command_headline`); the full command stays in the viewer.
-        assert!(text.starts_with("• Ran printf\n"), "{text}");
+        // The live header names the executed command with its arguments.
+        assert!(text.starts_with("• Ran printf ordered\n"), "{text}");
         assert!(text.contains("first界\n"), "{text}");
         assert!(text.contains("second尾"), "{text}");
         assert!(text.find("first界").unwrap() < text.find("second尾").unwrap());
@@ -118,7 +119,8 @@ async fn dropping_active_presentation_releases_tasks_without_completing_progress
         let mut commands = Vec::new();
         loop {
             let command = receiver.recv().await.expect("active presentation");
-            let has_preview = matches!(command, InlineCommand::ReplaceLast { kind: InlineMessageKind::Pty, .. });
+            let has_preview =
+                matches!(command, InlineCommand::ReplaceTrailingPty { .. } | InlineCommand::ReplaceLast { .. });
             commands.push(command);
             if has_preview {
                 return commands;

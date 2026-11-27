@@ -8,7 +8,7 @@ use vtcode_commons::preview::{
     format_hidden_lines_summary as shared_hidden_lines_summary, split_head_tail_preview_with_limit,
     summary_window as shared_summary_window,
 };
-use vtcode_commons::tool_headlines::compact_command_headline;
+use vtcode_commons::tool_headlines::command_headline_with_args;
 use vtcode_core::config::PtyConfig;
 use vtcode_core::tools::pty::PtyPreviewRenderer;
 
@@ -341,10 +341,11 @@ fn normalize_command_prompt(command_prompt: Option<String>) -> Option<String> {
 }
 
 fn format_command_header_lines(command: &str, workspace_root: Option<&Path>) -> Vec<String> {
-    // Use the same compact headline as completed command rows; the output
-    // viewer retains the complete command and captured output.
+    // Show the executed command with its arguments: a bare program name does
+    // not tell the user what actually ran. Long commands keep their full text
+    // across shell-aware continuation lines and in the output viewer.
     let relative = relativize_command_paths(command, workspace_root);
-    let preview = compact_command_headline(&relative);
+    let preview = command_headline_with_args(&relative);
     let wrapped =
         wrap_shell_command_with_continuations(&preview, RAN_COMMAND_FIRST_WIDTH, RAN_COMMAND_CONTINUATION_WIDTH);
     if wrapped.is_empty() {

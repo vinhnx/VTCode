@@ -39,7 +39,7 @@ impl CopilotPtyStream {
             Some(command_display),
             pty_config,
             None,
-            true,
+            None,
         );
 
         Self { progress_reporter, spinner, runtime, callback }

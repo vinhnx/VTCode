@@ -524,7 +524,7 @@ fn verb_callout_headlines_mirror_completed_rows() {
     // Read/Edit verb the basename, runs lead with Ran, searches phrase the query.
     assert_eq!(call("read_file", json!({"path": "src/main.rs"})), "Read main.rs");
     assert_eq!(call("edit_file", json!({"path": "/ws/src/main.rs"})), "Edited main.rs");
-    assert_eq!(call("exec_command", json!({"command": "cargo check"})), "Ran cargo");
+    assert_eq!(call("exec_command", json!({"command": "cargo check --locked"})), "Ran cargo check --locked");
     assert_eq!(call("code_search", json!({"query": "Widget"})), "Search code for Widget");
     assert_eq!(call("grep_file", json!({"pattern": "TODO", "path": "src"})), "Grep TODO in src");
     assert_eq!(call("list_files", json!({"path": "checkpoints"})), "List files in checkpoints");
@@ -532,12 +532,13 @@ fn verb_callout_headlines_mirror_completed_rows() {
     // Session follow-ups take the action-aware label; launches show the command.
     assert_eq!(call("write_stdin", json!({"session_id": "s"})), "Read command session");
     assert_eq!(call("command_session_internal", json!({"action": "poll"})), "Read command session");
-    assert_eq!(call("command_session_internal", json!({"command": "ls"})), "Ran ls");
+    assert_eq!(call("command_session_internal", json!({"command": "ls -la src"})), "Ran ls -la src");
     // MCP-qualified names phrase identically; unknown names prettify.
     assert_eq!(call("mcp__fs__read_file", json!({"path": "a.rs"})), "Read a.rs");
     assert_eq!(call("DiagramCommand", json!({})), "Diagram Command");
-    // Multi-line commands preview to the first line like completed rows.
-    assert_eq!(call("exec_command", json!({"command": "ls\npwd"})), "Ran ls");
+    // Multi-line commands preview to the first line like completed rows,
+    // including that line's arguments.
+    assert_eq!(call("exec_command", json!({"command": "ls -la\npwd"})), "Ran ls -la");
     // Workspace-relative list and grep headlines mirror the describers.
     assert_eq!(
         verb_callout_headline("list_files", &json!({"path": "/ws/checkpoints"}), Some(Path::new("/ws"))),
@@ -564,6 +565,34 @@ fn compact_command_headline_hides_arguments_and_directories() {
     assert_eq!(compact_command_headline("python3 -c 'print(\"secret.txt\")'"), "python3");
     assert_eq!(compact_command_headline(""), "command");
     assert_eq!(command_text(&json!({"cmd": "echo first\necho second"})).as_deref(), Some("echo first\necho second"));
+}
+
+#[test]
+fn command_headline_with_args_preserves_arguments_and_shell_segments() {
+    // Asymmetric fixtures: short command, long pipe, quoted pipe chars, and
+    // script-runner prefix folding must all keep the actual arguments.
+    assert_eq!(command_headline_with_args("cargo check --locked"), "cargo check --locked");
+    assert_eq!(command_headline_with_args("  cargo   check   --locked "), "cargo check --locked");
+    assert_eq!(
+        command_headline_with_args("grep -rn \"a|b\" docs | grep -v node_modules"),
+        "grep -rn \"a|b\" docs | grep -v node_modules"
+    );
+    assert_eq!(
+        command_headline_with_args("python3 -c \"\nprint('secret.txt')\""),
+        "python3 -c \"print('secret.txt')\""
+    );
+    assert_eq!(command_headline_with_args("ls -la\npwd"), "ls -la");
+    assert_eq!(command_headline_with_args("   "), "command");
+}
+
+#[test]
+fn command_headline_single_line_keeps_both_ends() {
+    let command = "cargo nextest run --locked -p vtcode-core -E test(tool_headlines)";
+    let short = command_headline_single_line(command, 20);
+    assert!(short.chars().count() <= 20, "{short}");
+    assert!(short.starts_with("cargo nex"), "head lost: {short}");
+    assert!(short.ends_with("eadlines)"), "tail lost: {short}");
+    assert_eq!(command_headline_single_line("cargo fmt", 20), "cargo fmt");
 }
 
 #[test]

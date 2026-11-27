@@ -462,7 +462,6 @@ async fn run_tool_call_with_args_inner(
     if budget_excluded_wait {
         ctx.harness_state.begin_budget_excluded_wait();
     }
-    let show_live_pty_preview = !ctx.renderer.supports_inline_ui() || !ctx.renderer.is_compact_display();
     ctx.handle
         .set_progress_phase(vtcode_commons::ui_protocol::ProgressPhase::RunningTools);
     let execution = execute_with_cache_and_streaming(
@@ -480,7 +479,6 @@ async fn run_tool_call_with_args_inner(
         max_tool_retries,
         exec_settlement_mode_for_tool_call(prevalidated, name, effective_args.as_ref()),
         safety_prevalidated,
-        show_live_pty_preview,
     )
     .await;
     if budget_excluded_wait {
@@ -502,7 +500,6 @@ async fn run_tool_call_with_args_inner(
         vt_cfg,
         max_tool_retries,
         safety_prevalidated,
-        show_live_pty_preview,
     )
     .await
     {

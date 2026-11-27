@@ -66,6 +66,7 @@ impl AnsiRenderer {
             poll_run_attempts: 0,
             poll_run_waited_secs: 0.0,
             last_poll_hint: None,
+            live_stream_active: false,
             diagnostic_sink: None,
             diagnostic_history: std::collections::VecDeque::new(),
         }
@@ -154,6 +155,17 @@ impl AnsiRenderer {
     /// Whether the upcoming stream body should use the exec-session path.
     pub fn session_body_active(&self) -> bool {
         self.session_body
+    }
+
+    /// Mark the current call as having an in-place live PTY block. The outcome
+    /// handler clears this so a later call never inherits the flag.
+    pub fn set_live_stream_active(&mut self, active: bool) {
+        self.live_stream_active = active;
+    }
+
+    /// Whether the current call already streams its body in place.
+    pub fn live_stream_active(&self) -> bool {
+        self.live_stream_active
     }
 
     /// Check if the last line rendered was empty

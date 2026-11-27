@@ -114,6 +114,8 @@ pub struct AppSession {
     pub(crate) tool_output_revision: u64,
     pub(crate) compact_activity_entries: Vec<CompactActivityEntry>,
     pub(crate) compact_activity_hit_regions: Vec<CompactActivityHitRegion>,
+    /// Session id owning the trailing live PTY block, when it is a poll run.
+    pty_live_owner: Option<String>,
     pub(crate) diff_review_anchors: Vec<vtcode_commons::ui_protocol::DiffReviewAnchor>,
     diff_overlay_queue: VecDeque<DiffOverlayRequest>,
     transient_host: TransientHost,
@@ -164,6 +166,7 @@ impl AppSession {
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
             compact_activity_hit_regions: Vec::new(),
+            pty_live_owner: None,
             diff_review_anchors: Vec::new(),
             diff_overlay_queue: VecDeque::new(),
             transient_host: TransientHost::default(),
@@ -215,6 +218,7 @@ impl AppSession {
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
             compact_activity_hit_regions: Vec::new(),
+            pty_live_owner: None,
             diff_review_anchors: Vec::new(),
             diff_overlay_queue: VecDeque::new(),
             transient_host: TransientHost::default(),
@@ -655,6 +659,7 @@ impl AppSession {
                 self.replace_compact_activity(metadata);
             }
             InlineCommand::CollapsePtyBlock(metadata) => {
+                self.pty_live_owner = None;
                 self.collapse_pty_block(metadata);
             }
             InlineCommand::SetKeyBindings { bindings } => {
@@ -675,12 +680,34 @@ impl AppSession {
                 });
             }
             InlineCommand::ReplaceLast { count, kind, lines, link_ranges } => {
+                // A count-based replacement belongs to a command launch, not
+                // to a previous session poll run.
+                self.pty_live_owner = None;
                 let remove_count = count.min(self.core.lines.len());
                 let first_removed = self.core.lines.len().saturating_sub(remove_count);
                 self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
                     count,
                     kind,
+                    lines,
+                    link_ranges,
+                });
+            }
+            InlineCommand::ReplaceTrailingPty { owner, lines, link_ranges } => {
+                // Only a poll of the same session may replace the trailing
+                // block; a different owner must append a fresh block instead
+                // of clobbering the previous command's live output.
+                let count = pty_replace_count(
+                    owner.as_deref(),
+                    self.pty_live_owner.as_deref(),
+                    self.core.trailing_pty_line_count(),
+                );
+                self.pty_live_owner = owner.clone();
+                let first_removed = self.core.lines.len().saturating_sub(count);
+                self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
+                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
+                    count,
+                    kind: InlineMessageKind::Pty,
                     lines,
                     link_ranges,
                 });
@@ -895,5 +922,28 @@ impl TuiSessionDriver for AppSession {
 
     fn set_preview_callback(&mut self, callback: Option<crate::tui::core_tui::types::PreviewCallback>) {
         self.preview_callback = callback;
+    }
+}
+
+/// How many trailing PTY rows a live update may replace. Only another poll of
+/// the same session owns that block; a new command appends a fresh one.
+fn pty_replace_count(owner: Option<&str>, current: Option<&str>, trailing_rows: usize) -> usize {
+    if owner.is_some() && owner == current {
+        trailing_rows
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pty_replace_count;
+
+    #[test]
+    fn session_poll_replaces_only_its_own_live_block() {
+        assert_eq!(pty_replace_count(Some("run-1"), Some("run-1"), 4), 4);
+        assert_eq!(pty_replace_count(Some("run-2"), Some("run-1"), 4), 0);
+        assert_eq!(pty_replace_count(None, Some("run-1"), 4), 0);
+        assert_eq!(pty_replace_count(None, None, 4), 0);
     }
 }

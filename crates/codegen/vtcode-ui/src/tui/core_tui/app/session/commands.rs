@@ -21,6 +21,11 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
             lines: lines.clone(),
             link_ranges: link_ranges.clone(),
         },
+        InlineCommand::ReplaceTrailingPty { owner, lines, link_ranges } => CoreCommand::ReplaceTrailingPty {
+            owner: owner.clone(),
+            lines: lines.clone(),
+            link_ranges: link_ranges.clone(),
+        },
         InlineCommand::RecordToolOutput { .. }
         | InlineCommand::FocusTranscriptReview { .. }
         | InlineCommand::AppendToolOutputLine { .. }

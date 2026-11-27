@@ -476,6 +476,7 @@ fn line_function_no_trailing_empty_line() {
         poll_run_attempts: 0,
         poll_run_waited_secs: 0.0,
         last_poll_hint: None,
+        live_stream_active: false,
         diagnostic_sink: None,
         diagnostic_history: std::collections::VecDeque::new(),
     };

@@ -54,17 +54,23 @@ pub(crate) use hitl::execute_hitl_tool;
 pub(crate) use pty_stream::PtyStreamRuntime;
 pub(crate) use status::{ToolBatchOutcome, ToolDisplayStatus, ToolExecutionStatus, ToolPipelineOutcome};
 
-/// Returns whether the unified pipeline creates a live PTY output block for a
-/// tool call. Keep this predicate alongside the pipeline so rendering and
-/// execution cannot drift apart as legacy command aliases evolve.
+/// Whether a call launches a command and therefore owns a `• Ran …` header.
+/// Kept next to the streaming predicate so the two cannot drift apart.
+fn is_command_launch(tool_name: &str, args: &Value) -> bool {
+    matches!(tool_name, tools::RUN_PTY_CMD | tools::EXEC_COMMAND | tools::EXEC_PTY_CMD | tools::UNIFIED_EXEC)
+        && tool_intent::is_command_run_tool_call(tool_name, args)
+}
+
+/// Returns whether the unified pipeline streams live PTY output for a call.
+/// Command launches and exec-session wait/poll calls both stream; only the
+/// launches own a `• Ran …` header ([`renders_pty_command_header`]).
 pub(crate) fn streams_pty_output(tool_name: &str, args: &Value) -> bool {
-    match tool_name {
-        tools::SEND_PTY_INPUT => true,
-        tools::RUN_PTY_CMD | tools::EXEC_COMMAND | tools::EXEC_PTY_CMD | tools::UNIFIED_EXEC => {
-            tool_intent::is_command_run_tool_call(tool_name, args)
-        }
-        _ => false,
+    if tool_name == tools::SEND_PTY_INPUT {
+        return true;
     }
+    // A long command is driven by repeated wait/poll calls. Those calls must
+    // stream too, otherwise their output only appears when each wait returns.
+    is_command_launch(tool_name, args) || is_exec_session_call(tool_name, args)
 }
 
 /// The tool names that address an already-running exec session.
@@ -94,10 +100,10 @@ pub(crate) fn is_exec_session_call(tool_name: &str, args: &Value) -> bool {
 }
 
 /// Returns whether the live PTY block contains the `• Ran ...` command
-/// header. Input forwarding streams output but has no command header of its
-/// own, so it must use the ordinary tool summary path for status display.
+/// header. Session wait/poll calls stream into the launch's block and have no
+/// header of their own, so they keep the ordinary tool summary path.
 pub(crate) fn renders_pty_command_header(tool_name: &str, args: &Value) -> bool {
-    tool_name != tools::SEND_PTY_INPUT && streams_pty_output(tool_name, args)
+    is_command_launch(tool_name, args)
 }
 
 /// Default timeout for tool execution if no policy is configured.

@@ -79,6 +79,10 @@ pub struct AnsiRenderer {
     /// Last follow-up hint printed within the active poll run, so an
     /// identical consecutive hint renders once instead of once per wait.
     last_poll_hint: Option<String>,
+    /// A live PTY block was emitted for the current tool call. Session
+    /// follow-ups use it as their body, so completion must not append a
+    /// duplicate transcript block.
+    live_stream_active: bool,
     diagnostic_sink: Option<DiagnosticSink>,
     diagnostic_history: std::collections::VecDeque<vtcode_commons::diagnostics::Diagnostic>,
 }

@@ -50,7 +50,8 @@ fn collect_inline_output(receiver: &mut tokio::sync::mpsc::UnboundedReceiver<Inl
             InlineCommand::AppendLine { segments, .. } => {
                 lines.push(segments.into_iter().map(|segment| segment.text).collect::<String>());
             }
-            InlineCommand::ReplaceLast { lines: replacement_lines, .. } => {
+            InlineCommand::ReplaceLast { lines: replacement_lines, .. }
+            | InlineCommand::ReplaceTrailingPty { lines: replacement_lines, .. } => {
                 for line in replacement_lines {
                     lines.push(line.into_iter().map(|segment| segment.text).collect::<String>());
                 }
@@ -442,9 +443,9 @@ async fn observed_shell_tool_calls_stream_into_inline_pty_ui() {
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     let inline_output = collect_inline_output(&mut command_rx);
-    // The compact headline hides arguments; the canonical helper owns its
-    // exact shape, so assert against it rather than re-pinning the format.
-    let headline = vtcode_commons::tool_headlines::compact_command_headline("cd /tmp && cargo check 2>&1");
+    // The live header names the executed command with its arguments; the
+    // canonical helper owns its exact shape, so assert against it.
+    let headline = vtcode_commons::tool_headlines::command_headline_with_args("cd /tmp && cargo check 2>&1");
     assert!(inline_output.contains(&format!("• Ran {headline}")));
     assert!(inline_output.contains("Checking vtcode-core"));
     assert!(inline_output.contains("Finished `dev` profile"));

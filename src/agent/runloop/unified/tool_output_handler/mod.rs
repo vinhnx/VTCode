@@ -155,12 +155,9 @@ fn handle_non_success_common(
     // any session poll run: the header is the failure signal.
     ctx.renderer.end_session_poll_run();
 
-    // Expanded PTY tools already rendered "• Ran ..." in the pre-execution
-    // inline block. Compact PTY tools suppress that block, so retain the
-    // command summary for failures and cancellations instead of relying on a
-    // header that was never emitted.
-    let has_live_pty_preview =
-        ctx.renderer.supports_inline_ui() && is_run_pty_tool(name, args_val) && !ctx.renderer.is_compact_display();
+    // PTY tools render the "• Ran ..." header in their live inline block in
+    // every display mode, so a second transcript summary would duplicate it.
+    let has_live_pty_preview = ctx.renderer.supports_inline_ui() && is_run_pty_tool(name, args_val);
 
     match status {
         ToolExecutionStatus::Failure { error } | ToolExecutionStatus::Timeout { error } => {
@@ -308,6 +305,8 @@ pub(crate) async fn handle_pipeline_output_full(
     // Use it here even on the Copilot path, whose lightweight run-loop
     // context intentionally does not carry an auto-permission context.
     let workspace_root = Some(ctx.tool_registry.workspace_root().as_path());
+    let live_stream = ctx.renderer.supports_inline_ui() && streams_pty_output(name, args_val);
+    ctx.renderer.set_live_stream_active(live_stream);
     let mut output_ctx = OutcomeContext {
         session_stats: ctx.session_stats,
         renderer: ctx.renderer,
@@ -316,7 +315,9 @@ pub(crate) async fn handle_pipeline_output_full(
         vt_config,
         workspace_root,
     };
-    let state = process_outcome_common(&mut output_ctx, name, args_val, outcome).await?;
+    let result = process_outcome_common(&mut output_ctx, name, args_val, outcome).await;
+    output_ctx.renderer.set_live_stream_active(false);
+    let state = result?;
     Ok(state.into_full_tuple())
 }
 

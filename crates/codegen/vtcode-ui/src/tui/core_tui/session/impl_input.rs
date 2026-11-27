@@ -3,6 +3,15 @@ use super::*;
 use vtcode_commons::ansi_capabilities::ColorScheme;
 
 impl Session {
+    /// Number of trailing transcript rows owned by the live PTY block.
+    pub(crate) fn trailing_pty_line_count(&self) -> usize {
+        self.lines
+            .iter()
+            .rev()
+            .take_while(|line| line.kind == InlineMessageKind::Pty)
+            .count()
+    }
+
     pub(crate) fn cursor(&self) -> usize {
         self.input_manager.cursor()
     }
@@ -92,6 +101,12 @@ impl Session {
             InlineCommand::ReplaceLast { count, kind, lines, link_ranges } => {
                 self.clear_thinking_spinner_if_active(kind);
                 self.replace_last(count, kind, lines, link_ranges);
+                self.request_transcript_clear();
+            }
+            InlineCommand::ReplaceTrailingPty { lines, link_ranges, .. } => {
+                let count = self.trailing_pty_line_count();
+                self.clear_thinking_spinner_if_active(InlineMessageKind::Pty);
+                self.replace_last(count, InlineMessageKind::Pty, lines, link_ranges);
                 self.request_transcript_clear();
             }
             InlineCommand::SetPrompt { prefix, style } => {

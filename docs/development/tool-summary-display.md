@@ -17,11 +17,12 @@ tool_display_mode = "compact"
 ```
 
 Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A single command
-can show its program headline and hidden line count, for example `• Ran cargo · … +12 lines`;
+shows its executed command including arguments, for example `• Ran cargo check --locked · … +12 lines`;
 consecutive calls collapse to
 `• Ran 2 commands`. The review suffix includes the configured shortcut and a styled `click to expand` affordance. In
-expanded mode, running PTY blocks show a bounded live tail; after completion, successful bodies collapse to the activity
-row. Failures, non-zero exits, cancellations, warnings, stderr diagnostics, meaningful diffs, and useful artifacts
+both display modes, running PTY blocks show a bounded live tail that is replaced in place as output arrives; after
+completion, successful bodies collapse to the activity row. The spinner/status line is only a secondary signal, never
+the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr diagnostics, meaningful diffs, and useful artifacts
 retain bounded inline context. Complete output is available in the session-local Transcript Review opened with the
 configured review shortcut, including outside fullscreen, where it is ordered with user messages, assistant responses,
 reasoning, and other status entries. Rich review rendering is the default; `r` switches to ANSI-free raw text. Plan
@@ -65,9 +66,9 @@ in canonical session history and never moves or deletes a copy that was already 
 preserve the disclosure and every request stays append-only. This tells the model when it must quote or summarize output
 for the user; it does not expose raw provider reasoning or replace the complete output retained by Transcript Review.
 
-In compact mode, PTY commands keep their complete capture and grouped completion row without emitting a transient live
-PTY block. Progress remains available through the active status/spinner, while warnings, failures, diffs, stderr, and
-meaningful artifacts stay inline. Expanded mode preserves the bounded live tail.
+Both display modes render a bounded live PTY block that is replaced in place, not appended per chunk. Compact mode still
+collapses a successful command to its grouped completion row; warnings, failures, diffs, stderr, and meaningful artifacts
+stay inline. The complete capture remains in the viewer and Transcript Review.
 
 Model-facing progress guidance complements these UI summaries: for non-trivial tool work, the model updates only on
 findings, direction changes, or blockers, and ends with an outcome-first summary. Structured tool-call events are the
@@ -101,10 +102,11 @@ further into a single row whose title gains a repeat count (`Wait for command se
 line tracks the latest wait deadline. A different session, action, turn, or intervening row starts a fresh run.
 The surviving row displays the latest nonblank capture. If an earlier call's capture arrives late, it gets its own row.
 The CLI coalesces the same runs through the shared `vtcode-commons::tool_headlines::session_poll_key` predicate:
-only the first header prints, each follow-up prints a compact progress tick (`└ ×3 · waited 12s`, same shared
-format as the desktop `×N` suffix), bodies always print, and an identical consecutive follow-up hint prints once.
-Failures and diagnostic stream labels keep their header and break the run, since the CLI cannot restyle a printed
-header the way the desktop row updates. The first header keeps the first wait's deadline rather than the latest.
+only the first header prints and each follow-up prints a compact progress tick (`└ ×3 · waited 12s`, same shared
+format as the desktop `×N` suffix). When inline PTY streaming is active, wait/poll calls instead replace one shared
+trailing live block as chunks arrive, so no per-wait header, tick, or duplicate body is appended; the launch header above
+identifies the session. Headless/non-streamed paths keep the header and body rendering. Failures and diagnostic stream
+labels always keep their header and break the run. The first header keeps the first wait's deadline rather than the latest.
 Output-token caps, yield windows, and the raw stdin payload are not rendered; the model still
 receives the full arguments and result. A still-running session ends with a human hint
 (`Still running — check again for more output.` / `More output available — read the next chunk.`) instead of the
@@ -126,9 +128,10 @@ The redundant stream label is only dropped for the generic capture label (`outpu
 shown below the row. Diagnostic labels (`error`, `stderr`, `stdout`, `stdio`) survive so a failed session read does not
 lose its failure signal on the header.
 
-`• Ran` headers show a compact program headline (the executable plus, when identifiable, a filename without its
-directory) via the shared `compact_command_headline` formatter, so long commands never clutter the transcript with a
-trailing ellipsis. The complete command stays in the tool-output viewer header and Transcript Review.
+`• Ran` headers show the executed command with its arguments via the shared `command_headline_with_args` formatter.
+CLI headers wrap at shell-aware continuation points with no length cap; single-line desktop titles and compact activity
+rows use `command_headline_single_line`, which keeps both ends of an overly long command. The complete command stays in
+the tool-output viewer header and Transcript Review.
 
 Command launches (`exec_command`, `unified_exec` action `run`, `run_pty_cmd`) are unaffected: they keep the `• Ran …`
 header and the three-line head plus three-line tail command preview.

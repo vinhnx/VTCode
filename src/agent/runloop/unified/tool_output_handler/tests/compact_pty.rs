@@ -85,17 +85,20 @@ async fn compact_pty_attention_keeps_command_summary_and_stderr_visible() {
     .expect("compact PTY diagnostics should render");
 
     let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
-    assert!(commands.iter().any(|command| {
-        matches!(command, InlineCommand::AppendToolOutputLine { segments, .. }
-            if segments.iter().map(|segment| segment.text.as_str()).collect::<String>() == "• Ran printf")
-    }));
+    assert!(
+        !commands.iter().any(|command| {
+            matches!(command, InlineCommand::AppendToolOutputLine { segments, .. }
+                if segments.iter().map(|segment| segment.text.as_str()).collect::<String>() == "• Ran printf")
+        }),
+        "the live header already names the command"
+    );
     assert!(commands.iter().any(|command| {
         matches!(command, InlineCommand::Diagnostic(diagnostic)
             if diagnostic.summary.contains("stderr: diagnostic output"))
     }));
 }
 #[test]
-fn compact_pty_failure_keeps_command_summary_without_live_preview() {
+fn compact_pty_failure_reuses_live_header_instead_of_duplicating_it() {
     let (sender, mut receiver) = unbounded_channel();
     let handle = InlineHandle::new_for_tests(sender);
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
@@ -124,10 +127,19 @@ fn compact_pty_failure_keeps_command_summary_without_live_preview() {
         .expect("compact PTY failure should render");
 
     let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
-    assert!(commands.iter().any(|command| {
-        matches!(command, InlineCommand::AppendToolOutputLine { segments, .. }
-            if segments.iter().map(|segment| segment.text.as_str()).collect::<String>().contains("• Ran false"))
-    }));
+    assert!(
+        !commands.iter().any(|command| {
+            matches!(command, InlineCommand::AppendToolOutputLine { segments, .. }
+                if segments.iter().map(|segment| segment.text.as_str()).collect::<String>().contains("• Ran false"))
+        }),
+        "the live header already names the failed command"
+    );
+    assert!(
+        commands.iter().any(|command| {
+            matches!(command, InlineCommand::Diagnostic(diagnostic) if diagnostic.summary.contains("command failed"))
+        }),
+        "the failure marker must stay visible"
+    );
 }
 #[tokio::test]
 async fn compact_command_output_emits_group_metadata_and_complete_capture() {

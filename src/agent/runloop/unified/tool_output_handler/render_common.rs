@@ -58,12 +58,10 @@ pub(super) async fn render_tool_output_common(
         None
     };
 
-    // For streamed inline PTY tools, retain the complete capture separately.
-    // Expanded mode renders a bounded live block; compact mode waits for the
-    // completion row so the transcript does not jump through transient PTY
-    // replacements.
+    // Every streamed inline PTY tool renders a bounded live block that is
+    // replaced in place and collapsed on success. The complete capture lives
+    // in the viewer; there is no mode where the live row is suppressed.
     let inline_pty_command = inline_run_tool && is_command_output_call(name, args_val);
-    let compact_pty_without_live_preview = inline_pty_command && renderer.is_compact_display();
     if inline_pty_command && !git_diff_payload {
         // Prefer the complete PTY spool (or the complete inline result) for
         // the session-local tool-output viewer. The live PTY block, when
@@ -116,18 +114,10 @@ pub(super) async fn render_tool_output_common(
             render_extras_line(renderer, MessageStyle::Warning, &format!("⚠ {message}"))?;
         }
 
-        // Expanded mode retains the existing live PTY block and makes the
-        // post-execution summary available to the normal transcript path.
-        // Compact mode has no live block, so render an anchored summary now
-        // to keep attention-worthy results identifiable in the inline UI.
-        if compact_pty_without_live_preview {
-            render_command_summary(renderer, name, args_val, output, command_success, workspace_root, viewer_id, true)?;
-        } else {
-            // A completed PTY result ends any session poll run in every mode:
-            // its live block already broke the run visually.
-            renderer.end_session_poll_run();
-            record_summary_line(name, args_val, output, command_success);
-        }
+        // The live PTY block already provides the header in every mode, so the
+        // post-execution summary goes to the plain-text trail only.
+        renderer.end_session_poll_run();
+        record_summary_line(name, args_val, output, command_success);
 
         if let Some(note) = output_text(output, "critical_note") {
             render_evidence_line(renderer, MessageStyle::ToolError, note)?;
@@ -238,20 +228,22 @@ pub(super) async fn render_tool_output_common(
         }
     }
 
-    // Streamed PTY tools with a diff retain the existing live summary in
-    // expanded mode. Compact mode suppresses that live row, so render an
-    // anchored summary before the diff body instead.
-    let skip_live_pty_summary = inline_run_tool && git_diff_payload && !compact_pty_without_live_preview;
+    // A streamed PTY tool with a diff keeps its live header; the diff body
+    // follows it instead of an anchored completion summary.
+    let skip_live_pty_summary = inline_run_tool && git_diff_payload;
+    let live_session_body = renderer.live_stream_active() && is_session_followup;
+    let mut render_body = true;
     if !(compact_command || skip_live_pty_summary || compact_file_diff) {
-        render_command_summary(
+        render_body = render_command_summary(
             renderer,
             name,
             args_val,
             output,
             command_success,
             workspace_root,
-            viewer_id,
+            if live_session_body { None } else { viewer_id },
             !matches!(status, ToolDisplayStatus::Success) || git_diff_payload,
+            live_session_body,
         )?;
     }
 
@@ -264,7 +256,13 @@ pub(super) async fn render_tool_output_common(
         render_extras_line(renderer, MessageStyle::Warning, &format!("⚠ {message}"))?;
     }
 
-    let result = crate::agent::runloop::tool_output::render_tool_output(renderer, Some(name), output, vt_config).await;
+    // The live PTY block already shows this capture; appending the completed
+    // body would duplicate every line and reintroduce the poll clutter.
+    let result = if render_body {
+        crate::agent::runloop::tool_output::render_tool_output(renderer, Some(name), output, vt_config).await
+    } else {
+        Ok(())
+    };
     if result.is_ok() && compact_command && compact_artifact {
         render_structured_command_context(renderer, output)?;
     }

@@ -88,7 +88,7 @@ fn harness_rows_title_quietly_like_command_rows() {
         command: Some("sed -n '1,20p' src/main.rs | head -c 99".into()),
         ..HarnessEventItem::new(HarnessEventKind::TurnBlocked)
     }));
-    assert_eq!(describe_activity(&command, None).0, "Ran sed main.rs");
+    assert_eq!(describe_activity(&command, None).0, "Ran sed -n '1,20p' src/main.rs | head -c 99");
 
     let workspace = std::path::Path::new("/work/vtcode");
     let path = ThreadItemDetails::Harness(Box::new(HarnessEventItem {
@@ -107,7 +107,7 @@ fn harness_rows_title_quietly_like_command_rows() {
         path: Some("target/debug/vtcode".into()),
         ..HarnessEventItem::new(HarnessEventKind::TurnBlocked)
     }));
-    assert_eq!(describe_activity(&both, None).0, "Ran cargo");
+    assert_eq!(describe_activity(&both, None).0, "Ran cargo check --locked");
     let blank = ThreadItemDetails::Harness(Box::new(HarnessEventItem {
         command: Some("   ".into()),
         path: Some("target/debug/vtcode".into()),
@@ -127,5 +127,5 @@ fn completed_commands_preview_like_invocation_gists() {
         exit_code: Some(0),
         status: CommandExecutionStatus::Completed,
     }));
-    assert_eq!(describe_activity(&execution, None).0, "Ran sed README.md");
+    assert_eq!(describe_activity(&execution, None).0, "Ran sed -n '1p' README.md");
 }

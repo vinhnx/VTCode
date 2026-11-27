@@ -19,7 +19,7 @@ use crate::agent::runloop::unified::tool_reads::spool_chunk_read_path;
 
 use crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner;
 
-use super::streams_pty_output;
+use super::{is_exec_session_call, streams_pty_output};
 
 use super::cache::{cache_target_path, create_enhanced_cache_key, is_tool_cacheable, stream_command_parts};
 use super::execution::execute_tool_with_timeout_ref_prevalidated;
@@ -157,7 +157,6 @@ pub(super) async fn execute_with_cache_and_streaming(
     max_tool_retries: usize,
     exec_settlement_mode: ExecSettlementMode,
     safety_prevalidated: bool,
-    show_live_pty_preview: bool,
 ) -> RuntimeToolExecution {
     let is_cacheable_tool = is_tool_cacheable(name, args_val)
         && !registry.is_completion_verifier_call(name, args_val)
@@ -231,7 +230,7 @@ pub(super) async fn execute_with_cache_and_streaming(
             stream_command,
             registry.pty_config().clone(),
             Some(registry.workspace_root()),
-            show_live_pty_preview,
+            pty_stream_owner(name, args_val),
         );
         let (callback, coalescer) =
             build_streaming_progress_callback(callback, harness_emitter, tool_item_id, tool_call_id);
@@ -406,6 +405,18 @@ fn should_cache_success_output(name: &str, output: &Value, command_success: bool
     true
 }
 
+/// Session id owning the live block. Only same-session polls may replace it;
+/// a new command launch gets `None` and starts its own block.
+fn pty_stream_owner(tool_name: &str, args: &Value) -> Option<String> {
+    if !is_exec_session_call(tool_name, args) {
+        return None;
+    }
+    // `next_continue_args` uses the compact `s` spelling; reading only
+    // `session_id` would leave the owner unset and make each poll append a
+    // fresh block instead of replacing the shared one.
+    vtcode_core::tools::command_args::session_id_text(args).map(str::to_string)
+}
+
 fn extract_pty_stream_command(tool_name: &str, args: &Value) -> Option<String> {
     if let Some(parts) = stream_command_parts(tool_name, args) {
         return Some(parts.join(" "));
@@ -502,8 +513,8 @@ mod tests {
 
     use super::{
         ProgressCallbackGuard, StreamingOutputCoalescer, TOOL_EXECUTION_METADATA_FIELD,
-        execute_prevalidated_read_only_with_cache, extract_pty_stream_command, set_tool_execution_status,
-        should_cache_success_output, should_show_loading_ui_for_tool_call,
+        execute_prevalidated_read_only_with_cache, extract_pty_stream_command, pty_stream_owner,
+        set_tool_execution_status, should_cache_success_output, should_show_loading_ui_for_tool_call,
     };
     use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
     use crate::agent::runloop::unified::state::CtrlCState;
@@ -516,6 +527,19 @@ mod tests {
             extract_pty_stream_command(tools::RUN_PTY_CMD, &args),
             Some("cargo check -p vtcode-core".to_string())
         );
+    }
+
+    #[test]
+    fn pty_stream_owner_accepts_compact_session_id() {
+        assert_eq!(
+            pty_stream_owner(tools::WRITE_STDIN, &json!({"action": "wait", "s": "run-1"})),
+            Some("run-1".to_string())
+        );
+        assert_eq!(
+            pty_stream_owner(tools::UNIFIED_EXEC, &json!({"action": "poll", "session_id": " run-2 "})),
+            Some("run-2".to_string())
+        );
+        assert_eq!(pty_stream_owner(tools::RUN_PTY_CMD, &json!({"command": "cargo check"})), None);
     }
 
     #[test]

@@ -88,13 +88,29 @@ async fn update_status_line(progress_reporter: &ProgressReporter, line: &str) {
     }
 }
 
+/// Command launches replace the exact rows they emitted; exec-session polls
+/// replace one shared trailing block identified by their session id.
+fn replace_preview(
+    handle: &InlineHandle,
+    stream_owner: &Option<String>,
+    emitted_count: usize,
+    segments: Vec<Vec<vtcode_ui::tui::app::InlineSegment>>,
+    link_ranges: Vec<Vec<vtcode_commons::ui_protocol::InlineLinkRange>>,
+) {
+    if let Some(owner) = stream_owner {
+        handle.replace_trailing_pty_with_links(Some(owner.clone()), segments, link_ranges);
+    } else {
+        handle.replace_last_with_links(emitted_count, InlineMessageKind::Pty, segments, link_ranges);
+    }
+}
+
 async fn process_output(
     handle: &InlineHandle,
     progress_reporter: &ProgressReporter,
     state: &mut PtyStreamState,
     output: String,
     tail_limit: usize,
-    show_live_preview: bool,
+    stream_owner: &Option<String>,
 ) {
     if output.is_empty() {
         return;
@@ -102,26 +118,13 @@ async fn process_output(
 
     state.apply_chunk(&output, tail_limit);
 
-    // Compact mode suppresses the multi-line transcript block to avoid
-    // jump-through replacements, but still streams the latest line through
-    // the spinner/status line so `cargo run/test` style long commands stay
-    // visibly live. This keeps the complete output in the spool/`Ctrl+T`
-    // viewer while giving real-time feedback in the default display mode.
-    if !show_live_preview {
-        if let Some(last_line) = state.last_display_line(tail_limit) {
-            update_status_line(progress_reporter, &last_line).await;
-        }
-        return;
-    }
-
-    let visible_output = vtcode_core::utils::ansi_parser::strip_ansi(&output);
-    if visible_output.trim().is_empty() {
-        return;
-    }
-
+    // One bounded transcript block is replaced in place on every chunk. This
+    // is the only reliable realtime surface: the spinner/status line is
+    // suppressed while progress owns the footer, so never rely on it alone.
+    // The complete capture stays in the spool / Ctrl+T viewer.
     let (replace_count, segments, link_ranges, last_line) = state.render_current_segments(tail_limit);
     if !segments.is_empty() {
-        handle.replace_last_with_links(replace_count, InlineMessageKind::Pty, segments, link_ranges);
+        replace_preview(handle, stream_owner, replace_count, segments, link_ranges);
     }
 
     if let Some(last_line) = last_line {
@@ -142,7 +145,7 @@ impl PtyStreamRuntime {
         command_prompt: Option<String>,
         pty_config: PtyConfig,
         workspace_root: Option<&Path>,
-        show_live_preview: bool,
+        stream_owner: Option<String>,
     ) -> (Self, ToolProgressCallback) {
         let owned_root = workspace_root.map(Path::to_path_buf);
         let (tx, mut rx) = mpsc::channel::<PtyStreamMessage>(256);
@@ -155,11 +158,9 @@ impl PtyStreamRuntime {
 
         let task = tokio::spawn(async move {
             let mut state = PtyStreamState::new(command_prompt, pty_config, owned_root.as_deref());
-            if show_live_preview {
-                let (replace_count, segments, link_ranges, _) = state.render_segments("", effective_tail_limit);
-                if !segments.is_empty() && worker_active.load(Ordering::Relaxed) {
-                    handle.replace_last_with_links(replace_count, InlineMessageKind::Pty, segments, link_ranges);
-                }
+            let (replace_count, segments, link_ranges, _) = state.render_segments("", effective_tail_limit);
+            if !segments.is_empty() && worker_active.load(Ordering::Relaxed) {
+                replace_preview(&handle, &stream_owner, replace_count, segments, link_ranges);
             }
 
             let mut finish_requested = None;
@@ -182,7 +183,7 @@ impl PtyStreamRuntime {
                                 &mut state,
                                 coalesced,
                                 effective_tail_limit,
-                                show_live_preview,
+                                &stream_owner,
                             )
                             .await;
                         }
@@ -192,7 +193,7 @@ impl PtyStreamRuntime {
                             &mut state,
                             output,
                             effective_tail_limit,
-                            show_live_preview,
+                            &stream_owner,
                         )
                         .await;
                     }
@@ -203,23 +204,15 @@ impl PtyStreamRuntime {
                             &mut state,
                             coalesced,
                             effective_tail_limit,
-                            show_live_preview,
+                            &stream_owner,
                         )
                         .await;
                     }
 
-                    if show_live_preview {
-                        state.set_header_color(final_color);
-                        let (replace_count, segments, link_ranges, _) =
-                            state.render_current_segments(effective_tail_limit);
-                        if !segments.is_empty() {
-                            handle.replace_last_with_links(
-                                replace_count,
-                                InlineMessageKind::Pty,
-                                segments,
-                                link_ranges,
-                            );
-                        }
+                    state.set_header_color(final_color);
+                    let (replace_count, segments, link_ranges, _) = state.render_current_segments(effective_tail_limit);
+                    if !segments.is_empty() {
+                        replace_preview(&handle, &stream_owner, replace_count, segments, link_ranges);
                     }
                     break;
                 }
@@ -242,7 +235,7 @@ impl PtyStreamRuntime {
                                         &mut state,
                                         coalesced,
                                         effective_tail_limit,
-                                        show_live_preview,
+                                        &stream_owner,
                                     )
                                     .await;
                                 }
@@ -252,7 +245,7 @@ impl PtyStreamRuntime {
                                     &mut state,
                                     output,
                                     effective_tail_limit,
-                                    show_live_preview,
+                                    &stream_owner,
                                 )
                                 .await;
                             }

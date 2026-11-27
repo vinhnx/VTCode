@@ -94,6 +94,22 @@ async fn repeated_poll_hint_renders_once_per_run() {
 }
 
 #[tokio::test]
+async fn live_session_waits_do_not_duplicate_body_or_header() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    renderer.set_live_stream_active(true);
+
+    render_wait(&mut renderer, &handle, "run-1", 1, 1.0).await;
+    render_wait(&mut renderer, &handle, "run-1", 2, 2.0).await;
+
+    let text = visible_text(&mut receiver);
+    assert!(!text.contains("Wait for command session"), "live block replaces the header: {text}");
+    assert!(!text.contains("tail preview"), "live block replaces the body: {text}");
+    assert!(!text.contains('×'), "live output is the progress signal: {text}");
+}
+
+#[tokio::test]
 async fn different_session_starts_new_cli_header() {
     let (sender, mut receiver) = unbounded_channel();
     let handle = InlineHandle::new_for_tests(sender);

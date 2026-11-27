@@ -35,6 +35,25 @@ fn create_headless_session() -> InlineSession {
     }
 }
 
+#[test]
+fn session_waits_stream_output_without_claiming_a_command_header() {
+    let wait = json!({"session_id": "run-1", "action": "wait", "wait_timeout_seconds": 3});
+    assert!(streams_pty_output(tools::WRITE_STDIN, &wait));
+    assert!(!renders_pty_command_header(tools::WRITE_STDIN, &wait));
+
+    let poll = json!({"session_id": "run-1", "action": "poll"});
+    assert!(streams_pty_output(tools::UNIFIED_EXEC, &poll));
+    assert!(!renders_pty_command_header(tools::UNIFIED_EXEC, &poll));
+
+    // Asymmetric: a launch owns the header and streams too; a read-only tool
+    // neither streams nor owns a header.
+    let run = json!({"session_id": "run-1", "action": "run", "command": "cargo check --locked"});
+    assert!(streams_pty_output(tools::UNIFIED_EXEC, &run));
+    assert!(renders_pty_command_header(tools::UNIFIED_EXEC, &run));
+    assert!(!streams_pty_output(tools::READ_FILE, &json!({"path": "a.rs"})));
+    assert!(!renders_pty_command_header(tools::READ_FILE, &json!({"path": "a.rs"})));
+}
+
 fn build_harness_state() -> crate::agent::runloop::unified::run_loop_context::HarnessTurnState {
     crate::agent::runloop::unified::run_loop_context::HarnessTurnState::new(
         crate::agent::runloop::unified::run_loop_context::TurnRunId("test-run".to_string()),

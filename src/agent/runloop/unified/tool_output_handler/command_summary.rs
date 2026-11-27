@@ -1,7 +1,8 @@
 //! Compact command summary rendering for completed command outcomes.
 
 use super::*;
-use vtcode_commons::tool_headlines::session_poll_key;
+use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
+use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args, session_poll_key};
 
 /// Extract the command string from tool call arguments for display.
 ///
@@ -11,10 +12,14 @@ pub(super) fn extract_command_line(args: &serde_json::Value) -> Option<String> {
 }
 
 /// Compact display headline for `• Ran …` rows; the viewer keeps full text.
+///
+/// One-line surfaces must still identify the executed arguments, so this
+/// keeps both ends of a long command instead of dropping everything after the
+/// program name.
 pub(super) fn compact_command_preview(args: &serde_json::Value, workspace_root: Option<&Path>) -> Option<String> {
     display_command_text(args)
         .map(|command| relativize_command_paths(&command, workspace_root))
-        .map(|command| vtcode_commons::tool_headlines::compact_command_headline(&command))
+        .map(|command| command_headline_single_line(&command, RAN_COMMAND_FIRST_WIDTH))
         .filter(|command| !command.is_empty())
 }
 
@@ -47,6 +52,9 @@ pub(super) fn compact_hidden_line_count(output: &serde_json::Value, complete_cap
         .sum()
 }
 
+/// Returns whether the completed body still needs a transcript block. Live
+/// PTY streams already show the body in place, so their completion only adds
+/// poll ticks (or a final status header on failures).
 pub(super) fn render_command_summary(
     renderer: &mut AnsiRenderer,
     name: &str,
@@ -56,7 +64,8 @@ pub(super) fn render_command_summary(
     workspace_root: Option<&Path>,
     viewer_id: Option<ToolOutputId>,
     force_expanded: bool,
-) -> Result<()> {
+    live_header: bool,
+) -> Result<bool> {
     if let Some(viewer_id) = viewer_id {
         // Carry the identity on the summary command itself. Text/order
         // matching is ambiguous when async calls run the same command.
@@ -75,9 +84,22 @@ pub(super) fn render_command_summary(
     let clean = matches!(status, ToolDisplayStatus::Success) && stream_label.is_none_or(|label| label == "output");
     if poll_key.as_ref().is_some_and(|key| renderer.session_poll_continues(key)) && clean {
         if let Some(tick) = renderer.note_session_poll_followup(waited_seconds(output)) {
-            crate::agent::runloop::tool_output::render_tree_detail(renderer, &tick)?;
+            // A tick would break the trailing PTY block that the next poll
+            // must replace; the live output itself is the progress signal.
+            if !live_header {
+                crate::agent::runloop::tool_output::render_tree_detail(renderer, &tick)?;
+            }
         }
-        return Ok(());
+        return Ok(false);
+    }
+    if live_header
+        && clean
+        && let Some(key) = poll_key
+    {
+        // The live PTY block is the body; the launch header above already
+        // identifies the session, so only track the poll run here.
+        renderer.start_session_poll_run(key, waited_seconds(output));
+        return Ok(false);
     }
     renderer.end_session_poll_run();
     let result = if force_expanded {
@@ -104,7 +126,7 @@ pub(super) fn render_command_summary(
             renderer.start_session_poll_run(key, waited_seconds(output));
         }
     }
-    result
+    result.map(|()| true)
 }
 
 /// Actual seconds the session call waited, when the result reports it.
@@ -266,7 +288,7 @@ pub(super) fn record_summary_line(
     };
     let headline = if action_label == "Run command" {
         if let Some(cmd) = extract_command_line(args) {
-            format!("Ran {}", vtcode_commons::tool_headlines::compact_command_headline(&cmd))
+            format!("Ran {}", command_headline_with_args(&cmd))
         } else {
             "Ran command".to_string()
         }

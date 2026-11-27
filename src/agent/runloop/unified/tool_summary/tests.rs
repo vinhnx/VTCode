@@ -606,12 +606,18 @@ fn render_planning_progress_indicator_emits_transcript_line() {
 }
 
 #[test]
-fn prepare_summary_data_uses_compact_run_headline() {
-    // Screenshot 2026-09-24: the `• Ran` headline shows the program only;
-    // the complete pipeline stays in the output viewer, never the headline.
+fn prepare_summary_data_keeps_every_command_segment() {
+    // Screenshot 2026-09-24: the full shell expression, including every pipe
+    // segment and quoted `|` characters, must be visible in the headline.
     let command = "grep -rn \"@vinhnx/vtcode|bun add -g||bunx @vinhnx\" docs | grep -v node_modules | grep -v package-lock | grep -v \"\\.backup\"";
     let data =
         prepare_summary_data(tool_names::UNIFIED_EXEC, &json!({"action": "run", "command": command}), None, None);
-    assert_eq!(data.summary, "Ran grep");
-    assert!(!data.summary.contains("node_modules"), "pipe segments leaked: {:?}", data.summary);
+    for segment in [
+        "@vinhnx/vtcode|bun add -g||bunx @vinhnx",
+        "grep -v node_modules",
+        "grep -v package-lock",
+        "\\.backup",
+    ] {
+        assert!(data.summary.contains(segment), "segment lost: {:?}", data.summary);
+    }
 }

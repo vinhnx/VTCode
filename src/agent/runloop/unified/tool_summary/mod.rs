@@ -10,7 +10,7 @@ use vtcode_commons::formatting::{
     wrap_shell_command_with_continuations,
 };
 use vtcode_commons::tool_headlines::{
-    collect_param_details, compact_command_headline, describe_code_search, describe_computer_use,
+    collect_param_details, command_headline_with_args, describe_code_search, describe_computer_use,
     describe_fetch_action, describe_grep_file, describe_list_files, exec_session_param_detail, mcp_tool_display_name,
     relativize_to_workspace, unified_exec_action_label, write_stdin_action_label,
 };
@@ -328,7 +328,7 @@ fn prepare_summary_data(
     if is_run_command {
         summary = full_run_command
             .as_ref()
-            .map(|command| format!("Ran {}", compact_command_headline(command)))
+            .map(|command| format!("Ran {}", command_headline_with_args(command)))
             .unwrap_or(summary);
     }
     if is_run_command && run_summary_is_placeholder(&summary) {

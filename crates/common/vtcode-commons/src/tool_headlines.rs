@@ -326,7 +326,10 @@ pub use descriptors::{
 /// Token-exact (not substring) so `grep -c` / `--code-review` never match.
 const SCRIPT_RUNNER_FLAGS: &[&str] = &["-c", "-e", "--code"];
 
-/// Compact single-line preview of a command for `• Ran …` headers.
+/// Program-only label for callers that intentionally hide arguments.
+///
+/// User-visible `Ran …` surfaces use [`command_headline_with_args`] instead so
+/// the transcript identifies what was actually executed.
 ///
 /// Multi-line commands preview their first non-empty line; long commands
 /// are head-truncated at a word boundary with a trailing ellipsis. The
@@ -403,6 +406,32 @@ pub fn preview_command(command: &str, max_len: usize) -> String {
 #[must_use]
 pub fn preview_full_command(command: &str) -> String {
     preview_command(command, usize::MAX)
+}
+
+/// Command text for user-visible `Ran …` rows, arguments included.
+///
+/// Reuses [`preview_full_command`] so script-runner prefixes (for example
+/// `python3 -c "`) still fold into readable content. Unlike
+/// [`compact_command_headline`], this keeps every argument of the first
+/// command: users must be able to tell what was actually executed from the
+/// transcript, not only which program was launched.
+#[must_use]
+pub fn command_headline_with_args(command: &str) -> String {
+    let full = preview_full_command(command);
+    let collapsed = collapse_whitespace(&full);
+    if collapsed.is_empty() {
+        "command".to_string()
+    } else {
+        collapsed
+    }
+}
+
+/// Single-line variant of [`command_headline_with_args`] for one-row slots
+/// (desktop titles and compact activity rows). Both ends survive truncation
+/// so a long command still exposes its distinguishing arguments.
+#[must_use]
+pub fn command_headline_single_line(command: &str, max_len: usize) -> String {
+    truncate_middle(&command_headline_with_args(command), max_len)
 }
 
 /// Whether `program` names a known inline-script runner (`python3`, `bash`,
@@ -549,7 +578,7 @@ pub fn verb_callout_headline(tool_name: &str, args: &Value, workspace_root: Opti
         | tool_names::SHELL
         | tool_names::BASH_ALIAS => {
             if let Some(command) = command_text(args) {
-                return format!("Ran {}", compact_command_headline(&command));
+                return format!("Ran {}", command_headline_with_args(&command));
             }
         }
         tool_names::CODE_SEARCH | tool_names::GREP | tool_names::GREP_FILE => {
@@ -563,7 +592,7 @@ pub fn verb_callout_headline(tool_name: &str, args: &Value, workspace_root: Opti
                 return unified_exec_action_label(args).to_string();
             }
             if let Some(command) = command_text(args) {
-                return format!("Ran {}", compact_command_headline(&command));
+                return format!("Ran {}", command_headline_with_args(&command));
             }
         }
         tool_names::UNIFIED_FILE => {

@@ -3,7 +3,7 @@ use std::time::Duration;
 use anstyle::{AnsiColor, Color};
 use serde_json::json;
 use tokio::sync::mpsc::unbounded_channel;
-use vtcode_ui::tui::app::{InlineCommand, InlineMessageKind};
+use vtcode_ui::tui::app::InlineCommand;
 
 use super::{
     CopilotObservedToolCall, CopilotObservedToolCallStatus, InlineHandle, ObservedToolCallState, PtyConfig,
@@ -116,7 +116,9 @@ async fn state_publishes_snapshots_once_and_streams_only_appended_output_before_
         let mut final_block = None;
         tokio::time::timeout(Duration::from_secs(3), async {
             while let Some(command) = receiver.recv().await {
-                if let InlineCommand::ReplaceLast { kind: InlineMessageKind::Pty, lines, .. } = command {
+                if let InlineCommand::ReplaceTrailingPty { lines, .. } | InlineCommand::ReplaceLast { lines, .. } =
+                    command
+                {
                     final_block = Some(lines);
                 }
             }
@@ -129,7 +131,7 @@ async fn state_publishes_snapshots_once_and_streams_only_appended_output_before_
             .map(|line| line.iter().map(|segment| segment.text.as_str()).collect::<String>())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(text.starts_with("• Ran printf\n"), "{text}");
+        assert!(text.starts_with("• Ran printf observed\n"), "{text}");
         assert!(text.find("A界").unwrap() < text.find("B尾").unwrap());
         assert_eq!(text.matches("A界").count(), 1);
         assert_eq!(text.matches("B尾").count(), 1);

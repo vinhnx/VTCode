@@ -287,16 +287,17 @@ mod tests {
     }
 
     #[test]
-    fn gist_uses_compact_cli_headlines_for_multiline_commands() {
+    fn gist_keeps_command_arguments_for_multiline_commands() {
         use serde_json::json;
         let gist = |arguments: serde_json::Value| gist_with("exec_command", Some(arguments), None);
-        // Arguments and later pipeline commands stay out of the compact title.
+        // Only the first line is previewed, but its arguments and pipeline
+        // segments stay visible so the row identifies what actually ran.
         assert_eq!(
             gist(json!({"command": "sed -n '194,230p' README.md | head -n 40\necho \"---NUM---\"\nnl -ba README.md"})),
-            "Ran sed README.md"
+            "Ran sed -n '194,230p' README.md | head -n 40"
         );
-        // Script content stays in the command details rather than the title.
-        assert_eq!(gist(json!({"command": "python3 -c \"\nimport json"})), "Ran python3");
+        // Script-runner prefixes fold their inline content into the title.
+        assert_eq!(gist(json!({"command": "python3 -c \"\nimport json"})), "Ran python3 -c \"import json");
     }
 
     #[test]

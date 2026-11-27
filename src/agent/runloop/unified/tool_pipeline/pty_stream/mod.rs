@@ -128,7 +128,7 @@ mod tests {
     fn pty_stream_state_renders_command_prompt_without_output() {
         let state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), None);
         let rendered = state.render_lines(5);
-        assert_eq!(rendered, vec!["• Ran cargo".to_string()]);
+        assert_eq!(rendered, vec!["• Ran cargo check".to_string()]);
     }
 
     #[test]
@@ -139,7 +139,7 @@ mod tests {
         assert_eq!(
             state.render_lines(2),
             vec![
-                "• Ran cargo".to_string(),
+                "• Ran cargo check".to_string(),
                 "    … +1 line".to_string(),
                 "  └ second".to_string(),
                 "    third".to_string(),
@@ -155,7 +155,7 @@ mod tests {
         assert_eq!(
             rendered,
             vec![
-                "• Ran cargo".to_string(),
+                "• Ran cargo check".to_string(),
                 "  └ a".to_string(),
                 "    b".to_string(),
                 "    … +3 lines".to_string(),
@@ -169,16 +169,21 @@ mod tests {
     fn normalizes_command_prompt_whitespace() {
         let state = PtyStreamState::new(Some("  cargo   check \n -p  vtcode  ".to_string()), test_pty_config(), None);
         let rendered = state.render_lines(5);
-        assert_eq!(rendered, vec!["• Ran cargo".to_string()]);
+        assert_eq!(rendered, vec!["• Ran cargo check -p vtcode".to_string()]);
     }
 
     #[test]
-    fn long_command_header_compacts_to_single_line() {
-        // A long multi-token command collapses to its program headline; the
-        // full text stays in the output viewer, not the live header.
+    fn long_command_header_wraps_without_dropping_arguments() {
         let command = "cargo test -p vtcode run_command_preview_ build_tool_summary_formats_run_command_as_ran";
         let state = PtyStreamState::new(Some(command.to_string()), test_pty_config(), None);
-        assert_eq!(state.render_lines(5), vec!["• Ran cargo".to_string()]);
+        let rendered = state.render_lines(12);
+        assert!(rendered.len() > 1, "expected shell-aware continuation rows: {rendered:?}");
+        assert!(rendered[0].starts_with("• Ran cargo test -p vtcode"), "got: {rendered:?}");
+        assert!(rendered[1..].iter().all(|line| line.starts_with("  │ ")), "got: {rendered:?}");
+        let joined = rendered.join(" ");
+        assert!(joined.contains("run_command_preview_"), "argument lost: {joined}");
+        assert!(joined.contains("build_tool_summary_formats_run_command_as_ran"), "argument lost: {joined}");
+        assert!(!joined.contains('…'), "header must not truncate arguments: {joined}");
     }
 
     #[test]
@@ -208,14 +213,23 @@ mod tests {
     }
 
     #[test]
-    fn screenshot_grep_pipeline_header_renders_compact_headline() {
-        // Screenshot 2026-09-24 16:37: the live header shows the program
-        // only; pipe segments live in the output viewer, never the header.
+    fn screenshot_grep_pipeline_header_keeps_every_pipe_segment() {
+        // Screenshot 2026-09-24 16:37: every pipe segment must survive the
+        // live header wrap, including `|` characters inside the quoted pattern.
         let command = "grep -rn \"@vinhnx/vtcode|bun add -g||bunx @vinhnx\" docs | grep -v node_modules | grep -v package-lock | grep -v \"\\.backup\"";
         assert!(command.chars().count() > 120, "fixture must overflow the old preview cap");
         let state = PtyStreamState::new(Some(command.to_string()), test_pty_config(), None);
-        let rendered = state.render_lines(8);
-        assert_eq!(rendered, vec!["• Ran grep".to_string()]);
+        let rendered = state.render_lines(12);
+        let joined = rendered.join(" ");
+        for segment in [
+            "grep -rn \"@vinhnx/vtcode|bun add -g||bunx @vinhnx\" docs",
+            "grep -v node_modules",
+            "grep -v package-lock",
+            "grep -v \"\\.backup\"",
+        ] {
+            assert!(joined.contains(segment), "segment lost from header: {joined}");
+        }
+        assert!(!joined.contains('…'), "header must not truncate arguments: {joined}");
     }
 
     #[test]
@@ -321,33 +335,45 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn compact_pty_runtime_does_not_emit_live_preview() {
+    async fn pty_runtime_emits_live_preview_with_visible_arguments() {
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(sender);
         let (runtime, callback) = PtyStreamRuntime::start(
             handle,
             Default::default(),
             8,
-            Some("cargo check".to_string()),
+            Some("cargo check --locked".to_string()),
             test_pty_config(),
             None,
-            false,
+            None,
         );
 
         callback("run_pty_cmd", "first\nsecond\n");
         runtime.shutdown(anstyle::Color::Ansi(AnsiColor::Green)).await;
 
         let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
-        assert!(
-            !commands
-                .iter()
-                .any(|command| matches!(command, InlineCommand::ReplaceLast { .. })),
-            "compact PTY execution must not emit a transient live row"
-        );
+        let last_preview = commands
+            .iter()
+            .rev()
+            .find_map(|command| match command {
+                InlineCommand::ReplaceTrailingPty { lines, .. } | InlineCommand::ReplaceLast { lines, .. } => {
+                    Some(lines)
+                }
+                _ => None,
+            })
+            .expect("PTY execution must emit a live preview");
+        let text = last_preview
+            .iter()
+            .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("• Ran cargo check --locked"), "got: {text:?}");
+        assert!(text.contains("first"), "got: {text:?}");
+        assert!(text.contains("second"), "got: {text:?}");
     }
 
     #[tokio::test]
-    async fn compact_pty_runtime_streams_status_line_without_transcript() {
+    async fn pty_runtime_streams_status_without_blanking_on_control_only_chunks() {
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(sender);
         let progress = ProgressReporter::new();
@@ -358,64 +384,30 @@ mod tests {
             Some("cargo test".to_string()),
             test_pty_config(),
             None,
-            false,
+            None,
         );
 
         // Asymmetric pair: cargo-style progress line vs ANSI-only spinner frame.
-        // Only the former must reach the status line; control sequences alone
-        // must not overwrite it with blank text.
+        // Control sequences must not overwrite the status line with blank text.
         callback("exec_command", "   Compiling vtcode-core v0.163.2\n");
         callback("exec_command", "\x1b[2K\x1b[1G");
         runtime.shutdown(anstyle::Color::Ansi(AnsiColor::Green)).await;
 
-        let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
-        assert!(
-            !commands
-                .iter()
-                .any(|command| matches!(command, InlineCommand::ReplaceLast { .. })),
-            "compact mode must keep the transcript stable while streaming status"
-        );
-
+        let _commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
         let info = progress.progress_info().await;
         assert!(
             info.message.contains("Compiling vtcode-core"),
-            "compact mode must stream live stdout to status line, got: {:?}",
+            "live stdout must reach the status line too, got: {:?}",
             info.message
         );
     }
 
     #[tokio::test]
-    async fn enabled_pty_runtime_emits_live_preview() {
-        let (sender, mut receiver) = mpsc::unbounded_channel();
-        let handle = InlineHandle::new_for_tests(sender);
-        let (runtime, callback) = PtyStreamRuntime::start(
-            handle,
-            Default::default(),
-            8,
-            Some("cargo check".to_string()),
-            test_pty_config(),
-            None,
-            true,
-        );
-
-        callback("run_pty_cmd", "first\nsecond\n");
-        runtime.shutdown(anstyle::Color::Ansi(AnsiColor::Green)).await;
-
-        let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
-        assert!(
-            commands
-                .iter()
-                .any(|command| matches!(command, InlineCommand::ReplaceLast { .. })),
-            "expanded PTY execution should retain its live preview"
-        );
-    }
-
-    #[tokio::test]
-    async fn expanded_live_preview_never_exceeds_ten_rows() {
+    async fn live_preview_never_exceeds_ten_rows() {
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(sender);
         let (runtime, callback) =
-            PtyStreamRuntime::start(handle, Default::default(), 50, None, test_pty_config(), None, true);
+            PtyStreamRuntime::start(handle, Default::default(), 50, None, test_pty_config(), None, None);
 
         let chunk = (1..=15).map(|n| format!("line-{n:02}")).collect::<Vec<_>>().join("\n") + "\n";
         callback("run_pty_cmd", &chunk);
@@ -426,7 +418,9 @@ mod tests {
             .iter()
             .rev()
             .find_map(|command| match command {
-                InlineCommand::ReplaceLast { lines, .. } => Some(lines),
+                InlineCommand::ReplaceTrailingPty { lines, .. } | InlineCommand::ReplaceLast { lines, .. } => {
+                    Some(lines)
+                }
                 _ => None,
             })
             .expect("expanded execution should emit a live preview");
@@ -443,6 +437,50 @@ mod tests {
         assert!(text.contains("line-01"), "head row should survive: {text:?}");
         assert!(text.contains("line-15"), "tail row should survive: {text:?}");
         assert!(!text.contains("line-05"), "middle row should be trimmed: {text:?}");
+    }
+
+    #[tokio::test]
+    async fn sequential_pty_runtimes_replace_the_same_live_block() {
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        let handle = InlineHandle::new_for_tests(sender);
+        for chunk in ["first output\n", "second output\n"] {
+            let (runtime, callback) = PtyStreamRuntime::start(
+                handle.clone(),
+                Default::default(),
+                6,
+                None,
+                test_pty_config(),
+                None,
+                Some("run-1".to_string()),
+            );
+            callback("write_stdin", chunk);
+            runtime.shutdown(anstyle::Color::Ansi(AnsiColor::Green)).await;
+        }
+
+        let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+        let previews: Vec<_> = commands
+            .iter()
+            .filter_map(|command| match command {
+                InlineCommand::ReplaceTrailingPty { lines, .. } | InlineCommand::ReplaceLast { lines, .. } => {
+                    Some(lines)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!previews.is_empty(), "both calls must use the trailing-PTY replacement command");
+        assert!(
+            !commands
+                .iter()
+                .any(|command| matches!(command, InlineCommand::ReplaceLast { .. })),
+            "count-based replacement cannot reach a block emitted by an earlier call"
+        );
+        let last = previews.last().expect("previews");
+        let text = last
+            .iter()
+            .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("second output"), "got: {text:?}");
     }
 
     #[tokio::test]

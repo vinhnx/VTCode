@@ -27,6 +27,14 @@ macro_rules! define_inline_message_commands {
                 lines: Vec<Vec<vtcode_commons::ui_protocol::InlineSegment>>,
                 link_ranges: Option<Vec<Vec<vtcode_commons::ui_protocol::InlineLinkRange>>>,
             },
+            /// Replace the trailing live PTY block, whatever its current row
+            /// count. Sequential tool calls (exec-session polls) share one
+            /// block without having to carry a count across calls.
+            ReplaceTrailingPty {
+                owner: Option<String>,
+                lines: Vec<Vec<vtcode_commons::ui_protocol::InlineSegment>>,
+                link_ranges: Option<Vec<Vec<vtcode_commons::ui_protocol::InlineLinkRange>>>,
+            },
             AppendLines {
                 lines: Vec<vtcode_commons::ui_protocol::InlineTranscriptLine>,
             },
@@ -161,6 +169,17 @@ macro_rules! impl_inline_message_methods {
             link_ranges: Vec<Vec<vtcode_commons::ui_protocol::InlineLinkRange>>,
         ) {
             self.send_command($command::ReplaceLast { count, kind, lines, link_ranges: Some(link_ranges) });
+        }
+
+        /// Replace the trailing PTY rows in place (count resolved by the
+        /// session), so consecutive exec-session polls share one live block.
+        pub fn replace_trailing_pty_with_links(
+            &self,
+            owner: Option<String>,
+            lines: Vec<Vec<vtcode_commons::ui_protocol::InlineSegment>>,
+            link_ranges: Vec<Vec<vtcode_commons::ui_protocol::InlineLinkRange>>,
+        ) {
+            self.send_command($command::ReplaceTrailingPty { owner, lines, link_ranges: Some(link_ranges) });
         }
 
         #[track_caller]

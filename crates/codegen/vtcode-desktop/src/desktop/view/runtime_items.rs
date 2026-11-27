@@ -2,8 +2,9 @@
 //! activity summaries, and bounded diff classification.
 
 use super::*;
+use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::formatting::collapse_whitespace;
-use vtcode_commons::tool_headlines::{command_text, compact_command_headline, relativize_to_workspace};
+use vtcode_commons::tool_headlines::{command_headline_single_line, command_text, relativize_to_workspace};
 
 /// Retain a bounded, UTF-8-safe tail of live deltas. Completion replaces this
 /// preview with the runtime's final snapshot, which can include a spool path.
@@ -781,7 +782,7 @@ pub(super) fn describe_activity(
             let title = if command.command.trim().is_empty() {
                 "Ran command".to_string()
             } else {
-                format!("Ran {}", compact_command_headline(&command.command))
+                format!("Ran {}", command_headline_single_line(&command.command, RAN_COMMAND_FIRST_WIDTH))
             };
             (title, label)
         }
@@ -812,7 +813,7 @@ pub(super) fn describe_activity(
                 .command
                 .as_deref()
                 .filter(|command| !command.trim().is_empty())
-                .map(|command| format!("Ran {}", compact_command_headline(command)))
+                .map(|command| format!("Ran {}", command_headline_single_line(command, RAN_COMMAND_FIRST_WIDTH)))
                 .or_else(|| {
                     event
                         .path
