@@ -48,17 +48,20 @@ those paths may require explicit configuration.
 
 ## Tool Policies
 
-Canonical public tool names in the default profile are `exec_command`, `write_stdin`, and `apply_patch`. The advanced VT
-Code profile may also expose `code_search` for bounded code search. Plain text search and file inspection use shell
-commands inside `exec_command.cmd`.
+Canonical public tool names in the default profile are `exec_command`, `write_stdin`, `apply_patch`, `search_tools`, and
+`record_decision`. The advanced VT Code profile also exposes `code_search` for bounded code search and `web_fetch`/
+`web_search` for read-only URL research; those two stay visible while planning. Plain text search and file inspection
+use shell commands inside `exec_command.cmd`.
 
-| Tool                 | Policy     | Notes                                |
-| -------------------- | ---------- | ------------------------------------ |
-| `exec_command`       | **Prompt** | Public shell command surface         |
-| `write_stdin`        | **Prompt** | Live-session continuation surface    |
-| `apply_patch`        | **Prompt** | Patch edits                          |
-| `code_search`        | Allow      | Advanced-profile bounded code search |
-| `request_user_input` | Allow      | Interactive clarification surface    |
+| Tool                 | Policy     | Notes                                             |
+| -------------------- | ---------- | ------------------------------------------------- |
+| `exec_command`       | **Prompt** | Public shell command surface                      |
+| `write_stdin`        | **Prompt** | Live-session continuation surface                 |
+| `apply_patch`        | **Prompt** | Patch edits                                       |
+| `code_search`        | Allow      | Advanced-profile bounded code search              |
+| `web_fetch`          | **Prompt** | Read-only URL fetch with SSRF/domain restrictions |
+| `web_search`         | **Prompt** | Keyless DuckDuckGo result search                  |
+| `request_user_input` | Allow      | Interactive clarification surface                 |
 
 ### Recovery After Policy Denial
 
@@ -177,10 +180,11 @@ bounded.
 - **Builtin tool count is capped.** The number of LLM-exposed builtin tools stays within a small cap; new tools must
   consolidate, defer, or deliberately raise the cap. Builtin tool schemas in `progressive` mode fit in a **2,000-token**
   envelope (measured ~1,793 on the Codex-4 default profile). The always-eager set is the Codex baseline plus structured
-  search (`exec_command`, `write_stdin`, `apply_patch` when supported, `search_tools`, `code_search`).
-  Deferred structured search pushed models to shell out via `exec_command` and pay in huge tool outputs (session data
-  2026-09-28); the extra schema tokens are cheaper. Planner, skills, and agent tools defer until `search_tools` surfaces
-  them (planner tools stay eager while planning is active).
+  search and web research (`exec_command`, `write_stdin`, `apply_patch` when supported, `search_tools`, `code_search`,
+  `web_fetch`, `web_search`). Deferred structured search pushed models to shell out via `exec_command` and pay in huge
+  tool outputs (session data 2026-09-28); the extra schema tokens are cheaper. Deferred web schemas left models calling
+  `default.web_fetch` with empty arguments and burning the turn in preflight recovery (session-20261127). Planner,
+  skills, and agent tools defer until `search_tools` surfaces them (planner tools stay eager while planning is active).
 - **Tool-result clearing defaults** (`agent.harness.tool_result_clearing`): `trigger_tokens: 40000`,
   `keep_tool_uses: 2`. Research/audit turns were observed at ~1M input tokens/turn with the old 100k trigger — tool
   results piled up long before any clearing. Durable history is unchanged. `clear_tool_inputs` defaults to `true`, so

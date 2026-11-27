@@ -1646,7 +1646,7 @@ below based on the topic area.
 
 - **File**: `docs/tools/tool_specs.md`
   - **Content**: VT Code Tool Specifications
-  - **Topics**: Public Profiles, Default Tools, Advanced Code Search, File Inspection, Platform Profiles
+  - **Topics**: Public Profiles, Default Tools, Web Research, Advanced Code Search, File Inspection
   - **User Questions**: "What can you tell me about VT Code Tool Specifications?", "How does Public Profiles work?",
     "How does Default Tools work?"
 

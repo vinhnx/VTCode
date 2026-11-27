@@ -159,6 +159,9 @@ mod tests {
         assert!(features.allows_tool_name(tools::UNIFIED_FILE, true, true));
         assert!(features.allows_tool_name(tools::UNIFIED_EXEC, true, true));
         assert!(features.allows_tool_name(tools::TASK_TRACKER, true, true));
+        // Web research is read-only and must survive the planning mode gate.
+        assert!(features.allows_tool_name(tools::WEB_FETCH, true, true));
+        assert!(features.allows_tool_name(tools::WEB_SEARCH, true, true));
     }
 
     #[test]

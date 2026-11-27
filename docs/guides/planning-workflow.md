@@ -11,6 +11,7 @@ During planning, the agent can:
 
 - read files and inspect project structure
 - search code with grep, structural search, and other read-only tools
+- read public URLs with `web_fetch`/`web_search` (read-only, guarded); `curl`/`wget` via `exec_command` are blocked
 - analyse patterns and constraints before proposing changes
 - run explicitly safe inspection or validation commands when the active permission policy allows them
 - ask clarifying questions through `request_user_input`
@@ -41,11 +42,12 @@ After approval, the plan stays visible in the TUI sidebar Plan section (wide ter
 session: approval target, plan file path, and step titles. The viewer is read-only and session-scoped — a new `/plan`
 entry or session end clears it, while the plan file on disk is retained.
 
-The built-in `plan` agent's permission rules allow `read`, `request_user_input`, and `bash` so its wire catalog keeps
-`exec_command`, `code_search`, and the interview tool visible. Read-only enforcement is not delegated to
-those permissions: the planning dispatch gate hard-blocks every mutating tool call (and non-allow-listed shell command)
-before execution, so granting `bash` admits the tool without weakening plan-mode safety. The `plan` agent is also
-excluded by name from approved-plan execution routing — selecting it always re-enters planning, never implementation.
+The built-in `plan` agent's permission rules allow `read`, `request_user_input`, `bash`, `webfetch`, `web_search`, and
+`task_tracker` so its wire catalog keeps `exec_command`, `code_search`, the web research tools, the interview tool, and
+checklist state visible. Read-only enforcement is not delegated to those permissions: the planning dispatch gate
+hard-blocks every mutating tool call (and non-allow-listed shell command) before execution, so admitting these tools
+does not weaken plan-mode safety. The `plan` agent is also excluded by name from approved-plan execution routing —
+selecting it always re-enters planning, never implementation.
 
 The session-derived regression exercises draft extraction, interview gating, validation repair, persistence,
 and the emitted HITL approval overlay. This retains VT Code's validation gate; the corresponding Codex

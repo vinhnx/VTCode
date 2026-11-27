@@ -226,8 +226,12 @@ fn lean_defaults_defer_planner_and_skills_tools_outside_planning() {
         tools::LOAD_SKILL,
         tools::LOAD_SKILL_RESOURCE,
     ];
+    // Eager only while planning: the read-only plan agent lists it and has
+    // no discovery path, but hosted policies may defer it outside planning.
+    let planning_eager = [tools::RECORD_DECISION];
     let registrations = always_eager
         .into_iter()
+        .chain(planning_eager)
         .chain(deferrable)
         .map(|name| {
             registration(name)
@@ -271,7 +275,7 @@ fn lean_defaults_defer_planner_and_skills_tools_outside_planning() {
     )
     .with_planning_active(true)
     .with_deferred_tool_policy(policy);
-    for name in [tools::TASK_TRACKER, tools::START_PLANNING] {
+    for name in [tools::TASK_TRACKER, tools::START_PLANNING, tools::RECORD_DECISION] {
         let entry = catalog
             .entries()
             .iter()

@@ -245,6 +245,10 @@ fn plan_agent_interactive_wire_catalog_survives_all_filters() {
         tools::READ_FILE,
         tools::LIST_FILES,
         tools::REQUEST_USER_INPUT,
+        tools::RECORD_DECISION,
+        tools::TASK_TRACKER,
+        tools::WEB_FETCH,
+        tools::WEB_SEARCH,
         tools::APPLY_PATCH,
         tools::WRITE_FILE,
     ]
@@ -290,8 +294,12 @@ fn plan_agent_interactive_wire_catalog_survives_all_filters() {
             tools::EXEC_COMMAND.to_string(),
             tools::CODE_SEARCH.to_string(),
             tools::REQUEST_USER_INPUT.to_string(),
+            tools::RECORD_DECISION.to_string(),
+            tools::TASK_TRACKER.to_string(),
+            tools::WEB_FETCH.to_string(),
+            tools::WEB_SEARCH.to_string(),
         ],
-        "plan agent Interactive wire catalog must keep the read-only inspection + interview set"
+        "plan agent Interactive wire catalog must keep read-only inspection, web research, interview, and tracker"
     );
 }
 #[test]

@@ -562,6 +562,14 @@ async fn model_tool_catalog_baseline_by_mode() {
             assert!(entries.iter().any(|entry| entry.name == tools::EXEC_COMMAND));
             assert_eq!(entries.iter().any(|entry| entry.name == tools::APPLY_PATCH), !planning);
             assert_eq!(entries.iter().any(|entry| entry.name == tools::CODE_SEARCH), planning);
+            // URL research is part of the read-only planning surface.
+            for web_tool in [tools::WEB_FETCH, tools::WEB_SEARCH] {
+                assert_eq!(
+                    entries.iter().any(|entry| entry.name == web_tool),
+                    planning,
+                    "{web_tool} planning visibility"
+                );
+            }
             let bytes = serde_json::to_vec(&entries).expect("serialize catalog").len();
             let model_tools = registry.model_tools(config).await;
             let model_bytes = serde_json::to_vec(&model_tools).expect("serialize model tools").len();
@@ -644,7 +652,15 @@ async fn model_surface_inventory_by_surface() {
             // must update this census and the audit ledger deliberately.
             if matches!(surface, SessionSurface::Interactive) {
                 let expected: &[&str] = if planning {
-                    &["code_search", "exec_command", "record_decision", "request_user_input"]
+                    &[
+                        "code_search",
+                        "exec_command",
+                        "record_decision",
+                        "request_user_input",
+                        "task_tracker",
+                        "web_fetch",
+                        "web_search",
+                    ]
                 } else {
                     &[
                         "apply_patch",
@@ -695,7 +711,10 @@ async fn decision_tool_hosted_deferral_and_minimal_description() {
                 .iter()
                 .find(|tool| tool.function_name() == tools::RECORD_DECISION)
                 .expect("decision definition");
-            assert_eq!(decision.defer_loading == Some(true), deferred, "planning={planning}");
+            // Planning keeps the decision tool eager: the plan agent lists it
+            // but has no deferred-tool discovery path.
+            let expected_deferred = deferred && !planning;
+            assert_eq!(decision.defer_loading == Some(true), expected_deferred, "planning={planning}");
         }
     }
 }

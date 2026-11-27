@@ -11,6 +11,8 @@ use crate::tools::registry::tool_groups;
 const TOOL_EXEC_COMMAND: &str = tools::EXEC_COMMAND;
 const TOOL_WRITE_STDIN: &str = tools::WRITE_STDIN;
 const TOOL_CODE_SEARCH: &str = tools::CODE_SEARCH;
+const TOOL_WEB_FETCH: &str = tools::WEB_FETCH;
+const TOOL_WEB_SEARCH: &str = tools::WEB_SEARCH;
 const TOOL_READ_FILE: &str = tools::READ_FILE;
 const TOOL_LIST_FILES: &str = tools::LIST_FILES;
 const TOOL_GREP_FILE: &str = tools::GREP_FILE;
@@ -23,6 +25,7 @@ const PUBLIC_DECISION_GUIDANCE: &str = "- Use optional `record_decision` for con
 const MATRIX_GUIDANCE: &str = "- `matrix`: create persists explicit tasks, checks, resources, and timeouts; start freezes the spec. The coordinator delegates execution and verification to scheduler-owned workers; discovery is idle-only. Replay restores admission before discovery; resume reconciles owned cleanup. status is a projection; pause stops dispatch; user cancel is terminal. Internal failures require reconciliation, not cancellation. Workers retain effective permissions and sandbox gates. Read leases require read-only workers. Report identity is runtime-owned; final success needs durable declared checks for the current generation, never summaries or child completion. Source and declared input changes, including submodule state, invalidate checks. Automatic retry requires replay_safe, confirmed cleanup, and at most one interrupted/timeout retry; other failures need a coordinator decision.";
 const SESSION_MESSAGING_GUIDANCE: &str = "- Peer sessions: `list_sessions` discovers live CLI sessions in this workspace; `ask_session` sends one a question and its `answer_session` reply arrives as a notice on a later turn. Delivery needs the peer running.";
 const WEB_SEARCH_GUIDANCE: &str = "- web_search uses keyless DuckDuckGo; web_fetch needs separate approval. For `antiban_blocked` or `retryable: false`, do not retry; wait `retry_after_ms` for `cooldown`; retry `network_error`/`upstream_error` once. For GitHub queries prefer `gh search`/`gh api` via exec_command when available.";
+const WEB_FETCH_GUIDANCE: &str = "- To read a URL use `web_fetch` with a `url` argument; `curl`/`wget` through `exec_command` are blocked by command safety. web_fetch requires separate approval and enforces SSRF/domain restrictions — if a URL is denied, stop and ask the user to review those settings instead of routing around them.";
 const COMPUTER_USE_GUIDANCE: &str = "- `computer_use`: when the user asks to see, screenshot, or operate the isolated browser preview, call it with one screen-sized browser task instead of exploring code or shelling around; each turn asks approval before acting and reports only a redacted summary. Never for local files, shells, or secrets entry. For external pages, local servers, or desktop apps instead, use the shell (headless browser for pages; native tools for desktop): v1 is preview-only, with no network access.";
 
 const TOOL_START_PLANNING: &str = tools::START_PLANNING;
@@ -112,6 +115,7 @@ struct ToolPresence {
     exec: bool,
     write_stdin: bool,
     code_search: bool,
+    web_fetch: bool,
     web_search: bool,
     read_file: bool,
     grep_file: bool,
@@ -151,6 +155,12 @@ pub(crate) fn generate_tool_guidelines_with_capabilities(
             }
             if presence.session_messaging {
                 lines.push(SESSION_MESSAGING_GUIDANCE.to_owned());
+            }
+            if presence.web_fetch {
+                lines.push(WEB_FETCH_GUIDANCE.to_owned());
+            }
+            if presence.web_search {
+                lines.push(WEB_SEARCH_GUIDANCE.to_owned());
             }
             if presence.record_decision {
                 lines.push(PUBLIC_DECISION_GUIDANCE.to_owned());
@@ -217,6 +227,9 @@ pub(crate) fn generate_tool_guidelines_for_profile(
     }
     if presence.session_messaging {
         lines.push(SESSION_MESSAGING_GUIDANCE.to_owned());
+    }
+    if presence.web_fetch {
+        lines.push(WEB_FETCH_GUIDANCE.to_owned());
     }
     if presence.web_search {
         lines.push(WEB_SEARCH_GUIDANCE.to_owned());
@@ -590,6 +603,9 @@ fn generate_runtime_tool_guidelines_for_profile(
     let has_task_tracker = presence.task_tracker;
 
     let mut lines = vec!["- Planning workflow active: stay within the read-safe tool list.".to_string()];
+    if presence.web_fetch {
+        lines.push(WEB_FETCH_GUIDANCE.to_owned());
+    }
     if presence.web_search {
         lines.push(WEB_SEARCH_GUIDANCE.to_owned());
     }

@@ -22,6 +22,95 @@ fn task_tracker_stays_visible_outside_planning_workflow() {
     assert_eq!(names, vec![tools::TASK_TRACKER.to_string()]);
 }
 #[test]
+fn web_research_tools_are_visible_in_planning_and_eager_under_deferral() {
+    let web_fetch = registration(tools::WEB_FETCH)
+        .with_description("Fetch a URL")
+        .with_parameter_schema(empty_object_schema());
+    let web_search = registration(tools::WEB_SEARCH)
+        .with_description("Search the web")
+        .with_parameter_schema(empty_object_schema());
+    let catalog = SessionToolCatalog::rebuild_from_registrations(vec![web_fetch, web_search]);
+
+    let planning_config = SessionToolsConfig::full_public(
+        SessionSurface::AgentRunner,
+        CapabilityLevel::CodeSearch,
+        ToolDocumentationMode::Full,
+        ToolModelCapabilities::default(),
+    )
+    .with_planning_active(true)
+    .with_deferred_tool_policy(DeferredToolPolicy::client_local(Vec::new()));
+
+    let planning_names = catalog.public_tool_names(planning_config.clone());
+    for name in [tools::WEB_FETCH, tools::WEB_SEARCH] {
+        assert!(planning_names.contains(&name.to_string()), "{name} must be visible while planning");
+        let definition = catalog
+            .model_tools(planning_config.clone())
+            .into_iter()
+            .find(|tool| tool.function_name() == name)
+            .unwrap_or_else(|| panic!("missing planning definition for {name}"));
+        assert_eq!(definition.defer_loading, None, "{name} must stay on the wire while planning");
+    }
+
+    // Outside planning the schemas must also stay on the wire: a deferred
+    // web tool without a discovery path drove empty `{}` calls and blocked
+    // turns in session-20261127.
+    let exec_config = SessionToolsConfig::full_public(
+        SessionSurface::AgentRunner,
+        CapabilityLevel::CodeSearch,
+        ToolDocumentationMode::Full,
+        ToolModelCapabilities::default(),
+    )
+    .with_deferred_tool_policy(DeferredToolPolicy::client_local(Vec::new()));
+    for definition in catalog.model_tools(exec_config) {
+        assert_eq!(definition.defer_loading, None, "{} must stay eager outside planning", definition.function_name());
+    }
+}
+
+#[test]
+fn advanced_profile_planning_keeps_research_and_control_plane_tools() {
+    let names = [
+        tools::EXEC_COMMAND,
+        tools::CODE_SEARCH,
+        tools::WEB_FETCH,
+        tools::WEB_SEARCH,
+        tools::TASK_TRACKER,
+        tools::RECORD_DECISION,
+        tools::REQUEST_USER_INPUT,
+        tools::APPLY_PATCH,
+    ];
+    let catalog = SessionToolCatalog::rebuild_from_registrations(
+        names
+            .into_iter()
+            .map(|name| {
+                registration(name)
+                    .with_description("test tool")
+                    .with_parameter_schema(empty_object_schema())
+            })
+            .collect(),
+    );
+    let config = SessionToolsConfig::full_public(
+        SessionSurface::AgentRunner,
+        CapabilityLevel::CodeSearch,
+        ToolDocumentationMode::Full,
+        ToolModelCapabilities::default(),
+    )
+    .with_tool_profile(ToolProfile::AdvancedVtCode)
+    .with_planning_active(true);
+    let visible = catalog.public_tool_names(config);
+    for tool in [
+        tools::WEB_FETCH,
+        tools::WEB_SEARCH,
+        tools::TASK_TRACKER,
+        tools::RECORD_DECISION,
+    ] {
+        assert!(visible.contains(&tool.to_string()), "{tool} must stay visible in AdvancedVtCode planning");
+    }
+    // Catalog visibility is not execution admission: the planning dispatch
+    // gate hard-blocks mutating tools even when AdvancedVtCode keeps them on
+    // the wire (see `planning_workflow.rs` registry tests).
+}
+
+#[test]
 fn memory_tool_is_hidden_unless_anthropic_native_memory_is_enabled() {
     let registration = registration(tools::MEMORY)
         .with_description("Native memory")

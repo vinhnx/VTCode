@@ -120,6 +120,8 @@ fn operation_matches(tool_name: &str, previous: &Value, current: &Value, plannin
         tools::TASK_TRACKER => tracker_operation_matches(previous, current, planning_active),
         tools::EXEC_COMMAND | tools::SHELL => valid_text_fields_match(previous, current, &["cmd", "command"]),
         tools::CODE_SEARCH => valid_text_fields_match(previous, current, &["query", "path"]),
+        tools::WEB_FETCH => valid_text_fields_match(previous, current, &["url"]),
+        tools::WEB_SEARCH | tools::SEARCH_TOOLS => valid_text_fields_match(previous, current, &["query"]),
         tools::READ_FILE | tools::WRITE_FILE => valid_text_fields_match(previous, current, &["path", "file_path"]),
         // Preserve common selectors for tools without a dedicated operation key.
         _ => valid_text_fields_match(previous, current, &["action", "cmd", "command", "path", "file_path"]),
@@ -249,6 +251,84 @@ mod tests {
         assert!(episode.exhausted());
         episode.synthesis();
         assert!(!episode.corrective_pending());
+    }
+
+    #[test]
+    fn web_fetch_operation_identity_uses_url_not_generic_selectors() {
+        // Session-20261127: `web_fetch` was called with empty arguments, but
+        // the generic selector list has no `url` key, so every web fetch —
+        // including genuinely different targets — collapsed into one rejected
+        // operation and the corrective turn hard-blocked.
+        let mut episode = PreflightRecovery::default();
+        let first = json!({"url": "https://docs.example/a"});
+        assert!(!episode.reject(tools::WEB_FETCH, ValidationCategory::Arguments, Some(&first), 4, false));
+        episode.synthesis();
+        episode.begin_corrective_turn();
+
+        let different_url = json!({"url": "https://docs.example/b"});
+        assert!(
+            !episode.reject(tools::WEB_FETCH, ValidationCategory::Arguments, Some(&different_url), 4, false),
+            "a different URL is a new operation, not an unchanged retry"
+        );
+        assert!(!episode.exhausted());
+        assert_eq!(episode.rejected_calls.len(), 2);
+
+        let same_url = json!({"url": "https://docs.example/a"});
+        assert!(
+            episode.reject(tools::WEB_FETCH, ValidationCategory::Arguments, Some(&same_url), 4, false),
+            "the same URL must still count as a repeat"
+        );
+        assert!(episode.exhausted());
+    }
+
+    #[test]
+    fn web_search_operation_identity_uses_query_and_empty_calls_still_repeat() {
+        let mut episode = PreflightRecovery::default();
+        let empty = json!({});
+        assert!(!episode.reject(tools::WEB_SEARCH, ValidationCategory::Arguments, Some(&empty), 4, false));
+        assert!(
+            episode.reject(tools::WEB_SEARCH, ValidationCategory::Arguments, Some(&empty), 4, false),
+            "two argument-less calls are the same rejected operation"
+        );
+        assert_eq!(episode.rejected_calls.len(), 1);
+
+        let mut episode = PreflightRecovery::default();
+        let first = json!({"query": "alpha"});
+        let second = json!({"query": "beta"});
+        assert!(!episode.reject(tools::WEB_SEARCH, ValidationCategory::Arguments, Some(&first), 4, false));
+        assert!(!episode.reject(tools::WEB_SEARCH, ValidationCategory::Arguments, Some(&second), 4, false));
+        assert_eq!(episode.rejected_calls.len(), 2);
+    }
+
+    #[test]
+    fn search_tools_query_is_the_recovery_operation_key() {
+        // `search_tools` is the discovery path kept on the wire for deferred
+        // tools; a rejected discovery call must not make a different query
+        // look like the same rejected operation.
+        let mut episode = PreflightRecovery::default();
+        let first = json!({"query": "code search", "detail_level": "full"});
+        assert!(!episode.reject(tools::SEARCH_TOOLS, ValidationCategory::Arguments, Some(&first), 4, false));
+        episode.synthesis();
+        episode.begin_corrective_turn();
+
+        let different = json!({"query": "web fetch", "detail_level": "full"});
+        assert!(!episode.reject(tools::SEARCH_TOOLS, ValidationCategory::Arguments, Some(&different), 4, false));
+        assert!(!episode.exhausted());
+        assert_eq!(episode.rejected_calls.len(), 2);
+
+        assert!(
+            episode.reject(tools::SEARCH_TOOLS, ValidationCategory::Arguments, Some(&first), 4, false),
+            "the same query must count as a repeat"
+        );
+        assert!(episode.exhausted());
+    }
+
+    #[test]
+    fn successful_web_fetch_with_url_clears_the_empty_argument_rejection() {
+        let mut episode = PreflightRecovery::default();
+        episode.reject(tools::WEB_FETCH, ValidationCategory::Arguments, Some(&json!({})), 4, false);
+        episode.succeeded(tools::WEB_FETCH, &json!({"url": "https://docs.example/guide"}), false);
+        assert!(episode.is_clear(), "a corrected fetch must replenish the recovery budget");
     }
 
     #[test]

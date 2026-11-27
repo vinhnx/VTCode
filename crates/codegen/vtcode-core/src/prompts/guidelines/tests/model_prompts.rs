@@ -16,6 +16,38 @@ fn duckduckgo_guidance_is_present_only_with_search_and_stays_bounded() {
 }
 
 #[test]
+fn web_fetch_guidance_has_presence_and_budget_in_both_densities_and_planning() {
+    let with_web = [TOOL_WEB_FETCH.to_string(), TOOL_REQUEST_USER_INPUT.to_string()];
+    let without_web = [TOOL_REQUEST_USER_INPUT.to_string()];
+    for profile in [ToolGuidanceProfile::Default, ToolGuidanceProfile::Minimal] {
+        let enabled = generate_tool_guidelines_with_capabilities(
+            &with_web,
+            None,
+            ResolvedShellPromptProfile::UnixLike,
+            profile,
+            false,
+        );
+        let disabled = generate_tool_guidelines_with_capabilities(
+            &without_web,
+            None,
+            ResolvedShellPromptProfile::UnixLike,
+            profile,
+            false,
+        );
+        assert_eq!(enabled.matches(WEB_FETCH_GUIDANCE).count(), 1, "{profile:?}");
+        assert!(enabled.contains("`curl`/`wget` through `exec_command` are blocked"));
+        assert!(enabled.contains("with a `url` argument"));
+        assert!(enabled.contains("SSRF/domain restrictions"));
+        assert!(!disabled.contains("with a `url` argument"), "{profile:?}");
+        assert!(vtcode_commons::estimate_tokens(&enabled) <= 180, "{profile:?}: {enabled}");
+    }
+
+    let planning = generate_runtime_tool_guidelines_for_profile(&with_web, true, ResolvedShellPromptProfile::UnixLike);
+    assert_eq!(planning.matches(WEB_FETCH_GUIDANCE).count(), 1);
+    assert!(planning.contains("- Planning workflow active: stay within the read-safe tool list."));
+}
+
+#[test]
 fn model_tool_prompt_reuse_matches_rebuild_across_density_and_capabilities() {
     use crate::config::constants::models;
     use crate::llm::provider::LLMProvider;

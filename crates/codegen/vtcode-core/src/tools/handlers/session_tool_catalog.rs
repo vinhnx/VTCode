@@ -804,8 +804,12 @@ fn profile_allows_tool(profile: ToolProfile, tool_name: &str, planning_active: b
         // Planning keeps every read-only inspection surface plus the
         // interview tool. A `code_search`-only catalog (turn_912/913) forced
         // planners to answer basic "read this file / list this directory"
-        // questions with repeated fuzzy searches. Mutating tools stay
-        // excluded; the planning dispatch gate also hard-blocks mutations.
+        // questions with repeated fuzzy searches. `web_fetch`/`web_search`
+        // are read-only inspection of public docs and already carry SSRF,
+        // HTTPS, domain, and approval guards, so research prompts do not
+        // strand planners with an unusable `curl` (curl/wget are hard-blocked
+        // by command safety). Mutating tools stay excluded; the planning
+        // dispatch gate also hard-blocks mutations.
         ToolProfile::VtCode if planning_active => matches!(
             tool_name,
             tools::EXEC_COMMAND
@@ -813,8 +817,11 @@ fn profile_allows_tool(profile: ToolProfile, tool_name: &str, planning_active: b
                 | tools::LIST_FILES
                 | tools::GREP_FILE
                 | tools::CODE_SEARCH
+                | tools::WEB_FETCH
+                | tools::WEB_SEARCH
                 | tools::REQUEST_USER_INPUT
                 | tools::RECORD_DECISION
+                | tools::TASK_TRACKER
         ),
         ToolProfile::VtCode => {
             matches!(
@@ -878,19 +885,24 @@ fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionToolsConfig) -> 
     // resume_agent/close_agent all route to the single `agent` registration),
     // so only the canonical name needs to be matched here.
     //
-    // Always-eager set is the Codex baseline plus structured search
-    // (HarnessTax lean defaults, revised 2026-09-28): `exec_command`,
-    // `write_stdin`, `search_tools`, `apply_patch` in its supported representation, and
-    // `code_search`. (`grep_file` keeps a match arm below as defense-in-depth
-    // but has no builtin registration, so it is never eager in practice.) Session
-    // data showed deferred structured search is worse for cost than the extra
-    // schema tokens — models shell out via `rg`/`git` and feed huge outputs
-    // into the prompt.
+    // Always-eager set is the Codex baseline plus structured search and web
+    // research (HarnessTax lean defaults, revised 2026-09-28): `exec_command`,
+    // `write_stdin`, `search_tools`, `apply_patch` in its supported representation,
+    // `code_search`, `web_fetch`, and `web_search`. (`grep_file` keeps a match
+    // arm below as defense-in-depth but has no builtin registration, so it is
+    // never eager in practice.) Session data showed deferred structured search
+    // is worse for cost than the extra schema tokens — models shell out via
+    // `rg`/`git` and feed huge outputs into the prompt. The same applies to web
+    // research: session-20261127 showed a model emit `default.web_fetch` with
+    // empty arguments because the schema was deferred and discovery was off
+    // the wire, then burn the turn in preflight recovery.
     match entry.public_name.as_str() {
         tools::EXEC_COMMAND
         | tools::WRITE_STDIN
         | tools::SEARCH_TOOLS
         | tools::CODE_SEARCH
+        | tools::WEB_FETCH
+        | tools::WEB_SEARCH
         | tools::GREP_FILE | tools::COMPUTER_USE // Eager: routing text steers preview tasks here.
         | tools::MATRIX
         // Workflow-coordination control-plane tools stay directly callable in
@@ -901,6 +913,10 @@ fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionToolsConfig) -> 
         // with 400 "Tool choice 'task_tracker' not found in 'tools'".
         | tools::TASK_TRACKER
         | tools::START_PLANNING => true,
+        // The read-only plan agent lists `record_decision` but has no
+        // discovery path, so keep it eager only while planning. Outside
+        // planning hosted policies may still defer it to save tokens.
+        tools::RECORD_DECISION if config.planning_active => true,
         // Planning keeps its read-only inspection surface on the wire even
         // when MCP tools force deferral. Structured search (code_search) is
         // always-eager above; read_file/list_files stay planning-only.

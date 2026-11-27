@@ -4,13 +4,18 @@ This document describes the public tool surface exposed to VT Code models after 
 
 ## Public Profiles
 
-| Profile          | Tools                                                        | Use                                                                                           |
-| ---------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Default          | `exec_command`, `write_stdin`, `apply_patch`, `search_tools` | Normal repository work plus deferred capability discovery.                                    |
-| Advanced VT Code | Default tools plus `code_search`                             | Bounded workspace search for definitions, syntactic usages, literal text, and matching paths. |
+| Profile          | Tools                                                                               | Use                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Default          | `exec_command`, `write_stdin`, `apply_patch`, `search_tools`, `record_decision`     | Normal repository work, deferred capability discovery, and durable decision notes.   |
+| Advanced VT Code | Default tools plus `code_search`, `web_fetch`, `web_search`, workflow/session tools | Bounded workspace search plus read-only web research and control-plane coordination. |
 
 No `unified_*` schema, alias, hidden public tool, or compatibility profile is available after this migration. Those
 names are legacy external schema names only and must not be used in new prompts, config examples, evals, or tool calls.
+
+`web_fetch` and `web_search` are eager on the wire (not deferred) and stay visible in the read-only Planning workflow.
+They are read-only network inspection already guarded by SSRF checks, HTTPS enforcement, domain restrictions, and
+per-call approval. `curl`/`wget` through `exec_command` are hard-blocked by command safety: read URLs with `web_fetch`
+instead of trying to route around the block through a shell command or another provider.
 
 ## Default Tools
 
@@ -120,6 +125,15 @@ are listed in `expanded_for_next_segment` and become callable on the next reques
 ```json
 {"query":"GitHub pull request review","limit":5,"detail_level":"name_description"}
 ```
+
+## Web Research
+
+`web_fetch` takes a required `url` and optional `prompt`, `max_bytes`, and `timeout_secs`. It fetches a remote HTTP(S)
+URL and returns a bounded preview plus a temp file for the full content. `web_search` takes a required `query` and
+optional `max_results`; it uses keyless DuckDuckGo HTML search and returns ranked results. Both carry an approval
+requirement and separate domain controls (`tools.web_fetch.mode` defaults to `Restricted`, which blocks private hosts
+and sensitive domains). A denied URL is a terminal result: report it and ask the user to review the approval and
+domain settings rather than retrying through another route.
 
 ## Advanced Code Search
 

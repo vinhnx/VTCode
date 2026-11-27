@@ -57,7 +57,15 @@ fn builtin_primary_agents_are_available() {
         };
         assert_eq!(spec.permissions.default, expected_default);
         if matches!(name, "duck" | "plan") {
-            assert_eq!(spec.tools.as_deref(), Some(expected_primary_readonly_tools.as_slice()));
+            let expected_tools: Vec<String> = if name == "plan" {
+                let mut expected = expected_primary_readonly_tools.clone();
+                expected.push(tools::WEB_FETCH.to_string());
+                expected.push(tools::WEB_SEARCH.to_string());
+                expected
+            } else {
+                expected_primary_readonly_tools.clone()
+            };
+            assert_eq!(spec.tools.as_deref(), Some(expected_tools.as_slice()));
             assert!(
                 !spec
                     .tools
@@ -77,6 +85,9 @@ fn builtin_primary_agents_are_available() {
             ];
             if name == "plan" {
                 expected_allow.push("bash".to_string());
+                expected_allow.push("webfetch".to_string());
+                expected_allow.push(tools::WEB_SEARCH.to_string());
+                expected_allow.push(tools::TASK_TRACKER.to_string());
             }
             assert_eq!(spec.permissions.allow, expected_allow);
         }
@@ -252,6 +263,32 @@ fn builtin_plan_agent_exposes_request_user_input() {
         "plan agent permissions must allow bash so exec_command survives wire shaping; \
          the planning-workflow dispatch gate keeps execution read-only"
     );
+}
+
+#[test]
+fn builtin_plan_agent_exposes_web_research_without_exposing_mcp_discovery() {
+    let plan = builtin_plan_agent();
+    let plan_tools = plan.tools.as_ref().expect("plan agent should have tool list");
+    for web_tool in [tools::WEB_FETCH, tools::WEB_SEARCH] {
+        assert!(plan_tools.iter().any(|tool| tool == web_tool), "plan agent must expose {web_tool}");
+        assert!(
+            plan.permissions.allow.iter().any(|rule| rule == web_tool || rule == "webfetch"),
+            "plan agent permissions must allow {web_tool} so it survives wire shaping"
+        );
+    }
+    assert!(
+        !plan_tools.iter().any(|tool| tool == tools::SEARCH_TOOLS),
+        "MCP discovery stays out of the read-only plan surface"
+    );
+
+    // Asymmetric control: the repository-only explorer and the duck agent
+    // keep their original local read tool sets.
+    for name in ["explorer", "duck"] {
+        let spec = builtin_subagents().into_iter().find(|spec| spec.name == name).expect("builtin");
+        let spec_tools = spec.tools.as_ref().expect("readonly tool list");
+        assert!(!spec_tools.iter().any(|tool| tool == tools::WEB_FETCH), "{name} stays repository-local");
+        assert!(!spec_tools.iter().any(|tool| tool == tools::WEB_SEARCH), "{name} stays repository-local");
+    }
 }
 
 #[test]

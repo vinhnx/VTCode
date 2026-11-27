@@ -77,6 +77,7 @@ Use repository-grounded, read-only discovery to gather the minimum context neede
 Return findings, risks, and constraints clearly, with specific code references and file paths.
 Read relevant files before making claims about the codebase.
 Use structural search to find patterns across the repository.
+Use `web_fetch`/`web_search` only when external documentation is needed to ground a design decision; repository evidence stays primary.
 When ready, emit exactly one final <proposed_plan> block for review.
 Never write the plan file with shell or file-editing tools; the runtime persists the plan and tracker artifacts.
 When the user asks for implementation, present the plan and wait for explicit user approval before implementation instead of suggesting an immediate edit."#;
@@ -283,7 +284,7 @@ pub fn builtin_plan_agent() -> SubagentSpec {
         name: "plan".to_string(),
         description: "Explore code and propose a plan before implementation.".to_string(),
         prompt: format!("{DISCUSSION_FIRST_GUIDANCE}\n\n{BUILTIN_PLAN_AGENT_ROLE}"),
-        tools: Some(builtin_primary_readonly_tool_ids()),
+        tools: Some(builtin_plan_tool_ids()),
         disallowed_tools: builtin_readonly_disallowed_tool_ids(),
         model: Some("inherit".to_string()),
         color: Some(ui::AGENT_COLOR_PLAN.to_string()),
@@ -363,6 +364,19 @@ fn builtin_primary_readonly_tool_ids() -> Vec<String> {
     ids
 }
 
+/// Plan-agent tool set: the primary readonly set plus external research.
+/// Planning a change often needs to ground a design in public docs, and
+/// `curl`/`wget` are hard-blocked by command safety, so the plan agent needs
+/// the dedicated web tools rather than a shell workaround. `search_tools`
+/// stays out: MCP tools can mutate and are not part of the read-only plan
+/// surface.
+fn builtin_plan_tool_ids() -> Vec<String> {
+    let mut ids = builtin_primary_readonly_tool_ids();
+    ids.push(tools::WEB_FETCH.to_string());
+    ids.push(tools::WEB_SEARCH.to_string());
+    ids
+}
+
 fn builtin_readonly_disallowed_tool_ids() -> Vec<String> {
     Vec::new()
 }
@@ -394,7 +408,9 @@ pub(super) fn readonly_interview_agent_permissions() -> AgentPermissionsConfig {
 
 /// Plan-agent permissions extend the read-only interview set with `bash` so
 /// `exec_command` stays on the wire and read-only shell inspection (`rg`,
-/// `cat`, `wc`, ...) works while planning. This stays read-only in practice:
+/// `cat`, `wc`, ...) works while planning, plus the web research kinds so
+/// `web_fetch`/`web_search` survive primary-agent wire shaping. This stays
+/// read-only in practice:
 /// selecting the plan agent always activates the planning workflow, whose
 /// dispatch gate (`ToolRegistry::is_planning_active_allowed` +
 /// `assess_plan_mode_read_only_bash_command`) hard-blocks every mutating
@@ -404,5 +420,14 @@ pub(super) fn readonly_interview_agent_permissions() -> AgentPermissionsConfig {
 fn plan_agent_permissions() -> AgentPermissionsConfig {
     let mut permissions = readonly_interview_agent_permissions();
     permissions.allow.push("bash".to_string());
+    // Web research is read-only, but its advertised permission kinds are
+    // `WebFetch` and `Other` (not `Read`), so the default-deny readonly
+    // fallback would otherwise hide both tools from the wire catalog.
+    permissions.allow.push("webfetch".to_string());
+    permissions.allow.push(tools::WEB_SEARCH.to_string());
+    // `primary_agent_allows_tool` force-admits the tracker, but permission
+    // shaping still hides it when its advertised `Other` request hits the
+    // default-deny fallback. Planning is documented to keep checklist state.
+    permissions.allow.push(tools::TASK_TRACKER.to_string());
     permissions
 }

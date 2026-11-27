@@ -53,7 +53,10 @@ async fn exec_full_auto_default_allowlist_exposes_tools_without_native_allowed_t
         .unwrap_or_default();
     defs.sort();
     // Modern default allowlist admits the three execution tools plus the
-    // allowlisted union tool code_search; search_tools/record_decision stay
+    // allowlisted union tool code_search. `task_tracker` is also present
+    // because this route sets planning_active for code_search allowlists and
+    // the planning profile keeps the checklist control-plane tool (it is an
+    // always-available workflow tool). search_tools/record_decision stay
     // hidden (not allowlisted). Pin the exact set: drift in either direction
     // (silent collapse or allowlist bypass) must fail loudly.
     let mut expected = vec![
@@ -61,6 +64,7 @@ async fn exec_full_auto_default_allowlist_exposes_tools_without_native_allowed_t
         tools::WRITE_STDIN.to_string(),
         tools::APPLY_PATCH.to_string(),
         tools::CODE_SEARCH.to_string(),
+        tools::TASK_TRACKER.to_string(),
     ];
     expected.sort();
     assert_eq!(
