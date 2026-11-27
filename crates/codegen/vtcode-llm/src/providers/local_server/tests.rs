@@ -79,4 +79,3 @@ fn test_is_local_base_url_rejects_remote() {
         assert!(!is_local_base_url(url), "expected remote: {url}");
     }
 }
-

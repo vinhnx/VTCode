@@ -12,4 +12,3 @@ fn effort_slider_guard_skips_repeated_snapped_values() {
     // A range is a distinct value even when its start matches the single.
     assert!(effort_slider_value_changed(&mut observed, SliderValue::Range(2., 3.)));
 }
-

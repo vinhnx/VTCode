@@ -686,11 +686,9 @@ impl DesktopView {
             ),
         )
     }
-
 }
 
 mod pills;
-
 
 // The run cluster shares `desktop_button`'s Large baseline directly; no
 // local radius override, so idle and running states cannot drift.

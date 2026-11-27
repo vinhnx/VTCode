@@ -836,6 +836,5 @@ pub(super) fn terminal_cols_for_width(width_px: f32, char_width_px: f32) -> Opti
     Some(columns as u16)
 }
 
-
 #[cfg(test)]
 mod tests;

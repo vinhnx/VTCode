@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use super::{
-    contains_shell_metacharacter, git_verification_command_start, is_concrete_target,
-    is_git_command_token, parse_bracket_list, verification_words,
+    contains_shell_metacharacter, git_verification_command_start, is_concrete_target, is_git_command_token,
+    parse_bracket_list, verification_words,
 };
 
 /// Scope review is an explicit step category, never inferred from a Git command.

@@ -96,10 +96,7 @@ fn test_allowlist_configuration_rules() {
     };
 
     let provider_rules = McpAllowListRules {
-        configuration: Some(BTreeMap::from([(
-            "provider".to_string(),
-            vec!["max_concurrent_requests".to_string()],
-        )])),
+        configuration: Some(BTreeMap::from([("provider".to_string(), vec!["max_concurrent_requests".to_string()])])),
         ..Default::default()
     };
     config.providers.insert("time".to_string(), provider_rules);
@@ -168,14 +165,10 @@ fn test_mcp_ui_renderer_resolution() {
 
     assert_eq!(config.renderer_for_tool("mcp_context7_lookup"), Some(McpRendererProfile::Context7));
     assert_eq!(config.renderer_for_tool("mcp_context7lookup"), Some(McpRendererProfile::Context7));
-    assert_eq!(
-        config.renderer_for_tool("mcp_sequentialthinking_run"),
-        Some(McpRendererProfile::SequentialThinking)
-    );
+    assert_eq!(config.renderer_for_tool("mcp_sequentialthinking_run"), Some(McpRendererProfile::SequentialThinking));
     assert_eq!(
         config.renderer_for_identifier("sequential-thinking-analyze"),
         Some(McpRendererProfile::SequentialThinking)
     );
     assert_eq!(config.renderer_for_tool("mcp_unknown"), None);
 }
-

@@ -627,6 +627,5 @@ fn consent_label(consent: Option<bool>) -> &'static str {
     }
 }
 
-
 #[cfg(test)]
 mod tests;

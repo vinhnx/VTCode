@@ -18,4 +18,3 @@ fn tree_expansion_guard_skips_equal_writes_but_keeps_siblings() {
     assert!(!expanded.contains("src/lib.rs"));
     assert!(expanded.contains("src/main.rs"));
 }
-

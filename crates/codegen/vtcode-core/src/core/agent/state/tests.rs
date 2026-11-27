@@ -1,5 +1,5 @@
-use super::*;
 use super::tool_result_clearing::CLEARED_TOOL_INPUT_PLACEHOLDER;
+use super::*;
 use crate::llm::provider::{Message, MessageRole};
 use proptest::prelude::*;
 /// Helper: Create test messages

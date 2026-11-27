@@ -35,10 +35,7 @@ fn terminal_cell_for_point_maps_offsets_and_clamps() {
     assert_eq!(terminal_cell_for_point(point(px(10.), px(20.)), origin, 21.0, 8.0, 4, 40), Some((0, 0)));
     assert_eq!(terminal_cell_for_point(point(px(34.), px(62.)), origin, 21.0, 8.0, 4, 40), Some((2, 3)));
     // Past the text but inside the grid: clamp to the last column.
-    assert_eq!(
-        terminal_cell_for_point(point(px(10. + 80. * 8.), px(20.)), origin, 21.0, 8.0, 4, 80),
-        Some((0, 79))
-    );
+    assert_eq!(terminal_cell_for_point(point(px(10. + 80. * 8.), px(20.)), origin, 21.0, 8.0, 4, 80), Some((0, 79)));
     // Before the grid or past its rows: fail closed.
     assert_eq!(terminal_cell_for_point(point(px(9.), px(20.)), origin, 21.0, 8.0, 4, 40), None);
     assert_eq!(terminal_cell_for_point(point(px(10.), px(19.)), origin, 21.0, 8.0, 4, 40), None);
@@ -145,4 +142,3 @@ fn terminal_scheme_preview_auto_splits_and_schemes_differ() {
         assert_ne!(light.dots, latte.dots, "light and latte dots differ in {mode:?}");
     }
 }
-

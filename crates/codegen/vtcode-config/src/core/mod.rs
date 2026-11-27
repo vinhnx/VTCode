@@ -61,6 +61,6 @@ pub use sandbox::{
 pub use security::{GatekeeperConfig, SecurityConfig};
 pub use skills::{BundledSkillsConfig, PromptFormat, SkillsConfig, SkillsRenderMode};
 pub use tools::{
-    CodeModeConfig, EditorToolConfig, ToolPolicy, ToolProfile, ToolsConfig, WebFetchConfig, WebFetchMode, WebSearchConfig,
-    WebSearchProvider, tool_call_delay_for_rate,
+    CodeModeConfig, EditorToolConfig, ToolPolicy, ToolProfile, ToolsConfig, WebFetchConfig, WebFetchMode,
+    WebSearchConfig, WebSearchProvider, tool_call_delay_for_rate,
 };

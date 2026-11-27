@@ -841,6 +841,5 @@ async fn parse_json_opt<T: serde::de::DeserializeOwned>(resp: Option<reqwest::Re
     resp.json::<T>().await.ok()
 }
 
-
 #[cfg(test)]
 mod tests;

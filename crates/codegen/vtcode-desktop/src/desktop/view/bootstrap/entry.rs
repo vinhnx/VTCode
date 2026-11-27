@@ -143,4 +143,3 @@ pub(crate) fn open_or_activate_main_window(
     cx.activate(true);
     Ok(window)
 }
-

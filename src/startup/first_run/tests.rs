@@ -173,4 +173,3 @@ fn step_headers_number_all_interactive_prompts() {
     assert_eq!(step_header(10, "Bundled skills"), "Step 10 of 10 — Bundled skills");
     assert_eq!(TOTAL_SETUP_STEPS, 10);
 }
-

@@ -96,4 +96,3 @@ fn process_buffer_accepts_complete_event_past_the_cap() {
         .expect("drained event must pass");
     assert!(buffer.is_empty());
 }
-

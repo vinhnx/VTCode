@@ -24,10 +24,7 @@ impl ToolRegistry {
     /// Effective Code Mode flag resolved in [`Self::apply_config_policies`].
     #[must_use]
     pub fn is_code_mode_enabled(&self) -> bool {
-        *self
-            .code_mode_enabled
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self.code_mode_enabled.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(super) async fn visible_policy_names(
@@ -289,8 +286,7 @@ impl ToolRegistry {
         // set explicitly (serde `default` only fills missing keys). The
         // resolved value is cached on the registry; `execute_code` reads it
         // instead of the process env, keeping runtime state auditable.
-        let code_mode_enabled = normalized_tools_config.code_mode.enabled
-            || crate::exec::code_mode::env_flag_enabled();
+        let code_mode_enabled = normalized_tools_config.code_mode.enabled || crate::exec::code_mode::env_flag_enabled();
         {
             let mut cached = self
                 .code_mode_enabled
@@ -537,10 +533,7 @@ mod tests {
         let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
         let mut tools_config = ToolsConfig::default();
         tools_config.code_mode.enabled = true;
-        registry
-            .apply_config_policies(&tools_config)
-            .await
-            .expect("apply config");
+        registry.apply_config_policies(&tools_config).await.expect("apply config");
         assert!(registry.is_code_mode_enabled());
     }
 
@@ -550,10 +543,7 @@ mod tests {
         let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
         let tools_config = ToolsConfig::default();
         assert!(!tools_config.code_mode.enabled);
-        registry
-            .apply_config_policies(&tools_config)
-            .await
-            .expect("apply config");
+        registry.apply_config_policies(&tools_config).await.expect("apply config");
         assert!(!registry.is_code_mode_enabled());
     }
 

@@ -18,58 +18,39 @@ fn tools_config_defaults_to_vt_code_profile() {
 
 #[test]
 fn code_mode_defaults_off_without_env() {
-    with_env_var(
-        crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
-        None,
-        || {
-            assert!(!ToolsConfig::default().code_mode.enabled);
-        },
-    );
+    with_env_var(crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE, None, || {
+        assert!(!ToolsConfig::default().code_mode.enabled);
+    });
 }
 
 #[test]
 fn code_mode_env_enables_when_config_unset() {
-    with_env_var(
-        crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
-        Some("1"),
-        || {
-            // Missing key falls back to the env-aware serde default.
-            let config: ToolsConfig =
-                toml::from_str("profile = \"vt_code\"").expect("should parse");
-            assert!(config.code_mode.enabled);
-        },
-    );
+    with_env_var(crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE, Some("1"), || {
+        // Missing key falls back to the env-aware serde default.
+        let config: ToolsConfig = toml::from_str("profile = \"vt_code\"").expect("should parse");
+        assert!(config.code_mode.enabled);
+    });
 }
 
 #[test]
 fn code_mode_env_overrides_explicit_config() {
-    with_env_var(
-        crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
-        Some("0"),
-        || {
-            // Serde `default` only fills missing keys: an explicit
-            // `[code_mode] enabled` always survives parsing. The
-            // documented env-wins contract is resolved post-load in
-            // `ToolRegistry::apply_config_policies`; parsing keeps the
-            // file value verbatim.
-            let config: ToolsConfig =
-                toml::from_str("[code_mode]\nenabled = true").expect("should parse");
-            assert!(config.code_mode.enabled);
-        },
-    );
+    with_env_var(crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE, Some("0"), || {
+        // Serde `default` only fills missing keys: an explicit
+        // `[code_mode] enabled` always survives parsing. The
+        // documented env-wins contract is resolved post-load in
+        // `ToolRegistry::apply_config_policies`; parsing keeps the
+        // file value verbatim.
+        let config: ToolsConfig = toml::from_str("[code_mode]\nenabled = true").expect("should parse");
+        assert!(config.code_mode.enabled);
+    });
 }
 
 #[test]
 fn code_mode_explicit_config_wins_without_env() {
-    with_env_var(
-        crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE,
-        None,
-        || {
-            let config: ToolsConfig =
-                toml::from_str("[code_mode]\nenabled = true").expect("should parse");
-            assert!(config.code_mode.enabled);
-        },
-    );
+    with_env_var(crate::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE, None, || {
+        let config: ToolsConfig = toml::from_str("[code_mode]\nenabled = true").expect("should parse");
+        assert!(config.code_mode.enabled);
+    });
 }
 
 #[test]
@@ -188,8 +169,8 @@ fn client_tool_search_defaults_to_enabled() {
     let config = ToolsConfig::default();
     assert!(config.client_tool_search);
 
-    let deserialized: ToolsConfig = toml::from_str("default_policy = \"prompt\"\n")
-        .expect("tools config should parse without client_tool_search");
+    let deserialized: ToolsConfig =
+        toml::from_str("default_policy = \"prompt\"\n").expect("tools config should parse without client_tool_search");
     assert!(deserialized.client_tool_search);
 
     let disabled: ToolsConfig = toml::from_str(
@@ -305,10 +286,7 @@ fn web_fetch_default_allowed_domains_seed_common_dev_sites() {
         "registry.npmjs.org",
         "pypi.org",
     ] {
-        assert!(
-            allowed.iter().any(|d| d == host),
-            "default allowed_domains should include {host}; got {allowed:?}"
-        );
+        assert!(allowed.iter().any(|d| d == host), "default allowed_domains should include {host}; got {allowed:?}");
     }
 }
 
@@ -330,10 +308,7 @@ fn web_fetch_default_allowed_domains_include_relevant_categories() {
         "r.jina.ai",
         "api.tavily.com",
     ] {
-        assert!(
-            allowed.iter().any(|d| d == host),
-            "default allowed_domains should include {host}; got {allowed:?}"
-        );
+        assert!(allowed.iter().any(|d| d == host), "default allowed_domains should include {host}; got {allowed:?}");
     }
 }
 
@@ -418,4 +393,3 @@ code_search = 6
     assert_eq!(config.blocked_tool_thresholds.get("exec_command"), Some(&3));
     assert_eq!(config.blocked_tool_thresholds.get("code_search"), Some(&6));
 }
-

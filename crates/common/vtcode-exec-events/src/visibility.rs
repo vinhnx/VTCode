@@ -43,4 +43,3 @@ pub fn harness_is_user_visible(kind: &HarnessEventKind) -> bool {
         | BackgroundSubprocessCompleted => true,
     }
 }
-

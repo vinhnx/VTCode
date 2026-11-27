@@ -360,6 +360,5 @@ fn selection_contains(range: &SelectionRange, line: i32, column: usize) -> bool 
     }
 }
 
-
 #[cfg(test)]
 mod tests;

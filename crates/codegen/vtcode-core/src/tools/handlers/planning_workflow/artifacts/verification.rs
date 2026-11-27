@@ -653,7 +653,6 @@ pub(super) use scope_review::{
 };
 use scope_review::{is_observable_manual_verification, is_scope_listing};
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum VerificationValidationError {
     NotConcrete,

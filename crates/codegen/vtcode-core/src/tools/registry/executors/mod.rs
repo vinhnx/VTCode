@@ -598,17 +598,14 @@ impl ToolRegistry {
                 calls
                     .iter()
                     .filter_map(|c| {
-                        c.get("tool").and_then(|t| t.as_str()).map(|tool| {
-                            crate::exec::code_mode::CodeInnerCall {
+                        c.get("tool")
+                            .and_then(|t| t.as_str())
+                            .map(|tool| crate::exec::code_mode::CodeInnerCall {
                                 tool_name: tool.to_string(),
                                 args: c.get("args").cloned().unwrap_or(Value::Null),
                                 success: c.get("ok").and_then(|v| v.as_bool()).unwrap_or(false),
-                                duration_ms: c
-                                    .get("duration_ms")
-                                    .and_then(|v| v.as_u64())
-                                    .unwrap_or(0) as u128,
-                            }
-                        })
+                                duration_ms: c.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0) as u128,
+                            })
                     })
                     .collect()
             })

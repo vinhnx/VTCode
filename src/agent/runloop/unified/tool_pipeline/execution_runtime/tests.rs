@@ -9,8 +9,8 @@ use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
 
 use super::{
     ProgressCallbackGuard, StreamingOutputCoalescer, TOOL_EXECUTION_METADATA_FIELD,
-    execute_prevalidated_read_only_with_cache, extract_pty_stream_command, pty_stream_owner,
-    set_tool_execution_status, should_cache_success_output, should_show_loading_ui_for_tool_call,
+    execute_prevalidated_read_only_with_cache, extract_pty_stream_command, pty_stream_owner, set_tool_execution_status,
+    should_cache_success_output, should_show_loading_ui_for_tool_call,
 };
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::CtrlCState;
@@ -363,4 +363,3 @@ fn coalescer_emits_started_and_updated_events() {
     assert_eq!(second_update["event"]["type"].as_str(), Some("item.updated"));
     assert_eq!(second_update["event"]["item"]["output"].as_str(), Some("def"));
 }
-

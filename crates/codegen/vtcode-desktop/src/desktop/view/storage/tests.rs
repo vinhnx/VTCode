@@ -84,4 +84,3 @@ fn format_archive_date_renders_iso_or_placeholder() {
     assert_eq!(format_archive_date(None), "—");
     assert_eq!(format_archive_date(Some(1_792_022_400)), "2026-10-15");
 }
-

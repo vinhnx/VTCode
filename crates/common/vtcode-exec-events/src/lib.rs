@@ -726,7 +726,6 @@ pub struct PlanApprovalResolvedEvent {
 mod harness_kind;
 pub use harness_kind::HarnessEventKind;
 
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema-export", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]

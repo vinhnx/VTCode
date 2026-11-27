@@ -490,6 +490,5 @@ const DEFAULT_TOOL_POLICIES: &[(&str, ToolPolicy)] = &[
     (tools::APPLY_PATCH, ToolPolicy::Prompt),
 ];
 
-
 #[cfg(test)]
 mod tests;

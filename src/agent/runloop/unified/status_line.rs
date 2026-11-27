@@ -564,6 +564,5 @@ pub(crate) async fn refresh_balance_info(
     }
 }
 
-
 #[cfg(test)]
 mod tests;

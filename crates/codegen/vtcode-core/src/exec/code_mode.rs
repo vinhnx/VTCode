@@ -140,15 +140,8 @@ pub async fn search_tools(
     let mut matches: Vec<(u32, Value)> = Vec::new();
 
     for descriptor in collect_descriptors(mcp_client, builtin_executor).await? {
-        let haystack = format!(
-            "{} {} {}",
-            descriptor.name, descriptor.description, descriptor.provider
-        )
-        .to_lowercase();
-        let score: u32 = keywords
-            .iter()
-            .map(|kw| haystack.matches(kw).count() as u32)
-            .sum();
+        let haystack = format!("{} {} {}", descriptor.name, descriptor.description, descriptor.provider).to_lowercase();
+        let score: u32 = keywords.iter().map(|kw| haystack.matches(kw).count() as u32).sum();
         if !keywords.is_empty() && score == 0 {
             continue;
         }

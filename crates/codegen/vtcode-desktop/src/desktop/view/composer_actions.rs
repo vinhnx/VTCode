@@ -784,6 +784,5 @@ impl DesktopView {
     }
 }
 
-
 #[cfg(test)]
 mod tests;

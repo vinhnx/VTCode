@@ -3,7 +3,6 @@
 use super::*;
 
 impl DesktopView {
-
     /// Full-screen management surface for tags and per-project tag edits.
     pub(in crate::desktop::view) fn render_tag_manager(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;

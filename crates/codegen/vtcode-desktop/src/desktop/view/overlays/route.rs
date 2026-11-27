@@ -95,4 +95,3 @@ impl Default for RouteHistory {
         Self::new()
     }
 }
-

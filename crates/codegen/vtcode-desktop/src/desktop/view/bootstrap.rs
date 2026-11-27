@@ -29,8 +29,8 @@ fn track_tree_expansion(expanded: &mut HashSet<String>, event: &TreeEvent) -> bo
 }
 
 mod entry;
-pub(crate) use entry::run;
 pub(super) use entry::open_or_activate_main_window;
+pub(crate) use entry::run;
 
 impl DesktopView {
     #[cfg(test)]
@@ -721,7 +721,6 @@ impl DesktopView {
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests;

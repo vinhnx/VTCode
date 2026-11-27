@@ -770,6 +770,5 @@ impl Default for StreamingProcessor {
     }
 }
 
-
 #[cfg(test)]
 mod tests;

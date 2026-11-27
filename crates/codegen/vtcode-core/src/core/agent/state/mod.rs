@@ -447,7 +447,6 @@ pub use tool_result_clearing::{
     should_apply_local_tool_result_clearing,
 };
 
-
 /// Invalidate Responses continuation items after a request-only prefix edit.
 ///
 /// Responses APIs drop reasoning items when content before them changes. The
@@ -476,7 +475,6 @@ pub fn invalidate_reasoning_details_after_request_edits(
     }
     invalidated
 }
-
 
 /// Find a split point that keeps tool-call outputs paired with their calls.
 pub fn safe_history_split_point(messages: &[Message], conversation_len: usize, preferred_split_at: usize) -> usize {

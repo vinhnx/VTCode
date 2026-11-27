@@ -3,7 +3,6 @@
 use super::*;
 
 impl DesktopView {
-
     pub(in crate::desktop::view) fn render_file_preview(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let weak = cx.entity().downgrade();

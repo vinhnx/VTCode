@@ -39,7 +39,12 @@ impl DesktopView {
         }
     }
 
-    pub(super) fn composer_trigger_pill(&self, pill: ComposerPill, element: impl IntoElement, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn composer_trigger_pill(
+        &self,
+        pill: ComposerPill,
+        element: impl IntoElement,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let view = cx.entity().downgrade();
         div()
             .min_w_0()

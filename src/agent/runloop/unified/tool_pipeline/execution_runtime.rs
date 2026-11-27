@@ -500,6 +500,5 @@ async fn lookup_cached_status(
     None
 }
 
-
 #[cfg(test)]
 mod tests;

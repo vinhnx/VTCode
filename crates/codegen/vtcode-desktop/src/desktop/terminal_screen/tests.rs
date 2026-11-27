@@ -453,4 +453,3 @@ fn terminal_screen_scroll_to_clamps_targets() {
     let _events = screen.scroll_to(Scroll::Bottom);
     assert_eq!(screen.grid().display_offset(), 0);
 }
-

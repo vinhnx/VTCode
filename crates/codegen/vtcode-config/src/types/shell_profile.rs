@@ -6,7 +6,6 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-
 /// Configured shell syntax profile used for model-facing command examples.
 ///
 /// This is prompt guidance only. Command approval, sandboxing, and allow-list
@@ -169,4 +168,3 @@ fn is_wsl_environment() -> bool {
 
     false
 }
-
