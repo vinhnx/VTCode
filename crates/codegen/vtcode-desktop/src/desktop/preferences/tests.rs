@@ -505,6 +505,45 @@ fn font_sizes_default_clamp_and_round_trip_independently() {
 }
 
 #[test]
+fn terminal_font_defaults_clamps_and_round_trips_independently_of_code_font() {
+    // A legacy file with none of the new keys must still resolve every value.
+    let old: Preferences = serde_json::from_str(r#"{"codeFontSize":12}"#).unwrap();
+    assert_eq!(old.terminal_font_size(), DEFAULT_TERMINAL_FONT_SIZE);
+    assert_eq!(old.terminal_font_family(), None);
+    assert_eq!(old.font_smoothing(), None);
+
+    let selected = Preferences {
+        terminal_font_size: Some(255),
+        terminal_font_family: Some("JetBrains Mono".into()),
+        font_smoothing: Some(false),
+        ..old
+    };
+    // Asymmetric bounds: 255 clamps high, then the setter clamps low.
+    assert_eq!(selected.terminal_font_size(), MAX_TERMINAL_FONT_SIZE);
+    let mut clamped = selected.clone();
+    clamped.set_terminal_font_size(0);
+    assert_eq!(clamped.terminal_font_size(), MIN_TERMINAL_FONT_SIZE);
+    assert_eq!(clamped.code_font_size(), 12);
+
+    let loaded: Preferences = serde_json::from_str(&serde_json::to_string(&clamped).unwrap()).unwrap();
+    assert_eq!(loaded.terminal_font_size(), MIN_TERMINAL_FONT_SIZE);
+    assert_eq!(loaded.terminal_font_family(), Some("JetBrains Mono"));
+    assert_eq!(loaded.font_smoothing(), Some(false));
+}
+
+#[test]
+fn font_smoothing_defaults_on_and_only_off_writes_zero() {
+    let prefs: Preferences = serde_json::from_str("{}").unwrap();
+    // An unset stored preference still renders smoothed, matching the switch.
+    assert_eq!(prefs.font_smoothing(), None);
+    assert_eq!(terminal::font_smoothing_level(&prefs), 2);
+    let on = Preferences { font_smoothing: Some(true), ..prefs.clone() };
+    assert_eq!(terminal::font_smoothing_level(&on), 2);
+    let off = Preferences { font_smoothing: Some(false), ..prefs };
+    assert_eq!(terminal::font_smoothing_level(&off), 0);
+}
+
+#[test]
 fn reduced_motion_defaults_to_system_and_persists_explicit_choices() {
     let defaults: Preferences = serde_json::from_str("{}").unwrap();
     assert_eq!(defaults.reduced_motion, ReducedMotionPreference::System);

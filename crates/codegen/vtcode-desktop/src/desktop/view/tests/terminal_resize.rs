@@ -25,7 +25,7 @@ fn terminal_keyboard_resize_adjusts_height_and_grid(cx: &mut TestAppContext) {
     });
     view.update(cx, |view, cx| {
         assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
-        let expected = terminal_content_rows(view.terminal_panel_height, cx.theme().mono_font_size).unwrap();
+        let expected = terminal_content_rows(view.terminal_panel_height, view.terminal_font_size).unwrap();
         assert_eq!(view.terminal.as_ref().unwrap().grid_size().rows, expected);
     });
     // Rendered pixels must track the preference, not a fixed constant.
@@ -122,6 +122,7 @@ fn terminal_pump_syncs_rows_to_measured_height(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.run_until_parked();
+    let rows_before = cx.update(|cx| view.read(cx).terminal.as_ref().unwrap().grid_size().rows);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.terminal_resize_focus.focus(window, cx);
@@ -138,16 +139,16 @@ fn terminal_pump_syncs_rows_to_measured_height(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
         let measured = view.terminal_grid_bounds.get().unwrap().size.height.as_f32();
-        let expected = terminal_rows_for_height(measured, terminal_row_height(cx.theme().mono_font_size)).unwrap();
+        let expected = terminal_rows_for_height(measured, terminal_row_height(view.terminal_font_size)).unwrap();
         assert_eq!(view.terminal.as_ref().unwrap().grid_size().rows, expected);
         // +30px must actually move the row count, or the sync is a no-op.
         assert_eq!(view.terminal_panel_height, 270.0);
-        assert!(expected > 9, "measured sync must add rows: {expected}");
+        assert!(expected > rows_before, "measured sync must add rows: {rows_before} -> {expected}");
     });
 }
 
 #[gpui_kit::test]
-fn terminal_grid_follows_code_font_size_setting(cx: &mut TestAppContext) {
+fn terminal_grid_follows_terminal_font_size_without_resizing_code_font(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let dir = tempfile::tempdir().unwrap();
     view.update(cx, |view, cx| {
@@ -160,8 +161,16 @@ fn terminal_grid_follows_code_font_size_setting(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let rows_before = cx.update(|cx| view.read(cx).terminal.as_ref().unwrap().grid_size().rows);
     view.update(cx, |view, cx| {
+        // Code font changes must not leak into the embedded terminal.
         view.preferences.code_font_size = Some(20);
         view.apply_typography(cx);
+        assert_eq!(cx.theme().mono_font_size, px(20.));
+        assert_eq!(view.terminal_font_size, px(f32::from(crate::desktop::preferences::DEFAULT_TERMINAL_FONT_SIZE)));
+
+        // The dedicated override, however, must resize the terminal grid.
+        view.preferences.set_terminal_font_size(28);
+        view.apply_typography(cx);
+        assert_eq!(view.terminal_font_size, px(28.));
         assert_eq!(cx.theme().mono_font_size, px(20.));
     });
     cx.update_window(window, |_, window, cx| {
@@ -171,7 +180,7 @@ fn terminal_grid_follows_code_font_size_setting(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
         let rows_after = view.terminal.as_ref().unwrap().grid_size().rows;
-        assert!(rows_after < rows_before, "bigger code font must shrink the grid: {rows_before} -> {rows_after}");
+        assert!(rows_after < rows_before, "bigger terminal font must shrink the grid: {rows_before} -> {rows_after}");
     });
 }
 
@@ -197,7 +206,7 @@ fn terminal_pump_syncs_columns_to_laid_out_width(cx: &mut TestAppContext) {
         .unwrap();
     view.update(cx, |view, cx| {
         assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
-        let char_width = cx.theme().mono_font_size.as_f32() * 0.6;
+        let char_width = view.terminal_font_size.as_f32() * 0.6;
         let expected = terminal_cols_for_width(laid_out, char_width).unwrap();
         let cols = view.terminal.as_ref().unwrap().grid_size().cols;
         assert_ne!(cols, 80, "pump must leave the spawn default");
@@ -223,7 +232,7 @@ fn terminal_measured_row_matches_laid_out_height(cx: &mut TestAppContext) {
             window.find(("terminal-row", 0usize)).bounds().size.height.as_f32()
         })
         .unwrap();
-    let measured = cx.update(|cx| terminal_row_height(cx.theme().mono_font_size));
+    let measured = cx.update(|cx| terminal_row_height(view.read(cx).terminal_font_size));
     assert_eq!(laid_out, measured);
 }
 

@@ -1,13 +1,13 @@
 use super::*;
 
 fn grid_geometry(view: &Entity<DesktopView>, cx: &mut gpui_kit::App) -> (gpui_kit::Point<gpui_kit::Pixels>, f32, f32) {
-    let grid = view.read(cx).terminal_grid_bounds.get().expect("probe must have painted");
+    let view = view.read(cx);
+    let grid = view.terminal_grid_bounds.get().expect("probe must have painted");
     let origin = grid.origin;
-    let theme = cx.theme();
-    let row_height = terminal_row_height(theme.mono_font_size);
+    let row_height = terminal_row_height(view.terminal_font_size);
     // Headless advances are exactly 0.6 per em (NoopTextSystem); the handler
     // measures the same value through the real text-system path.
-    let char_width = theme.mono_font_size.as_f32() * 0.6;
+    let char_width = view.terminal_font_size.as_f32() * 0.6;
     (origin, row_height, char_width)
 }
 

@@ -359,6 +359,10 @@ struct DesktopView {
     terminal_grid_bounds: Rc<Cell<Option<gpui_kit::Bounds<Pixels>>>>,
     /// Last synced grid bounds + mono size; skips font work and PTY resizes.
     terminal_grid_sync_key: Option<(gpui_kit::Bounds<Pixels>, Pixels)>,
+    /// Effective embedded-terminal typography. Resolving it here keeps the
+    /// terminal independent from the Code font used by transcript and diffs.
+    terminal_font_family: gpui_kit::SharedString,
+    terminal_font_size: Pixels,
     /// Active mouse-drag selection, if the left button went down on a cell.
     terminal_select_drag: Option<terminal_panel::TerminalSelectDrag>,
     /// Selection anchor cell for shift-click extend. Rio keeps its own

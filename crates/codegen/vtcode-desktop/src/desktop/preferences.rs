@@ -635,6 +635,13 @@ pub(super) struct Preferences {
     pub terminal_position: Option<String>,
     /// Terminal side-panel width in logical pixels.
     pub terminal_panel_width: Option<f32>,
+    /// Terminal font family override. `None` follows the Code font.
+    pub terminal_font_family: Option<String>,
+    /// Terminal font size override in logical pixels. `None` uses the
+    /// larger dedicated default so embedded text stays readable.
+    pub terminal_font_size: Option<u8>,
+    /// macOS CoreGraphics font smoothing. `None` means the on default.
+    pub font_smoothing: Option<bool>,
     /// Inspector width in logical pixels.
     pub inspector_width: Option<f32>,
     /// Open the main window maximized (zoomed). Missing values launch
@@ -941,8 +948,9 @@ impl Preferences {
 
 mod terminal;
 pub(super) use terminal::{
-    MAX_TERMINAL_PANEL_HEIGHT, MAX_TERMINAL_PANEL_WIDTH, MIN_TERMINAL_PANEL_HEIGHT, MIN_TERMINAL_PANEL_WIDTH,
-    TerminalAnsiTheme, TerminalPosition, TerminalPositionOption, TerminalPositionSelectState,
+    DEFAULT_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE, MAX_TERMINAL_PANEL_HEIGHT, MAX_TERMINAL_PANEL_WIDTH,
+    MIN_TERMINAL_FONT_SIZE, MIN_TERMINAL_PANEL_HEIGHT, MIN_TERMINAL_PANEL_WIDTH, TerminalAnsiTheme, TerminalPosition,
+    TerminalPositionOption, TerminalPositionSelectState, apply_font_smoothing,
 };
 
 mod chat_width;

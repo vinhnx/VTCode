@@ -778,8 +778,8 @@ Open Settings (`Cmd+,`) for theme previews and a Typography card. UI font size
 ranges from 14–24 logical pixels (default 16); code size ranges from 11–24
 (default 14). The accessible decrease/increase buttons apply immediately and
 save to desktop preferences. Code size controls Markdown code blocks, previews,
-terminal output, and gpui-kit diff typography. Kit diff sizing also follows the
-UI scale. Transcript measurements refresh when typography changes. The
+gpui-kit diff typography; the embedded terminal has its own font controls.
+Kit diff sizing also follows the UI scale. Transcript measurements refresh when typography changes. The
 syntax-highlighted Rust sample in Appearance tracks the selected code font and
 size, so changes can be previewed before closing Settings.
 
@@ -793,6 +793,9 @@ Turning the option off keeps the active profile's typography as the shared setti
 | Code font                     | SF Mono when installed, otherwise the platform's resolved monospace default; independent selector     |
 | UI font size                  | Base size for controls and conversation text                                                          |
 | Code font size                | Monospace code surfaces; independent saved preference                                                 |
+| Terminal font                 | Follows the Code font until overridden; validated against installed families                          |
+| Terminal font size            | 11–32px, default 16px; independent of the Code font                                                    |
+| Smooth text                   | macOS `AppleFontSmoothing` (app-wide, restart required); on by default                               |
 | Separate light and dark modes | Stores independent themes and typography for each appearance                                          |
 | Reset appearance to defaults  | Restores the default theme (Noir), font families, sizes; preserves workspaces, sessions, pane widths  |
 
@@ -831,7 +834,9 @@ each with fixed-width previews, a scrollbar, and trackpad/mouse-wheel support;
 one shared Previous/Next pair pages both rows for keyboard or pointer paging.
 Their scrolling does not move the settings below them.
 Separate theme profiles retain independent themes, font families, and sizes for
-light and dark modes. Custom colors and native font-smoothing overrides are not implemented in this increment.
+light and dark modes; terminal font overrides are shared across both modes. Custom colors are not
+implemented in this increment. macOS font smoothing is exposed through the Terminal settings card
+as a process-wide `AppleFontSmoothing` preference that is applied at launch.
 
 ### Component composition and visual hierarchy
 

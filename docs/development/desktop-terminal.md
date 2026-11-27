@@ -55,10 +55,15 @@ runloop, the harness event stream, or `ThreadEvent`.
 
 ## Type
 
-- The terminal renders in the desktop code font at the code font size (Settings → Appearance →
-  Typography), and follows size changes live. Text rendering, including antialiasing and macOS
-  font smoothing, is the same pipeline as the rest of the app — there is no terminal-specific
-  text tuning to configure.
+- The terminal has dedicated font family and size settings under Settings → Appearance → Terminal.
+  With no override it uses the effective Code font; the default size is 16px (the Code font is
+  14px). Changes apply live to the grid, cell geometry, and mouse hit-testing without resizing
+  transcript or diff text. A saved family that is no longer installed falls back to the Code font.
+- Glyphs use GPUI's grayscale antialiasing (the macOS backend hard-disables subpixel rendering).
+  The **Smooth text** switch writes the macOS `AppleFontSmoothing` application preference at
+  launch (`2` on by default, `0` off); it affects every app surface, not just the terminal, and
+  needs a restart because the framework caches the value on first paint. Reset appearance restores
+  the on default.
 
 ## Colors
 

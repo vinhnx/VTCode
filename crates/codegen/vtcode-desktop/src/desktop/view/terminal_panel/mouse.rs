@@ -8,19 +8,14 @@ impl DesktopView {
     /// this is the single place that converts to grid-local coordinates;
     /// mouse handlers must not add the origin again. `None` before the grid
     /// paints or outside its rows, matching the pure mapping helper.
-    fn terminal_cell_at(
-        &self,
-        pointer_in_window: gpui_kit::Point<Pixels>,
-        char_width: f32,
-        cx: &Context<Self>,
-    ) -> Option<(usize, usize)> {
+    fn terminal_cell_at(&self, pointer_in_window: gpui_kit::Point<Pixels>, char_width: f32) -> Option<(usize, usize)> {
         let grid = self.terminal_grid_bounds.get()?;
         let tab = self.terminal.as_ref()?;
         let size = tab.grid_size();
         terminal_cell_for_point(
             pointer_in_window,
             grid.origin,
-            terminal_row_height(cx.theme().mono_font_size),
+            terminal_row_height(self.terminal_font_size),
             char_width,
             usize::from(size.rows),
             usize::from(size.cols),
@@ -35,9 +30,8 @@ impl DesktopView {
     ) {
         self.terminal_focus.focus(window, cx);
         self.note_terminal_activity();
-        let char_width =
-            terminal_column_width(cx.text_system(), &cx.theme().mono_font_family, cx.theme().mono_font_size);
-        let Some(anchor) = self.terminal_cell_at(event.position, char_width, cx) else {
+        let char_width = terminal_column_width(cx.text_system(), &self.terminal_font_family, self.terminal_font_size);
+        let Some(anchor) = self.terminal_cell_at(event.position, char_width) else {
             return;
         };
         let Some(tab) = self.terminal.as_mut() else {
@@ -85,7 +79,7 @@ impl DesktopView {
             self.terminal_select_drag = None;
             return;
         }
-        let Some(endpoint) = self.terminal_cell_at(event.position, drag.char_width, cx) else {
+        let Some(endpoint) = self.terminal_cell_at(event.position, drag.char_width) else {
             return;
         };
         let Some(tab) = self.terminal.as_mut() else {
@@ -109,7 +103,7 @@ impl DesktopView {
         let Some(drag) = self.terminal_select_drag.take() else {
             return;
         };
-        if self.terminal_cell_at(event.position, drag.char_width, cx) == Some(drag.anchor) {
+        if self.terminal_cell_at(event.position, drag.char_width) == Some(drag.anchor) {
             // Plain click: collapse the single-cell selection.
             let Some(tab) = self.terminal.as_mut() else {
                 return;
@@ -122,7 +116,7 @@ impl DesktopView {
 
     pub(super) fn handle_terminal_scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         self.note_terminal_activity();
-        let row_height = terminal_row_height(cx.theme().mono_font_size);
+        let row_height = terminal_row_height(self.terminal_font_size);
         let (lines, remainder) = wheel_line_delta(&event.delta, row_height, self.terminal_wheel_remainder);
         self.terminal_wheel_remainder = remainder;
         let Some(tab) = self.terminal.as_mut() else {

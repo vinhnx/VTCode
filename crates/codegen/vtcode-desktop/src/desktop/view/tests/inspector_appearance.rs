@@ -599,6 +599,40 @@ fn appearance_sizes_apply_live_survive_theme_changes_and_reset_only_appearance(c
 }
 
 #[gpui_kit::test]
+fn terminal_font_controls_apply_live_and_persist_without_touching_code_font(cx: &mut TestAppContext) {
+    use crate::desktop::preferences::Preferences;
+
+    let (window, view) = open_desktop_sized(cx, 1280., 1100.);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        assert_eq!(view.read(cx).terminal_font_size, px(16.));
+        scroll_settings_into_view(window, "font-terminal-1", cx);
+        window.within("settings-panel").click("font-terminal-1", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).preferences.terminal_font_size(), 17);
+        assert_eq!(view.read(cx).terminal_font_size, px(17.));
+        // The Code font is deliberately left alone.
+        assert_eq!(cx.theme().mono_font_size, px(14.));
+        assert_eq!(Preferences::load().terminal_font_size(), 17);
+
+        assert_eq!(window.within("settings-panel").find("smooth-font").checked(), Some(true));
+        scroll_settings_into_view(window, "smooth-font", cx);
+        window.within("settings-panel").click("smooth-font", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).preferences.font_smoothing(), Some(false));
+        assert_eq!(Preferences::load().font_smoothing(), Some(false));
+
+        scroll_settings_into_view(window, "reset-appearance", cx);
+        window.within("settings-panel").click("reset-appearance", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).terminal_font_size, px(16.));
+        assert_eq!(view.read(cx).preferences.font_smoothing(), None);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn appearance_app_icon_picker_switches_persists_and_resets(cx: &mut TestAppContext) {
     use vtcode_commons::ui_protocol::AppIconPreference;
 

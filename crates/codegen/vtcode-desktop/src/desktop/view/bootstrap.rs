@@ -31,6 +31,8 @@ fn track_tree_expansion(expanded: &mut HashSet<String>, event: &TreeEvent) -> bo
 pub(crate) fn run(startup_link: Option<protocol::handoff_url::HandoffLink>) {
     let prefs_phase = vtcode_commons::startup_trace::phase_started();
     let preferences = preferences::Preferences::load();
+    // GPUI caches AppleFontSmoothing on first paint, so write it before any window.
+    preferences::apply_font_smoothing(&preferences);
     super::super::localization::initialize(preferences.ui_language());
     vtcode_commons::startup_trace::record_phase("desktop_preferences_and_localization", prefs_phase);
     let inbox: SharedUrlInbox = Rc::new(RefCell::new(UrlInbox::default()));
@@ -648,6 +650,8 @@ impl DesktopView {
             terminal_wheel_remainder: 0.0,
             terminal_grid_bounds: Rc::new(Cell::new(None)),
             terminal_grid_sync_key: None,
+            terminal_font_family: cx.theme().mono_font_family.clone(),
+            terminal_font_size: px(f32::from(preferences::DEFAULT_TERMINAL_FONT_SIZE)),
             terminal_select_drag: None,
             terminal_select_anchor: None,
             inspector_open: false,

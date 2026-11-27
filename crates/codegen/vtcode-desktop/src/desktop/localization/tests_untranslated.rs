@@ -182,6 +182,31 @@ fn terminal_colors_copy_resolves_in_every_language() {
 }
 
 #[test]
+fn terminal_typography_copy_resolves_in_every_language() {
+    // English literals by design until full translations ship.
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for key in [
+            "app.settings.appearance.terminal_group",
+            "app.palette.title.terminal_font",
+            "app.appearance.terminal_font",
+            "app.appearance.follow_code_font",
+            "app.appearance.terminal_font_size",
+            "app.appearance.terminal_font_desc",
+            "app.appearance.smooth_font",
+            "app.appearance.smooth_font_desc",
+        ] {
+            let text = rust_i18n::t!(key, locale = locale).to_string();
+            assert!(!text.is_empty(), "{locale}/{key}");
+            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
+        }
+    }
+    let label =
+        rust_i18n::t!("app.appearance.size_pixels", locale = "en", label = "Terminal font size", size = 16).to_string();
+    assert!(label.contains("16"), "size interpolation dropped the value: {label}");
+}
+
+#[test]
 fn navigation_terminal_copy_resolves_in_every_language() {
     // English literal by design until full translations ship: this pins
     // resolution (no assert_ne).

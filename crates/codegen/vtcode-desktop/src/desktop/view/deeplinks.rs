@@ -56,8 +56,10 @@ impl Verb {
     const FONTS: &'static str = "fonts";
     const FONTS_UI: &'static str = "fonts/ui";
     const FONTS_CODE: &'static str = "fonts/code";
+    const FONTS_TERMINAL: &'static str = "fonts/terminal";
     const UI: &'static str = "ui";
     const CODE: &'static str = "code";
+    const TERMINAL: &'static str = "terminal";
     const SETTINGS_SEARCH: &'static str = "settings-search";
     const CONFIG_SETTINGS: &'static str = "config-settings";
     const PROMPT_HISTORY: &'static str = "prompt-history";
@@ -111,7 +113,7 @@ pub(super) enum PaletteLink {
 }
 
 impl PaletteLink {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Commands,
         Self::ConversationSearch,
         Self::Models,
@@ -121,6 +123,7 @@ impl PaletteLink {
         Self::Modes,
         Self::Fonts(FontTarget::Ui),
         Self::Fonts(FontTarget::Code),
+        Self::Fonts(FontTarget::Terminal),
         Self::SettingsSearch,
         Self::ConfigSettings,
         Self::PromptHistory,
@@ -137,6 +140,7 @@ impl PaletteLink {
             Self::Modes => Verb::MODES,
             Self::Fonts(FontTarget::Ui) => Verb::FONTS_UI,
             Self::Fonts(FontTarget::Code) => Verb::FONTS_CODE,
+            Self::Fonts(FontTarget::Terminal) => Verb::FONTS_TERMINAL,
             Self::SettingsSearch => Verb::SETTINGS_SEARCH,
             Self::ConfigSettings => Verb::CONFIG_SETTINGS,
             Self::PromptHistory => Verb::PROMPT_HISTORY,
@@ -282,6 +286,7 @@ fn action_path(action: &PaletteAction) -> Option<String> {
             let target = match target {
                 FontTarget::Ui => Verb::UI,
                 FontTarget::Code => Verb::CODE,
+                FontTarget::Terminal => Verb::TERMINAL,
             };
             match family {
                 Some(family) => Some(format!("action/{}/{target}/{family}", Verb::FONT)),
@@ -415,6 +420,7 @@ fn parse_palette(tail: &str) -> Option<DeepLink> {
         Verb::FONTS => match rest.to_ascii_lowercase().as_str() {
             Verb::UI => Some(DeepLink::Palette(PaletteLink::Fonts(FontTarget::Ui))),
             Verb::CODE => Some(DeepLink::Palette(PaletteLink::Fonts(FontTarget::Code))),
+            Verb::TERMINAL => Some(DeepLink::Palette(PaletteLink::Fonts(FontTarget::Terminal))),
             _ => None,
         },
         _ => None,
@@ -479,6 +485,7 @@ fn parse_action(tail: &str) -> Option<DeepLink> {
             let target = match target.to_ascii_lowercase().as_str() {
                 Verb::UI => FontTarget::Ui,
                 Verb::CODE => FontTarget::Code,
+                Verb::TERMINAL => FontTarget::Terminal,
                 _ => return None,
             };
             let family = match family {
@@ -745,6 +752,7 @@ fn palette_link_label(kind: PaletteLink) -> String {
         PaletteLink::Modes => rust_i18n::t!("app.palette.title.modes").to_string(),
         PaletteLink::Fonts(FontTarget::Ui) => rust_i18n::t!("app.palette.title.ui_font").to_string(),
         PaletteLink::Fonts(FontTarget::Code) => rust_i18n::t!("app.palette.title.code_font").to_string(),
+        PaletteLink::Fonts(FontTarget::Terminal) => rust_i18n::t!("app.palette.title.terminal_font").to_string(),
         PaletteLink::SettingsSearch => rust_i18n::t!(i18n::SETTINGS_SEARCH_TITLE).to_string(),
         PaletteLink::ConfigSettings => rust_i18n::t!(i18n::PALETTE_TITLE_CONFIGURATION).to_string(),
         PaletteLink::PromptHistory => rust_i18n::t!("app.palette.title.prompt_history").to_string(),

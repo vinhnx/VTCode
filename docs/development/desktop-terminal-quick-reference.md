@@ -22,6 +22,9 @@ One login shell per workspace, bottom panel. See the [full guide](desktop-termin
 
 | Setting | Location | Values |
 | --- | --- | --- |
+| Terminal font family | Settings → Appearance → Terminal | Follow Code font (default) or any installed family |
+| Terminal font size | Settings → Appearance → Terminal | 11–32px, default 16px |
+| Smooth text | Settings → Appearance → Terminal | On/off macOS font smoothing (app-wide, restart required) |
 | Terminal colors | Settings → Appearance grid | `Ciapre` (default), `Auto`, `Dark`, `Light`, `Latte` |
 | Terminal position | Settings → Appearance | `Bottom` (default), `Left`, `Right` |
 

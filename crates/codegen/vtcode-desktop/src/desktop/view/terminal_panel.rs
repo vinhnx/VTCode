@@ -55,10 +55,10 @@ impl DesktopView {
         }
     }
 
-    /// Grid size from the current panel height and UI font scale.
-    fn terminal_grid_size(&self, cx: &App) -> portable_pty::PtySize {
-        let rows = terminal_content_rows(self.terminal_panel_height, cx.theme().mono_font_size)
-            .unwrap_or(DEFAULT_TERMINAL_ROWS);
+    /// Grid size from the current panel height and terminal font size.
+    fn terminal_grid_size(&self) -> portable_pty::PtySize {
+        let rows =
+            terminal_content_rows(self.terminal_panel_height, self.terminal_font_size).unwrap_or(DEFAULT_TERMINAL_ROWS);
         portable_pty::PtySize {
             rows,
             cols: TERMINAL_GRID_COLUMNS,
@@ -124,7 +124,7 @@ impl DesktopView {
     pub(super) fn open_terminal_monitor(&mut self, row_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let palette =
             terminal_palette_for_setting(self.preferences.terminal_ansi_theme(), self.theme_mode, &cx.theme().colors);
-        let size = self.terminal_grid_size(cx);
+        let size = self.terminal_grid_size();
         self.terminal_monitor = Some(super::super::terminal_tab::TerminalTab::monitor(size, palette));
         self.terminal_monitor_row = Some(row_id);
         self.terminal_visible = true;
@@ -179,7 +179,7 @@ impl DesktopView {
         };
         let palette =
             terminal_palette_for_setting(self.preferences.terminal_ansi_theme(), self.theme_mode, &cx.theme().colors);
-        let size = self.terminal_grid_size(cx);
+        let size = self.terminal_grid_size();
         match super::super::terminal_tab::TerminalTab::spawn_login(
             &workspace,
             &super::super::terminal_process::default_shell(),
@@ -233,13 +233,13 @@ impl DesktopView {
         let Some(grid) = self.terminal_grid_bounds.get() else {
             return;
         };
-        let mono_size = cx.theme().mono_font_size;
+        let mono_size = self.terminal_font_size;
         let key = (grid, mono_size);
         if self.terminal_grid_sync_key.as_ref() == Some(&key) {
             return;
         }
         let row_height = terminal_row_height(mono_size);
-        let char_width = terminal_column_width(cx.text_system(), &cx.theme().mono_font_family, mono_size);
+        let char_width = terminal_column_width(cx.text_system(), &self.terminal_font_family, mono_size);
         let rows = terminal_rows_for_height(grid.size.height.as_f32(), row_height);
         let columns = terminal_cols_for_width(grid.size.width.as_f32(), char_width);
         let resize = |tab: &mut super::super::terminal_tab::TerminalTab| {
@@ -335,8 +335,8 @@ impl DesktopView {
 
     pub(super) fn render_terminal_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let mono = cx.theme().mono_font_family.clone();
-        let mono_size = cx.theme().mono_font_size;
+        let mono = self.terminal_font_family.clone();
+        let mono_size = self.terminal_font_size;
         // flex_1 (not shrink-wrap) so the absolutely-positioned probe
         // measures available space rather than rendered rows.
         let mut rows = div().flex().flex_col().w_full().flex_1().min_h_0();

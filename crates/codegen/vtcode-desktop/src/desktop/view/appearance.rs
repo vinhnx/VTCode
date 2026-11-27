@@ -3,6 +3,8 @@
 use super::settings::switch_action;
 use super::*;
 mod font_size;
+mod terminal_font;
+mod terminal_group;
 
 /// Cloned render inputs for the appearance tab (see
 /// `NotificationSettingsProps` for the Kit-hosting rationale).
@@ -17,6 +19,9 @@ pub(super) struct AppearanceSettingsProps {
     pub(super) theme_grid_dark: Entity<appearance_theme_picker::ThemeGrid>,
     pub(super) ui_font_size: u8,
     pub(super) code_font_size: u8,
+    pub(super) terminal_font_size: u8,
+    pub(super) terminal_font_family: gpui_kit::SharedString,
+    pub(super) font_smoothing: bool,
     pub(super) ui_language_select: Entity<UiLanguageSelectState>,
     pub(super) terminal_ansi_theme: preferences::TerminalAnsiTheme,
     pub(super) terminal_position_select: Entity<preferences::TerminalPositionSelectState>,
@@ -44,6 +49,9 @@ impl AppearanceSettingsProps {
             theme_grid_dark: view.theme_grid_dark.clone(),
             ui_font_size: typography.ui_font_size,
             code_font_size: typography.code_font_size,
+            terminal_font_size: view.preferences.terminal_font_size(),
+            terminal_font_family: view.terminal_font_family.clone(),
+            font_smoothing: view.preferences.font_smoothing().unwrap_or(true),
             ui_language_select: view.ui_language_select.clone(),
             terminal_ansi_theme: view.preferences.terminal_ansi_theme(),
             terminal_position_select: view.terminal_position_select.clone(),
@@ -504,7 +512,10 @@ impl DesktopView {
         let typography = self.preferences.typography_for(self.theme_mode);
         let ui = typography.ui_font_size;
         let code = typography.code_font_size;
-        let installed = if typography.ui_font_family.is_some() || typography.code_font_family.is_some() {
+        let installed = if typography.ui_font_family.is_some()
+            || typography.code_font_family.is_some()
+            || self.preferences.terminal_font_family().is_some()
+        {
             typography::installed_fonts(cx)
         } else {
             Vec::new()
@@ -512,6 +523,12 @@ impl DesktopView {
         let ui_family = typography::resolve_font(typography.ui_font_family, ".SystemUIFont", &installed);
         let code_family =
             typography::resolve_font(typography.code_font_family, self.default_code_font.as_str(), &installed);
+        // Terminal overrides are resolved against the effective Code font, so
+        // clearing the override never leaves a stale family behind.
+        let terminal_family =
+            typography::resolve_font(self.preferences.terminal_font_family(), &code_family, &installed);
+        self.terminal_font_family = terminal_family.into();
+        self.terminal_font_size = px(f32::from(self.preferences.terminal_font_size()));
         Theme::update(cx, |theme| {
             theme.font_family = ui_family.into();
             theme.mono_font_family = code_family.into();
@@ -795,8 +812,18 @@ impl DesktopView {
                 "appearance-typography-group",
                 typography.clone(),
                 settings_group_box(typography, colors)
-                    .child(Self::render_font_family_content(FontTarget::Ui, view.clone(), cx))
-                    .child(Self::render_font_family_content(FontTarget::Code, view.clone(), cx))
+                    .child(Self::render_font_family_content(
+                        FontTarget::Ui,
+                        cx.theme().font_family.clone(),
+                        view.clone(),
+                        cx,
+                    ))
+                    .child(Self::render_font_family_content(
+                        FontTarget::Code,
+                        cx.theme().mono_font_family.clone(),
+                        view.clone(),
+                        cx,
+                    ))
                     .child(Self::render_font_size_content(false, &props, view.clone(), cx))
                     .child(Self::render_font_size_content(true, &props, view.clone(), cx))
                     .child(
@@ -830,46 +857,7 @@ impl DesktopView {
             )),
         ));
 
-        let terminal_group_title = rust_i18n::t!("app.settings.appearance.terminal_colors").to_string();
-        let selected_scheme = props.terminal_ansi_theme;
-        let scheme_mode = props.theme_mode;
-        content = content.child(accessible_group_box(
-            "appearance-terminal-group",
-            terminal_group_title.clone(),
-            settings_group_box(terminal_group_title, colors)
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(row_description(
-                            rust_i18n::t!("app.settings.appearance.terminal_colors_description").to_string(),
-                            colors,
-                        ))
-                        .child(div().flex().flex_row().flex_wrap().gap_2().children(
-                            preferences::TerminalAnsiTheme::ALL.map(|scheme| {
-                                Self::render_terminal_scheme_content(
-                                    scheme,
-                                    scheme == selected_scheme,
-                                    scheme_mode,
-                                    view.clone(),
-                                    cx,
-                                )
-                            }),
-                        )),
-                )
-                .child(settings_row(
-                    rust_i18n::t!("app.settings.appearance.terminal_position").to_string(),
-                    rust_i18n::t!("app.settings.appearance.terminal_position_description").to_string(),
-                    Select::new(&props.terminal_position_select)
-                        .id("terminal-position-select")
-                        .accessibility_label(rust_i18n::t!("app.settings.appearance.terminal_position").to_string())
-                        .menu_max_h(px(320.))
-                        .w(px(240.)),
-                    colors,
-                )),
-        ));
+        content = content.child(Self::render_terminal_group_content(&props, view.clone(), cx));
 
         content = content.child(accessible_group_box(
             "appearance-layout-group",
@@ -918,6 +906,9 @@ impl DesktopView {
                             view.preferences.code_font_family = None;
                             view.preferences.ui_font_size = None;
                             view.preferences.code_font_size = None;
+                            view.preferences.terminal_font_family = None;
+                            view.preferences.terminal_font_size = None;
+                            view.preferences.font_smoothing = None;
                             view.preferences.app_icon = None;
                             view.preferences.reduced_motion = preferences::ReducedMotionPreference::System;
                             view.set_translucent_sidebar(false, window, cx);

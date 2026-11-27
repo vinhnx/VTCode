@@ -6,6 +6,10 @@ use gpui_kit::component::IndexPath;
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{SearchableVec, SelectState};
 use gpui_kit::{App, Context, Window};
+#[cfg(not(test))]
+use objc2::ffi::NSInteger;
+#[cfg(not(test))]
+use objc2_foundation::{NSString, NSUserDefaults};
 
 use super::Preferences;
 
@@ -19,6 +23,43 @@ pub(crate) const MIN_TERMINAL_PANEL_WIDTH: f32 = 240.0;
 /// Widest side-docked panel, so it cannot swallow the workspace.
 pub(crate) const MAX_TERMINAL_PANEL_WIDTH: f32 = 640.0;
 const DEFAULT_TERMINAL_PANEL_WIDTH: f32 = 360.0;
+
+/// Smallest legible terminal font size.
+pub(crate) const MIN_TERMINAL_FONT_SIZE: u8 = 11;
+/// Keeps the terminal grid useful without swallowing the panel.
+pub(crate) const MAX_TERMINAL_FONT_SIZE: u8 = 32;
+/// Dedicated default: one step above the 14px Code font so embedded text
+/// is readable without forcing the rest of the app to grow.
+pub(crate) const DEFAULT_TERMINAL_FONT_SIZE: u8 = 16;
+
+/// CoreGraphics reads this preference once, before the first glyph paints.
+#[cfg(not(test))]
+const FONT_SMOOTHING_KEY: &str = "AppleFontSmoothing";
+
+/// Value written to `AppleFontSmoothing`. Smoothing is on by default so the
+/// settings switch always matches what CoreGraphics actually renders — leaving
+/// it unset would show "on" while a system-level `0` disables dilation.
+pub(super) fn font_smoothing_level(preferences: &Preferences) -> u8 {
+    if preferences.font_smoothing.unwrap_or(true) {
+        2
+    } else {
+        0
+    }
+}
+
+/// Apply the startup smoothing preference before GPUI's font system reads it.
+/// GPUI caches the value in a `OnceLock`, so toggling later needs a restart.
+#[cfg(not(test))]
+pub(crate) fn apply_font_smoothing(preferences: &Preferences) {
+    let defaults = NSUserDefaults::standardUserDefaults();
+    defaults
+        .setInteger_forKey(NSInteger::from(font_smoothing_level(preferences)), &NSString::from_str(FONT_SMOOTHING_KEY));
+    let _ = defaults.synchronize();
+}
+
+/// Headless tests must never rewrite the host's macOS preferences.
+#[cfg(test)]
+pub(crate) fn apply_font_smoothing(_: &Preferences) {}
 
 /// Which ANSI palette the embedded terminal renders.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -208,5 +249,32 @@ impl Preferences {
 
     pub(crate) fn set_terminal_panel_width(&mut self, width: f32) {
         self.terminal_panel_width = Some(clamp_terminal_width(width));
+    }
+
+    pub(crate) fn terminal_font_size(&self) -> u8 {
+        self.terminal_font_size
+            .unwrap_or(DEFAULT_TERMINAL_FONT_SIZE)
+            .clamp(MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE)
+    }
+
+    pub(crate) fn set_terminal_font_size(&mut self, size: u8) {
+        self.terminal_font_size = Some(size.clamp(MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE));
+    }
+
+    pub(crate) fn terminal_font_family(&self) -> Option<&str> {
+        self.terminal_font_family.as_deref()
+    }
+
+    pub(crate) fn set_terminal_font_family(&mut self, family: Option<String>) {
+        self.terminal_font_family = family;
+    }
+
+    /// `None` means the on default; only `Some(false)` writes a disable.
+    pub(crate) fn font_smoothing(&self) -> Option<bool> {
+        self.font_smoothing
+    }
+
+    pub(crate) fn set_font_smoothing(&mut self, enabled: bool) {
+        self.font_smoothing = Some(enabled);
     }
 }

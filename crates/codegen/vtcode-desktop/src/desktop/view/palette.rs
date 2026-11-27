@@ -534,6 +534,7 @@ impl DesktopView {
                 let selected = match target {
                     FontTarget::Ui => typography.ui_font_family,
                     FontTarget::Code => typography.code_font_family,
+                    FontTarget::Terminal => self.preferences.terminal_font_family(),
                 };
                 family.as_deref() == selected
             }

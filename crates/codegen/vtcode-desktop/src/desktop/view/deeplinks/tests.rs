@@ -38,13 +38,14 @@ fn deeplink_paths_cover_every_route_tab_palette_and_command() {
         ("modes", PaletteLink::Modes),
         ("fonts/ui", PaletteLink::Fonts(FontTarget::Ui)),
         ("fonts/code", PaletteLink::Fonts(FontTarget::Code)),
+        ("fonts/terminal", PaletteLink::Fonts(FontTarget::Terminal)),
         ("settings-search", PaletteLink::SettingsSearch),
         ("config-settings", PaletteLink::ConfigSettings),
         ("prompt-history", PaletteLink::PromptHistory),
     ] {
         assert_eq!(parse(&format!("palette/{name}")), Some(DeepLink::Palette(kind)), "{name}");
     }
-    assert_eq!(PaletteLink::ALL.len(), 12);
+    assert_eq!(PaletteLink::ALL.len(), 13);
     // Every shortcut command id round-trips.
     for id in shortcuts::CommandId::ALL {
         assert_eq!(parse(&format!("command/{}", id.as_str())), Some(DeepLink::Command(id)), "{}", id.as_str());
@@ -66,6 +67,13 @@ fn deeplink_paths_cover_every_route_tab_palette_and_command() {
     assert_eq!(
         parse("action/font/code"),
         Some(DeepLink::Action(PaletteAction::SelectFont { target: FontTarget::Code, family: None }))
+    );
+    assert_eq!(
+        parse("action/font/terminal/Menlo"),
+        Some(DeepLink::Action(PaletteAction::SelectFont {
+            target: FontTarget::Terminal,
+            family: Some("Menlo".into()),
+        }))
     );
     assert_eq!(
         parse("action/jump/sess/item-1"),

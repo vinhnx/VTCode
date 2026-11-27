@@ -762,6 +762,7 @@ mod storage_settings;
 mod tab_queue;
 mod tasks_viewer;
 mod terminal_chrome;
+mod terminal_font;
 mod terminal_input;
 mod terminal_mouse;
 mod terminal_resize;
