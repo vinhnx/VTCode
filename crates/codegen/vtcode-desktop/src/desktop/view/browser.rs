@@ -158,14 +158,18 @@ impl DesktopView {
         let row_height = scale_row_height_for_ui_font(SESSION_ROW_HEIGHT, cx.theme().font_size);
         let current = self.browser_current_workspace();
         let now = now_unix_secs();
-        let rows = browser_rows(&self.context_sessions(), current.as_deref());
+        // One projection per render: the virtual callback needs a stable list
+        // for its representative indices, and rebuilding a pinned (sorted)
+        // projection per visible row would allocate on every frame.
+        let sessions = Rc::new(self.context_sessions().into_owned());
+        let rows = browser_rows(&sessions, current.as_deref());
         let sizes = self.browser_row_sizes.get(rows.len(), row_height);
         let (primary, foreground, muted, popover) =
             (colors.primary, colors.foreground, colors.muted_foreground, colors.popover);
         let row_colors = colors;
         let can_new_thread = self.new_thread_available();
         let can_close_thread = self.selected_session_id.is_some() && can_new_thread;
-        let content = if self.context_sessions().is_empty() {
+        let content = if sessions.is_empty() {
             empty_state(
                 rust_i18n::t!("app.browser.empty_title").to_string(),
                 rust_i18n::t!("app.browser.empty_description").to_string(),
@@ -204,7 +208,6 @@ impl DesktopView {
                             visible_range
                                 .filter_map(|row| match rows.get(row)? {
                                     BrowserRow::Group { index, count } => {
-                                        let sessions = view.context_sessions();
                                         let workspace = sessions.get(*index)?.workspace.as_str();
                                         let name = workspace_short_name(workspace).to_string();
                                         Some(
@@ -226,7 +229,6 @@ impl DesktopView {
                                         )
                                     }
                                     BrowserRow::Session { index, ordinal } => {
-                                        let sessions = view.context_sessions();
                                         let session = sessions.get(*index)?;
                                         let session_id = session.session_id.clone();
                                         let selected = view.selected_session_id.as_deref() == Some(session_id.as_str());
@@ -242,6 +244,9 @@ impl DesktopView {
                                         let enabled = view.load_session_available(&session_id);
                                         let running = view.is_session_running(&session_id);
                                         let menu_id = session_id.clone();
+                                        let workspace = session.workspace.clone();
+                                        let menu_workspace = workspace.clone();
+                                        let pinned = view.preferences.pinned.is_thread_pinned(&workspace, &session_id);
                                         let tabbed = view.open_tabs.iter().any(|tab| tab == &session_id);
                                         let keyboard_focused =
                                             view.keyboard_focused_session.as_deref() == Some(session_id.as_str());
@@ -351,7 +356,13 @@ impl DesktopView {
                                                         })),
                                                 )
                                                 .context_menu(move |menu, _, _| {
-                                                    tabs::session_row_menu(menu, &menu_id, tabbed)
+                                                    tabs::session_row_menu(
+                                                        menu,
+                                                        &menu_id,
+                                                        &menu_workspace,
+                                                        tabbed,
+                                                        pinned,
+                                                    )
                                                 })
                                                 .into_any_element(),
                                         )

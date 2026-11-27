@@ -532,6 +532,21 @@ impl Render for DesktopView {
             .on_action(cx.listener(|view, action: &tabs::DeleteThread, window, cx| {
                 view.confirm_delete_thread(&action.session_id, window, cx)
             }))
+            .on_action(cx.listener(|view, action: &tabs::ToggleThreadPin, _, cx| {
+                view.toggle_pin_thread(&action.workspace, &action.session_id, cx)
+            }))
+            .on_action(cx.listener(|view, _: &TogglePinnedThread, _, cx| {
+                let Some(session) = view
+                    .sessions
+                    .iter()
+                    .find(|session| Some(session.session_id.as_str()) == view.selected_session_id.as_deref())
+                else {
+                    return;
+                };
+                let workspace = session.workspace.clone();
+                let session_id = session.session_id.clone();
+                view.toggle_pin_thread(&workspace, &session_id, cx);
+            }))
             .on_action(cx.listener(|view, action: &configuration::CopyConfigPath, _, cx| {
                 view.copy_config_path(&action.path, cx)
             }))

@@ -669,6 +669,7 @@ impl DesktopView {
             review_focus: cx.focus_handle().tab_stop(true),
             browser_focus: cx.focus_handle().tab_stop(true),
             browser_list_focus: cx.focus_handle().tab_stop(true),
+            pinned_section_expanded: true,
             tag_filter_open: false,
             tag_all_open: false,
             tag_section_expanded: true,

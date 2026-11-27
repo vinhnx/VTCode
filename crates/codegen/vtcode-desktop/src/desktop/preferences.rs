@@ -584,6 +584,10 @@ pub(super) struct Preferences {
     /// Workspace labels and the client-local active tag filter.
     #[serde(default)]
     pub workspace_tags: super::project_tags::ProjectTagsState,
+    /// Client-local pins for the Workspace sidebar. Independent of the recent
+    /// list so a pinned project never ages out.
+    #[serde(default)]
+    pub pinned: super::pinned::PinnedState,
     /// Explicit confirmation choices, retained alongside recent workspace paths.
     pub workspace_permissions: std::collections::BTreeMap<String, vtcode_desktop_protocol::PermissionMode>,
     /// First-run setup progress per workspace. Kept beside the permission

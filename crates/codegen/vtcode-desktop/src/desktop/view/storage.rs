@@ -204,6 +204,7 @@ impl DesktopView {
             Ok(outcome) => {
                 self.sessions.retain(|session| session.session_id != outcome.session_id);
                 self.remove_tab(&outcome.session_id);
+                self.unpin_deleted_thread(&outcome.session_id, cx);
                 self.request_storage_summary(cx);
             }
             Err(_) => {

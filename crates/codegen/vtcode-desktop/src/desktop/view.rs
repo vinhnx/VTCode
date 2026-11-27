@@ -155,6 +155,7 @@ use motion::{ComposerHeightMotion, NavigationFadeExt as _, NavigationMotion};
 mod overlays;
 mod palette;
 mod palette_render;
+mod pinned;
 mod project_tags;
 mod prompt_confirm;
 mod queue;
@@ -198,7 +199,9 @@ mod webmcp;
 mod welcome_copy;
 mod workspace;
 mod workspace_picker;
-use workspace_picker::{WorkspacePickerSurface, WorkspaceRowClick, recent_workspace_list, workspace_picker_popover};
+use workspace_picker::{
+    WorkspacePickerSurface, WorkspaceRowClick, WorkspaceRowPin, recent_workspace_list, workspace_picker_popover,
+};
 mod workspace_review;
 mod workspace_trust;
 use super::localization::{UiLanguageOption, UiLanguageSelectState};
@@ -654,6 +657,9 @@ struct DesktopView {
     /// shared [`Self::keyboard_focused_session`] highlight in browser-row
     /// order while this handle is focused; `browser_focus` keeps the panel.
     browser_list_focus: FocusHandle,
+    /// Disclosure state for the Workspace Pinned section. Pin data itself is
+    /// persisted in `Preferences.pinned`, not here.
+    pinned_section_expanded: bool,
     /// Project-tag filter state owned by the sidebar popover and manager.
     tag_filter_open: bool,
     tag_all_open: bool,

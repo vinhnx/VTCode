@@ -24,11 +24,18 @@ pub(super) enum WorkspacePickerSurface {
 /// from the inline listener would be re-entrant.
 pub(super) type WorkspaceRowClick<S> = Rc<dyn Fn(&mut S, PathBuf, &mut Window, &mut Context<S>) + 'static>;
 
-/// Recent-project rows shared by the inline sidebar list and every picker
-/// popover. `namespace` keeps element ids unique per surface while the path
-/// remains the stable domain identity.
+/// Pin toggle for one recent-project row, supplied by the owner for the same
+/// reason as [`WorkspaceRowClick`]: inline rows mutate their own `DesktopView`,
+/// popover rows go through a weak handle.
+pub(super) type WorkspaceRowPin<S> = Rc<dyn Fn(&mut S, String, &mut Window, &mut Context<S>) + 'static>;
+
+/// Recent-project rows shared by the inline sidebar list, the Pinned section,
+/// and every picker popover. `namespace` keeps element ids unique per surface
+/// while the path remains the stable domain identity.
 pub(super) fn recent_workspace_list<S: 'static>(
     click: &WorkspaceRowClick<S>,
+    pin: &WorkspaceRowPin<S>,
+    is_pinned: &dyn Fn(&str) -> bool,
     namespace: &'static str,
     recent: &[String],
     current: Option<&str>,
@@ -40,23 +47,45 @@ pub(super) fn recent_workspace_list<S: 'static>(
     for path in recent {
         let label = workspace_short_name(path).to_string();
         let selected = current == Some(path.as_str());
+        let pinned = is_pinned(path);
         let click = click.clone();
         let entry_path = path.clone();
+        let pin = pin.clone();
+        let pin_path = path.clone();
+        let pin_label = label.clone();
         list = list.child(
-            desktop_ghost_button(opaque_path_element_id(namespace, path))
-                .accessibility_label(if selected {
-                    rust_i18n::t!(i18n::WORKSPACE_CURRENT_LABEL, workspace = label).to_string()
-                } else {
-                    label.clone()
-                })
-                .child(navigation_label(label, IconName::Folder, selected, colors.primary))
-                .toggled(selected)
+            div()
                 .w_full()
-                .desktop_disabled(disabled)
-                .when(selected, |button| button.bg(colors.secondary).text_color(colors.foreground))
-                .on_click(cx.listener(move |state, _, window, cx| {
-                    click(state, PathBuf::from(entry_path.clone()), window, cx);
-                })),
+                .flex()
+                .items_center()
+                .child(
+                    desktop_ghost_button(opaque_path_element_id(namespace, path))
+                        .accessibility_label(if selected {
+                            rust_i18n::t!(i18n::WORKSPACE_CURRENT_LABEL, workspace = label).to_string()
+                        } else {
+                            label.clone()
+                        })
+                        .child(navigation_label(label, IconName::Folder, selected, colors.primary))
+                        .toggled(selected)
+                        .flex_1()
+                        .desktop_disabled(disabled)
+                        .when(selected, |button| button.bg(colors.secondary).text_color(colors.foreground))
+                        .on_click(cx.listener(move |state, _, window, cx| {
+                            click(state, PathBuf::from(entry_path.clone()), window, cx);
+                        })),
+                )
+                .child(
+                    desktop_ghost_button(format!("pin-{}", opaque_path_element_id(namespace, path)))
+                        .icon(IconName::Pin)
+                        .xsmall()
+                        .toggled(pinned)
+                        .desktop_disabled(disabled)
+                        .accessibility_label(format!("{} project {pin_label}", if pinned { "Unpin" } else { "Pin" }))
+                        .tooltip(format!("{} {pin_label}", if pinned { "Unpin" } else { "Pin" }))
+                        .on_click(cx.listener(move |state, _, window, cx| {
+                            pin(state, pin_path.clone(), window, cx);
+                        })),
+                ),
         );
     }
     list.into_any_element()
@@ -80,6 +109,17 @@ fn workspace_picker_body(
             let _updated = view.update(cx, |view, cx| view.select_workspace_from_ui(path, window, cx));
         }
     });
+    let pin: WorkspaceRowPin<PopoverState> = Rc::new({
+        let view = view.clone();
+        move |_, path, _window, cx| {
+            let _updated = view.update(cx, |view, cx| view.toggle_pin_workspace(&path, cx));
+        }
+    });
+    let pinned = view
+        .read_with(cx, |view, _| view.preferences.pinned.workspaces.clone())
+        .ok()
+        .unwrap_or_default();
+    let is_pinned = |path: &str| pinned.iter().any(|candidate| candidate.as_str() == path);
     let mut content = div()
         .id("workspace-picker-list")
         .w(px(300.))
@@ -116,7 +156,7 @@ fn workspace_picker_body(
             .child(rust_i18n::t!("app.workspace.no_recent_workspaces").to_string())
             .into_any_element()
     } else {
-        recent_workspace_list(&click, "recent-workspace-popover", recent, current, disabled, cx)
+        recent_workspace_list(&click, &pin, &is_pinned, "recent-workspace-popover", recent, current, disabled, cx)
     });
     content.test_support().into_any_element()
 }

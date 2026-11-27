@@ -8,6 +8,7 @@ impl DesktopView {
     pub(super) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let tag_filter = self.render_tag_filter(cx);
         let tag_section = self.render_tag_section(cx);
+        let pinned_section = self.render_pinned_section(cx);
         let theme = cx.theme();
         let workspace_section = rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string();
         let projects_section = rust_i18n::t!("app.workspace.projects").to_string();
@@ -128,6 +129,7 @@ impl DesktopView {
                 ),
         );
 
+        sidebar = sidebar.child(pinned_section);
         sidebar = sidebar.child(
             div()
                 .flex()
@@ -143,8 +145,14 @@ impl DesktopView {
             // listener's own state instead of re-entering through `update`.
             let click: WorkspaceRowClick<DesktopView> =
                 Rc::new(|view, path, window, cx| view.select_workspace_from_ui(path, window, cx));
+            let pin: WorkspaceRowPin<DesktopView> =
+                Rc::new(|view, path, _window, cx| view.toggle_pin_workspace(&path, cx));
+            let pinned_paths = self.preferences.pinned.workspaces.clone();
+            let is_pinned = |path: &str| pinned_paths.iter().any(|candidate| candidate == path);
             sidebar = sidebar.child(div().w_full().child(recent_workspace_list(
                 &click,
+                &pin,
+                &is_pinned,
                 "workspace",
                 &recent,
                 current.as_deref(),
@@ -155,6 +163,12 @@ impl DesktopView {
 
         sidebar = sidebar.child(tag_section);
 
+        // Derive the thread order once per frame. With an active filter or a
+        // pin the projection allocates, and the virtual list below would
+        // otherwise rebuild it for every visible row and every aria count.
+        // This is a frame-local snapshot, never a cached second session list.
+        let session_rows = Rc::new(self.context_sessions().into_owned());
+        let session_count = session_rows.len();
         sidebar = sidebar.child(
             div()
                 .flex()
@@ -165,11 +179,11 @@ impl DesktopView {
                     div()
                         .text_xs()
                         .text_color(theme.colors.muted_foreground)
-                        .child(self.context_sessions().len().to_string()),
+                        .child(session_count.to_string()),
                 ),
         );
         let session_row_height = scale_row_height_for_ui_font(SESSION_ROW_HEIGHT, cx.theme().font_size);
-        let session_sizes = self.session_row_sizes.get(self.context_sessions().len(), session_row_height);
+        let session_sizes = self.session_row_sizes.get(session_count, session_row_height);
         let session_primary = theme.colors.primary;
         sidebar = sidebar
             .child(
@@ -177,7 +191,7 @@ impl DesktopView {
                     .id("session-list")
                     .test_support()
                     .track_focus(&self.session_focus)
-                    .when(self.context_sessions().is_empty(), |el| el.tab_stop(false))
+                    .when(session_rows.is_empty(), |el| el.tab_stop(false))
                     .key_context(key_context::SESSIONS)
                     .on_action(cx.listener(|view, _: &SessionPrevious, _, cx| view.move_session_focus(false, cx)))
                     .on_action(cx.listener(|view, _: &SessionNext, _, cx| view.move_session_focus(true, cx)))
@@ -204,10 +218,12 @@ impl DesktopView {
                             move |view, visible_range, _, cx| {
                                 visible_range
                                     .filter_map(|index| {
-                                        let sessions = view.context_sessions();
-                                        let session = sessions.get(index)?;
+                                        let session = session_rows.get(index)?;
                                         let session_id = session.session_id.clone();
                                         let menu_id = session_id.clone();
+                                        let workspace = session.workspace.clone();
+                                        let menu_workspace = workspace.clone();
+                                        let pinned = view.preferences.pinned.is_thread_pinned(&workspace, &session_id);
                                         let tabbed = view.open_tabs.iter().any(|tab| tab == &session_id);
                                         let selected = view.selected_session_id.as_deref() == Some(&session_id);
                                         let label = session_display_title(&session_id, session.title.as_deref());
@@ -223,7 +239,7 @@ impl DesktopView {
                                                 .when(keyboard_focused, |row| row.aria_active_descendant())
                                                 .aria_label(label.clone())
                                                 .aria_position_in_set(index + 1)
-                                                .aria_size_of_set(view.context_sessions().len())
+                                                .aria_size_of_set(session_count)
                                                 .aria_selected(selected)
                                                 .h(px(session_row_height))
                                                 .w_full()
@@ -284,17 +300,18 @@ impl DesktopView {
                                                                 .text_color(cx.theme().colors.foreground)
                                                         })
                                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                                            // Clicking anchors the keyboard highlight as
-                                                            // position memory, like transcript rows.
-                                                            this.keyboard_focused_session = Some(session_id.clone());
-                                                            if this.load_session_from_ui(session_id.clone(), window, cx)
-                                                            {
-                                                                this.request_panel_dismiss(window, cx);
-                                                            }
+                                                            let _ =
+                                                                this.open_session_row(session_id.clone(), window, cx);
                                                         })),
                                                 )
                                                 .context_menu(move |menu, _, _| {
-                                                    tabs::session_row_menu(menu, &menu_id, tabbed)
+                                                    tabs::session_row_menu(
+                                                        menu,
+                                                        &menu_id,
+                                                        &menu_workspace,
+                                                        tabbed,
+                                                        pinned,
+                                                    )
                                                 })
                                                 .into_any_element(),
                                         )
@@ -345,6 +362,16 @@ impl DesktopView {
             .selected_session_id
             .as_deref()
             .is_some_and(|session_id| self.is_session_running(session_id));
+        let pin_target = self
+            .sessions
+            .iter()
+            .find(|session| Some(session.session_id.as_str()) == self.selected_session_id.as_deref());
+        let pinned = pin_target.is_some_and(|session| {
+            self.preferences
+                .pinned
+                .is_thread_pinned(&session.workspace, &session.session_id)
+        });
+        let pin_label = if pinned { "Unpin thread" } else { "Pin thread" };
         // Centered on the conversation spine: the title shares the transcript
         // and composer column instead of hugging the workspace edge. The
         // edge inset lives on the outer wrapper (mirroring the scroller's
@@ -388,6 +415,16 @@ impl DesktopView {
                         .font_semibold()
                         .truncate()
                         .child(title.to_string()),
+                )
+                .child(
+                    desktop_ghost_button("thread-header-pin")
+                        .icon(IconName::Pin)
+                        .small()
+                        .toggled(pinned)
+                        .accessibility_label(pin_label)
+                        .tooltip(pin_label)
+                        .desktop_disabled(pin_target.is_none())
+                        .dispatches_desktop_action(TogglePinnedThread, self.focus_handle.clone()),
                 )
                 .child(
                     desktop_ghost_button("thread-header-new")

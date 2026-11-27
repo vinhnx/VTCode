@@ -36,11 +36,30 @@ pub(super) struct DeleteThread {
     pub session_id: gpui_kit::SharedString,
 }
 
+#[derive(Action, Clone, PartialEq, Debug)]
+#[action(namespace = desktop, no_json)]
+pub(super) struct ToggleThreadPin {
+    pub session_id: gpui_kit::SharedString,
+    pub workspace: gpui_kit::SharedString,
+}
+
 /// Right-click menu shared by every session-row surface (sidebar recents,
-/// thread browser): copy the title, close the tab when tabbed, delete the
-/// thread. The tab strip keeps its own menu: it adds "Close other tabs".
-pub(super) fn session_row_menu(menu: PopupMenu, session_id: &str, tabbed: bool) -> PopupMenu {
-    menu.menu("Copy thread title", Box::new(CopyThreadTitle { session_id: session_id.into() }))
+/// thread browser, Pinned section): pin, copy the title, close the tab when
+/// tabbed, delete the thread. The tab strip keeps its own menu: it adds
+/// "Close other tabs".
+pub(super) fn session_row_menu(
+    menu: PopupMenu,
+    session_id: &str,
+    workspace: &str,
+    tabbed: bool,
+    pinned: bool,
+) -> PopupMenu {
+    let pin = ToggleThreadPin {
+        session_id: session_id.into(),
+        workspace: workspace.into(),
+    };
+    menu.menu(if pinned { "Unpin thread" } else { "Pin thread" }, Box::new(pin))
+        .menu("Copy thread title", Box::new(CopyThreadTitle { session_id: session_id.into() }))
         .menu_with_disabled("Close tab", Box::new(CloseThreadTab { session_id: session_id.into() }), !tabbed)
         .separator()
         .menu("Delete thread…", Box::new(DeleteThread { session_id: session_id.into() }))
@@ -50,8 +69,16 @@ pub(super) fn session_row_menu(menu: PopupMenu, session_id: &str, tabbed: bool) 
 /// to own a menu (`.context_menu()` returns a `ContextMenu<Tab>` the bar
 /// cannot take back), so the tab-surface trigger and the close button each
 /// carry these items and together cover the whole tab.
-fn thread_tab_menu(menu: PopupMenu, session_id: &str) -> PopupMenu {
-    menu.menu("Close tab", Box::new(CloseThreadTab { session_id: session_id.into() }))
+fn thread_tab_menu(menu: PopupMenu, session_id: &str, workspace: &str, pinned: bool) -> PopupMenu {
+    let pin = ToggleThreadPin {
+        session_id: session_id.into(),
+        workspace: workspace.into(),
+    };
+    // A tab kept across a workspace switch has no session summary yet, so its
+    // workspace is unknown. Offer the item but keep it inert until the list
+    // lands; `PinnedState` also refuses empty keys as a second line of defense.
+    menu.menu_with_disabled(if pinned { "Unpin thread" } else { "Pin thread" }, Box::new(pin), workspace.is_empty())
+        .menu("Close tab", Box::new(CloseThreadTab { session_id: session_id.into() }))
         .menu("Close other tabs", Box::new(CloseOtherThreadTabs { session_id: session_id.into() }))
         .separator()
         .menu("Copy thread title", Box::new(CopyThreadTitle { session_id: session_id.into() }))
@@ -311,6 +338,15 @@ impl DesktopView {
             let close_id = id.clone();
             let menu_id = id.clone();
             let trigger_menu_id = id.clone();
+            let workspace = self
+                .sessions
+                .iter()
+                .find(|session| session.session_id == id)
+                .map(|session| session.workspace.clone())
+                .unwrap_or_default();
+            let menu_workspace = workspace.clone();
+            let trigger_workspace = workspace.clone();
+            let pinned = self.preferences.pinned.is_thread_pinned(&workspace, &id);
             // The rail slot is constant width and always mounted: the accent
             // marker only mounts while focused, so the highlight never
             // reflows the tab. It spans the icon lane rather than the full
@@ -363,7 +399,7 @@ impl DesktopView {
                         // The surface trigger below sits under the suffix, so
                         // the close button carries the same menu items to keep
                         // right-click coverage whole-tab.
-                        .context_menu(move |menu, _, _| thread_tab_menu(menu, &menu_id)),
+                        .context_menu(move |menu, _, _| thread_tab_menu(menu, &menu_id, &menu_workspace, pinned)),
                 );
             if running {
                 tab = tab.child(running_indicator(format!("thread-tab-running-{id}"), &colors));
@@ -377,7 +413,9 @@ impl DesktopView {
                     .test_support()
                     .absolute()
                     .inset_0()
-                    .context_menu(move |menu, _, _| thread_tab_menu(menu, &trigger_menu_id)),
+                    .context_menu(move |menu, _, _| {
+                        thread_tab_menu(menu, &trigger_menu_id, &trigger_workspace, pinned)
+                    }),
             );
             bar = bar.child(tab);
         }

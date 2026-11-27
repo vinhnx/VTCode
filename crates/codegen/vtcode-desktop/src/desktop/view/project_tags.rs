@@ -17,7 +17,7 @@ use crate::desktop::project_tags::{MAX_TAGS_PER_WORKSPACE, normalize_tag};
 /// One neutral tag chip. Selected tags use the filled accent token with the
 /// design system's AA-safe label; resting tags use a recessed fill with the
 /// shared soft-edge border. No per-tag colors: tags are labels, not status.
-fn project_tag_chip(tag: &str, selected: bool, colors: &ThemeColor) -> Tag {
+pub(super) fn project_tag_chip(tag: &str, selected: bool, colors: &ThemeColor) -> Tag {
     let (fill, label, border) = if selected {
         (colors.primary, themes::filled_button_foreground(colors.primary), colors.primary)
     } else {
@@ -49,7 +49,7 @@ fn tag_picker_content(
         let colors = cx.theme().colors;
         let weak = view.clone();
         let query = search.read(cx).value().to_string().to_lowercase();
-        let (tags, project_names, active_tags) = weak
+        let (tags, project_names, active_tags, pinned_tags) = weak
             .read_with(cx, |view, _| {
                 let state = &view.preferences.workspace_tags;
                 let all = state.all_tags();
@@ -62,10 +62,10 @@ fn tag_picker_content(
                 };
                 let tags = all.into_iter().filter(|(tag, _)| matches_query(tag)).collect::<Vec<_>>();
                 let project_names = view.preferences.recent_workspaces.len();
-                (tags, project_names, view.preferences.workspace_tags.active.clone())
+                (tags, project_names, state.active.clone(), view.preferences.pinned.tags.clone())
             })
             .ok()
-            .unwrap_or((Vec::new(), 0, Vec::new()));
+            .unwrap_or((Vec::new(), 0, Vec::new(), Vec::new()));
 
         let mut content = div()
             .id("tag-filter-list")
@@ -96,34 +96,55 @@ fn tag_picker_content(
         }
         for (tag, count) in tags {
             let selected = active_tags.iter().any(|active| active == &tag);
+            let pinned = pinned_tags.iter().any(|pinned| pinned == &tag);
             let tag_for_click = tag.clone();
             let click_weak = weak.clone();
+            let tag_for_pin = tag.clone();
+            let pin_weak = weak.clone();
             content = content.child(
-                desktop_ghost_button(format!("tag-filter-{tag}"))
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap_1()
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .w_full()
-                            .child(project_tag_chip(&tag, selected, &colors))
+                        desktop_ghost_button(format!("tag-filter-{tag}"))
                             .child(
                                 div()
-                                    .flex_1()
-                                    .text_xs()
-                                    .text_color(colors.muted_foreground)
-                                    .child(count.to_string()),
-                            ),
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .w_full()
+                                    .child(project_tag_chip(&tag, selected, &colors))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .text_xs()
+                                            .text_color(colors.muted_foreground)
+                                            .child(count.to_string()),
+                                    ),
+                            )
+                            .accessibility_label(format!("{tag}, {count} projects"))
+                            .flex_1()
+                            .justify_start()
+                            .toggled(selected)
+                            .on_click(move |event: &ClickEvent, window, cx| {
+                                let _updated = click_weak.update(cx, |view, cx| {
+                                    view.toggle_tag_filter(&tag_for_click, event.modifiers().shift, window, cx);
+                                });
+                            }),
                     )
-                    .accessibility_label(format!("{tag}, {count} projects"))
-                    .w_full()
-                    .justify_start()
-                    .toggled(selected)
-                    .on_click(move |event: &ClickEvent, window, cx| {
-                        let _updated = click_weak.update(cx, |view, cx| {
-                            view.toggle_tag_filter(&tag_for_click, event.modifiers().shift, window, cx);
-                        });
-                    }),
+                    .child(
+                        desktop_ghost_button(format!("tag-filter-pin-{tag}"))
+                            .icon(IconName::Pin)
+                            .xsmall()
+                            .toggled(pinned)
+                            .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
+                            .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
+                            .on_click(move |_, _, cx| {
+                                let _updated = pin_weak.update(cx, |view, cx| view.toggle_pin_tag(&tag_for_pin, cx));
+                            }),
+                    ),
             );
         }
         if !active_tags.is_empty() {
@@ -218,28 +239,43 @@ fn tag_radio(selected: bool, colors: &ThemeColor) -> AnyElement {
 }
 
 impl DesktopView {
-    /// Sessions in the active context. The unfiltered case (the common one)
-    /// borrows the raw session list; only an active filter allocates a projection.
+    /// Sessions in the active context, with pinned threads leading. The
+    /// unfiltered, unpinned case (the common one) borrows the raw session list;
+    /// only a filter or a pin allocates a projection. Never cache it: tests and
+    /// session-list responses seed `sessions` directly.
     pub(super) fn context_sessions(&self) -> Cow<'_, [SessionSummary]> {
         let state = &self.preferences.workspace_tags;
         let active = state.effective_active();
-        if active.is_empty() {
+        let pinned = &self.preferences.pinned;
+        if active.is_empty() && pinned.threads.is_empty() {
             return Cow::Borrowed(&self.sessions);
         }
-        Cow::Owned(
+        let mut sessions = if active.is_empty() {
+            self.sessions.clone()
+        } else {
             self.sessions
                 .iter()
                 .filter(|session| state.matches_active(&session.workspace, &active))
                 .cloned()
-                .collect(),
-        )
+                .collect()
+        };
+        if !pinned.threads.is_empty() {
+            // Most recently pinned first, then the server's recency order.
+            // Stable sort keeps equal keys in their original order.
+            sessions.sort_by_key(|session| {
+                let index = pinned.thread_pin_index(&session.workspace, &session.session_id);
+                (index.is_none(), index.unwrap_or(usize::MAX))
+            });
+        }
+        Cow::Owned(sessions)
     }
 
-    /// Recent workspaces visible under the active tag filter, most recent first.
+    /// Workspaces visible under the active tag filter: pinned projects lead in
+    /// pin order, then the recent list in MRU order. A pinned path that aged
+    /// out of the recent list stays reachable here.
     pub(super) fn visible_recent_workspaces(&self) -> Vec<String> {
-        self.preferences
-            .workspace_tags
-            .visible_workspaces(&self.preferences.recent_workspaces)
+        let ordered = self.preferences.pinned.ordered_workspaces(&self.preferences.recent_workspaces);
+        self.preferences.workspace_tags.visible_workspaces(&ordered)
     }
 
     /// Trigger label: empty, one tag, or the first tag plus a count.
@@ -400,19 +436,21 @@ impl DesktopView {
             cx.notify();
             return;
         };
-        let changed = self.preferences.workspace_tags.rename_tag(&from, &normalized);
+        let tag_changed = self.preferences.workspace_tags.rename_tag(&from, &normalized);
+        let pin_changed = self.preferences.pinned.rename_tag(&from, &normalized);
         self.tag_rename_target = None;
         self.tag_error = None;
-        self.commit_tag_change(changed, cx);
+        self.commit_tag_change(tag_changed || pin_changed, cx);
     }
 
     pub(super) fn confirm_tag_delete(&mut self, cx: &mut Context<Self>) {
         let Some(tag) = self.tag_delete_target.clone() else {
             return;
         };
-        let changed = self.preferences.workspace_tags.delete_tag(&tag);
+        let tag_changed = self.preferences.workspace_tags.delete_tag(&tag);
+        let pin_changed = self.preferences.pinned.delete_tag(&tag);
         self.tag_delete_target = None;
-        self.commit_tag_change(changed, cx);
+        self.commit_tag_change(tag_changed || pin_changed, cx);
     }
 
     /// Sidebar trigger plus its searchable tag popover.
@@ -478,6 +516,7 @@ impl DesktopView {
             let tags = state.all_tags();
             let total_tags = tags.len();
             let active = state.active.clone();
+            let pinned_tags = self.preferences.pinned.tags.clone();
             // Keep active tags in the quick list even when it is capped, so
             // the selected state is always visible without opening the picker.
             let mut tags = tags.into_iter().collect::<Vec<_>>();
@@ -487,26 +526,51 @@ impl DesktopView {
             let mut body = div().w_full().flex().flex_col().gap_1();
             for (tag, count) in tags.into_iter().take(MAX_SECTION_TAG_ROWS) {
                 let selected = active.contains(&tag);
+                let pinned = pinned_tags.contains(&tag);
                 let tag_for_click = tag.clone();
+                let tag_for_pin = tag.clone();
                 body = body.child(
-                    desktop_ghost_button(format!("tag-section-{tag}"))
+                    div()
                         .w_full()
-                        .justify_start()
-                        .accessibility_label(format!("{tag}, {count} projects"))
+                        .flex()
+                        .items_center()
+                        .gap_1()
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .w_full()
-                                .child(tag_radio(selected, &colors))
-                                .child(div().flex_1().min_w_0().truncate().text_sm().child(tag.clone()))
-                                .child(div().text_xs().text_color(colors.muted_foreground).child(count.to_string())),
+                            desktop_ghost_button(format!("tag-section-{tag}"))
+                                .flex_1()
+                                .justify_start()
+                                .accessibility_label(format!("{tag}, {count} projects"))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .w_full()
+                                        .child(tag_radio(selected, &colors))
+                                        .child(div().flex_1().min_w_0().truncate().text_sm().child(tag.clone()))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(colors.muted_foreground)
+                                                .child(count.to_string()),
+                                        ),
+                                )
+                                .toggled(selected)
+                                .on_click(cx.listener(move |view: &mut Self, _, window, cx| {
+                                    view.select_tag_context(&tag_for_click, window, cx);
+                                })),
                         )
-                        .toggled(selected)
-                        .on_click(cx.listener(move |view: &mut Self, _, window, cx| {
-                            view.select_tag_context(&tag_for_click, window, cx);
-                        })),
+                        .child(
+                            desktop_ghost_button(format!("tag-section-pin-{tag}"))
+                                .icon(IconName::Pin)
+                                .xsmall()
+                                .toggled(pinned)
+                                .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
+                                .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
+                                .on_click(cx.listener(move |view: &mut Self, _, _, cx| {
+                                    view.toggle_pin_tag(&tag_for_pin, cx);
+                                })),
+                        ),
                 );
             }
             section = section.child(body);
@@ -566,10 +630,13 @@ impl DesktopView {
             let is_renaming = self.tag_rename_target.as_deref() == Some(tag.as_str());
             let is_deleting = self.tag_delete_target.as_deref() == Some(tag.as_str());
             let selected = active.contains(tag);
+            let pinned = self.preferences.pinned.is_tag_pinned(tag);
             let row_weak = weak.clone();
             let row_tag = tag.clone();
             let rename_tag = tag.clone();
             let delete_tag = tag.clone();
+            let pin_tag = tag.clone();
+            let pin_weak = weak.clone();
             body = body.child(
                 div()
                     .flex()
@@ -584,6 +651,18 @@ impl DesktopView {
                             .child(div().flex_1())
                             .child(div().text_xs().text_color(colors.muted_foreground).child(format!("{count}")))
                             .when(selected, |row| row.child(div().text_xs().text_color(colors.primary).child("active")))
+                            .when(pinned, |row| row.child(div().text_xs().text_color(colors.primary).child("pinned")))
+                            .child({
+                                desktop_ghost_button(format!("tag-manager-pin-{tag}"))
+                                    .icon(IconName::Pin)
+                                    .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
+                                    .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
+                                    .toggled(pinned)
+                                    .on_click(move |_, _, cx| {
+                                        let _updated =
+                                            pin_weak.update(cx, |view, cx| view.toggle_pin_tag(&pin_tag, cx));
+                                    })
+                            })
                             .child(
                                 desktop_ghost_button(format!("tag-manager-rename-{tag}"))
                                     .icon(IconName::Pencil)

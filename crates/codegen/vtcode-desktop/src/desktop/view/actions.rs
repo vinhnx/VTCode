@@ -70,6 +70,7 @@ actions!(
         SessionFirst,
         SessionLast,
         OpenSelectedSession,
+        TogglePinnedThread,
         NextThreadTab,
         PreviousThreadTab,
         FirstThreadTab,

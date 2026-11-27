@@ -9,6 +9,7 @@ mod markdown;
 mod notifications;
 mod output_sections;
 mod output_tail;
+mod pinned;
 mod preferences;
 mod project_tags;
 mod startup;

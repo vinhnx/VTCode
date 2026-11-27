@@ -289,6 +289,19 @@ impl DesktopView {
         }
     }
 
+    /// Open a thread from any navigation row (sidebar, Pinned section). Anchors
+    /// the keyboard highlight first so the next arrow press continues from the
+    /// row the user just clicked, and only dismisses panels when a load was
+    /// actually sent — a running-confirm must keep its backdrop.
+    pub(super) fn open_session_row(&mut self, session_id: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.keyboard_focused_session = Some(session_id.clone());
+        if !self.load_session_from_ui(session_id, window, cx) {
+            return false;
+        }
+        self.request_panel_dismiss(window, cx);
+        true
+    }
+
     pub(super) fn request_earlier_history(&mut self, cx: &mut Context<Self>) {
         let Some(session_id) = self.selected_session_id.clone() else {
             return;

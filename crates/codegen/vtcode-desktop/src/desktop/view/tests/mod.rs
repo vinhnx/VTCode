@@ -727,6 +727,7 @@ mod output_surfaces;
 mod overlay_toggles;
 mod palette_icons;
 mod panel_dismiss;
+mod pinned;
 mod plan_proposal;
 mod project_tags;
 mod prompt_history;

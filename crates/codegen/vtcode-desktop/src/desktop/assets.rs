@@ -36,6 +36,7 @@ icon_assets!(
         Paperclip,
         Pencil,
         PersonStanding,
+        Pin,
         Plug,
         Shield,
         ShieldCheck,
