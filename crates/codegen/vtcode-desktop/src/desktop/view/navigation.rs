@@ -88,7 +88,9 @@ impl DesktopView {
     }
 
     pub(super) fn open_utilities(&mut self, cx: &mut Context<Self>) {
-        self.open_inspector_tab(InspectorTab::Utilities, cx);
+        // Utilities is the one dock CTA that respects an active Zen choice:
+        // revealing it keeps Zen and shows the panel beside the conversation.
+        self.reveal_inspector_tab(InspectorTab::Utilities, cx);
     }
 
     pub(super) fn render_browse_threads_button(&self, cx: &mut Context<Self>) -> Button {

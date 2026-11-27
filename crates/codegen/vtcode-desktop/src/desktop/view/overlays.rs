@@ -449,10 +449,15 @@ impl DesktopView {
         // invisible state would surprise on return, so the toggle waits.
         if self.workspace.is_some() && self.current_route() == Route::Workspace {
             if self.zen_mode {
-                // Zen hides the inspector regardless of state, so there is
-                // nothing visible to close: reveal the current tab instead of
-                // flipping (and persisting) invisible state.
-                self.open_inspector_tab(self.inspector_tab, cx);
+                // Zen hides the dock until it is explicitly revealed. Once
+                // revealed it renders, so the toggle closes it in place
+                // instead of flipping hidden state or leaving Zen.
+                if self.zen_inspector_revealed {
+                    self.zen_inspector_revealed = false;
+                    self.inspector_open = false;
+                } else {
+                    self.reveal_inspector_tab(self.inspector_tab, cx);
+                }
             } else {
                 self.inspector_open.toggle();
             }
@@ -463,6 +468,10 @@ impl DesktopView {
 
     pub(super) fn toggle_zen_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.zen_mode.toggle();
+        // A reveal is scoped to one Zen session: entering must not surface a
+        // dock left open in normal mode, and leaving restores it from the
+        // persisted `inspector_open` preference.
+        self.zen_inspector_revealed = false;
         self.navigation_peek = false;
         if self.zen_mode {
             self.activate_composer(window, cx);

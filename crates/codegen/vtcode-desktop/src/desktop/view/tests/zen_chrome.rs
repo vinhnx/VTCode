@@ -141,7 +141,7 @@ fn fullscreen_zen_browser_keeps_the_browser_header_reachable(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-fn zen_utilities_button_opens_the_utilities_inspector(cx: &mut TestAppContext) {
+fn zen_utilities_button_opens_the_utilities_without_exiting_zen(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
@@ -156,7 +156,43 @@ fn zen_utilities_button_opens_the_utilities_inspector(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).inspector_open, "Zen Utilities opens the inspector");
         assert_eq!(view.read(cx).inspector_tab, InspectorTab::Utilities);
-        assert!(!view.read(cx).zen_mode, "revealing the inspector exits Zen");
+        assert!(view.read(cx).zen_mode, "opening Utilities keeps the user's Zen choice");
+        assert!(window.try_find("utilities-pane").is_some(), "the dock renders beside the Zen conversation");
+
+        // Closing the revealed dock stays in Zen: the panel is an explicit
+        // reveal, not a mode switch.
+        window.click("close-inspector", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).zen_mode);
+        assert!(!view.read(cx).inspector_open);
+        assert!(window.try_find("utilities-pane").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn fullscreen_zen_utilities_dock_clears_the_floating_chrome(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 900., 700.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.workspace = Some(std::env::temp_dir());
+            view.toggle_zen_mode(window, cx);
+        });
+        window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_utilities(cx));
+        window.render_frame(cx);
+        assert!(window.is_fullscreen());
+        assert!(view.read(cx).zen_mode);
+        let chrome = window.find("zen-mode-toggle").bounds();
+        let utilities = window.find("utilities-pane").bounds();
+        assert!(
+            utilities.top() >= chrome.bottom(),
+            "a revealed dock clears the fullscreen floating chrome: chrome={chrome:?} utilities={utilities:?}"
+        );
     })
     .unwrap();
 }

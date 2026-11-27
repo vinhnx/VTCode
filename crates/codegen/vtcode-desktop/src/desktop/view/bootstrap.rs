@@ -836,6 +836,7 @@ impl DesktopView {
             navigation_peek: false,
             hovered_message: None,
             zen_mode,
+            zen_inspector_revealed: false,
             zen_drag_armed: false,
             sidebar_width: 270.0,
             inspector_width: preferences::DEFAULT_INSPECTOR_WIDTH,

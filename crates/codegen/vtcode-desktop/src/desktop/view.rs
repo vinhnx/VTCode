@@ -978,6 +978,7 @@ struct DesktopView {
     navigation_peek: bool,
     hovered_message: Option<String>,
     zen_mode: bool,
+    zen_inspector_revealed: bool,
     zen_drag_armed: bool,
     shortcut_draft: std::collections::BTreeMap<String, String>,
     shortcut_search_input: Entity<InputState>,
@@ -989,9 +990,8 @@ struct DesktopView {
     sidebar_width: f32,
     inspector_width: f32,
     resizing: Option<PaneResize>,
-    /// Set by splitter arrow-key resizes, cleared by every preferences write.
-    /// Key repeat fires many key-downs per physical press, so the deferred
-    /// write happens once on key release instead of one fsync per repeat.
+    /// Splitter arrow-key resizes defer the write to key release: key repeat
+    /// fires many presses per physical press, so this avoids an fsync each one.
     layout_save_pending: bool,
 }
 

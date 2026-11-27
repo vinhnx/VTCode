@@ -74,12 +74,23 @@ impl DesktopView {
     }
 
     /// Reveal the inspector on one tab without moving focus, for transcript
-    /// CTAs that navigate beside the reading position. An explicit reveal
-    /// request also exits Zen mode: the inspector never renders while Zen
-    /// holds, so keeping Zen would flip invisible state. Postcondition:
-    /// `inspector_open` holds, `inspector_tab == tab`, and `zen_mode` is off.
+    /// CTAs that navigate beside the reading position. These CTAs leave Zen:
+    /// the dock is a normal-mode panel and the user did not ask to keep Zen.
+    /// Postcondition: `inspector_open` holds, `inspector_tab == tab`, and
+    /// `zen_mode` is off.
     pub(super) fn open_inspector_tab(&mut self, tab: InspectorTab, cx: &mut Context<Self>) {
         self.zen_mode = false;
+        self.zen_inspector_revealed = false;
+        self.reveal_inspector_tab(tab, cx);
+    }
+
+    /// Reveal the inspector on one tab while honoring an active Zen choice.
+    /// In Zen the dock is hidden until explicitly requested; the reveal flag
+    /// keeps it visible for this Zen session without persisting a mode change.
+    pub(super) fn reveal_inspector_tab(&mut self, tab: InspectorTab, cx: &mut Context<Self>) {
+        if self.zen_mode {
+            self.zen_inspector_revealed = true;
+        }
         self.inspector_open = true;
         self.set_inspector_tab(tab, cx);
     }
@@ -133,6 +144,9 @@ impl DesktopView {
             .flex_col()
             .rounded_lg()
             .bg(colors.background)
+            // Fullscreen Zen has no drag strip above the floating chrome, so
+            // a revealed dock clears the same header band as the browser page.
+            .when(self.zen_mode && self.zen_inspector_revealed && window.is_fullscreen(), |panel| panel.pt_10())
             .when_some(goal_pin, |panel, pin| panel.child(pin))
             .child(self.render_inspector_tab_bar(cx));
 

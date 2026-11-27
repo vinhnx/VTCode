@@ -121,11 +121,11 @@ fn inspector_close_button_collapses_the_card_and_round_trips_through_the_toolbar
 }
 
 #[gpui_kit::test]
-fn toggle_inspector_in_zen_reveals_instead_of_flipping(cx: &mut TestAppContext) {
+fn toggle_inspector_in_zen_reveals_and_hides_without_leaving_zen(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         // Closed in zen: the toggle reveals rather than flipping
-        // invisible state.
+        // invisible state, and it keeps the user's Zen choice.
         view.update(cx, |view, _| {
             view.zen_mode = true;
             view.inspector_open = false;
@@ -135,24 +135,32 @@ fn toggle_inspector_in_zen_reveals_instead_of_flipping(cx: &mut TestAppContext) 
         assert!(window.try_find("inspector-panel").is_none());
         view.update(cx, |view, cx| view.toggle_inspector(cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode, "toggle reveals by exiting zen");
+        assert!(view.read(cx).zen_mode, "toggle keeps Zen");
         assert!(view.read(cx).inspector_open);
         assert_eq!(view.read(cx).preferences.inspector_open, Some(true));
         assert!(window.try_find("utilities-pane").is_some());
 
-        // Open-but-hidden in zen: a naive flip would close (and persist)
-        // something the user never saw; reveal keeps it open.
+        // Once visible, the close control hides it in place instead of
+        // discarding Zen.
+        window.click("close-inspector", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).zen_mode);
+        assert!(!view.read(cx).inspector_open);
+        assert!(window.try_find("inspector-panel").is_none());
+
+        // A dock left open in normal mode stays hidden on entering Zen: a
+        // reveal is scoped to the current Zen session.
         view.update(cx, |view, _| {
-            view.zen_mode = true;
+            view.zen_mode = false;
             view.inspector_open = true;
         });
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.toggle_inspector(cx));
-        window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode);
-        assert!(view.read(cx).inspector_open, "reveal must not close hidden state");
-        assert_eq!(view.read(cx).preferences.inspector_open, Some(true));
         assert!(window.try_find("inspector-panel").is_some());
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).inspector_open);
+        assert!(window.try_find("inspector-panel").is_none(), "Zen hides a dock revealed in normal mode");
     })
     .unwrap();
 }
