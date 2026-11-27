@@ -87,7 +87,6 @@ crates/codegen/vtcode-llm/src/providers/gemini/helpers/request.rs=988
 crates/codegen/vtcode-llm/src/providers/huggingface/mod.rs=899
 crates/codegen/vtcode-llm/src/providers/local_server.rs=901
 crates/codegen/vtcode-llm/src/providers/merge_gateway_contract.rs=896
-crates/codegen/vtcode-llm/src/providers/ollama/mod.rs=992
 crates/codegen/vtcode-llm/src/providers/openai/provider.rs=809
 crates/codegen/vtcode-llm/src/providers/stepfun/mod.rs=810
 crates/codegen/vtcode-mcp/src/client/mod.rs=882

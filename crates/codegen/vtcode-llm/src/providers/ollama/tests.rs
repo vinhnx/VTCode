@@ -1,3 +1,5 @@
+use super::manage::OllamaTagsResponse;
+use super::wire::{OllamaResponseFunctionCall, OllamaResponseMessage, OllamaResponseToolCall};
 use super::*;
 use crate::provider::{ContentPart, Message, MessageContent};
 use serde_json::json;

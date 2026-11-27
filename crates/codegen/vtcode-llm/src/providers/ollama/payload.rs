@@ -1,3 +1,4 @@
+use super::wire::{OllamaChatMessage, OllamaChatOptions, OllamaChatRequest, OllamaToolCall, OllamaToolFunctionCall};
 use super::*;
 
 impl OllamaProvider {
