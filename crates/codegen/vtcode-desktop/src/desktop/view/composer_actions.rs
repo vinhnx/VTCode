@@ -255,14 +255,11 @@ impl DesktopView {
     }
 
     pub(super) fn render_workspace_picker(&self, cx: &mut Context<Self>) -> AnyElement {
-        let current = self.workspace.as_ref().map(|path| path.display().to_string());
         let current_label = self
             .workspace_file_name()
             .unwrap_or_else(|| rust_i18n::t!(i18n::COMPOSER_CONTEXT_WORKSPACE).to_string());
-        let recent = self.visible_recent_workspaces();
         let disabled =
             !self.workspace_switch_idle() || self.retained_submission.is_some() || self.workspace_picker_open;
-        let view = cx.entity().downgrade();
         let trigger = desktop_ghost_button("composer-workspace")
             .icon(IconName::Folder)
             .label(current_label.clone())
@@ -273,81 +270,17 @@ impl DesktopView {
             .tooltip(rust_i18n::t!("app.workspace.choose_or_recent").to_string())
             .desktop_disabled(disabled);
 
-        Popover::new("composer-workspace-popover")
-            .anchor(Anchor::BottomLeft)
-            .offset(px(8.))
-            .w(px(300.))
-            .max_h(px(360.))
-            .trigger(trigger)
-            .content(move |_, _, cx| {
-                let colors = cx.theme().colors;
-                let mut content = div()
-                    .id("workspace-picker-list")
-                    .w_full()
-                    .min_h_0()
-                    .max_h(px(340.))
-                    .lock_scroll_axis()
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .px_2()
-                            .py_1()
-                            .child(eyebrow_label(&rust_i18n::t!(i18n::WORKSPACE_SECTION), &colors)),
-                    );
-                let open_view = view.clone();
-                content = content.child(
-                    desktop_ghost_button("open-workspace-folder")
-                        .icon(IconName::Folder)
-                        .label(rust_i18n::t!("app.workspace.choose_folder").to_string())
-                        .w_full()
-                        .desktop_disabled(disabled)
-                        .on_click(cx.listener(move |popover, _, window, cx| {
-                            popover.dismiss(window, cx);
-                            let _updated = open_view.update(cx, |view, cx| view.choose_workspace(window, cx));
-                        })),
-                );
-                if recent.is_empty() {
-                    content = content.child(
-                        div()
-                            .px_2()
-                            .py_2()
-                            .text_sm()
-                            .text_color(colors.muted_foreground)
-                            .child(rust_i18n::t!("app.workspace.no_recent_workspaces").to_string()),
-                    );
-                } else {
-                    for path in &recent {
-                        let label = workspace_short_name(path).to_string();
-                        let selected = current.as_deref() == Some(path.as_str());
-                        let entry_view = view.clone();
-                        let entry_path = path.clone();
-                        content = content.child(
-                            desktop_ghost_button(opaque_path_element_id("recent-workspace-popover", path))
-                                .accessibility_label(if selected {
-                                    rust_i18n::t!(i18n::WORKSPACE_CURRENT_LABEL, workspace = label).to_string()
-                                } else {
-                                    label.clone()
-                                })
-                                .child(navigation_label(label, IconName::Folder, selected, colors.primary))
-                                .w_full()
-                                .desktop_disabled(disabled)
-                                .when(selected, |button| button.bg(colors.secondary).text_color(colors.foreground))
-                                .on_click(cx.listener(move |popover, _, window, cx| {
-                                    popover.dismiss(window, cx);
-                                    let path = PathBuf::from(entry_path.clone());
-                                    let _updated = entry_view.update(cx, |view, cx| {
-                                        view.select_workspace_from_ui(path, window, cx);
-                                    });
-                                })),
-                        );
-                    }
-                }
-                content.into_any_element()
-            })
-            .into_any_element()
+        workspace_picker_popover(
+            "composer-workspace-popover",
+            WorkspacePickerSurface::Composer,
+            self.workspace_picker_popover == Some(WorkspacePickerSurface::Composer),
+            trigger,
+            cx.entity().downgrade(),
+            self.visible_recent_workspaces(),
+            self.workspace.as_ref().map(|path| path.display().to_string()),
+            disabled,
+        )
+        .into_any_element()
     }
 
     pub(super) fn open_add_context(&mut self, window: &mut Window, cx: &mut Context<Self>) {

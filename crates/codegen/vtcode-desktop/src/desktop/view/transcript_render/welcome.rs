@@ -28,7 +28,7 @@ impl DesktopView {
             self.workspace.as_deref().map(|path| {
                 // A filesystem root has no final component. Show the path itself in that case.
                 let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-                self.render_welcome_workspace(name, colors.muted_foreground)
+                self.render_welcome_workspace(name, colors.muted_foreground, self.conversation_column_width(window), cx)
             })
         };
 
@@ -113,9 +113,20 @@ impl DesktopView {
             .child(self.conversation_content_column(prelude).flex_shrink_0())
     }
 
-    fn render_welcome_workspace(&self, name: String, color: gpui_kit::Hsla) -> AnyElement {
+    fn render_welcome_workspace(
+        &self,
+        name: String,
+        color: gpui_kit::Hsla,
+        max_width: f32,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let label = rust_i18n::t!("app.transcript.change_workspace", name = name.as_str()).to_string();
-        desktop_ghost_button("welcome-workspace")
+        let disabled =
+            !self.workspace_switch_idle() || self.workspace_picker_open || self.retained_submission.is_some();
+        // Same picker as the sidebar and composer: the chip opens a popover
+        // with a folder action and the tag-filtered recent projects, so the
+        // greeting stays compact without hiding the resume path.
+        let trigger = desktop_ghost_button("welcome-workspace")
             .text_sm()
             .text_color(color)
             .h_full()
@@ -125,13 +136,13 @@ impl DesktopView {
             .py_0()
             .px_2()
             .min_w_0()
-            .max_w_full()
+            // A Popover container has no definite width, so percentage
+            // `max_w_full` cannot clamp a long label here; the column cap
+            // is resolved from the window footprint instead.
+            .max_w(px(max_width))
             .accessibility_label(label.clone())
             .tooltip_with_action(label, &ChooseWorkspace, Some(key_context::DESKTOP))
-            .desktop_disabled(
-                !self.workspace_switch_idle() || self.workspace_picker_open || self.retained_submission.is_some(),
-            )
-            .dispatches_desktop_action(ChooseWorkspace, self.focus_handle.clone())
+            .desktop_disabled(disabled)
             .child(
                 div()
                     .id("welcome-workspace-label")
@@ -146,7 +157,17 @@ impl DesktopView {
                     .test_support()
                     .flex_shrink_0()
                     .child(Icon::new(IconName::ChevronDown).size_3()),
-            )
-            .into_any_element()
+            );
+        workspace_picker_popover(
+            "welcome-workspace-popover",
+            WorkspacePickerSurface::Welcome,
+            self.workspace_picker_popover == Some(WorkspacePickerSurface::Welcome),
+            trigger,
+            cx.entity().downgrade(),
+            self.visible_recent_workspaces(),
+            self.workspace.as_ref().map(|path| path.display().to_string()),
+            disabled,
+        )
+        .into_any_element()
     }
 }

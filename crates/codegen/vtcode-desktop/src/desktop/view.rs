@@ -197,6 +197,8 @@ mod utilities;
 mod webmcp;
 mod welcome_copy;
 mod workspace;
+mod workspace_picker;
+use workspace_picker::{WorkspacePickerSurface, WorkspaceRowClick, recent_workspace_list, workspace_picker_popover};
 mod workspace_review;
 mod workspace_trust;
 use super::localization::{UiLanguageOption, UiLanguageSelectState};
@@ -367,6 +369,9 @@ struct DesktopView {
     workspace_selection_task: Option<Task<()>>,
     workspace_picker_open: bool,
     workspace_picker_task: Option<Task<()>>,
+    /// Which in-app workspace picker popover is open, if any. Only one surface
+    /// may own it; the native folder dialog clears it before opening.
+    workspace_picker_popover: Option<WorkspacePickerSurface>,
     backend: Option<BackendHandle>,
     event_rx: Receiver<BackendEvent>,
     event_tx: BackendEventSender,

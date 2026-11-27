@@ -46,6 +46,34 @@ impl DesktopView {
             .child(content.w_full().min_w_0().max_w(px(self.content_width())))
     }
 
+    /// Pixel width of the conversation column, mirroring the flex footprint
+    /// this module lays out below. A control that a Kit `Popover` wraps cannot
+    /// rely on percentage `max_w` (the popup container has no definite width),
+    /// so the welcome chip uses this value as an explicit cap.
+    pub(super) fn conversation_column_width(&self, window: &Window) -> f32 {
+        const PANE_PADDING: f32 = 32.; // workspace-surface `p_4`, both sides
+        const COLUMN_PADDING: f32 = 48.; // centering wrapper `px_3` plus the measured content inset
+        const INSPECTOR_GAP: f32 = 12.; // root row `gap_3`
+
+        let navigation_visible = self.preferences.navigation_visible() && !self.zen_mode;
+        let navigation_footprint = if !navigation_visible {
+            0.
+        } else if (self.sidebar_open || self.navigation_peek) && !compact_viewport(window) {
+            self.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
+        } else {
+            NAVIGATION_RAIL_WIDTH
+        };
+        let inspector_visible =
+            self.inspector_open && self.workspace.is_some() && (!self.zen_mode || self.zen_inspector_revealed);
+        let inspector_footprint = if inspector_visible {
+            self.inspector_width + INSPECTOR_GAP
+        } else {
+            0.
+        };
+        let pane = window.viewport_size().width - px(navigation_footprint) - px(inspector_footprint) - px(PANE_PADDING);
+        (pane - px(COLUMN_PADDING)).min(px(self.content_width())).as_f32()
+    }
+
     fn render_workspace_route(
         &mut self,
         window: &mut Window,
@@ -204,6 +232,31 @@ impl Render for DesktopView {
         // the panel closes or the window widens.
         let narrow_panel = compact_viewport(window);
         let route = self.current_route();
+        // A trigger can disappear while its popover is open (route change,
+        // sidebar collapse, Zen toggle, workspace switch, session load). Kit
+        // drops the unmounted popover without announcing the close, so retire
+        // the flag here or the picker springs back open when the trigger
+        // mounts again. The conditions are deliberately coarse: they only
+        // clear on definite unmount, never on a transient render state.
+        if let Some(surface) = self.workspace_picker_popover {
+            let mounted = match surface {
+                WorkspacePickerSurface::Sidebar => {
+                    route == Route::Workspace
+                        && navigation_visible
+                        && (self.sidebar_open || self.navigation_peek)
+                        && !narrow_panel
+                }
+                WorkspacePickerSurface::Welcome => {
+                    route == Route::Workspace && self.workspace.is_some() && self.transcript.is_empty()
+                }
+                WorkspacePickerSurface::Composer => {
+                    route == Route::Workspace && self.zen_mode && self.workspace.is_none()
+                }
+            };
+            if !mounted {
+                self.workspace_picker_popover = None;
+            }
+        }
         let route_changed =
             self.route_motion
                 .update(route, route == Route::Workspace, false, cx.background_executor().now());

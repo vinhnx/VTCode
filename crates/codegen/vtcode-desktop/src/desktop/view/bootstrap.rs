@@ -481,6 +481,7 @@ impl DesktopView {
             workspace_selection_task: None,
             workspace_picker_open: false,
             workspace_picker_task: None,
+            workspace_picker_popover: None,
             backend: None,
             event_rx,
             event_tx,

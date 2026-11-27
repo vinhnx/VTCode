@@ -12,6 +12,37 @@ impl DesktopView {
         let workspace_section = rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string();
         let projects_section = rust_i18n::t!("app.workspace.projects").to_string();
         let recent_threads_section = rust_i18n::t!("app.workspace.recent_threads").to_string();
+        // The header opener and the inline Projects rows share one projection
+        // and one click path through the shared picker builder.
+        let view = cx.entity().downgrade();
+        let recent = self.visible_recent_workspaces();
+        let current = self.workspace.as_ref().map(|path| path.display().to_string());
+        let picker_disabled =
+            self.workspace_picker_open || !self.workspace_switch_idle() || self.retained_submission.is_some();
+        let workspace_trigger = desktop_ghost_button("choose-workspace")
+            .tooltip_with_action(
+                rust_i18n::t!(i18n::WORKSPACE_CHOOSE).to_string(),
+                &ChooseWorkspace,
+                Some(key_context::DESKTOP),
+            )
+            .label(if self.workspace_selection_pending {
+                rust_i18n::t!("app.workspace.checking").to_string()
+            } else if self.workspace.is_some() {
+                rust_i18n::t!("app.workspace.change").to_string()
+            } else {
+                rust_i18n::t!("app.workspace.open").to_string()
+            })
+            .desktop_disabled(picker_disabled);
+        let workspace_picker = workspace_picker_popover(
+            "sidebar-workspace-popover",
+            WorkspacePickerSurface::Sidebar,
+            self.workspace_picker_popover == Some(WorkspacePickerSurface::Sidebar),
+            workspace_trigger,
+            view.clone(),
+            recent.clone(),
+            current.clone(),
+            picker_disabled,
+        );
         let mut sidebar = div()
             .id("project-thread-sidebar")
             .test_support()
@@ -38,27 +69,7 @@ impl DesktopView {
                     .items_center()
                     .justify_between()
                     .child(eyebrow_label(workspace_section, &theme.colors))
-                    .child(
-                        desktop_ghost_button("choose-workspace")
-                            .tooltip_with_action(
-                                rust_i18n::t!(i18n::WORKSPACE_CHOOSE).to_string(),
-                                &ChooseWorkspace,
-                                Some(key_context::DESKTOP),
-                            )
-                            .label(if self.workspace_selection_pending {
-                                rust_i18n::t!("app.workspace.checking").to_string()
-                            } else if self.workspace.is_some() {
-                                rust_i18n::t!("app.workspace.change").to_string()
-                            } else {
-                                rust_i18n::t!("app.workspace.open").to_string()
-                            })
-                            .desktop_disabled(
-                                self.workspace_picker_open
-                                    || !self.workspace_switch_idle()
-                                    || self.retained_submission.is_some(),
-                            )
-                            .dispatches_desktop_action(ChooseWorkspace, self.focus_handle.clone()),
-                    ),
+                    .child(workspace_picker),
             );
 
         let workspace_label = self
@@ -126,32 +137,20 @@ impl DesktopView {
                 .child(eyebrow_label(projects_section, &theme.colors))
                 .child(tag_filter),
         );
-        let recent = self.visible_recent_workspaces();
         if !recent.is_empty() {
-            sidebar = sidebar.child(div().w_full().flex().flex_col().gap_1().children(recent.iter().map(|path| {
-                let workspace_path = path.clone();
-                let current = self
-                    .workspace
-                    .as_ref()
-                    .is_some_and(|selected| selected.display().to_string() == *path);
-                let label = workspace_short_name(path).to_string();
-                div().w_full().child(
-                    desktop_ghost_button(opaque_path_element_id("workspace", path))
-                        .accessibility_label(if current {
-                            rust_i18n::t!(i18n::WORKSPACE_CURRENT_LABEL, workspace = label).to_string()
-                        } else {
-                            label.clone()
-                        })
-                        .child(navigation_label(label, IconName::Folder, current, theme.colors.primary))
-                        .toggled(current)
-                        .w_full()
-                        .desktop_disabled(!self.workspace_switch_idle() || self.retained_submission.is_some())
-                        .when(current, |button| button.bg(theme.colors.secondary).text_color(theme.colors.foreground))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.select_workspace_from_ui(PathBuf::from(workspace_path.clone()), window, cx)
-                        })),
-                )
-            })));
+            let rows_disabled = !self.workspace_switch_idle() || self.retained_submission.is_some();
+            // The inline rows render under `DesktopView`, so mutate the
+            // listener's own state instead of re-entering through `update`.
+            let click: WorkspaceRowClick<DesktopView> =
+                Rc::new(|view, path, window, cx| view.select_workspace_from_ui(path, window, cx));
+            sidebar = sidebar.child(div().w_full().child(recent_workspace_list(
+                &click,
+                "workspace",
+                &recent,
+                current.as_deref(),
+                rows_disabled,
+                cx,
+            )));
         }
 
         sidebar = sidebar.child(tag_section);

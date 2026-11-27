@@ -886,7 +886,7 @@ fn zen_empty_state_shows_workspace_identity_below_the_greeting(cx: &mut TestAppC
         assert!(window.try_find("welcome-workspace-name").is_none(), "zen uses the same button as normal mode");
         assert!(window.try_find("open-first-workspace").is_none());
         window.click("welcome-workspace", cx);
-        assert!(view.read(cx).workspace_picker_open, "Zen can change the project too");
+        assert!(view.read(cx).workspace_picker_popover.is_some(), "Zen can open the shared picker too");
     })
     .unwrap();
 }

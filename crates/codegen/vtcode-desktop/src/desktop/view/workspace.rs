@@ -57,6 +57,9 @@ impl DesktopView {
         // Panels stay out of the way of a workspace switch: the native picker
         // floats above everything, and the new workspace lands on a clean page.
         self.close_active_route(window, cx);
+        // An in-app picker must yield before the native dialog mounts, or two
+        // overlays stack and the trailing one owns focus.
+        self.workspace_picker_popover = None;
 
         self.workspace_picker_open = true;
         let paths = cx.prompt_for_paths(workspace_picker_options());
@@ -358,6 +361,9 @@ impl DesktopView {
 
     pub(super) fn select_workspace_from_ui(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.close_active_route(window, cx);
+        // Close on the click, not after the async path check, so the picker
+        // never floats over the validation state or the next workspace.
+        self.workspace_picker_popover = None;
         self.select_workspace(path, cx);
         self.restore_focus_after_review_close(window, cx);
     }

@@ -22,9 +22,9 @@ pub(super) use super::welcome_copy::WelcomePeriod;
 pub(super) use super::{
     ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, ExternalLaunchCall, FixedRowSizeCache,
     HandoffScriptCall, MAX_UI_EVENTS_PER_TICK, Route, SESSION_LIST_PAGE_SIZE, TestLaunchIntercept, ThemeMode,
-    append_restored_output_page, content_page_title, eyebrow_label, group_box_title, opaque_path_element_id,
-    panel_title, restored_output_for_copy, row_description, row_title, scale_row_height_for_ui_font, section_label,
-    workspace_picker_options,
+    WorkspacePickerSurface, append_restored_output_page, content_page_title, eyebrow_label, group_box_title,
+    opaque_path_element_id, panel_title, restored_output_for_copy, row_description, row_title,
+    scale_row_height_for_ui_font, section_label, workspace_picker_options,
 };
 pub(super) use crate::desktop::files::{ExternalEditor, FileEntry};
 pub(super) use crate::desktop::option_element_id;
@@ -782,6 +782,7 @@ mod turn_undo;
 mod turns_transcript;
 mod turns_transcript_notify;
 mod user_attachments;
+mod workspace_picker;
 mod workspace_trust;
 mod worktree_a11y;
 mod zen_chrome;

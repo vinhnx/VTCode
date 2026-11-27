@@ -781,13 +781,21 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         let link = window.find("welcome-workspace");
         assert_eq!(link.role(), Some(gpui_kit::Role::Button));
         assert_eq!(link.label(), Some(format!("Change workspace, current: {workspace_name}").as_str()));
-        assert!(link.bounds().left() >= composer.left() && link.bounds().right() <= composer.right());
+        assert!(
+            link.bounds().left() >= composer.left() && link.bounds().right() <= composer.right(),
+            "link {:?} vs composer {:?}",
+            link.bounds(),
+            composer
+        );
         let heading = window.find("welcome-prompt");
         assert_eq!(heading.role(), Some(gpui_kit::Role::Heading));
         assert_eq!(heading.label(), Some("Good afternoon!"));
         assert!(heading.bounds().bottom() <= link.bounds().top());
 
         window.click("welcome-workspace", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("open-workspace-folder").is_some(), "the chip opens the shared picker");
+        window.click("open-workspace-folder", cx);
         assert!(view.read(cx).workspace_picker_open);
         window.render_frame(cx);
         assert_eq!(window.find("welcome-workspace").disabled(), Some(true));
