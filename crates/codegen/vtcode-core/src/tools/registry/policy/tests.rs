@@ -173,11 +173,8 @@ async fn evaluate_tool_policy_does_not_deny_workflow_tools_outside_the_allow_lis
 async fn replacing_policy_manager_revokes_first_paint_approvals() {
     let temp = tempfile::tempdir().expect("temp workspace");
     let config_path = temp.path().join("tool-policy.json");
-    std::fs::write(
-        &config_path,
-        serde_json::to_vec_pretty(&ToolPolicyConfig::default()).expect("policy config json"),
-    )
-    .expect("policy config file");
+    std::fs::write(&config_path, serde_json::to_vec_pretty(&ToolPolicyConfig::default()).expect("policy config json"))
+        .expect("policy config file");
     let manager = ToolPolicyManager::new_with_config_path(config_path)
         .await
         .expect("policy manager");
@@ -188,4 +185,3 @@ async fn replacing_policy_manager_revokes_first_paint_approvals() {
 
     assert!(!gateway.take_preapproved(tools::WEB_FETCH).await);
 }
-

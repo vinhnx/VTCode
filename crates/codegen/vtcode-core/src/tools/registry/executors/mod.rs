@@ -23,6 +23,7 @@ use crate::tools::registry::unified_actions::CommandSessionAction;
 use crate::tools::{native_memory, tool_intent};
 
 mod cargo_failure_diagnostics;
+mod code_patch;
 mod exec_command;
 mod exec_output;
 mod exec_sessions;
@@ -33,7 +34,6 @@ mod sandbox_runtime;
 mod search_introspection;
 mod session_messaging;
 mod subagents;
-mod code_patch;
 
 pub use sandbox_runtime::sandbox_policy_from_runtime_config;
 

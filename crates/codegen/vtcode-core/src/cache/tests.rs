@@ -196,8 +196,7 @@ fn pressure_ttl_restore_never_panics_for_max_duration() {
 
 #[test]
 fn test_pressure_aware_evict_under_pressure() {
-    let cache: UnifiedCache<TestKey, String> =
-        UnifiedCache::new(20, Duration::from_secs(3600), EvictionPolicy::Lru);
+    let cache: UnifiedCache<TestKey, String> = UnifiedCache::new(20, Duration::from_secs(3600), EvictionPolicy::Lru);
 
     // Insert 10 entries
     for i in 0..10 {
@@ -214,8 +213,7 @@ fn test_pressure_aware_evict_under_pressure() {
 
 #[test]
 fn test_pressure_aware_clear_least_used() {
-    let cache: UnifiedCache<TestKey, String> =
-        UnifiedCache::new(20, Duration::from_secs(3600), EvictionPolicy::Lru);
+    let cache: UnifiedCache<TestKey, String> = UnifiedCache::new(20, Duration::from_secs(3600), EvictionPolicy::Lru);
 
     // Insert 10 entries
     for i in 0..10 {
@@ -236,8 +234,7 @@ fn test_pressure_aware_clear_least_used() {
 
 #[test]
 fn test_pressure_aware_entries_by_usefulness() {
-    let cache: UnifiedCache<TestKey, String> =
-        UnifiedCache::new(20, Duration::from_secs(3600), EvictionPolicy::Lru);
+    let cache: UnifiedCache<TestKey, String> = UnifiedCache::new(20, Duration::from_secs(3600), EvictionPolicy::Lru);
 
     // Insert and access entries with different patterns
     cache.insert(TestKey("hot".into()), "value".to_string(), 100);
@@ -270,4 +267,3 @@ fn test_pressure_aware_estimate_entry_cost() {
     assert!(cost >= 1000);
     assert!(cost <= 1200); // Should be close to 1100 (1000 + 100 overhead)
 }
-

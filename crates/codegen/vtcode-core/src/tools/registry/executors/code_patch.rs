@@ -171,5 +171,4 @@ impl ToolRegistry {
         patch_args["input"] = json!(patch_input.text);
         Ok((patch_args, patch_input_bytes, patch_base64))
     }
-
 }
