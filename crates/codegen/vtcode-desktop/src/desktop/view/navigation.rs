@@ -97,7 +97,6 @@ impl DesktopView {
         desktop_ghost_button("nav-browse-threads")
             .icon(IconName::ListTree)
             .rounded_lg()
-            .when(self.zen_mode, |button| button.small())
             .desktop_selected(self.current_route() == Route::Browser, &colors)
             .accessibility_label(label.clone())
             .tooltip_with_action(label, &OpenThreadBrowser, Some(key_context::DESKTOP))
@@ -136,14 +135,13 @@ impl DesktopView {
     }
 
     /// The House button returns to the main workspace landing page from any
-    /// route. Shared by the rail and Zen's floating chrome so every Home
-    /// affordance dispatches the same action.
-    pub(super) fn render_go_home_button(&self, small: bool) -> Button {
+    /// route. It lives in the normal-mode rail; Zen keeps Home reachable
+    /// through the command palette instead of the floating chrome.
+    pub(super) fn render_go_home_button(&self) -> Button {
         let label = rust_i18n::t!("app.navigation.workspace_fallback").to_string();
         desktop_ghost_button("nav-home")
             .icon(IconName::House)
             .rounded_lg()
-            .when(small, |button| button.small())
             .accessibility_label(label.clone())
             .tooltip_with_action(label, &GoHome, Some(key_context::DESKTOP))
             .dispatches_desktop_action(GoHome, self.focus_handle.clone())
@@ -178,7 +176,7 @@ impl DesktopView {
                             cx.notify();
                         }
                     }))
-                    .child(self.render_go_home_button(false)),
+                    .child(self.render_go_home_button()),
             )
             .when(!expanded, |rail| {
                 rail.child(

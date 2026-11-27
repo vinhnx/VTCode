@@ -18,8 +18,8 @@ pub(in crate::desktop::view) fn palette_action_icon(action: &PaletteAction) -> O
         PaletteAction::CloseOtherTabs => IconName::CopyX.into(),
         PaletteAction::OpenInCli | PaletteAction::ShowActivityOutput { .. } => IconName::Terminal.into(),
         PaletteAction::OpenConversationSearch { .. } | PaletteAction::OpenGoTo => IconName::Search.into(),
-        // Browse Threads owns the tree glyph everywhere (rail, zen chrome,
-        // palette); message and session rows use the plural conversation glyph.
+        // Browse Threads owns the tree glyph everywhere (rail, palette);
+        // message and session rows use the plural conversation glyph.
         PaletteAction::BrowseThreads => IconName::ListTree.into(),
         PaletteAction::JumpToTranscriptItem { .. } | PaletteAction::LoadSession(_) => IconName::MessagesSquare.into(),
         // The AI model wears the VT Code brand V, not a robot.
