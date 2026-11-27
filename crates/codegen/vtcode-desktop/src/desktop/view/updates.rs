@@ -118,10 +118,16 @@ impl DesktopView {
     /// and show "Checking…" forever for a request that died with the service.
     /// Failing locally re-arms both actions; the service becomes authoritative
     /// again on the next successful status/check response.
+    ///
+    /// The disconnect message is install-specific: an in-app update replaces
+    /// the bundle the service itself lives in, so the service can go away
+    /// after the swap has already succeeded. "Local service disconnected"
+    /// alone reads as a definite failure and hides the restart/CLI recovery
+    /// path; see `update_install_status_description` for the appended hint.
     pub(super) fn reset_update_state_on_disconnect(&mut self) {
         if self.update_install_state.is_in_flight() {
             self.update_install_state = protocol::UpdateInstallState::Failed {
-                message: rust_i18n::t!("app.service.review_disconnected").to_string(),
+                message: rust_i18n::t!("app.settings.about.install_disconnected").to_string(),
             };
         }
         self.update_request_pending = false;

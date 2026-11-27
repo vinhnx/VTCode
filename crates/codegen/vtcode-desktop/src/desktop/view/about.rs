@@ -134,7 +134,13 @@ pub(super) fn update_install_status_description(state: &protocol::UpdateInstallS
             }
         }
         protocol::UpdateInstallState::Failed { message } => {
-            Some(rust_i18n::t!("app.settings.about.install_failed", message = message.as_str()).to_string())
+            // Every failure — including a service that vanished mid-swap —
+            // gets the same recovery path: the app may already be updated, so
+            // a restart is worth checking before retrying, and `vtcode update`
+            // is the reliable fallback when the in-app install cannot run.
+            let failure = rust_i18n::t!("app.settings.about.install_failed", message = message.as_str()).to_string();
+            let fallback = rust_i18n::t!("app.settings.about.install_cli_fallback").to_string();
+            Some(format!("{failure} {fallback}"))
         }
     }
 }

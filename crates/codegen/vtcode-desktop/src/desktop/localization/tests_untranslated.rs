@@ -121,6 +121,8 @@ fn update_install_copy_resolves_in_every_language() {
             "app.settings.about.verifying",
             "app.settings.about.extracting",
             "app.settings.about.replacing",
+            "app.settings.about.install_disconnected",
+            "app.settings.about.install_cli_fallback",
         ] {
             let text = rust_i18n::t!(key, locale = locale).to_string();
             assert!(!text.is_empty(), "{locale}/{key}");
@@ -149,6 +151,8 @@ fn update_install_copy_resolves_in_every_language() {
         assert!(gated.contains("Open Anyway"), "{locale} dropped the approval step");
         let failed = rust_i18n::t!("app.settings.about.install_failed", locale = locale, message = "boom").to_string();
         assert!(failed.contains("boom"), "{locale} dropped the failure message");
+        let fallback = rust_i18n::t!("app.settings.about.install_cli_fallback", locale = locale).to_string();
+        assert!(fallback.contains("vtcode update"), "{locale} dropped the CLI fallback");
     }
     assert_eq!(rust_i18n::t!("app.settings.about.install_update", locale = "en").to_string(), "Install update");
 }

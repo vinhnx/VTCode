@@ -137,7 +137,7 @@ fn disconnect_while_an_install_is_running_fails_the_row(cx: &mut TestAppContext)
         view.update(cx, |view, _| {
             match &view.update_install_state {
                 vtcode_desktop_protocol::UpdateInstallState::Failed { message } => {
-                    assert!(message.contains("disconnected"), "{message}");
+                    assert!(message.contains("during the update"), "{message}");
                 }
                 other => panic!("an interrupted install must be failed locally, got {other:?}"),
             }

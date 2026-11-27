@@ -453,18 +453,23 @@ fn remove_bundle(path: &Path, elevate: bool) -> Result<()> {
 /// Replace the installed bundle with one produced by `install`, without ever
 /// leaving the user with no app.
 ///
-/// The previous bundle is moved to a sibling backup first, `install` writes
-/// and validates the replacement, and only then is the backup removed. If
-/// `install` fails, a partial replacement is removed and the backup moved
-/// back. A crash during the copy is recoverable too: the next run sees a
-/// valid backup beside an absent/invalid bundle and restores it before doing
-/// anything else. The whole swap stays inside one install directory, so both
-/// moves are atomic renames on the same filesystem.
+/// The previous bundle is moved to a sibling backup first, then `install`
+/// writes and validates the replacement. The backup is deliberately *not*
+/// removed here: an in-app install runs inside that previous bundle (the
+/// desktop GUI and the service that owns the install), so deleting its files
+/// while the process is alive can tear down the service mid-swap. The next
+/// launch calls [`cleanup_previous_desktop_bundle`] instead, when the running
+/// app comes from the replacement. If `install` fails, a partial replacement
+/// is removed and the backup moved back. A crash during the copy is
+/// recoverable too: the next run sees a valid backup beside an absent/invalid
+/// bundle and restores it before doing anything else. The whole swap stays
+/// inside one install directory, so both moves are atomic renames on the same
+/// filesystem.
 ///
 /// `install` receives the destination path and only writes the bundle; this
-/// helper validates it before discarding the backup, so a bad payload can
-/// never be kept as the live app. Returning `Err` from either step triggers
-/// the rollback. The callback is kept small and injectable so failure and
+/// helper validates it before accepting the swap, so a bad payload can never
+/// be kept as the live app. Returning `Err` from either step triggers the
+/// rollback. The callback is kept small and injectable so failure and
 /// recovery paths are testable without `ditto` or macOS.
 fn replace_installed_bundle(
     destination: &Path,
@@ -477,9 +482,13 @@ fn replace_installed_bundle(
     // install: the backup may be the only launchable copy in that state.
     if backup.exists() {
         if validate_staged_bundle(destination).is_ok() {
-            // Both present and valid: the live bundle is authoritative. A
-            // backup we cannot clear is an abnormal filesystem state; fail
-            // closed here rather than risk overwriting a working install.
+            // A valid live bundle beside a backup is now the normal state
+            // after a completed in-app install: the GUI and its service may
+            // still be executing from the backup directory. Never delete a
+            // bundle we are running from — fail with the one action that
+            // makes it safe to clear. A CLI process is never inside the old
+            // bundle, so crash leftovers keep their old auto-clean behaviour.
+            ensure_backup_not_in_use(&backup)?;
             remove_bundle(&backup, elevate).with_context(|| {
                 format!("could not clear leftover update backup at {}; remove it before retrying", backup.display())
             })?;
@@ -504,10 +513,12 @@ fn replace_installed_bundle(
     let result = install(destination).and_then(|()| validate_staged_bundle(destination));
     match result {
         Ok(()) => {
-            if had_previous && let Err(error) = remove_bundle(&backup, elevate) {
-                // The new bundle is valid, so keep it. The leftover backup is
-                // cleaned up (or restored from) on the next update run.
-                tracing::warn!(%error, "could not remove previous desktop app backup");
+            if had_previous {
+                // Keep the old bundle until the next launch. It holds the
+                // executable of the very process doing the install, so
+                // deleting it here can kill the service the UI talks to and
+                // leave an install that actually succeeded looking failed.
+                tracing::info!(path = %backup.display(), "previous desktop app kept aside until the next launch");
             }
             Ok(())
         }
@@ -532,6 +543,59 @@ fn replace_installed_bundle(
                 }),
             }
         }
+    }
+}
+
+/// Whether this process is executing from `bundle`. Derived from the running
+/// executable, never from a stored preference, so a GUI that survived a swap
+/// is recognised even when the live path already holds the new version.
+fn running_from_bundle(bundle: &Path) -> bool {
+    std::env::current_exe().is_ok_and(|exe| exe.starts_with(bundle))
+}
+
+/// Refuse to clear a leftover backup that this process still executes from.
+/// A GUI that survived a swap must relaunch before a second install can reuse
+/// its old backup path; a CLI process is never inside that bundle.
+fn ensure_backup_not_in_use(backup: &Path) -> Result<()> {
+    if running_from_bundle(backup) {
+        bail!("a previous VT Code update is waiting for a restart; relaunch VT Code before installing again");
+    }
+    Ok(())
+}
+
+/// Discard a bundle left aside by a completed in-app update.
+///
+/// Called by the desktop service at startup: at that point the app is running
+/// from the replacement bundle, so removing the old directory cannot disturb
+/// the process that owns the install. Best-effort by design — a failure (for
+/// example a permission change) leaves the backup for the next launch or an
+/// elevated install, never fails service startup. A live bundle that does not
+/// validate is left alone: `replace_installed_bundle` owns recovery and must
+/// decide whether to restore it instead of deleting a possibly last-good copy.
+pub(crate) fn cleanup_previous_desktop_bundle() {
+    let Ok(bundle) = crate::cli::desktop::resolve_desktop_app(None) else {
+        return;
+    };
+    let backup = backup_path(&bundle);
+    if !backup.exists() {
+        return;
+    }
+    // A swap can replace the bundle on disk while the GUI still runs from the
+    // old path. If the service was respawned in that state, `current_exe`
+    // still points into the backup; deleting it would kill us mid-request.
+    // Wait for a real relaunch from the replacement bundle instead.
+    if running_from_bundle(&backup) {
+        tracing::info!(path = %backup.display(), "skipping previous desktop app cleanup: still running from it");
+        return;
+    }
+    if validate_staged_bundle(&bundle).is_err() {
+        tracing::warn!(path = %backup.display(), "skipping previous desktop app cleanup: live bundle is invalid");
+        return;
+    }
+    // No elevation here: a startup-time sudo prompt would block the service.
+    // An elevated install can clear a backup we cannot write to.
+    if let Err(error) = remove_bundle(&backup, false) {
+        tracing::warn!(%error, path = %backup.display(), "could not clean up previous desktop app bundle");
     }
 }
 
@@ -563,8 +627,9 @@ fn validate_desktop_archive(archive_path: &Path) -> Result<()> {
 /// A bundle is only usable when all three load-bearing files are present and
 /// non-empty: the plist, the GUI binary, and the CLI helper the GUI spawns as
 /// its backend. `replace_installed_bundle` uses this check to decide whether
-/// to discard the backup of a previous install, so accepting a bundle whose
-/// copy stopped after the first two files would delete the only working copy.
+/// to discard the backup of a previous install, and `cleanup_previous_desktop_bundle`
+/// uses it before retiring one at startup, so accepting a bundle whose copy
+/// stopped after the first two files would delete the only working copy.
 fn validate_staged_bundle(bundle: &Path) -> Result<()> {
     for relative in [
         DESKTOP_PLIST_RELATIVE_PATH,

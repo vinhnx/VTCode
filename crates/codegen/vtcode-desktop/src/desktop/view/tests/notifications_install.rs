@@ -40,3 +40,22 @@ fn duplicate_install_progress_ticks_do_not_notify(cx: &mut TestAppContext) {
         assert_eq!(view.update_install_state, UpdateInstallState::Verifying);
     });
 }
+
+/// Every failed install must point at the reliable CLI path. An in-app
+/// install can lose its service while replacing the bundle, so the row is
+/// the only place left to explain how to finish the update.
+#[test]
+fn failed_install_descriptions_name_the_cli_fallback() {
+    use vtcode_desktop_protocol::UpdateInstallState;
+
+    for message in [
+        "the local service disconnected while replacing the app",
+        "checksum mismatch",
+    ] {
+        let state = UpdateInstallState::Failed { message: message.into() };
+        let described = super::super::about::update_install_status_description(&state)
+            .expect("a failed install always has a row description");
+        assert!(described.contains("vtcode update"), "{described}");
+        assert!(described.contains(message), "{described}");
+    }
+}

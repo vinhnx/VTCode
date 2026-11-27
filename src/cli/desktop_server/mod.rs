@@ -218,6 +218,11 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
     if let Err(error) = timeout(Duration::from_secs(1), crate::updater::backfill_current_release_notes(1)).await {
         tracing::debug!(target: "vtcode.desktop", %error, "release notes warm skipped");
     }
+    // An in-app install keeps the superseded bundle aside so the service that
+    // performed the swap is not running from a directory being deleted. Now
+    // that this launch runs from the replacement, clear that backup. Purely
+    // best-effort: startup must never fail on stale disk state.
+    crate::updater::cleanup_previous_desktop_bundle();
 
     let stdin = tokio::io::stdin();
     let mut reader = BufReader::new(stdin);

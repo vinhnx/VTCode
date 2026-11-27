@@ -214,10 +214,12 @@ fn bundle_binary(path: &Path) -> Vec<u8> {
     std::fs::read(path.join("Contents/MacOS/vtcode-desktop")).expect("binary")
 }
 
-/// The swap must keep none of the previous bundle's stale files, and must not
-/// leave its backup behind once the validated replacement is in place.
+/// The swap must keep none of the previous bundle's stale files. The backup
+/// stays on disk until the next launch cleans it: the running GUI/service
+/// still execute from that directory, so deleting it here can kill the very
+/// install that succeeded.
 #[test]
-fn replacing_a_bundle_discards_stale_files_and_the_backup() {
+fn replacing_a_bundle_discards_stale_files_but_keeps_the_backup() {
     let temp = tempfile::tempdir().expect("temp");
     let destination = temp.path().join("Applications").join("VT Code.app");
     write_bundle(&destination, b"old-binary");
@@ -231,7 +233,7 @@ fn replacing_a_bundle_discards_stale_files_and_the_backup() {
 
     assert_eq!(bundle_binary(&destination), b"new-binary");
     assert!(!destination.join("Contents/stale.txt").exists());
-    assert!(!backup_path(&destination).exists());
+    assert_eq!(bundle_binary(&backup_path(&destination)), b"old-binary");
 }
 
 /// A failed copy must restore the previous bundle byte-for-byte, remove the
@@ -294,7 +296,62 @@ fn an_interrupted_update_can_be_replaced_on_the_next_run() {
     .expect("swap");
 
     assert_eq!(bundle_binary(&destination), b"new-binary");
+    // The recovered bundle is set aside again and left for the next launch.
+    assert_eq!(bundle_binary(&backup), b"known-good");
+}
+
+/// The deferred backup is removed once the app relaunches from the
+/// replacement bundle — the point where deleting it can no longer take down
+/// the service that performed the install.
+#[cfg(unix)]
+#[test]
+fn a_leftover_backup_is_cleaned_up_at_the_next_launch() {
+    let temp = tempfile::tempdir().expect("temp");
+    let destination = temp.path().join("VT Code.app");
+    write_bundle(&destination, b"current");
+    let backup = backup_path(&destination);
+    write_bundle(&backup, b"previous");
+    let _env = with_desktop_app_env(&destination);
+
+    cleanup_previous_desktop_bundle();
+
+    assert_eq!(bundle_binary(&destination), b"current");
     assert!(!backup.exists());
+}
+
+/// Cleanup must never delete a backup when the live bundle is incomplete:
+/// recovery may need it as the only launchable copy.
+#[cfg(unix)]
+#[test]
+fn a_leftover_backup_is_kept_when_the_live_bundle_is_invalid() {
+    let temp = tempfile::tempdir().expect("temp");
+    let destination = temp.path().join("VT Code.app");
+    write_bundle(&destination, b"partial");
+    std::fs::remove_file(destination.join(DESKTOP_HELPER_RELATIVE_PATH)).expect("helper removed");
+    let backup = backup_path(&destination);
+    write_bundle(&backup, b"known-good");
+    let _env = with_desktop_app_env(&destination);
+
+    cleanup_previous_desktop_bundle();
+
+    assert_eq!(bundle_binary(&backup), b"known-good");
+}
+
+#[test]
+fn running_from_bundle_detects_the_current_executable() {
+    let exe = std::env::current_exe().expect("current exe");
+    assert!(running_from_bundle(exe.parent().expect("exe parent")));
+    assert!(!running_from_bundle(Path::new("/definitely/not/our/bundle")));
+}
+
+#[test]
+fn a_backup_that_is_still_running_is_never_cleared() {
+    let exe = std::env::current_exe().expect("current exe");
+    let error = ensure_backup_not_in_use(exe.parent().expect("exe parent")).expect_err("must refuse to clear it");
+    assert!(error.to_string().contains("restart"), "{error}");
+
+    let temp = tempfile::tempdir().expect("temp");
+    ensure_backup_not_in_use(temp.path()).expect("a stale backup is safe to clear");
 }
 
 /// An interrupted copy can leave the plist and GUI binary in place but not the
@@ -358,14 +415,32 @@ fn a_failed_fresh_install_leaves_no_bundle_or_backup() {
     assert!(format!("{error:#}").contains("checksum mismatch"), "{error:#}");
 }
 
-/// Point `VTCODE_DESKTOP_APP` at a fixture bundle for the duration of the
-/// test, restoring the previous value afterwards.
+/// Restore `VTCODE_DESKTOP_APP` when a fixture-bundle override goes out of
+/// scope, so neither an early return nor a panic can leak it into another test.
 #[cfg(unix)]
-fn with_desktop_app_env(bundle: &Path) -> (vtcode_commons::env_lock::EnvGuard, Option<std::ffi::OsString>) {
+struct DesktopAppEnvGuard {
+    env: vtcode_commons::env_lock::EnvGuard,
+    previous: Option<std::ffi::OsString>,
+}
+
+#[cfg(unix)]
+impl Drop for DesktopAppEnvGuard {
+    fn drop(&mut self) {
+        match &self.previous {
+            Some(value) => self.env.set_var("VTCODE_DESKTOP_APP", value),
+            None => self.env.remove_var("VTCODE_DESKTOP_APP"),
+        }
+    }
+}
+
+/// Point `VTCODE_DESKTOP_APP` at a fixture bundle for the duration of the
+/// binding. The guard restores the previous value on drop.
+#[cfg(unix)]
+fn with_desktop_app_env(bundle: &Path) -> DesktopAppEnvGuard {
     let env = vtcode_commons::env_lock::lock();
     let previous = std::env::var_os("VTCODE_DESKTOP_APP");
     env.set_var("VTCODE_DESKTOP_APP", bundle);
-    (env, previous)
+    DesktopAppEnvGuard { env, previous }
 }
 
 #[cfg(unix)]
@@ -380,12 +455,8 @@ async fn installed_version_reads_bundled_helper() {
     std::fs::write(&helper, b"#!/bin/sh\necho 'vtcode-core 0.181.0'\n").expect("helper");
     set_mode(&helper, 0o755);
 
-    let (env, previous) = with_desktop_app_env(&bundle);
+    let _env = with_desktop_app_env(&bundle);
     let version = installed_desktop_version().await;
-    match previous {
-        Some(value) => env.set_var("VTCODE_DESKTOP_APP", value),
-        None => env.remove_var("VTCODE_DESKTOP_APP"),
-    }
 
     assert_eq!(version, Some(Version::parse("0.181.0").expect("semver")));
 }
@@ -405,12 +476,8 @@ async fn installed_bundle_reports_version_and_path() {
     std::fs::write(&helper, b"#!/bin/sh\necho 'vtcode-core 0.181.0'\n").expect("helper");
     set_mode(&helper, 0o755);
 
-    let (env, previous) = with_desktop_app_env(&bundle);
+    let _env = with_desktop_app_env(&bundle);
     let installed = installed_desktop_bundle().await;
-    match previous {
-        Some(value) => env.set_var("VTCODE_DESKTOP_APP", value),
-        None => env.remove_var("VTCODE_DESKTOP_APP"),
-    }
 
     let (version, path) = installed.expect("bundle with helper");
     assert_eq!(version, Version::parse("0.181.0").expect("semver"));
@@ -426,12 +493,8 @@ async fn installed_version_is_none_without_helper() {
     std::fs::create_dir_all(bundle.join("Contents")).expect("dirs");
     std::fs::write(bundle.join("Contents/Info.plist"), b"plist").expect("plist");
 
-    let (env, previous) = with_desktop_app_env(&bundle);
+    let _env = with_desktop_app_env(&bundle);
     let version = installed_desktop_version().await;
-    match previous {
-        Some(value) => env.set_var("VTCODE_DESKTOP_APP", value),
-        None => env.remove_var("VTCODE_DESKTOP_APP"),
-    }
 
     assert_eq!(version, None);
 }
@@ -450,17 +513,13 @@ async fn installed_version_times_out_on_hung_helper() {
     std::fs::write(&helper, b"#!/bin/sh\nexec sleep 30\n").expect("helper");
     set_mode(&helper, 0o755);
 
-    let (env, previous) = with_desktop_app_env(&bundle);
+    let _env = with_desktop_app_env(&bundle);
     let version = tokio::time::timeout(
         Duration::from_secs(20),
         installed_desktop_version_with_timeout(Duration::from_millis(100)),
     )
     .await
     .expect("test must not hang");
-    match previous {
-        Some(value) => env.set_var("VTCODE_DESKTOP_APP", value),
-        None => env.remove_var("VTCODE_DESKTOP_APP"),
-    }
 
     assert_eq!(version, None);
 }
@@ -480,12 +539,8 @@ fn existing_install_dir_reports_bundle_parent() {
     std::fs::create_dir_all(bundle.join("Contents")).expect("dirs");
     std::fs::write(bundle.join("Contents/Info.plist"), b"plist").expect("plist");
 
-    let (env, previous) = with_desktop_app_env(&bundle);
+    let _env = with_desktop_app_env(&bundle);
     let dir = existing_install_dir();
-    match previous {
-        Some(value) => env.set_var("VTCODE_DESKTOP_APP", value),
-        None => env.remove_var("VTCODE_DESKTOP_APP"),
-    }
 
     // The resolver canonicalizes (e.g. /var -> /private/var on macOS).
     let expected = vtcode_commons::canonicalize(temp.path().join("Apps")).expect("canonical");
@@ -500,12 +555,8 @@ fn existing_install_dir_is_none_without_bundle() {
     let temp = tempfile::tempdir().expect("temp");
     let not_bundle = temp.path().join("missing.app");
 
-    let (env, previous) = with_desktop_app_env(&not_bundle);
+    let _env = with_desktop_app_env(&not_bundle);
     let dir = existing_install_dir();
-    match previous {
-        Some(value) => env.set_var("VTCODE_DESKTOP_APP", value),
-        None => env.remove_var("VTCODE_DESKTOP_APP"),
-    }
 
     assert_eq!(dir, None);
 }

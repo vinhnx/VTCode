@@ -138,7 +138,7 @@ pub(super) async fn start_install(context: &ServiceContext) -> Result<UpdateInst
     set_install_state(starting.clone());
 
     let notifications = context.notifications.clone();
-    publish_progress(&notifications, starting.clone()).await;
+    publish_progress(&notifications, starting.clone());
     tokio::spawn(async move {
         let outcome = run_install(&notifications).await;
         match outcome {
@@ -162,7 +162,7 @@ pub(super) async fn start_install(context: &ServiceContext) -> Result<UpdateInst
                 set_install_state(UpdateInstallState::Failed { message });
             }
         }
-        publish_progress(&notifications, install_state()).await;
+        publish_progress(&notifications, install_state());
     });
 
     Ok(starting)
@@ -201,10 +201,7 @@ async fn run_install(
         if state != last_download {
             last_download = state.clone();
             set_install_state(state.clone());
-            let notifications = notifications.clone();
-            tokio::spawn(async move {
-                publish_progress(&notifications, state).await;
-            });
+            publish_progress(notifications, state);
         }
     })
     .await?;
@@ -212,20 +209,37 @@ async fn run_install(
     Ok(outcome)
 }
 
-async fn publish_progress(
+fn publish_progress(
     notifications: &tokio::sync::mpsc::Sender<vtcode_desktop_protocol::Notification>,
     state: UpdateInstallState,
 ) {
-    // A full queue means the client is not consuming: drop the tick rather
-    // than blocking the install, mirroring the runtime notification paths.
-    if let Err(error) = send_notification(
-        notifications,
-        method::UPDATE_INSTALL_PROGRESS,
-        serde_json::to_value(state).unwrap_or_default(),
-    )
-    .await
-    {
-        warn!(target: "vtcode.desktop", %error, "failed to publish update install progress");
+    // A full queue means the client is not consuming. Never block here: this
+    // function runs on the request path for the starting phase and on the
+    // install task for the terminal phase, and waiting on a bounded queue can
+    // wedge `update/install` (or leave the row showing a download forever).
+    // Coalescable ticks are dropped, matching `turn_queue`'s advisory sends.
+    // The terminal phase must reach the client, so it retries off the request
+    // path when the queue is full rather than blocking it.
+    let terminal = !state.is_in_flight();
+    let params = serde_json::to_value(state).unwrap_or_default();
+    let notification = vtcode_desktop_protocol::Notification {
+        jsonrpc: "2.0".to_string(),
+        method: method::UPDATE_INSTALL_PROGRESS.to_string(),
+        params: params.clone(),
+    };
+    match notifications.try_send(notification) {
+        Ok(()) => {}
+        Err(tokio::sync::mpsc::error::TrySendError::Full(_)) if terminal => {
+            let notifications = notifications.clone();
+            tokio::spawn(async move {
+                if let Err(error) = send_notification(&notifications, method::UPDATE_INSTALL_PROGRESS, params).await {
+                    warn!(target: "vtcode.desktop", %error, "failed to publish terminal update install progress");
+                }
+            });
+        }
+        Err(error) => {
+            warn!(target: "vtcode.desktop", %error, "failed to publish update install progress");
+        }
     }
 }
 
@@ -289,6 +303,44 @@ mod tests {
         assert!(error.to_string().contains("timed out"), "{error:#}");
 
         crate::updater::set_test_update_cache_dir(previous);
+    }
+
+    /// A full notification queue must never block the request path: the
+    /// starting phase is published before `update/install` returns, so a
+    /// blocking send there would wedge the whole request loop. Coalescable
+    /// ticks are dropped; the terminal phase is retried off-path so the row
+    /// always learns how the install ended.
+    #[tokio::test]
+    async fn a_full_queue_drops_progress_but_still_delivers_the_terminal_state() {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let fill = || {
+            sender
+                .try_send(vtcode_desktop_protocol::Notification {
+                    jsonrpc: "2.0".into(),
+                    method: "other.method".into(),
+                    params: serde_json::Value::Null,
+                })
+                .expect("queue must be fillable");
+        };
+
+        fill();
+        publish_progress(&sender, UpdateInstallState::Downloading { downloaded: 1, total: None });
+        let filler = receiver.recv().await.expect("filler");
+        assert_eq!(filler.method, "other.method");
+        assert!(receiver.try_recv().is_err(), "a dropped progress tick must not be delivered later");
+
+        fill();
+        let terminal = UpdateInstallState::Failed { message: "boom".into() };
+        publish_progress(&sender, terminal.clone());
+        // The retry runs on a spawned task; make room for it before waiting.
+        let filler = receiver.recv().await.expect("filler");
+        assert_eq!(filler.method, "other.method");
+        let delivered = tokio::time::timeout(std::time::Duration::from_secs(1), receiver.recv())
+            .await
+            .expect("terminal progress must not block on a full queue")
+            .expect("notification");
+        assert_eq!(delivered.method, method::UPDATE_INSTALL_PROGRESS);
+        assert_eq!(serde_json::from_value::<UpdateInstallState>(delivered.params).expect("state"), terminal);
     }
 
     /// A throttled notes backfill must not turn an already-successful check

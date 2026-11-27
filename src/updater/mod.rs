@@ -19,8 +19,9 @@ pub(crate) use release_notes::backfill_current_release_notes;
 use release_notes::record_fetched_release;
 
 pub(crate) use desktop::{
-    DesktopInstallOutcome, default_install_dir, desktop_macos_major, desktop_supported, existing_install_dir,
-    install_desktop_app, install_desktop_app_with_progress, installed_desktop_version,
+    DesktopInstallOutcome, cleanup_previous_desktop_bundle, default_install_dir, desktop_macos_major,
+    desktop_supported, existing_install_dir, install_desktop_app, install_desktop_app_with_progress,
+    installed_desktop_version,
 };
 pub(crate) use install_source::InstallSource;
 pub(crate) use interactive::{
