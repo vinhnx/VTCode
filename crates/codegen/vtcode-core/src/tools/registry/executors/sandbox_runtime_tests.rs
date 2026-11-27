@@ -2,10 +2,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+#[cfg(target_os = "macos")]
+use super::proxy_for_policy;
 use super::{
     apply_runtime_sandbox_to_command, build_shell_execution_plan, enforce_sandbox_preflight_guards,
     exec_run_output_config, parse_command_parts, parse_requested_sandbox_permissions, prepare_exec_command,
-    proxy_for_policy, sandbox_policy_from_runtime_config, sandbox_policy_with_additional_permissions,
+    sandbox_policy_from_runtime_config, sandbox_policy_with_additional_permissions,
 };
 use crate::sandboxing::{
     AdditionalPermissions, NetworkAllowlistEntry, SandboxPermissions, SandboxPolicy, SensitivePath,
