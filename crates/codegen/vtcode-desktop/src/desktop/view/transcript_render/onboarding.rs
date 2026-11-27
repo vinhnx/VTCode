@@ -1,25 +1,39 @@
-//! First-workspace onboarding panel: guided permission and agent setup.
+//! First-run onboarding panel: guided permission and agent setup.
 //!
-//! Rendered inside the welcome prelude until the workspace has a saved
-//! permission choice. The triggers mirror the composer's own picker buttons
-//! (current value plus caret, same actions and tooltips), so no new actions
-//! or protocol calls are introduced.
+//! Rendered inside the welcome prelude for every workspace that has not been
+//! set up yet. The panel retires only when the user declares themselves ready
+//! or has confirmed both actionable recommendations, so a single choice never
+//! dismisses the remaining guidance. The triggers mirror the composer's own
+//! picker buttons (current value plus caret, same actions and tooltips), so no
+//! protocol calls are introduced.
 
 use super::super::composer_controls::{capitalize_agent_label, permission_indicator};
 use super::super::session_options::permission_mode_label;
 use super::*;
 
 impl DesktopView {
-    /// Show once per workspace: connected, no sessions yet, and no saved
-    /// permission choice. Gated on `session_list_received` so the panel does
-    /// not flash while the session list is still loading.
-    pub(super) fn should_show_onboarding(&self) -> bool {
-        if self.workspace.is_none() || !self.session_list_received || !self.sessions.is_empty() {
+    /// Show once per workspace until the user is ready or has confirmed every
+    /// actionable recommendation. Gated on `session_list_received` so the
+    /// panel does not flash while the session list is still loading. Existing
+    /// sessions in a newly opened folder do not suppress the panel: completion
+    /// is tracked per workspace, not per conversation.
+    pub(in crate::desktop::view) fn should_show_onboarding(&self) -> bool {
+        if self.workspace.is_none() || !self.session_list_received {
             return false;
         }
         self.permission_workspace_key()
-            .and_then(|key| self.preferences.workspace_permissions.get(&key))
-            .is_none()
+            .is_none_or(|key| !self.preferences.onboarding_done(&key))
+    }
+
+    /// Retire the setup panel at the user's explicit request and remember the
+    /// choice for this workspace so reopening it stays clean.
+    pub(in crate::desktop::view) fn complete_onboarding(&mut self, cx: &mut Context<Self>) {
+        if let Some(key) = self.permission_workspace_key()
+            && self.preferences.complete_onboarding(&key)
+        {
+            self.preferences.save();
+            cx.notify();
+        }
     }
 
     pub(super) fn render_onboarding_panel(&self, cx: &App) -> AnyElement {
@@ -66,6 +80,7 @@ impl DesktopView {
             panel = panel.child(auth);
         }
 
+        let ready_label = rust_i18n::t!("app.welcome.onboarding_ready").to_string();
         panel
             .child(
                 div()
@@ -74,6 +89,20 @@ impl DesktopView {
                     .text_xs()
                     .text_color(colors.muted_foreground)
                     .child(rust_i18n::t!("app.welcome.onboarding_trust_note").to_string()),
+            )
+            .child(
+                desktop_ghost_button("onboarding-ready-button")
+                    .small()
+                    .accessibility_label(ready_label.clone())
+                    .tooltip_with_action(ready_label.clone(), &OnboardingReady, Some(key_context::DESKTOP))
+                    .dispatches_desktop_action(OnboardingReady, self.focus_handle.clone())
+                    .child(
+                        div()
+                            .id("onboarding-ready-label")
+                            .test_support()
+                            .font_medium()
+                            .child(ready_label),
+                    ),
             )
             .into_any_element()
     }

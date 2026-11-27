@@ -2,16 +2,55 @@ use super::*;
 use vtcode_desktop_protocol as protocol;
 
 fn prepared_workspace(cx: &mut gpui_kit::App, view: &Entity<DesktopView>) {
+    let (commands, _requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.workspace = Some(PathBuf::from("/work/first-project"));
         view.session_list_received = true;
         view.sessions = Vec::new();
         view.configuration = Some(runtime_options_config());
+        view.backend = Some(BackendHandle { commands });
     });
 }
 
+fn session_fixture(id: &str) -> protocol::SessionSummary {
+    protocol::SessionSummary {
+        session_id: id.into(),
+        title: Some(format!("Thread {id}")),
+        workspace: "/work/first-project".into(),
+        completed: true,
+        resumable: true,
+        size_bytes: 0,
+        updated_at: None,
+    }
+}
+
+fn select_permission(view: &Entity<DesktopView>, cx: &mut gpui_kit::App, mode: protocol::PermissionMode) {
+    view.update(cx, |view, cx| {
+        assert!(view.select_session_options(
+            protocol::SessionOptionsSelectParams { permission_mode: Some(mode), ..Default::default() },
+            cx,
+        ));
+    });
+}
+
+fn select_agent_mode(view: &Entity<DesktopView>, cx: &mut gpui_kit::App, mode: &str) {
+    view.update(cx, |view, cx| {
+        assert!(view.select_session_options(
+            protocol::SessionOptionsSelectParams { mode: Some(mode.into()), ..Default::default() },
+            cx,
+        ));
+    });
+}
+
+/// Mirror the panel's `dispatches_desktop_action`: fire from the view's own
+/// focus handle, the same path a real button click takes.
+fn click_ready(view: &Entity<DesktopView>, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
+    let focus = view.read(cx).focus_handle.clone();
+    focus.dispatch_action(&super::super::OnboardingReady, window, cx);
+}
+
 #[gpui_kit::test]
-fn onboarding_panel_shows_until_permission_choice_is_saved(cx: &mut TestAppContext) {
+fn onboarding_panel_stays_open_after_a_single_action(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         prepared_workspace(cx, &view);
@@ -20,18 +59,104 @@ fn onboarding_panel_shows_until_permission_choice_is_saved(cx: &mut TestAppConte
         assert!(window.try_find("onboarding-permissions-button").is_some());
         assert!(window.try_find("onboarding-agent-button").is_some());
         assert!(window.try_find("onboarding-auth").is_some());
+        assert!(window.try_find("onboarding-ready-button").is_some());
 
-        view.update(cx, |view, _| {
-            view.save_workspace_permission(protocol::PermissionMode::AutoApproveCommands);
-        });
+        select_permission(&view, cx, protocol::PermissionMode::Ask);
         window.render_frame(cx);
-        assert!(window.try_find("onboarding-panel").is_none());
+        assert!(
+            window.try_find("onboarding-panel").is_some(),
+            "one recommendation must not retire the remaining setup guidance"
+        );
     })
     .unwrap();
 }
 
 #[gpui_kit::test]
-fn onboarding_panel_stays_hidden_until_session_list_loads(cx: &mut TestAppContext) {
+fn onboarding_panel_closes_after_all_recommended_actions(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
+
+        select_permission(&view, cx, protocol::PermissionMode::Ask);
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
+
+        select_agent_mode(&view, cx, "build");
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_none());
+        assert!(view.read(cx).preferences.onboarding_done("/work/first-project"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn onboarding_panel_closes_when_user_is_ready(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
+
+        click_ready(&view, window, cx);
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_none());
+        assert!(view.read(cx).preferences.onboarding_done("/work/first-project"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn onboarding_panel_shows_for_new_workspace_with_existing_sessions(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        view.update(cx, |view, _| {
+            view.workspace = Some(PathBuf::from("/work/new-folder"));
+            view.sessions = vec![session_fixture("thread-a")];
+        });
+        window.render_frame(cx);
+        assert!(
+            window.try_find("onboarding-panel").is_some(),
+            "a newly opened folder must show setup even when it already has threads"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn onboarding_panel_survives_a_failed_option_change(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
+
+        // A non-current mode needs a service round-trip. The prepared channel
+        // has no live receiver, so the send fails and nothing was confirmed.
+        view.update(cx, |view, cx| {
+            assert!(!view.select_session_options(
+                protocol::SessionOptionsSelectParams { mode: Some("plan".into()), ..Default::default() },
+                cx,
+            ));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
+        assert!(!view.read(cx).preferences.onboarding_done("/work/first-project"));
+        assert!(
+            !view
+                .read(cx)
+                .preferences
+                .workspace_onboarding
+                .contains_key("/work/first-project")
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn onboarding_panel_hidden_until_session_list_loads(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
@@ -41,6 +166,27 @@ fn onboarding_panel_stays_hidden_until_session_list_loads(cx: &mut TestAppContex
         });
         window.render_frame(cx);
         assert!(window.try_find("onboarding-panel").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn onboarding_panel_stays_hidden_for_completed_workspace_but_shows_for_another(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        click_ready(&view, window, cx);
+        view.update(cx, |view, _| {
+            view.workspace = Some(PathBuf::from("/work/first-project"));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_none());
+
+        view.update(cx, |view, _| {
+            view.workspace = Some(PathBuf::from("/work/second-project"));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
     })
     .unwrap();
 }

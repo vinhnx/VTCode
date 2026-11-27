@@ -15,19 +15,38 @@ impl DesktopView {
         if !self.can_select_session_options() {
             return false;
         }
-        if self.session_option_is_current(&options) {
+        // A choice made while the setup panel is visible counts as confirming
+        // that recommendation. Record it only once the selection has actually
+        // been accepted locally (current value) or queued for the service — a
+        // failed send must not retire guidance the user never managed to set.
+        // Tracking here (rather than in the palette, which the composer shares)
+        // keeps the panel open until every actionable row has been dealt with,
+        // or the user declares themselves ready via its dismiss control.
+        let onboarding_choice = self
+            .should_show_onboarding()
+            .then(|| (options.permission_mode.is_some(), options.mode.is_some()));
+        let applied = if self.session_option_is_current(&options) {
             if let Some(choice) = options.permission_mode {
                 self.save_workspace_permission(choice);
             }
-            return true;
-        }
-        if self.request_session_change(protocol::method::CONFIG_OPTIONS, json!(options), cx) {
+            true
+        } else if self.request_session_change(protocol::method::CONFIG_OPTIONS, json!(options), cx) {
             self.pending_permission_choice = options.permission_mode;
             self.status = rust_i18n::t!("app.permissions.updating_runtime").to_string();
             true
         } else {
             false
+        };
+        if applied
+            && let Some((permission, agent_mode)) = onboarding_choice
+            && (permission || agent_mode)
+            && let Some(key) = self.permission_workspace_key()
+            && self.preferences.note_onboarding_choice(&key, permission, agent_mode)
+        {
+            self.preferences.save();
+            cx.notify();
         }
+        applied
     }
 
     pub(super) fn permission_workspace_key(&self) -> Option<String> {

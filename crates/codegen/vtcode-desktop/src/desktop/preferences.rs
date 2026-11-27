@@ -634,6 +634,10 @@ pub(super) struct Preferences {
     pub workspace_tags: super::project_tags::ProjectTagsState,
     /// Explicit confirmation choices, retained alongside recent workspace paths.
     pub workspace_permissions: std::collections::BTreeMap<String, vtcode_desktop_protocol::PermissionMode>,
+    /// First-run setup progress per workspace. Kept beside the permission
+    /// overrides so a workspace that was set up once stays set up.
+    #[serde(default)]
+    pub workspace_onboarding: std::collections::BTreeMap<String, onboarding::WorkspaceOnboardingState>,
     /// Reasoning effort levels shown in model controls. Missing means every
     /// allowed level; unknown entries are ignored on read.
     pub available_efforts: Option<Vec<String>>,
@@ -909,7 +913,12 @@ impl Preferences {
         let permission_count = self.workspace_permissions.len();
         self.workspace_permissions
             .retain(|path, _| self.recent_workspaces.contains(path));
-        !already_current || self.workspace_permissions.len() != permission_count
+        let onboarding_count = self.workspace_onboarding.len();
+        self.workspace_onboarding
+            .retain(|path, _| self.recent_workspaces.contains(path));
+        !already_current
+            || self.workspace_permissions.len() != permission_count
+            || self.workspace_onboarding.len() != onboarding_count
     }
 
     /// The saved pane widths, applied without clamping surprises.
@@ -975,6 +984,7 @@ pub(super) use terminal::{
 
 mod chat_width;
 pub(super) use chat_width::{ChatWidth, ChatWidthOption, ChatWidthSelectState};
+mod onboarding;
 mod paths;
 pub(super) use paths::*;
 mod storage;

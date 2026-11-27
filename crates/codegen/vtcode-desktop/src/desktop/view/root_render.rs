@@ -442,6 +442,7 @@ impl Render for DesktopView {
                 body.on_action(cx.listener(|view, _: &OpenPermissions, window, cx| view.open_permissions(window, cx)))
                     .on_action(cx.listener(|view, _: &OpenModePicker, window, cx| view.open_modes(window, cx)))
             })
+            .on_action(cx.listener(|view, _: &OnboardingReady, _, cx| view.complete_onboarding(cx)))
             .on_action(cx.listener(|view, _: &OpenAddContext, window, cx| view.open_add_context(window, cx)))
             .on_action(cx.listener(|view, _: &OpenSettings, window, cx| view.toggle_settings(window, cx)))
             .on_action(cx.listener(|view, _: &AboutApplication, window, cx| view.open_about(window, cx)))

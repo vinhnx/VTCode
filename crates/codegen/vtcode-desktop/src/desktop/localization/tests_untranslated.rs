@@ -325,6 +325,7 @@ fn onboarding_copy_resolves_in_every_language() {
             "app.welcome.onboarding_agent_detail",
             "app.welcome.onboarding_auth_setup_prefix",
             "app.welcome.onboarding_trust_note",
+            "app.welcome.onboarding_ready",
         ] {
             let text = rust_i18n::t!(key, locale = locale).to_string();
             assert!(!text.is_empty(), "{locale}/{key}");

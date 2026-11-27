@@ -324,6 +324,7 @@ actions!(
         OpenAddContext,
         OpenPermissions,
         OpenModePicker,
+        OnboardingReady,
         OpenSelectedFile,
         SelectFirstFile,
         SelectLastFile,
