@@ -156,8 +156,9 @@ selected config files remain authoritative.
 Dynamic libraries are executable code: their initialization routines can run as soon as the library is opened, before VT
 Code can inspect plugin metadata. For that reason, repository-controlled `.agents/plugins/` and `.vtcode/plugins/`
 directories are metadata-only and are never trusted native plugin roots by the high-level skill loader. Native loading
-is limited to user/application-managed trusted locations, and `load_skill` is approval- required so a future
-executable-backed skill cannot become silently allowed.
+is limited to user/application-managed trusted locations, and `load_skill` is approval-required so a future
+executable-backed skill cannot become silently allowed. Its approval dialog names the requested skill; the "Always
+approve" choice is scoped to that exact skill, so approving one skill never grants another.
 
 Skill instructions and MCP tool descriptions are untrusted resources, not host policy. VT Code escapes, bounds, and
 places them in explicit resource delimiters with host policy on both sides. Registry metadata remains authoritative for
@@ -207,6 +208,12 @@ Three-tier approval system for tool execution:
 1. **Approve Once** - Single execution approval
 2. **Allow for Session** - Approved for current session only
 3. **Always approve** - Permanently saved for this workspace
+
+When the safety gateway flags a call as needing review, the session and permanent allow rows are hidden: a saved
+approval cannot satisfy a review the gateway explicitly demanded. `load_skill` is the narrow exception. Its dialog
+shows the requested skill, and **Always approve** persists a skill-scoped approval (`load_skill:<name>`) that is
+honored only for that skill; a different skill still prompts. A legacy tool-level `load_skill` approval does not
+grant this exemption.
 
 For a demonstrably safe, read-only shell command (a learned family such as `sed -n <range> <path>`, `find <dir>`, or a
 write-free `awk <program> <path>`), **Always approve** and **Allow for Session** are scoped to the family rather than the

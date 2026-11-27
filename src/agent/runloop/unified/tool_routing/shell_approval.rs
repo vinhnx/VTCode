@@ -1,4 +1,5 @@
 use serde_json::Value;
+use vtcode_core::config::constants::tools;
 
 use crate::agent::runloop::unified::tool_summary::{describe_tool_action, humanize_tool_name};
 
@@ -6,7 +7,7 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 
-use super::approval_cache::web_fetch_domain;
+use super::approval_cache::{load_skill_name, web_fetch_domain};
 use super::permission_prompt::{
     extract_shell_approval_command_words, extract_shell_command_text, extract_shell_permission_scope_signature,
     extract_shell_persistent_approval_prefix_rule, extract_shell_raw_command_text, render_shell_approval_command_words,
@@ -126,13 +127,35 @@ fn exact_shell_learning_target(
 }
 
 fn web_fetch_approval_target(tool_name: &str, tool_args: Option<&Value>) -> Option<ApprovalLearningTarget> {
-    use vtcode_core::config::constants::tools::{FETCH_URL, WEB_FETCH};
-
-    if tool_name != WEB_FETCH && tool_name != FETCH_URL {
+    if tool_name != tools::WEB_FETCH && tool_name != tools::FETCH_URL {
         return None;
     }
     let domain = web_fetch_domain(tool_args)?;
     Some(ApprovalLearningTarget::new(format!("{tool_name}:{domain}"), format!("fetch from {domain}")))
+}
+
+/// Build a skill-scoped approval key for `load_skill`. A skill may carry
+/// executable or native-backed content, so an explicit "Always approve" must
+/// name the exact skill instead of granting every future skill.
+fn skill_approval_key(skill_name: &str) -> String {
+    format!("{}:{skill_name}", tools::LOAD_SKILL)
+}
+
+/// Whether a persisted key is an explicit, skill-scoped `load_skill` approval.
+/// The legacy tool-level key (`load_skill`) is deliberately excluded: it was
+/// written before skill-scoped approvals existed and must not grant new skills.
+pub(super) fn is_skill_approval_key(key: &str) -> bool {
+    key.strip_prefix(tools::LOAD_SKILL)
+        .and_then(|suffix| suffix.strip_prefix(':'))
+        .is_some_and(|skill_name| !skill_name.is_empty())
+}
+
+fn load_skill_approval_target(tool_name: &str, tool_args: Option<&Value>) -> Option<ApprovalLearningTarget> {
+    if tool_name != tools::LOAD_SKILL {
+        return None;
+    }
+    let skill_name = load_skill_name(tool_args)?;
+    Some(ApprovalLearningTarget::new(skill_approval_key(skill_name), format!("skill '{skill_name}'")))
 }
 
 pub(super) fn approval_learning_target(
@@ -143,6 +166,9 @@ pub(super) fn approval_learning_target(
     // For web_fetch / fetch_url, key by domain so that permanent approval is
     // scoped to the specific domain rather than the entire tool.
     if let Some(target) = web_fetch_approval_target(tool_name, tool_args) {
+        return target;
+    }
+    if let Some(target) = load_skill_approval_target(tool_name, tool_args) {
         return target;
     }
 
@@ -179,9 +205,11 @@ pub(super) fn exact_shell_approval_target(
     tool_args: Option<&Value>,
     default_learning_label: &str,
 ) -> Option<ApprovalLearningTarget> {
-    // For web_fetch / fetch_url, return the domain-scoped target so that
-    // persisted approval lookups match the domain-specific key.
-    if let Some(target) = web_fetch_approval_target(tool_name, tool_args) {
+    // Domain-scoped fetches and skill-scoped loads return their named target
+    // so persisted approval lookups match the exact domain / skill.
+    if let Some(target) =
+        web_fetch_approval_target(tool_name, tool_args).or_else(|| load_skill_approval_target(tool_name, tool_args))
+    {
         return Some(target);
     }
 
@@ -203,8 +231,11 @@ pub(super) fn persistent_approval_target(
         };
     }
 
-    // For web_fetch / fetch_url, always offer domain-scoped permanent approval.
-    if let Some(target) = web_fetch_approval_target(tool_name, tool_args) {
+    // Domain-scoped fetches and skill-scoped loads offer a named permanent
+    // approval instead of the broad tool-level one.
+    if let Some(target) =
+        web_fetch_approval_target(tool_name, tool_args).or_else(|| load_skill_approval_target(tool_name, tool_args))
+    {
         return PersistentApprovalTarget::ExactInvocation { display_label: target.display_label };
     }
 

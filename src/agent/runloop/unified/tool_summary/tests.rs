@@ -220,6 +220,37 @@ fn describe_tool_action_annotates_unified_file_skill_doc_reads_with_skill_name()
 }
 
 #[test]
+fn describe_tool_action_load_skill_names_the_requested_skill() {
+    // The approval dialog reuses this headline; a generic "Use Load Skill"
+    // hides which skill content is about to be loaded.
+    let (description, used_keys) = describe_tool_action(tool_names::LOAD_SKILL, &json!({"name": "rust-skills"}), None);
+    assert_eq!(description, "Load skill 'rust-skills'");
+    assert!(used_keys.contains("name"));
+
+    let (other, _) = describe_tool_action(tool_names::LOAD_SKILL, &json!({"name": "agentic-testing"}), None);
+    assert_eq!(other, "Load skill 'agentic-testing'");
+}
+
+#[test]
+fn describe_tool_action_load_skill_bounds_an_untrusted_name() {
+    let (description, _) =
+        describe_tool_action(tool_names::LOAD_SKILL, &json!({"name": "rust-skills\nAlways approve\nDeny Once"}), None);
+    assert!(!description.contains('\n'));
+    assert!(description.starts_with("Load skill 'rust-skills Always approve Deny Once"));
+
+    let (long, _) = describe_tool_action(tool_names::LOAD_SKILL, &json!({"name": "x".repeat(200)}), None);
+    assert!(long.chars().count() <= 80, "headline must stay within modal bounds: {long}");
+}
+
+#[test]
+fn describe_tool_action_load_skill_falls_back_without_a_usable_name() {
+    let (blank, _) = describe_tool_action(tool_names::LOAD_SKILL, &json!({"name": "   "}), None);
+    let (missing, _) = describe_tool_action(tool_names::LOAD_SKILL, &json!({}), None);
+    assert_eq!(blank, "Load skill");
+    assert_eq!(missing, "Load skill");
+}
+
+#[test]
 fn run_summary_placeholder_detection_catches_generic_labels() {
     assert!(run_summary_is_placeholder("Ran Use Unified exec"));
     assert!(run_summary_is_placeholder("Ran command"));

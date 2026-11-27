@@ -29,8 +29,9 @@ Opening a dynamic library can execute native initialization code before the libr
 Repository-controlled `.agents/plugins/` and `.vtcode/plugins/` directories therefore remain metadata-only; the
 high-level skill loader does not add them to the native loader's trusted roots. The `load_skill` tool is
 approval-required because executable-backed skill implementations must never inherit the read-only policy used for
-ordinary skill instructions. Low-level native loading is reserved for callers that have already established plugin
-provenance and explicit user consent.
+ordinary skill instructions. That approval is skill-scoped (`load_skill:<name>`): the HITL dialog names the requested
+skill, and a permanent approval for one skill never authorizes another. Low-level native loading is reserved for
+callers that have already established plugin provenance and explicit user consent.
 
 ## Design Philosophy
 

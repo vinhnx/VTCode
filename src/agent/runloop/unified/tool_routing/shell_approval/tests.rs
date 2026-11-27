@@ -55,6 +55,63 @@ fn malformed_web_fetch_urls_keep_tool_level_fallback() {
 }
 
 #[test]
+fn load_skill_approval_targets_are_scoped_to_the_named_skill() {
+    // Two different skills must not share an approval key: skill content may
+    // be executable, so accepting one skill says nothing about the next.
+    for (name, key, label) in [
+        ("rust-skills", "load_skill:rust-skills", "skill 'rust-skills'"),
+        ("agentic-testing", "load_skill:agentic-testing", "skill 'agentic-testing'"),
+    ] {
+        let args = json!({"name": name});
+        let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback");
+        let exact = exact_shell_approval_target(tools::LOAD_SKILL, Some(&args), "fallback").expect("skill target");
+        assert_eq!(learning.approval_key, key);
+        assert_eq!(exact.approval_key, key);
+        assert_eq!(learning.display_label, label);
+        assert!(learning.pattern.is_none());
+        assert!(is_skill_approval_key(key));
+        assert!(matches!(
+            persistent_approval_target(tools::LOAD_SKILL, Some(&args), "fallback"),
+            PersistentApprovalTarget::ExactInvocation { display_label } if display_label == label
+        ));
+    }
+}
+
+#[test]
+fn load_skill_cache_key_is_scoped_to_the_named_skill() {
+    // A bare `load_skill` session grant would let a different skill inherit
+    // the approval whenever the safety flag is absent (e.g. elevated trust).
+    let first = super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&json!({"name": "rust-skills"})));
+    let second = super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&json!({"name": "agentic-testing"})));
+    assert_eq!(first, "load_skill:rust-skills");
+    assert_eq!(second, "load_skill:agentic-testing");
+    assert_ne!(first, second);
+
+    for args in [json!({}), json!({"name": "   "})] {
+        assert_eq!(super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&args)), tools::LOAD_SKILL);
+    }
+}
+
+#[test]
+fn load_skill_without_a_name_keeps_legacy_tool_level_target() {
+    for args in [json!({}), json!({"name": "   "}), json!({"name": 42})] {
+        let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback");
+        assert_eq!(learning.approval_key, tools::LOAD_SKILL);
+        assert_eq!(learning.display_label, "fallback");
+        assert!(exact_shell_approval_target(tools::LOAD_SKILL, Some(&args), "fallback").is_none());
+        assert!(matches!(
+            persistent_approval_target(tools::LOAD_SKILL, Some(&args), "fallback"),
+            PersistentApprovalTarget::ToolLevel
+        ));
+    }
+    // Legacy tool-level keys and foreign tool keys must never be treated as
+    // an explicit per-skill approval.
+    assert!(!is_skill_approval_key(tools::LOAD_SKILL));
+    assert!(!is_skill_approval_key("load_skill:"));
+    assert!(!is_skill_approval_key("other_tool:rust-skills"));
+}
+
+#[test]
 fn compound_patterns_sort_and_deduplicate_families() {
     let scope = "sandbox_permissions=\"use_default\"|additional_permissions=null";
     for command in ["wc -l src/a.rs; ls docs; ls src", "ls src; wc -l src/a.rs; ls docs"] {

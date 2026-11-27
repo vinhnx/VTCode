@@ -7,6 +7,7 @@ use anyhow::Result;
 use serde_json::Value;
 use tokio::sync::Notify;
 use vtcode_commons::modal_hints::{APPROVAL_NAVIGATE_CANCEL, APPROVAL_NAVIGATE_DENY, choose_handling_line};
+use vtcode_core::config::constants::tools;
 use vtcode_core::notifications::{NotificationEvent, send_global_notification};
 use vtcode_core::sandboxing::{AdditionalPermissions, SandboxPermissions as CoreSandboxPermissions};
 use vtcode_tui_runtime::interfaces::ui::UiSession;
@@ -334,10 +335,10 @@ fn shell_environment_row(tool_name: &str, tool_args: Option<&Value>) -> Option<S
 /// informed. No truncation is applied here; modal wrapping handles width.
 fn web_fetch_approval_url(tool_name: &str, tool_args: Option<&Value>) -> Option<String> {
     let canonical = vtcode_core::tools::names::canonical_tool_name(tool_name);
-    let is_web_fetch = canonical == vtcode_core::config::constants::tools::WEB_FETCH
-        || canonical == vtcode_core::config::constants::tools::FETCH_URL
-        || canonical == vtcode_core::config::constants::tools::FETCH
-        || tool_name == vtcode_core::config::constants::tools::FETCH;
+    let is_web_fetch = canonical == tools::WEB_FETCH
+        || canonical == tools::FETCH_URL
+        || canonical == tools::FETCH
+        || tool_name == tools::FETCH;
     if !is_web_fetch {
         return None;
     }
@@ -428,12 +429,13 @@ fn lowercase_first_action(action: &str) -> String {
 /// Context rows explaining what the agent is trying to do and the risk level.
 /// Pure helper so the dedup/fallback rules stay unit-testable without a UI
 /// session: at most one agent-goal row (an explicit reason wins over the
-/// ledger justification), plus `Risk` when present, plus a fallback sentence
-/// when the agent provided no details at all.
+/// ledger justification), plus a safety reason and `Risk` when present, plus
+/// a fallback sentence when no details are available at all.
 fn build_permission_context_lines(
     approval_reason: Option<&str>,
     shell_justification: Option<&str>,
     justification: Option<&vtcode_core::tools::ToolJustification>,
+    safety_reason: Option<&str>,
 ) -> Vec<String> {
     let mut lines = Vec::new();
     let mut goal_emitted = false;
@@ -455,6 +457,10 @@ fn build_permission_context_lines(
         }
     }
 
+    if let Some(reason) = safety_reason {
+        push_context_line(&mut lines, SAFETY_REASON_LABEL, reason);
+    }
+
     if lines.is_empty() {
         lines.push("No additional details were provided. Review the action above before allowing.".to_string());
     }
@@ -466,8 +472,15 @@ fn build_tool_permission_options(
     prompt_kind: ToolPermissionPromptKind,
     persistent_approval_target: Option<&PersistentApprovalTarget>,
     safety_requires_prompt: bool,
+    allow_persistent_skill_approval: bool,
 ) -> Vec<vtcode_ui::tui::app::InlineListItem> {
     use vtcode_ui::tui::app::InlineListSelection;
+
+    // A named skill approval is the user's own review of that skill's content,
+    // so it remains offerable even when the gateway demanded this prompt.
+    // Saved approvals stay inert for every other safety-flagged tool.
+    let skill_scoped_allow = allow_persistent_skill_approval
+        && matches!(persistent_approval_target, Some(PersistentApprovalTarget::ExactInvocation { .. }));
 
     let mut options = vec![
         ui_list::action(
@@ -505,7 +518,7 @@ fn build_tool_permission_options(
     }
 
     if let Some(target) = persistent_approval_target
-        && !safety_requires_prompt
+        && (!safety_requires_prompt || skill_scoped_allow)
     {
         let short_label = match target {
             PersistentApprovalTarget::ToolLevel => "this tool".to_string(),
@@ -633,10 +646,16 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
     }
 
     let shell_justification = extract_shell_approval_justification(tool_name, tool_args);
+    // Skills may carry executable or native-backed content; say why this
+    // particular tool needs a fresh review instead of showing a generic
+    // "no additional details" fallback.
+    let skill_safety_reason =
+        (tool_name == tools::LOAD_SKILL).then_some("Skill content may be executable or native-backed.");
     description_lines.extend(build_permission_context_lines(
         approval_reason,
         shell_justification.as_deref(),
         justification,
+        skill_safety_reason,
     ));
 
     description_lines.push(choose_handling_line("this run"));
@@ -649,7 +668,14 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
         navigation_hint.push_str(" • o inspect source thread");
     }
 
-    let options = build_tool_permission_options(prompt_kind, persistent_approval_target, safety_requires_prompt);
+    let allow_persistent_skill_approval = tool_name == tools::LOAD_SKILL
+        && matches!(persistent_approval_target, Some(PersistentApprovalTarget::ExactInvocation { .. }));
+    let options = build_tool_permission_options(
+        prompt_kind,
+        persistent_approval_target,
+        safety_requires_prompt,
+        allow_persistent_skill_approval,
+    );
     let hotkeys = source_thread_label
         .map(|_| {
             vec![TransientHotkey {

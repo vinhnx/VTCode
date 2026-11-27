@@ -57,6 +57,10 @@ pub(super) fn prefix_shell_marker(first_row: Option<&mut String>) {
 /// the previous `Reason:` treatment without the technical `WHY` header.
 pub(super) const AGENT_GOAL_LABEL: &str = "What the agent is trying to do";
 
+/// Reason a high-risk tool needs a fresh human review, even when the agent
+/// supplied no justification of its own.
+pub(super) const SAFETY_REASON_LABEL: &str = "Why approval is required";
+
 pub(super) fn push_context_line(description_lines: &mut Vec<String>, label: &str, value: &str) -> bool {
     push_capped_context_line(description_lines, label, value, MAX_CONTEXT_LINE_CHARS)
 }

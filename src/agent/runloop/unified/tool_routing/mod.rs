@@ -499,11 +499,24 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
             permission_decision
         };
     let requires_protected_write_prompt = permission_request.requires_protected_write_prompt();
+    let display_labels = tool_display_labels(tool_name, tool_args);
+    let approval_learning_target =
+        approval_learning_target(&normalized_tool_name, tool_args, &display_labels.learning_label);
+
+    // An explicit, skill-scoped permanent approval is the user's own review of
+    // that skill's content, so it carries the same authority as an explicit
+    // tool Allow. The legacy tool-level key is not skill-scoped and is ignored.
+    let skill_approval_persisted = normalized_tool_name == tools::LOAD_SKILL
+        && shell_approval::is_skill_approval_key(&approval_learning_target.approval_key)
+        && tool_registry
+            .has_persisted_approval(&approval_learning_target.approval_key)
+            .await;
     // The safety gateway flagged this call as requiring approval (destructive,
     // network access, etc.). Force a prompt unless the user explicitly set the
     // tool to Allow — explicit Allow means the user already reviewed the risk.
-    let safety_requires_prompt =
-        safety_approval_justification.is_some() && policy_decision != ToolPermissionDecision::Allow;
+    let safety_requires_prompt = safety_approval_justification.is_some()
+        && policy_decision != ToolPermissionDecision::Allow
+        && !skill_approval_persisted;
     let raw_requires_rule_prompt = hook_requires_prompt
         || permission_decision == ResolvedPermissionDecision::Ask
         || requires_protected_write_prompt
@@ -525,9 +538,6 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
         );
     }
 
-    let display_labels = tool_display_labels(tool_name, tool_args);
-    let approval_learning_target =
-        approval_learning_target(&normalized_tool_name, tool_args, &display_labels.learning_label);
     let exact_shell_approval_target =
         exact_shell_approval_target(&normalized_tool_name, tool_args, &display_labels.learning_label);
     let persistent_approval_target =

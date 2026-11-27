@@ -6,8 +6,8 @@ use anyhow::Result;
 use serde_json::Value;
 use vtcode_commons::color_policy;
 use vtcode_commons::formatting::{
-    RAN_COMMAND_CONTINUATION_WIDTH, RAN_COMMAND_FIRST_WIDTH, truncate_path_middle, wrap_shell_command_lines,
-    wrap_shell_command_with_continuations,
+    RAN_COMMAND_CONTINUATION_WIDTH, RAN_COMMAND_FIRST_WIDTH, collapse_whitespace, truncate_middle,
+    truncate_path_middle, wrap_shell_command_lines, wrap_shell_command_with_continuations,
 };
 use vtcode_commons::tool_headlines::{
     collect_param_details, command_headline_with_args, describe_code_search, describe_computer_use,
@@ -821,6 +821,24 @@ pub(crate) fn describe_tool_action(
         actual_name if actual_name == tool_names::COMPUTER_USE => {
             let (desc, keys) = describe_computer_use(args);
             with_keys(desc, keys)
+        }
+        actual_name if actual_name == tool_names::LOAD_SKILL => {
+            const MAX_SKILL_NAME_CHARS: usize = 60;
+            // The approval dialog reuses this headline, and "use Load Skill"
+            // hides what content is being loaded. The model supplies `name`,
+            // so keep it on one line and bounded before it reaches the modal.
+            match args
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                Some(name) => {
+                    let display_name = truncate_middle(&collapse_whitespace(name), MAX_SKILL_NAME_CHARS);
+                    with_mcp(format!("Load skill '{display_name}'"), HashSet::from(["name".to_string()]))
+                }
+                None => fallback("Load skill"),
+            }
         }
         _ => with_mcp(format!("Use {}", humanize_tool_name(actual_tool_name)), HashSet::new()),
     }

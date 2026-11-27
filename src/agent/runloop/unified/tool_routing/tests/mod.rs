@@ -322,4 +322,5 @@ mod hook_rewrite;
 mod policy_prompts;
 mod shell_persist;
 mod shell_prefix;
+mod skill_approval;
 mod skip_allow;

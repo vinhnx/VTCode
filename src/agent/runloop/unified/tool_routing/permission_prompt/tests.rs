@@ -276,11 +276,15 @@ fn non_mcp_tools_keep_standard_prompt_kind() {
 
 #[test]
 fn mcp_prompt_uses_cancel_without_persistent_deny() {
-    let titles =
-        build_tool_permission_options(ToolPermissionPromptKind::Mcp, Some(&PersistentApprovalTarget::ToolLevel), false)
-            .into_iter()
-            .map(|item| item.title)
-            .collect::<Vec<_>>();
+    let titles = build_tool_permission_options(
+        ToolPermissionPromptKind::Mcp,
+        Some(&PersistentApprovalTarget::ToolLevel),
+        false,
+        false,
+    )
+    .into_iter()
+    .map(|item| item.title)
+    .collect::<Vec<_>>();
     assert!(titles.iter().any(|title| title == "Cancel"));
     assert!(!titles.iter().any(|title| title == "Always Deny"));
 }
@@ -290,6 +294,7 @@ fn standard_prompt_keeps_persistent_deny() {
     let titles = build_tool_permission_options(
         ToolPermissionPromptKind::Standard,
         Some(&PersistentApprovalTarget::ToolLevel),
+        false,
         false,
     )
     .into_iter()
@@ -304,6 +309,7 @@ fn always_rows_carry_permanence_badges() {
     let items = build_tool_permission_options(
         ToolPermissionPromptKind::Standard,
         Some(&PersistentApprovalTarget::ToolLevel),
+        false,
         false,
     );
     let badge_for = |title: &str| {
@@ -329,6 +335,7 @@ fn shell_prompt_offers_policy_cache_option_for_exact_invocation() {
             display_label: "command `cargo clippy`".to_string(),
         }),
         false,
+        false,
     )
     .into_iter()
     .map(|item| item.title)
@@ -346,6 +353,7 @@ fn shell_prompt_labels_learned_family_permanent_option() {
                 .to_string(),
             display_label: "safe `awk` reads under `README.md`".to_string(),
         }),
+        false,
         false,
     );
     let permanent = items
@@ -413,14 +421,14 @@ fn lowercase_first_action_preserves_leading_acronyms() {
 
 #[test]
 fn permission_context_lines_fall_back_without_any_reason() {
-    let lines = build_permission_context_lines(None, None, None);
+    let lines = build_permission_context_lines(None, None, None, None);
     assert_eq!(lines.len(), 1);
     assert!(lines[0].starts_with("No additional details were provided."));
 }
 
 #[test]
 fn permission_context_lines_fall_back_when_reason_is_blank() {
-    let lines = build_permission_context_lines(Some("   \n  "), None, None);
+    let lines = build_permission_context_lines(Some("   \n  "), None, None, None);
     assert_eq!(lines.len(), 1);
     assert!(lines[0].starts_with("No additional details were provided."));
 }
@@ -434,7 +442,7 @@ fn permission_context_lines_dedupes_shell_goal_with_justification_goal() {
         risk_level: "Low".to_string(),
         timestamp: "now".to_string(),
     };
-    let lines = build_permission_context_lines(None, Some("List the workspace"), Some(&just));
+    let lines = build_permission_context_lines(None, Some("List the workspace"), Some(&just), None);
     let goals = lines.iter().filter(|line| line.starts_with(super::AGENT_GOAL_LABEL)).count();
     assert_eq!(goals, 1, "shell and ledger goals must not duplicate: {lines:?}");
     assert!(lines.iter().any(|line| line == "Risk: Low"));
@@ -449,10 +457,55 @@ fn permission_context_lines_keeps_risk_when_goal_comes_from_approval_reason() {
         risk_level: "High".to_string(),
         timestamp: "now".to_string(),
     };
-    let lines = build_permission_context_lines(Some("Explicit reason"), None, Some(&just));
+    let lines = build_permission_context_lines(Some("Explicit reason"), None, Some(&just), None);
     assert_eq!(lines.len(), 2);
     assert!(lines[0].starts_with(&format!("{}: Explicit reason", super::AGENT_GOAL_LABEL)));
     assert_eq!(lines[1], "Risk: High");
+}
+
+#[test]
+fn load_skill_header_names_the_requested_skill() {
+    // Pins the screenshot-facing sentence end to end: the shared action
+    // headline must reach the approval dialog with the skill still in it.
+    let (headline, _) = crate::agent::runloop::unified::tool_summary::describe_tool_action(
+        tools::LOAD_SKILL,
+        &json!({"name": "rust-skills"}),
+        None,
+    );
+    let lines = tool_permission_header_lines(tools::LOAD_SKILL, &headline, false, None);
+    assert_eq!(lines, vec!["The agent wants to load skill 'rust-skills' and needs your approval."]);
+}
+
+#[test]
+fn permission_context_lines_shows_safety_reason_instead_of_generic_fallback() {
+    let lines =
+        build_permission_context_lines(None, None, None, Some("Skill content may be executable or native-backed."));
+    assert_eq!(
+        lines,
+        vec![format!(
+            "{}: Skill content may be executable or native-backed.",
+            super::SAFETY_REASON_LABEL
+        )]
+    );
+    assert!(!lines.iter().any(|line| line.starts_with("No additional details")));
+}
+
+#[test]
+fn skill_permanent_option_names_the_skill_when_safety_flag_is_clear() {
+    let items = build_tool_permission_options(
+        ToolPermissionPromptKind::Standard,
+        Some(&PersistentApprovalTarget::ExactInvocation { display_label: "skill 'rust-skills'".to_string() }),
+        false,
+        false,
+    );
+    let permanent = items
+        .iter()
+        .find(|item| item.title == "Always approve")
+        .expect("permanent option must be offered for an explicitly approved skill");
+    assert_eq!(permanent.subtitle.as_deref(), Some("Remember skill 'rust-skills' in this workspace"));
+    assert_eq!(permanent.badge.as_deref(), Some("Permanent"));
+    assert!(items.iter().any(|item| item.title == "Allow for Session"));
+    assert!(!items.iter().any(|item| item.title == "Always Deny"));
 }
 
 #[test]
@@ -510,6 +563,7 @@ fn permanent_option_subtitle_truncates_long_command_label() {
     let items = build_tool_permission_options(
         ToolPermissionPromptKind::Standard,
         Some(&PersistentApprovalTarget::ExactInvocation { display_label: long_label }),
+        false,
         false,
     );
     let permanent = items
@@ -714,6 +768,7 @@ fn safety_flagged_prompts_drop_inert_persistent_allow_rows() {
         ToolPermissionPromptKind::Standard,
         Some(&PersistentApprovalTarget::ToolLevel),
         true,
+        false,
     )
     .into_iter()
     .map(|item| item.title)
@@ -723,6 +778,33 @@ fn safety_flagged_prompts_drop_inert_persistent_allow_rows() {
     assert!(!titles.iter().any(|title| title == "Always approve"));
     assert!(titles.iter().any(|title| title == "Deny Once"));
     assert!(titles.iter().any(|title| title == "Always Deny"));
+}
+
+#[test]
+fn safety_flagged_skill_prompt_offers_named_permanent_approval_only() {
+    // The user must be able to create the skill-scoped approval on the first
+    // prompt. Session allows stay hidden: the safety flag still blocks their
+    // reuse, so only the explicit permanent choice is meaningful.
+    let items = build_tool_permission_options(
+        ToolPermissionPromptKind::Standard,
+        Some(&PersistentApprovalTarget::ExactInvocation { display_label: "skill 'rust-skills'".to_string() }),
+        true,
+        true,
+    );
+    let titles = items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>();
+    assert!(titles.contains(&"Approve Once"));
+    assert!(titles.contains(&"Always approve"));
+    assert!(!titles.contains(&"Allow for Session"));
+    assert!(!titles.contains(&"Always Deny"));
+
+    // A tool-level target must never inherit the named-skill exception.
+    let tool_level = build_tool_permission_options(
+        ToolPermissionPromptKind::Standard,
+        Some(&PersistentApprovalTarget::ToolLevel),
+        true,
+        true,
+    );
+    assert!(!tool_level.iter().any(|item| item.title == "Always approve"));
 }
 
 #[tokio::test]

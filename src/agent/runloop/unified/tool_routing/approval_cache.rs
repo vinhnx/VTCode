@@ -57,6 +57,14 @@ pub(super) async fn record_approval_blocking(
 /// Returns `Some("example.com")` for `https://example.com/path`, `None` if the
 /// URL is missing or unparseable. The domain is normalised to lowercase so that
 /// `https://Example.COM/` and `https://example.com/` share one cache entry.
+/// Required, non-empty skill name for `load_skill`. Shared by the cache key
+/// and the approval target so a session or permanent grant can never widen
+/// from one skill to another via a bare tool-level key.
+pub(super) fn load_skill_name(tool_args: Option<&Value>) -> Option<&str> {
+    let name = tool_args?.get("name")?.as_str()?.trim();
+    (!name.is_empty()).then_some(name)
+}
+
 pub(super) fn web_fetch_domain(tool_args: Option<&Value>) -> Option<String> {
     let url = tool_args?.as_object()?.get("url")?.as_str()?;
     let parsed = Url::parse(url).ok()?;
@@ -74,7 +82,7 @@ pub(super) fn cache_key(tool_name: &str, tool_args: Option<&Value>) -> String {
         return format!("{tool_name}:{suffix}");
     }
 
-    use vtcode_core::config::constants::tools::{CODE_SEARCH, FETCH_URL, WEB_FETCH};
+    use vtcode_core::config::constants::tools::{CODE_SEARCH, FETCH_URL, LOAD_SKILL, WEB_FETCH};
 
     if tool_name == CODE_SEARCH
         && let Some(args) = tool_args
@@ -89,6 +97,14 @@ pub(super) fn cache_key(tool_name: &str, tool_args: Option<&Value>) -> String {
         && let Some(domain) = web_fetch_domain(tool_args)
     {
         return format!("{tool_name}:{domain}");
+    }
+
+    // Skill content may be executable: an approval for one skill must not
+    // auto-approve a different skill through a bare tool-level cache key.
+    if tool_name == LOAD_SKILL
+        && let Some(name) = load_skill_name(tool_args)
+    {
+        return format!("{tool_name}:{name}");
     }
 
     tool_name.to_string()
