@@ -106,9 +106,10 @@ pub(super) async fn finalize_turn(
                     turn_completed_event_with_sessions(turn_usage.clone(), in_progress_ids)
                 }
             }
-            TurnLoopResult::Aborted => {
-                turn_failed_event("turn aborted", has_turn_usage(turn_usage).then_some(turn_usage.clone()))
-            }
+            TurnLoopResult::Aborted => turn_failed_event(
+                ctx.harness_state.abort_reason().unwrap_or("turn aborted"),
+                has_turn_usage(turn_usage).then_some(turn_usage.clone()),
+            ),
             TurnLoopResult::Cancelled => {
                 turn_failed_event("turn cancelled", has_turn_usage(turn_usage).then_some(turn_usage.clone()))
             }

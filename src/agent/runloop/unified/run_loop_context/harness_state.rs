@@ -25,6 +25,7 @@ impl HarnessTurnState {
             denied_tool_calls: 0,
             preflight_failures: 0,
             safety_block_since_admission: false,
+            abort_reason: None,
             reused_results: 0,
             spooled_results: 0,
             raw_spooled_bytes: 0,
@@ -161,6 +162,16 @@ impl HarnessTurnState {
     /// so autonomous continuation would only repeat the refused action.
     pub(crate) fn ended_on_safety_block(&self) -> bool {
         self.safety_block_since_admission
+    }
+
+    /// Durable `turn.failed` cause: ANSI styling removed, secrets redacted.
+    pub(crate) fn record_abort_reason(&mut self, reason: &str) {
+        let plain = vtcode_commons::ansi::strip_ansi(reason);
+        self.abort_reason = Some(vtcode_commons::sanitizer::redact_secrets(plain.trim().to_owned()));
+    }
+
+    pub(crate) fn abort_reason(&self) -> Option<&str> {
+        self.abort_reason.as_deref()
     }
 
     pub(crate) fn admitted_tool_call_count(&self) -> u32 {

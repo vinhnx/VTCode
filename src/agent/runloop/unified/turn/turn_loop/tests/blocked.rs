@@ -462,6 +462,28 @@ async fn finalize_turn_closes_streamed_items_that_never_reached_the_pipeline() {
 }
 
 #[tokio::test]
+async fn aborted_turn_failure_names_the_recorded_cause_without_ansi_or_secrets() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let path = backing.enable_harness_emitter();
+    let mut ctx = backing.turn_loop_context();
+    let key = concat!("AIza", "SyD3mo_k3y-0123456789abcdefghijklmn");
+    ctx.harness_state.record_abort_reason(&format!(
+        "LLM request failed: \u{1b}[36mGemini\u{1b}[0m \u{1b}[31mAuthentication failed for key {key}\u{1b}[0m"
+    ));
+    finalize_turn(&mut ctx, &[], &TurnLoopResult::Aborted, &HarnessUsage::default()).await;
+    let records = fs::read_to_string(path).unwrap();
+    let message = records
+        .lines()
+        .map(|line| serde_json::from_str::<VersionedThreadEvent>(line).unwrap().into_event())
+        .find_map(|event| match event {
+            ThreadEvent::TurnFailed(failed) => Some(failed.message),
+            _ => None,
+        })
+        .expect("turn.failed");
+    assert_eq!(message, "LLM request failed: Gemini Authentication failed for key [REDACTED_SECRET]");
+}
+
+#[tokio::test]
 async fn completed_and_interrupted_turns_close_unexecuted_calls_without_error_outcomes() {
     use crate::agent::runloop::unified::run_loop_context::StreamedToolCallItem;
     for result in [

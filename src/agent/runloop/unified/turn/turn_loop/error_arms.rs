@@ -274,6 +274,9 @@ pub(super) async fn handle_llm_request_error(
     // Adding error messages as assistant content can poison future turns
     let error_message = error_message_for_user(err);
     tracing::error!(error = %error_message, step = step_count, "LLM request failed");
+    turn_processing_ctx
+        .harness_state
+        .record_abort_reason(&format!("LLM request failed: {error_message}"));
     // Do NOT add error message to working_history - this prevents the model
     // from learning spurious error patterns and keeps the conversation clean
     Ok(ControlFlow::Break(TurnLoopResult::Aborted))

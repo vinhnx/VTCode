@@ -288,6 +288,15 @@ pub(crate) fn resolve_thread_completion_status(
         return ("exit", ThreadCompletionSubtype::Success);
     }
 
+    // Leaving after a failed turn (provider auth/model error, blocked turn)
+    // is not a user cancellation of working progress: the thread ended on
+    // an error the user could not get past.
+    if matches!(session_end_reason, SessionEndReason::Exit)
+        && matches!(last_turn_result, Some(RunLoopTurnLoopResult::Aborted | RunLoopTurnLoopResult::Blocked { .. }))
+    {
+        return ("exit", ThreadCompletionSubtype::ErrorDuringExecution);
+    }
+
     session_end_reason.thread_completion_status(budget_limit_reached)
 }
 

@@ -164,6 +164,9 @@ pub(crate) struct HarnessTurnState {
     /// occurred and no tool call has been admitted since. Structured evidence
     /// that a final answer is a safety handoff, independent of its wording.
     safety_block_since_admission: bool,
+    /// User-facing cause recorded when the turn aborts on a request failure,
+    /// so `turn.failed` names it instead of a generic "turn aborted".
+    abort_reason: Option<String>,
     reused_results: u32,
     spooled_results: u32,
     raw_spooled_bytes: u64,

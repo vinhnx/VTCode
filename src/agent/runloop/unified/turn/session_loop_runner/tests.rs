@@ -550,6 +550,22 @@ fn exit_after_completed_turn_reports_success_instead_of_cancellation() {
 }
 
 #[test]
+fn exit_after_failed_turn_reports_error_instead_of_cancellation() {
+    // Session 20261119T075728Z: a provider 404/auth failure, then exit, was
+    // recorded as `thread.completed{subtype: cancelled}`.
+    for failed in [TurnLoopResult::Aborted, TurnLoopResult::Blocked { reason: None }] {
+        assert_eq!(
+            resolve_thread_completion_status(&SessionEndReason::Exit, false, None, Some(&failed), false),
+            ("exit", ThreadCompletionSubtype::ErrorDuringExecution)
+        );
+    }
+    assert_eq!(
+        resolve_thread_completion_status(&SessionEndReason::Exit, false, None, Some(&TurnLoopResult::Cancelled), false),
+        ("exit", ThreadCompletionSubtype::Cancelled)
+    );
+}
+
+#[test]
 fn terminal_plan_rejection_never_reports_success_on_session_completion() {
     let rejected = TurnLoopResult::Blocked {
         reason: Some("plan artifact rejected; revise the plan before continuing".to_string()),
