@@ -127,7 +127,7 @@ fn toggle_inspector_in_zen_reveals_and_hides_without_leaving_zen(cx: &mut TestAp
         // Closed in zen: the toggle reveals rather than flipping
         // invisible state, and it keeps the user's Zen choice.
         view.update(cx, |view, _| {
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
             view.inspector.inspector_open = false;
             view.inspector.inspector_tab = InspectorTab::Utilities;
         });
@@ -135,7 +135,7 @@ fn toggle_inspector_in_zen_reveals_and_hides_without_leaving_zen(cx: &mut TestAp
         assert!(window.try_find("inspector-panel").is_none());
         view.update(cx, |view, cx| view.toggle_inspector(cx));
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode, "toggle keeps Zen");
+        assert!(view.read(cx).pane_layout.zen_mode, "toggle keeps Zen");
         assert!(view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).preferences.inspector_open, Some(true));
         assert!(window.try_find("utilities-pane").is_some());
@@ -144,21 +144,21 @@ fn toggle_inspector_in_zen_reveals_and_hides_without_leaving_zen(cx: &mut TestAp
         // discarding Zen.
         window.click("close-inspector", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         assert!(!view.read(cx).inspector.inspector_open);
         assert!(window.try_find("inspector-panel").is_none());
 
         // A dock left open in normal mode stays hidden on entering Zen: a
         // reveal is scoped to the current Zen session.
         view.update(cx, |view, _| {
-            view.zen_mode = false;
+            view.pane_layout.zen_mode = false;
             view.inspector.inspector_open = true;
         });
         window.render_frame(cx);
         assert!(window.try_find("inspector-panel").is_some());
         view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         assert!(view.read(cx).inspector.inspector_open);
         assert!(window.try_find("inspector-panel").is_none(), "Zen hides a dock revealed in normal mode");
     })

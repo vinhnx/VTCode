@@ -102,7 +102,7 @@ fn activity_group_cta_exits_zen_to_reveal_inspector(cx: &mut TestAppContext) {
             ));
             view.transcript.set_output("read", Some("read-output-marker".into()));
             view.inspector.inspector_open = false;
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
         });
         window.render_frame(cx);
         assert!(window.try_find("utilities-pane").is_none(), "zen hides the inspector");
@@ -114,7 +114,7 @@ fn activity_group_cta_exits_zen_to_reveal_inspector(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("activity-group-open-activity-read", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode, "explicit reveal exits zen");
+        assert!(!view.read(cx).pane_layout.zen_mode, "explicit reveal exits zen");
         assert!(view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Activity);
         assert!(window.try_find("activity-list").is_some());
@@ -123,13 +123,13 @@ fn activity_group_cta_exits_zen_to_reveal_inspector(cx: &mut TestAppContext) {
         // Asymmetric partner: inline expansion from a fresh zen state keeps
         // zen, since it reveals no hidden panel.
         view.update(cx, |view, _| {
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
             view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         window.click("activity-group-read", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode, "inline toggle keeps zen");
+        assert!(view.read(cx).pane_layout.zen_mode, "inline toggle keeps zen");
         assert!(!view.read(cx).inspector.inspector_open);
         assert_eq!(window.find("activity-group-read").checked(), Some(true));
     })

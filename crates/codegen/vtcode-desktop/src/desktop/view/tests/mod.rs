@@ -197,11 +197,11 @@ fn open_desktop_sized_with_preferences_path(
                     let mut view = DesktopView::new(window, cx, ThemeMode::Light);
                     if normal_baseline {
                         view.workspace = Some(std::env::temp_dir());
-                        view.sidebar_open = true;
+                        view.pane_layout.sidebar_open = true;
                         view.inspector.inspector_open = true;
                         // Suite baseline is normal mode; zen-by-default is pinned
                         // by zen_mode_is_active_on_fresh_launch below.
-                        view.zen_mode = false;
+                        view.pane_layout.zen_mode = false;
                     }
                     view
                 })

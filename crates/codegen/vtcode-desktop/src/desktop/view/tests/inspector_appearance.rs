@@ -497,17 +497,17 @@ fn navigation_can_collapse_and_restore_without_losing_the_composer(cx: &mut Test
         window.input("keep this draft", cx);
         window.press("cmd-b", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).sidebar_open);
+        assert!(!view.read(cx).pane_layout.sidebar_open);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "keep this draft");
         // Home returns to the workspace instead of toggling the rail; the
         // sidebar still restores through its own shortcut.
         window.click("nav-home", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).sidebar_open);
+        assert!(!view.read(cx).pane_layout.sidebar_open);
         assert_eq!(view.read(cx).current_route(), Route::Workspace);
         window.press("cmd-b", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).sidebar_open);
+        assert!(view.read(cx).pane_layout.sidebar_open);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "keep this draft");
     })
     .unwrap();

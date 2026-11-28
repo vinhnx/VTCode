@@ -240,7 +240,7 @@ fn opening_the_full_model_palette_selects_and_reveals_the_current_model(cx: &mut
                 .map(|rank| catalog_model("openai", &format!("gpt-catalog-{rank}")))
                 .chain(std::iter::once(catalog_model("mycorp", "corp-current")))
                 .collect();
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
@@ -297,7 +297,7 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
         });
         window.render_frame(cx);

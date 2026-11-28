@@ -8,7 +8,7 @@ fn composer_model_summary_refreshes_effort_and_processing_tier_after_cli_acknowl
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             let mut configuration = runtime_options_config();
             let options = configuration.session_options.as_mut().unwrap();

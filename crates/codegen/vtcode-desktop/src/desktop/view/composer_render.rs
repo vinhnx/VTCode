@@ -82,7 +82,7 @@ impl DesktopView {
             // Zen tightens the bottom pad by the step the composer group
             // loosens below, so the bottom inset matches normal mode
             // instead of shrinking with the column.
-            .when(self.zen_mode, |panel| panel.pb_3());
+            .when(self.pane_layout.zen_mode, |panel| panel.pb_3());
         if !self.attachment_panel.attachments.is_empty() {
             panel = panel.child(div().w_full().flex().flex_wrap().gap_2().children(
                 self.attachment_panel.attachments.iter().map(|attachment| {
@@ -496,7 +496,7 @@ impl DesktopView {
         // choose one (the zen empty state has no workspace link). The frame
         // carries no horizontal inset, so the row needs none either: its
         // button frames start on the input spine directly.
-        if self.zen_mode && self.workspace.is_none() && !self.workspace_selection_pending {
+        if self.pane_layout.zen_mode && self.workspace.is_none() && !self.workspace_selection_pending {
             // Premium landing action bar: one raised, softly edged surface
             // gathers the three quiet ghost actions. The card keeps the
             // composer's leading spine — its hairline is the only inset — so
@@ -670,7 +670,7 @@ impl DesktopView {
                                     // share so the gap below the buttons stays
                                     // a few pixels instead of a visible band.
                                     .pb_1()
-                                    .when(self.zen_mode, |group| group.py_3().pb_1())
+                                    .when(self.pane_layout.zen_mode, |group| group.py_3().pb_1())
                                     .input(input)
                                     .addon(
                                         InputGroupAddon::new("composer-actions")

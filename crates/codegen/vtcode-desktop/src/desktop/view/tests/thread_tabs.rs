@@ -335,7 +335,7 @@ fn single_tab_empty_thread_shows_header_for_its_selection(cx: &mut TestAppContex
 fn fresh_launch_without_selection_keeps_no_identity_row(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.zen_mode = false;
+        view.pane_layout.zen_mode = false;
         assert!(view.selected_session_id.is_none(), "no selection yet");
         assert!(view.transcript.is_empty(), "no content yet");
     });

@@ -219,7 +219,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
     .unwrap();
     // Windowed zen: every route page reserves the light zone itself.
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {

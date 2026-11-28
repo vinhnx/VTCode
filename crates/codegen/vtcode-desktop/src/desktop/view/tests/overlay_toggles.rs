@@ -146,7 +146,7 @@ fn narrow_panels_collapse_the_sidebar_to_its_rail(cx: &mut TestAppContext) {
             window.try_find("project-thread-sidebar").is_none(),
             "narrow workspace yields the sidebar so main keeps its width"
         );
-        assert!(view.read(cx).sidebar_open, "collapse keeps the preference");
+        assert!(view.read(cx).pane_layout.sidebar_open, "collapse keeps the preference");
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         assert!(window.try_find("navigation-rail").is_some(), "rail persists under the panel");

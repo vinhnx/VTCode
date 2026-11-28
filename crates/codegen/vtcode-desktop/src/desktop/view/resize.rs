@@ -42,13 +42,13 @@ impl DesktopView {
                     HandleEdge::Trailing
                 },
                 rust_i18n::t!("app.navigation.resize_navigation").to_string(),
-                self.sidebar_width,
+                self.pane_layout.sidebar_width,
             ),
             ResizeEdge::Inspector => (
                 "resize-inspector",
                 HandleEdge::Leading,
                 rust_i18n::t!("app.navigation.resize_inspector").to_string(),
-                self.inspector_width,
+                self.pane_layout.inspector_width,
             ),
             // a11y-only label, exempt from localization per the design guides.
             ResizeEdge::Terminal => (
@@ -78,7 +78,7 @@ impl DesktopView {
             ResizeEdge::Sidebar | ResizeEdge::Inspector => (MIN_PANE_WIDTH, MAX_PANE_WIDTH),
         };
         let focus = match edge {
-            ResizeEdge::Sidebar => &self.sidebar_resize_focus,
+            ResizeEdge::Sidebar => &self.pane_layout.sidebar_resize_focus,
             ResizeEdge::Inspector => &self.inspector.inspector_resize_focus,
             ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
                 &self.terminal_panel.terminal_resize_focus
@@ -103,7 +103,7 @@ impl DesktopView {
             .on_drag(edge, |_, _, _, cx| cx.new(|_| ResizeDragPreview))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ResizeEdge>, _, cx| {
                 let edge = *event.drag(cx);
-                if this.resizing.is_some_and(|drag| drag.edge == edge) {
+                if this.pane_layout.resizing.is_some_and(|drag| drag.edge == edge) {
                     let pointer = match edge {
                         ResizeEdge::Terminal => event.event.position.y,
                         ResizeEdge::Sidebar
@@ -144,8 +144,8 @@ impl DesktopView {
                 };
                 let step = if modifiers.shift { 50. } else { 10. };
                 let current_size = match edge {
-                    ResizeEdge::Sidebar => this.sidebar_width,
-                    ResizeEdge::Inspector => this.inspector_width,
+                    ResizeEdge::Sidebar => this.pane_layout.sidebar_width,
+                    ResizeEdge::Inspector => this.pane_layout.inspector_width,
                     ResizeEdge::Terminal => this.terminal_panel.terminal_panel_height,
                     ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => this.terminal_panel.terminal_panel_width,
                 };
@@ -158,13 +158,13 @@ impl DesktopView {
                     // Key repeat delivers many key-downs per physical press.
                     // Defer the fsync-backed write to the matching key-up;
                     // any other save_preferences call also retires it.
-                    this.layout_save_pending = true;
+                    this.pane_layout.layout_save_pending = true;
                     cx.notify();
                 }
                 cx.stop_propagation();
             }))
             .on_key_up(cx.listener(|this, _: &KeyUpEvent, _, _| {
-                if this.layout_save_pending {
+                if this.pane_layout.layout_save_pending {
                     this.save_preferences();
                 }
             }))
@@ -172,7 +172,7 @@ impl DesktopView {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     match edge {
-                        ResizeEdge::Sidebar => this.sidebar_resize_focus.focus(window, cx),
+                        ResizeEdge::Sidebar => this.pane_layout.sidebar_resize_focus.focus(window, cx),
                         ResizeEdge::Inspector => this.inspector.inspector_resize_focus.focus(window, cx),
                         ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
                             this.terminal_panel.terminal_resize_focus.focus(window, cx);
@@ -180,18 +180,18 @@ impl DesktopView {
                     }
                     let (pointer, size) = match edge {
                         ResizeEdge::Terminal => (event.position.y, this.terminal_panel.terminal_panel_height),
-                        ResizeEdge::Sidebar => (event.position.x, this.sidebar_width),
-                        ResizeEdge::Inspector => (event.position.x, this.inspector_width),
+                        ResizeEdge::Sidebar => (event.position.x, this.pane_layout.sidebar_width),
+                        ResizeEdge::Inspector => (event.position.x, this.pane_layout.inspector_width),
                         ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
                             (event.position.x, this.terminal_panel.terminal_panel_width)
                         }
                     };
-                    this.resizing = Some(PaneResize { edge, start_pointer: pointer, start_size: px(size) });
+                    this.pane_layout.resizing = Some(PaneResize { edge, start_pointer: pointer, start_size: px(size) });
                     cx.notify();
                 }),
             )
             .on_drop(cx.listener(|this, _: &ResizeEdge, _, cx| {
-                if this.resizing.take().is_some() {
+                if this.pane_layout.resizing.take().is_some() {
                     this.save_preferences();
                     cx.notify();
                 }
@@ -210,8 +210,8 @@ impl DesktopView {
             ResizeEdge::Sidebar | ResizeEdge::Inspector => size.clamp(MIN_PANE_WIDTH, MAX_PANE_WIDTH),
         };
         let current = match edge {
-            ResizeEdge::Sidebar => &mut self.sidebar_width,
-            ResizeEdge::Inspector => &mut self.inspector_width,
+            ResizeEdge::Sidebar => &mut self.pane_layout.sidebar_width,
+            ResizeEdge::Inspector => &mut self.pane_layout.inspector_width,
             ResizeEdge::Terminal => &mut self.terminal_panel.terminal_panel_height,
             ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => &mut self.terminal_panel.terminal_panel_width,
         };
@@ -223,7 +223,7 @@ impl DesktopView {
     }
 
     fn resize_from_drag(&mut self, edge: ResizeEdge, pointer_window: Pixels) -> bool {
-        let Some(drag) = self.resizing.filter(|drag| drag.edge == edge) else {
+        let Some(drag) = self.pane_layout.resizing.filter(|drag| drag.edge == edge) else {
             return false;
         };
         let pointer_delta_window = pointer_window - drag.start_pointer;

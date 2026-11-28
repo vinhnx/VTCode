@@ -31,7 +31,7 @@ fn chat_width_preset_controls_the_column_cap(cx: &mut TestAppContext) {
 fn chat_width_in_zen_keeps_comfortable_narrow_but_honors_wide_and_full(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         assert_eq!(view.content_width(), 680.0);
 
         view.set_chat_width(ChatWidth::Wide, cx);
@@ -47,9 +47,9 @@ fn full_extend_widens_the_rendered_column(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1400., 900.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
-            view.zen_mode = false;
+            view.pane_layout.zen_mode = false;
             view.set_chat_width(ChatWidth::Comfortable, cx);
         });
         window.render_frame(cx);

@@ -295,7 +295,7 @@ fn trust_chip_stays_reachable_in_zen(cx: &mut TestAppContext) {
     let (commands, _requests) = tokio::sync::mpsc::channel(8);
     seed_trust(&view, cx, commands);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {

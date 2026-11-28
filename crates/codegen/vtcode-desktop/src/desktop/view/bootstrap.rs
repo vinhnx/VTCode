@@ -11,6 +11,7 @@ use super::diagnostics_panel_state::DiagnosticsPanelState;
 use super::goal_bar_state::GoalBarState;
 use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
+use super::pane_layout_state::PaneLayoutState;
 use super::prompt_queue_state::PromptQueueState;
 use super::resource_preview_state::ResourcePreviewState;
 use super::session_list_state::SessionListState;
@@ -464,7 +465,7 @@ impl DesktopView {
             ),
             palette_return_focus: None,
             palette_focus: cx.focus_handle(),
-            sidebar_resize_focus: cx.focus_handle().tab_stop(true),
+            pane_layout: PaneLayoutState::new(cx, zen_mode),
             inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
             route_history: RouteHistory::new(),
             route_motion: NavigationMotion::default(),
@@ -537,16 +538,7 @@ impl DesktopView {
             preferences,
             login_item_status: None,
             system_motion_baseline,
-            sidebar_open: false,
-            navigation_peek: false,
             hovered_message: None,
-            zen_mode,
-            zen_inspector_revealed: false,
-            zen_drag_armed: false,
-            sidebar_width: 270.0,
-            inspector_width: preferences::DEFAULT_INSPECTOR_WIDTH,
-            resizing: None,
-            layout_save_pending: false,
         }
     }
 }

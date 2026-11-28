@@ -43,7 +43,7 @@ fn new_thread_preserves_zen_choice(cx: &mut TestAppContext) {
                     "VT Code".into(),
                     "Old conversation".into(),
                 ));
-                view.zen_mode = zen;
+                view.pane_layout.zen_mode = zen;
                 assert!(view.begin_new_thread(cx));
                 view.handle_backend_event(
                     BackendEvent::Response {
@@ -57,7 +57,7 @@ fn new_thread_preserves_zen_choice(cx: &mut TestAppContext) {
             window.render_frame(cx);
         })
         .unwrap();
-        let persisted = cx.update(|cx| view.read(cx).zen_mode);
+        let persisted = cx.update(|cx| view.read(cx).pane_layout.zen_mode);
         assert_eq!(persisted, zen, "New thread must preserve zen={zen}");
     }
 }
@@ -107,10 +107,10 @@ fn thread_switch_preserves_zen_choice(cx: &mut TestAppContext) {
     for zen in [true, false] {
         let (window, view) = open_desktop(cx);
         view.update(cx, |view, _| {
-            view.zen_mode = zen;
+            view.pane_layout.zen_mode = zen;
         });
         load_thread(cx, window, &view, "next-thread");
-        let persisted = cx.update(|cx| view.read(cx).zen_mode);
+        let persisted = cx.update(|cx| view.read(cx).pane_layout.zen_mode);
         assert_eq!(persisted, zen, "Thread switch must preserve zen={zen}");
     }
 }

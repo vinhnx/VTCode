@@ -268,14 +268,14 @@ fn collapsing_the_sidebar_retires_its_open_picker(cx: &mut TestAppContext) {
         assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
 
         view.update(cx, |view, cx| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             cx.notify();
         });
         window.render_frame(cx);
         assert_eq!(view.read(cx).workspace_picker_popover, None);
 
         view.update(cx, |view, cx| {
-            view.sidebar_open = true;
+            view.pane_layout.sidebar_open = true;
             cx.notify();
         });
         window.render_frame(cx);

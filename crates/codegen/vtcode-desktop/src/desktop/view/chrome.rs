@@ -49,7 +49,7 @@ impl DesktopView {
             .test_support()
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.navigation.sidebar_label").to_string())
-            .w(px(self.sidebar_width))
+            .w(px(self.pane_layout.sidebar_width))
             .min_w(px(MIN_PANE_WIDTH))
             .h_full()
             .flex()
@@ -539,11 +539,13 @@ impl DesktopView {
         // Title-bar budgets follow the main column, not the viewport: the bar
         // lives beside the navigation, so a wide sidebar starves it first.
         // Mirrors the root layout's expanded predicate exactly.
-        let expanded = navigation_visible && (self.sidebar_open || self.navigation_peek) && !compact_viewport(window);
+        let expanded = navigation_visible
+            && (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek)
+            && !compact_viewport(window);
         let sidebar_footprint = if !navigation_visible {
             0.
         } else if expanded {
-            self.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
+            self.pane_layout.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
         } else {
             NAVIGATION_RAIL_WIDTH
         };
@@ -606,18 +608,18 @@ impl DesktopView {
             .on_double_click(|_, window, _| window.titlebar_double_click())
             .test_support()
             .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, _| {
-                this.zen_drag_armed = false;
+                this.pane_layout.zen_drag_armed = false;
             }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseDownEvent, _, _| {
-                    this.zen_drag_armed = true;
+                    this.pane_layout.zen_drag_armed = true;
                 }),
             )
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, _| {
-                    this.zen_drag_armed = false;
+                    this.pane_layout.zen_drag_armed = false;
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, _| {
@@ -627,7 +629,7 @@ impl DesktopView {
                 // hovered — so a bare hover must heal the stuck arm instead
                 // of grabbing the window with no button held. The arm is
                 // consumed exactly once, on every move over the strip.
-                let armed = std::mem::replace(&mut this.zen_drag_armed, false);
+                let armed = std::mem::replace(&mut this.pane_layout.zen_drag_armed, false);
                 if !event.dragging() || !armed {
                     return;
                 }

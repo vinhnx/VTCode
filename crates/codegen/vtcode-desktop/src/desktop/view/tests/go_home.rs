@@ -9,13 +9,13 @@ fn home_button_returns_from_settings_to_workspace(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         assert_eq!(view.read(cx).current_route(), Route::Settings);
-        let sidebar = view.read(cx).sidebar_open;
+        let sidebar = view.read(cx).pane_layout.sidebar_open;
 
         window.click("nav-home", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).current_route(), Route::Workspace, "Home leaves Settings");
         assert!(window.try_find("settings-panel").is_none());
-        assert_eq!(view.read(cx).sidebar_open, sidebar, "Home does not toggle the rail");
+        assert_eq!(view.read(cx).pane_layout.sidebar_open, sidebar, "Home does not toggle the rail");
         assert!(
             view.read(cx)
                 .composer_panel

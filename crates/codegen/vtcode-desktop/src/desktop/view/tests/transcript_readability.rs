@@ -17,7 +17,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
     let token = "x".repeat(300);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-token".into(),
@@ -59,7 +59,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
                 window.press("ctrl-cmd-z", cx);
                 window.render_frame(cx);
             }
-            assert_eq!(view.read(cx).zen_mode, zen, "zen toggle must land before measuring");
+            assert_eq!(view.read(cx).pane_layout.zen_mode, zen, "zen toggle must land before measuring");
             let mode = if zen { "zen" } else { "normal" };
             for id in ["assistant-token", "user-token"] {
                 let column = window.find(format!("transcript-content-{id}")).bounds();
@@ -110,7 +110,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
     let (code_window, code_view) = open_desktop_sized(cx, 1600., 900.);
     cx.update_window(code_window, |_, window, cx| {
         code_view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-code".into(),
@@ -125,7 +125,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
                 window.press("ctrl-cmd-z", cx);
                 window.render_frame(cx);
             }
-            assert_eq!(code_view.read(cx).zen_mode, zen, "zen toggle must land before measuring");
+            assert_eq!(code_view.read(cx).pane_layout.zen_mode, zen, "zen toggle must land before measuring");
             let mode = if zen { "zen" } else { "normal" };
             let code_column = window.find("transcript-content-assistant-code").bounds();
             let code = window.find("message-body-assistant-code");
@@ -151,7 +151,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
 fn assistant_prose_measure_follows_the_column_minus_title_inset(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1600., 900.);
     view.update(cx, |view, _| {
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
         view.inspector.inspector_open = false;
         view.transcript.push(TranscriptItem::new(
             "measure-prose".into(),
@@ -188,7 +188,7 @@ fn assistant_prose_measure_follows_the_column_minus_title_inset(cx: &mut TestApp
             );
             window.press("ctrl-cmd-z", cx);
             window.render_frame(cx);
-            assert!(view.read(cx).zen_mode, "zen toggle must land at {base_size}px");
+            assert!(view.read(cx).pane_layout.zen_mode, "zen toggle must land at {base_size}px");
             let zen_column = window.find("transcript-content-measure-prose").bounds();
             let zen_body = window.find("message-body-measure-prose").bounds();
             assert!(
@@ -201,7 +201,7 @@ fn assistant_prose_measure_follows_the_column_minus_title_inset(cx: &mut TestApp
             );
             window.press("ctrl-cmd-z", cx);
             window.render_frame(cx);
-            assert!(!view.read(cx).zen_mode, "zen toggle must release at {base_size}px");
+            assert!(!view.read(cx).pane_layout.zen_mode, "zen toggle must release at {base_size}px");
         })
         .unwrap();
     }
@@ -224,7 +224,7 @@ fn wide_tables_stay_inside_the_conversation_column(cx: &mut TestAppContext) {
         format!("| A | B | C | D | E | F |\n| --- | --- | --- | --- | --- | --- |\n| {long} | b | c | d | e | f |\n");
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-table".into(),
@@ -245,7 +245,7 @@ fn wide_tables_stay_inside_the_conversation_column(cx: &mut TestAppContext) {
                 window.press("ctrl-cmd-z", cx);
                 window.render_frame(cx);
             }
-            assert_eq!(view.read(cx).zen_mode, zen, "zen toggle must land before measuring");
+            assert_eq!(view.read(cx).pane_layout.zen_mode, zen, "zen toggle must land before measuring");
             let mode = if zen { "zen" } else { "normal" };
             let column = window.find("transcript-content-assistant-table").bounds();
             let element = window.find("message-body-assistant-table");
@@ -273,7 +273,7 @@ fn edited_files_card_aligns_with_assistant_prose_and_tool_titles(cx: &mut TestAp
 
     let (window, view) = open_desktop_sized(cx, 1600., 900.);
     view.update(cx, |view, _| {
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
         view.inspector.inspector_open = false;
         view.transcript
             .push(TranscriptItem::new("card-tool".into(), "tool".into(), "Edit".into(), "completed".into()));
@@ -303,7 +303,7 @@ fn edited_files_card_aligns_with_assistant_prose_and_tool_titles(cx: &mut TestAp
                     window.press("ctrl-cmd-z", cx);
                 }
                 window.render_frame(cx);
-                assert_eq!(view.read(cx).zen_mode, zen);
+                assert_eq!(view.read(cx).pane_layout.zen_mode, zen);
                 let body = window.find("message-body-card-answer").bounds();
                 let tool = window.find("tool-title-card-tool").bounds();
                 let footer = window.find("message-actions-card-answer").bounds();

@@ -10,7 +10,7 @@ fn zen_model_button_opens_options_and_commits_effort(cx: &mut TestAppContext) {
             view.workspace = Some(workspace.path().to_path_buf());
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
         });
         window.render_frame(cx);
         assert_eq!(window.find("pick-model").label(), Some("gpt-5.6-sol · Ultrafast"));
@@ -41,7 +41,7 @@ fn zen_mode_button_lists_cli_modes_and_sends_selection(cx: &mut TestAppContext) 
             view.workspace = Some(workspace.path().to_path_buf());
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
         });
         window.render_frame(cx);
         assert_eq!(window.find("composer-mode").label(), Some("Agent mode: Build"));
@@ -91,7 +91,7 @@ fn zen_policy_button_changes_permission_and_blocks_during_active_work(cx: &mut T
             view.workspace = Some(workspace.path().to_path_buf());
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
             view.running = true;
         });
         window.render_frame(cx);
@@ -147,7 +147,7 @@ fn zen_composer_popups_stay_above_input_in_narrow_window(cx: &mut TestAppContext
                 .unwrap()
                 .display_name = "Autonomous".into();
             view.configuration = Some(configuration);
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
         });
         window.render_frame(cx);
     })
@@ -190,7 +190,7 @@ fn zen_surface_spans_the_window_edge_to_edge(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     // The suite baseline is normal mode; opt into zen for this comparison.
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {
@@ -211,7 +211,7 @@ fn zen_surface_spans_the_window_edge_to_edge(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).zen_mode, "the toggle must have exited zen for the rhythm comparison");
+        assert!(!view.read(cx).pane_layout.zen_mode, "the toggle must have exited zen for the rhythm comparison");
     });
 }
 
@@ -227,7 +227,7 @@ fn zen_surface_spans_the_window_edge_to_edge(cx: &mut TestAppContext) {
 fn zen_drag_strip_restores_window_dragging_in_windowed_zen(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {
@@ -253,7 +253,7 @@ fn zen_drag_strip_restores_window_dragging_in_windowed_zen(cx: &mut TestAppConte
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).zen_drag_armed, "clicking the strip ends disarmed");
+        assert!(!view.read(cx).pane_layout.zen_drag_armed, "clicking the strip ends disarmed");
     });
     // Fullscreen hides the lights and cannot move: no strip.
     cx.update_window(window, |_, window, cx| {
@@ -269,7 +269,7 @@ fn zen_drag_strip_restores_window_dragging_in_windowed_zen(cx: &mut TestAppConte
     .unwrap();
     // Normal mode restores the toolbar instead of the strip.
     view.update(cx, |view, cx| {
-        view.zen_mode = false;
+        view.pane_layout.zen_mode = false;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {
@@ -294,7 +294,7 @@ fn composer_speed_badge_is_identical_in_zen_and_normal(cx: &mut TestAppContext) 
         view.update(cx, |view, _| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.configuration = Some(runtime_options_config());
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
         });
         window.render_frame(cx);
         // One layout in every mode: the model summary and the filled speed
@@ -308,7 +308,7 @@ fn composer_speed_badge_is_identical_in_zen_and_normal(cx: &mut TestAppContext) 
 
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode);
+        assert!(!view.read(cx).pane_layout.zen_mode);
         assert_eq!(window.find("pick-model").label(), Some("gpt-5.6-sol · Ultrafast"));
         let badge = window.find("composer-model-speed");
         assert_eq!(badge.role(), Some(gpui_kit::Role::Label));
@@ -318,7 +318,7 @@ fn composer_speed_badge_is_identical_in_zen_and_normal(cx: &mut TestAppContext) 
         // Re-entering zen keeps the very same readout and width.
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         assert_eq!(window.find("composer-model-speed").bounds().size.width, zen_width);
     })
     .unwrap();
@@ -340,7 +340,7 @@ fn composer_buttons_share_one_layout_in_zen_and_normal(cx: &mut TestAppContext) 
             configuration.model = "claude-sonnet-5-extended-thinking-marathon".into();
             configuration
         });
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
     });
 
     for base_size in [14., 24.] {
@@ -418,7 +418,7 @@ fn composer_buttons_share_one_layout_in_zen_and_normal(cx: &mut TestAppContext) 
         }
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode);
+        assert!(!view.read(cx).pane_layout.zen_mode);
         for id in zen_buttons {
             assert!(window.try_find(id).is_some(), "{id} is present in normal mode with the same layout");
         }
@@ -432,7 +432,7 @@ fn zen_toggle_round_trips_through_command_palette(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
-        assert!(!view.read(cx).zen_mode);
+        assert!(!view.read(cx).pane_layout.zen_mode);
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         window.render_frame(cx);
         let toggle = palette_action_id(&super::super::PaletteAction::ToggleZenMode);
@@ -451,7 +451,7 @@ fn zen_toggle_round_trips_through_command_palette(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode, "palette entry enters zen");
+        assert!(view.read(cx).pane_layout.zen_mode, "palette entry enters zen");
         assert_eq!(window.find("zen-mode-toggle").label(), Some("Exit Zen mode"));
 
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
@@ -470,7 +470,7 @@ fn zen_toggle_round_trips_through_command_palette(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode, "palette entry exits zen");
+        assert!(!view.read(cx).pane_layout.zen_mode, "palette entry exits zen");
         assert_eq!(window.find("zen-mode-toggle").label(), Some("Enter Zen mode"));
     })
     .unwrap();
@@ -490,7 +490,7 @@ fn welcome_greeting_stays_aligned_with_the_composer_when_toggling_zen(cx: &mut T
                 window.press("ctrl-cmd-z", cx);
             }
             window.render_frame(cx);
-            assert_eq!(view.read(cx).zen_mode, zen);
+            assert_eq!(view.read(cx).pane_layout.zen_mode, zen);
             let title = window.find(title_id);
             let composer = window.find("message-composer-frame").bounds();
             let transcript = window.find("transcript-scroll").bounds();
@@ -521,10 +521,10 @@ fn zen_toggle_persists_and_relaunch_restores_both_modes(cx: &mut TestAppContext)
     let (window, view) = open_desktop_with_preferences_path(cx, path.clone());
 
     cx.update_window(window, |_, window, cx| {
-        assert!(!view.read(cx).zen_mode, "suite baseline starts in normal mode");
+        assert!(!view.read(cx).pane_layout.zen_mode, "suite baseline starts in normal mode");
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
     })
     .unwrap();
     assert_eq!(
@@ -533,12 +533,12 @@ fn zen_toggle_persists_and_relaunch_restores_both_modes(cx: &mut TestAppContext)
         "the toggle persists the explicit choice"
     );
     let (_zen_window, zen_view) = open_desktop_sized_with_preferences_path(cx, 1280., 900., path.clone(), false);
-    cx.update(|cx| assert!(zen_view.read(cx).zen_mode, "relaunch restores zen"));
+    cx.update(|cx| assert!(zen_view.read(cx).pane_layout.zen_mode, "relaunch restores zen"));
 
     cx.update_window(window, |_, window, cx| {
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).zen_mode);
+        assert!(!view.read(cx).pane_layout.zen_mode);
     })
     .unwrap();
     assert_eq!(
@@ -547,7 +547,7 @@ fn zen_toggle_persists_and_relaunch_restores_both_modes(cx: &mut TestAppContext)
         "the toggle persists the way back too"
     );
     let (_normal_window, normal_view) = open_desktop_sized_with_preferences_path(cx, 1280., 900., path, false);
-    cx.update(|cx| assert!(!normal_view.read(cx).zen_mode, "relaunch restores normal mode"));
+    cx.update(|cx| assert!(!normal_view.read(cx).pane_layout.zen_mode, "relaunch restores normal mode"));
 }
 
 #[gpui_kit::test]
@@ -561,7 +561,7 @@ fn zen_attach_button_opens_the_picker_with_workspace_and_disables_without(cx: &m
     cx.update_window(window, |_, window, cx| {
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         window.click("attach-files", cx);
         window.render_frame(cx);
         assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "disabled attach opens nothing");

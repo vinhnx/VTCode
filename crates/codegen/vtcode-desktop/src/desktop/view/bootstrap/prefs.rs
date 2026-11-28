@@ -51,10 +51,10 @@ impl DesktopView {
     pub(super) fn apply_loaded_preferences(&mut self, cx: &mut Context<Self>) {
         let preferences = &mut self.preferences;
         preferences.follow_cli_theme = Some(preferences.follow_cli_theme.unwrap_or(preferences.theme.is_none()));
-        self.sidebar_width = preferences.sidebar_width();
+        self.pane_layout.sidebar_width = preferences.sidebar_width();
         self.terminal_panel.terminal_panel_height = preferences.terminal_panel_height();
         self.terminal_panel.terminal_panel_width = preferences.terminal_panel_width();
-        self.inspector_width = preferences.inspector_width();
+        self.pane_layout.inspector_width = preferences.inspector_width();
         self.apply_typography(cx);
         self.refresh_dock_icon();
         self.inspector.inspector_open = false;
@@ -65,11 +65,12 @@ impl DesktopView {
     /// every layout change (pointer drop, key release, and discrete toggles),
     /// so it also retires any deferred splitter-key write.
     pub(in crate::desktop::view) fn save_preferences(&mut self) {
-        self.layout_save_pending = false;
+        self.pane_layout.layout_save_pending = false;
         self.preferences.theme = Some(self.theme_id.clone());
         self.preferences.inspector_open = Some(self.inspector.inspector_open);
-        self.preferences.zen_mode = Some(self.zen_mode);
-        self.preferences.set_widths(self.sidebar_width, self.inspector_width);
+        self.preferences.zen_mode = Some(self.pane_layout.zen_mode);
+        self.preferences
+            .set_widths(self.pane_layout.sidebar_width, self.pane_layout.inspector_width);
         self.preferences
             .set_terminal_panel_height(self.terminal_panel.terminal_panel_height);
         self.preferences

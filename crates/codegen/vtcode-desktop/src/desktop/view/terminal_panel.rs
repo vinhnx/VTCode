@@ -431,7 +431,7 @@ impl DesktopView {
             // Card recipe shared with the workspace/inspector surfaces: the
             // dock wrapper behind this panel paints the chrome it floats on.
             .rounded_lg()
-            .when(self.zen_mode, |panel| panel.rounded_none())
+            .when(self.pane_layout.zen_mode, |panel| panel.rounded_none())
             .bg(colors.background)
             .child(
                 div()

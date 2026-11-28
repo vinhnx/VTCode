@@ -106,7 +106,7 @@ fn terminal_dock_right_places_panel_beside_content(cx: &mut TestAppContext) {
 fn terminal_dock_zen_stays_flush(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_workspace_terminal(cx);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {
@@ -128,7 +128,7 @@ fn terminal_dock_zen_stays_flush(cx: &mut TestAppContext) {
 fn terminal_dock_zen_side_stays_flush(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_workspace_terminal(cx);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         view.set_terminal_position(TerminalPosition::Left, cx);
     });
     cx.update_window(window, |_, window, cx| {

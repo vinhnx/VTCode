@@ -5,7 +5,7 @@ fn nav_tracks_cap_icons_and_route_the_rest_to_overflow(cx: &mut TestAppContext) 
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(std::env::temp_dir());
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -55,7 +55,7 @@ fn overflow_menus_pin_their_items(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(std::env::temp_dir());
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -96,7 +96,7 @@ fn overflow_labels_carry_control_state(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(std::env::temp_dir());
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
         view.terminal_panel.terminal_visible = true;
         view.inspector.inspector_open = true;
         view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities;

@@ -5,7 +5,7 @@ fn inspector_tabs_expose_selection_and_keyboard_navigation(cx: &mut TestAppConte
     let (window, view) = open_desktop_sized(cx, 600., 900.);
     // Narrow the rail so the scroll-reveal assertions below hold by
     // construction; the default width fits every tab (see the fit test).
-    view.update(cx, |view, _| view.inspector_width = 240.);
+    view.update(cx, |view, _| view.pane_layout.inspector_width = 240.);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.within("inspector-tabs").find(0usize).role(), Some(gpui_kit::Role::Tab));
@@ -47,7 +47,7 @@ fn inspector_tabs_fit_without_scrolling_at_default_width(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(
-            (view.read(cx).inspector_width - 474.).abs() < f32::EPSILON,
+            (view.read(cx).pane_layout.inspector_width - 474.).abs() < f32::EPSILON,
             "baseline pins the default width this fit is measured against"
         );
         let bar = window.find("inspector-tabs-focus").bounds();
@@ -98,7 +98,7 @@ fn inspector_programmatic_selection_reveals_selected_tab(cx: &mut TestAppContext
     let (window, view) = open_desktop_sized(cx, 600., 900.);
     // Narrow the rail so the scroll-reveal assertions below hold by
     // construction; the default width fits every tab (see the fit test).
-    view.update(cx, |view, _| view.inspector_width = 240.);
+    view.update(cx, |view, _| view.pane_layout.inspector_width = 240.);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_utilities(cx));

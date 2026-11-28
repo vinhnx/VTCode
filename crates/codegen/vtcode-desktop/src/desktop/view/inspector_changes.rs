@@ -81,8 +81,8 @@ impl DesktopView {
     /// Postcondition: `inspector_open` holds, `inspector_tab == tab`, and
     /// `zen_mode` is off.
     pub(super) fn open_inspector_tab(&mut self, tab: InspectorTab, cx: &mut Context<Self>) {
-        self.zen_mode = false;
-        self.zen_inspector_revealed = false;
+        self.pane_layout.zen_mode = false;
+        self.pane_layout.zen_inspector_revealed = false;
         self.reveal_inspector_tab(tab, cx);
     }
 
@@ -90,8 +90,8 @@ impl DesktopView {
     /// In Zen the dock is hidden until explicitly requested; the reveal flag
     /// keeps it visible for this Zen session without persisting a mode change.
     pub(super) fn reveal_inspector_tab(&mut self, tab: InspectorTab, cx: &mut Context<Self>) {
-        if self.zen_mode {
-            self.zen_inspector_revealed = true;
+        if self.pane_layout.zen_mode {
+            self.pane_layout.zen_inspector_revealed = true;
         }
         self.inspector.inspector_open = true;
         self.set_inspector_tab(tab, cx);
@@ -141,7 +141,7 @@ impl DesktopView {
         let panel = div()
             .id("inspector-panel")
             .test_support()
-            .w(px(self.inspector_width))
+            .w(px(self.pane_layout.inspector_width))
             .min_w(px(MIN_PANE_WIDTH))
             .h_full()
             .min_h_0()
@@ -151,7 +151,10 @@ impl DesktopView {
             .bg(colors.background)
             // Fullscreen Zen has no drag strip above the floating chrome, so
             // a revealed dock clears the same header band as the browser page.
-            .when(self.zen_mode && self.zen_inspector_revealed && window.is_fullscreen(), |panel| panel.pt_10())
+            .when(
+                self.pane_layout.zen_mode && self.pane_layout.zen_inspector_revealed && window.is_fullscreen(),
+                |panel| panel.pt_10(),
+            )
             .when_some(goal_pin, |panel, pin| panel.child(pin))
             .child(self.render_inspector_tab_bar(cx));
 

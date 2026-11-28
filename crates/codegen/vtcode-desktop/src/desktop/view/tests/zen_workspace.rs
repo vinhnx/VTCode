@@ -90,7 +90,7 @@ fn zen_mode_hides_navigation_and_floats_the_toggle(cx: &mut TestAppContext) {
             "VT Code".into(),
             "Conversation remains visible.".into(),
         ));
-        view.sidebar_open = true;
+        view.pane_layout.sidebar_open = true;
         view.inspector.inspector_open = true;
         view.preferences.show_status_bar = true;
     });
@@ -582,7 +582,7 @@ fn zen_empty_state_shows_workspace_identity_below_the_greeting(cx: &mut TestAppC
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -610,7 +610,7 @@ fn zen_empty_state_without_workspace_keeps_picker_in_composer_context(cx: &mut T
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = None;
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -632,7 +632,7 @@ fn zen_composer_pairs_option_controls_with_send_action(cx: &mut TestAppContext) 
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         view.configuration = Some({
             let mut configuration = runtime_options_config();
             configuration.provider = "anthropic".into();
@@ -697,7 +697,7 @@ fn zen_composer_accepts_keyboard_input_without_focus_ring(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
 
         // The card shows no focus ring; the caret still marks the field, so
         // focusing and typing must work exactly as in the default composer.

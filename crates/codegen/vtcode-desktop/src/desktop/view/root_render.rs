@@ -56,23 +56,23 @@ impl DesktopView {
         // the user's text-size setting.
         let rem = window.rem_size().as_f32();
         let workspace_padding = 2. * rem; // workspace-surface `p_4`
-        let pane_padding = if self.zen_mode { 0. } else { 1.5 * rem }; // pane-root `p_3` (Zen uses `p_0`)
+        let pane_padding = if self.pane_layout.zen_mode { 0. } else { 1.5 * rem }; // pane-root `p_3` (Zen uses `p_0`)
         let content_padding = 1.5 * rem; // centering wrapper `px_3`
         let gap = 0.75 * rem; // root row `gap_3` and terminal dock's content-side `px_3`
 
-        let navigation_visible = self.preferences.navigation_visible() && !self.zen_mode;
+        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_footprint = if !navigation_visible {
             0.
-        } else if (self.sidebar_open || self.navigation_peek) && !compact_viewport(window) {
-            self.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
+        } else if (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek) && !compact_viewport(window) {
+            self.pane_layout.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
         } else {
             NAVIGATION_RAIL_WIDTH
         };
         let inspector_visible = self.inspector.inspector_open
             && self.workspace.is_some()
-            && (!self.zen_mode || self.zen_inspector_revealed);
+            && (!self.pane_layout.zen_mode || self.pane_layout.zen_inspector_revealed);
         let inspector_footprint = if inspector_visible {
-            self.inspector_width + gap
+            self.pane_layout.inspector_width + gap
         } else {
             0.
         };
@@ -80,7 +80,7 @@ impl DesktopView {
         let side_terminal = self.terminal_panel.terminal_visible
             && matches!(terminal_position, preferences::TerminalPosition::Left | preferences::TerminalPosition::Right);
         let terminal_footprint = if side_terminal {
-            self.preferences.terminal_panel_width() + if self.zen_mode { 0. } else { gap }
+            self.preferences.terminal_panel_width() + if self.pane_layout.zen_mode { 0. } else { gap }
         } else {
             0.
         };
@@ -116,11 +116,11 @@ impl DesktopView {
             .h_full()
             .flex()
             .flex_col()
-            .when(multi_tab && !self.zen_mode, |column| column.child(self.render_thread_tabs(cx)))
+            .when(multi_tab && !self.pane_layout.zen_mode, |column| column.child(self.render_thread_tabs(cx)))
             .when(
                 !multi_tab
                     && (!self.transcript.is_empty() || self.selected_session_id.is_some())
-                    && !self.zen_mode
+                    && !self.pane_layout.zen_mode
                     && !self.pending_blank_transition(),
                 |column| column.child(self.render_thread_header(cx.theme())),
             )
@@ -149,7 +149,7 @@ impl DesktopView {
             .rounded_xl()
             // Zen is the distraction-free surface: the card runs edge to edge,
             // so square corners meet the title bar and window sides flush.
-            .when(self.zen_mode, |card| card.rounded_none())
+            .when(self.pane_layout.zen_mode, |card| card.rounded_none())
             .child(conversation);
         // The inspector is a separated card beside the workspace surface,
         // not nested in it: the row gap matches the pane padding so the
@@ -188,7 +188,7 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let zen = self.zen_mode;
+        let zen = self.pane_layout.zen_mode;
         let dock = div()
             .id("terminal-dock")
             .test_support()
@@ -243,8 +243,8 @@ impl Render for DesktopView {
         let colors = cx.theme().colors;
         let inspector_visible = self.inspector.inspector_open
             && self.workspace.is_some()
-            && (!self.zen_mode || self.zen_inspector_revealed);
-        let navigation_visible = self.preferences.navigation_visible() && !self.zen_mode;
+            && (!self.pane_layout.zen_mode || self.pane_layout.zen_inspector_revealed);
+        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_on_right = self.preferences.navigation_on_right();
         // Compact layout: a narrow viewport yields the sidebar to its rail
         // on every route so the main column (and its title bar) stays
@@ -263,12 +263,14 @@ impl Render for DesktopView {
                 // The sidebar mounts beside every route, so the picker must
                 // work there too; only a hidden sidebar retires its flag.
                 WorkspacePickerSurface::Sidebar => {
-                    navigation_visible && (self.sidebar_open || self.navigation_peek) && !narrow_panel
+                    navigation_visible
+                        && (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek)
+                        && !narrow_panel
                 }
                 WorkspacePickerSurface::Welcome => route == Route::Workspace && self.welcome_workspace_chip_visible(),
                 WorkspacePickerSurface::Composer => {
                     route == Route::Workspace
-                        && self.zen_mode
+                        && self.pane_layout.zen_mode
                         && self.workspace.is_none()
                         && !self.workspace_selection_pending
                 }
@@ -312,7 +314,7 @@ impl Render for DesktopView {
             .when(window.is_fullscreen(), |pane| pane.pt_0())
             // Zen is distraction-free: the conversation spans the window edge
             // to edge beneath the title bar, with no chrome rhythm inset.
-            .when(self.zen_mode, |pane| pane.p_0())
+            .when(self.pane_layout.zen_mode, |pane| pane.p_0())
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -327,7 +329,7 @@ impl Render for DesktopView {
         // content (a fullscreen window cannot move, so nothing renders
         // there) and the zen toggle floats above it, painted after the
         // content.
-        let top_chrome = if self.zen_mode {
+        let top_chrome = if self.pane_layout.zen_mode {
             (!window.is_fullscreen()).then(|| self.render_zen_drag_strip(cx))
         } else {
             Some(self.render_toolbar(window, cx))
@@ -364,8 +366,10 @@ impl Render for DesktopView {
             .when(terminal_bottom, |main| {
                 main.child(self.render_terminal_dock(preferences::TerminalPosition::Bottom, navigation_visible, cx))
             })
-            .when(self.preferences.show_status_bar && !self.zen_mode, |main| main.child(self.render_status_bar(cx)))
-            .when(self.zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)));
+            .when(self.preferences.show_status_bar && !self.pane_layout.zen_mode, |main| {
+                main.child(self.render_status_bar(cx))
+            })
+            .when(self.pane_layout.zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)));
         let mut body = div()
             .size_full()
             .flex()
@@ -375,7 +379,7 @@ impl Render for DesktopView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
-                    if this.resizing.take().is_some() {
+                    if this.pane_layout.resizing.take().is_some() {
                         this.save_preferences();
                         cx.notify();
                     }
@@ -420,12 +424,12 @@ impl Render for DesktopView {
             )
             .on_action(cx.listener(|view, _: &ToggleSidebar, _, cx| {
                 if view.preferences.navigation_visible() {
-                    view.sidebar_open.toggle();
+                    view.pane_layout.sidebar_open.toggle();
                 } else {
                     view.preferences.navigation_visible = Some(true);
                     view.save_preferences();
                 }
-                view.navigation_peek = false;
+                view.pane_layout.navigation_peek = false;
                 cx.notify();
             }))
             .on_action(cx.listener(|view, _: &ToggleTerminal, window, cx| {
@@ -590,14 +594,16 @@ impl Render for DesktopView {
             let sidebar = div().relative().h_full().flex_shrink_0();
             let sidebar = if navigation_on_right {
                 sidebar
-                    .when(self.sidebar_open && !narrow_panel, |sidebar| {
+                    .when(self.pane_layout.sidebar_open && !narrow_panel, |sidebar| {
                         sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx))
                     })
                     .child(navigation)
             } else {
-                sidebar.child(navigation).when(self.sidebar_open && !narrow_panel, |sidebar| {
-                    sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx))
-                })
+                sidebar
+                    .child(navigation)
+                    .when(self.pane_layout.sidebar_open && !narrow_panel, |sidebar| {
+                        sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx))
+                    })
             };
             if navigation_on_right {
                 body = body.child(main).child(sidebar);

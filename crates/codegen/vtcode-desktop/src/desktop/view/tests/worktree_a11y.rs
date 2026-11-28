@@ -738,7 +738,7 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         // Routes unmount the workspace, so measure the initial layout before opening settings.
         view.update(cx, |view, _| {
-            view.sidebar_open = true;
+            view.pane_layout.sidebar_open = true;
         });
         window.render_frame(cx);
         let initial_navigation = window.find("primary-navigation").bounds();
@@ -777,7 +777,7 @@ fn hidden_navigation_moves_its_actions_to_the_header_and_can_be_restored(cx: &mu
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.preferences.navigation_visible = Some(false);
-        view.sidebar_open = true;
+        view.pane_layout.sidebar_open = true;
         view.inspector.inspector_open = false;
     });
 
@@ -817,7 +817,7 @@ fn zen_mode_is_active_on_fresh_launch(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized_with_preferences_path(cx, 1280., 900., isolate_preferences(), false);
 
     cx.update_window(window, |_, window, cx| {
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         window.render_frame(cx);
         // Navigation defaults to visible, so its absence proves zen.
         assert!(window.try_find("navigation-rail").is_none());
@@ -829,7 +829,7 @@ fn zen_mode_is_active_on_fresh_launch(cx: &mut TestAppContext) {
 
         view.update(cx, |view, _| view.workspace = Some(std::env::temp_dir()));
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         assert!(window.try_find("welcome").is_none());
         assert!(window.try_find("composer-context").is_none());
     })
@@ -939,7 +939,7 @@ fn rail_history_holds_its_lane_when_the_rail_expands(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(std::env::temp_dir());
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -947,7 +947,7 @@ fn rail_history_holds_its_lane_when_the_rail_expands(cx: &mut TestAppContext) {
         assert!(window.try_find("nav-new-thread").is_some());
         let collapsed = window.find("nav-browse-threads").bounds();
 
-        view.update(cx, |view, _| view.sidebar_open = true);
+        view.update(cx, |view, _| view.pane_layout.sidebar_open = true);
         window.render_frame(cx);
         assert!(window.try_find("project-thread-sidebar").is_some());
         assert!(window.try_find("nav-new-thread").is_none());

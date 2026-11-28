@@ -114,7 +114,7 @@ fn long_command_wraps_and_copies_without_overlaying_code(cx: &mut TestAppContext
     let command = format!("printf '%s' {}", "argument ".repeat(30));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             let mut item =
                 TranscriptItem::new("long-command".into(), "tool".into(), "Run command".into(), "done".into());

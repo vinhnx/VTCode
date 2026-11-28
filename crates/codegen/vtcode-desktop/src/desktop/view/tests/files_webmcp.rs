@@ -5,7 +5,7 @@ fn transcript_content_column_is_centered_and_uses_scroller_inset(cx: &mut TestAp
     let (window, view) = open_desktop_sized(cx, 1600., 900.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-center".into(),
@@ -87,7 +87,7 @@ fn user_bubble_grows_with_multiline_content_without_clipping(cx: &mut TestAppCon
     let (window, view) = open_desktop_sized(cx, 1600., 900.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "user-single".into(),
@@ -942,7 +942,7 @@ fn oversized_encoded_submission_keeps_composer_attachments_and_connection(cx: &m
 fn zen_no_workspace_composer_keeps_the_workspace_popover(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         view.workspace = None;
         view.preferences.recent_workspaces = vec!["/project/alpha".into(), "/project/beta".into()];
         cx.notify();
@@ -968,7 +968,7 @@ fn zen_no_workspace_webmcp_button_opens_connections_settings(cx: &mut TestAppCon
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(1);
     view.update(cx, |view, _| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         view.workspace = None;
         view.backend = Some(BackendHandle { commands });
     });

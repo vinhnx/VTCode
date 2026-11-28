@@ -158,7 +158,7 @@ fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestApp
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.composer_panel
                 .composer
@@ -208,7 +208,7 @@ fn model_popup_follows_composer_above_growing_input(cx: &mut TestAppContext) {
         view.update(cx, |view, _cx| {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
         });
         // The trigger pill records its bounds on the composer's first frame;
@@ -269,7 +269,7 @@ fn enlarged_model_popup_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
             view.preferences.set_ui_font_size(ThemeMode::Light, 24);
             view.apply_typography(cx);
             view.configuration = Some(runtime_options_config());
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.open_model_palette(window, cx);
         });
@@ -509,7 +509,7 @@ fn quick_model_picker_omits_recommendations_and_keeps_full_search_visible(cx: &m
                     capabilities: None,
                 })
                 .collect();
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
@@ -744,7 +744,7 @@ fn palette_triggers_show_open_state_while_their_popup_is_up(cx: &mut TestAppCont
         view.update(cx, |view, _cx| {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
         });
         window.render_frame(cx);

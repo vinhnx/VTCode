@@ -371,7 +371,7 @@ fn release_notes_banner_shows_on_the_welcome_screen(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized_with_preferences_path(cx, 1280., 900., isolate_preferences(), false);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _cx| {
-            view.zen_mode = false;
+            view.pane_layout.zen_mode = false;
             view.workspace = None;
             view.selected_session_id = None;
             view.handle_update_status_response(post_update_payload());
@@ -389,7 +389,7 @@ fn release_notes_banner_shows_in_zen_mode(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _cx| {
-            view.zen_mode = true;
+            view.pane_layout.zen_mode = true;
             view.handle_update_status_response(post_update_payload());
         });
         window.render_frame(cx);

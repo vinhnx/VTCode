@@ -89,14 +89,14 @@ fn zen_home_action_returns_to_workspace_without_changing_the_sidebar(cx: &mut Te
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         assert_eq!(view.read(cx).current_route(), Route::Settings);
-        let before = view.read(cx).sidebar_open;
+        let before = view.read(cx).pane_layout.sidebar_open;
         // The top-right Home button is gone; the documented ⌘⇧H path must
         // still reach the same handler from inside Zen.
         window.press("cmd-shift-h", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).current_route(), Route::Workspace);
-        assert!(view.read(cx).zen_mode);
-        assert_eq!(view.read(cx).sidebar_open, before);
+        assert!(view.read(cx).pane_layout.zen_mode);
+        assert_eq!(view.read(cx).pane_layout.sidebar_open, before);
         assert!(!view.read(cx).preferences.navigation_visible());
         assert!(window.try_find("primary-navigation").is_none());
         assert_eq!(window.find("zen-mode-toggle").bounds(), toggle, "toggle stays pinned after Home");
@@ -156,14 +156,14 @@ fn zen_utilities_button_opens_the_utilities_without_exiting_zen(cx: &mut TestApp
         window.render_frame(cx);
         assert!(view.read(cx).inspector.inspector_open, "Zen Utilities opens the inspector");
         assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Utilities);
-        assert!(view.read(cx).zen_mode, "opening Utilities keeps the user's Zen choice");
+        assert!(view.read(cx).pane_layout.zen_mode, "opening Utilities keeps the user's Zen choice");
         assert!(window.try_find("utilities-pane").is_some(), "the dock renders beside the Zen conversation");
 
         // Closing the revealed dock stays in Zen: the panel is an explicit
         // reveal, not a mode switch.
         window.click("close-inspector", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         assert!(!view.read(cx).inspector.inspector_open);
         assert!(window.try_find("utilities-pane").is_none());
     })
@@ -186,7 +186,7 @@ fn fullscreen_zen_utilities_dock_clears_the_floating_chrome(cx: &mut TestAppCont
         view.update(cx, |view, cx| view.open_utilities(cx));
         window.render_frame(cx);
         assert!(window.is_fullscreen());
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
         let chrome = window.find("zen-mode-toggle").bounds();
         let utilities = window.find("utilities-pane").bounds();
         assert!(
@@ -214,7 +214,7 @@ fn zen_new_thread_button_starts_a_thread(cx: &mut TestAppContext) {
         assert_ne!(button.disabled(), Some(true), "new thread is available in Zen");
         window.click("nav-new-thread", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).zen_mode);
+        assert!(view.read(cx).pane_layout.zen_mode);
     })
     .unwrap();
 }

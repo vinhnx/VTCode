@@ -158,7 +158,7 @@ impl DesktopView {
 
     pub(super) fn render_navigation(&mut self, narrow_panel: bool, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let expanded = (self.sidebar_open || self.navigation_peek) && !narrow_panel;
+        let expanded = (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek) && !narrow_panel;
         let navigation_on_right = self.preferences.navigation_on_right();
         let rail = div()
             .id("navigation-rail")
@@ -180,8 +180,8 @@ impl DesktopView {
                 div()
                     .id("nav-home-hover")
                     .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
-                        if *hovered && !view.sidebar_open {
-                            view.navigation_peek = true;
+                        if *hovered && !view.pane_layout.sidebar_open {
+                            view.pane_layout.navigation_peek = true;
                             cx.notify();
                         }
                     }))
@@ -230,8 +230,8 @@ impl DesktopView {
             .flex()
             .gap_1()
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
-                if !hovered && view.navigation_peek {
-                    view.navigation_peek = false;
+                if !hovered && view.pane_layout.navigation_peek {
+                    view.pane_layout.navigation_peek = false;
                     cx.notify();
                 }
             }));

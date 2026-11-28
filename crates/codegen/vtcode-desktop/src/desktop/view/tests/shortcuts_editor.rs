@@ -89,7 +89,7 @@ fn shortcut_capture_suppresses_bound_chords_and_rejects_reserved(cx: &mut TestAp
         });
         window.render_frame(cx);
         select_settings_category(window, 3, cx);
-        let sidebar_open = view.read(cx).sidebar_open;
+        let sidebar_open = view.read(cx).pane_layout.sidebar_open;
         window.click("shortcut-edit-commands", cx);
         window.render_frame(cx);
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "pencil click arms capture");
@@ -128,7 +128,7 @@ fn shortcut_capture_suppresses_bound_chords_and_rejects_reserved(cx: &mut TestAp
                 .contains("already assigned")
         );
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "rejections keep capturing");
-        assert_eq!(view.read(cx).sidebar_open, sidebar_open, "captured chords stay inert inside settings");
+        assert_eq!(view.read(cx).pane_layout.sidebar_open, sidebar_open, "captured chords stay inert inside settings");
         window.press("left", cx);
         window.render_frame(cx);
         assert!(window.try_find("shortcut-search").is_some(), "arrows never navigate away mid-capture");
@@ -182,7 +182,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
     })
     .unwrap();
     cx.update(|cx| assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "pencil click arms capture"));
-    let sidebar_open = cx.update(|cx| view.read(cx).sidebar_open);
+    let sidebar_open = cx.update(|cx| view.read(cx).pane_layout.sidebar_open);
 
     cx.update_window(window, |_, window, cx| window.press("cmd-b", cx)).unwrap();
     cx.run_until_parked();
@@ -196,7 +196,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
                 .is_some_and(|message| message.contains("already assigned")),
             "cmd-b reaches the capture validator and is rejected as a duplicate"
         );
-        assert_eq!(view.read(cx).sidebar_open, sidebar_open, "suppressed chord stays inert while capturing")
+        assert_eq!(view.read(cx).pane_layout.sidebar_open, sidebar_open, "suppressed chord stays inert while capturing")
     });
 
     cx.update_window(window, |_, window, cx| window.dispatch_action(Box::new(super::super::ToggleSidebar), cx))
@@ -205,7 +205,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
     cx.update(|cx| {
         assert_ne!(
-            view.read(cx).sidebar_open,
+            view.read(cx).pane_layout.sidebar_open,
             sidebar_open,
             "direct dispatch reaches the root handler with DESKTOP/SETTINGS contexts removed"
         )

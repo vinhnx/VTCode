@@ -392,7 +392,7 @@ impl DesktopView {
                 .rounded_xl()
                 .bg(colors.secondary)
                 // Fullscreen Zen has no drag strip above the floating chrome.
-                .when(self.zen_mode && window.is_fullscreen(), |panel| panel.pt_10())
+                .when(self.pane_layout.zen_mode && window.is_fullscreen(), |panel| panel.pt_10())
                 // Inner presses stop here so the gutter only sees true
                 // background presses.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

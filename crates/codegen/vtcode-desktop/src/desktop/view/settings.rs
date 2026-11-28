@@ -445,7 +445,7 @@ impl DesktopView {
         }
 
         self.preferences.navigation_visible = Some(visible);
-        self.navigation_peek = false;
+        self.pane_layout.navigation_peek = false;
         self.save_preferences();
         cx.notify();
     }

@@ -12,7 +12,7 @@ impl DesktopView {
 
     pub(super) fn render_welcome(&self, connecting: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let (group_id, group_label, title_id) = if self.zen_mode {
+        let (group_id, group_label, title_id) = if self.pane_layout.zen_mode {
             ("zen-welcome", rust_i18n::t!("app.transcript.zen_start_label"), "zen-welcome-prompt")
         } else {
             ("welcome", rust_i18n::t!("app.transcript.welcome_label"), "welcome-prompt")

@@ -64,7 +64,7 @@ impl DesktopView {
     /// at a time just as they do for Back/Escape.
     pub(super) fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        if std::mem::take(&mut self.navigation_peek) {
+        if std::mem::take(&mut self.pane_layout.navigation_peek) {
             cx.notify();
         }
         if self.current_route() != Route::Workspace {
@@ -370,12 +370,12 @@ impl DesktopView {
         // The inspector hides while a panel owns the content slot; flipping
         // invisible state would surprise on return, so the toggle waits.
         if self.workspace.is_some() && self.current_route() == Route::Workspace {
-            if self.zen_mode {
+            if self.pane_layout.zen_mode {
                 // Zen hides the dock until it is explicitly revealed. Once
                 // revealed it renders, so the toggle closes it in place
                 // instead of flipping hidden state or leaving Zen.
-                if self.zen_inspector_revealed {
-                    self.zen_inspector_revealed = false;
+                if self.pane_layout.zen_inspector_revealed {
+                    self.pane_layout.zen_inspector_revealed = false;
                     self.inspector.inspector_open = false;
                 } else {
                     self.reveal_inspector_tab(self.inspector.inspector_tab, cx);
@@ -389,13 +389,13 @@ impl DesktopView {
     }
 
     pub(super) fn toggle_zen_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.zen_mode.toggle();
+        self.pane_layout.zen_mode.toggle();
         // A reveal is scoped to one Zen session: entering must not surface a
         // dock left open in normal mode, and leaving restores it from the
         // persisted `inspector_open` preference.
-        self.zen_inspector_revealed = false;
-        self.navigation_peek = false;
-        if self.zen_mode {
+        self.pane_layout.zen_inspector_revealed = false;
+        self.pane_layout.navigation_peek = false;
+        if self.pane_layout.zen_mode {
             self.activate_composer(window, cx);
         } else {
             self.focus_composer(window, cx);
@@ -427,7 +427,7 @@ impl DesktopView {
     pub(super) fn content_width(&self) -> f32 {
         match self.preferences.chat_width() {
             preferences::ChatWidth::Comfortable => {
-                if self.zen_mode {
+                if self.pane_layout.zen_mode {
                     Self::ZEN_CONTENT_WIDTH
                 } else {
                     Self::CONTENT_WIDTH
@@ -537,9 +537,9 @@ impl DesktopView {
             // Panel-interior layers first (typed editor, capture, palette,
             // config page to its tab), then the previous history entry.
             self.disarm_double_escape();
-        } else if self.navigation_peek {
+        } else if self.pane_layout.navigation_peek {
             self.disarm_double_escape();
-            self.navigation_peek = false;
+            self.pane_layout.navigation_peek = false;
             cx.notify();
         } else if self.palette.is_some() {
             self.disarm_double_escape();

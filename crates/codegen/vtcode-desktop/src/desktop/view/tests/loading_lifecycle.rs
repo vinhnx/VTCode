@@ -9,7 +9,7 @@ fn connecting_status_keeps_the_welcome_greeting_in_place(cx: &mut TestAppContext
         view.update(cx, |view, _| view.initialize_backend(BackendHandle { commands }));
         for (zen, prompt_id) in [(false, "welcome-prompt"), (true, "zen-welcome-prompt")] {
             view.update(cx, |view, cx| {
-                view.zen_mode = zen;
+                view.pane_layout.zen_mode = zen;
                 view.workspace = None;
                 view.workspace_selection_pending = true;
                 view.session_load.session_request = None;

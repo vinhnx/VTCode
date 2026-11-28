@@ -220,6 +220,8 @@ mod appearance_controls_state;
 use appearance_controls_state::AppearanceControlsState;
 mod theme_picker_state;
 use theme_picker_state::ThemePickerState;
+mod pane_layout_state;
+use pane_layout_state::PaneLayoutState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -416,6 +418,8 @@ struct DesktopView {
     pub(super) appearance_controls: AppearanceControlsState,
     /// Light/dark theme grids, their scroll handles, and the theme editor.
     pub(super) theme_picker: ThemePickerState,
+    /// Sidebar, Zen mode, pane widths, and splitter resizing.
+    pub(super) pane_layout: PaneLayoutState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -519,7 +523,6 @@ struct DesktopView {
     theme_mode: ThemeMode,
     palette_return_focus: Option<FocusHandle>,
     palette_focus: FocusHandle,
-    sidebar_resize_focus: FocusHandle,
     route_history: RouteHistory,
     route_motion: NavigationMotion<Route>,
     chat_motion: NavigationMotion<(Option<String>, bool)>,
@@ -573,18 +576,7 @@ struct DesktopView {
     login_item_status: Option<login_items::LoginItemStatus>,
     system_motion_baseline: bool,
     default_code_font: gpui_kit::SharedString,
-    sidebar_open: bool,
-    navigation_peek: bool,
     hovered_message: Option<String>,
-    zen_mode: bool,
-    zen_inspector_revealed: bool,
-    zen_drag_armed: bool,
-    sidebar_width: f32,
-    inspector_width: f32,
-    resizing: Option<PaneResize>,
-    /// Splitter arrow-key resizes defer the write to key release: key repeat
-    /// fires many presses per physical press, so this avoids an fsync each one.
-    layout_save_pending: bool,
 }
 
 #[cfg(test)]

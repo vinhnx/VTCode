@@ -1,0 +1,50 @@
+//! Pane layout state: sidebar visibility and hover peek, Zen mode and its
+//! transient inspector reveal and drag strip, pane widths, and splitter
+//! resizing.
+//! Extracted from `DesktopView` as an embedded sub-state cluster.
+
+use super::*;
+
+/// Retained per-view state owned by `DesktopView` as `pane_layout`; field
+/// doc comments carry the invariants.
+pub(crate) struct PaneLayoutState {
+    /// Whether the navigation sidebar is pinned open.
+    pub(super) sidebar_open: bool,
+    /// Hovering the home rail while the sidebar is closed shows it
+    /// temporarily; leaving the panel clears the peek.
+    pub(super) navigation_peek: bool,
+    /// Zen mode hides the sidebar and inspector dock.
+    pub(super) zen_mode: bool,
+    /// Keeps the inspector visible for this Zen session after an explicit
+    /// reveal, without persisting a mode change.
+    pub(super) zen_inspector_revealed: bool,
+    /// Left button is down on the Zen drag strip (Zen owns window dragging).
+    pub(super) zen_drag_armed: bool,
+    /// Current sidebar and inspector widths in logical pixels.
+    pub(super) sidebar_width: f32,
+    pub(super) inspector_width: f32,
+    /// Splitter drag in progress, if any.
+    pub(super) resizing: Option<PaneResize>,
+    /// Splitter arrow-key resizes defer the write to key release: key repeat
+    /// fires many presses per physical press, so this avoids an fsync each one.
+    pub(super) layout_save_pending: bool,
+    /// Tab stop for keyboard resizing of the sidebar splitter.
+    pub(super) sidebar_resize_focus: FocusHandle,
+}
+
+impl PaneLayoutState {
+    pub(super) fn new(cx: &mut Context<DesktopView>, zen_mode: bool) -> Self {
+        Self {
+            sidebar_open: false,
+            navigation_peek: false,
+            zen_mode,
+            zen_inspector_revealed: false,
+            zen_drag_armed: false,
+            sidebar_width: 270.0,
+            inspector_width: preferences::DEFAULT_INSPECTOR_WIDTH,
+            resizing: None,
+            layout_save_pending: false,
+            sidebar_resize_focus: cx.focus_handle().tab_stop(true),
+        }
+    }
+}

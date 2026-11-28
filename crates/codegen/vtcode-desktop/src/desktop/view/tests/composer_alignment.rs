@@ -244,7 +244,7 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
 fn composer_button_row_stays_aligned_in_normal_mode(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.sidebar_open = false;
+        view.pane_layout.sidebar_open = false;
         view.inspector.inspector_open = false;
     });
     for base_size in [14., 24.] {
@@ -312,7 +312,7 @@ fn zen_connection_actions_keep_order_wrap_and_visibility(cx: &mut TestAppContext
     let (window, view) = open_desktop(cx);
     let ids = ["composer-workspace", "composer-cli-webmcp", "composer-connect-cli"];
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         view.workspace = None;
         cx.notify();
     });
@@ -362,7 +362,7 @@ fn zen_connection_actions_keep_order_wrap_and_visibility(cx: &mut TestAppContext
         (true, None, true),
     ] {
         view.update(cx, |view, cx| {
-            view.zen_mode = zen;
+            view.pane_layout.zen_mode = zen;
             view.workspace = workspace;
             view.workspace_selection_pending = pending;
             cx.notify();
@@ -379,7 +379,7 @@ fn zen_connection_actions_keep_order_wrap_and_visibility(cx: &mut TestAppContext
 fn zen_cli_action_opens_connections_settings(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.zen_mode = true;
+        view.pane_layout.zen_mode = true;
         view.workspace = None;
         cx.notify();
     });

@@ -7,7 +7,7 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.workspace = Some(PathBuf::from("/projects/vtcode"));
             view.welcome_period = WelcomePeriod::Afternoon;
@@ -92,7 +92,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
     let workspace_name = "A workspace with a deliberately long name for responsive welcome typography".repeat(3);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sidebar_open = false;
+            view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.welcome_period = WelcomePeriod::Afternoon;
             view.workspace = Some(PathBuf::from("/projects").join(&workspace_name));
@@ -213,7 +213,7 @@ fn full_screen_hugs_the_panes_to_the_toolbar(cx: &mut TestAppContext) {
     // Zen spans edge to edge by design, so measure the windowed pane rhythm:
     // zen is the default and must be off for this comparison.
     view.update(cx, |view, cx| {
-        view.zen_mode = false;
+        view.pane_layout.zen_mode = false;
         cx.notify();
     });
     let pane_top = |cx: &mut TestAppContext| {

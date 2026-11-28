@@ -155,8 +155,8 @@ fn saved_preferences_restore_theme_widths_and_inspector_state(cx: &mut TestAppCo
             assert_eq!(view.theme_id, super::super::themes::ThemeId::gruvbox::DARK);
             assert_eq!(view.theme_mode, ThemeMode::Dark);
             assert!(!view.inspector.inspector_open);
-            assert!((view.sidebar_width - 230.0).abs() < f32::EPSILON);
-            assert!((view.inspector_width - 400.0).abs() < f32::EPSILON);
+            assert!((view.pane_layout.sidebar_width - 230.0).abs() < f32::EPSILON);
+            assert!((view.pane_layout.inspector_width - 400.0).abs() < f32::EPSILON);
             cx.notify();
         });
     })
@@ -172,19 +172,19 @@ fn dragging_pane_dividers_resizes_and_clamps_both_panes(cx: &mut TestAppContext)
         window.render_frame(cx);
         let handle = window.find("resize-sidebar").bounds();
         let start = point(handle.center().x, handle.center().y);
-        let initial_sidebar_width = view.read(cx).sidebar_width;
+        let initial_sidebar_width = view.read(cx).pane_layout.sidebar_width;
 
         // Press on the divider, drag right by 60px, release.
         window.pointer_down(start, MouseButton::Left, cx);
-        let resize = view.read(cx).resizing.expect("splitter press begins a resize");
+        let resize = view.read(cx).pane_layout.resizing.expect("splitter press begins a resize");
         assert_eq!(resize.start_pointer, start.x, "drag start uses window-space pointer coordinates");
         assert_eq!(resize.start_size, px(initial_sidebar_width), "drag start retains pixel units for pane width");
         window.pointer_move(point(start.x + px(6.), start.y), Some(MouseButton::Left), cx);
         assert!(cx.has_active_drag(), "GPUI starts a typed resize drag");
         window.pointer_move(point(start.x + px(60.), start.y), Some(MouseButton::Left), cx);
-        assert!(view.read(cx).resizing.is_some(), "splitter drag remains active");
+        assert!(view.read(cx).pane_layout.resizing.is_some(), "splitter drag remains active");
         window.pointer_up(point(start.x + px(60.), start.y), MouseButton::Left, cx);
-        let width = view.read(cx).sidebar_width;
+        let width = view.read(cx).pane_layout.sidebar_width;
         assert!(width > 300.0 && width < 340.0, "sidebar grew by the drag delta: {width}");
 
         // Dragging past the bound clamps. Re-find the handle: the first
@@ -195,10 +195,10 @@ fn dragging_pane_dividers_resizes_and_clamps_both_panes(cx: &mut TestAppContext)
         window.pointer_move(point(start.x + px(6.), start.y), Some(MouseButton::Left), cx);
         window.pointer_move(point(start.x + px(600.), start.y), Some(MouseButton::Left), cx);
         window.pointer_up(point(start.x + px(600.), start.y), MouseButton::Left, cx);
-        let width = view.read(cx).sidebar_width;
+        let width = view.read(cx).pane_layout.sidebar_width;
         assert!((width - crate::desktop::preferences::MAX_PANE_WIDTH).abs() < f32::EPSILON, "clamped width: {width}");
 
-        let inspector_start_width = view.read(cx).inspector_width;
+        let inspector_start_width = view.read(cx).pane_layout.inspector_width;
         let handle = window.find("resize-inspector").bounds();
         let start = point(handle.center().x, handle.center().y);
         window.pointer_down(start, MouseButton::Left, cx);
@@ -206,14 +206,14 @@ fn dragging_pane_dividers_resizes_and_clamps_both_panes(cx: &mut TestAppContext)
         window.pointer_move(point(start.x - px(40.), start.y), Some(MouseButton::Left), cx);
         window.pointer_up(point(start.x - px(40.), start.y), MouseButton::Left, cx);
         let view_state = view.read(cx);
-        assert!(view_state.resizing.is_none(), "splitter release ends the resize");
+        assert!(view_state.pane_layout.resizing.is_none(), "splitter release ends the resize");
         assert!(
-            view_state.inspector_width > inspector_start_width + 30.
-                && view_state.inspector_width < inspector_start_width + 50.,
+            view_state.pane_layout.inspector_width > inspector_start_width + 30.
+                && view_state.pane_layout.inspector_width < inspector_start_width + 50.,
             "moving the inspector edge left grows it: {}",
-            view_state.inspector_width
+            view_state.pane_layout.inspector_width
         );
-        assert_eq!(view_state.preferences.inspector_width, Some(view_state.inspector_width));
+        assert_eq!(view_state.preferences.inspector_width, Some(view_state.pane_layout.inspector_width));
 
         // Shrinking past the bound clamps at the minimum (the asymmetric
         // boundary to the sidebar maximum above). Re-find the handle: the
@@ -227,19 +227,19 @@ fn dragging_pane_dividers_resizes_and_clamps_both_panes(cx: &mut TestAppContext)
         window.pointer_up(point(start.x + px(400.), start.y), MouseButton::Left, cx);
         let view_state = view.read(cx);
         assert!(
-            (view_state.inspector_width - crate::desktop::preferences::MIN_PANE_WIDTH).abs() < f32::EPSILON,
+            (view_state.pane_layout.inspector_width - crate::desktop::preferences::MIN_PANE_WIDTH).abs() < f32::EPSILON,
             "shrinking past the bound clamps at the minimum: {}",
-            view_state.inspector_width
+            view_state.pane_layout.inspector_width
         );
-        assert_eq!(view_state.preferences.inspector_width, Some(view_state.inspector_width));
+        assert_eq!(view_state.preferences.inspector_width, Some(view_state.pane_layout.inspector_width));
 
         view.update(cx, |view, cx| {
             view.preferences.navigation_on_right = Some(true);
-            view.sidebar_width = 300.;
+            view.pane_layout.sidebar_width = 300.;
             cx.notify();
         });
         window.render_frame(cx);
-        let initial_right_sidebar_width = view.read(cx).sidebar_width;
+        let initial_right_sidebar_width = view.read(cx).pane_layout.sidebar_width;
         let handle = window.find("resize-sidebar").bounds();
         let start = point(handle.center().x, handle.center().y);
         window.pointer_down(start, MouseButton::Left, cx);
@@ -247,10 +247,10 @@ fn dragging_pane_dividers_resizes_and_clamps_both_panes(cx: &mut TestAppContext)
         window.pointer_move(point(start.x - px(40.), start.y), Some(MouseButton::Left), cx);
         window.pointer_up(point(start.x - px(40.), start.y), MouseButton::Left, cx);
         assert!(
-            view.read(cx).sidebar_width > initial_right_sidebar_width + 30.
-                && view.read(cx).sidebar_width < initial_right_sidebar_width + 50.,
+            view.read(cx).pane_layout.sidebar_width > initial_right_sidebar_width + 30.
+                && view.read(cx).pane_layout.sidebar_width < initial_right_sidebar_width + 50.,
             "moving the right navigation edge left grows it: {}",
-            view.read(cx).sidebar_width
+            view.read(cx).pane_layout.sidebar_width
         );
     })
     .unwrap();
@@ -267,22 +267,28 @@ fn pane_splitters_expose_accessibility_and_keyboard_resize(cx: &mut TestAppConte
         assert_eq!(splitter.label(), Some("Resize navigation"));
 
         for _ in 0..128 {
-            if view.read(cx).sidebar_resize_focus.is_focused(window) {
+            if view.read(cx).pane_layout.sidebar_resize_focus.is_focused(window) {
                 break;
             }
             window.press("tab", cx);
             window.render_frame(cx);
         }
-        assert!(view.read(cx).sidebar_resize_focus.is_focused(window), "Tab reaches the sidebar splitter");
+        assert!(
+            view.read(cx).pane_layout.sidebar_resize_focus.is_focused(window),
+            "Tab reaches the sidebar splitter"
+        );
         window.press("right", cx);
-        assert_eq!(view.read(cx).sidebar_width, 280.);
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, 280.);
         window.press("shift-right", cx);
-        assert_eq!(view.read(cx).sidebar_width, 330.);
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, 330.);
         window.press("left", cx);
-        assert_eq!(view.read(cx).sidebar_width, 320.);
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, 320.);
         assert_eq!(view.read(cx).preferences.sidebar_width, Some(320.));
         window.click("resize-sidebar", cx);
-        assert!(view.read(cx).sidebar_resize_focus.is_focused(window), "pointer interaction focuses the splitter");
+        assert!(
+            view.read(cx).pane_layout.sidebar_resize_focus.is_focused(window),
+            "pointer interaction focuses the splitter"
+        );
 
         for _ in 0..128 {
             if view.read(cx).inspector.inspector_resize_focus.is_focused(window) {
@@ -296,9 +302,9 @@ fn pane_splitters_expose_accessibility_and_keyboard_resize(cx: &mut TestAppConte
             "Tab reaches the inspector splitter"
         );
         window.press("left", cx);
-        assert_eq!(view.read(cx).inspector_width, 484.);
+        assert_eq!(view.read(cx).pane_layout.inspector_width, 484.);
         window.press("shift-right", cx);
-        assert_eq!(view.read(cx).inspector_width, 434.);
+        assert_eq!(view.read(cx).pane_layout.inspector_width, 434.);
         assert_eq!(view.read(cx).preferences.inspector_width, Some(434.));
     })
     .unwrap();
@@ -311,18 +317,21 @@ fn held_splitter_arrow_defers_the_preferences_write_until_release(cx: &mut TestA
         view.update(cx, |view, _| view.preferences.navigation_on_right = Some(false));
         window.render_frame(cx);
         for _ in 0..128 {
-            if view.read(cx).sidebar_resize_focus.is_focused(window) {
+            if view.read(cx).pane_layout.sidebar_resize_focus.is_focused(window) {
                 break;
             }
             window.press("tab", cx);
             window.render_frame(cx);
         }
-        assert!(view.read(cx).sidebar_resize_focus.is_focused(window), "Tab reaches the sidebar splitter");
+        assert!(
+            view.read(cx).pane_layout.sidebar_resize_focus.is_focused(window),
+            "Tab reaches the sidebar splitter"
+        );
 
         for _ in 0..5 {
             window.key_down("right", true, cx);
         }
-        assert_eq!(view.read(cx).sidebar_width, 320., "key repeat keeps resizing the pane");
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, 320., "key repeat keeps resizing the pane");
         assert_eq!(
             view.read(cx).preferences.sidebar_width,
             None,
@@ -331,7 +340,7 @@ fn held_splitter_arrow_defers_the_preferences_write_until_release(cx: &mut TestA
 
         window.key_up("right", cx);
         assert_eq!(view.read(cx).preferences.sidebar_width, Some(320.));
-        assert!(!view.read(cx).layout_save_pending, "release retires the deferred write");
+        assert!(!view.read(cx).pane_layout.layout_save_pending, "release retires the deferred write");
     })
     .unwrap();
 }
@@ -432,7 +441,7 @@ fn file_change_items_render_as_toggleable_diff_cards(cx: &mut TestAppContext) {
         // card (and clickable) even at the widest inspector setting, with the
         // title truncating instead of the buttons overflowing.
         view.update(cx, |view, cx| {
-            view.inspector_width = crate::desktop::preferences::MAX_PANE_WIDTH;
+            view.pane_layout.inspector_width = crate::desktop::preferences::MAX_PANE_WIDTH;
             cx.notify();
         });
         window.render_frame(cx);
