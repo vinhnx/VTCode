@@ -327,11 +327,8 @@ impl DesktopView {
         }
         self.disarm_double_escape();
         self.changelog_open = false;
-        if let Some(focus) = self.changelog_return_focus.take() {
-            focus.focus(window, cx);
-        } else {
-            self.focus_composer(window, cx);
-        }
+        let return_focus = self.changelog_return_focus.take();
+        self.restore_overlay_focus(return_focus, window, cx);
         cx.notify();
     }
 

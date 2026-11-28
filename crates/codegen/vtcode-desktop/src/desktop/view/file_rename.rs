@@ -88,11 +88,8 @@ impl DesktopView {
             return;
         }
         self.disarm_double_escape();
-        if let Some(focus) = self.workspace_files.rename_return_focus.take() {
-            focus.focus(window, cx);
-        } else {
-            self.focus_composer(window, cx);
-        }
+        let return_focus = self.workspace_files.rename_return_focus.take();
+        self.restore_overlay_focus(return_focus, window, cx);
         cx.notify();
     }
 

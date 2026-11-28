@@ -212,11 +212,8 @@ impl DesktopView {
             return;
         }
         self.license_open_task = None;
-        if let Some(focus) = self.license_return_focus.take() {
-            focus.focus(window, cx);
-        } else {
-            self.focus_composer(window, cx);
-        }
+        let return_focus = self.license_return_focus.take();
+        self.restore_overlay_focus(return_focus, window, cx);
         cx.notify();
     }
 

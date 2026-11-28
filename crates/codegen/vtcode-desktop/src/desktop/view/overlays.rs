@@ -25,6 +25,21 @@ impl DesktopView {
         self.composer_panel.composer.read(cx).focus_handle(cx).focus(window, cx);
     }
 
+    /// Return focus to the target an overlay captured when it opened. An
+    /// overlay with no captured target (or one cleared because the target
+    /// unmounts, like the About dialog's buttons) lands in the composer.
+    pub(super) fn restore_overlay_focus(
+        &self,
+        return_focus: Option<FocusHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match return_focus {
+            Some(focus) => focus.focus(window, cx),
+            None => self.focus_composer(window, cx),
+        }
+    }
+
     pub(super) fn activate_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_active_route(window, cx);
         if self.palette.is_some() {
@@ -428,11 +443,8 @@ impl DesktopView {
         self.workspace_files.preview_task = None;
         self.workspace_files.file_preview = None;
         self.workspace_files.preview_editor_error = None;
-        if let Some(focus) = self.workspace_files.preview_return_focus.take() {
-            focus.focus(window, cx);
-        } else {
-            self.focus_composer(window, cx);
-        }
+        let return_focus = self.workspace_files.preview_return_focus.take();
+        self.restore_overlay_focus(return_focus, window, cx);
         cx.notify();
     }
 
@@ -454,11 +466,8 @@ impl DesktopView {
                 .update(cx, |input, cx| input.replace_all(stash, window, cx));
             self.move_composer_caret_to_end(window, cx);
         }
-        if let Some(focus) = self.palette_return_focus.take() {
-            focus.focus(window, cx);
-        } else {
-            self.focus_composer(window, cx);
-        }
+        let return_focus = self.palette_return_focus.take();
+        self.restore_overlay_focus(return_focus, window, cx);
         if return_to_settings {
             self.open_settings(window, cx);
         }
