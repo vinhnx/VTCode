@@ -39,7 +39,7 @@ presentation state, not execution evidence.
 
 | Session event | Terminal record |
 | --- | --- |
-| Interactive session starts (history enabled) | Report `vtcode --workspace <abs> --resume <archive-id>` with `cwd` = workspace |
+| Interactive session starts (history enabled) | Report `vtcode --resume <archive-id>` with `cwd` = workspace |
 | `/new`, fork, or resume switch (new archive) | Re-report with the new identifier |
 | Suspend to shell (Ctrl-Z) and continue | Re-report the unchanged target (another program may have overwritten it) |
 | User exit (`exit`, `/quit`, Ctrl-C out) | `clear` (queued ahead of shutdown on the same FIFO channel) |
@@ -47,11 +47,56 @@ presentation state, not execution evidence.
 | History persistence disabled | Nothing reported (no archive to resume) |
 | Headless `exec`, `--print`, ask one-shots | Nothing reported (re-running an agent prompt has side effects, so it is not safe to repeat) |
 
-The resume command pins the workspace explicitly (`--workspace <abs>`) so a
-restart lands back in the right session without prompts even when the terminal
-restores a different directory; the `cwd` key carries the same directory for
-terminals that restore it. The archive identifier is the session file stem
-(ASCII letters, digits, `-`, `_`), safe on the protocol wire.
+The resume command is deliberately minimal: `vtcode --resume <archive-id>`.
+The workspace travels only as the report's `cwd` key, which the protocol
+defines as the directory the terminal runs the command in; vtcode resolves an
+absent `--workspace` to that directory, and archive lookup by identifier is
+global, so the restart lands back in the same session. Keeping the command
+free of paths and flags lets terminals trust it with a short allowlist rule
+(see [Terminal trust](#terminal-trust)). The archive identifier is the session
+file stem (ASCII letters, digits, `-`, `_`), safe on the protocol wire.
+
+## Terminal trust
+
+Reporting tells the terminal *how* to restart vtcode; the terminal alone
+decides *whether* to run it. The protocol lets terminals require an allowlist
+(a program that could trust itself would let any process get auto-launched by
+printing an escape sequence), so a supported, correctly reported vtcode can
+still come back as a plain shell. vtcode cannot change this from its side.
+
+Rex resumes without asking only commands that a trust rule names. It ships
+rules for `claude`, `codex`, and `opencode`; until it ships one for vtcode,
+each user adds it to `~/.config/rex/init.lua`:
+
+```lua
+-- Let Rex relaunch vtcode sessions after a restart (OSC 7577).
+rex.set("resume.trust", {
+  vtcode = {
+    command = { "vtcode", "--resume", rex.match.id },
+    -- Allow sessions launched with an explicit workspace; the resume command
+    -- does not repeat it (the report's cwd carries the workspace).
+    flags = {
+      ["--workspace"] = { "drop", values = 1 },
+      ["--workspace-dir"] = { "drop", values = 1 },
+    },
+  },
+})
+```
+
+Then run `rex config check` (the rule is listed under `resume rules`) and
+`rex config reload`. Start a new vtcode session (already-running sessions
+reported before the rule existed) and confirm from that pane:
+
+```sh
+rex block call program_resume_records '{}'
+```
+
+The vtcode record should show `"trusted": true`. Otherwise `untrusted_reason`
+says why: `no_rule` (rule missing or not loaded), `flag_not_listed` (vtcode
+was launched with a flag the rule does not list; add it to `flags` as
+`"drop"`, or `{ "drop", values = 1 }` when it takes a value), or
+`config_incomplete` (`init.lua` has an error). The Rex server log records
+each decision as `program resume record not trusted ... reason=<reason>`.
 
 Two deliberate deviations from spec SHOULDs, both fail-closed:
 
@@ -114,7 +159,7 @@ Manual acceptance should cover:
 
 | Host path | Check |
 | --- | --- |
-| Rex (or another 7577 terminal) | Kill the terminal mid-session, restart, confirm it offers/runs `vtcode --workspace <ws> --resume <id>` and lands back in the session |
+| Rex (or another 7577 terminal) | With the [trust rule](#terminal-trust) loaded, kill the terminal mid-session, restart, confirm it runs `vtcode --resume <id>` in the workspace and lands back in the session |
 | Clean exit | `exit` withdraws the record (no resume offered afterwards) |
 | `/new` | Restart offers the new session, not the previous one |
 | Ctrl-Z / `fg` | Record still current after suspend cycle |

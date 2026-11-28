@@ -13,10 +13,14 @@ use vtcode_ui::tui::app::InlineHandle;
 
 /// Build the resume update for a session archive identifier, if reportable.
 ///
-/// The resume command re-enters this exact session through its archive
-/// identifier with the workspace pinned, so a terminal restart lands back here
-/// without workspace prompts. Returns `None` when the workspace is not an
-/// absolute UTF-8 path or the identifier is unusable on the protocol wire.
+/// The resume command is the minimal `vtcode --resume <id>`: archive lookup by
+/// identifier is global, and the workspace travels as the report's `cwd`,
+/// which the protocol defines as the directory the terminal runs the command
+/// in (and vtcode resolves an absent `--workspace` to that directory). Keeping
+/// the command flag-free lets terminals trust it with a short allowlist rule
+/// (`vtcode --resume <id>`) instead of one that must match an absolute path.
+/// Returns `None` when the workspace is not an absolute UTF-8 path or the
+/// identifier is unusable on the protocol wire.
 pub(crate) fn resume_update_for_identifier(identifier: &str, workspace: &Path) -> Option<ProgramResumeUpdate> {
     // Same rule as the archive lookup (`is_valid_session_identifier`): only
     // identifiers the lookup accepts are worth advertising.
@@ -36,13 +40,7 @@ pub(crate) fn resume_update_for_identifier(identifier: &str, workspace: &Path) -
         return None;
     }
     Some(ProgramResumeUpdate::SetTarget {
-        argv: vec![
-            "vtcode".to_string(),
-            "--workspace".to_string(),
-            workspace_text.to_string(),
-            "--resume".to_string(),
-            identifier.to_string(),
-        ],
+        argv: vec!["vtcode".to_string(), "--resume".to_string(), identifier.to_string()],
         cwd: Some(workspace_text.to_string()),
     })
 }
@@ -74,21 +72,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resume_argv_pins_workspace_and_identifier() {
+    fn resume_argv_is_minimal_and_workspace_travels_as_cwd() {
         let update = resume_update_for_identifier("session-ws1-20260101T000000Z_000001-12345", Path::new("/tmp/ws"))
             .expect("valid target must build");
         let ProgramResumeUpdate::SetTarget { argv, cwd } = update else {
             panic!("expected a resume target");
         };
-        assert_eq!(
-            argv,
-            [
-                "vtcode",
-                "--workspace",
-                "/tmp/ws",
-                "--resume",
-                "session-ws1-20260101T000000Z_000001-12345"
-            ]
+        assert_eq!(argv, ["vtcode", "--resume", "session-ws1-20260101T000000Z_000001-12345"]);
+        assert!(
+            !argv.iter().any(|arg| arg.contains("/tmp/ws")),
+            "workspace must not appear in argv: {argv:?}"
         );
         assert_eq!(cwd.as_deref(), Some("/tmp/ws"));
     }

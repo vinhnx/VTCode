@@ -131,7 +131,7 @@ mod tests {
 
     fn target() -> ResumeTarget {
         ResumeTarget {
-            argv: ["vtcode", "--workspace", "/tmp/ws", "--resume", "session-1"]
+            argv: ["vtcode", "--resume", "session-1"]
                 .iter()
                 .map(|part| part.to_string())
                 .collect(),
@@ -162,7 +162,7 @@ mod tests {
         assert!(wire.ends_with("\x1b\\"), "{wire:?}");
         // Oracle: base64 of the first two argv elements, computed outside the code under test.
         assert!(wire.contains("dnRjb2Rl"), "{wire:?}");
-        assert!(wire.contains("LS13b3Jrc3BhY2U="), "{wire:?}");
+        assert!(wire.contains("LS1yZXN1bWU="), "{wire:?}");
 
         resume.reported = resume.desired().cloned();
         assert!(resume.pending_wire(4242, 1_800_000_001, TEST_TOKEN).is_none());

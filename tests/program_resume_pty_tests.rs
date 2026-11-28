@@ -13,13 +13,7 @@ const FIXTURE_CWD: &str = "/tmp";
 const FIXTURE_ID: &str = "pty-session-1";
 
 fn fixture_argv() -> Vec<String> {
-    vec![
-        "vtcode".to_string(),
-        "--workspace".to_string(),
-        FIXTURE_CWD.to_string(),
-        "--resume".to_string(),
-        FIXTURE_ID.to_string(),
-    ]
+    vec!["vtcode".to_string(), "--resume".to_string(), FIXTURE_ID.to_string()]
 }
 
 const CAPTURE: &str = r#"

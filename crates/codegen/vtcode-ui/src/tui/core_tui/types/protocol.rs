@@ -110,6 +110,14 @@ define_inline_message_commands! {
     }
 }
 
+/// Core-session event protocol. PAIRED with
+/// `app::types::protocol::InlineEvent`, which is a superset (`WebmcpSubmit`,
+/// `Transient`, `FileSelected`, `OpenToolOutputInEditor`,
+/// `OpenToolOutputScrollback`) and replaces `Overlay(OverlayEvent)` with
+/// `Transient(TransientEvent)`. The app bridge converts variant-by-variant
+/// in `app::types::protocol`'s `From` impl. When adding a variant here, add
+/// the matching variant there AND to that `From` impl; the compiler only
+/// enforces the bridge in one direction.
 #[derive(Debug, Clone)]
 pub enum InlineEvent {
     Submit(SubmittedInput),

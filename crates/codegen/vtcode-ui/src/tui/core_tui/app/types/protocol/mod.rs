@@ -229,6 +229,11 @@ define_inline_message_commands! {
     }
 }
 
+/// App-session event protocol. PAIRED with
+/// `core_tui::types::protocol::InlineEvent` (the core-session subset whose
+/// `Overlay(OverlayEvent)` maps to `Self::Transient`). This is the richer
+/// copy; when adding a variant here, decide whether the core protocol needs
+/// it too and update the bridge `From` impl below.
 #[derive(Debug, Clone)]
 pub enum InlineEvent {
     Submit(SubmittedInput),

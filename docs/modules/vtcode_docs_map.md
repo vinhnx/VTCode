@@ -537,7 +537,7 @@ below based on the topic area.
 
 - **File**: `docs/development/terminal-program-resume.md`
   - **Content**: Terminal program resume
-  - **Topics**: Adoption and existing telemetry, Lifecycle, Ownership and privacy, Verification
+  - **Topics**: Adoption and existing telemetry, Lifecycle, Terminal trust, Ownership and privacy, Verification
   - **User Questions**: "What can you tell me about Terminal program resume?", "How does Adoption and existing telemetry
     work?", "How does Lifecycle work?"
 

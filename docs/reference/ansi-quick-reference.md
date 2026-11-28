@@ -189,8 +189,10 @@ VT Code advertises its session resume command with bounded OSC 7577 reports on t
 terminal by default (`[ui.program_resume] enabled = true`), only when the terminal exports
 `OSC7577_TOKEN`.
 The sequence is `ESC ] 7577 ; pid=<pid>:time=<unix>:argv=<base64,...>:cwd=<base64>:mac=<hex> ESC \`,
-with `vtcode --workspace <abs> --resume <archive-id>` as the resume command. User exits send
-`clear`; errors, signals, and crashes keep the record. Headless exec runs never report. See the
+with `vtcode --resume <archive-id>` as the resume command and the workspace as `cwd`. User exits
+send `clear`; errors, signals, and crashes keep the record. Headless exec runs never report.
+Terminals decide whether to run the command: Rex needs a `resume.trust` rule for vtcode (see
+[Terminal trust](../development/terminal-program-resume.md#terminal-trust)). See the
 [lifecycle and privacy guide](../development/terminal-program-resume.md).
 
 ## Testing Helpers

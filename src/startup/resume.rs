@@ -89,7 +89,9 @@ mod tests {
         };
 
         let args = Cli::try_parse_from(argv).expect("advertised argv must parse");
-        assert_eq!(args.workspace.as_deref(), Some(workspace.path()));
+        // The workspace travels as the report's `cwd`; an absent `--workspace`
+        // resolves to the directory the terminal runs the command in.
+        assert_eq!(args.workspace, None);
         let (custom_session_id, session_resume) = resolve_session_resume(&args).expect("must resolve");
         assert_eq!(custom_session_id, None);
         assert!(matches!(&session_resume, Some(SessionResumeMode::Specific(id)) if id == identifier));
