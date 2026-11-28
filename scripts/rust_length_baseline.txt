@@ -125,7 +125,6 @@ src/agent/runloop/unified/turn/session/slash_commands/agents/runtime.rs=911
 src/agent/runloop/unified/turn/session/slash_commands/agents_authoring/mod.rs=932
 src/agent/runloop/unified/turn/session/slash_commands/skills/mod.rs=832
 src/agent/runloop/unified/turn/session_loop_runner/background_completion.rs=909
-src/agent/runloop/unified/turn/session_loop_runner/support/mod.rs=999
 src/agent/runloop/unified/turn/turn_loop.rs=928
 src/agent/runloop/unified/turn/turn_loop/post_tool_recovery/mod.rs=981
 src/agent/runloop/unified/turn/turn_processing/llm_request/mod.rs=890
