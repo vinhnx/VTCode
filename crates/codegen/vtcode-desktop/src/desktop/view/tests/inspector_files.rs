@@ -375,7 +375,7 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Review);
         assert_eq!(window.find("diff-review-panel").role(), Some(gpui_kit::Role::Dialog));
-        assert!(view.read(cx).review_focus.contains_focused(window, cx));
+        assert!(view.read(cx).review_screen.review_focus.contains_focused(window, cx));
         window.within("diff-review-panel").click("review-split", cx);
         window.render_frame(cx);
         assert_eq!(viewer.read(cx).mode(), gpui_kit::component::diff::DiffMode::Split);
@@ -387,7 +387,7 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
         assert_eq!(window.find("review-unified").label(), Some("Unified diff view (selected)"));
         assert_eq!(window.find("review-split").label(), Some("Split diff view"));
         tab_out_and_back_into_scope(window, cx, "the review surface", |window, cx| {
-            view.read(cx).review_focus.contains_focused(window, cx)
+            view.read(cx).review_screen.review_focus.contains_focused(window, cx)
         });
         window.press("escape", cx);
         window.render_frame(cx);
@@ -418,7 +418,7 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
             view.reset_session_state();
             view.restore_focus_after_review_close(window, cx);
             assert!(view.current_route() != Route::Review);
-            assert!(!view.review_focus.contains_focused(window, cx));
+            assert!(!view.review_screen.review_focus.contains_focused(window, cx));
             assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });
         window.render_frame(cx);

@@ -240,6 +240,8 @@ mod route_navigation_state;
 use route_navigation_state::RouteNavigationState;
 mod transcript_view_state;
 use transcript_view_state::TranscriptViewState;
+mod review_screen_state;
+use review_screen_state::ReviewScreenState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -456,6 +458,8 @@ struct DesktopView {
     pub(super) routes: RouteNavigationState,
     /// Transcript focus, hover, search matches, flash, and layout settling.
     pub(super) transcript_view: TranscriptViewState,
+    /// Open workspace review, its focus stop, and scroll position.
+    pub(super) review_screen: ReviewScreenState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -495,14 +499,11 @@ struct DesktopView {
     service_info: Option<protocol::InitializeResult>,
     question_answer: Entity<TextareaState>,
     theme_mode: ThemeMode,
-    workspace_review: Option<WorkspaceReviewState>,
-    review_focus: FocusHandle,
     /// Disclosure state for the Workspace Pinned section. Pin data itself is
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
     git_branch: Option<String>,
     utilities_scroll: ScrollHandle,
-    review_scroll: ScrollHandle,
     storage: storage::StorageState,
     models: Vec<protocol::ModelInfo>,
     /// Mirrors `window.is_fullscreen()` for the native menu labels.

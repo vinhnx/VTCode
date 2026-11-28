@@ -752,7 +752,7 @@ fn failed_working_tree_refresh_keeps_the_last_successful_snapshot(cx: &mut TestA
                 },
                 cx,
             );
-            let review = view.workspace_review.as_ref().unwrap();
+            let review = view.review_screen.workspace_review.as_ref().unwrap();
             assert!(!review.pending);
             assert_eq!(review.snapshot.as_ref().unwrap().patch.as_deref(), Some(patch));
             assert!(review.viewer.is_some());

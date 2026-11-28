@@ -105,6 +105,7 @@ impl DesktopView {
             }
             BackendEvent::WorkspaceReviewResponse { request_id, result, error } => {
                 if self
+                    .review_screen
                     .workspace_review
                     .as_ref()
                     .is_some_and(|review| review.pending && review.request_id == request_id)
@@ -114,7 +115,7 @@ impl DesktopView {
                     } else if let Ok(snapshot) =
                         serde_json::from_value::<protocol::WorkspaceReviewResult>(result.unwrap_or(Value::Null))
                     {
-                        if self.workspace_review.as_ref().is_some_and(|review| {
+                        if self.review_screen.workspace_review.as_ref().is_some_and(|review| {
                             review.request_id == snapshot.request_id && review.workspace == snapshot.workspace
                         }) {
                             self.accept_workspace_review(snapshot, cx);

@@ -358,7 +358,12 @@ impl DesktopView {
                 viewer.set_inline_unit(inline, cx);
             });
         };
-        if let Some(viewer) = self.workspace_review.as_ref().and_then(|review| review.viewer.as_ref()) {
+        if let Some(viewer) = self
+            .review_screen
+            .workspace_review
+            .as_ref()
+            .and_then(|review| review.viewer.as_ref())
+        {
             sync(viewer, cx);
         }
         if let Some(viewer) = self.inspector.change_viewer.as_ref() {

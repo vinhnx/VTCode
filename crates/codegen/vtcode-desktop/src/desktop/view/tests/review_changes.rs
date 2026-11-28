@@ -129,7 +129,7 @@ fn selected_diff_tracks_runtime_updates_and_keeps_unrelated_review_state(cx: &mu
             assert!(view.inspector.selected_change.is_none());
             assert!(view.inspector.change_viewer.is_none());
             assert!(view.current_route() != Route::Review);
-            assert!(!view.review_focus.contains_focused(window, cx));
+            assert!(!view.review_screen.review_focus.contains_focused(window, cx));
             assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });
         assert!(view.read(cx).inspector.selected_change.is_none());
@@ -650,7 +650,7 @@ fn working_tree_review_searches_changed_files_without_closing_the_review(cx: &mu
             });
             view.open_workspace_review(window, cx);
             view.refresh_workspace_review(cx);
-            let request_id = view.workspace_review.as_ref().unwrap().request_id.clone();
+            let request_id = view.review_screen.workspace_review.as_ref().unwrap().request_id.clone();
             view.accept_workspace_review(
                 vtcode_desktop_protocol::WorkspaceReviewResult {
                     include_untracked: false,
@@ -722,7 +722,7 @@ fn working_tree_review_searches_changed_files_without_closing_the_review(cx: &mu
         let review = view.read(cx);
         assert!(review.current_route() == Route::Review);
         assert!(review.palette_panel.palette.is_none());
-        assert_eq!(review.workspace_review.as_ref().unwrap().selected_file.as_deref(), Some("b.rs"));
+        assert_eq!(review.review_screen.workspace_review.as_ref().unwrap().selected_file.as_deref(), Some("b.rs"));
         assert_eq!(window.find("workspace-review-current-file").label(), Some("File 2 of 2 · b.rs"));
     })
     .unwrap();

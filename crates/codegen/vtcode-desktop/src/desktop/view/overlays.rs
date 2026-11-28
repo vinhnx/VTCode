@@ -86,7 +86,7 @@ impl DesktopView {
     pub(super) fn teardown_current_route(&mut self) {
         match self.current_route() {
             Route::Settings => self.teardown_settings(),
-            Route::Review => self.workspace_review = None,
+            Route::Review => self.review_screen.workspace_review = None,
             Route::Browser | Route::Workspace => {}
         }
     }
@@ -121,7 +121,7 @@ impl DesktopView {
                 self.focus_settings_selection(window, cx);
             }
             Route::Browser => self.focus_browser_list(window, cx),
-            Route::Review => self.review_focus.focus(window, cx),
+            Route::Review => self.review_screen.review_focus.focus(window, cx),
             Route::Workspace => self.focus_composer(window, cx),
         }
     }
@@ -603,7 +603,7 @@ impl DesktopView {
         if self.inspector.change_viewer.is_none() {
             return;
         }
-        self.workspace_review = None;
+        self.review_screen.workspace_review = None;
         self.show_review(window, cx);
     }
 
@@ -659,7 +659,7 @@ impl DesktopView {
 
     /// Return focus when a state transition removes the focused review surface.
     pub(super) fn restore_focus_after_review_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.current_route() != Route::Review && self.review_focus.contains_focused(window, cx) {
+        if self.current_route() != Route::Review && self.review_screen.review_focus.contains_focused(window, cx) {
             self.focus_composer(window, cx);
         }
     }

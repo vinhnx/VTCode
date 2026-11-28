@@ -425,6 +425,7 @@ impl DesktopView {
                 matches!(link.as_ref(), deeplinks::DeepLink::Route(route) if self.current_route() == *route)
             }
             PaletteAction::SelectWorkspaceReviewFile(path) => self
+                .review_screen
                 .workspace_review
                 .as_ref()
                 .is_some_and(|review| review.selected_file.as_deref() == Some(path)),
@@ -766,7 +767,11 @@ impl DesktopView {
             PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),
             PaletteAction::SelectWorkspaceReviewFile(_) => {
                 self.current_route() == Route::Review
-                    && self.workspace_review.as_ref().is_some_and(|review| review.viewer.is_some())
+                    && self
+                        .review_screen
+                        .workspace_review
+                        .as_ref()
+                        .is_some_and(|review| review.viewer.is_some())
             }
             PaletteAction::ChooseWorkspace => {
                 self.submissions.retained_submission.is_none()

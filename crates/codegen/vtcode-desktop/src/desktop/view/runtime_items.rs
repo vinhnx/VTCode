@@ -603,7 +603,7 @@ impl DesktopView {
             self.inspector.selected_change = None;
             self.inspector.selected_change_source = None;
             self.inspector.change_viewer = None;
-            if self.workspace_review.is_none() && self.current_route() == Route::Review {
+            if self.review_screen.workspace_review.is_none() && self.current_route() == Route::Review {
                 self.teardown_current_route();
                 self.routes.route_history.dismiss_to_workspace();
             }

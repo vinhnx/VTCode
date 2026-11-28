@@ -68,7 +68,7 @@ impl DesktopView {
         let Some(info) = self.service_info.as_ref().filter(|_| self.backend.is_some()) else {
             return;
         };
-        self.workspace_review = Some(WorkspaceReviewState {
+        self.review_screen.workspace_review = Some(WorkspaceReviewState {
             request_id: String::new(),
             scope_input: cx.new(|cx| InputState::new(window, cx)),
             workspace: info.workspace.clone(),
@@ -85,7 +85,7 @@ impl DesktopView {
     }
 
     pub(super) fn refresh_workspace_review(&mut self, cx: &mut Context<Self>) {
-        let Some(review) = self.workspace_review.as_mut().filter(|review| !review.pending) else {
+        let Some(review) = self.review_screen.workspace_review.as_mut().filter(|review| !review.pending) else {
             return;
         };
         let request_id = uuid_like_id();
@@ -107,14 +107,14 @@ impl DesktopView {
     }
 
     pub(super) fn fail_workspace_review(&mut self, error: String) {
-        if let Some(review) = self.workspace_review.as_mut().filter(|review| review.pending) {
+        if let Some(review) = self.review_screen.workspace_review.as_mut().filter(|review| review.pending) {
             review.pending = false;
             review.error = Some(error);
         }
     }
 
     pub(super) fn accept_workspace_review(&mut self, result: WorkspaceReviewResult, cx: &mut Context<Self>) {
-        let Some(review) = self.workspace_review.as_mut().filter(|review| {
+        let Some(review) = self.review_screen.workspace_review.as_mut().filter(|review| {
             review.pending && review.request_id == result.request_id && review.workspace == result.workspace
         }) else {
             return;
@@ -156,7 +156,7 @@ impl DesktopView {
     }
 
     pub(super) fn navigate_workspace_review_file(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let Some(review) = self.workspace_review.as_mut() else {
+        let Some(review) = self.review_screen.workspace_review.as_mut() else {
             return;
         };
         let Some(viewer) = &review.viewer else {
@@ -188,6 +188,7 @@ impl DesktopView {
 
     fn open_workspace_review_file_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(entries) = self
+            .review_screen
             .workspace_review
             .as_ref()
             .and_then(|review| review.viewer.as_ref())
@@ -227,6 +228,7 @@ impl DesktopView {
 
     pub(super) fn select_workspace_review_file(&mut self, path: String, cx: &mut Context<Self>) {
         let Some(viewer) = self
+            .review_screen
             .workspace_review
             .as_ref()
             .and_then(|review| review.viewer.as_ref())
@@ -238,14 +240,14 @@ impl DesktopView {
             return;
         }
         viewer.update(cx, |viewer, cx| viewer.scroll_to_file(&path, cx));
-        if let Some(review) = self.workspace_review.as_mut() {
+        if let Some(review) = self.review_screen.workspace_review.as_mut() {
             review.selected_file = Some(path);
         }
         cx.notify();
     }
 
     fn set_workspace_review_mode(&mut self, mode: DiffMode, cx: &mut Context<Self>) {
-        if let Some(review) = self.workspace_review.as_mut() {
+        if let Some(review) = self.review_screen.workspace_review.as_mut() {
             review.mode = mode;
             if let Some(viewer) = &review.viewer {
                 viewer.update(cx, |viewer, cx| viewer.set_mode(mode, cx));
@@ -257,7 +259,7 @@ impl DesktopView {
     }
 
     pub(super) fn render_workspace_review_content(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(review) = &self.workspace_review else {
+        let Some(review) = &self.review_screen.workspace_review else {
             return div().into_any_element();
         };
         let colors = cx.theme().colors;
@@ -302,7 +304,9 @@ impl DesktopView {
                     .when(review.pending, |checkbox| checkbox.cursor_default())
                     .when(!review.pending, |checkbox| checkbox.cursor_pointer())
                     .on_change(cx.listener(|view, checked: &bool, _, cx| {
-                        if let Some(review) = view.workspace_review.as_mut().filter(|review| !review.pending) {
+                        if let Some(review) =
+                            view.review_screen.workspace_review.as_mut().filter(|review| !review.pending)
+                        {
                             review.include_untracked = *checked;
                             cx.notify();
                         }
@@ -375,6 +379,7 @@ impl DesktopView {
                         .desktop_disabled(!can_copy_patch)
                         .on_click(cx.listener(|view, _, window, cx| {
                             let Some(patch) = view
+                                .review_screen
                                 .workspace_review
                                 .as_ref()
                                 .and_then(|review| review.snapshot.as_ref())
@@ -640,9 +645,9 @@ impl DesktopView {
                             .aria_label(patch.clone())
                             .flex_1()
                             .min_h_0()
-                            .track_scroll(&self.review_scroll)
+                            .track_scroll(&self.review_screen.review_scroll)
                             .overflow_y_scroll()
-                            .vertical_scrollbar(&self.review_scroll)
+                            .vertical_scrollbar(&self.review_screen.review_scroll)
                             .p_4()
                             .font_family(cx.theme().mono_font_family.clone())
                             .text_size(cx.theme().mono_font_size)

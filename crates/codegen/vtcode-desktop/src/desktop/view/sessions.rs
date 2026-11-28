@@ -811,7 +811,7 @@ impl DesktopView {
             self.teardown_current_route();
             self.routes.route_history.dismiss_to_workspace();
         }
-        self.workspace_review = None;
+        self.review_screen.workspace_review = None;
         self.last_usage = None;
         self.turn_lifecycle.finished_turn_id = None;
         self.clear_pending_interaction();

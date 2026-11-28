@@ -210,7 +210,7 @@ fn untracked_review_renders_added_empty_and_spaced_paths_and_reports_omissions(c
                 method: vtcode_desktop_protocol::method::WORKSPACE_REVIEW.into(), error: None,
                 result: Some(json!({"requestId": params["requestId"], "workspace":"/workspace", "capturedAt":"now", "includeUntracked":true, "patch":patch, "truncated":false, "note":"Known omissions: 0 untracked files"})),
             }, cx);
-            let viewer = view.workspace_review.as_ref().unwrap().viewer.as_ref().unwrap().read(cx);
+            let viewer = view.review_screen.workspace_review.as_ref().unwrap().viewer.as_ref().unwrap().read(cx);
             assert_eq!(viewer.files().len(), 2);
             assert_eq!(viewer.files()[0].path().as_str(), "empty.rs");
             assert_eq!(viewer.files()[1].path().as_str(), "new file.rs");
@@ -263,7 +263,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         window.click("workspace-review-include-untracked", cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.workspace_review
+            view.review_screen.workspace_review
                 .as_ref()
                 .unwrap()
                 .scope_input
@@ -297,24 +297,24 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
                 result: None,
                 error: Some("stale failure".into()),
             }, cx);
-            assert!(view.workspace_review.as_ref().unwrap().pending);
+            assert!(view.review_screen.workspace_review.as_ref().unwrap().pending);
             view.handle_backend_event(BackendEvent::WorkspaceReviewResponse {
                 request_id: "stale".into(),
                 result: Some(json!({ "malformed": true })),
                 error: None,
             }, cx);
-            assert!(view.workspace_review.as_ref().unwrap().pending);
+            assert!(view.review_screen.workspace_review.as_ref().unwrap().pending);
             view.handle_backend_event(snapshot("stale", "/workspace"), cx);
-            assert!(view.workspace_review.as_ref().unwrap().pending);
+            assert!(view.review_screen.workspace_review.as_ref().unwrap().pending);
             view.handle_backend_event(snapshot(&request_id, "/other-workspace"), cx);
-            assert!(!view.workspace_review.as_ref().unwrap().pending);
+            assert!(!view.review_screen.workspace_review.as_ref().unwrap().pending);
             view.refresh_workspace_review(cx);
             let BackendCommand::Request { params, .. } = requests.try_recv().unwrap() else {
                 panic!("review retry request")
             };
             request_id = params["requestId"].as_str().unwrap().to_string();
             view.handle_backend_event(snapshot(&request_id, "/workspace"), cx);
-            let review = view.workspace_review.as_ref().unwrap();
+            let review = view.review_screen.workspace_review.as_ref().unwrap();
             assert!(!review.pending);
             assert_eq!(review.viewer.as_ref().unwrap().read(cx).files().len(), 2);
             assert!(view.transcript.is_empty());
@@ -361,7 +361,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         assert_eq!(window.find("workspace-review-split").checked(), Some(true));
         assert_eq!(
             view.read(cx)
-                .workspace_review
+                .review_screen.workspace_review
                 .as_ref()
                 .unwrap()
                 .viewer
@@ -381,7 +381,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         assert_ne!(refreshed_id, request_id);
         view.update(cx, |view, cx| {
             view.handle_backend_event(snapshot(&request_id, "/workspace"), cx);
-            assert!(view.workspace_review.as_ref().unwrap().pending);
+            assert!(view.review_screen.workspace_review.as_ref().unwrap().pending);
             // Reordering must preserve the path, not its old index.
             let (first, second) = patch.split_once("diff --git a/b.rs").unwrap();
             let reordered = format!("diff --git a/b.rs{second}{first}");
@@ -391,7 +391,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
             }
             view.handle_backend_event(response, cx);
             assert_eq!(
-                view.workspace_review.as_ref().unwrap().viewer.as_ref().unwrap().read(cx).mode(),
+                view.review_screen.workspace_review.as_ref().unwrap().viewer.as_ref().unwrap().read(cx).mode(),
                 gpui_kit::component::diff::DiffMode::Split
             );
         });
@@ -416,16 +416,16 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         assert_eq!(window.find("workspace-review-previous-file").disabled(), Some(true));
         assert_eq!(window.find("workspace-review-next-file").disabled(), Some(true));
         tab_out_and_back_into_scope(window, cx, "the review surface", |window, cx| {
-            view.read(cx).review_focus.contains_focused(window, cx)
+            view.read(cx).review_screen.review_focus.contains_focused(window, cx)
         });
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Review);
-        assert!(!view.read(cx).review_focus.contains_focused(window, cx));
-        assert!(view.read(cx).workspace_review.is_none());
+        assert!(!view.read(cx).review_screen.review_focus.contains_focused(window, cx));
+        assert!(view.read(cx).review_screen.workspace_review.is_none());
         view.update(cx, |view, cx| {
             view.handle_backend_event(snapshot(&refreshed_id, "/workspace"), cx);
-            assert!(view.workspace_review.is_none());
+            assert!(view.review_screen.workspace_review.is_none());
         });
     })
     .unwrap();
@@ -446,7 +446,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
             });
             view.open_workspace_review(window, cx);
             view.refresh_workspace_review(cx);
-            let id = view.workspace_review.as_ref().unwrap().request_id.clone();
+            let id = view.review_screen.workspace_review.as_ref().unwrap().request_id.clone();
             view.accept_workspace_review(
                 vtcode_desktop_protocol::WorkspaceReviewResult {
                     include_untracked: false,
@@ -460,7 +460,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                 },
                 cx,
             );
-            assert!(view.workspace_review.as_ref().unwrap().viewer.is_none());
+            assert!(view.review_screen.workspace_review.as_ref().unwrap().viewer.is_none());
         });
         window.render_frame(cx);
         assert!(window.find("workspace-review-raw").bounds().size.height > px(300.));
@@ -470,7 +470,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
         for patch in [Some(String::new()), None] {
             view.update(cx, |view, cx| {
                 view.refresh_workspace_review(cx);
-                let id = view.workspace_review.as_ref().unwrap().request_id.clone();
+                let id = view.review_screen.workspace_review.as_ref().unwrap().request_id.clone();
                 view.accept_workspace_review(
                     vtcode_desktop_protocol::WorkspaceReviewResult {
                         include_untracked: false,
@@ -484,7 +484,17 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                     },
                     cx,
                 );
-                assert_eq!(view.workspace_review.as_ref().unwrap().snapshot.as_ref().unwrap().patch, patch);
+                assert_eq!(
+                    view.review_screen
+                        .workspace_review
+                        .as_ref()
+                        .unwrap()
+                        .snapshot
+                        .as_ref()
+                        .unwrap()
+                        .patch,
+                    patch
+                );
             });
             window.render_frame(cx);
             assert_eq!(window.find("copy-workspace-review").disabled(), Some(true));
@@ -497,9 +507,9 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
         view.update(cx, |view, cx| {
             view.refresh_workspace_review(cx);
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
-            assert!(!view.workspace_review.as_ref().unwrap().pending);
+            assert!(!view.review_screen.workspace_review.as_ref().unwrap().pending);
             view.reset_session_state();
-            assert!(view.workspace_review.is_none());
+            assert!(view.review_screen.workspace_review.is_none());
             assert!(view.current_route() != Route::Review);
         });
     })
@@ -528,7 +538,7 @@ fn working_tree_queue_failure_preserves_agent_and_draft_and_allows_retry(cx: &mu
                 .update(cx, |input, cx| input.set_value("Keep this draft", window, cx));
             view.open_workspace_review(window, cx);
             view.refresh_workspace_review(cx);
-            assert!(!view.workspace_review.as_ref().unwrap().pending);
+            assert!(!view.review_screen.workspace_review.as_ref().unwrap().pending);
             assert!(view.running);
             assert_eq!(view.composer_panel.composer.read(cx).value().to_string(), "Keep this draft");
         });
@@ -536,7 +546,7 @@ fn working_tree_queue_failure_preserves_agent_and_draft_and_allows_retry(cx: &mu
         assert_eq!(window.find("workspace-review-unavailable").label(), Some("Git review unavailable"));
         let _occupied = requests.try_recv().unwrap();
         window.click("refresh-workspace-review", cx);
-        assert!(view.read(cx).workspace_review.as_ref().unwrap().pending);
+        assert!(view.read(cx).review_screen.workspace_review.as_ref().unwrap().pending);
         assert!(requests.try_recv().is_ok());
         assert!(view.read(cx).running);
     })

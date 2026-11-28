@@ -781,7 +781,7 @@ impl DesktopView {
 
     pub(super) fn render_change_review(&mut self, _window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let workspace_review = self.workspace_review.is_some();
+        let workspace_review = self.review_screen.workspace_review.is_some();
         let content = if workspace_review {
             self.render_workspace_review_content(cx)
         } else {
@@ -801,7 +801,7 @@ impl DesktopView {
             div()
                 .id("diff-review-panel")
                 .test_support()
-                .track_focus(&self.review_focus)
+                .track_focus(&self.review_screen.review_focus)
                 .role(gpui_kit::Role::Dialog)
                 .aria_label(title.clone())
                 .key_context(key_context::DIFF_REVIEW)
@@ -851,7 +851,7 @@ impl DesktopView {
     }
 
     fn navigate_review_change(&self, next: bool, cx: &mut Context<Self>) {
-        let viewer = match &self.workspace_review {
+        let viewer = match &self.review_screen.workspace_review {
             Some(review) => review.viewer.as_ref(),
             None => self.inspector.change_viewer.as_ref(),
         };

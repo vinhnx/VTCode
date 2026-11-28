@@ -17,6 +17,7 @@ use super::pane_layout_state::PaneLayoutState;
 use super::prompt_queue_state::PromptQueueState;
 use super::resource_preview_state::ResourcePreviewState;
 use super::restored_history_state::RestoredHistoryState;
+use super::review_screen_state::ReviewScreenState;
 use super::route_navigation_state::RouteNavigationState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
@@ -447,8 +448,7 @@ impl DesktopView {
             inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
             routes: RouteNavigationState::default(),
             settings_page: SettingsPageState::new(cx),
-            workspace_review: None,
-            review_focus: cx.focus_handle().tab_stop(true),
+            review_screen: ReviewScreenState::new(cx),
             pinned_section_expanded: true,
             tag_panel: TagPanelState::new(
                 cx,
@@ -481,7 +481,6 @@ impl DesktopView {
                 theme_editor,
             },
             utilities_scroll: ScrollHandle::default(),
-            review_scroll: ScrollHandle::default(),
             storage: storage::StorageState::default(),
             webmcp_panel: WebmcpPanelState::new(webmcp_origin_input),
             models: Vec::new(),

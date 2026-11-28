@@ -481,10 +481,10 @@ fn workspace_shortcuts_match_navigation_and_review_controls(cx: &mut TestAppCont
         window.press("cmd-shift-g", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Review);
-        assert!(view.read(cx).workspace_review.is_some());
+        assert!(view.read(cx).review_screen.workspace_review.is_some());
 
         window.press("cmd-r", cx);
-        assert!(view.read(cx).workspace_review.as_ref().unwrap().pending);
+        assert!(view.read(cx).review_screen.workspace_review.as_ref().unwrap().pending);
     })
     .unwrap();
 
