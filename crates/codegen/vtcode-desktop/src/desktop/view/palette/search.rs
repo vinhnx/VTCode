@@ -68,7 +68,8 @@ impl DesktopView {
         let mut seen = HashSet::new();
         // Newest first, matching the message group: restored history is older
         // than the live transcript, so the reversed chain reads newest-first.
-        self.restored_activity
+        self.restored_history
+            .restored_activity
             .iter()
             .chain(self.transcript.items())
             .rev()
@@ -126,6 +127,7 @@ impl DesktopView {
             item.is_conversation_searchable()
                 || (item.is_tool() && item.output.as_ref().is_some_and(|output| !output.trim().is_empty()))
         }) || self
+            .restored_history
             .restored_activity
             .iter()
             .any(|item| item.is_tool() && item.output.as_ref().is_some_and(|output| !output.trim().is_empty()))

@@ -731,6 +731,7 @@ impl DesktopView {
             PaletteAction::ShowActivityOutput { session_id, item_id } => {
                 self.selected_session_id.as_deref() == Some(session_id.as_str())
                     && (self
+                        .restored_history
                         .restored_activity
                         .iter()
                         .any(|item| item.id == *item_id && item.is_tool() && item.has_output())

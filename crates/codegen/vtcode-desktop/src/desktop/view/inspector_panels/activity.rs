@@ -106,7 +106,7 @@ impl DesktopView {
             .overflow_hidden()
             .gap_2()
             .p_3();
-        if self.restored_activity_history_incomplete {
+        if self.restored_history.restored_activity_history_incomplete {
             body = body.child(warning_alert(
                 "activity-history-warning",
                 rust_i18n::t!("app.inspector.partial_activity_history").to_string(),

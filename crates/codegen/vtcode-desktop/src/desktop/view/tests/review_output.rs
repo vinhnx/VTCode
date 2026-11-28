@@ -93,13 +93,15 @@ fn restored_shell_activity_preserves_capture_identity(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.project_runtime_item(&shell_call("call", "cargo check"), true);
         view.project_runtime_item(&shell_output("capture", "call", "output", ToolCallStatus::Completed, false), true);
-        assert_eq!(view.restored_activity.len(), 1);
-        assert_eq!(view.restored_activity[0].id, "call");
-        assert_eq!(view.restored_activity[0].output_item_id.as_deref(), Some("capture"));
-        let output = output_inspector::output_for(&view.transcript, &view.restored_activity, Some("capture")).unwrap();
+        assert_eq!(view.restored_history.restored_activity.len(), 1);
+        assert_eq!(view.restored_history.restored_activity[0].id, "call");
+        assert_eq!(view.restored_history.restored_activity[0].output_item_id.as_deref(), Some("capture"));
+        let output =
+            output_inspector::output_for(&view.transcript, &view.restored_history.restored_activity, Some("capture"))
+                .unwrap();
         assert_eq!(output.id, "capture");
         assert_eq!(output.text, "output");
-        let mut item = view.restored_activity[0].clone();
+        let mut item = view.restored_history.restored_activity[0].clone();
         let mut pages = std::collections::HashMap::new();
         let mut page = vtcode_desktop_protocol::SessionOutputPage {
             session_id: "session".into(),
@@ -137,7 +139,7 @@ fn harness_telemetry_stays_out_of_the_transcript_but_failures_stay(cx: &mut Test
             view.project_runtime_item(&harness(HarnessEventKind::VerificationPassed), historical);
         }
         assert!(view.transcript.is_empty());
-        assert!(view.restored_activity.is_empty());
+        assert!(view.restored_history.restored_activity.is_empty());
         // Asymmetric: a failure stays visible with its message on the status line.
         view.project_runtime_item(&harness(HarnessEventKind::VerificationFailed), false);
         let rows: Vec<_> = view.transcript.items().filter(|row| row.role == "tool").collect();
@@ -235,9 +237,9 @@ fn tool_output_merges_into_non_shell_invocations_live_and_restored(cx: &mut Test
             &shell_output("old-output", "old-diagram", "old svg", ToolCallStatus::Completed, false),
             true,
         );
-        assert_eq!(view.restored_activity.len(), 1);
-        assert_eq!(view.restored_activity[0].id, "old-diagram");
-        assert_eq!(view.restored_activity[0].output.as_deref(), Some("old svg"));
+        assert_eq!(view.restored_history.restored_activity.len(), 1);
+        assert_eq!(view.restored_history.restored_activity[0].id, "old-diagram");
+        assert_eq!(view.restored_history.restored_activity[0].output.as_deref(), Some("old svg"));
         // Asymmetric: an output whose invocation never projected keeps the
         // standalone fallback so its capture stays reachable.
         view.project_runtime_item(
@@ -264,12 +266,16 @@ fn merged_restored_row_pages_by_its_capture_identity(cx: &mut TestAppContext) {
                 &shell_output("merged-capture", "merged-call", prefix, ToolCallStatus::Completed, false),
                 true,
             );
-            assert_eq!(view.restored_activity.len(), 1);
-            assert_eq!(view.restored_activity[0].id, "merged-call");
+            assert_eq!(view.restored_history.restored_activity.len(), 1);
+            assert_eq!(view.restored_history.restored_activity[0].id, "merged-call");
             // Both the row id and the capture id resolve to the same capture.
             for selected in ["merged-call", "merged-capture"] {
-                let output =
-                    output_inspector::output_for(&view.transcript, &view.restored_activity, Some(selected)).unwrap();
+                let output = output_inspector::output_for(
+                    &view.transcript,
+                    &view.restored_history.restored_activity,
+                    Some(selected),
+                )
+                .unwrap();
                 assert_eq!(output.id, "merged-capture");
             }
             view.backend = Some(BackendHandle { commands });
@@ -321,8 +327,8 @@ fn merged_restored_row_pages_by_its_capture_identity(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         view.update(cx, |view, _| {
-            assert_eq!(view.restored_activity[0].id, "merged-call");
-            assert_eq!(view.restored_activity[0].output.as_deref(), Some("merged prefix tail"));
+            assert_eq!(view.restored_history.restored_activity[0].id, "merged-call");
+            assert_eq!(view.restored_history.restored_activity[0].output.as_deref(), Some("merged prefix tail"));
             assert!(!view.session_load.restored_output_cursors.contains_key("merged-capture"));
             assert!(view.session_load.output_page_pending.is_none());
             assert!(view.session_load.output_page_error.is_none());
@@ -343,7 +349,7 @@ fn live_output_supersedes_a_restored_merged_row(cx: &mut TestAppContext) {
             &shell_output("resume-capture", "resume-call", "stale output", ToolCallStatus::InProgress, true),
             true,
         );
-        assert_eq!(view.restored_activity.len(), 1);
+        assert_eq!(view.restored_history.restored_activity.len(), 1);
         let _previous = view.session_load.restored_output_cursors.insert(
             "resume-capture".into(),
             vtcode_desktop_protocol::SessionOutputCursor {
@@ -366,7 +372,7 @@ fn live_output_supersedes_a_restored_merged_row(cx: &mut TestAppContext) {
             true,
         ));
         // The restored merged row, its cursor, and its pending page are gone.
-        assert!(view.restored_activity.is_empty());
+        assert!(view.restored_history.restored_activity.is_empty());
         assert!(view.session_load.restored_output_cursors.is_empty());
         assert!(view.session_load.output_page_pending.is_none());
         // The invocation never went live, so the output keeps a standalone row.
@@ -427,9 +433,10 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
             assert!(view.interaction_panel.interaction.is_none());
             assert_eq!(view.selected_session_id.as_deref(), Some("saved"));
             assert!(view.status.contains("partial"));
-            assert!(!view.restored_review_history_incomplete);
-            assert!(view.restored_activity_history_incomplete);
-            let rows = crate::desktop::inspector::activity_rows(&view.transcript, &view.restored_activity);
+            assert!(!view.restored_history.restored_review_history_incomplete);
+            assert!(view.restored_history.restored_activity_history_incomplete);
+            let rows =
+                crate::desktop::inspector::activity_rows(&view.transcript, &view.restored_history.restored_activity);
             assert_eq!(rows.rows.len(), 2, "archive text is retained without duplicating structured activity");
             assert_eq!(
                 view.transcript.items().filter(|item| item.role == "tool").count(),
@@ -445,10 +452,12 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
             assert!(rows.rows[1].has_output);
             assert!(view.transcript.items().any(|item| item.text == "Unstructured archive result"));
             let restored_output =
-                crate::desktop::inspector::output_for(&view.transcript, &view.restored_activity, None).unwrap();
+                crate::desktop::inspector::output_for(&view.transcript, &view.restored_history.restored_activity, None)
+                    .unwrap();
             assert_eq!(restored_output.text, output);
             assert!(!restored_output.running);
             let restored_command = view
+                .restored_history
                 .restored_activity
                 .iter()
                 .find(|item| item.id == "saved-command")
@@ -497,23 +506,30 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
                 })),
             });
             assert!(
-                crate::desktop::inspector::output_for(&view.transcript, &view.restored_activity, None)
+                crate::desktop::inspector::output_for(&view.transcript, &view.restored_history.restored_activity, None)
                     .unwrap()
                     .running
             );
-            assert_eq!(view.restored_activity.len(), 1, "live identity replaces its historical projection");
             assert_eq!(
-                crate::desktop::inspector::activity_rows(&view.transcript, &view.restored_activity)
+                view.restored_history.restored_activity.len(),
+                1,
+                "live identity replaces its historical projection"
+            );
+            assert_eq!(
+                crate::desktop::inspector::activity_rows(&view.transcript, &view.restored_history.restored_activity)
                     .rows
                     .len(),
                 2
             );
             view.reset_session_state();
-            assert!(view.restored_activity.is_empty());
+            assert!(view.restored_history.restored_activity.is_empty());
             assert!(view.selected_output_id.is_none());
-            assert!(!view.restored_review_history_incomplete);
-            assert!(!view.restored_activity_history_incomplete);
-            assert!(crate::desktop::inspector::output_for(&view.transcript, &view.restored_activity, None).is_none());
+            assert!(!view.restored_history.restored_review_history_incomplete);
+            assert!(!view.restored_history.restored_activity_history_incomplete);
+            assert!(
+                crate::desktop::inspector::output_for(&view.transcript, &view.restored_history.restored_activity, None)
+                    .is_none()
+            );
         });
     })
     .unwrap();
@@ -624,7 +640,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
             assert!(view.session_load.restored_output_cursors.contains_key("historical-output"));
             let output = crate::desktop::inspector::output_for(
                 &view.transcript,
-                &view.restored_activity,
+                &view.restored_history.restored_activity,
                 view.selected_output_id.as_deref(),
             )
             .unwrap();
@@ -680,7 +696,10 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         view.update(cx, |view, _| {
-            assert_eq!(view.restored_activity[0].output.as_deref(), Some(format!("{prefix}{middle}{suffix}").as_str()));
+            assert_eq!(
+                view.restored_history.restored_activity[0].output.as_deref(),
+                Some(format!("{prefix}{middle}{suffix}").as_str())
+            );
             assert_eq!(view.session_load.restored_output_cursors["historical-output"].next_offset, middle_end);
             assert!(view.session_load.output_page_pending.is_none());
             assert!(view.session_load.output_page_error.is_none());
@@ -726,7 +745,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
         assert_eq!(window.find("output-body").label(), Some("old page tail界 complete"));
         assert!(window.try_find("load-more-output").is_none());
         view.update(cx, |view, _| {
-            assert_eq!(view.restored_activity[0].output.as_deref(), Some("old page tail界 complete"));
+            assert_eq!(view.restored_history.restored_activity[0].output.as_deref(), Some("old page tail界 complete"));
             assert!(!view.session_load.restored_output_cursors.contains_key("historical-output"));
             assert!(view.session_load.output_page_pending.is_none());
             assert!(view.session_load.output_page_error.is_none());

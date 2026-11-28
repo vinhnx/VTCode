@@ -96,7 +96,8 @@ impl DesktopView {
             .and_then(|index| self.transcript.get(index))
             .map(|item| &item.app_previews)
             .or_else(|| {
-                self.restored_activity
+                self.restored_history
+                    .restored_activity
                     .iter()
                     .find(|item| item.id == item_id)
                     .map(|item| &item.app_previews)

@@ -48,11 +48,12 @@ impl DesktopView {
     /// helper (output-page appends); all other mutations go through the
     /// helpers below so the inspector caches stay sound.
     pub(super) fn bump_restored_activity_revision(&mut self) {
-        self.restored_activity_revision = self.restored_activity_revision.wrapping_add(1);
+        self.restored_history.restored_activity_revision =
+            self.restored_history.restored_activity_revision.wrapping_add(1);
     }
 
     pub(super) fn push_restored_activity(&mut self, item: TranscriptItem) {
-        self.restored_activity.push(item);
+        self.restored_history.restored_activity.push(item);
         self.bump_restored_activity_revision();
     }
 
@@ -63,8 +64,8 @@ impl DesktopView {
     /// inspector's activity list shows one `×N` row per run instead of one
     /// row per round-trip. Returns the surviving row id.
     pub(super) fn push_restored_session_poll(&mut self, mut item: TranscriptItem, key: SessionPollKey) {
-        let row_id = self.restored_poll_redirects.get(&item.id).unwrap_or(&item.id);
-        if let Some(existing) = self.restored_activity.iter_mut().find(|row| &row.id == row_id) {
+        let row_id = self.restored_history.restored_poll_redirects.get(&item.id).unwrap_or(&item.id);
+        if let Some(existing) = self.restored_history.restored_activity.iter_mut().find(|row| &row.id == row_id) {
             if existing.canonical_turn_id != item.canonical_turn_id
                 || existing.session_poll.as_ref().is_some_and(|run| run.latest_call_id != item.id)
             {
@@ -77,6 +78,7 @@ impl DesktopView {
             return;
         }
         let run_count = self
+            .restored_history
             .restored_activity
             .last()
             .filter(|row| row.is_tool() && row.canonical_turn_id == item.canonical_turn_id)
@@ -84,11 +86,11 @@ impl DesktopView {
             .filter(|run| run.session_id == key.session_id && run.base_title == key.base_title)
             .map(|run| run.count);
         if let Some(count) = run_count
-            && self.restored_poll_redirects.len() < super::super::transcript::MAX_TRANSCRIPT_ITEMS
+            && self.restored_history.restored_poll_redirects.len() < super::super::transcript::MAX_TRANSCRIPT_ITEMS
         {
             let count = count.saturating_add(1);
             let absorbed_id = item.id.clone();
-            if let Some(last) = self.restored_activity.last_mut() {
+            if let Some(last) = self.restored_history.restored_activity.last_mut() {
                 let survivor_id = last.id.clone();
                 last.title = title_with_poll_count(&key.base_title, count).into();
                 // The latest status and wait deadline win; output stays: the
@@ -102,7 +104,10 @@ impl DesktopView {
                     latest_call_id: absorbed_id.clone(),
                 });
                 if absorbed_id != survivor_id {
-                    let _previous = self.restored_poll_redirects.insert(absorbed_id, survivor_id.clone());
+                    let _previous = self
+                        .restored_history
+                        .restored_poll_redirects
+                        .insert(absorbed_id, survivor_id.clone());
                 }
                 self.bump_restored_activity_revision();
                 return;
@@ -119,12 +124,18 @@ impl DesktopView {
     }
 
     pub(super) fn retain_restored_activity(&mut self, mut keep: impl FnMut(&TranscriptItem) -> bool) {
-        let before = self.restored_activity.len();
-        self.restored_activity.retain(|item| keep(item));
-        if self.restored_activity.len() != before {
-            if !self.restored_poll_redirects.is_empty() {
-                let remaining: HashSet<&str> = self.restored_activity.iter().map(|row| row.id.as_str()).collect();
-                self.restored_poll_redirects
+        let before = self.restored_history.restored_activity.len();
+        self.restored_history.restored_activity.retain(|item| keep(item));
+        if self.restored_history.restored_activity.len() != before {
+            if !self.restored_history.restored_poll_redirects.is_empty() {
+                let remaining: HashSet<&str> = self
+                    .restored_history
+                    .restored_activity
+                    .iter()
+                    .map(|row| row.id.as_str())
+                    .collect();
+                self.restored_history
+                    .restored_poll_redirects
                     .retain(|_, survivor| remaining.contains(survivor.as_str()));
             }
             self.bump_restored_activity_revision();
@@ -132,11 +143,11 @@ impl DesktopView {
     }
 
     pub(super) fn clear_restored_activity(&mut self) {
-        if !self.restored_activity.is_empty() {
-            self.restored_activity.clear();
+        if !self.restored_history.restored_activity.is_empty() {
+            self.restored_history.restored_activity.clear();
             self.bump_restored_activity_revision();
         }
-        self.restored_poll_redirects.clear();
+        self.restored_history.restored_poll_redirects.clear();
     }
 
     /// Toggle the Activity tab's status filter. Selecting the active status
@@ -156,7 +167,7 @@ impl DesktopView {
         // activity-only revision ignores them while other consumers (the
         // output tail) still see every change through `revision()`.
         let activity_revision = self.transcript.activity_revision();
-        let restored_revision = self.restored_activity_revision;
+        let restored_revision = self.restored_history.restored_activity_revision;
         if let Some(hit) = self
             .activity_projection_cache
             .as_ref()
@@ -167,7 +178,7 @@ impl DesktopView {
         let cache = inspector::ActivityProjectionCache::fresh(
             activity_revision,
             restored_revision,
-            inspector::activity_rows(&self.transcript, &self.restored_activity),
+            inspector::activity_rows(&self.transcript, &self.restored_history.restored_activity),
         );
         let shared = cache.shared();
         self.activity_projection_cache = Some(cache);
@@ -178,7 +189,7 @@ impl DesktopView {
     /// transcript, the restored history, or the selection changed.
     pub(super) fn cached_output_view(&mut self) -> (Option<Rc<inspector::OutputView>>, gpui_kit::SharedString) {
         let transcript_revision = self.transcript.revision();
-        let restored_revision = self.restored_activity_revision;
+        let restored_revision = self.restored_history.restored_activity_revision;
         if let Some(hit) = self
             .output_view_cache
             .as_ref()
@@ -190,7 +201,11 @@ impl DesktopView {
             transcript_revision,
             restored_revision,
             self.selected_output_id.clone(),
-            inspector::output_for(&self.transcript, &self.restored_activity, self.selected_output_id.as_deref()),
+            inspector::output_for(
+                &self.transcript,
+                &self.restored_history.restored_activity,
+                self.selected_output_id.as_deref(),
+            ),
         );
         let shared = cache.shared();
         self.output_view_cache = Some(cache);
@@ -458,7 +473,7 @@ impl DesktopView {
         let colors = theme.colors;
         let mono = theme.mono_font_family.clone();
         let mut pane = inspector_tab_body().id("inspector-output-tab").test_support();
-        if self.restored_activity_history_incomplete {
+        if self.restored_history.restored_activity_history_incomplete {
             pane = pane.child(div().px_3().pt_2().child(warning_alert(
                 "activity-history-warning",
                 rust_i18n::t!("app.inspector.partial_activity_history").to_string(),

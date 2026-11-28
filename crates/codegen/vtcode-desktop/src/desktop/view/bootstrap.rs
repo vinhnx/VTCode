@@ -15,6 +15,7 @@ use super::palette_panel_state::PalettePanelState;
 use super::pane_layout_state::PaneLayoutState;
 use super::prompt_queue_state::PromptQueueState;
 use super::resource_preview_state::ResourcePreviewState;
+use super::restored_history_state::RestoredHistoryState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
 use super::settings_selects_state::SettingsSelectsState;
@@ -388,17 +389,12 @@ impl DesktopView {
             message_scroller,
             transcript_layout_settled: false,
             filter_matches: None,
-            restored_activity: Vec::new(),
-            restored_activity_revision: 0,
-            restored_poll_redirects: HashMap::new(),
+            restored_history: RestoredHistoryState::default(),
             activity_projection_cache: None,
             output_view_cache: None,
             tool_tail_cache: HashMap::new(),
             transcript_markdown_style: None,
             selected_output_id: None,
-            restored_review_history_incomplete: false,
-            restored_activity_history_incomplete: false,
-            restored_timeline: Arc::new(Vec::new()),
             turn_lifecycle: TurnLifecycleState::default(),
             transcript_focus: cx.focus_handle().tab_stop(true),
             keyboard_focused_message: None,

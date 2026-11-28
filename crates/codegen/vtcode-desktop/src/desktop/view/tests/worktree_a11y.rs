@@ -154,8 +154,8 @@ fn partial_history_warnings_remain_visible_when_no_rows_were_restored(cx: &mut T
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.inspector.inspector_open = true;
-        view.restored_review_history_incomplete = true;
-        view.restored_activity_history_incomplete = true;
+        view.restored_history.restored_review_history_incomplete = true;
+        view.restored_history.restored_activity_history_incomplete = true;
         view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
         cx.notify();
     });

@@ -185,7 +185,8 @@ fn restored_edit_rejects_a_change_from_another_turn(cx: &mut TestAppContext) {
         call.context = Some(context("current-turn"));
         view.project_runtime_item(&call, true);
         assert!(
-            view.restored_activity
+            view.restored_history
+                .restored_activity
                 .iter()
                 .find(|row| row.id == "edit-1")
                 .unwrap()

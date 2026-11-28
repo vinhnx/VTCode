@@ -67,23 +67,23 @@ fn earlier_page_completion_uses_only_current_sessions_timeline(cx: &mut TestAppC
     use vtcode_exec_events::{ThreadEvent, TurnCompletedEvent, Usage, VersionedThreadEvent};
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.restored_timeline = Arc::new(vec![VersionedThreadEvent::new(ThreadEvent::TurnCompleted(
-            TurnCompletedEvent {
+        view.restored_history.restored_timeline = Arc::new(vec![VersionedThreadEvent::new(
+            ThreadEvent::TurnCompleted(TurnCompletedEvent {
                 final_response_item_id: Some(Box::new("final-id".into())),
                 completed_at: Some(Box::new("2026-11-05T08:30:00Z".into())),
                 usage: Usage::default(),
                 in_progress_exec_sessions: Vec::new(),
-            },
-        ))]);
+            }),
+        )]);
         let mut row = TranscriptItem::new("archive-row".into(), "assistant".into(), "Agent".into(), "done".into());
         row.archived_phase = Some("final_answer".into());
         row.canonical_item_id = Some("final-id".into());
         assert_eq!(view.transcript.prepend_prepared(vec![row]), 1);
-        let timeline = Arc::clone(&view.restored_timeline);
+        let timeline = Arc::clone(&view.restored_history.restored_timeline);
         view.restore_completion_times(&timeline);
         assert!(view.transcript.get(0).unwrap().completed_at.is_some());
         view.reset_session_state();
-        assert!(view.restored_timeline.is_empty());
+        assert!(view.restored_history.restored_timeline.is_empty());
     });
 }
 
@@ -433,7 +433,7 @@ fn restored_change_keeps_canonical_turn_identity(cx: &mut TestAppContext) {
         view.project_restored_review(&[item]);
         view.project_runtime_item(&activity, true);
         assert_eq!(view.transcript.get(0).unwrap().turn_id.as_deref(), Some("turn-a"));
-        assert_eq!(view.restored_activity[0].turn_id.as_deref(), Some("turn-a"));
+        assert_eq!(view.restored_history.restored_activity[0].turn_id.as_deref(), Some("turn-a"));
     });
 }
 

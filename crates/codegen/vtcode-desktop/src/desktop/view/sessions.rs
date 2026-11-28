@@ -417,7 +417,7 @@ impl DesktopView {
                     return;
                 }
 
-                let Some(item) = view.restored_activity.iter_mut().find(|item| {
+                let Some(item) = view.restored_history.restored_activity.iter_mut().find(|item| {
                     item.id == pending.item_id || item.output_item_id.as_deref() == Some(pending.item_id.as_str())
                 }) else {
                     view.fail_output_page(cx);
@@ -570,7 +570,7 @@ impl DesktopView {
                         if inserted > 0 {
                             view.transcript.group_archived_prefix(inserted);
                             view.transcript.group_archived_boundary(inserted);
-                            let timeline = Arc::clone(&view.restored_timeline);
+                            let timeline = Arc::clone(&view.restored_history.restored_timeline);
                             view.restore_completion_times(&timeline);
                             view.restore_review_summaries(&timeline);
                         }
@@ -633,13 +633,13 @@ impl DesktopView {
         let retained_submission = self.retained_submission.take();
         let thumbnails = std::mem::take(&mut self.attachment_panel.attachment_thumbnails);
         self.load_history(history);
-        self.restored_timeline = Arc::new(loaded.timeline_events);
-        let timeline = Arc::clone(&self.restored_timeline);
+        self.restored_history.restored_timeline = Arc::new(loaded.timeline_events);
+        let timeline = Arc::clone(&self.restored_history.restored_timeline);
         self.restore_completion_times(&timeline);
         self.session_load.history_start_index = loaded.history_start_index;
         self.session_load.history_has_earlier = loaded.history_has_earlier && loaded.history_start_index > 0;
-        self.restored_review_history_incomplete = loaded.review_history_incomplete;
-        self.restored_activity_history_incomplete = loaded.activity_history_incomplete;
+        self.restored_history.restored_review_history_incomplete = loaded.review_history_incomplete;
+        self.restored_history.restored_activity_history_incomplete = loaded.activity_history_incomplete;
         let output_item_ids = loaded
             .activity_items
             .iter()
@@ -663,7 +663,7 @@ impl DesktopView {
         self.session_load.output_page_task = None;
         self.session_load.output_page_error = None;
         self.project_restored_review(&loaded.review_items);
-        let timeline = Arc::clone(&self.restored_timeline);
+        let timeline = Arc::clone(&self.restored_history.restored_timeline);
         self.restore_review_summaries(&timeline);
         self.restore_tracker_snapshot(&timeline);
         self.restore_goal_snapshot(&timeline);
@@ -792,9 +792,9 @@ impl DesktopView {
         self.inspector.activity_seen_head = None;
         self.inspector.change_list_scroll = VirtualListScrollHandle::new();
         self.inspector.tasks_scroll = VirtualListScrollHandle::new();
-        self.restored_review_history_incomplete = false;
-        self.restored_activity_history_incomplete = false;
-        self.restored_timeline = Arc::new(Vec::new());
+        self.restored_history.restored_review_history_incomplete = false;
+        self.restored_history.restored_activity_history_incomplete = false;
+        self.restored_history.restored_timeline = Arc::new(Vec::new());
         self.tracker_snapshot = None;
         self.set_goal_snapshot(None);
         self.goal_bar.goal_expanded = false;

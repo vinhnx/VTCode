@@ -226,6 +226,8 @@ mod palette_panel_state;
 use palette_panel_state::PalettePanelState;
 mod turn_lifecycle_state;
 use turn_lifecycle_state::TurnLifecycleState;
+mod restored_history_state;
+use restored_history_state::RestoredHistoryState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -428,6 +430,8 @@ struct DesktopView {
     pub(super) palette_panel: PalettePanelState,
     /// Active/finished turn ids, turn undo flights, and cancel state.
     pub(super) turn_lifecycle: TurnLifecycleState,
+    /// Archived activity rows, restored timeline, and truncation flags.
+    pub(super) restored_history: RestoredHistoryState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -453,15 +457,6 @@ struct DesktopView {
     /// Snapshot of conversation-search matches for overlay cycling, seeded
     /// by search jumps and cleared on session switch or dismiss.
     filter_matches: Option<FilterMatches>,
-    /// Restored history rows; mutate only via the `*_restored_activity`
-    /// helpers so `restored_activity_revision` stays in sync for the
-    /// inspector projection caches.
-    restored_activity: Vec<TranscriptItem>,
-    restored_activity_revision: u64,
-    /// Absorbed restored poll call ids → surviving restored row id. Restored
-    /// counterpart of `Transcript::coalesced_call_rows`; cleared with the
-    /// restored list. Restored and live id spaces never share entries.
-    restored_poll_redirects: HashMap<String, String>,
     activity_projection_cache: Option<inspector::ActivityProjectionCache>,
     output_view_cache: Option<inspector::OutputViewCache>,
     /// Bounded tails for expanded transcript tool rows, keyed by row id and
@@ -475,9 +470,6 @@ struct DesktopView {
     /// where it is read; the fallback covers hypothetical direct row renders.
     transcript_markdown_style: Option<TextViewStyle>,
     selected_output_id: Option<String>,
-    restored_review_history_incomplete: bool,
-    restored_activity_history_incomplete: bool,
-    restored_timeline: Arc<Vec<vtcode_exec_events::VersionedThreadEvent>>,
     transcript_focus: FocusHandle,
     /// Keyboard highlight for Up/Down transcript navigation (message id).
     /// Reveals the same row actions as hover; Esc leaves it as position memory.

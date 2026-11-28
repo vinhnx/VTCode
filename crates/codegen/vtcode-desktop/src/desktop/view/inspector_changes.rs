@@ -337,7 +337,7 @@ impl DesktopView {
             return div()
                 .p_4()
                 .text_sm()
-                .when(self.restored_review_history_incomplete, |container| {
+                .when(self.restored_history.restored_review_history_incomplete, |container| {
                     container.child(warning_alert(
                         "review-history-warning",
                         rust_i18n::t!("app.inspector.partial_review_history").to_string(),
@@ -349,7 +349,7 @@ impl DesktopView {
         }
         let content = self.render_changes_content(false, colors, cx);
         let mut content_panel = div().w_full().flex_1().min_h_0().flex().flex_col();
-        if self.restored_review_history_incomplete {
+        if self.restored_history.restored_review_history_incomplete {
             content_panel = content_panel.child(div().px_3().pt_2().child(warning_alert(
                 "review-history-warning",
                 rust_i18n::t!("app.inspector.partial_review_history").to_string(),

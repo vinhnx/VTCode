@@ -93,7 +93,7 @@ impl DesktopView {
                 &row_id,
                 &item_id,
                 &turn_id,
-                self.restored_review_history_incomplete,
+                self.restored_history.restored_review_history_incomplete,
             );
         }
     }
@@ -252,6 +252,7 @@ impl DesktopView {
     /// pending output page. Shared by live updates and session-load batches.
     fn drop_superseded_restored_item(&mut self, item_id: &str) {
         let capture_ids: Vec<String> = self
+            .restored_history
             .restored_activity
             .iter()
             .filter(|row| row.id == item_id || row.output_item_id.as_deref() == Some(item_id))
@@ -693,6 +694,7 @@ impl DesktopView {
 
     pub(super) fn select_activity_output(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let capture_id = self
+            .restored_history
             .restored_activity
             .iter()
             .chain(self.transcript.items())

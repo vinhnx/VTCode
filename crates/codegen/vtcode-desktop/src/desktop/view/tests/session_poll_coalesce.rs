@@ -166,10 +166,14 @@ fn restored_session_waits_coalesce_into_one_row(cx: &mut TestAppContext) {
         view.project_runtime_item(&wait_output("wait-1:output", "wait-1", "previous capture"), true);
         view.project_runtime_item(&wait_call("wait-2", "run-1", 8, ToolCallStatus::Completed), true);
         view.project_runtime_item(&wait_output("wait-2:output", "wait-2", "Checking vtcode-mcp"), true);
-        assert_eq!(view.restored_activity.len(), 1, "restored waits share one activity row like live waits");
-        assert_eq!(view.restored_activity[0].title.as_str(), "Wait for command session ×2");
         assert_eq!(
-            view.restored_activity[0].output.as_deref(),
+            view.restored_history.restored_activity.len(),
+            1,
+            "restored waits share one activity row like live waits"
+        );
+        assert_eq!(view.restored_history.restored_activity[0].title.as_str(), "Wait for command session ×2");
+        assert_eq!(
+            view.restored_history.restored_activity[0].output.as_deref(),
             Some("Checking vtcode-mcp"),
             "the absorbed wait's capture merges into the surviving restored row"
         );
@@ -220,8 +224,8 @@ fn restored_absorbed_reprojection_keeps_the_run_count(cx: &mut TestAppContext) {
         // The completed snapshot of the absorbed call replays under its own
         // id: the survivor refreshes, the run does not grow.
         view.project_runtime_item(&wait_call("wait-2", "run-1", 8, ToolCallStatus::Completed), true);
-        assert_eq!(view.restored_activity.len(), 1);
-        assert_eq!(view.restored_activity[0].title.as_str(), "Wait for command session ×2");
+        assert_eq!(view.restored_history.restored_activity.len(), 1);
+        assert_eq!(view.restored_history.restored_activity[0].title.as_str(), "Wait for command session ×2");
     });
 }
 
@@ -291,6 +295,6 @@ fn adjacent_waits_in_different_turns_keep_distinct_rows(cx: &mut TestAppContext)
             view.project_runtime_item(&item, true);
         }
         assert_eq!(tool_rows(view).len(), 2);
-        assert_eq!(view.restored_activity.len(), 2);
+        assert_eq!(view.restored_history.restored_activity.len(), 2);
     });
 }

@@ -196,8 +196,8 @@ fn loaded_session_restores_review_without_replaying_live_run_state(cx: &mut Test
         view.update(cx, |view, _| {
             assert_eq!(view.selected_session_id.as_deref(), Some("restored"));
             assert!(view.status.contains("partial"));
-            assert!(view.restored_review_history_incomplete);
-            assert!(!view.restored_activity_history_incomplete);
+            assert!(view.restored_history.restored_review_history_incomplete);
+            assert!(!view.restored_history.restored_activity_history_incomplete);
             assert_eq!(view.inspector.changes.entries().len(), 1);
             assert_eq!(
                 view.inspector.changes.patch_for(&view.transcript, "src/app.rs").as_deref(),

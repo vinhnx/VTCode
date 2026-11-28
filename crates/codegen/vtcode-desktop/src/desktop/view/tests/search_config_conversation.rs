@@ -191,7 +191,7 @@ fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(
         assert_eq!(view_state.selected_output_id.as_deref(), Some("archived-command"));
         let output = super::super::inspector::output_for(
             &view_state.transcript,
-            &view_state.restored_activity,
+            &view_state.restored_history.restored_activity,
             view_state.selected_output_id.as_deref(),
         )
         .unwrap();

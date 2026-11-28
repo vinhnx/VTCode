@@ -78,6 +78,7 @@ impl DesktopView {
     ) -> bool {
         if historical {
             let call_id = self
+                .restored_history
                 .restored_poll_redirects
                 .get(&output.call_id)
                 .map(String::as_str)
@@ -87,7 +88,7 @@ impl DesktopView {
                 .as_deref()
                 .map(|context| context.turn_id.as_str())
                 .filter(|id| !id.is_empty());
-            let index = self.restored_activity.iter().position(|row| {
+            let index = self.restored_history.restored_activity.iter().position(|row| {
                 row.id == call_id
                     && row.is_tool()
                     && row.accepts_tool_capture(&item.id, &output.call_id)
@@ -98,7 +99,7 @@ impl DesktopView {
                 if ActivityState::from_status(&status) == ActivityState::Running {
                     status = tool_status::INTERRUPTED.to_string();
                 }
-                let Some(row) = self.restored_activity.get_mut(index) else {
+                let Some(row) = self.restored_history.restored_activity.get_mut(index) else {
                     return true;
                 };
                 let payload = activity_payload(&row.text);
