@@ -398,6 +398,7 @@ pub(crate) async fn search_declarations_bounded(
 
     let mut files = Vec::new();
     let mut scanned = 0usize;
+    let mut matched_files = 0usize;
     let mut truncated = false;
     let mut stream_complete = true;
 
@@ -442,13 +443,21 @@ pub(crate) async fn search_declarations_bounded(
         let Ok(canonical) = canonicalize(&path) else {
             continue;
         };
+        let has_match = !declarations.is_empty();
         files.push(DeclarationFileRecord {
             path: canonical,
             language,
             declarations: declarations.into_iter().take(candidate_cap).collect(),
             complete,
         });
-        if files.len() >= candidate_cap {
+        // Only files that contributed a declaration spend the candidate cap.
+        // Empty records are inventories (usage completeness); counting them
+        // reported `truncated` with zero results on any tree larger than the
+        // cap, while `CODE_SEARCH_OUTLINE_FILE_CAP` already bounds the walk.
+        if has_match {
+            matched_files += 1;
+        }
+        if matched_files >= candidate_cap {
             truncated = true;
             stream_complete = false;
             break;

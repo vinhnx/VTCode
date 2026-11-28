@@ -190,3 +190,51 @@ fn code_search_path_candidates_deduplicate_canonical_aliases_before_merge() {
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0].result.path, "src/WidgetConfig.rs");
 }
+
+#[test]
+fn definition_queries_accept_the_declaration_form() {
+    // Session 20261010T025512Z: `fn main` / `fn main()` found nothing.
+    assert_eq!(definition_name_query("fn main"), "main");
+    assert_eq!(definition_name_query("fn main()"), "main");
+    assert_eq!(definition_name_query("pub struct Config"), "Config");
+    assert_eq!(definition_name_query("def run("), "run");
+    assert_eq!(definition_name_query("main()"), "main");
+    assert_eq!(definition_name_query("Widget"), "Widget");
+    // Not keyword + identifier: leave untouched.
+    assert_eq!(definition_name_query("render the widget"), "render the widget");
+    assert_eq!(definition_name_query("fn a b"), "fn a b");
+    assert_eq!(definition_name_query("fn foo::bar"), "fn foo::bar");
+    assert_eq!(definition_name_query("fn"), "fn");
+}
+
+#[tokio::test]
+#[serial]
+async fn definition_miss_over_many_files_is_not_reported_truncated() {
+    let workspace = TempDir::new().expect("workspace");
+    fs::create_dir_all(workspace.path().join("src")).expect("src directory");
+    fs::create_dir_all(workspace.path().join(".git")).expect("git marker");
+    // More source files than the candidate cap (max_results 1 -> cap 4).
+    for index in 0..12 {
+        fs::write(workspace.path().join(format!("src/m{index}.rs")), format!("fn helper{index}() {{}}\n"))
+            .expect("fixture");
+    }
+    fs::write(workspace.path().join("src/main.rs"), "fn main() {}\n").expect("main fixture");
+
+    let search = |query: &'static str| {
+        let root = workspace.path().to_path_buf();
+        async move {
+            execute(&root, request(json!({"query": query, "result_types": ["definition"], "max_results": 1})))
+                .await
+                .expect("search runs")
+        }
+    };
+
+    let miss = search("absent_name").await;
+    assert_eq!(miss.returned, 0);
+    assert!(!miss.truncated, "a complete miss is not truncated: {:?}", miss.hints);
+
+    let found = search("fn main()").await;
+    assert_eq!(found.returned, 1, "{found:?}");
+    assert_eq!(found.results[0].name.as_deref(), Some("main"));
+    assert!(!found.truncated);
+}

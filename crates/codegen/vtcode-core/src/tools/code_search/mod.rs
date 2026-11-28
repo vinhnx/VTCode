@@ -213,7 +213,7 @@ pub async fn execute(workspace_root: &Path, request: CodeSearchRequest) -> Resul
 
     let declaration_root = scope.workspace_root.clone();
     let declaration_path = scope.requested_path.clone();
-    let declaration_query = request.query.clone();
+    let declaration_query = CompactStr::from(definition_name_query(&request.query));
     let declaration_languages = languages.clone();
     let declaration_future = async move {
         if definition_enabled || usage_backend_needed {
@@ -502,6 +502,63 @@ fn normalised_snippet(text: &str) -> CompactStr {
 
 fn source_line(source: &str, line: usize) -> &str {
     source.lines().nth(line.saturating_sub(1)).unwrap_or("")
+}
+
+/// Keywords that may precede a declared name when a caller writes the
+/// declaration form (`fn main`, `pub struct Config`, `def run()`).
+const DECLARATION_QUERY_KEYWORDS: &[&str] = &[
+    "abstract",
+    "async",
+    "class",
+    "const",
+    "def",
+    "default",
+    "enum",
+    "export",
+    "fn",
+    "func",
+    "function",
+    "impl",
+    "interface",
+    "let",
+    "macro_rules!",
+    "mod",
+    "pub",
+    "pub(crate)",
+    "pub(super)",
+    "static",
+    "struct",
+    "trait",
+    "type",
+    "union",
+    "unsafe",
+    "var",
+];
+
+/// Declared name to match for a definition query. Declarations are matched by
+/// name, so the declaration form `fn main()` must look up `main`; any query
+/// that is not keywords followed by one identifier is used unchanged.
+fn definition_name_query(query: &str) -> &str {
+    let mut tokens = query.split_whitespace();
+    let Some(last) = tokens.next_back() else {
+        return query;
+    };
+    let mut saw_keyword = false;
+    for token in tokens {
+        if !DECLARATION_QUERY_KEYWORDS.contains(&token) {
+            return query;
+        }
+        saw_keyword = true;
+    }
+    let name = last.strip_suffix("()").or_else(|| last.strip_suffix('(')).unwrap_or(last);
+    let is_identifier = !name.is_empty()
+        && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_' || ch == '$')
+        && !name.starts_with(|ch: char| ch.is_ascii_digit());
+    if is_identifier && (saw_keyword || name.len() != last.len()) {
+        name
+    } else {
+        query
+    }
 }
 
 pub fn validate_args(args: &serde_json::Value) -> Result<()> {
