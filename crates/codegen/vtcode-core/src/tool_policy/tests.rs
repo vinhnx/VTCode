@@ -473,3 +473,10 @@ async fn update_mcp_tools_seeds_allowlist_rules_for_new_provider() {
         .expect("reload manager");
     assert!(reloaded.mcp_allowlist().is_tool_allowed("deepwiki", "ask_question"));
 }
+
+#[test]
+fn read_only_goal_snapshot_is_auto_allowed_but_goal_updates_are_not() {
+    // Session 20261123T073213Z: `get_goal` raised a permission prompt.
+    assert!(ToolPolicyManager::is_auto_allow_tool(tools::GET_GOAL));
+    assert!(!ToolPolicyManager::is_auto_allow_tool(tools::UPDATE_GOAL));
+}

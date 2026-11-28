@@ -37,6 +37,8 @@ const AUTO_ALLOW_TOOLS: &[&str] = &[
     tools::TASK_TRACKER,
     tools::MATRIX,
     tools::RECORD_DECISION,
+    // Read-only goal snapshot; prompting for it only added approval latency.
+    tools::GET_GOAL,
     tools::READ_FILE,
     // This tool dispatches to the interactive front-end wizard. Asking the
     // user is safe and must not be intercepted by a second permission prompt.
