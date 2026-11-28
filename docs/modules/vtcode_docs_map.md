@@ -1478,7 +1478,7 @@ below based on the topic area.
 
 - **File**: `docs/development/maintainer-notes/vtcode-bash-runner.md`
   - **Content**: vtcode-bash-runner maintainer notes
-  - **Topics**: Modules, Rules, Testing, Gotchas
+  - **Topics**: Modules, Rules, Pipe launch, Testing, Gotchas
   - **User Questions**: "What can you tell me about vtcode-bash-runner maintainer notes?", "How does Modules work?",
     "How does Rules work?"
 

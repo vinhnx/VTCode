@@ -7,7 +7,8 @@ and Clippy lint families in the root `Cargo.toml` (`unsafe_code`, `undocumented_
 ## Snapshot: 2026-08-10
 
 The external audit reported 44 textual `unsafe` occurrences. That count also includes prose, diagnostics, and test
-descriptions. The current source inventory below contains 26 syntactic unsafe sites: unsafe operations,
+descriptions. The current source inventory below contains 49 syntactic unsafe sites (23 added on 2026-11-28 by the
+native pipe/PTY launcher and its program resolver): unsafe operations,
 `unsafe extern "C"` ABI declarations, the two allocator link attributes, and test-only FFI callbacks.
 
 | Source | Sites | Boundary and invariant |
@@ -15,10 +16,12 @@ descriptions. The current source inventory below contains 26 syntactic unsafe si
 | [`src/allocator.rs`](../../src/allocator.rs) | 3 | `MallocConfPtr` shares an immutable, process-lifetime byte array; the exported jemalloc symbols use the platform ABI names and are only compiled for the matching allocator/platform configuration. |
 | [`crates/common/vtcode-commons/src/env_lock.rs`](../../crates/common/vtcode-commons/src/env_lock.rs) | 2 | `set_var` and `remove_var` are called only while `EnvGuard` owns the process-wide mutex, serializing all in-process environment mutation. |
 | [`crates/common/vtcode-commons/src/memory.rs`](../../crates/common/vtcode-commons/src/memory.rs) | 4 | macOS Mach calls use a zeroed ABI struct, the current task port, valid output pointers, and the expected count; Linux `sysconf` receives a compile-time selector. |
+| [`crates/common/vtcode-commons/src/spawn_program.rs`](../../crates/common/vtcode-commons/src/spawn_program.rs) | 1 | `faccessat(AT_EACCESS)` reads a live NUL-terminated path to check execute permission the way `execve` would while resolving a program like `execvp`. |
 | [`crates/codegen/vtcode-skills/src/native_plugin/mod.rs`](../../crates/codegen/vtcode-skills/src/native_plugin/mod.rs) | 14 | Native plugins cross a C ABI: function signatures are fixed, libraries are canonicalized under trusted roots, returned pointers are non-null NUL-terminated strings, plugin deallocation uses the matching callback, and non-reentrant plugins are locked. |
-| [`crates/codegen/vtcode-bash-runner/src/pipe.rs`](../../crates/codegen/vtcode-bash-runner/src/pipe.rs) | 1 | The Unix `pre_exec` hook calls only the async-signal-safe `nix` process-group wrapper before `exec`. |
+| [`crates/codegen/vtcode-bash-runner/src/pipe/launch.rs`](../../crates/codegen/vtcode-bash-runner/src/pipe/launch.rs) | 1 | Fallback launcher only: the Unix `pre_exec` hook calls only the async-signal-safe `nix` session/process-group wrapper before `exec`. |
+| [`crates/codegen/vtcode-bash-runner/src/pipe/native_spawn.rs`](../../crates/codegen/vtcode-bash-runner/src/pipe/native_spawn.rs) | 22 | Native `posix_spawn` with `POSIX_SPAWN_SETSID` (macOS, Linux glibc) for pipe and PTY children: attribute and file-action objects are initialized before use and destroyed by RAII; `argv`/`envp`/paths are live NUL-terminated `CString`s for the call; child pipe ends are `F_DUPFD_CLOEXEC` copies above stdio; terminal mode opens the PTY after `SETSID` (controlling terminal), resets signals, clears the mask, and closes inherited fds (`CLOEXEC_DEFAULT` / `addclosefrom_np`); an `OwnedChild` owns its PID until `waitpid` reaps it (cached status, `ECHILD` relinquishes), never signals after reaping, and `Drop` hands an unreaped PID to a reaper thread. Covered by `pipe::launch::tests` and `pty_spawn::tests`. |
 | [`crates/common/vtcode-commons/src/process_exit.rs`](../../crates/common/vtcode-commons/src/process_exit.rs) | 2 | `libc::_exit` terminates a child thread without running exit handlers; the test-only `atexit` registration is a non-unwinding `extern "C"` callback whose body uses safe `std::fs::write`. |
-| **Total** | **26** | |
+| **Total** | **49** | |
 
 ## Native-plugin site breakdown
 

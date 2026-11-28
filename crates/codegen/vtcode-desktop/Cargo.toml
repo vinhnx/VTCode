@@ -45,7 +45,7 @@ rust-i18n = "=4.2.4"
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 url = { workspace = true }
 vtcode-commons = { workspace = true }
-vtcode-bash-runner = { workspace = true, default-features = false }
+vtcode-bash-runner = { workspace = true, default-features = false, features = ["portable-pty"] }
 vtcode-config = { workspace = true }
 vtcode-desktop-protocol = { workspace = true }
 vtcode-exec-events = { workspace = true }

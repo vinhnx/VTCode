@@ -66,6 +66,14 @@ pub use pipe::{
     spawn_process_with_options as spawn_pipe_process_with_options,
 };
 
+// Native posix_spawn launch on a terminal device (PTY sessions without fork)
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
+pub use pipe::native_spawn::{OwnedChild, TerminalLaunch, spawn_in_terminal};
+
+// portable-pty children through the native launcher where it is exact
+#[cfg(feature = "portable-pty")]
+pub mod pty_spawn;
+
 // Process handle types (unified interface for PTY and pipe)
 pub use process::{
     ChildTerminator, ExecCommandSession, ProcessHandle, PtyHandle, PtyHandles, SpawnedProcess, SpawnedPty,

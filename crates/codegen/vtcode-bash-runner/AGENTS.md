@@ -5,7 +5,8 @@
 ## Modules
 
 `executor` CommandExecutor + backends | `runner` BashRunner | `policy` CommandPolicy, WorkspaceGuardPolicy |
-`pipe` spawning | `process` handles, termination | `process_group` kill/cleanup | `process_owner` Unix lifetime helper |
+`pipe` spawning (native `posix_spawn`) | `pty_spawn` portable-pty adapter | `process` handles, termination |
+`process_group` kill/cleanup | `process_owner` Unix lifetime helper |
 `background` long-running tasks | `stream` utilities
 
 ## Rules
@@ -14,7 +15,8 @@
 - Preserve command shape: direct argv never becomes a shell string; malformed argv never falls back to a shell.
 - Containment uses `vtcode_commons::paths::ensure_path_within_workspace`; `..` traversal is rejected.
 - Types reachable from a `serde-errors` payload all carry the same `cfg_attr` derive, or `--all-features` breaks.
-- Unix process groups use safe `nix` wrappers; Windows FFI stays in `process_group/windows.rs` with RAII handles.
+- Unix process groups use safe `nix` wrappers; `posix_spawn` FFI stays in `pipe/native_spawn.rs`,
+  Windows FFI in `process_group/windows.rs`, both RAII. No `pre_exec` on hot spawns (forces fork).
 - Env mutation goes through `vtcode-commons::env_lock`, at single-threaded startup only.
 
 ## Testing

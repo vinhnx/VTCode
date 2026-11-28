@@ -16,12 +16,15 @@ use std::sync::Mutex as StdMutex;
 use anyhow::{Context, Result};
 use bytes::{Bytes, BytesMut};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::process::{ChildTerminator, ProcessExitState, ProcessHandle, SpawnedProcess};
 use crate::process_group;
+
+mod launch;
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
+pub(crate) mod native_spawn;
 
 /// Terminator for pipe-based child processes.
 struct PipeChildTerminator {
@@ -170,93 +173,12 @@ async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess
         anyhow::bail!("missing program for pipe spawn");
     }
 
-    #[cfg(unix)]
-    let owned = crate::process_owner::OwnedCommand::from_environment(
-        opts.program.as_ref(),
-        opts.args.iter(),
-        opts.arg0.as_deref().map(std::ffi::OsStr::new),
-    )?;
-
-    #[cfg(unix)]
-    let mut command = match &owned {
-        Some(owned) => {
-            let mut command = Command::new(&owned.executable);
-            command.args(&owned.arguments);
-            command
-        }
-        None => Command::new(&opts.program),
-    };
-    #[cfg(not(unix))]
-    let mut command = Command::new(&opts.program);
-
-    #[cfg(unix)]
-    if owned.is_none()
-        && let Some(ref arg0) = opts.arg0
-    {
-        command.arg0(arg0);
-    }
-
-    #[cfg(unix)]
-    #[expect(
-        unsafe_code,
-        reason = "detach_from_tty only calls setsid/setpgid via safe nix wrappers to detach the child from the controlling terminal; it is a pure process-group operation with no undefined behavior"
-    )]
-    // SAFETY: `pre_exec` runs the closure in the forked child before `exec`,
-    // so only async-signal-safe operations are permitted. `detach_from_tty`
-    // calls `setsid()` (falling back to `setpgid(0, 0)` on EPERM) through safe
-    // `nix` wrappers — both are async-signal-safe POSIX calls that perform no
-    // allocation, no locking, and no mutable aliasing of process memory.
-    unsafe {
-        command.pre_exec(process_group::detach_from_tty);
-    }
-
-    #[cfg(not(unix))]
-    let _ = &opts.arg0;
-
-    command.current_dir(&opts.cwd);
-
-    // Handle environment
-    if let Some(ref env) = opts.env {
-        command.env_clear();
-        for (key, value) in env {
-            command.env(key, value);
-        }
-    }
-    // OSC 7577: pipe children (inherited or explicit env) never receive the
-    // resume token, so they cannot register resume commands for this terminal.
-    command.env_remove(vtcode_commons::program_resume::RESUME_TOKEN_ENV);
-
-    #[cfg(unix)]
-    if let Some(owned) = &owned {
-        // Environment filtering remains authoritative; add only this private
-        // lifetime endpoint after applying the admitted command's environment.
-        command.env(crate::process_owner::OWNER_SOCKET_ENV, &owned.owner_socket);
-    } else {
-        command.args(&opts.args);
-    }
-    #[cfg(not(unix))]
-    command.args(&opts.args);
-
-    match opts.stdin_mode {
-        PipeStdinMode::Piped => {
-            command.stdin(Stdio::piped());
-        }
-        PipeStdinMode::Null => {
-            command.stdin(Stdio::null());
-        }
-    }
-    command.stdout(Stdio::piped());
-    command.stderr(Stdio::piped());
-
-    let mut child = command.spawn().context("failed to spawn pipe process")?;
+    let prepared = launch::PreparedLaunch::from_options(&opts)?;
+    let launch::LaunchedChild { mut child, stdin, stdout, stderr } = launch::launch(&prepared)?;
     let pid = child.id().ok_or_else(|| io::Error::other("missing child pid"))?;
 
     #[cfg(unix)]
     let process_group_id = pid;
-
-    let stdin = child.stdin.take();
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
 
     let (writer_tx, mut writer_rx) = mpsc::channel::<Vec<u8>>(128);
     let (output_tx, _) = broadcast::channel::<Bytes>(256);

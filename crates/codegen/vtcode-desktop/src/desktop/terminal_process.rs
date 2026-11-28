@@ -66,7 +66,7 @@ impl TerminalProcess {
         let pair = native_pty_system().openpty(size).context("open terminal PTY")?;
         let mut reader = pair.master.try_clone_reader().context("open terminal reader")?;
         let mut writer = pair.master.take_writer().context("open terminal writer")?;
-        let mut child = pair.slave.spawn_command(command).context("start terminal shell")?;
+        let mut child = vtcode_bash_runner::pty_spawn::spawn_in_pty(&pair, command).context("start terminal shell")?;
         drop(pair.slave);
 
         let (output_tx, output) = mpsc::sync_channel(OUTPUT_QUEUE_CAPACITY);

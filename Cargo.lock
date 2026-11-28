@@ -12200,6 +12200,7 @@ dependencies = [
  "nix 0.32.0",
  "parking_lot 0.13.0",
  "path-clean",
+ "portable-pty",
  "serde",
  "serial_test",
  "shell-escape",

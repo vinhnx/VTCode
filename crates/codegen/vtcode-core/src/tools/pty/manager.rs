@@ -248,9 +248,7 @@ impl PtyManager {
             let pty_system = native_pty_system();
             let pair = pty_system.openpty(size).context("failed to allocate PTY pair")?;
 
-            let mut child = pair
-                .slave
-                .spawn_command(builder)
+            let mut child = vtcode_bash_runner::pty_spawn::spawn_in_pty(&pair, builder)
                 .with_context(|| format!("failed to spawn PTY command '{display_program}'"))?;
             let child_pid = child.process_id();
             let mut killer = child.clone_killer();
@@ -592,9 +590,7 @@ impl PtyManager {
         #[cfg(unix)]
         apply_process_owner(&mut builder, &exec_program, &exec_args)?;
 
-        let child = pair
-            .slave
-            .spawn_command(builder)
+        let child = vtcode_bash_runner::pty_spawn::spawn_in_pty(&pair, builder)
             .with_context(|| format!("failed to spawn PTY session command '{display_program}'"))?;
 
         // Capture the child process ID for process group management

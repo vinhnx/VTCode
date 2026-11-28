@@ -19,6 +19,8 @@ dry-run = []
 pure-rust = []
 serde-errors = ["dep:serde"]
 exec-events = ["dep:vtcode-exec-events", "dep:parking_lot"]
+# Native posix_spawn adapter for portable-pty children (pty_spawn module).
+portable-pty = ["dep:portable-pty"]
 
 [dependencies]
 anyhow = { workspace = true }
@@ -35,10 +37,12 @@ tokio = { workspace = true, features = [
     "rt",
     "io-util",
     "process",
+    "signal",
     "time",
     "rt-multi-thread",
 ] }
 vtcode-commons = { workspace = true }
+portable-pty = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"], optional = true }
 vtcode-exec-events = { workspace = true, optional = true }
 

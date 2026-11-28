@@ -97,7 +97,7 @@ vtcode-auth = { workspace = true }
 vtcode-config = { workspace = true }
 vtcode-utility-tool-specs = { workspace = true }
 vtcode-indexer = { workspace = true }
-vtcode-bash-runner = { workspace = true }
+vtcode-bash-runner = { workspace = true, features = ["portable-pty"] }
 vtcode-safety = { workspace = true }
 vtcode-a2a = { workspace = true }
 vtcode-mcp = { workspace = true }
