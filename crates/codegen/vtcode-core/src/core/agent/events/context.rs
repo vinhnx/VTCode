@@ -481,8 +481,10 @@ impl ExecutionContextTracker {
             None,
             harness.message.clone().unwrap_or_default(),
         )?;
-        if let ThreadEvent::ItemCompleted(output) = &output {
-            completed.item.context = output.item.context.clone();
+        if let ThreadEvent::ItemCompleted(crate::exec::events::ItemCompletedEvent { item })
+        | ThreadEvent::ItemUpdated(crate::exec::events::ItemUpdatedEvent { item }) = &output
+        {
+            completed.item.context = item.context.clone();
         }
         Some(output)
     }
@@ -517,7 +519,16 @@ impl ExecutionContextTracker {
         }
         if exit_code.is_some() {
             self.exec_launches.remove(position);
+            return Some(event);
         }
-        Some(event)
+        // Still running: a progress snapshot is `item.updated`. Emitting
+        // `item.completed` with `in_progress` status repeated "completed" for
+        // the same item on every poll (up to 6 per item in one session).
+        match event {
+            ThreadEvent::ItemCompleted(completed) => {
+                Some(ThreadEvent::ItemUpdated(crate::exec::events::ItemUpdatedEvent { item: completed.item }))
+            }
+            other => Some(other),
+        }
     }
 }

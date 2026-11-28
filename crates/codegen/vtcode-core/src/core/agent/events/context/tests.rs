@@ -8,10 +8,12 @@ fn track_launch(tracker: &mut ExecutionContextTracker, item: &str, session: &str
     let pending = tracker
         .exec_session_output_event(item, "exec_command", &args, &json!({"session_id":session}))
         .unwrap();
-    let ThreadEvent::ItemCompleted(completed) = pending else {
-        panic!("canonical output expected")
+    // A still-running session reports progress as `item.updated`; only the
+    // terminal result is `item.completed`.
+    let ThreadEvent::ItemUpdated(updated) = pending else {
+        panic!("in-progress output must be item.updated")
     };
-    let ThreadItemDetails::ToolOutput(output) = completed.item.details else {
+    let ThreadItemDetails::ToolOutput(output) = updated.item.details else {
         panic!("tool output expected")
     };
     assert_eq!(output.call_id, item);
@@ -312,8 +314,8 @@ fn raw_background_exit_correlates_to_the_original_verifier_only() {
     let pending = tracker
         .background_exec_output_event(&mut background("session", "exec:session", None))
         .unwrap();
-    let ThreadEvent::ItemCompleted(pending) = pending else {
-        panic!("pending output expected")
+    let ThreadEvent::ItemUpdated(pending) = pending else {
+        panic!("pending output must be item.updated")
     };
     let ThreadItemDetails::ToolOutput(output) = pending.item.details else {
         panic!("tool output expected")
