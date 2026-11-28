@@ -25,6 +25,80 @@ async fn headless_loop_stop_preserves_failure_and_workspace_context() {
         .unwrap();
     assert_eq!(result.outcome, TaskOutcome::LoopDetected);
 }
+
+fn final_agent_message(result: &TaskResults) -> Option<String> {
+    result.thread_events.iter().rev().find_map(|event| match event {
+        ThreadEvent::ItemCompleted(done) => match &done.item.details {
+            ThreadItemDetails::AgentMessage(message) => Some(message.text.clone()),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+#[tokio::test]
+async fn successful_plain_text_completion_is_the_published_final_answer() {
+    // Exec audit: a plain-text answer was replaced by the bookkeeping report.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "plain-answer")).await;
+    let answer = "The project is a Rust coding agent. The task is complete.";
+    runner.provider_client = Box::new(QueuedProvider::new(vec![text_response(answer)]));
+    let result = Box::pin(runner.execute_task(&task("Describe project", "plain-answer"), &[]))
+        .await
+        .unwrap();
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert_eq!(final_agent_message(&result).as_deref(), Some(answer));
+}
+
+#[tokio::test]
+async fn hard_loop_stop_grants_one_tool_free_synthesis_turn() {
+    // Subagent audit: a hard loop stop ended the run with no findings at all.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.automation.full_auto.max_turns = 8;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "loop-synthesis")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+    runner.loop_detector.lock().set_tool_limit(tools::TASK_TRACKER, 1);
+    // Limit 1: the second identical call is the hard stop.
+    let provider = RecordingQueuedProvider::new(vec![
+        tool_call_response(tools::TASK_TRACKER, json!({"action":"list"})),
+        tool_call_response(tools::TASK_TRACKER, json!({"action":"list"})),
+        text_response("Findings: the tracker is empty; nothing else was inspected."),
+        text_response("unreachable"),
+    ]);
+    runner.provider_client = Box::new(provider.clone());
+    let result = Box::pin(runner.execute_task(&task("Inspect tracker", "loop-synthesis"), &[]))
+        .await
+        .unwrap();
+
+    assert_eq!(result.outcome, TaskOutcome::LoopDetected);
+    let findings_recorded = result.thread_events.iter().any(|event| {
+        matches!(event, ThreadEvent::ItemCompleted(done)
+            if matches!(&done.item.details, ThreadItemDetails::AgentMessage(message)
+                if message.text.contains("the tracker is empty")))
+    });
+    assert!(findings_recorded, "synthesis findings must be recorded as the final agent message");
+    let requests = provider.recorded_requests();
+    let synthesis = requests.last().expect("synthesis request");
+    assert!(synthesis.tools.as_ref().is_none_or(|tools| tools.is_empty()), "synthesis turn must carry no tools");
+    assert!(
+        synthesis
+            .messages
+            .iter()
+            .any(|message| message.content.as_text().contains("Tools are disabled for this final turn"))
+    );
+    assert!(
+        requests
+            .iter()
+            .filter(|request| request.tools.as_ref().is_none_or(|tools| tools.is_empty()))
+            .count()
+            == 1,
+        "exactly one tool-free synthesis turn"
+    );
+}
 #[tokio::test]
 async fn coordinator_headless_completion_waits_for_owned_verification_and_rejects_failure() {
     use crate::core::agent::events::SessionStoreSink;

@@ -72,6 +72,13 @@ impl AgentRunner {
             should_write_blocked_handoff,
             forced_continuation,
         } = gate;
+        if runtime.state.loop_synthesis_pending {
+            // The tool-free turn after a hard loop stop is final whatever it says.
+            runtime.state.loop_synthesis_pending = false;
+            runtime.state.is_completed = true;
+            runtime.state.outcome = TaskOutcome::LoopDetected;
+            return Ok(CompletionGateFlow::Break);
+        }
         if !*forced_continuation
             && !runtime.state.is_completed
             && effective_tool_calls.as_ref().is_none_or(|tool_calls| tool_calls.is_empty())

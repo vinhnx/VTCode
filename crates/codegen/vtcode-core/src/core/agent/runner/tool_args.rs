@@ -7,6 +7,9 @@ use crate::llm::providers::gemini::wire::{Content, Part};
 use serde_json::Value;
 use std::path::Path;
 
+/// Tool-free final turn after a hard loop stop.
+pub(super) const LOOP_SYNTHESIS_DIRECTIVE: &str = "Tool loop detected: repeated tool calls stopped. Tools are disabled for this final turn. Report your findings now using only evidence already collected, state what remains unknown or unverified, and do not claim work you did not complete.";
+
 impl AgentRunner {
     /// Record a tool call for loop detection and check if a hard limit has been exceeded.
     /// Returns true if execution should halt due to a loop.
@@ -29,8 +32,16 @@ impl AgentRunner {
                 role: ROLE_USER.to_owned(),
                 parts: vec![Part::Text { text: warning.clone(), thought_signature: None }],
             });
-            session_state.is_completed = true;
-            session_state.outcome = TaskOutcome::LoopDetected;
+            if session_state.loop_synthesis_used {
+                session_state.is_completed = true;
+                session_state.outcome = TaskOutcome::LoopDetected;
+            } else {
+                // Stopping here discarded everything the run had learned (a
+                // subagent returned no findings). Grant one tool-free turn.
+                session_state.loop_synthesis_used = true;
+                session_state.loop_synthesis_pending = true;
+                session_state.add_synthetic_user_message(LOOP_SYNTHESIS_DIRECTIVE.to_owned());
+            }
             true
         } else {
             session_state.push_warning(warning.clone());

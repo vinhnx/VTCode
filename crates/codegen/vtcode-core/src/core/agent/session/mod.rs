@@ -62,6 +62,10 @@ pub struct AgentSessionState {
 
     /// Whether the session has completed.
     pub is_completed: bool,
+    /// A hard tool-loop stop granted one tool-free turn to report findings.
+    pub loop_synthesis_pending: bool,
+    /// The single loop-synthesis turn was spent; the next hard stop ends now.
+    pub loop_synthesis_used: bool,
 
     /// Current reasoning stage.
     pub current_stage: Option<String>,
@@ -172,6 +176,8 @@ impl AgentSessionState {
             stop_reason: None,
             total_cost_usd: None,
             is_completed: false,
+            loop_synthesis_pending: false,
+            loop_synthesis_used: false,
             current_stage: None,
             created_contexts: Vec::with_capacity(16),
             modified_files: Vec::with_capacity(32),

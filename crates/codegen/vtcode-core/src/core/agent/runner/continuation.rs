@@ -237,10 +237,18 @@ impl ContinuationController {
         self.sync_progress_milestones(&checklist);
         self.checkpoint_progress();
 
+        // The internal scaffold's final `verify` step is harness-owned: it is
+        // completed or run below. Counting it here made every internally
+        // scaffolded exec run reject a plain-text completion.
+        let harness_owned_verify = self.manages_internal_scaffold;
         let incomplete_items = checklist
             .items
             .iter()
-            .filter(|item| item.status != "completed")
+            .enumerate()
+            .filter(|(position, item)| {
+                item.status != "completed" && !(harness_owned_verify && *position == INTERNAL_SCAFFOLD_VERIFY_POSITION)
+            })
+            .map(|(_, item)| item)
             .map(|item| {
                 let index = item.index.unwrap_or(0);
                 if index > 0 {
@@ -564,6 +572,9 @@ fn continuation_skip_reason(
         ContinuationPolicy::ExecOnly | ContinuationPolicy::All => "Continuation disabled.".to_string(),
     }
 }
+
+/// Zero-based position of the scaffold's harness-owned `verify` step.
+const INTERNAL_SCAFFOLD_VERIFY_POSITION: usize = 2;
 
 fn is_internal_scaffold(checklist: &TrackerChecklist) -> bool {
     checklist

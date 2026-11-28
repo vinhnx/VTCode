@@ -167,9 +167,10 @@ impl AgentRunner {
             } else {
                 None
             };
+        let final_answer = planning_response.or_else(|| final_answer_text(&runtime.state));
         if !summary.trim().is_empty() {
             // Preserve the user-facing result in the event stream.
-            event_recorder.agent_message(planning_response.as_deref().unwrap_or(&summary));
+            event_recorder.agent_message(final_answer.as_deref().unwrap_or(&summary));
             // Also display summary prominently for immediate visibility in TUI transcript
             self.runner_println(format_args!("\n{} Agent Task Summary\n{}", style("[Task]").cyan().bold(), summary));
         }
@@ -227,7 +228,7 @@ impl AgentRunner {
                 .state
                 .outcome
                 .is_success()
-                .then_some(planning_response.as_deref().unwrap_or(&summary)),
+                .then_some(final_answer.as_deref().unwrap_or(&summary)),
             runtime.state.stop_reason.as_deref(),
             total_usage,
             session_costs
@@ -244,4 +245,26 @@ impl AgentRunner {
 
         Ok((state.into_results(summary, thread_events, total_duration_ms), steering_receiver))
     }
+}
+
+/// The model's own closing answer, when the run ended on one: a successful
+/// task, or the tool-free synthesis after a hard loop stop. Publishing the
+/// bookkeeping run report instead hid plain-text completions in exec mode and
+/// discarded subagent findings. Any other ending keeps the run report, since
+/// the latest assistant text there is a mid-task preamble, not an answer.
+fn final_answer_text(state: &AgentSessionState) -> Option<String> {
+    let answer_ending = match state.outcome {
+        TaskOutcome::Success => true,
+        TaskOutcome::LoopDetected => state.loop_synthesis_used && !state.loop_synthesis_pending,
+        _ => false,
+    };
+    if !answer_ending {
+        return None;
+    }
+    let last = state.messages.last()?;
+    let text = last.content.as_text();
+    (last.role == crate::llm::provider::MessageRole::Assistant
+        && last.tool_calls.as_ref().is_none_or(Vec::is_empty)
+        && !text.trim().is_empty())
+    .then(|| text.into_owned())
 }

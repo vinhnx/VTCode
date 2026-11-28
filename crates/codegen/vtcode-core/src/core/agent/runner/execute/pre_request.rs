@@ -20,6 +20,8 @@ pub(super) struct TurnRequestInputs {
     pub max_tokens: Option<u32>,
     pub provider_kind: ModelProvider,
     pub planning_synthesis_turn: bool,
+    /// Request carries no tools: a planning synthesis or a loop synthesis.
+    pub tool_free_turn: bool,
 }
 
 impl AgentRunner {
@@ -120,6 +122,7 @@ impl AgentRunner {
             max_tokens,
             provider_kind,
             planning_synthesis_turn,
+            tool_free_turn: planning_synthesis_turn || runtime.state.loop_synthesis_pending,
         }
     }
 }

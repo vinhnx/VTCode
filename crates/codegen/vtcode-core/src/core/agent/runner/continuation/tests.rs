@@ -139,7 +139,9 @@ async fn prepare_creates_internal_scaffold_when_missing() {
 }
 
 #[tokio::test]
-async fn assess_completion_requests_continuation_when_tracker_incomplete() {
+async fn internal_scaffold_verify_step_is_harness_owned_at_completion() {
+    // Exec audit: a plain-text completion was always rejected because the
+    // scaffold's harness-owned `verify` step stayed pending.
     let temp = TempDir::new().expect("tempdir");
     let mut controller = make_controller(&temp, ContinuationPolicy::ExecOnly, false);
     controller.prepare(&sample_task()).await.expect("prepare");
@@ -150,7 +152,39 @@ async fn assess_completion_requests_continuation_when_tracker_incomplete() {
         .await
         .expect("assessment");
 
-    assert!(matches!(assessment, CompletionAssessment::Continue { .. }));
+    assert!(matches!(assessment, CompletionAssessment::Accept), "no verify commands: accept");
+    let checklist = controller.load_tracker().await.expect("load").expect("checklist");
+    assert!(checklist.items.iter().all(|item| item.status == "completed"));
+}
+
+#[tokio::test]
+async fn adopted_tracker_with_pending_steps_still_requests_continuation() {
+    let temp = TempDir::new().expect("tempdir");
+    let mut controller = make_controller(&temp, ContinuationPolicy::ExecOnly, false);
+    controller
+        .tracker_tool
+        .execute(serde_json::json!({
+            "action": "create",
+            "title": "User plan",
+            "items": [
+                {"description": "edit", "status": "completed"},
+                {"description": "document", "status": "pending"},
+                {"description": "verify", "status": "pending"}
+            ]
+        }))
+        .await
+        .expect("create tracker");
+
+    let session_state = AgentSessionState::new("session".to_string(), 5, 10_000);
+    let assessment = controller
+        .assess_completion(&sample_task(), &session_state, true)
+        .await
+        .expect("assessment");
+
+    let CompletionAssessment::Continue { reason, .. } = assessment else {
+        panic!("pending user steps must continue");
+    };
+    assert!(reason.contains("document") && reason.contains("verify"), "{reason}");
 }
 
 #[tokio::test]

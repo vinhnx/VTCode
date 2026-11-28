@@ -412,7 +412,7 @@ impl AgentRunner {
                 let request = build_harness_request_plan(HarnessRequestPlanInput {
                     messages: request_messages,
                     system_prompt: prompt_bundle.request_envelope.system_prompt(),
-                    tools: (!planning_synthesis_turn && !prompt_bundle.request_envelope.ordered_tools().is_empty())
+                    tools: (!turn_inputs.tool_free_turn && !prompt_bundle.request_envelope.ordered_tools().is_empty())
                         .then(|| prompt_bundle.request_envelope.ordered_tools()),
                     model: turn_model.clone(),
                     max_tokens,
@@ -430,7 +430,7 @@ impl AgentRunner {
                         sampling_overrides.frequency_penalty
                     },
                     stream: self.provider_client.supports_streaming(),
-                    tool_choice: if planning_synthesis_turn {
+                    tool_choice: if turn_inputs.tool_free_turn {
                         Some(ToolChoice::None)
                     } else if provider_name.eq_ignore_ascii_case("openai")
                         && !prompt_bundle.tool_snapshot.active_tool_names.is_empty()
