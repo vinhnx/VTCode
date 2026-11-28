@@ -624,7 +624,13 @@ pub(super) async fn run_interaction_loop_impl(
         if process_slash_commands {
             match slash_command_handler::handle_input_commands(input_owned.as_str(), ctx, state).await? {
                 slash_command_handler::CommandProcessingResult::Outcome(outcome) => return Ok(outcome),
-                slash_command_handler::CommandProcessingResult::ContinueLoop => continue,
+                slash_command_handler::CommandProcessingResult::ContinueLoop => {
+                    // The command finished without starting a turn. A stop its
+                    // overlay or wait consumed has no owner; settle it so it
+                    // cannot cancel the next submission.
+                    ctx.ctrl_c_state.mark_cancel_handled();
+                    continue;
+                }
                 slash_command_handler::CommandProcessingResult::UpdateInput(new_input) => {
                     replace_submitted_input_text(&mut submitted_input, new_input);
                     input_owned.clone_from(&submitted_input.text);

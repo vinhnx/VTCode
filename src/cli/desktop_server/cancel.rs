@@ -38,7 +38,8 @@ pub(super) fn cancel_is_current(state: &ServerState, session_id: &str, turn_id: 
 
 /// Re-assert a cancel signal after `delay` when the same turn is still
 /// active and still cancel-requested. Closes the Submit-reset race for
-/// single presses; the gate keeps a late task from touching a later turn.
+/// single presses; the gate keeps a late task from touching a later turn,
+/// and a stop the runloop already consumed is never re-latched.
 /// `force` carries the originating request's escalation.
 pub(super) fn spawn_cancel_refire(
     state: std::sync::Arc<Mutex<ServerState>>,
@@ -52,11 +53,7 @@ pub(super) fn spawn_cancel_refire(
         tokio::time::sleep(delay).await;
         let state = state.lock().await;
         if cancel_is_current(&state, &session_id, &turn_id) {
-            if force {
-                stop_requests::fire_forced_stop_signal(&stop);
-            } else {
-                stop_requests::fire_stop_signal(&stop);
-            }
+            stop_requests::refire_stop_signal(&stop, force);
         }
     });
 }

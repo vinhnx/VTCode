@@ -303,6 +303,16 @@ impl CtrlCState {
         );
     }
 
+    /// Record a stop as consumed. Only a fresh submission clears a handled
+    /// stop, so no later turn inherits it; exit stays terminal. A pending
+    /// stop keeps its signal time so an OS double-SIGINT can still escalate.
+    pub(crate) fn settle_cancel(&self) {
+        if !self.is_cancel_requested() && !self.is_cancel_handled() {
+            self.request_local_cancel();
+        }
+        self.mark_cancel_handled();
+    }
+
     pub(crate) fn is_cancel_requested(&self) -> bool {
         matches!(self.phase(), CtrlCPhase::CancelRequested)
     }

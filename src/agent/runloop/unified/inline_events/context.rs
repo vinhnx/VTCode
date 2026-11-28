@@ -37,7 +37,6 @@ pub(crate) struct InlineEventContext<'a> {
     state: InlineEventState<'a>,
     modal: InlineModalProcessor<'a>,
     ctrl_c_state: &'a Arc<crate::agent::runloop::unified::state::CtrlCState>,
-    ctrl_c_notify: &'a Arc<Notify>,
     editor_workspace: PathBuf,
     editor_open_sender: Option<EditorOpenRequestSender>,
     editor_open_dispatcher: Option<Arc<EditorOpenDispatcher>>,
@@ -105,7 +104,6 @@ impl<'a> InlineEventContext<'a> {
             state,
             modal,
             ctrl_c_state,
-            ctrl_c_notify,
             editor_workspace,
             editor_open_sender: None,
             editor_open_dispatcher: None,
@@ -652,11 +650,14 @@ impl<'a> InlineEventContext<'a> {
 
     fn handle_interrupt(&mut self) -> InlineLoopAction {
         let _ = self.modal.handle_cancel(self.state.renderer());
-        // Esc / Ctrl+C from the TUI is a local cancellation request. In raw
-        // mode crossterm delivers Ctrl+C as a key event, so route it through a
-        // cancellation-only path and reserve emergency double-signal exit for
-        // the OS signal handler.
-        crate::agent::runloop::unified::stop_requests::request_local_cancel(self.ctrl_c_state, self.ctrl_c_notify);
+        // Esc / Ctrl+C from the TUI is a cancellation-only request; emergency
+        // double-signal exit stays with the OS signal handler. A running turn
+        // receives the stop at send time (event callback or host handles);
+        // only the idle loop drains this channel, and FIFO order means any
+        // submission queued before this event already started its turn. No
+        // turn is in flight here, so settle the stop: re-latching it would
+        // cancel the next submission during preparation.
+        self.ctrl_c_state.settle_cancel();
         InlineLoopAction::Continue
     }
 

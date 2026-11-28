@@ -23,10 +23,7 @@ pub(crate) async fn apply_turn_outcome(outcome: TurnLoopOutcome, ctx: TurnOutcom
             ctx.handle.set_activity_state(vtcode_commons::ui_protocol::ActivityState::Idle);
             ctx.handle
                 .set_placeholder(Some(vtcode_config::constants::ui::CHAT_INPUT_PLACEHOLDER_INTERRUPTED.to_owned()));
-            if !ctx.ctrl_c_state.is_cancel_requested() && !ctx.ctrl_c_state.is_cancel_handled() {
-                ctx.ctrl_c_state.request_local_cancel();
-            }
-            ctx.ctrl_c_state.mark_cancel_handled();
+            ctx.ctrl_c_state.settle_cancel();
             *ctx.session_end_reason = vtcode_core::hooks::SessionEndReason::Cancelled;
             Ok(())
         }

@@ -181,7 +181,7 @@ pub(crate) async fn wait_for_host_turns_ready(slot: &StopHandleSlot) {
 /// readiness while retaining the turn identity; `InlineEvent::Cancel` only
 /// dismisses overlay waits.
 pub(crate) fn fire_stop_signal(slot: &StopHandleSlot) -> bool {
-    fire_stop_signal_inner(slot, false)
+    fire_stop_signal_inner(slot, false, false)
 }
 
 /// Fire a local cancel through published handles, marking it forced.
@@ -198,14 +198,25 @@ pub(crate) fn fire_stop_signal(slot: &StopHandleSlot) -> bool {
 /// watchdog's direct kill. A user's deliberate late cooperative re-press
 /// still re-asserts, as pinned by tests.
 pub(crate) fn fire_forced_stop_signal(slot: &StopHandleSlot) -> bool {
-    fire_stop_signal_inner(slot, true)
+    fire_stop_signal_inner(slot, true, true)
 }
 
-fn fire_stop_signal_inner(slot: &StopHandleSlot, force: bool) -> bool {
+/// System-initiated re-assertion of a stop already fired for this turn.
+///
+/// Returns `false` when the runloop has already consumed the stop: the turn
+/// can end (marking the cancel handled) before the host releases its turn
+/// slot, and re-latching then would cancel the next submitted turn on
+/// arrival. Only a user's deliberate re-press uses [`fire_stop_signal`],
+/// which re-asserts unconditionally.
+pub(crate) fn refire_stop_signal(slot: &StopHandleSlot, force: bool) -> bool {
+    fire_stop_signal_inner(slot, force, true)
+}
+
+fn fire_stop_signal_inner(slot: &StopHandleSlot, force: bool, skip_consumed: bool) -> bool {
     if slot.ready.load(std::sync::atomic::Ordering::Acquire)
         && let Some((state, notify)) = slot.handles.get()
     {
-        if force && state.is_cancel_handled() {
+        if skip_consumed && state.is_cancel_handled() {
             return false;
         }
         if force {

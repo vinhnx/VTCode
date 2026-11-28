@@ -395,6 +395,23 @@ async fn turn_cancel_refires_stop_signal_after_latch_reset() {
     assert!(harness.input.try_recv().is_err(), "the re-fire sends no duplicate event");
 }
 
+/// The runloop can consume the stop (cancelling the turn) before the pump
+/// releases the turn slot. The system-initiated re-fire must not resurrect
+/// that consumed stop, or the next submitted turn is cancelled on arrival.
+#[tokio::test]
+async fn cancel_refire_skips_stop_the_runloop_already_consumed() {
+    let mut harness = StopHarness::new().await;
+    harness.publish();
+    let request = harness.cancel_request("session", "turn-1");
+    handle_request(&harness.context, &request).await.expect("cancel accepted");
+    assert!(matches!(harness.input.recv().await, Some(InlineEvent::Cancel)));
+    // Turn observed and consumed the stop; the slot is still active.
+    harness.ctrl_c.mark_cancel_handled();
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert!(harness.ctrl_c.is_cancel_handled(), "the consumed stop must stay handled");
+    assert!(!harness.ctrl_c.is_cancel_requested(), "the re-fire must not re-latch a consumed stop");
+}
+
 #[tokio::test]
 async fn cancel_refire_skips_released_turn() {
     let mut harness = StopHarness::new().await;
