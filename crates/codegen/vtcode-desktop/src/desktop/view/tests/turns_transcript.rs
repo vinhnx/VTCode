@@ -659,7 +659,7 @@ fn event_drain_projects_the_latest_adjacent_item_snapshot(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
-            view.active_turn_id = Some("turn".into());
+            view.turn_lifecycle.active_turn_id = Some("turn".into());
             view.running = true;
             view.event_tx
                 .send(agent_message_update_event("session", "turn", "message", "Earlier snapshot"))

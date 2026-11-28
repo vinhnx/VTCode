@@ -23,6 +23,7 @@ use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::theme_picker_state::ThemePickerState;
 use super::trust_panel_state::TrustPanelState;
+use super::turn_lifecycle_state::TurnLifecycleState;
 use super::webmcp_panel_state::WebmcpPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
@@ -398,13 +399,7 @@ impl DesktopView {
             restored_review_history_incomplete: false,
             restored_activity_history_incomplete: false,
             restored_timeline: Arc::new(Vec::new()),
-            active_turn_id: None,
-            active_turn_started_at: None,
-            finished_turn_id: None,
-            turn_undos: HashMap::new(),
-            cancel_requested: false,
-            cancel_request_sent: false,
-            cancel_sent_turn_id: None,
+            turn_lifecycle: TurnLifecycleState::default(),
             transcript_focus: cx.focus_handle().tab_stop(true),
             keyboard_focused_message: None,
             transcript_flash: None,

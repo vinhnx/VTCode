@@ -1,0 +1,33 @@
+//! Turn lifecycle state: the active and last-finished turn ids, the running
+//! turn's start instant, per-turn undo flights, and the cancel handshake.
+//! Extracted from `DesktopView` as an embedded sub-state cluster.
+
+use super::*;
+
+/// Retained per-view state owned by `DesktopView` as `turn_lifecycle`; field
+/// doc comments carry the invariants. `running` stays on the root view: every
+/// writer that clears it must also drain or drop the armed running switch.
+#[derive(Default)]
+pub(crate) struct TurnLifecycleState {
+    /// Turn the backend is running; events for any other turn are dropped.
+    pub(super) active_turn_id: Option<String>,
+    /// Monotonic start of the running turn for the completion footer's
+    /// elapsed stamp; set on `TurnStarted`, consumed on `TurnCompleted`.
+    pub(super) active_turn_started_at: Option<Instant>,
+    /// Last turn that reached a terminal event, so its late events and a
+    /// duplicate submit acceptance are ignored while the next turn starts.
+    pub(super) finished_turn_id: Option<String>,
+    /// Per-turn file-change undo flight state, keyed by canonical turn id.
+    /// Absent means idle; cleared on session switch (see `turn_undo`).
+    pub(super) turn_undos: HashMap<String, turn_undo::TurnUndoState>,
+    /// The user asked to stop the running turn; kept until the turn ends
+    /// so a send that could not be addressed yet is retried on later events.
+    pub(super) cancel_requested: bool,
+    /// A `turn/cancel` went out for the current request. A second press
+    /// while this is set escalates to a forced cancel.
+    pub(super) cancel_request_sent: bool,
+    /// Turn id named by the last `turn/cancel` send, so a late error cannot
+    /// reconcile a newer turn that started since. Overwritten on every send;
+    /// self-invalidating as `active_turn_id` moves on.
+    pub(super) cancel_sent_turn_id: Option<String>,
+}

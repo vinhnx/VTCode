@@ -46,7 +46,7 @@ fn undo_button_sends_turn_undo_and_marks_the_turn_pending(cx: &mut TestAppContex
         window.render_frame(cx);
         window.click("turn-undo-turn-a", cx);
         view.update(cx, |view, _| {
-            assert_eq!(view.turn_undos.get("turn-a"), Some(&TurnUndoState::Pending));
+            assert_eq!(view.turn_lifecycle.turn_undos.get("turn-a"), Some(&TurnUndoState::Pending));
         });
         let BackendCommand::Request { method, params } = requests.try_recv().expect("undo request") else {
             panic!("expected undo request");
@@ -67,7 +67,7 @@ fn undo_success_flips_the_card_to_undone(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             assert!(view.request_turn_undo("turn-a"));
             view.handle_backend_event(undo_response("session-a", "turn-a", true, ""), cx);
-            assert_eq!(view.turn_undos.get("turn-a"), Some(&TurnUndoState::Undone));
+            assert_eq!(view.turn_lifecycle.turn_undos.get("turn-a"), Some(&TurnUndoState::Undone));
             assert_eq!(view.status, "Turn file changes undone.");
             assert!(view.error.is_none());
         });
@@ -83,7 +83,7 @@ fn undo_refusal_reopens_the_button(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             assert!(view.request_turn_undo("turn-a"));
             view.handle_backend_event(undo_response("session-a", "turn-a", false, "file changed since turn"), cx);
-            assert!(!view.turn_undos.contains_key("turn-a"), "a refused turn renders its button again");
+            assert!(!view.turn_lifecycle.turn_undos.contains_key("turn-a"), "a refused turn renders its button again");
             assert_eq!(view.status, "Service request failed");
         });
     })
@@ -101,7 +101,7 @@ fn undo_ignores_stale_and_foreign_responses(cx: &mut TestAppContext) {
             view.handle_backend_event(undo_response("session-a", "turn-b", true, ""), cx);
             view.handle_backend_event(undo_response("session-b", "turn-a", true, ""), cx);
             assert_eq!(
-                view.turn_undos.get("turn-a"),
+                view.turn_lifecycle.turn_undos.get("turn-a"),
                 Some(&TurnUndoState::Pending),
                 "stale answers never touch the live request"
             );
@@ -127,7 +127,10 @@ fn undo_error_response_reopens_pending_turns(cx: &mut TestAppContext) {
                 },
                 cx,
             );
-            assert!(view.turn_undos.is_empty(), "transport errors carry no turn id, so all pending reopen");
+            assert!(
+                view.turn_lifecycle.turn_undos.is_empty(),
+                "transport errors carry no turn id, so all pending reopen"
+            );
             assert_eq!(view.error.as_deref(), Some("service exploded"));
             assert_eq!(view.status, "Service request failed");
         });
@@ -173,7 +176,7 @@ fn undo_invalid_response_reopens_pending_and_reports(cx: &mut TestAppContext) {
                 },
                 cx,
             );
-            assert!(view.turn_undos.is_empty(), "an unparseable answer ends the flight");
+            assert!(view.turn_lifecycle.turn_undos.is_empty(), "an unparseable answer ends the flight");
             assert_eq!(view.error.as_deref(), Some("Could not undo turn file changes."));
         });
     })
@@ -184,9 +187,9 @@ fn undo_invalid_response_reopens_pending_and_reports(cx: &mut TestAppContext) {
 fn undo_state_clears_on_session_reset(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        let _previous = view.turn_undos.insert("turn-a".into(), TurnUndoState::Pending);
-        let _previous = view.turn_undos.insert("turn-b".into(), TurnUndoState::Undone);
+        let _previous = view.turn_lifecycle.turn_undos.insert("turn-a".into(), TurnUndoState::Pending);
+        let _previous = view.turn_lifecycle.turn_undos.insert("turn-b".into(), TurnUndoState::Undone);
         view.reset_session_state();
-        assert!(view.turn_undos.is_empty());
+        assert!(view.turn_lifecycle.turn_undos.is_empty());
     });
 }

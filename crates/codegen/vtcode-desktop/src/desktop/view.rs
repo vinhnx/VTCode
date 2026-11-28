@@ -224,6 +224,8 @@ mod pane_layout_state;
 use pane_layout_state::PaneLayoutState;
 mod palette_panel_state;
 use palette_panel_state::PalettePanelState;
+mod turn_lifecycle_state;
+use turn_lifecycle_state::TurnLifecycleState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -424,6 +426,8 @@ struct DesktopView {
     pub(super) pane_layout: PaneLayoutState,
     /// Command palette, its focus, and the prompt-history cache.
     pub(super) palette_panel: PalettePanelState,
+    /// Active/finished turn ids, turn undo flights, and cancel state.
+    pub(super) turn_lifecycle: TurnLifecycleState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -474,20 +478,6 @@ struct DesktopView {
     restored_review_history_incomplete: bool,
     restored_activity_history_incomplete: bool,
     restored_timeline: Arc<Vec<vtcode_exec_events::VersionedThreadEvent>>,
-    active_turn_id: Option<String>,
-    /// Monotonic start of the running turn for the completion footer's
-    /// elapsed stamp; set on `TurnStarted`, consumed on `TurnCompleted`.
-    active_turn_started_at: Option<Instant>,
-    finished_turn_id: Option<String>,
-    /// Per-turn file-change undo flight state, keyed by canonical turn id.
-    /// Absent means idle; cleared on session switch (see `turn_undo`).
-    turn_undos: HashMap<String, turn_undo::TurnUndoState>,
-    cancel_requested: bool,
-    cancel_request_sent: bool,
-    /// Turn id named by the last `turn/cancel` send, so a late error cannot
-    /// reconcile a newer turn that started since. Overwritten on every send;
-    /// self-invalidating as `active_turn_id` moves on.
-    cancel_sent_turn_id: Option<String>,
     transcript_focus: FocusHandle,
     /// Keyboard highlight for Up/Down transcript navigation (message id).
     /// Reveals the same row actions as hover; Esc leaves it as position memory.

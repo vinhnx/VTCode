@@ -16,14 +16,14 @@ pub(super) fn render_turn_files_card(
 
     let undo_control = undo_turn_id(item).map(|turn_id| {
         let turn_id = turn_id.to_owned();
-        if view.turn_undos.get(turn_id.as_str()) == Some(&TurnUndoState::Undone) {
+        if view.turn_lifecycle.turn_undos.get(turn_id.as_str()) == Some(&TurnUndoState::Undone) {
             div()
                 .text_sm()
                 .text_color(muted)
                 .child(rust_i18n::t!("app.transcript.turn_undone").to_string())
                 .into_any_element()
         } else {
-            let pending = view.turn_undos.contains_key(turn_id.as_str());
+            let pending = view.turn_lifecycle.turn_undos.contains_key(turn_id.as_str());
             desktop_ghost_button(format!("turn-undo-{turn_id}"))
                 .label(rust_i18n::t!("app.transcript.turn_undo").to_string())
                 .accessibility_label(rust_i18n::t!("app.transcript.turn_undo_action").to_string())

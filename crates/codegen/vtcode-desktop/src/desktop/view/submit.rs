@@ -159,9 +159,9 @@ impl DesktopView {
         self.transcript.follow_latest();
         self.running = true;
         self.turn_content_seen = false;
-        self.active_turn_id = None;
-        self.cancel_requested = false;
-        self.cancel_request_sent = false;
+        self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.cancel_requested = false;
+        self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.composer.submitting_turn").to_string();
         cx.notify();
         Ok(())
@@ -201,7 +201,7 @@ impl DesktopView {
         if !self.running {
             return;
         }
-        self.cancel_requested = true;
+        self.turn_lifecycle.cancel_requested = true;
         // Every user press re-sends: a first signal can be lost when the
         // runloop resets its latch while processing the Submit, and the
         // service re-fires the out-of-band signal on repeats while deduping
@@ -210,18 +210,20 @@ impl DesktopView {
         // service skips the cooperative grace period and starts the
         // teardown immediately. Every terminal path clears the sent flag,
         // so a fresh turn's first press is always cooperative.
-        let force = self.cancel_request_sent;
-        self.cancel_request_sent = false;
+        let force = self.turn_lifecycle.cancel_request_sent;
+        self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.composer.cancelling_turn").to_string();
         self.try_send_pending_cancel(force);
         cx.notify();
     }
 
     pub(super) fn try_send_pending_cancel(&mut self, force: bool) {
-        if !self.cancel_requested || self.cancel_request_sent || !self.running {
+        if !self.turn_lifecycle.cancel_requested || self.turn_lifecycle.cancel_request_sent || !self.running {
             return;
         }
-        let (Some(session_id), Some(turn_id)) = (self.selected_session_id.clone(), self.active_turn_id.clone()) else {
+        let (Some(session_id), Some(turn_id)) =
+            (self.selected_session_id.clone(), self.turn_lifecycle.active_turn_id.clone())
+        else {
             // `turn_status: running` now binds the id even for a drained turn,
             // so this only happens before the turn is addressable. Retry on a
             // later event rather than firing a session-wide stop: with no live
@@ -238,8 +240,8 @@ impl DesktopView {
             protocol::method::TURN_CANCEL,
             json!({ keys::SESSION_ID: session_id.clone(), keys::TURN_ID: turn_id.clone(), keys::CLEAR_QUEUE: clear_queue, keys::FORCE: force }),
         ) {
-            self.cancel_request_sent = true;
-            self.cancel_sent_turn_id = Some(turn_id);
+            self.turn_lifecycle.cancel_request_sent = true;
+            self.turn_lifecycle.cancel_sent_turn_id = Some(turn_id);
             // Stop means stop: a stuck foreground process holds the turn
             // past cooperative cancellation, so every delivered stop also
             // fires the forced stop signal, widening exec-session teardown
@@ -262,8 +264,8 @@ impl DesktopView {
         if !self.running {
             return;
         }
-        self.cancel_requested = true;
-        self.cancel_request_sent = false;
+        self.turn_lifecycle.cancel_requested = true;
+        self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.session.running_switch_stopping").to_string();
         self.try_send_pending_cancel(false);
         cx.notify();
@@ -271,8 +273,8 @@ impl DesktopView {
 
     pub(super) fn handle_cancel_state_after_turn_event(&mut self) {
         if !self.running {
-            self.cancel_requested = false;
-            self.cancel_request_sent = false;
+            self.turn_lifecycle.cancel_requested = false;
+            self.turn_lifecycle.cancel_request_sent = false;
             return;
         }
         self.try_send_pending_cancel(false);

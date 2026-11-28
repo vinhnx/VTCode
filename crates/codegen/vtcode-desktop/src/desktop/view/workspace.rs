@@ -528,9 +528,9 @@ impl DesktopView {
         self.composer_panel.slash_commands.clear();
         self.composer_panel.resources_loading = false;
         self.composer_panel.resources_loaded = false;
-        self.active_turn_id = None;
-        self.cancel_requested = false;
-        self.cancel_request_sent = false;
+        self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.cancel_requested = false;
+        self.turn_lifecycle.cancel_request_sent = false;
         // Explicit though reset_session_state above already interrupts: the
         // armed wait must never survive a workspace start by ordering luck.
         self.interrupt_armed_running_switch();

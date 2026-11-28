@@ -128,8 +128,8 @@ impl DesktopView {
             self.recover_pending_submission(false);
             if had_pending {
                 self.running = false;
-                self.cancel_requested = false;
-                self.cancel_request_sent = false;
+                self.turn_lifecycle.cancel_requested = false;
+                self.turn_lifecycle.cancel_request_sent = false;
                 self.drop_armed_running_switch();
             } else if let Some(index) = self
                 .prompt_queue
@@ -144,14 +144,14 @@ impl DesktopView {
                 self.transcript.remove(&entry.echo_id);
             }
         } else if method == protocol::method::TURN_CANCEL {
-            self.cancel_request_sent = false;
+            self.turn_lifecycle.cancel_request_sent = false;
             // The service is authoritative: if it rejects a cancel
             // for our live turn, our running state is stale (e.g. a
             // dropped terminal event) — reconcile instead of
             // spinning forever. Correlated against the last-sent
             // turn so a late error cannot clear a newer turn.
             let stale = matches!(
-                (&self.cancel_sent_turn_id, &self.active_turn_id),
+                (&self.turn_lifecycle.cancel_sent_turn_id, &self.turn_lifecycle.active_turn_id),
                 (Some(sent), Some(active)) if sent == active
             );
             if stale && let Some(message) = self.error.clone() {

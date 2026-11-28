@@ -430,7 +430,7 @@ impl DesktopView {
         // Clearing the draft swaps the stop back in; force-cancel is
         // independent of the swap.
         if self.running {
-            model_actions = model_actions.when(self.cancel_requested, |actions| {
+            model_actions = model_actions.when(self.turn_lifecycle.cancel_requested, |actions| {
                 actions.child(
                     desktop_ghost_button("force-cancel-exec")
                         .tooltip(rust_i18n::t!("app.composer.force_cancel_tooltip").to_string())

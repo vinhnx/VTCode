@@ -154,7 +154,7 @@ fn immediate_ack_promotes_a_queued_entry_when_idle_first(cx: &mut TestAppContext
         assert!(view.prompt_queue.queued_submissions.is_empty(), "promoted entry leaves the pending list");
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
         assert!(view.transcript.items().any(|item| item.text == "promoted"), "echo stays as history");
-        assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn-1"));
         assert!(view.running);
     });
 }
@@ -166,7 +166,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
         view.selected_session_id = Some("session".to_string());
         // TurnStarted already cleared the pending submit and set the turn;
         // the queued entry arrived after and awaits its own ack.
-        view.active_turn_id = Some("turn-1".to_string());
+        view.turn_lifecycle.active_turn_id = Some("turn-1".to_string());
         view.running = true;
         view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-newer".to_string(),
@@ -183,7 +183,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
             cx,
         );
         assert!(!view.prompt_queue.queued_submissions[0].acknowledged, "newer entry keeps awaiting its own ack");
-        assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn-1"));
         assert!(view.running);
         view.handle_backend_event(
             submit_response(
@@ -208,7 +208,7 @@ fn immediate_ack_without_pending_or_queue_stays_ignored(cx: &mut TestAppContext)
             ),
             cx,
         );
-        assert!(view.active_turn_id.is_none());
+        assert!(view.turn_lifecycle.active_turn_id.is_none());
         assert!(!view.running);
     });
 }
@@ -277,7 +277,7 @@ fn submit_error_drops_oldest_unconfirmed_and_keeps_the_turn(cx: &mut TestAppCont
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session".to_string());
         view.running = true;
-        view.active_turn_id = Some("turn-1".to_string());
+        view.turn_lifecycle.active_turn_id = Some("turn-1".to_string());
         view.enqueue_queued_submission(queued_draft("doomed"), false, cx)
             .expect("queue first");
         view.enqueue_queued_submission(queued_draft("spared"), false, cx)
@@ -302,7 +302,7 @@ fn submit_error_drops_oldest_unconfirmed_and_keeps_the_turn(cx: &mut TestAppCont
         assert_eq!(prompts, vec!["doomed"], "only the oldest unconfirmed entry is dropped");
         assert_eq!(view.transcript.len(), rows_before, "rejected draft never enters the transcript");
         assert!(view.running, "running turn is untouched");
-        assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn-1"));
         assert!(view.error.is_some());
     });
 }
@@ -735,7 +735,7 @@ fn immediate_ack_releases_the_consumed_draft_thumbnails(cx: &mut TestAppContext)
             cx,
         );
         assert!(view.pending_submission.is_none());
-        assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn-1"));
         assert!(
             view.attachment_panel.attachment_thumbnails.is_empty(),
             "an accepted turn consumes its draft, so its thumbnails must go with it"

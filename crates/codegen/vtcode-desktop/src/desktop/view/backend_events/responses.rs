@@ -346,13 +346,13 @@ impl DesktopView {
                     // `promote_oldest_queued_submission` mutates the queue and
                     // transcript on the idle-race path. Either exit below can
                     // follow a real mutation, so keep the invalidation.
-                    if self.active_turn_id.as_deref() == Some(accepted.turn_id.as_str())
-                        || self.finished_turn_id.as_deref() == Some(accepted.turn_id.as_str())
+                    if self.turn_lifecycle.active_turn_id.as_deref() == Some(accepted.turn_id.as_str())
+                        || self.turn_lifecycle.finished_turn_id.as_deref() == Some(accepted.turn_id.as_str())
                         || !self.promote_oldest_queued_submission()
                     {
                         return;
                     }
-                    if self.active_turn_id.is_some() {
+                    if self.turn_lifecycle.active_turn_id.is_some() {
                         // The prior turn's terminal events are still in transit.
                         return;
                     }
@@ -360,7 +360,7 @@ impl DesktopView {
                 self.pending_submission = None;
                 self.pending_first_submission = false;
                 self.prune_attachment_thumbnails();
-                self.active_turn_id = Some(accepted.turn_id);
+                self.turn_lifecycle.active_turn_id = Some(accepted.turn_id);
                 self.running = true;
                 self.status = rust_i18n::t!("app.service.running").to_string();
                 self.try_send_pending_cancel(false);

@@ -416,7 +416,7 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
                 })),
             }, cx);
             assert!(!view.running);
-            assert!(view.active_turn_id.is_none());
+            assert!(view.turn_lifecycle.active_turn_id.is_none());
             assert_eq!(view.selected_session_id, None);
             assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         });

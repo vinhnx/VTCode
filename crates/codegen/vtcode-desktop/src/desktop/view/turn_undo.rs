@@ -67,7 +67,7 @@ impl DesktopView {
     /// the turn is already pending or undone, no session is selected, or the
     /// request queue is unavailable.
     pub(super) fn request_turn_undo(&mut self, turn_id: &str) -> bool {
-        if self.turn_undos.contains_key(turn_id) {
+        if self.turn_lifecycle.turn_undos.contains_key(turn_id) {
             return false;
         }
         let Some(session_id) = self.selected_session_id.clone() else {
@@ -78,7 +78,10 @@ impl DesktopView {
             return false;
         };
         if self.request(protocol::method::TURN_UNDO, params) {
-            let _previous = self.turn_undos.insert(turn_id.to_owned(), TurnUndoState::Pending);
+            let _previous = self
+                .turn_lifecycle
+                .turn_undos
+                .insert(turn_id.to_owned(), TurnUndoState::Pending);
             true
         } else {
             self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
@@ -89,13 +92,13 @@ impl DesktopView {
     /// Apply a successful `turn/undo` response: confirm undone turns, reopen
     /// refused ones, drop stale answers. The drain loop notifies afterwards.
     pub(super) fn handle_turn_undo_response(&mut self, result: Value) {
-        match turn_undo_outcome(&self.turn_undos, self.selected_session_id.as_deref(), &result) {
+        match turn_undo_outcome(&self.turn_lifecycle.turn_undos, self.selected_session_id.as_deref(), &result) {
             TurnUndoOutcome::Undone { turn_id } => {
-                let _previous = self.turn_undos.insert(turn_id, TurnUndoState::Undone);
+                let _previous = self.turn_lifecycle.turn_undos.insert(turn_id, TurnUndoState::Undone);
                 self.status = rust_i18n::t!("app.notifications.turn_undo_done").to_string();
             }
             TurnUndoOutcome::Refused { turn_id, .. } => {
-                let _removed = self.turn_undos.remove(&turn_id);
+                let _removed = self.turn_lifecycle.turn_undos.remove(&turn_id);
                 self.status = rust_i18n::t!("app.service.request_failed").to_string();
             }
             TurnUndoOutcome::Invalid => {
@@ -119,7 +122,7 @@ impl DesktopView {
             return;
         }
         let Some(result) = result else { return };
-        match turn_undo_outcome(&self.turn_undos, self.selected_session_id.as_deref(), result) {
+        match turn_undo_outcome(&self.turn_lifecycle.turn_undos, self.selected_session_id.as_deref(), result) {
             TurnUndoOutcome::Undone { .. } => {
                 // The outcome mapping guarantees a selected session; the
                 // `else` only keeps this total if that ever changes.
@@ -157,7 +160,9 @@ impl DesktopView {
     /// name their turn, so a failed `turn/undo` round trip clears the whole
     /// pending set; confirmed undone marks are historical facts and stay.
     pub(super) fn clear_pending_turn_undos(&mut self) {
-        self.turn_undos.retain(|_, state| *state != TurnUndoState::Pending);
+        self.turn_lifecycle
+            .turn_undos
+            .retain(|_, state| *state != TurnUndoState::Pending);
     }
 }
 

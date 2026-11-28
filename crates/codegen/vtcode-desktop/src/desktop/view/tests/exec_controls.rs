@@ -27,7 +27,7 @@ fn open_running_desktop(
         view.selected_session_id = Some("thread-a".into());
         view.session_list.open_tabs = vec!["thread-a".into()];
         view.running = true;
-        view.active_turn_id = Some("turn-1".into());
+        view.turn_lifecycle.active_turn_id = Some("turn-1".into());
     });
     (window, view, requests)
 }

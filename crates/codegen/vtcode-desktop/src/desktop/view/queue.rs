@@ -124,7 +124,7 @@ impl DesktopView {
         // response receipts are correlated by the one pending row. Text-only
         // plain prompts only: the steering channel drops attachments, and
         // slash commands are runloop actions, not model input.
-        if steerable && self.active_turn_id.is_some() && self.prompt_queue.steer_pending.is_empty() {
+        if steerable && self.turn_lifecycle.active_turn_id.is_some() && self.prompt_queue.steer_pending.is_empty() {
             let steer_params = json!({
                 keys::SESSION_ID: session_id,
                 keys::TEXT: prompt,

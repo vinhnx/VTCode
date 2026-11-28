@@ -630,7 +630,7 @@ fn running_turn_without_content(cx: &mut TestAppContext, view: &Entity<DesktopVi
         ));
         view.running = true;
         view.turn_content_seen = false;
-        view.active_turn_id = None;
+        view.turn_lifecycle.active_turn_id = None;
         view.status = rust_i18n::t!("app.composer.submitting_turn").to_string();
     });
 }

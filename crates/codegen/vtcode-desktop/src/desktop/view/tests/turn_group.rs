@@ -119,11 +119,11 @@ fn restored_completion_time_requires_unique_canonical_identity(cx: &mut TestAppC
 fn reset_session_state_clears_the_turn_elapsed_bracket(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.active_turn_id = Some("turn".into());
-        view.active_turn_started_at = Some(std::time::Instant::now());
+        view.turn_lifecycle.active_turn_id = Some("turn".into());
+        view.turn_lifecycle.active_turn_started_at = Some(std::time::Instant::now());
         view.reset_session_state();
-        assert!(view.active_turn_id.is_none(), "turn identity must clear on session switch");
-        assert!(view.active_turn_started_at.is_none(), "elapsed bracket must clear on session switch");
+        assert!(view.turn_lifecycle.active_turn_id.is_none(), "turn identity must clear on session switch");
+        assert!(view.turn_lifecycle.active_turn_started_at.is_none(), "elapsed bracket must clear on session switch");
     });
 }
 

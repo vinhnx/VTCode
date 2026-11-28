@@ -517,7 +517,7 @@ fn slash_new_and_stop_use_desktop_session_lifecycle(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("existing-session".into());
-            view.active_turn_id = Some("active-turn".into());
+            view.turn_lifecycle.active_turn_id = Some("active-turn".into());
             view.running = true;
             view.composer_panel
                 .composer

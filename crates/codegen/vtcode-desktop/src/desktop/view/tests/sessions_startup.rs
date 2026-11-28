@@ -27,7 +27,7 @@ fn inactive_agent_events_post_system_notices_and_click_reopens_the_window(cx: &m
         assert!(!window.is_window_active());
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
-            view.active_turn_id = Some("turn-1".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-1".into());
             view.running = true;
             view.event_tx.send(completed_turn("turn-1")).unwrap();
             let _batch_full = view.drain_events(window, cx);
@@ -49,7 +49,7 @@ fn inactive_agent_events_post_system_notices_and_click_reopens_the_window(cx: &m
 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.active_turn_id = Some("turn-2".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-2".into());
             view.running = true;
             view.event_tx
                 .send(BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
@@ -64,7 +64,7 @@ fn inactive_agent_events_post_system_notices_and_click_reopens_the_window(cx: &m
                 .unwrap();
             let _batch_full = view.drain_events(window, cx);
 
-            view.active_turn_id = Some("turn-3".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-3".into());
             view.running = true;
             view.event_tx
                 .send(BackendEvent::Interaction(vtcode_desktop_protocol::InteractionRequest {
@@ -119,7 +119,7 @@ fn inactive_agent_events_post_system_notices_and_click_reopens_the_window(cx: &m
 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.active_turn_id = Some("turn-4".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-4".into());
             view.running = true;
             view.event_tx.send(completed_turn("turn-4")).unwrap();
             let _batch_full = view.drain_events(window, cx);
@@ -138,7 +138,7 @@ fn native_session_menu_uses_live_action_availability_and_existing_requests(cx: &
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("menu-session".into());
-            view.active_turn_id = Some("menu-turn".into());
+            view.turn_lifecycle.active_turn_id = Some("menu-turn".into());
             view.running = true;
             cx.notify();
         });
@@ -166,7 +166,7 @@ fn native_session_menu_uses_live_action_availability_and_existing_requests(cx: &
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.running = false;
-            view.active_turn_id = None;
+            view.turn_lifecycle.active_turn_id = None;
             cx.notify();
         });
         window.render_frame(cx);

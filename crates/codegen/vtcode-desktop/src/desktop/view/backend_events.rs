@@ -192,7 +192,7 @@ impl DesktopView {
                     || !notification
                         .turn_id
                         .as_deref()
-                        .is_some_and(|turn_id| self.active_turn_id.as_deref() == Some(turn_id))
+                        .is_some_and(|turn_id| self.turn_lifecycle.active_turn_id.as_deref() == Some(turn_id))
                     || !self.notification_matches(&notification.session_id, notification.turn_id.as_deref())
                 {
                     return;
@@ -217,7 +217,7 @@ impl DesktopView {
             BackendEvent::Interaction(interaction) => {
                 let current_turn = interaction.turn_id == protocol::SESSION_START_TURN_ID
                     || (self.running
-                        && self.active_turn_id.as_deref() == Some(interaction.turn_id.as_str())
+                        && self.turn_lifecycle.active_turn_id.as_deref() == Some(interaction.turn_id.as_str())
                         && self.notification_matches(&interaction.session_id, Some(&interaction.turn_id)));
                 if self.selected_session_id.as_deref() != Some(interaction.session_id.as_str())
                     || !current_turn

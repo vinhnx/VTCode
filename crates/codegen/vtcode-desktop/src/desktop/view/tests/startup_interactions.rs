@@ -564,7 +564,7 @@ fn stale_runtime_notifications_cannot_finish_a_new_submission_or_reopen_a_closed
             };
             view.handle_backend_event(failure(), cx);
             assert!(!view.running);
-            assert_eq!(view.finished_turn_id.as_deref(), Some("old-turn"));
+            assert_eq!(view.turn_lifecycle.finished_turn_id.as_deref(), Some("old-turn"));
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Second request", window, cx));
@@ -586,7 +586,7 @@ fn stale_runtime_notifications_cannot_finish_a_new_submission_or_reopen_a_closed
                 cx,
             );
             assert!(view.running);
-            assert_eq!(view.active_turn_id.as_deref(), Some("new-turn"));
+            assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("new-turn"));
             assert_eq!(view.status, "Running");
             view.handle_backend_event(
                 BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
@@ -596,7 +596,7 @@ fn stale_runtime_notifications_cannot_finish_a_new_submission_or_reopen_a_closed
                 }),
                 cx,
             );
-            assert_eq!(view.active_turn_id.as_deref(), Some("new-turn"));
+            assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("new-turn"));
             view.handle_backend_event(
                 BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
                     session_id: "session".into(),
@@ -639,7 +639,7 @@ fn interaction_notifications_preserve_startup_questions_and_reject_stale_turns(c
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
             view.running = true;
-            view.active_turn_id = Some("active-turn".into());
+            view.turn_lifecycle.active_turn_id = Some("active-turn".into());
             let request = |session: &str, turn: &str, id: &str| {
                 BackendEvent::Interaction(InteractionRequest {
                     session_id: session.into(),

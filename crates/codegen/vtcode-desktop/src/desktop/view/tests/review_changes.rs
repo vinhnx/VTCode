@@ -186,7 +186,7 @@ fn loaded_session_restores_review_without_replaying_live_run_state(cx: &mut Test
                 })),
             }, cx);
             assert!(!view.running);
-            assert!(view.active_turn_id.is_none());
+            assert!(view.turn_lifecycle.active_turn_id.is_none());
             assert_eq!(view.selected_session_id, None);
             assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         });

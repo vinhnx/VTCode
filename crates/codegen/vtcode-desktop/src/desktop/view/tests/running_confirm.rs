@@ -30,7 +30,7 @@ fn open_running_desktop(
         view.selected_session_id = Some("thread-b".into());
         view.session_list.open_tabs = vec!["thread-a".into(), "thread-b".into(), "thread-c".into()];
         view.running = true;
-        view.active_turn_id = Some("turn-1".into());
+        view.turn_lifecycle.active_turn_id = Some("turn-1".into());
     });
     (window, view, requests)
 }
@@ -324,7 +324,7 @@ fn armed_switch_dropped_when_the_turn_dies_before_starting(cx: &mut TestAppConte
     ] {
         let (window, view, mut requests) = open_running_desktop(cx);
         view.update(cx, |view, _| {
-            view.active_turn_id = None;
+            view.turn_lifecycle.active_turn_id = None;
             view.pending_submission = Some(SubmissionDraft {
                 prompt: "in flight".into(),
                 attachments: Vec::new(),
@@ -395,7 +395,7 @@ fn slash_new_and_exit_route_through_running_confirm_mid_turn(cx: &mut TestAppCon
     let (window, view, mut requests) = open_running_desktop(cx);
     view.update(cx, |view, _| {
         view.running = false;
-        view.active_turn_id = None;
+        view.turn_lifecycle.active_turn_id = None;
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -756,7 +756,7 @@ fn delete_selected_thread_refused_in_every_state_but_idle_other_still_prompts(cx
         let (window, view, mut requests) = open_running_desktop(cx);
         view.update(cx, |view, _| {
             view.running = running;
-            view.active_turn_id = running.then(|| "turn-1".into());
+            view.turn_lifecycle.active_turn_id = running.then(|| "turn-1".into());
         });
         cx.update_window(window, |_, window, cx| {
             window.dispatch_action(Box::new(DeleteThread { session_id: "thread-b".into() }), cx);
@@ -807,8 +807,8 @@ fn repeated_cancel_presses_resend_turn_cancel(cx: &mut TestAppContext) {
                 "press {press} names the live turn"
             );
         }
-        assert!(view.read(cx).cancel_requested);
-        assert!(view.read(cx).cancel_request_sent);
+        assert!(view.read(cx).turn_lifecycle.cancel_requested);
+        assert!(view.read(cx).turn_lifecycle.cancel_request_sent);
         view.update(cx, |view, cx| {
             view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
         });
@@ -833,7 +833,7 @@ fn stale_cancel_error_reconciles_running_state(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.cancel_turn(cx));
         let _ = take_cancel_pair(&mut requests, "thread-b");
         view.update(cx, |view, _| {
-            assert_eq!(view.cancel_sent_turn_id.as_deref(), Some("turn-1"));
+            assert_eq!(view.turn_lifecycle.cancel_sent_turn_id.as_deref(), Some("turn-1"));
         });
         view.update(cx, |view, cx| {
             view.handle_backend_event(
@@ -847,9 +847,9 @@ fn stale_cancel_error_reconciles_running_state(cx: &mut TestAppContext) {
         });
         view.update(cx, |view, _| {
             assert!(!view.running, "stale running state reconciles");
-            assert!(view.active_turn_id.is_none());
-            assert!(!view.cancel_requested);
-            assert!(!view.cancel_request_sent);
+            assert!(view.turn_lifecycle.active_turn_id.is_none());
+            assert!(!view.turn_lifecycle.cancel_requested);
+            assert!(!view.turn_lifecycle.cancel_request_sent);
         });
     })
     .unwrap();
@@ -871,7 +871,7 @@ fn late_cancel_error_ignores_newer_turn(cx: &mut TestAppContext) {
         // A newer turn starts before the stale error lands.
         view.update(cx, |view, _| {
             view.running = true;
-            view.active_turn_id = Some("turn-2".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-2".into());
         });
         view.update(cx, |view, cx| {
             view.handle_backend_event(
@@ -885,7 +885,7 @@ fn late_cancel_error_ignores_newer_turn(cx: &mut TestAppContext) {
         });
         view.update(cx, |view, _| {
             assert!(view.running, "the newer turn keeps running");
-            assert_eq!(view.active_turn_id.as_deref(), Some("turn-2"));
+            assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn-2"));
         });
     })
     .unwrap();
@@ -908,8 +908,8 @@ fn cancel_button_click_sends_turn_cancel(cx: &mut TestAppContext) {
     );
     assert!(requests.try_recv().is_err(), "one click sends the cancel pair");
     cx.update(|cx| {
-        assert!(view.read(cx).cancel_requested);
-        assert!(view.read(cx).cancel_request_sent);
+        assert!(view.read(cx).turn_lifecycle.cancel_requested);
+        assert!(view.read(cx).turn_lifecycle.cancel_request_sent);
     });
 }
 

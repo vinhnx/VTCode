@@ -9,7 +9,7 @@ fn running_turn_status_binds_the_turn_id_of_a_drained_turn(cx: &mut TestAppConte
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".into());
         view.running = false;
-        view.active_turn_id = None;
+        view.turn_lifecycle.active_turn_id = None;
         view.handle_backend_event(
             BackendEvent::TurnStatus(json!({
                 "sessionId": "session",
@@ -19,7 +19,7 @@ fn running_turn_status_binds_the_turn_id_of_a_drained_turn(cx: &mut TestAppConte
             cx,
         );
         assert!(view.running, "a dispatch without a TURN_SUBMIT ack still starts a turn");
-        assert_eq!(view.active_turn_id.as_deref(), Some("drained-turn"));
+        assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("drained-turn"));
     });
 }
 
@@ -31,7 +31,7 @@ fn busy_submit_steers_first_and_keeps_the_fifo_row(cx: &mut TestAppContext) {
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session".into());
         view.running = true;
-        view.active_turn_id = Some("turn-1".into());
+        view.turn_lifecycle.active_turn_id = Some("turn-1".into());
         let draft = SubmissionDraft {
             prompt: "new instruction".into(),
             attachments: Vec::new(),
@@ -62,10 +62,10 @@ fn stop_without_a_turn_id_sends_no_session_wide_kill(cx: &mut TestAppContext) {
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session".into());
         view.running = true;
-        view.active_turn_id = None;
-        view.cancel_requested = true;
+        view.turn_lifecycle.active_turn_id = None;
+        view.turn_lifecycle.cancel_requested = true;
         view.try_send_pending_cancel(false);
-        assert!(!view.cancel_request_sent, "a turn-scoped cancel must be retried once the id arrives");
+        assert!(!view.turn_lifecycle.cancel_request_sent, "a turn-scoped cancel must be retried once the id arrives");
     });
     assert!(
         requests.try_recv().is_err(),

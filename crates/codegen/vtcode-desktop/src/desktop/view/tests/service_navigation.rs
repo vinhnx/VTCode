@@ -57,7 +57,7 @@ fn acknowledged_submission_is_not_recovered_after_disconnect(cx: &mut TestAppCon
                 cx,
             );
             assert!(view.pending_submission.is_none());
-            assert_eq!(view.active_turn_id.as_deref(), Some("turn"));
+            assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn"));
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
             assert!(view.retained_submission.is_none(), "accepted requests must not be offered as unsent drafts");
             assert_eq!(view.transcript.get(0).unwrap().text, "Accepted request");
@@ -314,7 +314,7 @@ fn delayed_acknowledgement_cannot_restart_a_completed_turn(cx: &mut TestAppConte
                 cx,
             );
             assert!(!view.running);
-            assert!(view.active_turn_id.is_none());
+            assert!(view.turn_lifecycle.active_turn_id.is_none());
             assert_eq!(view.status, "Completed");
         });
     })
@@ -342,7 +342,7 @@ fn malformed_acknowledgement_retains_unconfirmed_submission(cx: &mut TestAppCont
                 cx,
             );
             assert!(!view.running);
-            assert!(view.active_turn_id.is_none());
+            assert!(view.turn_lifecycle.active_turn_id.is_none());
             assert!(view.retained_submission.as_ref().unwrap().delivery_uncertain);
             assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "Retain this");
             assert!(view.error.as_deref().unwrap().contains("invalid turn acknowledgement"));
@@ -395,16 +395,16 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
         view.update(cx, |view, _| {
             view.selected_session_id = Some("session".into());
             view.running = true;
-            view.active_turn_id = Some("turn".into());
+            view.turn_lifecycle.active_turn_id = Some("turn".into());
         });
         window.press("cmd-n", cx);
         window.press("cmd-shift-w", cx);
         window.press("escape", cx);
         assert!(view.read(cx).running, "Escape without an overlay must not cancel a run");
-        assert!(!view.read(cx).cancel_requested);
+        assert!(!view.read(cx).turn_lifecycle.cancel_requested);
         window.press("cmd-.", cx);
-        assert!(view.read(cx).cancel_requested);
-        assert!(view.read(cx).cancel_request_sent);
+        assert!(view.read(cx).turn_lifecycle.cancel_requested);
+        assert!(view.read(cx).turn_lifecycle.cancel_request_sent);
     })
     .unwrap();
     for expected in [
@@ -442,7 +442,7 @@ fn cancel_shortcut_stays_silent_while_idle(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("cmd-.", cx);
         assert!(!view.read(cx).running);
-        assert!(!view.read(cx).cancel_requested);
+        assert!(!view.read(cx).turn_lifecycle.cancel_requested);
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "an idle shortcut sends nothing");

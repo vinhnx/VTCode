@@ -34,12 +34,12 @@ impl DesktopView {
                     return false;
                 }
                 self.invalidate_webmcp_status();
-                let retry = self.pending_first_submission && !self.cancel_requested;
+                let retry = self.pending_first_submission && !self.turn_lifecycle.cancel_requested;
                 self.pending_first_submission = false;
                 self.running = false;
                 self.drop_armed_running_switch();
-                self.cancel_requested = false;
-                self.cancel_request_sent = false;
+                self.turn_lifecycle.cancel_requested = false;
+                self.turn_lifecycle.cancel_request_sent = false;
                 if retry {
                     if let Some(draft) = self.pending_submission.take() {
                         self.transcript.remove(&draft.echo_id);
@@ -297,9 +297,9 @@ impl DesktopView {
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;
                 self.reset_hidden_inspector_tab_if_stranded();
-                self.active_turn_id = None;
-                self.cancel_requested = false;
-                self.cancel_request_sent = false;
+                self.turn_lifecycle.active_turn_id = None;
+                self.turn_lifecycle.cancel_requested = false;
+                self.turn_lifecycle.cancel_request_sent = false;
                 self.clear_queue_state();
                 if self.pending_workspace.is_none() {
                     self.fail_pending_navigation();
@@ -357,8 +357,8 @@ impl DesktopView {
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;
                 self.reset_hidden_inspector_tab_if_stranded();
-                self.cancel_requested = false;
-                self.cancel_request_sent = false;
+                self.turn_lifecycle.cancel_requested = false;
+                self.turn_lifecycle.cancel_request_sent = false;
                 self.clear_queue_state();
             }
         }

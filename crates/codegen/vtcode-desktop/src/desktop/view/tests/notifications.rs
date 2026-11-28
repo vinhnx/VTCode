@@ -627,7 +627,7 @@ fn system_notification_click_reselects_the_notified_thread(cx: &mut TestAppConte
             view.backend = Some(BackendHandle { commands });
             view.session_list.sessions = vec![deeplink_thread_fixture("thread-a"), deeplink_thread_fixture("thread-b")];
             view.selected_session_id = Some("thread-a".into());
-            view.active_turn_id = Some("turn-1".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-1".into());
             view.running = true;
             view.event_tx
                 .send(BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
@@ -683,7 +683,7 @@ fn each_waiting_interaction_posts_its_own_system_banner(cx: &mut TestAppContext)
         assert!(!window.is_window_active());
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
-            view.active_turn_id = Some("turn-3".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-3".into());
             view.running = true;
             for id in ["interaction-1", "interaction-2"] {
                 view.event_tx.send(question_interaction_event("session", "turn-3", id)).unwrap();
@@ -703,7 +703,7 @@ fn system_notification_click_focuses_the_waiting_interaction(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
-            view.active_turn_id = Some("turn-3".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-3".into());
             view.running = true;
             view.event_tx
                 .send(question_interaction_event("session", "turn-3", "interaction-1"))
@@ -736,7 +736,7 @@ fn system_notification_click_tolerates_a_resolved_interaction(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
-            view.active_turn_id = Some("turn-3".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-3".into());
             view.running = true;
             view.event_tx
                 .send(question_interaction_event("session", "turn-3", "interaction-1"))
@@ -788,7 +788,7 @@ fn focused_waiting_prompt_posts_in_app_toast_and_system_banner(cx: &mut TestAppC
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".into());
-            view.active_turn_id = Some("turn-3".into());
+            view.turn_lifecycle.active_turn_id = Some("turn-3".into());
             view.running = true;
             view.event_tx
                 .send(question_interaction_event("session", "turn-3", "interaction-1"))
@@ -881,7 +881,7 @@ fn turn_undo_success_toast_returns_to_the_undone_thread(cx: &mut TestAppContext)
             view.backend = Some(BackendHandle { commands });
             view.session_list.sessions = vec![deeplink_thread_fixture("thread-a"), deeplink_thread_fixture("thread-b")];
             view.selected_session_id = Some("thread-a".into());
-            let _previous = view.turn_undos.insert("turn-9".into(), TurnUndoState::Pending);
+            let _previous = view.turn_lifecycle.turn_undos.insert("turn-9".into(), TurnUndoState::Pending);
             let result = serde_json::to_value(vtcode_desktop_protocol::TurnUndoResult {
                 session_id: "thread-a".into(),
                 turn_id: "turn-9".into(),

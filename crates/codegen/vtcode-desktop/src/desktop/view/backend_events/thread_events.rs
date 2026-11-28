@@ -53,7 +53,7 @@ impl DesktopView {
                 && let Some(turn_id) = status.get(keys::TURN_ID).and_then(Value::as_str)
             {
                 self.running = true;
-                self.active_turn_id = Some(turn_id.to_owned());
+                self.turn_lifecycle.active_turn_id = Some(turn_id.to_owned());
             }
             // A terminal turn end releases a stranded edit lock: the
             // runloop left the approval wait (stop, error) without a
@@ -79,10 +79,15 @@ impl DesktopView {
             return false;
         }
         if let Some(turn_id) = turn_id {
-            if self.active_turn_id.as_deref().is_some_and(|active| active != turn_id) {
+            if self
+                .turn_lifecycle
+                .active_turn_id
+                .as_deref()
+                .is_some_and(|active| active != turn_id)
+            {
                 return false;
             }
-            if self.running && self.finished_turn_id.as_deref() == Some(turn_id) {
+            if self.running && self.turn_lifecycle.finished_turn_id.as_deref() == Some(turn_id) {
                 return false;
             }
         }
@@ -116,8 +121,8 @@ impl DesktopView {
                 self.prune_attachment_thumbnails();
                 self.running = true;
                 self.turn_content_seen = false;
-                self.active_turn_id = notification.turn_id;
-                self.active_turn_started_at = Some(Instant::now());
+                self.turn_lifecycle.active_turn_id = notification.turn_id;
+                self.turn_lifecycle.active_turn_started_at = Some(Instant::now());
                 self.set_selected_session_completed(false);
                 self.status = rust_i18n::t!("app.service.running").to_string();
             }
@@ -130,6 +135,7 @@ impl DesktopView {
                     self.transcript.complete_turn_group(turn_id, final_id);
                 }
                 let elapsed = self
+                    .turn_lifecycle
                     .active_turn_started_at
                     .take()
                     .map(|started| humanize_elapsed(started.elapsed().as_secs().cast_signed()));
@@ -145,9 +151,9 @@ impl DesktopView {
                 self.pending_first_submission = false;
                 self.prune_attachment_thumbnails();
                 self.running = false;
-                self.active_turn_id = None;
-                self.cancel_requested = false;
-                self.cancel_request_sent = false;
+                self.turn_lifecycle.active_turn_id = None;
+                self.turn_lifecycle.cancel_requested = false;
+                self.turn_lifecycle.cancel_request_sent = false;
                 self.status = rust_i18n::t!("app.service.completed_status").to_string();
                 self.last_usage = Some(event.usage.clone());
                 self.set_selected_session_completed(true);
@@ -337,7 +343,7 @@ impl DesktopView {
             self.turn_content_seen = true;
         }
         if let Some(turn_id) = terminal_turn_id {
-            self.finished_turn_id = Some(turn_id);
+            self.turn_lifecycle.finished_turn_id = Some(turn_id);
         }
     }
 }

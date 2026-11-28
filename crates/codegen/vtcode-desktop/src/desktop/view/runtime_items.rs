@@ -177,9 +177,9 @@ impl DesktopView {
         self.prune_attachment_thumbnails();
         self.running = false;
         self.ui_progress_active = false;
-        self.active_turn_id = None;
-        self.cancel_requested = false;
-        self.cancel_request_sent = false;
+        self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.cancel_requested = false;
+        self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.transcript.turn_unverified").to_string();
         self.set_selected_session_completed(false);
         self.transcript.push(TranscriptItem::notice(

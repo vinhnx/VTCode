@@ -145,7 +145,7 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             view.running = true;
             view.turn_content_seen = false;
-            view.finished_turn_id = None;
+            view.turn_lifecycle.finished_turn_id = None;
         });
         // Normal mode: header, pending row, and full button row visible.
         // While the turn runs, the header row starts with the running
@@ -205,7 +205,7 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
             view.update(cx, |view, _| {
                 view.running = true;
                 view.turn_content_seen = false;
-                view.finished_turn_id = None;
+                view.turn_lifecycle.finished_turn_id = None;
             });
             window.press("ctrl-cmd-z", cx);
             window.render_frame(cx);

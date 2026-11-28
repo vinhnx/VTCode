@@ -132,7 +132,7 @@ fn late_turn_ack_keeps_the_webmcp_invalidation_signal(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
         view.selected_session_id = Some("session".into());
-        view.active_turn_id = Some("turn".into());
+        view.turn_lifecycle.active_turn_id = Some("turn".into());
     });
     cx.run_until_parked();
     cx.update(|_| {});
