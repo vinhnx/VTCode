@@ -571,6 +571,18 @@ impl PlanningTaskTrackerTool {
                 let existing = existing
                     .as_ref()
                     .context("unchanged create requires an existing plan tracker")?;
+                if let Some(notes) =
+                    CreateOutcome::notes_to_update(args.notes.as_deref(), &document.notes, &existing.notes)
+                {
+                    let updated = PlanTaskDocument { notes, ..existing.clone() };
+                    return self
+                        .persist_document_and_payload(
+                            "updated",
+                            CreateOutcome::NOTES_UPDATED_MESSAGE.to_string(),
+                            &updated,
+                        )
+                        .await;
+                }
                 let tracker_file = self.tracker_file().await?;
                 Ok(self.success_payload("unchanged", message.to_string(), &tracker_file, existing))
             }

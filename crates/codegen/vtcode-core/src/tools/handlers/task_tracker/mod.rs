@@ -276,7 +276,7 @@ fn standard_task_tracker_parameter_schema() -> Value {
 /// tool descriptions cannot drift from the shared `CreateOutcome` contract.
 macro_rules! tracker_create_contract {
     () => {
-        "Calling action=create again keeps the active checklist and its progress when the title and items have the same shape and set no status or metadata, is a no-op when they match exactly, and otherwise replaces it; use action=update or action=add to change it. A bulk items update starts a checklist when none exists."
+        "Calling action=create again keeps the active checklist and its progress when the title and items have the same shape and set no status or metadata (new notes are still saved), is a no-op when they match exactly, and otherwise replaces it; use action=update or action=add to change it. A bulk items update starts a checklist when none exists."
     };
 }
 
@@ -380,6 +380,17 @@ impl TaskTrackerTool {
         let (status, message) = match Self::create_outcome(existing.as_ref(), &title, &items) {
             CreateOutcome::Unchanged(message) => {
                 let existing = existing.as_ref().context("unchanged create requires an existing checklist")?;
+                if let Some(notes) = CreateOutcome::notes_to_update(args.notes.as_deref(), &notes, &existing.notes) {
+                    let checklist = TaskChecklist { notes, ..existing.clone() };
+                    let (summary, view) = self.persist_and_build_view(&checklist).await?;
+                    return Ok(json!({
+                        "status": "updated",
+                        "message": CreateOutcome::NOTES_UPDATED_MESSAGE,
+                        "tracker_file": self.tracker_file_display(),
+                        "checklist": summary,
+                        "view": view
+                    }));
+                }
                 return Ok(json!({
                     "status": "unchanged",
                     "message": message,

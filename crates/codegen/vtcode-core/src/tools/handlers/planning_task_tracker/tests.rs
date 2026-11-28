@@ -500,3 +500,27 @@ async fn single_update_without_tracker_still_requires_create() {
         .expect_err("single update needs a tracker");
     assert!(error.to_string().contains("No active plan tracker"), "{error:#}");
 }
+
+#[tokio::test]
+async fn repeat_create_with_new_notes_keeps_progress_and_writes_notes() {
+    let (temp, _state, tool) = setup_planning_workflow().await;
+    let create = json!({"action": "create", "title": "Ship", "items": ["Parent", "Sibling"]});
+    tool.execute(create.clone()).await.expect("create tracker");
+    tool.execute(json!({"action": "update", "index_path": "1", "status": "completed"}))
+        .await
+        .expect("complete parent");
+
+    let mut with_notes = create.clone();
+    with_notes["notes"] = json!("Waiting on review");
+    let noted = tool.execute(with_notes.clone()).await.expect("create with notes");
+    assert_eq!(noted["status"], "updated");
+    assert_eq!(noted["message"], "Checklist already active; preserved current progress and updated notes.");
+    assert_eq!(noted["checklist"]["completed"], 1);
+    let tracker = std::fs::read_to_string(temp.path().join(".vtcode/plans/test-plan.tasks.md")).expect("tracker");
+    assert!(tracker.contains("Waiting on review"), "{tracker}");
+
+    let same_notes = tool.execute(with_notes).await.expect("repeat with same notes");
+    assert_eq!(same_notes["status"], "unchanged");
+    let without_notes = tool.execute(create).await.expect("repeat without notes");
+    assert_eq!(without_notes["status"], "unchanged", "omitted notes keep the stored ones");
+}

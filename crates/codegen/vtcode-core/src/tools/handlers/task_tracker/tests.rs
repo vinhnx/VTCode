@@ -815,3 +815,25 @@ fn both_tracker_descriptions_state_the_shared_create_contract() {
         }
     }
 }
+
+#[tokio::test]
+async fn flat_repeat_create_with_new_notes_keeps_progress_and_writes_notes() {
+    let temp = TempDir::new().unwrap();
+    let (_state, tool) = setup_tool(&temp);
+    let create = json!({"action": "create", "title": "Ship", "items": ["First", "Second"]});
+    tool.execute(create.clone()).await.unwrap();
+    tool.execute(json!({"action": "update", "index": 1, "status": "completed"}))
+        .await
+        .unwrap();
+
+    let mut with_notes = create.clone();
+    with_notes["notes"] = json!("Blocked on CI");
+    let noted = tool.execute(with_notes.clone()).await.unwrap();
+    assert_eq!(noted["status"], "updated");
+    assert_eq!(noted["checklist"]["completed"], 1);
+    let tracker = std::fs::read_to_string(temp.path().join(".vtcode/tasks/current_task.md")).unwrap();
+    assert!(tracker.contains("Blocked on CI"), "{tracker}");
+
+    assert_eq!(tool.execute(with_notes).await.unwrap()["status"], "unchanged");
+    assert_eq!(tool.execute(create).await.unwrap()["status"], "unchanged");
+}

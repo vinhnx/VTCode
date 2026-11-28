@@ -43,6 +43,23 @@ impl CreateOutcome {
         }
     }
 
+    /// Reported when a repeat create keeps the active checklist and its
+    /// progress but carries different notes, which are written through so a
+    /// create never silently drops them.
+    pub const NOTES_UPDATED_MESSAGE: &'static str =
+        "Checklist already active; preserved current progress and updated notes.";
+
+    /// Notes to write for an `Unchanged` create: `Some` only when the request
+    /// supplied notes that differ from the persisted ones.
+    pub fn notes_to_update(
+        requested: Option<&str>,
+        normalized: &Option<String>,
+        existing: &Option<String>,
+    ) -> Option<Option<String>> {
+        requested?;
+        (normalized != existing).then(|| normalized.clone())
+    }
+
     pub fn replaced_message(previous_items: usize) -> String {
         format!("Previous checklist replaced with new structure (was {previous_items} items).")
     }
