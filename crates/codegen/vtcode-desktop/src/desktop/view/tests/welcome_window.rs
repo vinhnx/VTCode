@@ -117,7 +117,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         window.render_frame(cx);
         assert!(window.try_find("open-workspace-folder").is_some(), "the chip opens the shared picker");
         window.click("open-workspace-folder", cx);
-        assert!(view.read(cx).workspace_picker_open);
+        assert!(view.read(cx).workspace_selection.workspace_picker_open);
         window.render_frame(cx);
         assert_eq!(window.find("welcome-workspace").disabled(), Some(true));
     })
@@ -130,14 +130,14 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        assert!(!view.read(cx).workspace_picker_open);
+        assert!(!view.read(cx).workspace_selection.workspace_picker_open);
         view.update(cx, |view, _| view.workspace = None);
         window.render_frame(cx);
         assert!(window.try_find("welcome-workspace").is_none());
         assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon!"));
         // With the sidebar collapsed, the window shortcut still opens the picker.
         window.press("cmd-o", cx);
-        assert!(view.read(cx).workspace_picker_open);
+        assert!(view.read(cx).workspace_selection.workspace_picker_open);
     })
     .unwrap();
     cx.simulate_path_prompt_response(|_| None);

@@ -29,6 +29,7 @@ use super::trust_panel_state::TrustPanelState;
 use super::turn_lifecycle_state::TurnLifecycleState;
 use super::webmcp_panel_state::WebmcpPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
+use super::workspace_selection_state::WorkspaceSelectionState;
 use super::*;
 use gpui_kit::WindowBounds;
 use std::{cell::RefCell, rc::Rc};
@@ -375,11 +376,7 @@ impl DesktopView {
             pending_workspace: None,
             navigation_history: NavigationHistory::default(),
             pending_navigation: None,
-            workspace_selection_pending: false,
-            workspace_selection_task: None,
-            workspace_picker_open: false,
-            workspace_picker_task: None,
-            workspace_picker_popover: None,
+            workspace_selection: WorkspaceSelectionState::default(),
             backend: None,
             event_rx,
             event_tx,

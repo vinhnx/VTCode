@@ -18,7 +18,7 @@ impl DesktopView {
         let view = cx.entity().downgrade();
         let recent = self.visible_recent_workspaces();
         let current = self.workspace.as_ref().map(|path| path.display().to_string());
-        let picker_disabled = self.workspace_picker_open
+        let picker_disabled = self.workspace_selection.workspace_picker_open
             || !self.workspace_switch_idle()
             || self.submissions.retained_submission.is_some();
         let workspace_trigger = desktop_ghost_button("choose-workspace")
@@ -27,7 +27,7 @@ impl DesktopView {
                 &ChooseWorkspace,
                 Some(key_context::DESKTOP),
             )
-            .label(if self.workspace_selection_pending {
+            .label(if self.workspace_selection.workspace_selection_pending {
                 rust_i18n::t!("app.workspace.checking").to_string()
             } else if self.workspace.is_some() {
                 rust_i18n::t!("app.workspace.change").to_string()
@@ -38,7 +38,7 @@ impl DesktopView {
         let workspace_picker = workspace_picker_popover(
             "sidebar-workspace-popover",
             WorkspacePickerSurface::Sidebar,
-            self.workspace_picker_popover == Some(WorkspacePickerSurface::Sidebar),
+            self.workspace_selection.workspace_picker_popover == Some(WorkspacePickerSurface::Sidebar),
             workspace_trigger,
             view.clone(),
             recent.clone(),

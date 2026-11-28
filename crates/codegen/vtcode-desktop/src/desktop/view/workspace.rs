@@ -41,7 +41,7 @@ impl DesktopView {
     }
 
     pub(super) fn choose_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.workspace_picker_open {
+        if self.workspace_selection.workspace_picker_open {
             return;
         }
         if self.submissions.retained_submission.is_some() {
@@ -59,15 +59,15 @@ impl DesktopView {
         self.close_active_route(window, cx);
         // An in-app picker must yield before the native dialog mounts, or two
         // overlays stack and the trailing one owns focus.
-        self.workspace_picker_popover = None;
+        self.workspace_selection.workspace_picker_popover = None;
 
-        self.workspace_picker_open = true;
+        self.workspace_selection.workspace_picker_open = true;
         let paths = cx.prompt_for_paths(workspace_picker_options());
         cx.notify();
-        self.workspace_picker_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.workspace_selection.workspace_picker_task = Some(cx.spawn_in(window, async move |view, cx| {
             let result = paths.await;
             let _updated = view.update_in(cx, |view, window, cx| {
-                view.workspace_picker_open = false;
+                view.workspace_selection.workspace_picker_open = false;
                 match result {
                     Ok(Ok(Some(paths))) => {
                         if let Some(path) = paths.into_iter().next() {
@@ -91,7 +91,7 @@ impl DesktopView {
     /// turn) and the submit gate (which queues behind a running turn).
     pub(super) fn workspace_transition_idle(&self) -> bool {
         self.pending_workspace.is_none()
-            && !self.workspace_selection_pending
+            && !self.workspace_selection.workspace_selection_pending
             && self.session_load.session_request.is_none()
             && self.submissions.first_submission.is_none()
     }
@@ -231,7 +231,7 @@ impl DesktopView {
         self.select_workspace(workspace.clone(), cx);
         if self.workspace.as_ref() != Some(&workspace)
             && self.pending_workspace.as_ref() != Some(&workspace)
-            && !self.workspace_selection_pending
+            && !self.workspace_selection.workspace_selection_pending
         {
             self.pending_navigation = None;
         }
@@ -260,7 +260,7 @@ impl DesktopView {
             self.select_workspace(target.workspace.clone(), cx);
             if self.workspace.as_ref() != Some(&target.workspace)
                 && self.pending_workspace.as_ref() != Some(&target.workspace)
-                && !self.workspace_selection_pending
+                && !self.workspace_selection.workspace_selection_pending
             {
                 self.pending_navigation = None;
                 return false;
@@ -317,7 +317,7 @@ impl DesktopView {
             self.fail_pending_navigation();
             return;
         };
-        if self.workspace_selection_pending || self.pending_workspace.is_some() {
+        if self.workspace_selection.workspace_selection_pending || self.pending_workspace.is_some() {
             // The switch itself is still in flight; its completion
             // retries. Judging the workspace now would fail a handoff
             // on a stale pre-switch value.
@@ -373,7 +373,7 @@ impl DesktopView {
         self.close_active_route(window, cx);
         // Close on the click, not after the async path check, so the picker
         // never floats over the validation state or the next workspace.
-        self.workspace_picker_popover = None;
+        self.workspace_selection.workspace_picker_popover = None;
         self.select_workspace(path, cx);
         self.restore_focus_after_review_close(window, cx);
     }
@@ -406,14 +406,14 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        self.workspace_selection_pending = true;
+        self.workspace_selection.workspace_selection_pending = true;
         self.error = None;
-        self.workspace_selection_task = Some(cx.spawn(async move |view, cx| {
+        self.workspace_selection.workspace_selection_task = Some(cx.spawn(async move |view, cx| {
             let canonical = cx
                 .background_spawn(async move { files::canonicalize_workspace_folder(&path) })
                 .await;
             let _updated = view.update(cx, |view, cx| {
-                view.workspace_selection_pending = false;
+                view.workspace_selection.workspace_selection_pending = false;
                 match canonical {
                     Some(canonical) => {
                         if let WorkspaceSelection::Handoff { session_id } = selection {

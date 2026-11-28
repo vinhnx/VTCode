@@ -389,12 +389,12 @@ fn selecting_a_recent_workspace_uses_the_existing_shutdown_transition(cx: &mut T
     .unwrap();
 
     cx.update(|cx| {
-        assert!(view.read(cx).workspace_selection_pending);
+        assert!(view.read(cx).workspace_selection.workspace_selection_pending);
         assert_eq!(view.read(cx).workspace.as_deref(), Some(std::env::temp_dir().as_path()));
     });
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(!view.read(cx).workspace_selection_pending);
+        assert!(!view.read(cx).workspace_selection.workspace_selection_pending);
         assert_eq!(view.read(cx).pending_workspace.as_deref(), Some(canonical_target.as_path()));
     });
     assert!(matches!(received.try_recv(), Ok(BackendCommand::Stop)));
@@ -412,7 +412,7 @@ fn workspace_path_validation_runs_before_switching_the_service(cx: &mut TestAppC
     view.update(cx, |view, cx| {
         view.backend = Some(BackendHandle { commands });
         view.select_workspace(target_path, cx);
-        assert!(view.workspace_selection_pending);
+        assert!(view.workspace_selection.workspace_selection_pending);
         assert_eq!(view.workspace.as_deref(), Some(original_workspace.as_path()));
         assert!(requests.try_recv().is_err(), "the worker has not switched the service during the UI callback");
     });
@@ -421,7 +421,7 @@ fn workspace_path_validation_runs_before_switching_the_service(cx: &mut TestAppC
     cx.run_until_parked();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(!view.workspace_selection_pending);
+        assert!(!view.workspace_selection.workspace_selection_pending);
         assert_eq!(view.workspace.as_deref(), Some(original_workspace.as_path()));
         assert_eq!(view.pending_workspace.as_deref(), Some(canonical_target.as_path()));
     });
@@ -444,7 +444,7 @@ fn workspace_switch_revalidates_state_after_async_folder_check(cx: &mut TestAppC
     cx.run_until_parked();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(!view.workspace_selection_pending);
+        assert!(!view.workspace_selection.workspace_selection_pending);
         assert_eq!(view.workspace.as_deref(), Some(original_workspace.as_path()));
         assert!(view.pending_workspace.is_none());
         assert!(view.error.as_deref().unwrap().contains("Cancel the active turn"));
@@ -464,7 +464,7 @@ fn stale_startup_workspace_is_skipped_without_a_folder_error(cx: &mut TestAppCon
 
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(!view.workspace_selection_pending);
+        assert!(!view.workspace_selection.workspace_selection_pending);
         assert!(view.error.is_none());
         assert_eq!(view.workspace.as_deref(), Some(std::env::temp_dir().as_path()));
     });
@@ -600,7 +600,10 @@ fn zen_empty_state_shows_workspace_identity_below_the_greeting(cx: &mut TestAppC
         assert!(window.try_find("welcome-workspace-name").is_none(), "zen uses the same button as normal mode");
         assert!(window.try_find("open-first-workspace").is_none());
         window.click("welcome-workspace", cx);
-        assert!(view.read(cx).workspace_picker_popover.is_some(), "Zen can open the shared picker too");
+        assert!(
+            view.read(cx).workspace_selection.workspace_picker_popover.is_some(),
+            "Zen can open the shared picker too"
+        );
     })
     .unwrap();
 }

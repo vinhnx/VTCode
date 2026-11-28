@@ -30,7 +30,7 @@ fn sidebar_header_opens_the_shared_workspace_picker(cx: &mut TestAppContext) {
         window.click("choose-workspace", cx);
         window.render_frame(cx);
 
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
         assert_eq!(window.find("open-workspace-folder").label(), Some("Choose folder…"));
         assert!(
             window.find("workspace-picker-list").bounds().top() > window.find("choose-workspace").bounds().bottom(),
@@ -41,13 +41,19 @@ fn sidebar_header_opens_the_shared_workspace_picker(cx: &mut TestAppContext) {
 
         window.click(row_id, cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, None, "choosing a recent closes the picker");
+        assert_eq!(
+            view.read(cx).workspace_selection.workspace_picker_popover,
+            None,
+            "choosing a recent closes the picker"
+        );
     })
     .unwrap();
 
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(view.read(cx).workspace_selection_pending || view.read(cx).pending_workspace.is_some());
+        assert!(
+            view.read(cx).workspace_selection.workspace_selection_pending || view.read(cx).pending_workspace.is_some()
+        );
     });
     assert!(matches!(received.try_recv(), Ok(BackendCommand::Stop)));
 }
@@ -64,7 +70,7 @@ fn welcome_chip_opens_the_same_workspace_picker(cx: &mut TestAppContext) {
         window.click("welcome-workspace", cx);
         window.render_frame(cx);
 
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
         assert_eq!(window.find("open-workspace-folder").label(), Some("Choose folder…"));
         assert!(
             window.find("workspace-picker-list").bounds().top() > window.find("welcome-workspace").bounds().bottom(),
@@ -75,7 +81,7 @@ fn welcome_chip_opens_the_same_workspace_picker(cx: &mut TestAppContext) {
 
         window.click(row_id, cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, None);
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, None);
     })
     .unwrap();
 
@@ -97,14 +103,14 @@ fn only_one_workspace_picker_body_is_mounted(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("choose-workspace", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
         assert_eq!(window.find_all("open-workspace-folder").len(), 1);
 
         window.press("escape", cx);
         window.render_frame(cx);
         window.click("welcome-workspace", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
         assert_eq!(window.find_all("open-workspace-folder").len(), 1, "switching triggers must not stack two pickers");
     })
     .unwrap();
@@ -125,7 +131,7 @@ fn sidebar_picker_opens_from_a_route_panel(cx: &mut TestAppContext) {
         assert!(window.try_find("choose-workspace").is_some(), "sidebar stays open on Settings");
         window.click("choose-workspace", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
         assert!(window.try_find("open-workspace-folder").is_some(), "picker must open on a non-workspace route");
     })
     .unwrap();
@@ -172,7 +178,7 @@ fn a_new_thread_transition_retires_the_welcome_picker(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("welcome-workspace", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
 
         // The pending new-thread page replaces the welcome chip with a shimmer.
         view.update(cx, |view, cx| {
@@ -181,7 +187,7 @@ fn a_new_thread_transition_retires_the_welcome_picker(cx: &mut TestAppContext) {
             cx.notify();
         });
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, None);
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, None);
 
         view.update(cx, |view, cx| {
             view.session_load.session_request = None;
@@ -235,7 +241,7 @@ fn a_picker_whose_trigger_unmounts_does_not_reopen_later(cx: &mut TestAppContext
         window.render_frame(cx);
         window.click("welcome-workspace", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_picker_popover.is_some());
+        assert!(view.read(cx).workspace_selection.workspace_picker_popover.is_some());
 
         // A workspace change removes the chip; a stale open flag would make
         // the popover spring back open when the chip returns.
@@ -244,7 +250,11 @@ fn a_picker_whose_trigger_unmounts_does_not_reopen_later(cx: &mut TestAppContext
             cx.notify();
         });
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, None, "unmounting the chip must retire its open flag");
+        assert_eq!(
+            view.read(cx).workspace_selection.workspace_picker_popover,
+            None,
+            "unmounting the chip must retire its open flag"
+        );
 
         view.update(cx, |view, cx| {
             view.workspace = Some(PathBuf::from("/project/alpha"));
@@ -265,14 +275,14 @@ fn collapsing_the_sidebar_retires_its_open_picker(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("choose-workspace", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
 
         view.update(cx, |view, cx| {
             view.pane_layout.sidebar_open = false;
             cx.notify();
         });
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, None);
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, None);
 
         view.update(cx, |view, cx| {
             view.pane_layout.sidebar_open = true;
@@ -296,11 +306,11 @@ fn escape_dismisses_the_workspace_picker(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("choose-workspace", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Sidebar));
 
         window.press("escape", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).workspace_picker_popover, None);
+        assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, None);
         assert!(window.try_find("open-workspace-folder").is_none());
     })
     .unwrap();

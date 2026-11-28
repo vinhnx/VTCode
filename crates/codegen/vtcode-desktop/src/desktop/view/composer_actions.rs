@@ -253,7 +253,7 @@ impl DesktopView {
             .unwrap_or_else(|| rust_i18n::t!(i18n::COMPOSER_CONTEXT_WORKSPACE).to_string());
         let disabled = !self.workspace_switch_idle()
             || self.submissions.retained_submission.is_some()
-            || self.workspace_picker_open;
+            || self.workspace_selection.workspace_picker_open;
         let trigger = desktop_ghost_button("composer-workspace")
             .icon(IconName::Folder)
             .label(current_label.clone())
@@ -267,7 +267,7 @@ impl DesktopView {
         workspace_picker_popover(
             "composer-workspace-popover",
             WorkspacePickerSurface::Composer,
-            self.workspace_picker_popover == Some(WorkspacePickerSurface::Composer),
+            self.workspace_selection.workspace_picker_popover == Some(WorkspacePickerSurface::Composer),
             trigger,
             cx.entity().downgrade(),
             self.visible_recent_workspaces(),

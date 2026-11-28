@@ -51,7 +51,7 @@ impl DesktopView {
             && !self.has_unresolved_submission()
             && !self.attachment_panel.attachments_picker_open
             && self.attachment_panel.attachments_task.is_none()
-            && !self.workspace_picker_open
+            && !self.workspace_selection.workspace_picker_open
             && self
                 .configuration
                 .as_ref()
@@ -84,7 +84,7 @@ impl DesktopView {
             && !self.has_unresolved_submission()
             && !self.attachment_panel.attachments_picker_open
             && self.attachment_panel.attachments_task.is_none()
-            && !self.workspace_picker_open
+            && !self.workspace_selection.workspace_picker_open
     }
 
     pub(super) fn reload_cli_settings(&mut self, cx: &mut Context<Self>) {

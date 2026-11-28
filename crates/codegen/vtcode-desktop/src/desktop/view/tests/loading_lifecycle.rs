@@ -11,7 +11,7 @@ fn connecting_status_keeps_the_welcome_greeting_in_place(cx: &mut TestAppContext
             view.update(cx, |view, cx| {
                 view.pane_layout.zen_mode = zen;
                 view.workspace = None;
-                view.workspace_selection_pending = true;
+                view.workspace_selection.workspace_selection_pending = true;
                 view.session_load.session_request = None;
                 cx.notify();
             });
@@ -22,7 +22,7 @@ fn connecting_status_keeps_the_welcome_greeting_in_place(cx: &mut TestAppContext
 
             view.update(cx, |view, cx| {
                 view.workspace = Some(PathBuf::from("/work/A workspace with a long name"));
-                view.workspace_selection_pending = false;
+                view.workspace_selection.workspace_selection_pending = false;
                 view.session_load.session_request = Some(protocol::method::INITIALIZE);
                 cx.notify();
             });

@@ -496,7 +496,10 @@ impl DesktopView {
         // choose one (the zen empty state has no workspace link). The frame
         // carries no horizontal inset, so the row needs none either: its
         // button frames start on the input spine directly.
-        if self.pane_layout.zen_mode && self.workspace.is_none() && !self.workspace_selection_pending {
+        if self.pane_layout.zen_mode
+            && self.workspace.is_none()
+            && !self.workspace_selection.workspace_selection_pending
+        {
             // Premium landing action bar: one raised, softly edged surface
             // gathers the three quiet ghost actions. The card keeps the
             // composer's leading spine — its hairline is the only inset — so

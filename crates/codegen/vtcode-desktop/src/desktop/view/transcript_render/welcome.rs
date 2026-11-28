@@ -81,7 +81,7 @@ impl DesktopView {
                     .child(title),
             );
         let prelude = div().flex().flex_col().items_start().gap_3().pb_6().child(signature).when(
-            workspace_context.is_some() || self.workspace_selection_pending,
+            workspace_context.is_some() || self.workspace_selection.workspace_selection_pending,
             |prelude| {
                 // Keep the heading steady as folder validation gives way to
                 // initialization and then the workspace name.
@@ -129,7 +129,7 @@ impl DesktopView {
     ) -> AnyElement {
         let label = rust_i18n::t!("app.transcript.change_workspace", name = name.as_str()).to_string();
         let disabled = !self.workspace_switch_idle()
-            || self.workspace_picker_open
+            || self.workspace_selection.workspace_picker_open
             || self.submissions.retained_submission.is_some();
         // Same picker as the sidebar and composer: the chip opens a popover
         // with a folder action and the tag-filtered recent projects, so the
@@ -169,7 +169,7 @@ impl DesktopView {
         workspace_picker_popover(
             "welcome-workspace-popover",
             WorkspacePickerSurface::Welcome,
-            self.workspace_picker_popover == Some(WorkspacePickerSurface::Welcome),
+            self.workspace_selection.workspace_picker_popover == Some(WorkspacePickerSurface::Welcome),
             trigger,
             cx.entity().downgrade(),
             self.visible_recent_workspaces(),

@@ -364,7 +364,7 @@ fn zen_connection_actions_keep_order_wrap_and_visibility(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.pane_layout.zen_mode = zen;
             view.workspace = workspace;
-            view.workspace_selection_pending = pending;
+            view.workspace_selection.workspace_selection_pending = pending;
             cx.notify();
         });
         cx.update_window(window, |_, window, cx| {

@@ -232,6 +232,8 @@ mod submission_drafts_state;
 use submission_drafts_state::SubmissionDraftsState;
 mod settings_page_state;
 use settings_page_state::SettingsPageState;
+mod workspace_selection_state;
+use workspace_selection_state::WorkspaceSelectionState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -440,16 +442,11 @@ struct DesktopView {
     pub(super) submissions: SubmissionDraftsState,
     /// Settings tab, section fade, scroll positions, and focus stops.
     pub(super) settings_page: SettingsPageState,
+    /// Native folder dialog, picker popover, and folder canonicalization.
+    pub(super) workspace_selection: WorkspaceSelectionState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
-    workspace_selection_pending: bool,
-    workspace_selection_task: Option<Task<()>>,
-    workspace_picker_open: bool,
-    workspace_picker_task: Option<Task<()>>,
-    /// Which in-app workspace picker popover is open, if any. Only one surface
-    /// may own it; the native folder dialog clears it before opening.
-    workspace_picker_popover: Option<WorkspacePickerSurface>,
     backend: Option<BackendHandle>,
     event_rx: Receiver<BackendEvent>,
     event_tx: BackendEventSender,

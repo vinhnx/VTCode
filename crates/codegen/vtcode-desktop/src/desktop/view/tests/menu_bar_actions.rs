@@ -139,7 +139,7 @@ fn status_menu_open_workspace_prompts_for_a_folder(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
     cx.update(|cx| dispatch_status_action(MenuBarAction::OpenWorkspace, cx));
-    cx.update(|cx| assert!(view.read(cx).workspace_picker_open));
+    cx.update(|cx| assert!(view.read(cx).workspace_selection.workspace_picker_open));
 }
 
 #[gpui_kit::test]
@@ -206,7 +206,7 @@ fn status_menu_availability_matches_main_menu_gating(cx: &mut TestAppContext) {
     // An open picker blocks only the workspace item.
     view.update(cx, |view, _| {
         view.submissions.retained_submission = None;
-        view.workspace_picker_open = true;
+        view.workspace_selection.workspace_picker_open = true;
     });
     render(cx);
     cx.update(|cx| {

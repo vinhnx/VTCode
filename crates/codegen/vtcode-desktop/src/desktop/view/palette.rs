@@ -771,7 +771,7 @@ impl DesktopView {
             PaletteAction::ChooseWorkspace => {
                 self.submissions.retained_submission.is_none()
                     && self.workspace_switch_idle()
-                    && !self.workspace_picker_open
+                    && !self.workspace_selection.workspace_picker_open
             }
             PaletteAction::RefreshSessions => self.backend.is_some(),
             PaletteAction::RefreshFiles | PaletteAction::ToggleInspector | PaletteAction::PreviewFile(_) => {

@@ -14,7 +14,7 @@ fn startup_handoff_records_the_validated_workspace(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.backend = Some(BackendHandle { commands });
         view.select_startup_handoff(HandoffLink { workspace: alias, session_id: "linked".into() }, cx);
-        assert!(view.workspace_selection_pending);
+        assert!(view.workspace_selection.workspace_selection_pending);
         assert!(view.pending_navigation.is_none(), "unvalidated paths stay out of history");
     });
     cx.run_until_parked();
@@ -77,7 +77,7 @@ fn session_link_arms_navigation_and_loads_on_discovery(cx: &mut TestAppContext) 
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, cx| {
         view.arm_session_link(canonical.clone(), "linked-session".into(), cx);
-        assert!(view.workspace_selection_pending, "arming starts the workspace switch");
+        assert!(view.workspace_selection.workspace_selection_pending, "arming starts the workspace switch");
         let pending = view.pending_navigation.expect("startup link arms pending navigation");
         assert!(pending.workspace_switch);
         let recorded = view
@@ -88,7 +88,7 @@ fn session_link_arms_navigation_and_loads_on_discovery(cx: &mut TestAppContext) 
         assert_eq!(recorded.session_id.as_deref(), Some("linked-session"));
         // Bypass the async workspace switch: selection completed and the
         // backend already matches the target.
-        view.workspace_selection_pending = false;
+        view.workspace_selection.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.backend = Some(BackendHandle { commands });
         view.handle_backend_event(
@@ -246,7 +246,7 @@ fn handoff_waits_out_transient_gate_contention_then_loads(cx: &mut TestAppContex
         view.arm_session_link(canonical.clone(), "linked-session".into(), cx);
         // Bypass the async workspace switch; simulate an in-flight
         // permission restore holding the transition gate.
-        view.workspace_selection_pending = false;
+        view.workspace_selection.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.backend = Some(BackendHandle { commands });
         view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
@@ -300,7 +300,7 @@ fn handoff_survives_a_failed_restore_without_a_stale_banner(cx: &mut TestAppCont
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, cx| {
         view.arm_session_link(canonical.clone(), "linked-session".into(), cx);
-        view.workspace_selection_pending = false;
+        view.workspace_selection.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.backend = Some(BackendHandle { commands });
         view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
@@ -350,7 +350,7 @@ fn handoff_fails_fast_on_durable_blocks(cx: &mut TestAppContext) {
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, cx| {
         view.arm_session_link(canonical.clone(), "linked-session".into(), cx);
-        view.workspace_selection_pending = false;
+        view.workspace_selection.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.backend = Some(BackendHandle { commands });
         // A running turn blocks the gate with no response coming to free
@@ -388,13 +388,13 @@ fn handoff_waits_for_the_switch_and_the_list(cx: &mut TestAppContext) {
         view.arm_session_link(canonical.clone(), "linked-session".into(), cx);
         // Mid-switch retry (e.g. a stale gated response): wait silently
         // instead of failing on the stale pre-switch workspace.
-        view.workspace_selection_pending = true;
+        view.workspace_selection.workspace_selection_pending = true;
         view.continue_pending_workspace_navigation(cx);
         assert!(view.pending_navigation.is_some(), "in-flight switch must keep pending navigation");
         assert!(view.error.is_none(), "waiting must not raise a spurious error");
         // Switch done, list still in flight: wait rather than judge
         // membership against an empty cache.
-        view.workspace_selection_pending = false;
+        view.workspace_selection.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.continue_pending_workspace_navigation(cx);
         assert!(view.pending_navigation.is_some(), "missing list must keep pending navigation");

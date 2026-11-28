@@ -251,13 +251,13 @@ fn workspace_picker_task_is_owned_by_view_and_clears_pending_state(cx: &mut Test
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.choose_workspace(window, cx);
-            assert!(view.workspace_picker_open);
-            assert!(view.workspace_picker_task.is_some());
+            assert!(view.workspace_selection.workspace_picker_open);
+            assert!(view.workspace_selection.workspace_picker_task.is_some());
 
             // Repeated activation while the native picker is pending must not
             // start another continuation owned by the same view.
             view.choose_workspace(window, cx);
-            assert!(view.workspace_picker_open);
+            assert!(view.workspace_selection.workspace_picker_open);
         });
     })
     .unwrap();
@@ -271,8 +271,11 @@ fn workspace_picker_task_is_owned_by_view_and_clears_pending_state(cx: &mut Test
 
     assert!(!cx.did_prompt_for_paths(), "one picker response resolves the only pending prompt");
     cx.update_entity(&view, |view: &mut DesktopView, _| {
-        assert!(!view.workspace_picker_open);
-        assert!(view.workspace_picker_task.is_some(), "the view retains the completed task until replacement");
+        assert!(!view.workspace_selection.workspace_picker_open);
+        assert!(
+            view.workspace_selection.workspace_picker_task.is_some(),
+            "the view retains the completed task until replacement"
+        );
     });
 }
 

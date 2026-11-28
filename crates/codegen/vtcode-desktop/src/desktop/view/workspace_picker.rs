@@ -191,7 +191,7 @@ pub(super) fn workspace_picker_popover(
         .open(open)
         .on_open_change(move |is_open, _, cx| {
             let _updated = open_view.update(cx, |view, cx| {
-                view.workspace_picker_popover = if *is_open { Some(surface) } else { None };
+                view.workspace_selection.workspace_picker_popover = if *is_open { Some(surface) } else { None };
                 cx.notify();
             });
         })

@@ -145,15 +145,21 @@ fn tag_pick_moves_only_an_untouched_new_thread_page(cx: &mut TestAppContext) {
         });
         // An untouched landing page moves into the selected context.
         view.update(cx, |view, cx| view.toggle_tag_filter("work", false, window, cx));
-        assert!(view.read(cx).workspace_selection_pending, "an untouched page arms the workspace switch");
+        assert!(
+            view.read(cx).workspace_selection.workspace_selection_pending,
+            "an untouched page arms the workspace switch"
+        );
 
         // An open conversation blocks it: the filter applies in place.
         view.update(cx, |view, _| {
-            view.workspace_selection_pending = false;
+            view.workspace_selection.workspace_selection_pending = false;
             view.selected_session_id = Some("open-thread".to_owned());
         });
         view.update(cx, |view, cx| view.toggle_tag_filter("infra", false, window, cx));
-        assert!(!view.read(cx).workspace_selection_pending, "an open thread is never displaced by a tag pick");
+        assert!(
+            !view.read(cx).workspace_selection.workspace_selection_pending,
+            "an open thread is never displaced by a tag pick"
+        );
     })
     .unwrap();
 }

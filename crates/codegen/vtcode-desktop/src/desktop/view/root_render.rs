@@ -258,7 +258,7 @@ impl Render for DesktopView {
         // the flag here or the picker springs back open when the trigger
         // mounts again. The conditions are deliberately coarse: they only
         // clear on definite unmount, never on a transient render state.
-        if let Some(surface) = self.workspace_picker_popover {
+        if let Some(surface) = self.workspace_selection.workspace_picker_popover {
             let mounted = match surface {
                 // The sidebar mounts beside every route, so the picker must
                 // work there too; only a hidden sidebar retires its flag.
@@ -272,11 +272,11 @@ impl Render for DesktopView {
                     route == Route::Workspace
                         && self.pane_layout.zen_mode
                         && self.workspace.is_none()
-                        && !self.workspace_selection_pending
+                        && !self.workspace_selection.workspace_selection_pending
                 }
             };
             if !mounted {
-                self.workspace_picker_popover = None;
+                self.workspace_selection.workspace_picker_popover = None;
             }
         }
         let route_changed =
@@ -417,7 +417,7 @@ impl Render for DesktopView {
             .when(
                 self.submissions.retained_submission.is_none()
                     && self.workspace_switch_idle()
-                    && !self.workspace_picker_open,
+                    && !self.workspace_selection.workspace_picker_open,
                 |body| {
                     body.on_action(
                         cx.listener(|view, _: &ChooseWorkspace, window, cx| view.choose_workspace(window, cx)),

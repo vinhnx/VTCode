@@ -384,7 +384,10 @@ fn workspaceless_config_empty_offers_the_workspace_chooser(cx: &mut TestAppConte
         window.render_frame(cx);
         assert_eq!(window.find("choose-workspace-from-config").label(), Some("Choose folder…"));
         window.click("choose-workspace-from-config", cx);
-        assert!(view.read(cx).workspace_picker_open, "the empty-state action opens the native picker");
+        assert!(
+            view.read(cx).workspace_selection.workspace_picker_open,
+            "the empty-state action opens the native picker"
+        );
     })
     .unwrap();
 
@@ -397,7 +400,7 @@ fn workspaceless_config_empty_offers_the_workspace_chooser(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         // Canceling keeps the workspaceless state; a workspace then moves the
         // page to the loading branch, where the chooser has no business.
-        assert!(!view.read(cx).workspace_picker_open, "canceling the picker closes it");
+        assert!(!view.read(cx).workspace_selection.workspace_picker_open, "canceling the picker closes it");
         assert!(view.read(cx).workspace.is_none(), "canceling keeps the workspaceless state");
         view.update(cx, |view, cx| {
             view.workspace = Some(PathBuf::from("/projects/demo"));
