@@ -412,3 +412,59 @@ async fn rejects_when_planning_workflow_is_inactive() {
 
     assert!(err.to_string().contains("only available while planning"));
 }
+
+#[tokio::test]
+async fn create_with_same_shape_preserves_progress_without_rewriting() {
+    let (temp, _state, tool) = setup_planning_workflow().await;
+    let create = json!({"action": "create", "title": "Ship", "items": ["Parent", "  Child", "Sibling"]});
+    tool.execute(create.clone()).await.expect("create tracker");
+    tool.execute(json!({"action": "update", "index_path": "1.1", "status": "completed"}))
+        .await
+        .expect("complete child");
+    let tracker = temp.path().join(".vtcode/plans/test-plan.tasks.md");
+    let before = std::fs::read_to_string(&tracker).expect("tracker after update");
+
+    let repeated = tool.execute(create).await.expect("repeat create");
+
+    assert_eq!(repeated["status"], "unchanged");
+    assert_eq!(repeated["message"], "Checklist already active; preserved current progress.");
+    assert_eq!(repeated["checklist"]["completed"], 1);
+    assert_eq!(repeated["tracker_file"], ".vtcode/plans/test-plan.tasks.md");
+    assert_eq!(std::fs::read_to_string(&tracker).expect("tracker after repeat"), before);
+}
+
+#[tokio::test]
+async fn create_matching_requested_progress_exactly_is_unchanged() {
+    let (_temp, _state, tool) = setup_planning_workflow().await;
+    let create = json!({"action": "create", "title": "Ship", "items": ["[x] Done", "[~] Doing"]});
+    tool.execute(create.clone()).await.expect("create tracker");
+
+    let repeated = tool.execute(create).await.expect("repeat create");
+
+    assert_eq!(repeated["status"], "unchanged");
+    assert_eq!(repeated["message"], "Requested checklist already matches current tracker state.");
+}
+
+#[tokio::test]
+async fn create_with_different_shape_reports_replaced() {
+    let (_temp, _state, tool) = setup_planning_workflow().await;
+    tool.execute(json!({"action": "create", "title": "Ship", "items": ["Parent", "  Child", "Sibling"]}))
+        .await
+        .expect("create tracker");
+
+    // Same descriptions, different nesting: the shape differs, so the plan is replaced.
+    let flattened = tool
+        .execute(json!({"action": "create", "title": "Ship", "items": ["Parent", "Child", "Sibling"]}))
+        .await
+        .expect("replace tracker");
+    assert_eq!(flattened["status"], "replaced");
+    assert_eq!(flattened["message"], "Previous checklist replaced with new structure (was 3 items).");
+
+    // Requested progress on an otherwise identical shape also replaces.
+    let progressed = tool
+        .execute(json!({"action": "create", "title": "Ship", "items": ["[x] Parent", "Child", "Sibling"]}))
+        .await
+        .expect("replace with progress");
+    assert_eq!(progressed["status"], "replaced");
+    assert_eq!(progressed["checklist"]["completed"], 1);
+}

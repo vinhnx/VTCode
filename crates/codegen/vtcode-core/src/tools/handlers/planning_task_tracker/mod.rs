@@ -7,12 +7,12 @@ use super::planning_workflow::{PlanningWorkflowState, tracker_file_for_plan_file
 use crate::config::constants::tools;
 use crate::tools::error_helpers::deserialize_tool_args;
 use crate::tools::handlers::task_tracking::{
-    TASK_ITEMS_DESCRIPTION, TaskCounts, TaskItemInput, TaskMetadataRef, TaskStepMetadata, TaskTrackingStatus,
-    TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata, apply_metadata_input,
-    apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input, parse_marked_status_prefix,
-    parse_status_prefix, parse_task_items, persist_tracker_artifacts, task_files_property_schema,
-    task_items_array_schema, task_status_property_schema, task_verify_property_schema, tracker_schema_allof,
-    validate_action_index_fields, validate_update_shape,
+    CreateOutcome, TASK_ITEMS_DESCRIPTION, TaskCounts, TaskItemInput, TaskMetadataRef, TaskStepMetadata,
+    TaskTrackingStatus, TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata,
+    apply_metadata_input, apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input,
+    parse_marked_status_prefix, parse_status_prefix, parse_task_items, persist_tracker_artifacts,
+    task_files_property_schema, task_items_array_schema, task_status_property_schema, task_verify_property_schema,
+    tracker_schema_allof, validate_action_index_fields, validate_update_shape,
 };
 use crate::tools::traits::Tool;
 use crate::utils::file_utils::read_file_with_context;
@@ -77,6 +77,41 @@ impl PlanTaskDocument {
             "lines": compact_task_tree_view(&compact_view_nodes(&self.items, "")),
         })
     }
+}
+
+/// Depth-first `(level, description)` outline: the shape a `create` compares.
+fn plan_outline<'a>(nodes: &'a [PlanTaskNode], level: usize, out: &mut Vec<(usize, &'a str)>) {
+    for node in nodes {
+        out.push((level, node.description.as_str()));
+        plan_outline(&node.children, level + 1, out);
+    }
+}
+
+fn plan_sets_progress(nodes: &[PlanTaskNode]) -> bool {
+    nodes.iter().any(|node| {
+        node.status != PlanTaskStatus::Pending || !node.metadata.is_empty() || plan_sets_progress(&node.children)
+    })
+}
+
+/// Classify a planning `create` with the same rules as flat mode
+/// ([`CreateOutcome::classify`]); nesting is part of the compared shape.
+fn plan_create_outcome(existing: Option<&PlanTaskDocument>, requested: &PlanTaskDocument) -> CreateOutcome {
+    let requested_sets_progress = plan_sets_progress(&requested.items);
+    let Some(existing) = existing else {
+        return CreateOutcome::classify(None, false, false, requested_sets_progress);
+    };
+    let mut existing_counts = TaskCounts::default();
+    count_nodes(&existing.items, &mut existing_counts);
+    let same_title = existing.title == requested.title;
+    let (mut existing_outline, mut requested_outline) = (Vec::new(), Vec::new());
+    plan_outline(&existing.items, 0, &mut existing_outline);
+    plan_outline(&requested.items, 0, &mut requested_outline);
+    CreateOutcome::classify(
+        Some(existing_counts.total),
+        same_title && existing_outline == requested_outline,
+        same_title && existing.items == requested.items,
+        requested_sets_progress,
+    )
 }
 
 fn count_nodes(nodes: &[PlanTaskNode], counts: &mut TaskCounts) {
@@ -527,8 +562,32 @@ impl PlanningTaskTrackerTool {
         };
         document.notes = append_notes(document.notes.take(), args.notes.as_deref());
 
-        self.persist_document_and_payload("created", "Plan task tracker created successfully.".to_string(), &document)
-            .await
+        let existing = self.load_document().await?;
+        match plan_create_outcome(existing.as_ref(), &document) {
+            CreateOutcome::Unchanged(message) => {
+                let existing = existing
+                    .as_ref()
+                    .context("unchanged create requires an existing plan tracker")?;
+                let tracker_file = self.tracker_file().await?;
+                Ok(self.success_payload("unchanged", message.to_string(), &tracker_file, existing))
+            }
+            CreateOutcome::Replaced { previous_items } => {
+                self.persist_document_and_payload(
+                    "replaced",
+                    CreateOutcome::replaced_message(previous_items),
+                    &document,
+                )
+                .await
+            }
+            CreateOutcome::Created => {
+                self.persist_document_and_payload(
+                    "created",
+                    "Plan task tracker created successfully.".to_string(),
+                    &document,
+                )
+                .await
+            }
+        }
     }
 
     async fn handle_update(&self, args: &PlanningTaskTrackerArgs) -> Result<Value> {

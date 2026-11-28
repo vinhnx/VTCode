@@ -1,0 +1,101 @@
+//! Checklist counts and `create` classification shared by both tracker modes.
+
+use serde_json::{Value, json};
+
+use super::TaskTrackingStatus;
+
+/// What a `create` call does against the currently persisted checklist.
+/// Shared by both tracker modes so a redundant create never resets progress
+/// and a real replacement is always reported as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateOutcome {
+    /// Keep the existing checklist untouched and report `unchanged`.
+    Unchanged(&'static str),
+    /// Overwrite a non-empty checklist that had `previous_items` items.
+    Replaced { previous_items: usize },
+    /// No prior checklist, or an empty one.
+    Created,
+}
+
+impl CreateOutcome {
+    /// `existing_items` is `None` when nothing is persisted. `same_shape`
+    /// means the title and item descriptions (and nesting, where the mode has
+    /// it) match; `exactly_equal` additionally matches statuses and metadata.
+    /// A same-shape create that carries no statuses or metadata is a restart
+    /// of the same plan, so it preserves the progress already recorded.
+    pub fn classify(
+        existing_items: Option<usize>,
+        same_shape: bool,
+        exactly_equal: bool,
+        requested_sets_progress: bool,
+    ) -> Self {
+        let Some(previous_items) = existing_items else {
+            return Self::Created;
+        };
+        if same_shape && !requested_sets_progress {
+            Self::Unchanged("Checklist already active; preserved current progress.")
+        } else if exactly_equal {
+            Self::Unchanged("Requested checklist already matches current tracker state.")
+        } else if previous_items > 0 {
+            Self::Replaced { previous_items }
+        } else {
+            Self::Created
+        }
+    }
+
+    pub fn replaced_message(previous_items: usize) -> String {
+        format!("Previous checklist replaced with new structure (was {previous_items} items).")
+    }
+}
+
+#[derive(Default)]
+pub struct TaskCounts {
+    pub total: usize,
+    pub completed: usize,
+    pub in_progress: usize,
+    pub pending: usize,
+    pub blocked: usize,
+}
+
+impl TaskCounts {
+    pub fn add(&mut self, status: &TaskTrackingStatus) {
+        self.total += 1;
+        match status {
+            TaskTrackingStatus::Pending => self.pending += 1,
+            TaskTrackingStatus::InProgress => self.in_progress += 1,
+            TaskTrackingStatus::Completed => self.completed += 1,
+            TaskTrackingStatus::Blocked => self.blocked += 1,
+        }
+    }
+
+    pub fn progress_percent(&self) -> usize {
+        if self.total > 0 {
+            #[allow(
+                clippy::cast_sign_loss,
+                clippy::let_and_return,
+                reason = "Intentional compatibility, platform, or test-only suppression."
+            )]
+            let progress = ((self.completed as f64 / self.total as f64 * 100.0).round()).max(0.0) as usize;
+            progress
+        } else {
+            0
+        }
+    }
+
+    /// The `checklist` object both tracker tools return. Callers supply their
+    /// own `items` projection (flat `index` vs hierarchical `index_path` and
+    /// `level`); every other key is owned here so the two shapes cannot drift.
+    pub fn checklist_summary(&self, title: &str, items: Vec<Value>, notes: Option<&str>) -> Value {
+        json!({
+            "title": title,
+            "total": self.total,
+            "completed": self.completed,
+            "in_progress": self.in_progress,
+            "pending": self.pending,
+            "blocked": self.blocked,
+            "progress_percent": self.progress_percent(),
+            "items": items,
+            "notes": notes,
+        })
+    }
+}

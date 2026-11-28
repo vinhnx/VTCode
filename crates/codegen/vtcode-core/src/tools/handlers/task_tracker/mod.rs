@@ -19,12 +19,13 @@ use std::str::FromStr;
 use crate::config::constants::tools;
 use crate::tools::error_helpers::deserialize_tool_args;
 use crate::tools::handlers::task_tracking::{
-    TASK_ITEMS_DESCRIPTION, TaskCounts, TaskItemInput, TaskMetadataRef, TaskStepMetadata, TaskTrackingStatus,
-    TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata, apply_metadata_input,
-    apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input, normalize_optional_text,
-    parse_marked_status_prefix, parse_status_prefix, parse_task_items, persist_tracker_artifacts,
-    task_files_property_schema, task_items_array_schema, task_status_property_schema, task_verify_property_schema,
-    tracker_schema_allof, validate_action_index_fields, validate_update_shape, write_tracker_artifact,
+    CreateOutcome, TASK_ITEMS_DESCRIPTION, TaskCounts, TaskItemInput, TaskMetadataRef, TaskStepMetadata,
+    TaskTrackingStatus, TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata,
+    apply_metadata_input, apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input,
+    normalize_optional_text, parse_marked_status_prefix, parse_status_prefix, parse_task_items,
+    persist_tracker_artifacts, task_files_property_schema, task_items_array_schema, task_status_property_schema,
+    task_verify_property_schema, tracker_schema_allof, validate_action_index_fields, validate_update_shape,
+    write_tracker_artifact,
 };
 use crate::utils::file_utils::{ensure_dir_exists, read_file_with_context};
 use anyhow::{Context, Result, bail};
@@ -330,51 +331,20 @@ impl TaskTrackerTool {
             .await
     }
 
-    /// Check if a `create` call is idempotent (same checklist already active).
-    ///
-    /// Returns `Some(unchanged_response)` when the existing checklist should be
-    /// preserved, or `None` when a new checklist must be created.
-    fn check_create_idempotency(
-        existing: &TaskChecklist,
-        title: &str,
-        items: &[TaskItem],
-        tracker_file_display: &str,
-    ) -> Option<Value> {
-        let same_structure = existing.title == title
-            && existing.items.len() == items.len()
-            && existing
-                .items
-                .iter()
-                .zip(items.iter())
-                .all(|(left, right)| left.description == right.description);
-        let requested_has_explicit_status = items.iter().any(|item| item.status != TaskStatus::Pending);
-        let requested_has_step_metadata = items.iter().any(|item| {
-            !item.metadata.files.is_empty()
-                || item.metadata.outcome.is_some()
-                || !item.metadata.verify.is_empty()
-                || !item.metadata.scope_review.is_empty()
-        });
-
-        let unchanged = if same_structure && !requested_has_explicit_status && !requested_has_step_metadata {
-            Some("Checklist already active; preserved current progress.")
-        } else if existing.title == title
-            && existing.items.len() == items.len()
-            && existing.items.iter().zip(items.iter()).all(|(l, r)| l == r)
-        {
-            Some("Requested checklist already matches current tracker state.")
-        } else {
-            None
+    /// Classify a `create` against the persisted checklist; see
+    /// [`CreateOutcome::classify`] for the shared rules.
+    fn create_outcome(existing: Option<&TaskChecklist>, title: &str, items: &[TaskItem]) -> CreateOutcome {
+        let requested_sets_progress = items
+            .iter()
+            .any(|item| item.status != TaskStatus::Pending || !item.metadata.is_empty());
+        let Some(existing) = existing else {
+            return CreateOutcome::classify(None, false, false, requested_sets_progress);
         };
-
-        unchanged.map(|message| {
-            json!({
-                "status": "unchanged",
-                "message": message,
-                "tracker_file": tracker_file_display,
-                "checklist": existing.summary(),
-                "view": existing.view()
-            })
-        })
+        let comparable = existing.title == title && existing.items.len() == items.len();
+        let pairs = || existing.items.iter().zip(items.iter());
+        let same_shape = comparable && pairs().all(|(left, right)| left.description == right.description);
+        let exactly_equal = comparable && pairs().all(|(left, right)| left == right);
+        CreateOutcome::classify(Some(existing.items.len()), same_shape, exactly_equal, requested_sets_progress)
     }
 
     async fn handle_create(&self, args: &TaskTrackerArgs) -> Result<Value> {
@@ -390,29 +360,24 @@ impl TaskTrackerTool {
         }
         let notes = append_notes(None, args.notes.as_deref());
 
-        let existing_checklist = self.load_preferred_checklist().await?;
-        let mut existing_item_count = 0usize;
-        if let Some(existing) = existing_checklist.as_ref() {
-            existing_item_count = existing.items.len();
-            if let Some(unchanged) =
-                Self::check_create_idempotency(existing, &title, &items, &self.tracker_file_display())
-            {
-                return Ok(unchanged);
+        let existing = self.load_preferred_checklist().await?;
+        let (status, message) = match Self::create_outcome(existing.as_ref(), &title, &items) {
+            CreateOutcome::Unchanged(message) => {
+                let existing = existing.as_ref().context("unchanged create requires an existing checklist")?;
+                return Ok(json!({
+                    "status": "unchanged",
+                    "message": message,
+                    "tracker_file": self.tracker_file_display(),
+                    "checklist": existing.summary(),
+                    "view": existing.view()
+                }));
             }
-        }
+            CreateOutcome::Replaced { previous_items } => ("replaced", CreateOutcome::replaced_message(previous_items)),
+            CreateOutcome::Created => ("created", "Task checklist created successfully.".to_string()),
+        };
 
         let checklist = TaskChecklist { title, items, notes };
-
         let (summary, view) = self.persist_and_build_view(&checklist).await?;
-
-        let (status, message) = if existing_item_count > 0 {
-            (
-                "replaced",
-                format!("Previous checklist replaced with new structure (was {existing_item_count} items).",),
-            )
-        } else {
-            ("created", "Task checklist created successfully.".to_string())
-        };
 
         Ok(json!({
             "status": status,
