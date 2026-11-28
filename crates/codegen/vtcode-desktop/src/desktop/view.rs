@@ -97,7 +97,6 @@ use super::transport::{
 };
 use super::{app_icon, build_info, diff_preferences, preferences, themes};
 use cli_handoff::CliHandoff;
-use file_rename::FileRenameState;
 use full_access_confirm::FullAccessConfirmState;
 use ids::{opaque_path_element_id, uuid_like_id};
 use navigation_history::{NavigationHistory, NavigationLocation, PendingNavigation};
@@ -187,6 +186,8 @@ mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
 use composer_panel_state::ComposerPanelState;
+mod workspace_files_state;
+use workspace_files_state::WorkspaceFilesState;
 mod transcript_activity;
 mod transcript_changes_card;
 mod transcript_command;
@@ -337,6 +338,8 @@ struct DesktopView {
     pub(super) terminal_panel: TerminalPanelState,
     /// Composer state (editor, history recall, pill bounds, suggestion catalogs).
     pub(super) composer_panel: ComposerPanelState,
+    /// Workspace files state (snapshot, tree, filter, preview, rename).
+    pub(super) workspace_files: WorkspaceFilesState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -545,42 +548,7 @@ struct DesktopView {
     _turn_completion_subscription: Subscription,
     question_answer: Entity<TextareaState>,
     theme_mode: ThemeMode,
-    files: Vec<FileEntry>,
-    /// Whether the last scan hit a snapshot bound; renders the truncation
-    /// notice under the file tree. Reset alongside `files` on every scan.
-    files_truncated: bool,
-    file_directory_paths: Arc<HashSet<String>>,
-    file_tree: Entity<TreeState>,
-    file_tree_requested: bool,
-    /// One-shot selection for the next tree rebuild (rename repoints the
-    /// selection at the new path, since the old one no longer exists).
-    /// Consumed by `rebuild_file_tree`.
-    pending_tree_select: Option<String>,
-    expanded_file_directories: HashSet<String>,
-    _file_tree_subscription: Subscription,
-    file_filter_input: Entity<InputState>,
-    _file_filter_subscription: Subscription,
-    /// Ranked hit count for the current filter query (`None` in browse mode).
-    file_search_hit_count: Option<usize>,
-    files_task: Option<Task<()>>,
-    files_scan_cancel: Option<Arc<AtomicBool>>,
-    preview_task: Option<Task<()>>,
     attachments_task: Option<Task<()>>,
-    external_launch_task: Option<Task<()>>,
-    file_preview: Option<FilePreview>,
-    preview_editor_error: Option<String>,
-    #[cfg(test)]
-    test_launch_intercept: Option<TestLaunchIntercept>,
-    /// Test-only substitution for the user's real `~/.Trash`: when set, the
-    /// post-confirm delete moves the entry into this scratch directory
-    /// instead of calling `NSFileManager`. Left `None` in production.
-    #[cfg(test)]
-    test_trash_sink: Option<PathBuf>,
-    preview_focus: FocusHandle,
-    preview_return_focus: Option<FocusHandle>,
-    file_rename: Option<FileRenameState>,
-    rename_focus: FocusHandle,
-    rename_return_focus: Option<FocusHandle>,
     palette_return_focus: Option<FocusHandle>,
     palette_focus: FocusHandle,
     sidebar_resize_focus: FocusHandle,

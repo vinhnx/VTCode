@@ -3,7 +3,7 @@ use super::*;
 fn seed_workspace_files(view: &Entity<DesktopView>, cx: &mut TestAppContext, workspace: &Path) {
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.to_path_buf());
-        view.files = vec![
+        view.workspace_files.files = vec![
             FileEntry {
                 rel_path: "notes.md".into(),
                 depth: 0,
@@ -16,8 +16,9 @@ fn seed_workspace_files(view: &Entity<DesktopView>, cx: &mut TestAppContext, wor
             },
             FileEntry { rel_path: "src".into(), depth: 0, is_dir: true },
         ];
-        view.file_directory_paths = std::sync::Arc::new(
-            view.files
+        view.workspace_files.file_directory_paths = std::sync::Arc::new(
+            view.workspace_files
+                .files
                 .iter()
                 .filter(|entry| entry.is_dir)
                 .map(|entry| entry.rel_path.clone())
@@ -66,7 +67,7 @@ fn attachment_picker_indents_nested_entries(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     seed_workspace_files(&view, cx, workspace.path());
     view.update(cx, |view, _| {
-        view.files.push(FileEntry {
+        view.workspace_files.files.push(FileEntry {
             rel_path: "src/nested.rs".into(),
             depth: 1,
             is_dir: false,
@@ -159,7 +160,7 @@ fn attachment_picker_computer_tab_hands_off_to_native_picker(cx: &mut TestAppCon
     let (window, view) = open_desktop(cx);
     seed_workspace_files(&view, cx, workspace.path());
     view.update(cx, |view, _| {
-        view.test_launch_intercept = Some(TestLaunchIntercept::default());
+        view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
@@ -217,7 +218,7 @@ fn attachment_picker_shows_an_empty_state_without_files(cx: &mut TestAppContext)
     let (window, view) = open_desktop(cx);
     seed_workspace_files(&view, cx, workspace.path());
     view.update(cx, |view, _| {
-        view.files.clear();
+        view.workspace_files.files.clear();
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
@@ -311,7 +312,7 @@ fn workspace_switch_clears_picker_rows_until_rescan(cx: &mut TestAppContext) {
     cx.update(|cx| {
         let state = view.read(cx);
         assert!(state.attachment_picker.is_some(), "the picker survives the switch");
-        assert!(state.file_search_hit_count.is_none());
+        assert!(state.workspace_files.file_search_hit_count.is_none());
         assert!(state.picker_search_hit_count.is_none());
     });
     cx.run_until_parked();

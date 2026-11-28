@@ -242,16 +242,16 @@ impl DesktopView {
     }
 
     pub(super) fn refresh_files(&mut self, cx: &mut Context<Self>) {
-        if let Some(previous) = self.files_scan_cancel.take() {
+        if let Some(previous) = self.workspace_files.files_scan_cancel.take() {
             previous.store(true, Ordering::Relaxed);
         }
         let Some(workspace) = self.workspace.clone() else {
             return;
         };
         let cancellation = Arc::new(AtomicBool::new(false));
-        self.files_scan_cancel = Some(cancellation.clone());
+        self.workspace_files.files_scan_cancel = Some(cancellation.clone());
         let worker_cancellation = cancellation.clone();
-        self.files_task = Some(cx.spawn(async move |view, cx| {
+        self.workspace_files.files_task = Some(cx.spawn(async move |view, cx| {
             let _cancel_on_drop = FileScanCancellationGuard(cancellation.clone());
             let root = workspace.clone();
             let result = cx
@@ -265,20 +265,21 @@ impl DesktopView {
                 .await;
             let _updated = view.update_in(cx, |view, window, cx| {
                 let is_current_request = view
+                    .workspace_files
                     .files_scan_cancel
                     .as_ref()
                     .is_some_and(|active| Arc::ptr_eq(active, &cancellation));
                 if !is_current_request {
                     return;
                 }
-                view.files_scan_cancel = None;
+                view.workspace_files.files_scan_cancel = None;
                 if view.workspace.as_ref() != Some(&workspace) {
                     return;
                 }
                 let Some((snapshot, branch)) = result else {
                     return;
                 };
-                view.files_truncated = snapshot.truncated;
+                view.workspace_files.files_truncated = snapshot.truncated;
                 view.replace_file_entries(snapshot.entries, cx);
                 // Stale picker rows fail closed on toggle, but rebuilding
                 // keeps an open picker honest without its own scan.
@@ -307,7 +308,7 @@ impl DesktopView {
             if !view.inspector_open || view.inspector_tab != InspectorTab::Files {
                 return;
             }
-            view.file_tree.update(cx, |tree, cx| {
+            view.workspace_files.file_tree.update(cx, |tree, cx| {
                 if tree.selected_index().is_none() && tree.entry(0).is_some() {
                     tree.set_selected_index(Some(0), cx);
                 }
@@ -322,10 +323,12 @@ impl DesktopView {
             .filter(|entry| entry.is_dir)
             .map(|entry| entry.rel_path.clone())
             .collect();
-        self.expanded_file_directories.retain(|path| directory_paths.contains(path));
-        self.files = entries;
-        self.file_directory_paths = Arc::new(directory_paths);
-        if self.file_tree_requested {
+        self.workspace_files
+            .expanded_file_directories
+            .retain(|path| directory_paths.contains(path));
+        self.workspace_files.files = entries;
+        self.workspace_files.file_directory_paths = Arc::new(directory_paths);
+        if self.workspace_files.file_tree_requested {
             self.rebuild_file_tree(cx);
         }
     }
@@ -333,7 +336,7 @@ impl DesktopView {
     /// The snapshot also powers composer suggestions. Allocate inspector rows
     /// only when the inspector is used, then keep its selection across scans.
     pub(super) fn ensure_file_tree(&mut self, cx: &mut Context<Self>) {
-        if !self.file_tree_requested {
+        if !self.workspace_files.file_tree_requested {
             self.rebuild_file_tree(cx);
         }
     }
@@ -342,18 +345,21 @@ impl DesktopView {
     /// shows the hierarchy; a filter query shows flat ranked hits. Selection
     /// follows its path across rebuilds while the row still exists.
     pub(super) fn rebuild_file_tree(&mut self, cx: &mut Context<Self>) {
-        self.file_tree_requested = true;
-        let selected_path = self
-            .pending_tree_select
-            .take()
-            .or_else(|| self.file_tree.read(cx).selected_item().map(|item| item.id.to_string()));
-        let query = self.file_filter_input.read(cx).value().trim().to_string();
+        self.workspace_files.file_tree_requested = true;
+        let selected_path = self.workspace_files.pending_tree_select.take().or_else(|| {
+            self.workspace_files
+                .file_tree
+                .read(cx)
+                .selected_item()
+                .map(|item| item.id.to_string())
+        });
+        let query = self.workspace_files.file_filter_input.read(cx).value().trim().to_string();
         let tree_items = if query.is_empty() {
-            self.file_search_hit_count = None;
-            file_tree_items(&self.files, None, &self.expanded_file_directories)
+            self.workspace_files.file_search_hit_count = None;
+            file_tree_items(&self.workspace_files.files, None, &self.workspace_files.expanded_file_directories)
         } else {
-            let hits = files::fuzzy_search(&self.files, &query, files::SEARCH_MAX_HITS);
-            self.file_search_hit_count = Some(hits.len());
+            let hits = files::fuzzy_search(&self.workspace_files.files, &query, files::SEARCH_MAX_HITS);
+            self.workspace_files.file_search_hit_count = Some(hits.len());
             hits.iter()
                 .map(|hit| TreeItem::new(hit.rel_path.clone(), hit.rel_path.clone()))
                 .collect()
@@ -362,7 +368,7 @@ impl DesktopView {
             .as_deref()
             .and_then(|path| find_file_tree_item(&tree_items, path))
             .cloned();
-        self.file_tree.update(cx, |tree, cx| {
+        self.workspace_files.file_tree.update(cx, |tree, cx| {
             tree.set_items(tree_items, cx);
             tree.set_selected_item(selected_item.as_ref(), cx);
         });
@@ -403,11 +409,11 @@ impl DesktopView {
     }
 
     pub(super) fn select_first_file(&mut self, cx: &mut Context<Self>) {
-        Self::select_tree_edge(&self.file_tree, true, cx);
+        Self::select_tree_edge(&self.workspace_files.file_tree, true, cx);
     }
 
     pub(super) fn select_last_file(&mut self, cx: &mut Context<Self>) {
-        Self::select_tree_edge(&self.file_tree, false, cx);
+        Self::select_tree_edge(&self.workspace_files.file_tree, false, cx);
     }
 
     pub(super) fn select_first_picker_file(&mut self, cx: &mut Context<Self>) {
@@ -419,30 +425,59 @@ impl DesktopView {
     }
 
     pub(super) fn open_selected_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.file_tree.read(cx).selected_item().map(|item| item.id.to_string()) else {
+        let Some(path) = self
+            .workspace_files
+            .file_tree
+            .read(cx)
+            .selected_item()
+            .map(|item| item.id.to_string())
+        else {
             return;
         };
-        if self.files.iter().any(|entry| entry.rel_path == path && !entry.is_dir) {
+        if self
+            .workspace_files
+            .files
+            .iter()
+            .any(|entry| entry.rel_path == path && !entry.is_dir)
+        {
             self.open_file_preview(path, window, cx);
         }
     }
 
     pub(super) fn rename_selected_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.file_tree.read(cx).selected_item().map(|item| item.id.to_string()) else {
+        let Some(path) = self
+            .workspace_files
+            .file_tree
+            .read(cx)
+            .selected_item()
+            .map(|item| item.id.to_string())
+        else {
             return;
         };
         self.open_file_rename(path, window, cx);
     }
 
     pub(super) fn delete_selected_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.file_tree.read(cx).selected_item().map(|item| item.id.to_string()) else {
+        let Some(path) = self
+            .workspace_files
+            .file_tree
+            .read(cx)
+            .selected_item()
+            .map(|item| item.id.to_string())
+        else {
             return;
         };
         self.confirm_delete_file(&path, window, cx);
     }
 
     pub(super) fn copy_selected_file_path(&self, cx: &mut App) {
-        let Some(path) = self.file_tree.read(cx).selected_item().map(|item| item.id.to_string()) else {
+        let Some(path) = self
+            .workspace_files
+            .file_tree
+            .read(cx)
+            .selected_item()
+            .map(|item| item.id.to_string())
+        else {
             return;
         };
         self.copy_file_path(&path, cx);
@@ -457,9 +492,9 @@ impl DesktopView {
         }
         // External mode never shows the overlay: cancel an in-flight viewer
         // load and drop a stale preview. Selection focus stays untouched.
-        self.preview_task = None;
-        self.file_preview = None;
-        self.preview_editor_error = None;
+        self.workspace_files.preview_task = None;
+        self.workspace_files.file_preview = None;
+        self.workspace_files.preview_editor_error = None;
         let editor = self.preferences.file_open_destination().external_editor();
         self.open_file_in_editor(&rel_path, editor, window, cx);
     }
@@ -486,11 +521,11 @@ impl DesktopView {
         self.disarm_double_escape();
         // Capture the restore target so Escape always returns focus to the
         // opening surface.
-        if self.file_preview.is_none() {
-            self.preview_return_focus = window.focused(cx);
+        if self.workspace_files.file_preview.is_none() {
+            self.workspace_files.preview_return_focus = window.focused(cx);
         }
         // Bounded bytes decode in the renderer.
-        self.preview_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.workspace_files.preview_task = Some(cx.spawn_in(window, async move |view, cx| {
             let root = workspace.clone();
             let path = rel_path.clone();
             let image = cx.background_spawn(async move { files::read_image(&root, &path) }).await;
@@ -500,14 +535,14 @@ impl DesktopView {
                 }
                 match image {
                     Some(image) => {
-                        view.preview_editor_error = None;
-                        view.file_preview = Some(FilePreview {
+                        view.workspace_files.preview_editor_error = None;
+                        view.workspace_files.file_preview = Some(FilePreview {
                             rel_path: rel_path.clone(),
                             text: String::new(),
                             truncated: false,
                             image: Some(image),
                         });
-                        view.preview_focus.focus(window, cx);
+                        view.workspace_files.preview_focus.focus(window, cx);
                         view.clear_error();
                     }
                     None => {
@@ -541,7 +576,7 @@ impl DesktopView {
         let rel_path = rel_path.to_owned();
         // Stored, not detached: replacing the task supersedes an older launch
         // so only the latest completion can publish or clear the error notice.
-        self.external_launch_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.workspace_files.external_launch_task = Some(cx.spawn_in(window, async move |view, cx| {
             let root = workspace.clone();
             let path = rel_path.clone();
             let result = cx
@@ -568,7 +603,7 @@ impl DesktopView {
         let rel_path = rel_path.to_owned();
         // Stored, not detached: replacing the task supersedes an older launch
         // so only the latest completion can publish or clear the error notice.
-        self.external_launch_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.workspace_files.external_launch_task = Some(cx.spawn_in(window, async move |view, cx| {
             let root = workspace.clone();
             let path = rel_path.clone();
             let result = cx.background_spawn(async move { files::reveal_in_finder(&root, &path) }).await;
@@ -586,7 +621,7 @@ impl DesktopView {
         let Some(workspace) = self.workspace.clone() else {
             return;
         };
-        if !self.files.iter().any(|entry| entry.rel_path == rel_path) {
+        if !self.workspace_files.files.iter().any(|entry| entry.rel_path == rel_path) {
             return;
         }
         let base = file_name(rel_path).to_string();
@@ -620,7 +655,7 @@ impl DesktopView {
             return;
         }
         #[cfg(test)]
-        if let Some(sink) = self.test_trash_sink.clone() {
+        if let Some(sink) = self.workspace_files.test_trash_sink.clone() {
             let outcome = files::trash_entry_into(&workspace, &rel_path, &sink);
             self.finish_file_delete(&workspace, &rel_path, outcome, window, cx);
             return;
@@ -652,7 +687,12 @@ impl DesktopView {
         }
         match outcome {
             Ok(()) => {
-                if self.file_preview.as_ref().is_some_and(|preview| preview.rel_path == rel_path) {
+                if self
+                    .workspace_files
+                    .file_preview
+                    .as_ref()
+                    .is_some_and(|preview| preview.rel_path == rel_path)
+                {
                     self.close_file_preview(window, cx);
                 }
                 self.refresh_files(cx);
@@ -690,7 +730,7 @@ impl DesktopView {
         rel_path: &str,
         editor: files::ExternalEditor,
     ) -> Option<Result<(), String>> {
-        let intercept = self.test_launch_intercept.as_mut()?;
+        let intercept = self.workspace_files.test_launch_intercept.as_mut()?;
         intercept
             .calls
             .push(ExternalLaunchCall { rel_path: rel_path.to_owned(), editor });
@@ -707,17 +747,18 @@ impl DesktopView {
         content: String,
         editor: files::ExternalEditor,
     ) -> Option<Result<(), String>> {
-        let intercept = self.test_launch_intercept.as_mut()?;
+        let intercept = self.workspace_files.test_launch_intercept.as_mut()?;
         intercept.handoff_scripts.push(HandoffScriptCall { content, editor });
         Some(intercept.fail_with.clone().map_or(Ok(()), Err))
     }
 
     fn open_preview_in_editor(&mut self, editor: files::ExternalEditor, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(workspace), Some(preview)) = (self.workspace.clone(), self.file_preview.as_ref()) else {
+        let (Some(workspace), Some(preview)) = (self.workspace.clone(), self.workspace_files.file_preview.as_ref())
+        else {
             return;
         };
         let rel_path = preview.rel_path.clone();
-        self.preview_editor_error = None;
+        self.workspace_files.preview_editor_error = None;
         cx.spawn_in(window, async move |view, cx| {
             let root = workspace.clone();
             let path = rel_path.clone();
@@ -726,11 +767,15 @@ impl DesktopView {
                 .await;
             let _updated = view.update_in(cx, |view, _, cx| {
                 if view.workspace.as_ref() != Some(&workspace)
-                    || view.file_preview.as_ref().is_none_or(|preview| preview.rel_path != rel_path)
+                    || view
+                        .workspace_files
+                        .file_preview
+                        .as_ref()
+                        .is_none_or(|preview| preview.rel_path != rel_path)
                 {
                     return;
                 }
-                view.preview_editor_error = result
+                view.workspace_files.preview_editor_error = result
                     .err()
                     .map(|error| rust_i18n::t!("app.file_preview.editor_error", error = error.to_string()).to_string());
                 cx.notify();

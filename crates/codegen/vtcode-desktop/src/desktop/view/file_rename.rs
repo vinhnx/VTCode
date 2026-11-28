@@ -48,15 +48,15 @@ impl DesktopView {
         let Some(workspace) = self.workspace.clone() else {
             return;
         };
-        if !self.files.iter().any(|entry| entry.rel_path == rel_path) {
+        if !self.workspace_files.files.iter().any(|entry| entry.rel_path == rel_path) {
             return;
         }
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
         self.close_attachment_picker(window, cx);
         let current = rename_base_name(&rel_path).to_string();
         self.disarm_double_escape();
-        if self.file_rename.is_none() {
-            self.rename_return_focus = window.focused(cx);
+        if self.workspace_files.file_rename.is_none() {
+            self.workspace_files.rename_return_focus = window.focused(cx);
         }
         let input = cx.new(|cx| InputState::new(window, cx).default_value(current));
         let subscription = cx.subscribe_in(&input, window, |view, _, event, window, cx| {
@@ -68,7 +68,7 @@ impl DesktopView {
             input.focus(window, cx);
             input.select_all(window, cx);
         });
-        self.file_rename = Some(FileRenameState {
+        self.workspace_files.file_rename = Some(FileRenameState {
             rel_path,
             workspace: Some(workspace),
             name_input: input,
@@ -84,11 +84,11 @@ impl DesktopView {
     }
 
     fn close_file_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.file_rename.take().is_none() {
+        if self.workspace_files.file_rename.take().is_none() {
             return;
         }
         self.disarm_double_escape();
-        if let Some(focus) = self.rename_return_focus.take() {
+        if let Some(focus) = self.workspace_files.rename_return_focus.take() {
             focus.focus(window, cx);
         } else {
             self.focus_composer(window, cx);
@@ -99,7 +99,7 @@ impl DesktopView {
     /// Whether the dialog holds an edited name. Prefill-intact is clean:
     /// reopening restores the current name, so nothing is lost.
     fn rename_has_unsaved_changes(&self, cx: &App) -> bool {
-        let Some(state) = self.file_rename.as_ref() else {
+        let Some(state) = self.workspace_files.file_rename.as_ref() else {
             return false;
         };
         state.name_input.read(cx).value() != rename_base_name(&state.rel_path)
@@ -108,14 +108,14 @@ impl DesktopView {
     /// Dismiss the dialog through its scrim: edited names confirm first,
     /// prefill-intact dialogs close. A rename write pins the dialog.
     pub(super) fn request_rename_dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.file_rename.as_ref().is_none_or(|state| state.pending) {
+        if self.workspace_files.file_rename.as_ref().is_none_or(|state| state.pending) {
             return;
         }
         if !self.rename_has_unsaved_changes(cx) {
             self.cancel_file_rename(window, cx);
             return;
         }
-        let rel_path = self.file_rename.as_ref().map(|state| state.rel_path.clone());
+        let rel_path = self.workspace_files.file_rename.as_ref().map(|state| state.rel_path.clone());
         let Some(rel_path) = rel_path else {
             return;
         };
@@ -125,13 +125,18 @@ impl DesktopView {
     /// Run a confirmed rename discard after verifying the same dialog is
     /// still open — the prompt answer arrives async.
     pub(super) fn discard_rename_after_confirm(&mut self, rel_path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.file_rename.as_ref().is_some_and(|state| state.rel_path == rel_path) {
+        if self
+            .workspace_files
+            .file_rename
+            .as_ref()
+            .is_some_and(|state| state.rel_path == rel_path)
+        {
             self.cancel_file_rename(window, cx);
         }
     }
 
     pub(super) fn commit_file_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = self.file_rename.as_mut() else {
+        let Some(state) = self.workspace_files.file_rename.as_mut() else {
             return;
         };
         if state.pending {
@@ -195,6 +200,7 @@ impl DesktopView {
                 self.remap_attachment_paths(old_rel, &new_rel);
                 self.remap_expanded_directories(old_rel, &new_rel);
                 let repoint = self
+                    .workspace_files
                     .file_preview
                     .as_ref()
                     .and_then(|preview| rebased_path(old_rel, &new_rel, &preview.rel_path));
@@ -209,11 +215,16 @@ impl DesktopView {
                 }
                 self.close_file_rename(window, cx);
                 // Keep the selection on the renamed entry across the rebuild.
-                self.pending_tree_select = Some(new_rel);
+                self.workspace_files.pending_tree_select = Some(new_rel);
                 self.refresh_files(cx);
             }
             Err(error) => {
-                if let Some(state) = self.file_rename.as_mut().filter(|state| state.rel_path == old_rel) {
+                if let Some(state) = self
+                    .workspace_files
+                    .file_rename
+                    .as_mut()
+                    .filter(|state| state.rel_path == old_rel)
+                {
                     state.pending = false;
                     state.error = Some(error);
                 } else {
@@ -263,13 +274,14 @@ impl DesktopView {
     /// expansions beneath them.
     fn remap_expanded_directories(&mut self, old: &str, new: &str) {
         let moves: Vec<(String, String)> = self
+            .workspace_files
             .expanded_file_directories
             .iter()
             .filter_map(|path| rebased_path(old, new, path).map(|next| (path.clone(), next)))
             .collect();
         for (from, to) in moves {
-            let _removed = self.expanded_file_directories.remove(&from);
-            let _inserted = self.expanded_file_directories.insert(to);
+            let _removed = self.workspace_files.expanded_file_directories.remove(&from);
+            let _inserted = self.workspace_files.expanded_file_directories.insert(to);
         }
     }
 
@@ -278,7 +290,7 @@ impl DesktopView {
     /// actions.
     pub(super) fn render_file_rename(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let Some(state) = self.file_rename.as_ref() else {
+        let Some(state) = self.workspace_files.file_rename.as_ref() else {
             return div().into_any_element();
         };
         let base_name = state.rel_path.rsplit('/').next().unwrap_or(&state.rel_path).to_string();
@@ -308,8 +320,8 @@ impl DesktopView {
                 div()
                     .id("file-rename-dialog")
                     .test_support()
-                    .track_focus(&self.rename_focus)
-                    .focus_trap("file-rename-dialog", &self.rename_focus)
+                    .track_focus(&self.workspace_files.rename_focus)
+                    .focus_trap("file-rename-dialog", &self.workspace_files.rename_focus)
                     // Card presses stop here so the scrim only sees true
                     // outside presses.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

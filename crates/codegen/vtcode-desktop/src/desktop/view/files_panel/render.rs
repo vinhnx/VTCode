@@ -9,7 +9,7 @@ impl DesktopView {
         let colors = &theme.colors;
         // The only caller gates on `file_preview.is_some()`, so this
         // placeholder arm never renders; it keeps the function total.
-        let Some(preview) = self.file_preview.as_ref() else {
+        let Some(preview) = self.workspace_files.file_preview.as_ref() else {
             return div().into_any_element();
         };
         let mono = theme.mono_font_family.clone();
@@ -53,8 +53,8 @@ impl DesktopView {
                 div()
                     .id("file-preview")
                     .test_support()
-                    .track_focus(&self.preview_focus)
-                    .focus_trap("file-preview", &self.preview_focus)
+                    .track_focus(&self.workspace_files.preview_focus)
+                    .focus_trap("file-preview", &self.workspace_files.preview_focus)
                     // Click-away dismissal, mirroring the palette panel: a
                     // press on the scrim closes the preview.
                     .on_mouse_down_out(move |_, window, cx| {
@@ -62,7 +62,7 @@ impl DesktopView {
                             // The rename dialog paints above the preview and
                             // repoints it on commit: presses inside the rename
                             // surface must not dismiss the preview beneath.
-                            if view.file_rename.is_none() {
+                            if view.workspace_files.file_rename.is_none() {
                                 view.close_file_preview(window, cx);
                             }
                         });
@@ -102,7 +102,7 @@ impl DesktopView {
                             )
                             .child(Toolbar::new("file-preview-toolbar").small().flex_wrap().child(actions)),
                     )
-                    .when_some(self.preview_editor_error.as_ref(), |panel, error| {
+                    .when_some(self.workspace_files.preview_editor_error.as_ref(), |panel, error| {
                         panel.child(warning_alert("preview-editor-error", error.clone(), colors))
                     })
                     .child(match preview.image.clone() {

@@ -11,7 +11,7 @@ fn file_tree_menu_copies_path_and_opens_externally(cx: &mut TestAppContext) {
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.refresh_files(cx);
         });
     })
@@ -42,9 +42,14 @@ fn file_tree_menu_copies_path_and_opens_externally(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).file_preview.is_none(), "menu Open never shows the viewer for text");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "menu Open never shows the viewer for text");
         assert_eq!(
-            view.read(cx).test_launch_intercept.as_ref().expect("intercept").calls,
+            view.read(cx)
+                .workspace_files
+                .test_launch_intercept
+                .as_ref()
+                .expect("intercept")
+                .calls,
             vec![ExternalLaunchCall {
                 rel_path: "README.md".to_string(),
                 editor: ExternalEditor::System
@@ -61,7 +66,13 @@ fn file_tree_menu_copies_path_and_opens_externally(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        let calls = &view.read(cx).test_launch_intercept.as_ref().expect("intercept").calls;
+        let calls = &view
+            .read(cx)
+            .workspace_files
+            .test_launch_intercept
+            .as_ref()
+            .expect("intercept")
+            .calls;
         assert_eq!(
             *calls,
             vec![
@@ -97,9 +108,9 @@ fn workspace_files_open_images_and_launch_text_externally(cx: &mut TestAppContex
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.refresh_files(cx);
-            assert!(view.files.is_empty(), "scan does not block the UI callback");
+            assert!(view.workspace_files.files.is_empty(), "scan does not block the UI callback");
         });
     })
     .unwrap();
@@ -107,22 +118,28 @@ fn workspace_files_open_images_and_launch_text_externally(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         {
             let view = view.read(cx);
-            assert!(!view.files.iter().any(|entry| entry.rel_path.starts_with("target")));
-            assert!(view.files.iter().any(|entry| entry.rel_path == "README.md"));
+            assert!(
+                !view
+                    .workspace_files
+                    .files
+                    .iter()
+                    .any(|entry| entry.rel_path.starts_with("target"))
+            );
+            assert!(view.workspace_files.files.iter().any(|entry| entry.rel_path == "README.md"));
         };
         assert!(file_tree_paths(&view, cx).is_empty(), "the scan does not build rows before Files opens");
         window.render_frame(cx);
         window.within("inspector-tabs").click(1usize, cx);
         window.render_frame(cx);
         assert_eq!(file_tree_paths(&view, cx), vec!["src", "README.md", "shot.png"]);
-        let directory_index = view.read(cx).file_directory_paths.clone();
+        let directory_index = view.read(cx).workspace_files.file_directory_paths.clone();
         assert!(directory_index.contains("src"), "the retained tree index records directories");
         window.render_frame(cx);
         assert!(
-            std::sync::Arc::ptr_eq(&directory_index, &view.read(cx).file_directory_paths),
+            std::sync::Arc::ptr_eq(&directory_index, &view.read(cx).workspace_files.file_directory_paths),
             "redrawing the inspector should reuse the directory index"
         );
-        let tree_id = format!("tree-{}", view.read(cx).file_tree.entity_id());
+        let tree_id = format!("tree-{}", view.read(cx).workspace_files.file_tree.entity_id());
         let tree = window
             .find_all(tree_id)
             .into_iter()
@@ -152,7 +169,10 @@ fn workspace_files_open_images_and_launch_text_externally(cx: &mut TestAppContex
                 > window.find("workspace-file-label-src/nested").bounds().origin.x,
             "each nesting level adds indentation"
         );
-        assert!(view.read(cx).file_preview.is_none(), "folder activation expands instead of previewing");
+        assert!(
+            view.read(cx).workspace_files.file_preview.is_none(),
+            "folder activation expands instead of previewing"
+        );
         window.click("workspace-file-src", cx);
         window.render_frame(cx);
         assert_eq!(file_tree_item_snapshot(window, 0).expanded(), Some(false));
@@ -173,7 +193,7 @@ fn workspace_files_open_images_and_launch_text_externally(cx: &mut TestAppContex
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        let tree = view.read(cx).file_tree.clone();
+        let tree = view.read(cx).workspace_files.file_tree.clone();
         let selected_path = tree.read(cx).selected_item().map(|item| item.id.to_string());
         assert_eq!(selected_path.as_deref(), Some("src"));
         assert_eq!(file_tree_item_snapshot(window, 0).selected(), Some(true));
@@ -196,24 +216,29 @@ fn workspace_files_open_images_and_launch_text_externally(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(file_tree_paths(&view, cx).contains(&"src/nested/mod.rs".to_string()));
-        let tree = view.read(cx).file_tree.clone();
+        let tree = view.read(cx).workspace_files.file_tree.clone();
         let selected_path = tree.read(cx).selected_item().map(|item| item.id.to_string());
         assert_eq!(selected_path.as_deref(), Some("src/nested"));
         window.press("down", cx);
-        let tree = view.read(cx).file_tree.clone();
+        let tree = view.read(cx).workspace_files.file_tree.clone();
         let selected_path = tree.read(cx).selected_item().map(|item| item.id.to_string());
         assert_eq!(selected_path.as_deref(), Some("src/nested/mod.rs"));
         window.press("enter", cx);
-        assert!(view.read(cx).file_preview.is_none(), "read does not block the UI callback");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "read does not block the UI callback");
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         // Text selections leave the app instead of opening the viewer.
-        assert!(view.read(cx).file_preview.is_none());
+        assert!(view.read(cx).workspace_files.file_preview.is_none());
         assert_eq!(
-            view.read(cx).test_launch_intercept.as_ref().expect("intercept").calls,
+            view.read(cx)
+                .workspace_files
+                .test_launch_intercept
+                .as_ref()
+                .expect("intercept")
+                .calls,
             vec![ExternalLaunchCall {
                 rel_path: "src/nested/mod.rs".into(),
                 editor: ExternalEditor::System
@@ -232,17 +257,26 @@ fn workspace_files_open_images_and_launch_text_externally(cx: &mut TestAppContex
         assert_eq!(window.find("open-preview-editor").role(), Some(gpui_kit::Role::Button));
         assert_eq!(window.find("open-preview-vscode").role(), Some(gpui_kit::Role::Button));
         window.click("close-preview", cx);
-        assert!(view.read(cx).file_preview.is_none(), "close dismisses the preview");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "close dismisses the preview");
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
         window.click("workspace-file-README.md", cx);
-        assert!(view.read(cx).file_preview.is_none(), "mouse activation never opens the viewer for text");
+        assert!(
+            view.read(cx).workspace_files.file_preview.is_none(),
+            "mouse activation never opens the viewer for text"
+        );
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        let calls = &view.read(cx).test_launch_intercept.as_ref().expect("intercept").calls;
+        let calls = &view
+            .read(cx)
+            .workspace_files
+            .test_launch_intercept
+            .as_ref()
+            .expect("intercept")
+            .calls;
         assert_eq!(
             calls.last(),
             Some(&ExternalLaunchCall {
@@ -263,7 +297,8 @@ fn workspace_files_show_loading_and_empty_states(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.set_inspector_tab(super::super::InspectorTab::Files, cx);
-            view.files_scan_cancel = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+            view.workspace_files.files_scan_cancel =
+                Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
         });
         window.render_frame(cx);
         let loading = window.find("file-list-loading");
@@ -272,7 +307,7 @@ fn workspace_files_show_loading_and_empty_states(cx: &mut TestAppContext) {
         assert!(window.find("file-scan-loading-label").bounds().size.height > px(0.));
 
         view.update(cx, |view, cx| {
-            view.files_scan_cancel = None;
+            view.workspace_files.files_scan_cancel = None;
             cx.notify();
         });
         window.render_frame(cx);
@@ -467,330 +502,6 @@ fn file_tree_items_preserves_entry_order_at_every_level() {
 }
 
 #[gpui_kit::test]
-fn file_rename_round_trip_refreshes_tree_repoints_preview_and_remaps_attachments(cx: &mut TestAppContext) {
-    use super::super::files_panel::RenameFilePath;
-
-    let workspace = tempfile::TempDir::new().expect("temp workspace");
-    std::fs::write(workspace.path().join("shot.png"), TINY_PNG).expect("write file");
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, _, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(workspace.path().to_path_buf());
-            view.attachments
-                .push(vtcode_desktop_protocol::TurnAttachment { path: "shot.png".into(), text: String::new() });
-            view.refresh_files(cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    // Preview the file first: a rename must repoint the open preview instead
-    // of leaving it on a path that no longer exists.
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.set_inspector_tab(super::super::InspectorTab::Files, cx);
-            view.open_image_viewer("shot.png".to_string(), window, cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(RenameFilePath { path: "shot.png".into() }), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let dialog = window.find("file-rename-dialog");
-        assert_eq!(dialog.role(), Some(gpui_kit::Role::Dialog));
-        assert_eq!(dialog.label(), Some("Rename “shot.png”"));
-        // Typing replaces the prefill outright: the dialog focuses the input
-        // with the whole base name selected. The renamed file below is the
-        // oracle — without select-all the name would append to the prefill.
-        window.input("renamed.png", cx);
-        window.render_frame(cx);
-        window.click("file-rename-commit", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(!workspace.path().join("shot.png").exists());
-    assert!(workspace.path().join("renamed.png").exists());
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let state = view.read(cx);
-        assert!(state.file_rename.is_none(), "success closes the dialog");
-        assert!(file_tree_paths(&view, cx).contains(&"renamed.png".to_string()));
-        assert!(!file_tree_paths(&view, cx).contains(&"shot.png".to_string()));
-        assert_eq!(
-            state
-                .file_tree
-                .read(cx)
-                .selected_item()
-                .map(|item| item.id.to_string())
-                .as_deref(),
-            Some("renamed.png"),
-            "the tree selection follows the rename"
-        );
-        assert_eq!(
-            state.file_preview.as_ref().map(|preview| preview.rel_path.as_str()),
-            Some("renamed.png"),
-            "the open preview follows the rename"
-        );
-        assert_eq!(
-            state
-                .attachments
-                .iter()
-                .map(|attachment| attachment.path.as_str())
-                .collect::<Vec<_>>(),
-            ["renamed.png"],
-            "composer attachments follow the rename"
-        );
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn file_rename_of_a_directory_rebases_descendants_and_keeps_expansion(cx: &mut TestAppContext) {
-    use super::super::files_panel::RenameFilePath;
-
-    let workspace = tempfile::TempDir::new().expect("temp workspace");
-    std::fs::create_dir_all(workspace.path().join("src/nested")).expect("create nested");
-    std::fs::write(workspace.path().join("src/nested/deep.png"), TINY_PNG).expect("write nested");
-    std::fs::write(workspace.path().join("src/top.rs"), "top").expect("write top");
-    std::fs::create_dir_all(workspace.path().join("src2")).expect("create sibling");
-    std::fs::write(workspace.path().join("src2/other.rs"), "other").expect("write sibling");
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, _, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(workspace.path().to_path_buf());
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
-                path: "src/nested/deep.png".into(),
-                text: String::new(),
-            });
-            view.attachments
-                .push(vtcode_desktop_protocol::TurnAttachment { path: "src2/other.rs".into(), text: "other".into() });
-            view.refresh_files(cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.within("inspector-tabs").click(1usize, cx);
-        window.render_frame(cx);
-        window.click("workspace-file-src", cx);
-        window.render_frame(cx);
-        window.click("workspace-file-src/nested", cx);
-        window.render_frame(cx);
-        view.update(cx, |view, cx| view.open_image_viewer("src/nested/deep.png".to_string(), window, cx));
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(RenameFilePath { path: "src".into() }), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find("file-rename-dialog").label(), Some("Rename “src”"));
-        window.input("lib", cx);
-        window.render_frame(cx);
-        window.click("file-rename-commit", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(!workspace.path().join("src").exists());
-    assert!(workspace.path().join("lib/nested/deep.png").exists());
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let paths = file_tree_paths(&view, cx);
-        assert!(paths.contains(&"lib/nested/deep.png".to_string()));
-        assert!(paths.contains(&"lib/top.rs".to_string()), "descendants move with the directory");
-        assert!(!paths.iter().any(|path| path == "src" || path.starts_with("src/")));
-        assert!(paths.contains(&"src2".to_string()));
-        assert!(workspace.path().join("src2/other.rs").exists(), "prefix lookalikes stay put");
-        let state = view.read(cx);
-        assert_eq!(
-            state
-                .file_tree
-                .read(cx)
-                .selected_item()
-                .map(|item| item.id.to_string())
-                .as_deref(),
-            Some("lib"),
-            "the tree selection follows the rename"
-        );
-        assert_eq!(
-            state
-                .attachments
-                .iter()
-                .map(|attachment| attachment.path.as_str())
-                .collect::<Vec<_>>(),
-            ["lib/nested/deep.png", "src2/other.rs"],
-            "attachments under the renamed directory are rebased, lookalikes untouched"
-        );
-        assert_eq!(
-            state.file_preview.as_ref().map(|preview| preview.rel_path.as_str()),
-            Some("lib/nested/deep.png"),
-            "a preview under the renamed directory is repointed"
-        );
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn file_rename_rejects_bad_names_and_same_name_is_a_no_op(cx: &mut TestAppContext) {
-    use super::super::files_panel::RenameFilePath;
-
-    let workspace = tempfile::TempDir::new().expect("temp workspace");
-    std::fs::write(workspace.path().join("keep.md"), "keep").expect("write file");
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, _, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(workspace.path().to_path_buf());
-            view.refresh_files(cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(RenameFilePath { path: "keep.md".into() }), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.input("sub/evil.md", cx);
-        window.render_frame(cx);
-        window.click("file-rename-commit", cx);
-        window.render_frame(cx);
-        assert_eq!(window.find("file-rename-error").role(), Some(gpui_kit::Role::Alert));
-        assert!(view.read(cx).file_rename.is_some(), "failure keeps the dialog open");
-        // Escape cancels the dialog and returns to the tree.
-        window.press("escape", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_none(), "escape cancels the dialog");
-    })
-    .unwrap();
-    assert!(!workspace.path().join("sub").exists(), "rejected names never touch the fs");
-    assert_eq!(std::fs::read_to_string(workspace.path().join("keep.md")).unwrap(), "keep");
-    // The same name commits without a write and closes the dialog.
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(RenameFilePath { path: "keep.md".into() }), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("file-rename-commit", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_none());
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert_eq!(std::fs::read_to_string(workspace.path().join("keep.md")).unwrap(), "keep");
-}
-
-#[gpui_kit::test]
-fn file_delete_stays_confirm_gated_and_trashes_after_confirm(cx: &mut TestAppContext) {
-    use super::super::files_panel::DeleteFilePath;
-
-    let workspace = tempfile::TempDir::new().expect("temp workspace");
-    let sink = tempfile::TempDir::new().expect("trash sink");
-    std::fs::write(workspace.path().join("doomed.png"), TINY_PNG).expect("write file");
-    std::fs::write(workspace.path().join("spared.md"), "spared").expect("write file");
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, _, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(workspace.path().to_path_buf());
-            // Stand in for `~/.Trash`: this test must not litter the real one.
-            view.test_trash_sink = Some(sink.path().to_path_buf());
-            view.refresh_files(cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.open_image_viewer("doomed.png".to_string(), window, cx));
-    })
-    .unwrap();
-    cx.run_until_parked();
-    // Dispatching alone changes nothing: the native warning prompt is the
-    // gate, and headless it never answers — mirroring the thread-delete test.
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(DeleteFilePath { path: "doomed.png".into() }), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(workspace.path().join("doomed.png").exists(), "delete waits for the warning prompt answer");
-    // The post-confirm path is driven directly: the file leaves the tree,
-    // the open preview closes, and the sibling is untouched.
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            let root = view.workspace.clone().expect("workspace");
-            view.delete_file_after_confirm(root, "doomed.png".to_string(), window, cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(!workspace.path().join("doomed.png").exists());
-    assert_eq!(std::fs::read(sink.path().join("doomed.png")).unwrap(), TINY_PNG);
-    assert_eq!(std::fs::read_to_string(workspace.path().join("spared.md")).unwrap(), "spared");
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.set_inspector_tab(super::super::InspectorTab::Files, cx));
-        window.render_frame(cx);
-        assert!(!file_tree_paths(&view, cx).contains(&"doomed.png".to_string()));
-        assert!(file_tree_paths(&view, cx).contains(&"spared.md".to_string()));
-        assert!(view.read(cx).file_preview.is_none(), "deleting the previewed file closes its preview");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn file_tree_keyboard_offers_rename_and_gated_delete(cx: &mut TestAppContext) {
-    let workspace = tempfile::TempDir::new().expect("temp workspace");
-    std::fs::write(workspace.path().join("keys.md"), "keys").expect("write file");
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, _, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(workspace.path().to_path_buf());
-            view.refresh_files(cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.within("inspector-tabs").click(1usize, cx);
-        window.render_frame(cx);
-        window.click("focus-files", cx);
-        window.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.press("f2", cx);
-        window.render_frame(cx);
-        assert_eq!(window.find("file-rename-dialog").label(), Some("Rename “keys.md”"));
-        window.press("escape", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_none());
-        // Both delete chords route to the confirm-gated prompt, which never
-        // answers headless — the file survives either key.
-        window.press("delete", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(workspace.path().join("keys.md").exists());
-    cx.update_window(window, |_, window, cx| {
-        window.press("backspace", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(workspace.path().join("keys.md").exists());
-}
-
-#[gpui_kit::test]
 fn file_tree_filter_narrows_to_ranked_hits_and_restores(cx: &mut TestAppContext) {
     let workspace = tempfile::TempDir::new().expect("temp workspace");
     std::fs::write(workspace.path().join("main.rs"), "fn main() {}").expect("write file");
@@ -812,12 +523,13 @@ fn file_tree_filter_narrows_to_ranked_hits_and_restores(cx: &mut TestAppContext)
         window.within("inspector-tabs").click(1usize, cx);
         window.render_frame(cx);
         assert_eq!(file_tree_paths(&view, cx), vec!["src", "main.rs"]);
-        assert!(view.read(cx).file_search_hit_count.is_none(), "browse mode tracks no hit count");
+        assert!(view.read(cx).workspace_files.file_search_hit_count.is_none(), "browse mode tracks no hit count");
         // `set_value` emits no Change headless (Kit suppresses it), so the
         // test drives the subscription handler directly, like the composer
         // suggestion tests.
         view.update(cx, |view, cx| {
-            view.file_filter_input
+            view.workspace_files
+                .file_filter_input
                 .update(cx, |input, cx| input.set_value("main", window, cx));
             view.rebuild_file_tree(cx);
         });
@@ -830,7 +542,8 @@ fn file_tree_filter_narrows_to_ranked_hits_and_restores(cx: &mut TestAppContext)
         );
         assert_eq!(window.find("file-list-filter-count").label(), Some("2 of 4 shown"));
         view.update(cx, |view, cx| {
-            view.file_filter_input
+            view.workspace_files
+                .file_filter_input
                 .update(cx, |input, cx| input.set_value("zzz-no-match", window, cx));
             view.rebuild_file_tree(cx);
         });
@@ -838,12 +551,14 @@ fn file_tree_filter_narrows_to_ranked_hits_and_restores(cx: &mut TestAppContext)
         assert_eq!(window.find("file-list-filter-empty").label(), Some("No files match this filter"));
         assert_eq!(window.find("file-list-filter-count").label(), Some("0 of 4 shown"));
         view.update(cx, |view, cx| {
-            view.file_filter_input.update(cx, |input, cx| input.set_value("", window, cx));
+            view.workspace_files
+                .file_filter_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
             view.rebuild_file_tree(cx);
         });
         window.render_frame(cx);
         assert_eq!(file_tree_paths(&view, cx), vec!["src", "main.rs"]);
-        assert!(view.read(cx).file_search_hit_count.is_none(), "clearing restores browse mode");
+        assert!(view.read(cx).workspace_files.file_search_hit_count.is_none(), "clearing restores browse mode");
     })
     .unwrap();
 }
@@ -864,7 +579,7 @@ fn truncation_notice_names_the_snapshot_bound(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         // The bound itself is pinned by model tests; here the flag's render
         // wiring is what matters.
-        view.update(cx, |view, _| view.files_truncated = true);
+        view.update(cx, |view, _| view.workspace_files.files_truncated = true);
         window.render_frame(cx);
         window.within("inspector-tabs").click(1usize, cx);
         window.render_frame(cx);
@@ -901,7 +616,7 @@ fn clicking_outside_closes_the_file_preview(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).file_preview.is_none(), "preview state must be closed");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "preview state must be closed");
     });
 }
 
@@ -951,7 +666,8 @@ fn palette_copy_file_path_copies_selected_and_gates_on_selection(cx: &mut TestAp
     // A filter with no hits clears the selection: gated runs no-op.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.file_filter_input
+            view.workspace_files
+                .file_filter_input
                 .update(cx, |input, cx| input.set_value("zzz-no-match", window, cx));
             view.rebuild_file_tree(cx);
         });

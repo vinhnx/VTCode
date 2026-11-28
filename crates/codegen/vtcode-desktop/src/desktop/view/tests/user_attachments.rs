@@ -101,7 +101,7 @@ fn echo_cards_view_images_and_open_text_externally(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.test_launch_intercept = Some(TestLaunchIntercept::default());
+        view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
         view.push_submission_echo(&SubmissionDraft {
             prompt: "Review these files".into(),
             attachments: vec![
@@ -139,7 +139,15 @@ fn echo_cards_view_images_and_open_text_externally(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("file-preview").is_some(), "View opens the in-app viewer");
-        assert_eq!(view.read(cx).file_preview.as_ref().expect("preview state").rel_path, "shot.png");
+        assert_eq!(
+            view.read(cx)
+                .workspace_files
+                .file_preview
+                .as_ref()
+                .expect("preview state")
+                .rel_path,
+            "shot.png"
+        );
         window.press("escape", cx);
         window.render_frame(cx);
         window.click(opaque_path_element_id("open-echo-attachment", "todo.txt"), cx);
@@ -147,9 +155,14 @@ fn echo_cards_view_images_and_open_text_externally(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(view.read(cx).file_preview.is_none(), "Open never shows the viewer");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "Open never shows the viewer");
         assert_eq!(
-            view.read(cx).test_launch_intercept.as_ref().expect("intercept").calls,
+            view.read(cx)
+                .workspace_files
+                .test_launch_intercept
+                .as_ref()
+                .expect("intercept")
+                .calls,
             vec![ExternalLaunchCall {
                 rel_path: "todo.txt".into(),
                 editor: ExternalEditor::System

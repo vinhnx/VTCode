@@ -603,7 +603,7 @@ impl Render for DesktopView {
         } else {
             body = body.child(main);
         }
-        if self.file_preview.is_some() {
+        if self.workspace_files.file_preview.is_some() {
             body = body.child(self.render_file_preview(cx));
         }
         if self.license_viewer.is_some() {
@@ -636,7 +636,7 @@ impl Render for DesktopView {
             body = body.child(self.render_tag_manager(cx));
         }
         // Rename paints above the preview: it can repoint a previewing file.
-        if self.file_rename.is_some() {
+        if self.workspace_files.file_rename.is_some() {
             body = body.child(self.render_file_rename(cx));
         }
         // About is the topmost modal: it opens from the application menu over

@@ -170,7 +170,7 @@ fn image_files_open_the_image_preview(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        let preview = view.read(cx).file_preview.as_ref().expect("preview state set");
+        let preview = view.read(cx).workspace_files.file_preview.as_ref().expect("preview state set");
         assert_eq!(preview.rel_path, "shot.png");
         assert!(preview.image.is_some(), "image files preview as pictures, not text");
         assert!(preview.text.is_empty());
@@ -212,7 +212,12 @@ fn attachment_chip_actions_view_open_and_delete(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        let preview = view.read(cx).file_preview.as_ref().expect("view opens the viewer");
+        let preview = view
+            .read(cx)
+            .workspace_files
+            .file_preview
+            .as_ref()
+            .expect("view opens the viewer");
         assert_eq!(preview.rel_path, "shot.png");
         assert!(preview.image.is_some());
     });
@@ -221,14 +226,19 @@ fn attachment_chip_actions_view_open_and_delete(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.press("escape", cx);
         window.render_frame(cx);
-        view.update(cx, |view, _| view.test_launch_intercept = Some(TestLaunchIntercept::default()));
+        view.update(cx, |view, _| view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default()));
         window.click(opaque_path_element_id("open-attachment", "notes.txt"), cx);
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).file_preview.is_none(), "open must not show the overlay");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "open must not show the overlay");
         assert_eq!(
-            view.read(cx).test_launch_intercept.as_ref().expect("intercept set").calls,
+            view.read(cx)
+                .workspace_files
+                .test_launch_intercept
+                .as_ref()
+                .expect("intercept set")
+                .calls,
             vec![ExternalLaunchCall {
                 rel_path: "notes.txt".into(),
                 editor: ExternalEditor::System

@@ -196,7 +196,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("composer-session".into());
-            view.files = vec![
+            view.workspace_files.files = vec![
                 FileEntry {
                     rel_path: "src/main.rs".into(),
                     depth: 1,
@@ -411,7 +411,7 @@ fn slash_files_opens_native_file_mentions_without_submitting_a_turn(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.files = vec![FileEntry {
+            view.workspace_files.files = vec![FileEntry {
                 rel_path: "src/main.rs".into(),
                 depth: 1,
                 is_dir: false,
@@ -450,7 +450,7 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
                 .composer
                 .update(cx, |input, cx| input.set_value("/files src/", window, cx));
             view.submit_prompt(window, cx);
-            assert!(view.files.is_empty(), "workspace scan stays off the UI callback");
+            assert!(view.workspace_files.files.is_empty(), "workspace scan stays off the UI callback");
             assert_eq!(view.composer_panel.composer.read(cx).value(), "@src/");
         });
         window.render_frame(cx);
@@ -460,7 +460,13 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).files.iter().any(|entry| entry.rel_path == "src/main.rs"));
+        assert!(
+            view.read(cx)
+                .workspace_files
+                .files
+                .iter()
+                .any(|entry| entry.rel_path == "src/main.rs")
+        );
         assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
         assert!(
             window

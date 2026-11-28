@@ -698,7 +698,7 @@ fn attachment_picker_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.files = vec![
+        view.workspace_files.files = vec![
             FileEntry {
                 rel_path: "notes.md".into(),
                 depth: 0,
@@ -710,7 +710,7 @@ fn attachment_picker_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
                 is_dir: false,
             },
         ];
-        view.file_directory_paths = std::sync::Arc::new(Default::default());
+        view.workspace_files.file_directory_paths = std::sync::Arc::new(Default::default());
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
@@ -739,12 +739,12 @@ fn scrim_press_dismisses_clean_editors_and_holds_edited_ones(cx: &mut TestAppCon
     cx.update(|cx| cx.set_reduce_motion(true));
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.files = vec![FileEntry {
+        view.workspace_files.files = vec![FileEntry {
             rel_path: "README.md".into(),
             depth: 0,
             is_dir: false,
         }];
-        view.file_directory_paths = std::sync::Arc::new(Default::default());
+        view.workspace_files.file_directory_paths = std::sync::Arc::new(Default::default());
     });
     // Prefill-intact rename carries no edits: the scrim press dismisses it.
     cx.update_window(window, |_, window, cx| {
@@ -753,7 +753,7 @@ fn scrim_press_dismisses_clean_editors_and_holds_edited_ones(cx: &mut TestAppCon
         assert!(window.try_find("file-rename-dialog").is_some());
         window.click("message-composer-frame", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_none(), "clean rename dismisses on scrim press");
+        assert!(view.read(cx).workspace_files.file_rename.is_none(), "clean rename dismisses on scrim press");
     })
     .unwrap();
     // An edited name holds the dialog for the discard prompt instead. The
@@ -766,17 +766,17 @@ fn scrim_press_dismisses_clean_editors_and_holds_edited_ones(cx: &mut TestAppCon
         window.render_frame(cx);
         window.click("message-composer-frame", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_some(), "edited rename waits for the prompt");
+        assert!(view.read(cx).workspace_files.file_rename.is_some(), "edited rename waits for the prompt");
         view.update(cx, |view, cx| {
             view.discard_after_confirm(DiscardIntent::CancelRename("OTHER.md".into()), window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_some(), "stale confirm is a no-op");
+        assert!(view.read(cx).workspace_files.file_rename.is_some(), "stale confirm is a no-op");
         view.update(cx, |view, cx| {
             view.discard_after_confirm(DiscardIntent::CancelRename("README.md".into()), window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).file_rename.is_none(), "confirmed discard closes the dialog");
+        assert!(view.read(cx).workspace_files.file_rename.is_none(), "confirmed discard closes the dialog");
     })
     .unwrap();
     // Same policy for the typed settings editor on its own route.
@@ -850,12 +850,12 @@ fn opening_a_modal_drops_the_attachment_picker(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.files = vec![FileEntry {
+        view.workspace_files.files = vec![FileEntry {
             rel_path: "notes.md".into(),
             depth: 0,
             is_dir: false,
         }];
-        view.file_directory_paths = std::sync::Arc::new(Default::default());
+        view.workspace_files.file_directory_paths = std::sync::Arc::new(Default::default());
     });
     // Deferred popovers paint above modal scrims: every modal opener drops
     // the picker so it cannot float over the modal.
@@ -951,12 +951,12 @@ fn file_rename_traps_tab_across_input_and_actions(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.files = vec![FileEntry {
+        view.workspace_files.files = vec![FileEntry {
             rel_path: "README.md".into(),
             depth: 0,
             is_dir: false,
         }];
-        view.file_directory_paths = std::sync::Arc::new(Default::default());
+        view.workspace_files.file_directory_paths = std::sync::Arc::new(Default::default());
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_file_rename("README.md".to_string(), window, cx));

@@ -17,7 +17,7 @@ fn command_palette_searches_all_loaded_sessions_and_workspace_files(cx: &mut Tes
                 updated_at: None,
             })
             .collect();
-        view.files = (0..60)
+        view.workspace_files.files = (0..60)
             .map(|index| FileEntry {
                 rel_path: format!("src/generated-{index:02}.rs"),
                 depth: 1,
@@ -54,7 +54,7 @@ fn command_palette_searches_all_loaded_sessions_and_workspace_files(cx: &mut Tes
 fn command_palette_caps_workspace_file_rows(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.files = (0..250)
+        view.workspace_files.files = (0..250)
             .map(|index| FileEntry {
                 rel_path: format!("src/generated-{index:03}.rs"),
                 depth: 1,

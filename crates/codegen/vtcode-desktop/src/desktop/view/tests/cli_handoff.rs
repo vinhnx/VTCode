@@ -57,7 +57,7 @@ fn handoff_terminal_button_copies_and_runs_the_handoff_script(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.selected_session_id = Some("sess-1".to_string());
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.open_cli_handoff(cx);
         });
         window.render_frame(cx);
@@ -70,7 +70,7 @@ fn handoff_terminal_button_copies_and_runs_the_handoff_script(cx: &mut TestAppCo
     })
     .unwrap();
     view.update(cx, |view, _| {
-        let intercept = view.test_launch_intercept.as_ref().unwrap();
+        let intercept = view.workspace_files.test_launch_intercept.as_ref().unwrap();
         // Independent oracle: hardcoded template, only the two paths interpolated.
         let expected = format!(
             "#!/bin/sh\ncd '{}' && exec '{}' --fork-session 'sess-1'\necho \"vtcode handoff failed with exit $?\"\nexit 1\n",
@@ -95,7 +95,7 @@ fn handoff_terminal_falls_back_to_open_directory_without_a_binary(cx: &mut TestA
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.selected_session_id = Some("sess-1".to_string());
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.open_cli_handoff(cx);
         });
         window.render_frame(cx);
@@ -104,7 +104,7 @@ fn handoff_terminal_falls_back_to_open_directory_without_a_binary(cx: &mut TestA
     })
     .unwrap();
     view.update(cx, |view, _| {
-        let intercept = view.test_launch_intercept.as_ref().unwrap();
+        let intercept = view.workspace_files.test_launch_intercept.as_ref().unwrap();
         assert!(intercept.handoff_scripts.is_empty(), "no binary means no script");
         assert_eq!(
             intercept.calls,
@@ -130,7 +130,7 @@ fn handoff_terminal_uses_the_chosen_terminal_and_paste_hint(cx: &mut TestAppCont
             view.workspace = Some(workspace.path().to_path_buf());
             view.selected_session_id = Some("sess-1".to_string());
             view.preferences.set_cli_terminal(CliTerminal::Ghostty);
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.open_cli_handoff(cx);
         });
         window.render_frame(cx);
@@ -142,7 +142,7 @@ fn handoff_terminal_uses_the_chosen_terminal_and_paste_hint(cx: &mut TestAppCont
     })
     .unwrap();
     view.update(cx, |view, _| {
-        let intercept = view.test_launch_intercept.as_ref().unwrap();
+        let intercept = view.workspace_files.test_launch_intercept.as_ref().unwrap();
         assert!(intercept.handoff_scripts.is_empty(), "Ghostty cannot run scripts");
         assert_eq!(
             intercept.calls,

@@ -69,13 +69,14 @@ impl DesktopView {
         let tree_items = if query.is_empty() {
             self.picker_search_hit_count = None;
             self.expanded_picker_directories
-                .retain(|path| self.file_directory_paths.contains(path));
-            file_tree_items(&self.files, None, &self.expanded_picker_directories)
+                .retain(|path| self.workspace_files.file_directory_paths.contains(path));
+            file_tree_items(&self.workspace_files.files, None, &self.expanded_picker_directories)
         } else {
-            let rows: Vec<TreeItem> = files::fuzzy_search_files(&self.files, &query, files::SEARCH_MAX_HITS)
-                .iter()
-                .map(|hit| TreeItem::new(hit.rel_path.clone(), hit.rel_path.clone()))
-                .collect();
+            let rows: Vec<TreeItem> =
+                files::fuzzy_search_files(&self.workspace_files.files, &query, files::SEARCH_MAX_HITS)
+                    .iter()
+                    .map(|hit| TreeItem::new(hit.rel_path.clone(), hit.rel_path.clone()))
+                    .collect();
             self.picker_search_hit_count = Some(rows.len());
             rows
         };
@@ -104,6 +105,7 @@ impl DesktopView {
     /// file (folders, stale rows) no-ops instead of erroring.
     fn toggle_picker_attachment(&mut self, rel_path: &str, cx: &mut Context<Self>) {
         let is_file = self
+            .workspace_files
             .files
             .iter()
             .find(|entry| entry.rel_path == rel_path)
@@ -272,7 +274,7 @@ impl DesktopView {
     /// accessible name matches the inspector's, and composer chips own the
     /// attached/remove announcements.
     fn render_picker_files(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.files.is_empty() {
+        if self.workspace_files.files.is_empty() {
             return div()
                 .id("picker-files-empty")
                 .test_support()
@@ -290,12 +292,12 @@ impl DesktopView {
         }
         let searching = self.picker_search_hit_count.is_some();
         let filter_count = self.picker_search_hit_count.map(|shown| {
-            let file_total = self.files.iter().filter(|entry| !entry.is_dir).count();
+            let file_total = self.workspace_files.files.iter().filter(|entry| !entry.is_dir).count();
             rust_i18n::t!("app.inspector.filtered_count", shown = shown, total = file_total).to_string()
         });
         let attached_paths: HashSet<String> =
             self.attachments.iter().map(|attachment| attachment.path.clone()).collect();
-        let directory_paths = self.file_directory_paths.clone();
+        let directory_paths = self.workspace_files.file_directory_paths.clone();
         let picker_tree = self.picker_tree.clone();
         let weak_view = cx.entity().downgrade();
         let check_color = cx.theme().colors.primary;

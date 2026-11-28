@@ -316,8 +316,8 @@ fn plan_delta_notification(
 }
 
 fn file_tree_paths(view: &Entity<DesktopView>, cx: &gpui_kit::App) -> Vec<String> {
-    let files_count = view.read(cx).files.len();
-    let tree = view.read(cx).file_tree.clone();
+    let files_count = view.read(cx).workspace_files.files.len();
+    let tree = view.read(cx).workspace_files.file_tree.clone();
     let tree = tree.read(cx);
     (0..files_count)
         .map_while(|index| tree.entry(index).map(|entry| entry.item().id.to_string()))
@@ -694,6 +694,7 @@ mod edit_stats_rows;
 mod effort_rail;
 mod exec_controls;
 mod file_drop;
+mod file_mutations;
 mod files_destination;
 mod files_preview;
 mod files_webmcp;

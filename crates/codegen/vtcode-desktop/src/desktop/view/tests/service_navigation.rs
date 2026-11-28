@@ -679,10 +679,10 @@ fn mouse_navigation_over_palette_or_preview_does_not_switch_threads(cx: &mut Tes
     })
     .unwrap();
     cx.run_until_parked();
-    assert!(cx.update(|cx| view.read(cx).file_preview.is_some()), "fixture preview must open");
+    assert!(cx.update(|cx| view.read(cx).workspace_files.file_preview.is_some()), "fixture preview must open");
     press_mouse_navigation(window, NavigationDirection::Back, cx);
     assert!(requests.try_recv().is_err(), "mouse Back must not navigate behind a file preview");
-    assert!(cx.update(|cx| view.read(cx).file_preview.is_some()), "the preview stays open");
+    assert!(cx.update(|cx| view.read(cx).workspace_files.file_preview.is_some()), "the preview stays open");
 }
 
 #[gpui_kit::test]
@@ -819,10 +819,10 @@ fn escape_closes_preview_and_returns_keyboard_input_to_composer(cx: &mut TestApp
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).file_preview.is_some());
-        assert!(view.read(cx).preview_focus.is_focused(window));
+        assert!(view.read(cx).workspace_files.file_preview.is_some());
+        assert!(view.read(cx).workspace_files.preview_focus.is_focused(window));
         window.press("escape", cx);
-        assert!(view.read(cx).file_preview.is_none());
+        assert!(view.read(cx).workspace_files.file_preview.is_none());
         assert!(
             view.read(cx)
                 .composer_panel

@@ -146,13 +146,13 @@ impl DesktopView {
         }
         let overlay_open = self.current_route() != Route::Workspace
             || self.palette.is_some()
-            || self.file_preview.is_some()
+            || self.workspace_files.file_preview.is_some()
             || self.license_viewer.is_some()
             || self.changelog_open
             || self.attachment_picker.is_some()
             || self.full_access_confirm.is_some()
             || self.running_confirm.is_some()
-            || self.file_rename.is_some()
+            || self.workspace_files.file_rename.is_some()
             || self.about_open;
         if interaction_replaced && !overlay_open && !self.terminal_panel.terminal_focus.contains_focused(window, cx) {
             if self.interaction.as_ref().is_some_and(|interaction| {

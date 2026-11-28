@@ -109,7 +109,7 @@ impl DesktopView {
             .and_then(|binary| files::build_handoff_script(&binary, &workspace, &handoff.session_id))
             .filter(|_| files::terminal_runs_handoff_script(terminal));
         #[cfg(test)]
-        if self.test_launch_intercept.is_some() {
+        if self.workspace_files.test_launch_intercept.is_some() {
             let result = match script {
                 Some(content) => self.intercept_test_handoff_script(content, terminal),
                 None => self.intercept_test_launch(".", terminal),
@@ -120,7 +120,7 @@ impl DesktopView {
             }
             return;
         }
-        self.external_launch_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.workspace_files.external_launch_task = Some(cx.spawn_in(window, async move |view, cx| {
             let root = workspace.clone();
             let result = cx
                 .background_spawn(async move {

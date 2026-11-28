@@ -234,9 +234,10 @@ impl DesktopView {
                 )
                 .dispatches_desktop_action(RefreshWorkspace, self.focus_handle.clone()),
         ));
-        let searching = self.file_search_hit_count.is_some();
-        let filter_count = self.file_search_hit_count.map(|shown| {
-            rust_i18n::t!("app.inspector.filtered_count", shown = shown, total = self.files.len()).to_string()
+        let searching = self.workspace_files.file_search_hit_count.is_some();
+        let filter_count = self.workspace_files.file_search_hit_count.map(|shown| {
+            rust_i18n::t!("app.inspector.filtered_count", shown = shown, total = self.workspace_files.files.len())
+                .to_string()
         });
         body = body.child(
             div()
@@ -247,7 +248,7 @@ impl DesktopView {
                 .px_3()
                 .py_1()
                 .child(
-                    Input::new(&self.file_filter_input)
+                    Input::new(&self.workspace_files.file_filter_input)
                         .id("file-list-filter")
                         .flex_1()
                         .min_w_0()
@@ -270,12 +271,12 @@ impl DesktopView {
                     )
                 }),
         );
-        let directory_paths = self.file_directory_paths.clone();
+        let directory_paths = self.workspace_files.file_directory_paths.clone();
         let menu_directory_paths = directory_paths.clone();
-        let file_tree = self.file_tree.clone();
+        let file_tree = self.workspace_files.file_tree.clone();
         let weak_view = cx.entity().downgrade();
         let drag_root = self.workspace.clone();
-        if self.files.is_empty() && self.files_scan_cancel.is_some() {
+        if self.workspace_files.files.is_empty() && self.workspace_files.files_scan_cancel.is_some() {
             body = body.child(
                 div()
                     .id("file-list-loading")
@@ -299,7 +300,7 @@ impl DesktopView {
                         cx,
                     )),
             );
-        } else if self.files.is_empty() {
+        } else if self.workspace_files.files.is_empty() {
             let (title, description) = if self.workspace.is_some() {
                 (
                     rust_i18n::t!("app.files.empty.title").to_string(),
@@ -325,7 +326,7 @@ impl DesktopView {
                     .justify_center()
                     .child(empty_state(title, description, IconName::Folder)),
             );
-        } else if searching && self.file_search_hit_count == Some(0) {
+        } else if searching && self.workspace_files.file_search_hit_count == Some(0) {
             let note = files_panel::NO_MATCHING_FILES_NOTE.to_string();
             body = body.child(
                 div()
@@ -363,7 +364,7 @@ impl DesktopView {
                         cx.listener(|this, _: &DeleteSelectedFile, window, cx| this.delete_selected_file(window, cx)),
                     )
                     .child(
-                        Tree::new(&self.file_tree, move |_index, entry, selected, _window, app| {
+                        Tree::new(&self.workspace_files.file_tree, move |_index, entry, selected, _window, app| {
                             let rel_path = entry.item().id.to_string();
                             let is_dir = directory_paths.contains(&rel_path);
                             let display_name = files_panel::file_name(&rel_path).to_string();
@@ -429,7 +430,7 @@ impl DesktopView {
                         }),
                     ),
             );
-            if self.files_truncated {
+            if self.workspace_files.files_truncated {
                 // English literal: new user-visible strings stay untranslated
                 // until full native-quality coverage ships for every locale.
                 let notice = format!("Showing the first {} files", files::SNAPSHOT_MAX_ENTRIES);

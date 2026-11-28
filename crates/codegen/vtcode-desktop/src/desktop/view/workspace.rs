@@ -121,7 +121,7 @@ impl DesktopView {
             && self.palette.is_none()
             && !self.config_page_open
             && self.config_editor.is_none()
-            && self.file_preview.is_none()
+            && self.workspace_files.file_preview.is_none()
     }
 
     /// History navigation deliberately stays on the idle-only gate: routing it
@@ -528,27 +528,29 @@ impl DesktopView {
         self.error = None;
         self.status = rust_i18n::t!("app.workspace.starting_service").to_string();
         if !same_workspace {
-            self.files.clear();
-            self.files_truncated = false;
-            self.file_directory_paths = Arc::new(HashSet::new());
-            self.expanded_file_directories.clear();
+            self.workspace_files.files.clear();
+            self.workspace_files.files_truncated = false;
+            self.workspace_files.file_directory_paths = Arc::new(HashSet::new());
+            self.workspace_files.expanded_file_directories.clear();
             self.expanded_picker_directories.clear();
-            self.file_tree.update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
+            self.workspace_files
+                .file_tree
+                .update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
             // The rescan rebuilds both trees; until it lands, rows, queries,
             // and counts must read empty rather than stale. Filter text
             // survives: it needs no window to keep, and the rebuild applies
             // it to the new workspace.
-            self.file_search_hit_count = None;
+            self.workspace_files.file_search_hit_count = None;
             self.picker_tree.update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
             self.picker_search_hit_count = None;
         }
         self.git_branch = None;
-        self.preview_task = None;
-        self.external_launch_task = None;
+        self.workspace_files.preview_task = None;
+        self.workspace_files.external_launch_task = None;
         self.refresh_files(cx);
-        self.file_preview = None;
-        self.file_rename = None;
-        self.rename_return_focus = None;
+        self.workspace_files.file_preview = None;
+        self.workspace_files.file_rename = None;
+        self.workspace_files.rename_return_focus = None;
         self.models.clear();
     }
 

@@ -182,8 +182,8 @@ fn file_tasks_discard_obsolete_workspace_and_preview_results(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.files.is_empty());
-            assert!(view.file_preview.is_none());
+            assert!(view.workspace_files.files.is_empty());
+            assert!(view.workspace_files.file_preview.is_none());
             assert!(view.error.is_none());
             view.refresh_files(cx);
             view.open_file_preview("missing.png".to_string(), window, cx);
@@ -194,9 +194,9 @@ fn file_tasks_discard_obsolete_workspace_and_preview_results(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
         let view = view.read(cx);
-        assert_eq!(view.files.len(), 1);
-        assert_eq!(view.files[0].rel_path, "new.png");
-        let preview = view.file_preview.as_ref().expect("preview state");
+        assert_eq!(view.workspace_files.files.len(), 1);
+        assert_eq!(view.workspace_files.files[0].rel_path, "new.png");
+        let preview = view.workspace_files.file_preview.as_ref().expect("preview state");
         assert_eq!(preview.rel_path, "new.png");
         assert!(preview.image.is_some(), "the viewer holds the decoded image");
         assert!(view.error.is_none(), "superseded read cannot publish an error");
@@ -215,12 +215,12 @@ fn file_selection_with_external_destination_launches_without_preview_overlay(cx:
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.preferences.set_file_open_destination(FileOpenDestination::VsCode);
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.open_file_preview("notes.txt".to_string(), window, cx);
-            assert!(view.file_preview.is_none(), "external mode never opens the overlay");
+            assert!(view.workspace_files.file_preview.is_none(), "external mode never opens the overlay");
             assert!(view.error.is_none());
             assert_eq!(
-                view.test_launch_intercept.as_ref().unwrap().calls,
+                view.workspace_files.test_launch_intercept.as_ref().unwrap().calls,
                 vec![ExternalLaunchCall {
                     rel_path: "notes.txt".into(),
                     editor: ExternalEditor::VsCode
@@ -230,9 +230,9 @@ fn file_selection_with_external_destination_launches_without_preview_overlay(cx:
             // A different destination and file route to the newly selected editor.
             view.preferences.set_file_open_destination(FileOpenDestination::Sublime);
             view.open_file_preview("other.txt".to_string(), window, cx);
-            assert!(view.file_preview.is_none());
+            assert!(view.workspace_files.file_preview.is_none());
             assert_eq!(
-                view.test_launch_intercept.as_ref().unwrap().calls,
+                view.workspace_files.test_launch_intercept.as_ref().unwrap().calls,
                 vec![
                     ExternalLaunchCall {
                         rel_path: "notes.txt".into(),
@@ -253,10 +253,14 @@ fn file_selection_with_external_destination_launches_without_preview_overlay(cx:
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
         let view = view.read(cx);
-        let preview = view.file_preview.as_ref().expect("image viewer opens");
+        let preview = view.workspace_files.file_preview.as_ref().expect("image viewer opens");
         assert_eq!(preview.rel_path, "shot.png");
         assert!(preview.image.is_some());
-        assert_eq!(view.test_launch_intercept.as_ref().unwrap().calls.len(), 2, "images launch nothing");
+        assert_eq!(
+            view.workspace_files.test_launch_intercept.as_ref().unwrap().calls.len(),
+            2,
+            "images launch nothing"
+        );
     })
     .unwrap();
 }
@@ -270,20 +274,20 @@ fn external_launch_failure_surfaces_error_and_success_clears_it(cx: &mut TestApp
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.preferences.set_file_open_destination(FileOpenDestination::Xcode);
-            view.test_launch_intercept = Some(TestLaunchIntercept {
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept {
                 fail_with: Some("missing app".into()),
                 ..TestLaunchIntercept::default()
             });
             view.open_file_preview("notes.txt".to_string(), window, cx);
-            assert!(view.file_preview.is_none(), "a failed launch opens no overlay");
-            assert!(view.preview_editor_error.is_none(), "overlay-scoped errors stay unset");
+            assert!(view.workspace_files.file_preview.is_none(), "a failed launch opens no overlay");
+            assert!(view.workspace_files.preview_editor_error.is_none(), "overlay-scoped errors stay unset");
             let error = view.error.as_ref().unwrap();
             assert!(error.contains("missing app"), "unexpected error: {error}");
 
-            view.test_launch_intercept.as_mut().unwrap().fail_with = None;
+            view.workspace_files.test_launch_intercept.as_mut().unwrap().fail_with = None;
             view.open_file_preview("notes.txt".to_string(), window, cx);
             assert!(view.error.is_none(), "a successful launch clears the notice");
-            assert_eq!(view.test_launch_intercept.as_ref().unwrap().calls.len(), 2);
+            assert_eq!(view.workspace_files.test_launch_intercept.as_ref().unwrap().calls.len(), 2);
         });
     })
     .unwrap();
@@ -320,23 +324,23 @@ fn external_destination_cancels_in_flight_and_open_previews(cx: &mut TestAppCont
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.open_file_preview("shot.png".to_string(), window, cx);
-            assert!(view.preview_task.is_some(), "viewer load starts in the background");
+            assert!(view.workspace_files.preview_task.is_some(), "viewer load starts in the background");
 
             // An external open mid-load cancels the viewer read: the late
             // result must never pop the overlay open after an external launch.
             view.preferences.set_file_open_destination(FileOpenDestination::VsCode);
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.open_file_preview("other.txt".to_string(), window, cx);
-            assert!(view.preview_task.is_none());
-            assert!(view.file_preview.is_none());
-            assert_eq!(view.test_launch_intercept.as_ref().unwrap().calls.len(), 1);
+            assert!(view.workspace_files.preview_task.is_none());
+            assert!(view.workspace_files.file_preview.is_none());
+            assert_eq!(view.workspace_files.test_launch_intercept.as_ref().unwrap().calls.len(), 1);
         });
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.file_preview.is_none(), "a cancelled load publishes no overlay");
+            assert!(view.workspace_files.file_preview.is_none(), "a cancelled load publishes no overlay");
 
             // An already-open overlay is dropped when selection goes external.
             view.open_file_preview("shot.png".to_string(), window, cx);
@@ -346,12 +350,12 @@ fn external_destination_cancels_in_flight_and_open_previews(cx: &mut TestAppCont
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.file_preview.is_some());
+            assert!(view.workspace_files.file_preview.is_some());
             view.preferences.set_file_open_destination(FileOpenDestination::Sublime);
             view.open_file_preview("other.txt".to_string(), window, cx);
-            assert!(view.file_preview.is_none(), "external selection clears the open overlay");
-            assert!(view.preview_editor_error.is_none());
-            let calls = &view.test_launch_intercept.as_ref().unwrap().calls;
+            assert!(view.workspace_files.file_preview.is_none(), "external selection clears the open overlay");
+            assert!(view.workspace_files.preview_editor_error.is_none());
+            let calls = &view.workspace_files.test_launch_intercept.as_ref().unwrap().calls;
             assert_eq!(calls.len(), 2);
             assert_eq!(calls[1].editor, ExternalEditor::Sublime);
         });
@@ -359,7 +363,7 @@ fn external_destination_cancels_in_flight_and_open_previews(cx: &mut TestAppCont
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).file_preview.is_none(), "no late overlay appears");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "no late overlay appears");
     })
     .unwrap();
 }
@@ -398,11 +402,11 @@ fn file_destination_setting_renders_persists_and_routes_selection(cx: &mut TestA
     // The persisted choice routes a real selection to the chosen editor.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.test_launch_intercept = Some(TestLaunchIntercept::default());
+            view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
             view.open_file_preview("notes.txt".to_string(), window, cx);
-            assert!(view.file_preview.is_none());
+            assert!(view.workspace_files.file_preview.is_none());
             assert_eq!(
-                view.test_launch_intercept.as_ref().unwrap().calls,
+                view.workspace_files.test_launch_intercept.as_ref().unwrap().calls,
                 vec![ExternalLaunchCall {
                     rel_path: "notes.txt".into(),
                     editor: ExternalEditor::Xcode

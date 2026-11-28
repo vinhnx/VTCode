@@ -57,7 +57,7 @@ fn file_tree_home_end_jump_to_edges_without_leaving_the_tree(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let tree = view.read(cx).file_tree.clone();
+        let tree = view.read(cx).workspace_files.file_tree.clone();
         let selected = |app: &gpui_kit::App| tree.read(app).selected_item().map(|item| item.id.to_string());
         assert_eq!(selected(cx).as_deref(), Some("src"), "focus selects the first row");
         let paths = file_tree_paths(&view, cx);

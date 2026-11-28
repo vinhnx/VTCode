@@ -316,6 +316,7 @@ impl DesktopView {
             groups.push((rust_i18n::t!("app.palette.sections.recent_sessions").to_string(), sessions));
         }
         let file_commands: Vec<PaletteCommand> = self
+            .workspace_files
             .files
             .iter()
             .filter(|entry| !entry.is_dir)
@@ -738,7 +739,7 @@ impl DesktopView {
             | PaletteAction::InsertHistoryPrompt(_) => true,
             PaletteAction::CloseSession => self.selected_session_id.is_some() && self.new_thread_available(),
             PaletteAction::CopyThreadTitle => self.selected_session_id.is_some(),
-            PaletteAction::CopyFilePath => self.file_tree.read(cx).selected_item().is_some(),
+            PaletteAction::CopyFilePath => self.workspace_files.file_tree.read(cx).selected_item().is_some(),
             PaletteAction::CloseOtherTabs => {
                 self.selected_session_id
                     .as_deref()

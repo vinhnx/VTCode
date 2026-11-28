@@ -30,7 +30,7 @@ impl DesktopView {
         if self.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.file_preview.is_some() {
+        if self.workspace_files.file_preview.is_some() {
             self.close_file_preview(window, cx);
         }
         if self.license_viewer.is_some() {
@@ -237,7 +237,7 @@ impl DesktopView {
         if self.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.file_preview.is_some() {
+        if self.workspace_files.file_preview.is_some() {
             self.close_file_preview(window, cx);
         }
         self.close_attachment_picker(window, cx);
@@ -425,10 +425,10 @@ impl DesktopView {
 
     pub(super) fn close_file_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        self.preview_task = None;
-        self.file_preview = None;
-        self.preview_editor_error = None;
-        if let Some(focus) = self.preview_return_focus.take() {
+        self.workspace_files.preview_task = None;
+        self.workspace_files.file_preview = None;
+        self.workspace_files.preview_editor_error = None;
+        if let Some(focus) = self.workspace_files.preview_return_focus.take() {
             focus.focus(window, cx);
         } else {
             self.focus_composer(window, cx);
@@ -511,7 +511,7 @@ impl DesktopView {
         } else if self.skills_consent_open {
             self.disarm_double_escape();
             self.dismiss_skills_consent(window, cx);
-        } else if self.file_rename.is_some() {
+        } else if self.workspace_files.file_rename.is_some() {
             self.disarm_double_escape();
             self.cancel_file_rename(window, cx);
         } else if self.changelog_open {
@@ -535,7 +535,7 @@ impl DesktopView {
         } else if self.palette.is_some() {
             self.disarm_double_escape();
             self.close_palette(window, cx);
-        } else if self.file_preview.is_some() {
+        } else if self.workspace_files.file_preview.is_some() {
             self.disarm_double_escape();
             self.close_file_preview(window, cx);
         } else if self.interaction.is_some() {
@@ -597,7 +597,7 @@ impl DesktopView {
         if self.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.file_preview.is_some() {
+        if self.workspace_files.file_preview.is_some() {
             self.close_file_preview(window, cx);
         }
         self.close_attachment_picker(window, cx);
@@ -623,7 +623,7 @@ impl DesktopView {
         if self.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.file_preview.is_some() {
+        if self.workspace_files.file_preview.is_some() {
             self.close_file_preview(window, cx);
         }
         self.close_attachment_picker(window, cx);

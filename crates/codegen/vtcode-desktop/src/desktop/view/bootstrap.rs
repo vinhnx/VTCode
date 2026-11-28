@@ -3,6 +3,7 @@
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::composer_panel_state::ComposerPanelState;
 use super::terminal_panel_state::TerminalPanelState;
+use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
 use gpui_kit::WindowBounds;
 use std::{cell::RefCell, rc::Rc};
@@ -167,7 +168,7 @@ impl DesktopView {
         let message_scroller = cx.new(|cx| MessageScrollerState::new(0, cx));
         let file_tree = cx.new(|cx| TreeState::new(cx));
         let file_tree_subscription = cx.subscribe(&file_tree, |view, _, event, cx| {
-            if track_tree_expansion(&mut view.expanded_file_directories, event) {
+            if track_tree_expansion(&mut view.workspace_files.expanded_file_directories, event) {
                 cx.notify();
             }
         });
@@ -456,33 +457,14 @@ impl DesktopView {
             _turn_completion_subscription: turn_completion_subscription,
             question_answer: cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4)),
             theme_mode,
-            files: Vec::new(),
-            files_truncated: false,
-            file_directory_paths: Arc::new(HashSet::new()),
-            file_tree,
-            file_tree_requested: false,
-            pending_tree_select: None,
-            expanded_file_directories: HashSet::new(),
-            _file_tree_subscription: file_tree_subscription,
-            file_filter_input,
-            _file_filter_subscription: file_filter_subscription,
-            file_search_hit_count: None,
-            files_task: None,
-            files_scan_cancel: None,
-            preview_task: None,
             attachments_task: None,
-            external_launch_task: None,
-            file_preview: None,
-            preview_editor_error: None,
-            #[cfg(test)]
-            test_launch_intercept: None,
-            #[cfg(test)]
-            test_trash_sink: None,
-            preview_focus: cx.focus_handle(),
-            preview_return_focus: None,
-            file_rename: None,
-            rename_focus: cx.focus_handle(),
-            rename_return_focus: None,
+            workspace_files: WorkspaceFilesState::new(
+                cx,
+                file_tree,
+                file_tree_subscription,
+                file_filter_input,
+                file_filter_subscription,
+            ),
             palette_return_focus: None,
             palette_focus: cx.focus_handle(),
             sidebar_resize_focus: cx.focus_handle().tab_stop(true),

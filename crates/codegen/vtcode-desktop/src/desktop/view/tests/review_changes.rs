@@ -809,7 +809,7 @@ fn diff_file_row_click_toggles_the_inline_patch(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).transcript.get(0).unwrap().expanded, "file row expands like Show diff");
         assert!(window.try_find("diff-lines-change-1").is_some(), "the patch renders inline");
-        assert!(view.read(cx).file_preview.is_none(), "no overlay opens");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "no overlay opens");
         window.click("diff-file-change-1-src/main.rs", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).transcript.get(0).unwrap().expanded, "second click collapses");
@@ -849,12 +849,12 @@ fn turn_file_row_click_jumps_to_the_change(cx: &mut TestAppContext) {
         assert!(view.read(cx).inspector_open);
         assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
         assert_eq!(view.read(cx).selected_change.as_deref(), None);
-        assert!(view.read(cx).file_preview.is_none(), "no overlay opens");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "no overlay opens");
 
         window.click("turn-file-turn-1-src/main.rs", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/main.rs"));
-        assert!(view.read(cx).file_preview.is_none(), "no overlay opens");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "no overlay opens");
     })
     .unwrap();
 }

@@ -8,7 +8,7 @@ fn images_open_in_the_viewer_while_text_routes_externally(cx: &mut TestAppContex
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.test_launch_intercept = Some(TestLaunchIntercept::default());
+        view.workspace_files.test_launch_intercept = Some(TestLaunchIntercept::default());
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -20,11 +20,12 @@ fn images_open_in_the_viewer_while_text_routes_externally(cx: &mut TestAppContex
         window.render_frame(cx);
         assert!(window.try_find("file-preview").is_some(), "the image viewer opens");
         assert!(window.try_find("file-preview-body").is_some(), "the image body renders");
-        let preview = view.read(cx).file_preview.as_ref().expect("preview state");
+        let preview = view.read(cx).workspace_files.file_preview.as_ref().expect("preview state");
         assert_eq!(preview.rel_path, "shot.png");
         assert!(preview.image.is_some(), "the viewer holds the decoded image");
         assert!(
             view.read(cx)
+                .workspace_files
                 .test_launch_intercept
                 .as_ref()
                 .expect("intercept")
@@ -44,10 +45,15 @@ fn images_open_in_the_viewer_while_text_routes_externally(cx: &mut TestAppContex
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).file_preview.is_none(), "text never opens the overlay");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "text never opens the overlay");
         assert!(window.try_find("file-preview").is_none());
         assert_eq!(
-            view.read(cx).test_launch_intercept.as_ref().expect("intercept").calls,
+            view.read(cx)
+                .workspace_files
+                .test_launch_intercept
+                .as_ref()
+                .expect("intercept")
+                .calls,
             vec![ExternalLaunchCall {
                 rel_path: "notes.md".into(),
                 editor: ExternalEditor::System
@@ -120,7 +126,7 @@ fn image_viewer_refuses_non_images(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).file_preview.is_none(), "the viewer fails closed on text");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "the viewer fails closed on text");
         assert!(window.try_find("file-preview").is_none());
     })
     .unwrap();
@@ -147,7 +153,7 @@ fn escape_dismisses_the_preview_and_restores_focus(cx: &mut TestAppContext) {
         assert!(window.try_find("file-preview").is_some(), "the preview overlay opens");
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).file_preview.is_none(), "Escape closes the preview");
+        assert!(view.read(cx).workspace_files.file_preview.is_none(), "Escape closes the preview");
         assert!(window.try_find("file-preview").is_none());
         assert!(
             view.read(cx)
