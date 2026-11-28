@@ -315,6 +315,37 @@ impl CodeExecutor {
                     ipc_handler.write_response(response).await?;
                     continue;
                 }
+                // SDK discovery helpers (`search` / `describe`) are answered
+                // here from the same catalog the snippet can call into.
+                if let Some(outcome) = super::code_mode::dispatch_discovery_call(
+                    &request.tool_name,
+                    &request.args,
+                    &mcp_client,
+                    builtin_executor.as_ref(),
+                )
+                .await
+                {
+                    let response = match outcome {
+                        Ok(result) => ToolResponse {
+                            id: request.id,
+                            success: true,
+                            result: Some(result),
+                            error: None,
+                            duration_ms: None,
+                            cache_hit: None,
+                        },
+                        Err(e) => ToolResponse {
+                            id: request.id,
+                            success: false,
+                            result: None,
+                            error: Some(e.to_string()),
+                            duration_ms: None,
+                            cache_hit: None,
+                        },
+                    };
+                    ipc_handler.write_response(response).await?;
+                    continue;
+                }
                 let builtin = builtin_executor.as_ref().filter(|_| {
                     builtin_names
                         .as_ref()

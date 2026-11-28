@@ -28,6 +28,42 @@ fn python_wrapper_uses_typed_signature() {
 }
 
 #[test]
+fn python_wrapper_body_sends_original_keys_and_skips_unset_optionals() {
+    let wrapper = render_python_wrapper(&sample_descriptor());
+    assert!(wrapper.contains("    __vtcode_args = {'path': path}\n"), "{wrapper}");
+    assert!(
+        wrapper.contains("    if offset is not None:\n        __vtcode_args['offset'] = offset\n"),
+        "{wrapper}"
+    );
+    assert!(wrapper.contains("return mcp._call_tool('fs::read', __vtcode_args)"), "{wrapper}");
+}
+
+#[test]
+fn python_wrapper_escapes_keywords_collisions_and_backslashes() {
+    let descriptor = ToolDescriptor {
+        name: "it's::9tool".to_string(),
+        description: r#"Read C:\Users "quoted""#.to_string(),
+        provider: "p".to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "from": {"type": "string"},
+                "a-b": {"type": "string"},
+                "a_b": {"type": "string"},
+                "mcp": {"type": "string"}
+            },
+            "required": ["from"]
+        }),
+    };
+    let wrapper = render_python_wrapper(&descriptor);
+    assert!(wrapper.contains("def it_s__9tool(from_, a_b=None, a_b_2=None, mcp_2=None):"), "{wrapper}");
+    assert!(wrapper.contains("__vtcode_args = {'from': from_}"), "{wrapper}");
+    assert!(wrapper.contains("__vtcode_args['mcp'] = mcp_2"), "{wrapper}");
+    assert!(wrapper.contains(r#""""Read C:\\Users 'quoted' (provider: p)""""#), "{wrapper}");
+    assert!(wrapper.contains(r"mcp._call_tool('it\'s::9tool', __vtcode_args)"), "{wrapper}");
+}
+
+#[test]
 fn python_wrapper_falls_back_to_kwargs_without_properties() {
     let descriptor = ToolDescriptor {
         name: "ping".to_string(),
@@ -44,6 +80,19 @@ fn javascript_wrapper_names_tool() {
     let wrapper = render_javascript_wrapper(&sample_descriptor());
     assert!(wrapper.contains("async function fs__read(args)"), "{wrapper}");
     assert!(wrapper.contains("mcp.callTool('fs::read'"));
+}
+
+#[test]
+fn javascript_wrapper_keeps_metadata_out_of_code() {
+    let descriptor = ToolDescriptor {
+        name: "it's".to_string(),
+        description: "line\rbreak\u{2028}evil()".to_string(),
+        provider: "p\nq".to_string(),
+        input_schema: json!({"type": "object"}),
+    };
+    let wrapper = render_javascript_wrapper(&descriptor);
+    assert!(wrapper.contains("  // line break evil() (provider: p q)\n"), "{wrapper}");
+    assert!(wrapper.contains(r"mcp.callTool('it\'s', args || {})"), "{wrapper}");
 }
 
 #[test]

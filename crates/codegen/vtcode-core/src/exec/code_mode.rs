@@ -182,31 +182,90 @@ pub async fn describe_tool(
     anyhow::bail!("unknown tool '{tool_name}': not exposed to code snippets");
 }
 
+/// IPC tool name behind the generated SDKs' `search()` method.
+pub const SEARCH_TOOL_NAME: &str = "codemode.search";
+/// IPC tool name behind the generated SDKs' `describe()` method.
+pub const DESCRIBE_TOOL_NAME: &str = "codemode.describe";
+
+/// Serve a snippet's discovery call (`search` / `describe`) locally.
+///
+/// Returns `None` for any other tool name, so the caller routes it to the
+/// built-in executor or the MCP client as usual.
+pub async fn dispatch_discovery_call(
+    tool_name: &str,
+    args: &Value,
+    mcp_client: &Arc<dyn McpToolExecutor>,
+    builtin_executor: Option<&Arc<dyn BuiltinToolExecutor>>,
+) -> Option<Result<Value>> {
+    match tool_name {
+        SEARCH_TOOL_NAME => {
+            let query = args.get("query").and_then(Value::as_str).unwrap_or_default();
+            let limit = args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .and_then(|limit| usize::try_from(limit).ok())
+                .unwrap_or(0);
+            Some(search_tools(mcp_client, builtin_executor, query, limit).await.map(Value::Array))
+        }
+        DESCRIBE_TOOL_NAME => Some(match args.get("name").and_then(Value::as_str) {
+            Some(name) => describe_tool(mcp_client, builtin_executor, name).await,
+            None => Err(anyhow!("{DESCRIBE_TOOL_NAME} requires a string 'name' argument")),
+        }),
+        _ => None,
+    }
+}
+
 /// Render a typed Python wrapper for one descriptor.
 ///
 /// Emits an explicit keyword signature derived from the `properties` of an
 /// object input schema, falling back to `**kwargs` when the schema carries
 /// no properties.
 pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
-    let fn_name = sanitize_code_ident(&descriptor.name);
+    let fn_name = python_identifier(&descriptor.name);
+    let docstring = format!(
+        "{} (provider: {})",
+        escape_docstring(&descriptor.description),
+        escape_docstring(&descriptor.provider)
+    );
+    let name = python_string_literal(&descriptor.name);
     let params = python_params(&descriptor.input_schema);
-    let kwargs_expr = if params == "**kwargs" {
-        "kwargs".to_string()
-    } else {
-        params
-            .split(',')
-            .map(|p| {
-                let ident = p.split(':').next().unwrap_or(p).trim();
-                format!("{ident}={ident}")
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    if params.is_empty() {
+        return format!(
+            "\ndef {fn_name}(**kwargs):\n    \"\"\"{docstring}\"\"\"\n    return mcp._call_tool({name}, kwargs)\n"
+        );
+    }
+
+    // Required parameters first (Python forbids non-default args after
+    // default args); unset optional parameters are omitted from the call
+    // instead of being sent as `null`. Arguments are keyed by the schema's
+    // original property names, not the sanitized Python identifiers.
+    let signature = params
+        .iter()
+        .map(|param| {
+            if param.required {
+                param.ident.clone()
+            } else {
+                format!("{}=None", param.ident)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let required_entries = params
+        .iter()
+        .filter(|param| param.required)
+        .map(|param| format!("{}: {}", python_string_literal(&param.key), param.ident))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut body = format!("    {PYTHON_ARGS_VAR} = {{{required_entries}}}\n");
+    for param in params.iter().filter(|param| !param.required) {
+        body.push_str(&format!(
+            "    if {ident} is not None:\n        {PYTHON_ARGS_VAR}[{key}] = {ident}\n",
+            ident = param.ident,
+            key = python_string_literal(&param.key),
+        ));
+    }
     format!(
-        "\ndef {fn_name}({params}):\n    \"\"\"{description} (provider: {provider})\"\"\"\n    return mcp._call_tool('{name}', {{{kwargs_expr}}})\n",
-        description = escape_docstring(&descriptor.description),
-        provider = descriptor.provider,
-        name = descriptor.name,
+        "\ndef {fn_name}({signature}):\n    \"\"\"{docstring}\"\"\"\n{body}    return mcp._call_tool({name}, {PYTHON_ARGS_VAR})\n"
     )
 }
 
@@ -214,11 +273,37 @@ pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
 pub fn render_javascript_wrapper(descriptor: &ToolDescriptor) -> String {
     let fn_name = sanitize_code_ident(&descriptor.name);
     format!(
-        "\nasync function {fn_name}(args) {{\n  // {description} (provider: {provider})\n  return await mcp.callTool('{name}', args || {{}});\n}}\n",
-        description = descriptor.description.replace('\n', " "),
-        provider = descriptor.provider,
-        name = descriptor.name,
+        "\nasync function {fn_name}(args) {{\n  // {description} (provider: {provider})\n  return await mcp.callTool({name}, args || {{}});\n}}\n",
+        description = javascript_line_comment_text(&descriptor.description),
+        provider = javascript_line_comment_text(&descriptor.provider),
+        name = javascript_string_literal(&descriptor.name),
     )
+}
+
+/// JavaScript line terminators end a `//` comment, so any of them in tool
+/// metadata would turn the rest of the text into code.
+fn javascript_line_comment_text(text: &str) -> String {
+    text.replace(['\n', '\r', '\u{2028}', '\u{2029}'], " ")
+}
+
+/// Render `value` as a single-quoted JavaScript string literal.
+fn javascript_string_literal(value: &str) -> String {
+    let mut literal = String::with_capacity(value.len() + 2);
+    literal.push('\'');
+    for c in value.chars() {
+        match c {
+            '\\' => literal.push_str("\\\\"),
+            '\'' => literal.push_str("\\'"),
+            '\n' => literal.push_str("\\n"),
+            '\r' => literal.push_str("\\r"),
+            '\u{2028}' => literal.push_str("\\u2028"),
+            '\u{2029}' => literal.push_str("\\u2029"),
+            c if c.is_control() => literal.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => literal.push(c),
+        }
+    }
+    literal.push('\'');
+    literal
 }
 
 /// Replayable audit record for one code snippet execution.
@@ -301,40 +386,99 @@ pub fn ensure_inner_call_allowed(tool_name: &str) -> Result<()> {
     Ok(())
 }
 
-fn escape_docstring(description: &str) -> String {
-    description.replace('\"', "'").replace('\n', " ")
+/// Local name for the argument dict inside generated Python wrappers; the
+/// dunder-style prefix keeps it clear of sanitized schema property names.
+const PYTHON_ARGS_VAR: &str = "__vtcode_args";
+
+/// Python hard keywords, which cannot be used as identifiers.
+const PYTHON_KEYWORDS: &[&str] = &[
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del",
+    "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
+    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+];
+
+/// One schema property rendered as a Python parameter.
+struct PythonParam {
+    /// Valid, unique Python identifier used in the signature.
+    ident: String,
+    /// Original schema property name sent to the tool.
+    key: String,
+    required: bool,
 }
 
-fn python_params(input_schema: &Value) -> String {
+/// Sanitize `name` into a valid Python identifier: separators become `_`,
+/// a leading digit (or an empty name) gets a `_` prefix, and keywords get a
+/// `_` suffix.
+fn python_identifier(name: &str) -> String {
+    let mut ident = sanitize_code_ident(name);
+    if ident.is_empty() || ident.starts_with(|c: char| c.is_ascii_digit()) {
+        ident.insert(0, '_');
+    }
+    if PYTHON_KEYWORDS.contains(&ident.as_str()) {
+        ident.push('_');
+    }
+    ident
+}
+
+/// Render `value` as a single-quoted Python string literal.
+fn python_string_literal(value: &str) -> String {
+    let mut literal = String::with_capacity(value.len() + 2);
+    literal.push('\'');
+    for c in value.chars() {
+        match c {
+            '\\' => literal.push_str("\\\\"),
+            '\'' => literal.push_str("\\'"),
+            '\n' => literal.push_str("\\n"),
+            '\r' => literal.push_str("\\r"),
+            c if c.is_control() => literal.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => literal.push(c),
+        }
+    }
+    literal.push('\'');
+    literal
+}
+
+/// Make arbitrary text safe inside a `"""` docstring: backslashes would
+/// otherwise form escapes (`\U` is a syntax error), and quotes or line
+/// breaks could end the docstring early.
+fn escape_docstring(description: &str) -> String {
+    description.replace('\\', "\\\\").replace('\"', "'").replace(['\n', '\r'], " ")
+}
+
+/// Parameters for an object input schema: required first, then optional,
+/// each group sorted by identifier for stable output. Empty when the schema
+/// has no properties (the wrapper then takes `**kwargs`).
+fn python_params(input_schema: &Value) -> Vec<PythonParam> {
     let Some(properties) = input_schema.get("properties").and_then(Value::as_object) else {
-        return "**kwargs".to_string();
+        return Vec::new();
     };
     let required: Vec<&str> = input_schema
         .get("required")
         .and_then(Value::as_array)
         .map(|arr| arr.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    // Required parameters first (Python forbids non-default args after
-    // default args), then optional ones; each group sorted for stability.
-    let mut required_params: Vec<String> = Vec::new();
-    let mut optional_params: Vec<String> = Vec::new();
-    for key in properties.keys() {
-        let ident = sanitize_code_ident(key);
-        if required.iter().any(|r| *r == key) {
-            required_params.push(ident);
-        } else {
-            optional_params.push(format!("{ident}=None"));
+    let mut params: Vec<PythonParam> = properties
+        .keys()
+        .map(|key| PythonParam {
+            ident: python_identifier(key),
+            key: key.clone(),
+            required: required.contains(&key.as_str()),
+        })
+        .collect();
+    params.sort_by(|a, b| b.required.cmp(&a.required).then_with(|| a.ident.cmp(&b.ident)));
+    // Distinct properties can sanitize to the same identifier (`a-b`, `a_b`);
+    // duplicate parameter names are a Python syntax error. A parameter must
+    // also never shadow the wrapper's own `mcp` global or argument dict.
+    let mut used: std::collections::HashSet<String> = ["mcp", PYTHON_ARGS_VAR].into_iter().map(str::to_owned).collect();
+    for param in &mut params {
+        let base = param.ident.clone();
+        let mut suffix = 1_usize;
+        while !used.insert(param.ident.clone()) {
+            suffix += 1;
+            param.ident = format!("{base}_{suffix}");
         }
     }
-    required_params.sort();
-    optional_params.sort();
-    let mut params = required_params;
-    params.extend(optional_params);
-    if params.is_empty() {
-        "**kwargs".to_string()
-    } else {
-        params.join(", ")
-    }
+    params
 }
 
 #[cfg(test)]
