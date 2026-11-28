@@ -186,11 +186,14 @@ fn attachment_paths_stay_searchable_after_deflattening(cx: &mut TestAppContext) 
             // A picked id outside the transcript cannot join the set, so a
             // snapshot proves the query itself matched a row.
             view.remember_filter_matches("main.rs", "no-such-row");
-            assert!(view.filter_matches.is_some(), "the text-file path still matches conversation search");
+            assert!(
+                view.transcript_view.filter_matches.is_some(),
+                "the text-file path still matches conversation search"
+            );
             view.remember_filter_matches("shot.png", "no-such-row");
-            assert!(view.filter_matches.is_some(), "the image path still matches conversation search");
+            assert!(view.transcript_view.filter_matches.is_some(), "the image path still matches conversation search");
             view.remember_filter_matches("zzz-no-such-file", "no-such-row");
-            assert!(view.filter_matches.is_none(), "unrelated queries still match nothing");
+            assert!(view.transcript_view.filter_matches.is_none(), "unrelated queries still match nothing");
         });
     })
     .unwrap();

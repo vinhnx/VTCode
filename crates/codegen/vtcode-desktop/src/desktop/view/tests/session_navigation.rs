@@ -203,10 +203,14 @@ fn vim_keys_are_inert_when_the_toggle_is_off(cx: &mut TestAppContext) {
                 "{key} must not move threads"
             );
         }
-        view.update(cx, |view, cx| view.transcript_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.transcript_view.transcript_focus.focus(window, cx));
         for key in ["j", "k", "g", "shift-g"] {
             window.press(key, cx);
-            assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), None, "{key} must not move transcript");
+            assert_eq!(
+                view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
+                None,
+                "{key} must not move transcript"
+            );
         }
         assert!(
             !view
@@ -265,16 +269,16 @@ fn vim_motions_move_threads_and_transcript(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find("session-focus-rail-vim-first").is_some(), "vim highlight paints the rail");
 
-        view.update(cx, |view, cx| view.transcript_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.transcript_view.transcript_focus.focus(window, cx));
         window.press("j", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("vim-message-first"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("vim-message-first"));
         window.press("shift-g", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("vim-message-last"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("vim-message-last"));
         window.press("g", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("vim-message-first"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("vim-message-first"));
         window.press("k", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             Some("vim-message-first"),
             "vim clamps like arrows"
         );
@@ -370,7 +374,7 @@ fn vim_keys_typed_in_composer_never_drive_navigation(cx: &mut TestAppContext) {
             window.press(key, cx);
         }
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), None, "threads must not move");
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), None, "transcript must not move");
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), None, "transcript must not move");
         assert!(view.read(cx).palette_panel.palette.is_none(), "search must not open");
         assert!(
             view.read(cx)
@@ -454,11 +458,11 @@ fn transcript_home_end_jump_to_first_and_last_visible_message(cx: &mut TestAppCo
             }
         });
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.transcript_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.transcript_view.transcript_focus.focus(window, cx));
         window.press("end", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("edge-last"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("edge-last"));
         window.press("home", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("edge-first"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("edge-first"));
     })
     .unwrap();
 }

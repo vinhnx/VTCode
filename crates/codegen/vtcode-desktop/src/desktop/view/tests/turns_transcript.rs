@@ -401,11 +401,11 @@ fn message_actions_reveal_on_hover_without_moving_rows(cx: &mut TestAppContext) 
         window.render_frame(cx);
         assert!(window.try_find("copy-message-hover-me").is_some(), "hover reveals actions");
         assert_eq!(window.find("transcript-row-hover-me").bounds(), row, "reveal must not reflow the row");
-        assert_eq!(view.read(cx).hovered_message.as_deref(), Some("hover-me"));
+        assert_eq!(view.read(cx).transcript_view.hovered_message.as_deref(), Some("hover-me"));
         window.hover("transcript-scroll", cx);
         window.render_frame(cx);
         assert!(window.try_find("copy-message-hover-me").is_none(), "leaving hides actions again");
-        assert!(view.read(cx).hovered_message.is_none());
+        assert!(view.read(cx).transcript_view.hovered_message.is_none());
     })
     .unwrap();
 }

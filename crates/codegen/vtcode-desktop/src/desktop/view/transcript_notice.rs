@@ -289,7 +289,10 @@ impl DesktopView {
                 format!("notice-details-markdown-{id}"),
                 text.to_string().into(),
                 false,
-                self.transcript_markdown_style.clone().unwrap_or_else(|| markdown_style(cx)),
+                self.transcript_view
+                    .transcript_markdown_style
+                    .clone()
+                    .unwrap_or_else(|| markdown_style(cx)),
             ));
         } else {
             let content = if show_full_body {

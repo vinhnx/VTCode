@@ -585,7 +585,9 @@ impl DesktopView {
                 self.composer_panel.last_escape_press = Some((now, draft));
                 cx.propagate();
             }
-        } else if self.transcript_focus.is_focused(window) || self.session_list.session_focus.is_focused(window) {
+        } else if self.transcript_view.transcript_focus.is_focused(window)
+            || self.session_list.session_focus.is_focused(window)
+        {
             // Leave list navigation where it is and return to the composer.
             self.focus_composer(window, cx);
         } else {

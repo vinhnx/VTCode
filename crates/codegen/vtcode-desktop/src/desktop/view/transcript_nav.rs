@@ -54,7 +54,7 @@ impl DesktopView {
         let Some(id) = self.transcript.get(index).map(|item| item.id.clone()) else {
             return;
         };
-        self.keyboard_focused_message = Some(id);
+        self.transcript_view.keyboard_focused_message = Some(id);
         // Kit limitation: `scroll_to_item` pins to viewport top and the
         // scroller exposes no visible-range query, so reveal-only-if-outside
         // is unimplementable; every step recenters.
@@ -71,7 +71,7 @@ impl DesktopView {
         if visible.is_empty() {
             return;
         }
-        let current = self.keyboard_focused_message.as_deref().and_then(|id| {
+        let current = self.transcript_view.keyboard_focused_message.as_deref().and_then(|id| {
             visible
                 .iter()
                 .position(|&index| self.transcript.get(index).is_some_and(|item| item.id.as_str() == id))
@@ -133,7 +133,7 @@ impl DesktopView {
             if self.transcript.reveal_tool_item(item_id).is_none() {
                 return false;
             }
-            self.keyboard_focused_message = Some(item_id.to_string());
+            self.transcript_view.keyboard_focused_message = Some(item_id.to_string());
             self.message_scroller.update(cx, |state, cx| {
                 let _scrolled = state.scroll_to_item(index, cx);
             });
@@ -151,7 +151,7 @@ impl DesktopView {
                 }
             });
         } else {
-            self.keyboard_focused_message = Some(item_id.to_string());
+            self.transcript_view.keyboard_focused_message = Some(item_id.to_string());
             self.message_scroller.update(cx, |state, cx| {
                 let _scrolled = state.scroll_to_item(index, cx);
             });
@@ -166,20 +166,22 @@ impl DesktopView {
     /// older timer. Instant appear/disappear (no transition), so reduced
     /// motion needs no gate — same rationale as the transcript overlays.
     fn arm_transcript_flash(&mut self, item_id: &str, cx: &mut Context<Self>) {
-        self.transcript_flash_generation = self.transcript_flash_generation.wrapping_add(1);
-        let generation = self.transcript_flash_generation;
-        self.transcript_flash = Some(TranscriptFlash { item_id: item_id.to_string(), generation });
+        self.transcript_view.transcript_flash_generation =
+            self.transcript_view.transcript_flash_generation.wrapping_add(1);
+        let generation = self.transcript_view.transcript_flash_generation;
+        self.transcript_view.transcript_flash = Some(TranscriptFlash { item_id: item_id.to_string(), generation });
         let item_id = item_id.to_string();
         let session_id = self.selected_session_id.clone();
         cx.spawn(async move |view, cx| {
             cx.background_executor().timer(TRANSIENT_FLASH_DURATION).await;
             let _updated = view.update(cx, |view, cx| {
                 let current = view
+                    .transcript_view
                     .transcript_flash
                     .as_ref()
                     .is_some_and(|flash| flash.generation == generation && flash.item_id == item_id);
                 if view.selected_session_id == session_id && current {
-                    view.transcript_flash = None;
+                    view.transcript_view.transcript_flash = None;
                     cx.notify();
                 }
             });
@@ -205,7 +207,7 @@ impl DesktopView {
     pub(super) fn remember_filter_matches(&mut self, query: &str, picked_id: &str) {
         let needle = query.trim().to_lowercase();
         if needle.is_empty() {
-            self.filter_matches = None;
+            self.transcript_view.filter_matches = None;
             return;
         }
         let mut ids: Vec<String> = self
@@ -229,41 +231,50 @@ impl DesktopView {
             ids.insert(insert_at, picked_id.to_string());
         }
         if ids.is_empty() {
-            self.filter_matches = None;
+            self.transcript_view.filter_matches = None;
             return;
         }
         let index = ids.iter().position(|id| id == picked_id).unwrap_or(0);
-        self.filter_matches = Some(FilterMatches { ids, index });
+        self.transcript_view.filter_matches = Some(FilterMatches { ids, index });
     }
 
     /// Advance to the next filter match, skipping rows lost to eviction.
     /// Clears the state when nothing resolves. Returns whether a jump
     /// happened.
     pub(super) fn cycle_filter_match(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((start_index, len)) = self.filter_matches.as_ref().map(|matches| (matches.index, matches.ids.len()))
+        let Some((start_index, len)) = self
+            .transcript_view
+            .filter_matches
+            .as_ref()
+            .map(|matches| (matches.index, matches.ids.len()))
         else {
             return false;
         };
         for step in 1..=len {
             let index = (start_index + step) % len;
-            let candidate = self.filter_matches.as_ref().and_then(|matches| matches.ids.get(index)).cloned();
+            let candidate = self
+                .transcript_view
+                .filter_matches
+                .as_ref()
+                .and_then(|matches| matches.ids.get(index))
+                .cloned();
             let Some(id) = candidate else {
                 continue;
             };
             if self.jump_to_transcript_item(&id, window, cx) {
-                if let Some(matches) = self.filter_matches.as_mut() {
+                if let Some(matches) = self.transcript_view.filter_matches.as_mut() {
                     matches.index = index;
                 }
                 return true;
             }
         }
-        self.filter_matches = None;
+        self.transcript_view.filter_matches = None;
         false
     }
 
     /// Dismiss the filter-match cycle (overlay dismiss control).
     pub(super) fn clear_filter_matches(&mut self) {
-        self.filter_matches = None;
+        self.transcript_view.filter_matches = None;
     }
 
     /// Top-centered transcript overlay row: scroll-to-first circle plus the
@@ -302,7 +313,7 @@ impl DesktopView {
     /// at the top edge, when the transcript is empty, or before the first
     /// layout settles list readers.
     fn scroll_to_first_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.transcript.is_empty() || !self.transcript_layout_settled {
+        if self.transcript.is_empty() || !self.transcript_view.transcript_layout_settled {
             return None;
         }
         if self.message_scroller.read(cx).logical_scroll_top().item_ix == 0 {
@@ -334,7 +345,7 @@ impl DesktopView {
     /// exactly when the pill does. Position-independent: unlike scroll
     /// navigation, an active filter shows at any scroll offset.
     fn filter_match_buttons(&self, cx: &mut Context<Self>) -> (Option<AnyElement>, Option<AnyElement>) {
-        let Some(matches) = self.filter_matches.as_ref() else {
+        let Some(matches) = self.transcript_view.filter_matches.as_ref() else {
             return (None, None);
         };
         if matches.ids.is_empty() {

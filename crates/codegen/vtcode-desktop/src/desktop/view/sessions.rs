@@ -767,12 +767,13 @@ impl DesktopView {
         self.ui_progress_active = false;
         self.cancel_session_load_task();
         self.active_primary_agent_display = None;
-        self.keyboard_focused_message = None;
-        self.transcript_flash = None;
-        self.transcript_flash_generation = self.transcript_flash_generation.wrapping_add(1);
-        self.hovered_message = None;
-        self.transcript_layout_settled = false;
-        self.filter_matches = None;
+        self.transcript_view.keyboard_focused_message = None;
+        self.transcript_view.transcript_flash = None;
+        self.transcript_view.transcript_flash_generation =
+            self.transcript_view.transcript_flash_generation.wrapping_add(1);
+        self.transcript_view.hovered_message = None;
+        self.transcript_view.transcript_layout_settled = false;
+        self.transcript_view.filter_matches = None;
         self.transcript.clear();
         // A monitor is bound to a transcript row that no longer exists.
         self.terminal_panel.terminal_monitor = None;

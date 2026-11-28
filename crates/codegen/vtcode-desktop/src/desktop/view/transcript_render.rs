@@ -89,7 +89,7 @@ impl DesktopView {
     ) -> impl IntoElement {
         self.sync_transcript_layout(cx);
         // One style build per frame; rows clone it instead of rebuilding it each.
-        self.transcript_markdown_style = Some(markdown_style(cx));
+        self.transcript_view.transcript_markdown_style = Some(markdown_style(cx));
         let empty_conversation = self.empty_conversation();
         let connecting = self.connecting();
         let content = if self.pending_blank_transition() {
@@ -206,8 +206,8 @@ impl DesktopView {
         // visibility waits for it. Set after content is built so this very
         // render still suppresses the overlay. One extra frame, guarded by
         // the flag so it can never loop.
-        if !self.transcript_layout_settled && !self.pending_blank_transition() && !empty_conversation {
-            self.transcript_layout_settled = true;
+        if !self.transcript_view.transcript_layout_settled && !self.pending_blank_transition() && !empty_conversation {
+            self.transcript_view.transcript_layout_settled = true;
             cx.notify();
         }
         let destination_pending = self.pending_blank_transition()
@@ -247,7 +247,7 @@ impl DesktopView {
             .aria_label(rust_i18n::t!("app.transcript.conversation_label").to_string())
             .role(gpui_kit::Role::Region)
             .test_support()
-            .track_focus(&self.transcript_focus)
+            .track_focus(&self.transcript_view.transcript_focus)
             .when(self.transcript.is_empty(), |el| el.tab_stop(false))
             .key_context(key_context::TRANSCRIPT)
             .on_action(cx.listener(|view, _: &TranscriptPrevious, _, cx| view.move_transcript_focus(false, cx)))
@@ -397,7 +397,7 @@ impl DesktopView {
             });
         let message_id = item.id.clone();
         let clicked_id = item.id.clone();
-        let keyboard_focused = self.keyboard_focused_message.as_deref() == Some(item.id.as_str());
+        let keyboard_focused = self.transcript_view.keyboard_focused_message.as_deref() == Some(item.id.as_str());
         let flashed = self.transcript_row_flashed(item.id.as_str());
         // Active-descendant announcements need a role, so user/assistant rows
         // (deliberately role-less) stay silent.
@@ -424,7 +424,7 @@ impl DesktopView {
                 if gpui_kit::base::TextSelection::has_selection(window, cx) {
                     return;
                 }
-                view.keyboard_focused_message = Some(clicked_id.clone());
+                view.transcript_view.keyboard_focused_message = Some(clicked_id.clone());
                 cx.notify();
             }))
             // Absolutely positioned so the highlight never reflows the row.
@@ -469,8 +469,8 @@ impl DesktopView {
             .when(item.is_user() || item.is_assistant() || item.is_tool() || item.is_diff(), |row| {
                 row.on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
                     let next = hovered.then(|| message_id.clone());
-                    if view.hovered_message != next {
-                        view.hovered_message = next;
+                    if view.transcript_view.hovered_message != next {
+                        view.transcript_view.hovered_message = next;
                         cx.notify();
                     }
                 }))
@@ -485,13 +485,17 @@ impl DesktopView {
     /// render; only inspector-navigation jumps recede, and every destination
     /// stays reachable through the inspector toggle plus tab keys.
     pub(super) fn transcript_row_revealed(&self, id: &str) -> bool {
-        self.hovered_message.as_deref() == Some(id) || self.keyboard_focused_message.as_deref() == Some(id)
+        self.transcript_view.hovered_message.as_deref() == Some(id)
+            || self.transcript_view.keyboard_focused_message.as_deref() == Some(id)
     }
 
     /// Whether this row carries the transient search/deeplink tint. Named
     /// predicate shared by the row renderer and its tests.
     pub(super) fn transcript_row_flashed(&self, id: &str) -> bool {
-        self.transcript_flash.as_ref().is_some_and(|flash| flash.item_id == id)
+        self.transcript_view
+            .transcript_flash
+            .as_ref()
+            .is_some_and(|flash| flash.item_id == id)
     }
 
     fn render_transcript_item(
@@ -584,7 +588,8 @@ impl DesktopView {
                                                 format!("markdown-{}", item.id),
                                                 item.markdown.clone(),
                                                 item.is_assistant(),
-                                                self.transcript_markdown_style
+                                                self.transcript_view
+                                                    .transcript_markdown_style
                                                     .clone()
                                                     .unwrap_or_else(|| markdown_style(cx)),
                                             ))

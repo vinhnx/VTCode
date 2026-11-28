@@ -238,6 +238,8 @@ mod confirm_dialogs_state;
 use confirm_dialogs_state::ConfirmDialogsState;
 mod route_navigation_state;
 use route_navigation_state::RouteNavigationState;
+mod transcript_view_state;
+use transcript_view_state::TranscriptViewState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -452,6 +454,8 @@ struct DesktopView {
     pub(super) confirm_dialogs: ConfirmDialogsState,
     /// Panel route history and the route, chat, and inspector fades.
     pub(super) routes: RouteNavigationState,
+    /// Transcript focus, hover, search matches, flash, and layout settling.
+    pub(super) transcript_view: TranscriptViewState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -463,13 +467,6 @@ struct DesktopView {
     active_primary_agent_display: Option<ActivePrimaryAgentDisplay>,
     transcript: Transcript,
     message_scroller: Entity<MessageScrollerState>,
-    /// Whether the transcript scroller has completed a layout pass. List
-    /// readers (`logical_scroll_top`) are unsettled before the first layout,
-    /// so overlay visibility must wait for it. Reset with the transcript.
-    transcript_layout_settled: bool,
-    /// Snapshot of conversation-search matches for overlay cycling, seeded
-    /// by search jumps and cleared on session switch or dismiss.
-    filter_matches: Option<FilterMatches>,
     activity_projection_cache: Option<inspector::ActivityProjectionCache>,
     output_view_cache: Option<inspector::OutputViewCache>,
     /// Bounded tails for expanded transcript tool rows, keyed by row id and
@@ -477,19 +474,7 @@ struct DesktopView {
     /// to 128 KB, so expanded rows resolve through `resolve_tool_tail`
     /// instead of recomputing per frame.
     tool_tail_cache: HashMap<String, inspector::ToolTailCacheEntry>,
-    /// Markdown style for transcript rows, rebuilt once per `render_transcript`
-    /// call so visible rows clone instead of rebuilding it each. Rows are only
-    /// reachable through `render_transcript`, so the field is always fresh
-    /// where it is read; the fallback covers hypothetical direct row renders.
-    transcript_markdown_style: Option<TextViewStyle>,
     selected_output_id: Option<String>,
-    transcript_focus: FocusHandle,
-    /// Keyboard highlight for Up/Down transcript navigation (message id).
-    /// Reveals the same row actions as hover; Esc leaves it as position memory.
-    keyboard_focused_message: Option<String>,
-    /// Transient search/deeplink tint; the generation guards stale expiry (see `TranscriptFlash`).
-    transcript_flash: Option<TranscriptFlash>,
-    transcript_flash_generation: u64,
     running: bool,
     /// Whether the active turn has produced transcript content. Meaningful
     /// only while `running`: reset when a turn begins (submit, `TurnStarted`),
@@ -533,7 +518,6 @@ struct DesktopView {
     login_item_status: Option<login_items::LoginItemStatus>,
     system_motion_baseline: bool,
     default_code_font: gpui_kit::SharedString,
-    hovered_message: Option<String>,
 }
 
 #[cfg(test)]

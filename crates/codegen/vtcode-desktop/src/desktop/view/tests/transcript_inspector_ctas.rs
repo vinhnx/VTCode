@@ -183,7 +183,7 @@ fn tool_output_cta_selects_that_tool_output_and_hides_without_output(cx: &mut Te
         window.render_frame(cx);
         // The output and copy actions remain visible even after hover and
         // keyboard highlighting leave the row.
-        view.update(cx, |view, _| view.keyboard_focused_message = None);
+        view.update(cx, |view, _| view.transcript_view.keyboard_focused_message = None);
         window.hover("transcript-scroll", cx);
         window.render_frame(cx);
         assert!(window.try_find("tool-open-output-second").is_some(), "jump keeps its space");
@@ -517,14 +517,14 @@ fn activity_group_cta_recedes_until_hover_or_focus(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.find("activity-group-open-activity-read").visible(), "hover reveals the CTA");
         assert_eq!(window.find("transcript-row-read").bounds(), row, "reveal must not reflow the row");
-        assert_eq!(view.read(cx).hovered_message.as_deref(), Some("read"));
+        assert_eq!(view.read(cx).transcript_view.hovered_message.as_deref(), Some("read"));
         // Leaving hides again.
         window.hover("transcript-scroll", cx);
         window.render_frame(cx);
         assert!(!window.find("activity-group-open-activity-read").visible(), "leaving hides the CTA");
-        assert!(view.read(cx).hovered_message.is_none());
+        assert!(view.read(cx).transcript_view.hovered_message.is_none());
         // Keyboard highlight reveals without the mouse.
-        view.update(cx, |view, _| view.keyboard_focused_message = Some("read".into()));
+        view.update(cx, |view, _| view.transcript_view.keyboard_focused_message = Some("read".into()));
         window.render_frame(cx);
         assert!(window.find("activity-group-open-activity-read").visible(), "focus reveals the CTA");
     })

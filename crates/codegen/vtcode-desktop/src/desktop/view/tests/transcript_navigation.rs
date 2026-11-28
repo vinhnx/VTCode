@@ -19,12 +19,12 @@ fn transcript_arrows_navigate_messages_reveal_actions_and_escape_returns_to_comp
         });
         window.render_frame(cx);
         focus_element_by_tab(window, "transcript-scroll", cx);
-        assert!(view.read(cx).transcript_focus.is_focused(window));
+        assert!(view.read(cx).transcript_view.transcript_focus.is_focused(window));
         let row = window.find("transcript-row-nav-assistant-1").bounds();
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("nav-user-1"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("nav-user-1"));
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("nav-assistant-1"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("nav-assistant-1"));
         window.render_frame(cx);
         assert!(
             window.try_find("copy-message-nav-assistant-1").is_none(),
@@ -36,7 +36,7 @@ fn transcript_arrows_navigate_messages_reveal_actions_and_escape_returns_to_comp
         );
         assert_eq!(window.find("transcript-row-nav-assistant-1").bounds(), row, "highlight must not reflow the row");
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("nav-assistant-2"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("nav-assistant-2"));
         window.render_frame(cx);
         assert!(
             window.try_find("copy-message-nav-assistant-2").is_some(),
@@ -44,17 +44,17 @@ fn transcript_arrows_navigate_messages_reveal_actions_and_escape_returns_to_comp
         );
         window.press("down", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             Some("nav-assistant-2"),
             "navigation clamps at the last message"
         );
         window.press("up", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("nav-assistant-1"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("nav-assistant-1"));
         window.render_frame(cx);
         assert!(window.try_find("copy-message-nav-assistant-2").is_none(), "reveal follows the highlight");
         window.press("up", cx);
         window.press("up", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("nav-user-1"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("nav-user-1"));
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(
@@ -67,7 +67,7 @@ fn transcript_arrows_navigate_messages_reveal_actions_and_escape_returns_to_comp
             "escape returns to the composer"
         );
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             Some("nav-user-1"),
             "escape keeps the highlight as position memory"
         );
@@ -92,19 +92,19 @@ fn transcript_nav_skips_collapsed_activity_members(cx: &mut TestAppContext) {
             }
         });
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.transcript_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.transcript_view.transcript_focus.focus(window, cx));
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("nav-first"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("nav-first"));
         window.press("down", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             Some("nav-last"),
             "collapsed members are skipped"
         );
-        view.update(cx, |view, _| view.keyboard_focused_message = None);
+        view.update(cx, |view, _| view.transcript_view.keyboard_focused_message = None);
         window.press("up", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             Some("nav-last"),
             "up from nothing starts at the last visible message"
         );
@@ -136,7 +136,7 @@ fn transcript_row_click_anchors_highlight_without_moving_the_viewport(cx: &mut T
         let bounds = window.find("transcript-row-click-first").bounds();
         window.click("transcript-row-click-first", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("click-first"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("click-first"));
         assert!(window.try_find("transcript-focus-rail-click-first").is_some(), "click paints the rail");
         assert_eq!(window.find("transcript-row-click-first").bounds(), bounds, "anchor must not reflow the row");
         let after = scroller.read(cx).logical_scroll_top();
@@ -145,7 +145,7 @@ fn transcript_row_click_anchors_highlight_without_moving_the_viewport(cx: &mut T
         // A second click moves the anchor: different target, different rail.
         window.click("transcript-row-click-second", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("click-second"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("click-second"));
         assert!(window.try_find("transcript-focus-rail-click-first").is_none());
         assert!(window.try_find("transcript-focus-rail-click-second").is_some());
     })
@@ -210,7 +210,7 @@ fn transcript_selection_drag_does_not_anchor_the_row(cx: &mut TestAppContext) {
             "dragging over assistant prose must select text"
         );
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             None,
             "releasing a selection drag must not move the keyboard anchor"
         );
@@ -326,7 +326,7 @@ fn activity_rows_jump_to_live_messages_and_hide_for_restored_history(cx: &mut Te
         window.click("activity-jump-deploy-live", cx);
         window.render_frame(cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_message.as_deref(),
+            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
             Some("deploy-live"),
             "click anchors synchronously"
         );
@@ -421,7 +421,7 @@ fn filter_match_pill_cycles_search_matches_and_wraps(cx: &mut TestAppContext) {
         window.click("transcript-filter-next", cx);
         window.render_frame(cx);
         assert_eq!(scroller.read(cx).logical_scroll_top().item_ix, 17, "cycle reveals and lands on the tool match");
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("needle-tool"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("needle-tool"));
         assert_eq!(window.find("transcript-filter-next").label(), Some("Next match (3/3)"));
         window.click("transcript-filter-next", cx);
         window.render_frame(cx);
@@ -473,7 +473,7 @@ fn filter_matches_cover_fuzzy_only_picks_and_dismiss_or_reset_clears(cx: &mut Te
         window.render_frame(cx);
         assert!(window.try_find("transcript-filter-next").is_none(), "dismiss clears the pill");
         assert!(window.try_find("transcript-filter-clear").is_none(), "dismiss clears itself");
-        assert!(view.read(cx).filter_matches.is_none());
+        assert!(view.read(cx).transcript_view.filter_matches.is_none());
         // Non-search jumps never seed the cycle, even with a stale query.
         view.update(cx, |view, cx| {
             view.palette_panel.palette_query = "needle".into();
@@ -505,7 +505,7 @@ fn filter_matches_cover_fuzzy_only_picks_and_dismiss_or_reset_clears(cx: &mut Te
         window.render_frame(cx);
         assert!(window.try_find("transcript-filter-next").is_some());
         view.update(cx, |view, _| view.reset_session_state());
-        assert!(view.read(cx).filter_matches.is_none());
+        assert!(view.read(cx).transcript_view.filter_matches.is_none());
     })
     .unwrap();
 }
@@ -568,7 +568,7 @@ fn filter_cycle_skips_evicted_matches_and_clears_when_empty(cx: &mut TestAppCont
         window.click("transcript-filter-next", cx);
         window.render_frame(cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("needle-beta"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("needle-beta"));
         assert_eq!(window.find("transcript-filter-next").label(), Some("Next match (2/2)"));
         // Evict everything; the cycle clears itself instead of stranding.
         view.update(cx, |view, _| {
@@ -584,7 +584,7 @@ fn filter_cycle_skips_evicted_matches_and_clears_when_empty(cx: &mut TestAppCont
         window.click("transcript-filter-next", cx);
         window.render_frame(cx);
         assert!(window.try_find("transcript-filter-next").is_none(), "empty cycle clears the pill");
-        assert!(view.read(cx).filter_matches.is_none());
+        assert!(view.read(cx).transcript_view.filter_matches.is_none());
     })
     .unwrap();
 }
@@ -624,7 +624,7 @@ fn search_jump_flashes_landing_row_and_expiry_clears_only_its_generation(cx: &mu
             );
         });
         window.render_frame(cx);
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), Some("flash-target"));
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), Some("flash-target"));
         assert!(view.read(cx).transcript_row_flashed("flash-target"));
         assert!(window.try_find("transcript-flash-flash-target").is_some(), "landing row tints");
         assert!(window.try_find("transcript-flash-flash-first").is_none(), "neighbors stay untinted");
@@ -708,7 +708,7 @@ fn deeplink_jump_flashes_without_seeding_filter_and_reset_clears(cx: &mut TestAp
         view.update(cx, |view, _| view.reset_session_state());
         window.render_frame(cx);
         assert!(window.try_find("transcript-flash-deep-target").is_none(), "reset clears the tint");
-        assert!(view.read(cx).transcript_flash.is_none());
+        assert!(view.read(cx).transcript_view.transcript_flash.is_none());
     })
     .unwrap();
 }
@@ -728,8 +728,8 @@ fn jump_to_unknown_message_leaves_state_untouched(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let jumped = view.update(cx, |view, cx| view.jump_to_transcript_item("missing-id", window, cx));
         assert!(!jumped);
-        assert!(view.read(cx).keyboard_focused_message.is_none(), "failed jumps set no anchor");
-        assert!(view.read(cx).transcript_flash.is_none(), "failed jumps tint nothing");
+        assert!(view.read(cx).transcript_view.keyboard_focused_message.is_none(), "failed jumps set no anchor");
+        assert!(view.read(cx).transcript_view.transcript_flash.is_none(), "failed jumps tint nothing");
     })
     .unwrap();
 }
@@ -798,9 +798,9 @@ fn snake_case_tool_queries_match_projected_rows_by_raw_name(cx: &mut TestAppCont
         // A picked id outside the transcript cannot join the set, so a
         // snapshot proves the query itself matched a row.
         view.remember_filter_matches("edit_file", "no-such-row");
-        assert!(view.filter_matches.is_some(), "snake_case queries match via the carried raw name");
+        assert!(view.transcript_view.filter_matches.is_some(), "snake_case queries match via the carried raw name");
         view.remember_filter_matches("zzz-no-such-tool", "no-such-row");
-        assert!(view.filter_matches.is_none(), "unrelated queries still match nothing");
+        assert!(view.transcript_view.filter_matches.is_none(), "unrelated queries still match nothing");
     });
     let _ = window;
 }

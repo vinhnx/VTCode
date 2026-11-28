@@ -91,7 +91,7 @@ fn activity_enter_is_inert_and_buttons_keep_tab_stops(cx: &mut TestAppContext) {
             crate::desktop::inspector::InspectorTab::Activity,
             "enter must not open the output tab"
         );
-        assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), None, "enter must not jump");
+        assert_eq!(view.read(cx).transcript_view.keyboard_focused_message.as_deref(), None, "enter must not jump");
         // Both row actions stay Tab-reachable instead.
         focus_element_by_tab(window, "activity-output-build", cx);
         focus_element_by_tab(window, "activity-jump-build", cx);

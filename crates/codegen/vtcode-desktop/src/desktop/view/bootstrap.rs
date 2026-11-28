@@ -27,6 +27,7 @@ use super::submission_drafts_state::SubmissionDraftsState;
 use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::theme_picker_state::ThemePickerState;
+use super::transcript_view_state::TranscriptViewState;
 use super::trust_panel_state::TrustPanelState;
 use super::turn_lifecycle_state::TurnLifecycleState;
 use super::webmcp_panel_state::WebmcpPanelState;
@@ -388,19 +389,13 @@ impl DesktopView {
             active_primary_agent_display: None,
             transcript: Transcript::default(),
             message_scroller,
-            transcript_layout_settled: false,
-            filter_matches: None,
+            transcript_view: TranscriptViewState::new(cx),
             restored_history: RestoredHistoryState::default(),
             activity_projection_cache: None,
             output_view_cache: None,
             tool_tail_cache: HashMap::new(),
-            transcript_markdown_style: None,
             selected_output_id: None,
             turn_lifecycle: TurnLifecycleState::default(),
-            transcript_focus: cx.focus_handle().tab_stop(true),
-            keyboard_focused_message: None,
-            transcript_flash: None,
-            transcript_flash_generation: 0,
             running: false,
             turn_content_seen: false,
             status: rust_i18n::t!("app.workspace.startup_hint").to_string(),
@@ -504,7 +499,6 @@ impl DesktopView {
             preferences,
             login_item_status: None,
             system_motion_baseline,
-            hovered_message: None,
         }
     }
 }

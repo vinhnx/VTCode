@@ -124,7 +124,7 @@ fn long_command_wraps_and_copies_without_overlaying_code(cx: &mut TestAppContext
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.keyboard_focused_message = Some("long-command".into());
+            view.transcript_view.keyboard_focused_message = Some("long-command".into());
             cx.notify();
         });
         window.render_frame(cx);
@@ -137,7 +137,7 @@ fn long_command_wraps_and_copies_without_overlaying_code(cx: &mut TestAppContext
             "copy {:?}, code {:?}, selected {:?}",
             copy.bounds(),
             code.bounds(),
-            view.read(cx).keyboard_focused_message
+            view.read(cx).transcript_view.keyboard_focused_message
         );
         assert!(copy.bounds().bottom() <= code.bounds().top());
         window.click("copy-tool-command-long-command", cx);
@@ -183,7 +183,7 @@ fn keyboard_can_expand_tool_and_copy_command_without_row_selection(cx: &mut Test
         focus_element_by_tab(window, "tool-keyboard-command", cx);
         window.press("enter", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).keyboard_focused_message.is_none());
+        assert!(view.read(cx).transcript_view.keyboard_focused_message.is_none());
         focus_element_by_tab(window, "copy-tool-command-keyboard-command", cx);
         window.press("enter", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("printf 'a b'"));
