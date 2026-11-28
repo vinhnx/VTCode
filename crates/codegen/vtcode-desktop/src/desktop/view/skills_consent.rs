@@ -18,7 +18,7 @@ impl DesktopView {
     /// Deferred while another modal owns the overlay layer; the next snapshot
     /// retries. Older services omit the state and never trigger the card.
     pub(super) fn maybe_open_skills_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.skills_consent_seen || self.skills_consent_open {
+        if self.confirm_dialogs.skills_consent_seen || self.confirm_dialogs.skills_consent_open {
             return;
         }
         let unasked = self.configuration.as_ref().is_some_and(|configuration| {
@@ -28,8 +28,8 @@ impl DesktopView {
             return;
         }
         if self.trust_panel.workspace_trust_confirm.is_some()
-            || self.full_access_confirm.is_some()
-            || self.running_confirm.is_some()
+            || self.confirm_dialogs.full_access_confirm.is_some()
+            || self.confirm_dialogs.running_confirm.is_some()
             || self.about_panel.about_open
         {
             return;
@@ -37,15 +37,15 @@ impl DesktopView {
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
         self.close_attachment_picker(window, cx);
-        self.skills_consent_open = true;
-        self.skills_consent_seen = true;
-        self.skills_consent_focus.focus(window, cx);
+        self.confirm_dialogs.skills_consent_open = true;
+        self.confirm_dialogs.skills_consent_seen = true;
+        self.confirm_dialogs.skills_consent_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn dismiss_skills_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        self.skills_consent_open = false;
+        self.confirm_dialogs.skills_consent_open = false;
         self.focus_composer(window, cx);
         cx.notify();
     }
@@ -68,7 +68,7 @@ impl DesktopView {
         };
         if self.request(protocol::method::CONFIG_SETTINGS_WRITE, json!(params)) {
             self.disarm_double_escape();
-            self.skills_consent_open = false;
+            self.confirm_dialogs.skills_consent_open = false;
             self.config_page.config_write_pending = true;
             self.session_load.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
             self.status = rust_i18n::t!("app.configuration.saving_settings").to_string();
@@ -84,7 +84,7 @@ impl DesktopView {
     pub(super) fn render_skills_consent(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        if !self.skills_consent_open {
+        if !self.confirm_dialogs.skills_consent_open {
             return div().into_any_element();
         }
         let paragraph = |text: &str| div().text_sm().text_color(colors.muted_foreground).child(text.to_string());
@@ -100,8 +100,8 @@ impl DesktopView {
                 div()
                     .id("skills-consent-dialog")
                     .test_support()
-                    .track_focus(&self.skills_consent_focus)
-                    .focus_trap("skills-consent-dialog", &self.skills_consent_focus)
+                    .track_focus(&self.confirm_dialogs.skills_consent_focus)
+                    .focus_trap("skills-consent-dialog", &self.confirm_dialogs.skills_consent_focus)
                     // Click-away dismisses without answering (asks again next
                     // launch); only the buttons persist an answer.
                     .on_mouse_down_out(move |_, window, cx| {

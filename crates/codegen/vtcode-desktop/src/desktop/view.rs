@@ -234,6 +234,8 @@ mod settings_page_state;
 use settings_page_state::SettingsPageState;
 mod workspace_selection_state;
 use workspace_selection_state::WorkspaceSelectionState;
+mod confirm_dialogs_state;
+use confirm_dialogs_state::ConfirmDialogsState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -444,6 +446,8 @@ struct DesktopView {
     pub(super) settings_page: SettingsPageState,
     /// Native folder dialog, picker popover, and folder canonicalization.
     pub(super) workspace_selection: WorkspaceSelectionState,
+    /// Full-access, skills consent, and running-switch confirmations.
+    pub(super) confirm_dialogs: ConfirmDialogsState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -501,13 +505,6 @@ struct DesktopView {
     error: Option<String>,
     configuration: Option<ConfigurationSnapshot>,
     pending_permission_choice: Option<protocol::PermissionMode>,
-    full_access_confirm: Option<FullAccessConfirmState>,
-    full_access_focus: FocusHandle,
-    skills_consent_open: bool,
-    skills_consent_seen: bool,
-    skills_consent_focus: FocusHandle,
-    running_confirm: Option<RunningSwitch>,
-    running_confirm_focus: FocusHandle,
     armed_running_switch: Option<RunningSwitch>,
     service_info: Option<protocol::InitializeResult>,
     question_answer: Entity<TextareaState>,

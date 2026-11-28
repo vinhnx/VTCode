@@ -632,16 +632,16 @@ impl Render for DesktopView {
         {
             body = body.child(self.render_command_palette(state, window, cx));
         }
-        if self.full_access_confirm.is_some() {
+        if self.confirm_dialogs.full_access_confirm.is_some() {
             body = body.child(self.render_full_access_confirm(cx));
         }
         if self.trust_panel.workspace_trust_confirm.is_some() {
             body = body.child(self.render_trust_consent(cx));
         }
-        if self.running_confirm.is_some() {
+        if self.confirm_dialogs.running_confirm.is_some() {
             body = body.child(self.render_running_confirm(cx));
         }
-        if self.skills_consent_open {
+        if self.confirm_dialogs.skills_consent_open {
             body = body.child(self.render_skills_consent(cx));
         }
         if self.tag_panel.tag_manager_open {

@@ -511,17 +511,17 @@ impl DesktopView {
         } else if self.tag_panel.tag_manager_open {
             self.disarm_double_escape();
             self.close_tag_manager(window, cx);
-        } else if self.running_confirm.is_some() {
+        } else if self.confirm_dialogs.running_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_running_confirm(window, cx);
         } else if self.trust_panel.workspace_trust_confirm.is_some() {
             // Painted after the full-access modal, so Escape reaches it first.
             self.disarm_double_escape();
             self.cancel_trust_consent(window, cx);
-        } else if self.full_access_confirm.is_some() {
+        } else if self.confirm_dialogs.full_access_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_full_access_confirm(window, cx);
-        } else if self.skills_consent_open {
+        } else if self.confirm_dialogs.skills_consent_open {
             self.disarm_double_escape();
             self.dismiss_skills_consent(window, cx);
         } else if self.workspace_files.file_rename.is_some() {

@@ -23,7 +23,7 @@ fn full_access_modal_requires_acknowledge_before_confirm(cx: &mut TestAppContext
             );
         });
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_some());
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_some());
         assert!(window.try_find("full-access-confirm-dialog").is_some());
     })
     .unwrap();
@@ -34,7 +34,7 @@ fn full_access_modal_requires_acknowledge_before_confirm(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         window.click("full-access-confirm", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_some());
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_some());
     })
     .unwrap();
     cx.run_until_parked();
@@ -46,7 +46,7 @@ fn full_access_modal_requires_acknowledge_before_confirm(cx: &mut TestAppContext
         window.render_frame(cx);
         window.click("full-access-confirm", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_none());
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_none());
     })
     .unwrap();
     cx.run_until_parked();
@@ -69,10 +69,10 @@ fn full_access_modal_requires_acknowledge_before_confirm(cx: &mut TestAppContext
             );
         });
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_some());
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_some());
         window.click("full-access-cancel", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_none());
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_none());
     })
     .unwrap();
     cx.run_until_parked();
@@ -95,11 +95,11 @@ fn clicking_outside_cancels_full_access(cx: &mut TestAppContext) {
             );
         });
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_some());
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_some());
         assert!(window.try_find("full-access-confirm-dialog").is_some());
         window.click("message-composer-frame", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_none(), "clicking away cancels");
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_none(), "clicking away cancels");
         assert!(window.try_find("full-access-confirm-dialog").is_none());
     })
     .unwrap();
@@ -125,7 +125,7 @@ fn escape_cancels_full_access_without_sending(cx: &mut TestAppContext) {
         assert!(window.try_find("full-access-confirm-dialog").is_some());
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).full_access_confirm.is_none(), "Escape cancels the modal");
+        assert!(view.read(cx).confirm_dialogs.full_access_confirm.is_none(), "Escape cancels the modal");
         assert!(
             view.read(cx)
                 .composer_panel

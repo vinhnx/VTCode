@@ -138,7 +138,7 @@ impl DesktopView {
     /// unanswered modal or an armed wait. While set, every New/Switch/Close
     /// entry stays dark so intents can neither swap nor double.
     pub(super) fn running_switch_pending(&self) -> bool {
-        self.running_confirm.is_some() || self.armed_running_switch.is_some()
+        self.confirm_dialogs.running_confirm.is_some() || self.armed_running_switch.is_some()
     }
 
     /// Whether a session change may proceed via the stop-then-proceed

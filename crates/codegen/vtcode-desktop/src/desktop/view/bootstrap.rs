@@ -7,6 +7,7 @@ use super::appearance_controls_state::AppearanceControlsState;
 use super::attachment_panel_state::AttachmentPanelState;
 use super::composer_panel_state::ComposerPanelState;
 use super::config_page_state::ConfigPageState;
+use super::confirm_dialogs_state::ConfirmDialogsState;
 use super::diagnostics_panel_state::DiagnosticsPanelState;
 use super::goal_bar_state::GoalBarState;
 use super::inspector_state::InspectorState;
@@ -409,15 +410,9 @@ impl DesktopView {
             error: None,
             configuration: None,
             pending_permission_choice: None,
-            full_access_confirm: None,
-            full_access_focus: cx.focus_handle(),
+            confirm_dialogs: ConfirmDialogsState::new(cx),
             trust_panel: TrustPanelState::new(cx),
             diagnostics_panel: DiagnosticsPanelState::default(),
-            skills_consent_open: false,
-            skills_consent_seen: false,
-            skills_consent_focus: cx.focus_handle(),
-            running_confirm: None,
-            running_confirm_focus: cx.focus_handle(),
             armed_running_switch: None,
             about_panel: AboutPanelState::new(cx),
             app_update: AppUpdateState::default(),

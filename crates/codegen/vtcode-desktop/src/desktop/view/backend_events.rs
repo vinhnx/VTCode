@@ -161,8 +161,8 @@ impl DesktopView {
             || self.about_panel.license_viewer.is_some()
             || self.about_panel.changelog_open
             || self.attachment_panel.attachment_picker.is_some()
-            || self.full_access_confirm.is_some()
-            || self.running_confirm.is_some()
+            || self.confirm_dialogs.full_access_confirm.is_some()
+            || self.confirm_dialogs.running_confirm.is_some()
             || self.workspace_files.file_rename.is_some()
             || self.about_panel.about_open;
         if interaction_replaced && !overlay_open && !self.terminal_panel.terminal_focus.contains_focused(window, cx) {

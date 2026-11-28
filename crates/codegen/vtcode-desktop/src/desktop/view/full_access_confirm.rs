@@ -27,24 +27,24 @@ impl DesktopView {
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
         self.close_attachment_picker(window, cx);
-        self.full_access_confirm = Some(FullAccessConfirmState {
+        self.confirm_dialogs.full_access_confirm = Some(FullAccessConfirmState {
             options,
             workspace: self.workspace.clone(),
             acknowledged: false,
         });
-        self.full_access_focus.focus(window, cx);
+        self.confirm_dialogs.full_access_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn cancel_full_access_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        self.full_access_confirm = None;
+        self.confirm_dialogs.full_access_confirm = None;
         self.focus_composer(window, cx);
         cx.notify();
     }
 
     pub(super) fn confirm_full_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = self.full_access_confirm.take() else {
+        let Some(state) = self.confirm_dialogs.full_access_confirm.take() else {
             return;
         };
         self.disarm_double_escape();
@@ -64,7 +64,7 @@ impl DesktopView {
     pub(super) fn render_full_access_confirm(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        let Some(state) = self.full_access_confirm.as_ref() else {
+        let Some(state) = self.confirm_dialogs.full_access_confirm.as_ref() else {
             return div().into_any_element();
         };
         let acknowledged = state.acknowledged;
@@ -99,8 +99,8 @@ impl DesktopView {
                 div()
                     .id("full-access-confirm-dialog")
                     .test_support()
-                    .track_focus(&self.full_access_focus)
-                    .focus_trap("full-access-confirm-dialog", &self.full_access_focus)
+                    .track_focus(&self.confirm_dialogs.full_access_focus)
+                    .focus_trap("full-access-confirm-dialog", &self.confirm_dialogs.full_access_focus)
                     // Click-away cancellation, mirroring the palette panel: a
                     // press on the scrim cancels through the Cancel path.
                     .on_mouse_down_out(move |_, window, cx| {
@@ -169,7 +169,7 @@ impl DesktopView {
                             .checked(acknowledged)
                             .cursor_pointer()
                             .on_change(cx.listener(|view, checked: &bool, _, cx| {
-                                if let Some(state) = view.full_access_confirm.as_mut() {
+                                if let Some(state) = view.confirm_dialogs.full_access_confirm.as_mut() {
                                     state.acknowledged = *checked;
                                     cx.notify();
                                 }

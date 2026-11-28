@@ -499,9 +499,9 @@ impl DesktopView {
                 .configuration
                 .as_ref()
                 .is_none_or(|config| !config.workspace_trust.is_restricted())
-            || self.skills_consent_open
-            || self.full_access_confirm.is_some()
-            || self.running_confirm.is_some()
+            || self.confirm_dialogs.skills_consent_open
+            || self.confirm_dialogs.full_access_confirm.is_some()
+            || self.confirm_dialogs.running_confirm.is_some()
             || self.tag_panel.tag_manager_open
             || self.workspace_files.file_rename.is_some()
             || self.about_panel.about_open
@@ -545,7 +545,7 @@ impl DesktopView {
     fn begin_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>, first_prompt: bool) {
         if self.trust_panel.workspace_trust_pending
             || self.running
-            || self.skills_consent_open
+            || self.confirm_dialogs.skills_consent_open
             || self.configuration.as_ref().is_some_and(|c| c.workspace_trust.is_full_auto())
         {
             return;

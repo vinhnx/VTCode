@@ -46,11 +46,11 @@ fn unasked_snapshot_opens_consent_and_allow_writes_user_grant(cx: &mut TestAppCo
 
     discover_with_consent(&view, window, Some("unasked"), cx);
     cx.update_window(window, |_, window, cx| {
-        assert!(view.read(cx).skills_consent_open);
+        assert!(view.read(cx).confirm_dialogs.skills_consent_open);
         assert!(window.try_find("skills-consent-dialog").is_some());
         window.click("skills-consent-allow", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).skills_consent_open, "answer closes the card");
+        assert!(!view.read(cx).confirm_dialogs.skills_consent_open, "answer closes the card");
     })
     .unwrap();
     cx.run_until_parked();
@@ -67,7 +67,7 @@ fn unasked_snapshot_opens_consent_and_allow_writes_user_grant(cx: &mut TestAppCo
     // Seen once per launch: a second snapshot does not reopen.
     discover_with_consent(&view, window, Some("unasked"), cx);
     cx.update_window(window, |_, window, cx| {
-        assert!(!view.read(cx).skills_consent_open);
+        assert!(!view.read(cx).confirm_dialogs.skills_consent_open);
         assert!(window.try_find("skills-consent-dialog").is_none());
     })
     .unwrap();
@@ -89,7 +89,7 @@ fn decline_writes_user_false(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.click("skills-consent-decline", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).skills_consent_open);
+        assert!(!view.read(cx).confirm_dialogs.skills_consent_open);
     })
     .unwrap();
     cx.run_until_parked();
@@ -121,7 +121,7 @@ fn escape_dismisses_consent_without_sending(cx: &mut TestAppContext) {
         assert!(window.try_find("skills-consent-dialog").is_some());
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).skills_consent_open, "Escape dismisses the card");
+        assert!(!view.read(cx).confirm_dialogs.skills_consent_open, "Escape dismisses the card");
         assert!(
             view.read(cx)
                 .composer_panel
@@ -152,7 +152,7 @@ fn answered_states_never_open_consent(cx: &mut TestAppContext) {
     for state in [Some("granted"), Some("declined"), Some("grandfathered"), None] {
         discover_with_consent(&view, window, state, cx);
         cx.update_window(window, |_, window, cx| {
-            assert!(!view.read(cx).skills_consent_open, "state {state:?} must not open the card");
+            assert!(!view.read(cx).confirm_dialogs.skills_consent_open, "state {state:?} must not open the card");
             assert!(window.try_find("skills-consent-dialog").is_none());
         })
         .unwrap();

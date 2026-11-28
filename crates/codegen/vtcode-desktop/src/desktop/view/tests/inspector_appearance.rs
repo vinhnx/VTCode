@@ -378,7 +378,10 @@ fn palette_filters_unavailable_commands_as_session_state_changes(cx: &mut TestAp
             );
             view.run_palette_action(super::super::PaletteAction::CloseSession, window, cx);
             assert!(view.palette_panel.palette.is_none(), "confirming a running session change closes the palette");
-            assert!(view.running_confirm.is_some(), "active work reroutes through the stop-then-proceed confirm");
+            assert!(
+                view.confirm_dialogs.running_confirm.is_some(),
+                "active work reroutes through the stop-then-proceed confirm"
+            );
         });
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());

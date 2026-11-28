@@ -276,7 +276,7 @@ fn armed_switch_dropped_on_service_exit(cx: &mut TestAppContext) {
         window.render_frame(cx);
         view.update(cx, |view, _| {
             assert!(view.armed_running_switch.is_none(), "exit clears the armed wait");
-            assert!(view.running_confirm.is_none(), "exit clears the modal");
+            assert!(view.confirm_dialogs.running_confirm.is_none(), "exit clears the modal");
         });
         assert!(window.try_find("running-confirm-dialog").is_none());
         assert!(requests.try_recv().is_err(), "a dead service receives no deferred send");
@@ -456,7 +456,7 @@ fn running_switch_funnel_blocks_reentrant_intents(cx: &mut TestAppContext) {
         assert_eq!(window.find("session-thread-a").disabled(), Some(true), "armed wait darkens switches");
         view.update(cx, |view, cx| {
             assert!(!view.load_session_from_ui("thread-a".into(), window, cx), "armed wait refuses routing");
-            assert!(view.running_confirm.is_none(), "no second modal over an armed wait");
+            assert!(view.confirm_dialogs.running_confirm.is_none(), "no second modal over an armed wait");
         });
         view.update(cx, |view, cx| {
             view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);

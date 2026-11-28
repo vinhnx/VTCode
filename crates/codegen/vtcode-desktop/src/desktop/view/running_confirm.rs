@@ -43,21 +43,21 @@ impl DesktopView {
         if self.running_switch_pending() {
             // The funnel is owned: never swap intents, just hand focus back.
             // Unreachable from gated UI entries; slash and tests route here.
-            self.running_confirm_focus.focus(window, cx);
+            self.confirm_dialogs.running_confirm_focus.focus(window, cx);
             cx.notify();
             return;
         }
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
         self.close_attachment_picker(window, cx);
-        self.running_confirm = Some(RunningSwitch { intent, workspace: self.workspace.clone() });
-        self.running_confirm_focus.focus(window, cx);
+        self.confirm_dialogs.running_confirm = Some(RunningSwitch { intent, workspace: self.workspace.clone() });
+        self.confirm_dialogs.running_confirm_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn cancel_running_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        self.running_confirm = None;
+        self.confirm_dialogs.running_confirm = None;
         // Route-aware: the modal can stand over the browser or settings,
         // where the composer is unmounted.
         self.focus_route(self.current_route(), window, cx);
@@ -65,7 +65,7 @@ impl DesktopView {
     }
 
     pub(super) fn confirm_running_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(switch) = self.running_confirm.take() else {
+        let Some(switch) = self.confirm_dialogs.running_confirm.take() else {
             return;
         };
         self.disarm_double_escape();
@@ -140,7 +140,7 @@ impl DesktopView {
     /// Drop the modal and any armed wait: the service is gone or the session
     /// was reset, so the deferred send has no valid target anymore.
     pub(super) fn interrupt_armed_running_switch(&mut self) {
-        self.running_confirm = None;
+        self.confirm_dialogs.running_confirm = None;
         self.armed_running_switch = None;
     }
 
@@ -168,7 +168,7 @@ impl DesktopView {
     pub(super) fn render_running_confirm(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        let Some(switch) = self.running_confirm.as_ref() else {
+        let Some(switch) = self.confirm_dialogs.running_confirm.as_ref() else {
             return div().into_any_element();
         };
         let running_title = self
@@ -193,8 +193,8 @@ impl DesktopView {
                 div()
                     .id("running-confirm-dialog")
                     .test_support()
-                    .track_focus(&self.running_confirm_focus)
-                    .focus_trap("running-confirm-dialog", &self.running_confirm_focus)
+                    .track_focus(&self.confirm_dialogs.running_confirm_focus)
+                    .focus_trap("running-confirm-dialog", &self.confirm_dialogs.running_confirm_focus)
                     // Click-away cancellation, mirroring the palette panel: a
                     // press on the scrim cancels through the Cancel path.
                     .on_mouse_down_out(move |_, window, cx| {
