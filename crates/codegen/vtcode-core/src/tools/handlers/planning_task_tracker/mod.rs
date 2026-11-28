@@ -534,9 +534,13 @@ impl PlanningTaskTrackerTool {
         let markdown = document.to_markdown();
         let mut artifacts =
             vec![TrackerArtifact::new(tracker_file.clone(), markdown.clone(), "plan task tracker file").await?];
-        if let Some(task_file) = self.global_task_file() {
-            artifacts
-                .push(TrackerArtifact::new(task_file, Self::global_task_markdown(document), "task checklist").await?);
+        if let (Some(task_file), Some(workspace)) = (self.global_task_file(), self.state.workspace_root()) {
+            let global = crate::core::agent::harness_artifacts::with_plan_tracker_provenance(
+                &Self::global_task_markdown(document),
+                &workspace,
+                &tracker_file,
+            );
+            artifacts.push(TrackerArtifact::new(task_file, global, "task checklist").await?);
         }
         if let Some(plan_file) = self.state.get_plan_file()
             && let Some(artifact) = TrackerArtifact::embedded_plan(plan_file, &markdown).await?

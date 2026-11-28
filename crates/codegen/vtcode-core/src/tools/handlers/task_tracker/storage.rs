@@ -151,11 +151,25 @@ impl TaskTrackerTool {
         ensure_dir_exists(&dir)
             .await
             .with_context(|| format!("Failed to create tasks directory: {}", dir.display()))?;
-        let md = checklist.to_markdown();
+        let md = self.global_markdown(checklist).await;
         write_tracker_artifact(&self.task_file(), &md, "task checklist")
             .await
             .with_context(|| "Failed to write task checklist")?;
         Ok(())
+    }
+
+    /// `current_task.md` body for `checklist`, stamped with the active plan
+    /// tracker it mirrors (see `with_plan_tracker_provenance`).
+    async fn global_markdown(&self, checklist: &TaskChecklist) -> String {
+        let markdown = checklist.to_markdown();
+        match self.plan_task_file().await {
+            Some(tracker_file) => crate::core::agent::harness_artifacts::with_plan_tracker_provenance(
+                &markdown,
+                &self.workspace_root,
+                &tracker_file,
+            ),
+            None => markdown,
+        }
     }
 
     pub(super) async fn save_plan_mirror_to_file(&self, tracker_file: &Path, checklist: &TaskChecklist) -> Result<()> {
@@ -261,7 +275,16 @@ impl TaskTrackerTool {
             return Ok(None);
         }
 
-        let selected = if global_exists && plan_exists {
+        let selected = if global_exists
+            && plan_exists
+            && let Some(path) = plan_file.as_ref()
+            && !self.global_mirrors_plan(&task_file, path).await
+        {
+            // The shared `current_task.md` was not written from this plan's
+            // tracker (another session, another plan, or a plain tracker):
+            // never adopt it, whatever its mtime.
+            TrackerSource::Plan
+        } else if global_exists && plan_exists {
             let global_modified = tokio::fs::metadata(&task_file).await.ok().and_then(|meta| meta.modified().ok());
             let plan_modified = match &plan_file {
                 Some(path) => tokio::fs::metadata(path).await.ok().and_then(|meta| meta.modified().ok()),
@@ -301,9 +324,16 @@ impl TaskTrackerTool {
         Ok(loaded)
     }
 
+    async fn global_mirrors_plan(&self, task_file: &Path, tracker_file: &Path) -> bool {
+        tokio::fs::read_to_string(task_file).await.is_ok_and(|content| {
+            crate::core::agent::harness_artifacts::mirrors_plan_tracker(&content, &self.workspace_root, tracker_file)
+        })
+    }
+
     pub(super) async fn persist_edit_mode_snapshot(&self, checklist: &TaskChecklist) -> Result<()> {
-        let mut artifacts =
-            vec![TrackerArtifact::new(self.task_file(), checklist.to_markdown(), "task checklist").await?];
+        let mut artifacts = vec![
+            TrackerArtifact::new(self.task_file(), self.global_markdown(checklist).await, "task checklist").await?,
+        ];
         if let Some(tracker_file) = self.plan_task_file().await {
             artifacts.extend(Self::plan_mirror_artifacts(&tracker_file, checklist).await?);
         }

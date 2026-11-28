@@ -339,3 +339,72 @@ async fn failed_planning_mirror_write_keeps_sidecar_and_plan_unchanged() {
     assert_eq!(recovered["checklist"]["completed"], 1);
     assert_eq!(recovered["checklist"]["items"][0]["verify"], json!(["cargo check"]));
 }
+
+fn touch_newer(path: &std::path::Path) {
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+}
+
+/// Session 20261126T151315Z: after its plan was approved, a concurrent
+/// session rewrote the shared `current_task.md`; the newer mtime made this
+/// session adopt (and mirror into its own sidecar) the other session's plan.
+#[tokio::test]
+async fn executing_plan_never_adopts_another_sessions_global_tracker() {
+    let (temp, state, tool) = setup_tracker(true).await;
+    tool.execute(json!({"action":"create", "title":"Improve README", "items":["Own step"]}))
+        .await
+        .unwrap();
+    state.disable();
+    let plan = state.get_plan_file().unwrap();
+    let sidecar = tracker_file_for_plan_file(&plan).unwrap();
+    let own_sidecar = std::fs::read(&sidecar).unwrap();
+    let global = temp.path().join(".vtcode/tasks/current_task.md");
+    assert!(
+        std::fs::read_to_string(&global)
+            .unwrap()
+            .starts_with("<!-- vtcode-plan-tracker: ")
+    );
+
+    let foreign_sidecar = temp.path().join(".vtcode/plans/other-session.tasks.md");
+    let foreign = crate::core::agent::harness_artifacts::with_plan_tracker_provenance(
+        "# Tighten README hero\n\n- [ ] Foreign step\n",
+        temp.path(),
+        &foreign_sidecar,
+    );
+    for body in [foreign.as_str(), "# Tighten README hero\n\n- [ ] Foreign step\n"] {
+        std::fs::write(&global, body).unwrap();
+        touch_newer(&global);
+        let listed = tool.execute(json!({"action":"list"})).await.unwrap();
+        assert_eq!(listed["checklist"]["items"][0]["description"], "Own step", "{body}");
+        assert_eq!(std::fs::read(&sidecar).unwrap(), own_sidecar, "own sidecar must not mirror {body}");
+    }
+
+    // Asymmetric: a newer edit of this plan's own mirror still wins.
+    let own_edit = crate::core::agent::harness_artifacts::with_plan_tracker_provenance(
+        "# Improve README\n\n- [x] Own step\n",
+        temp.path(),
+        &sidecar,
+    );
+    std::fs::write(&global, own_edit).unwrap();
+    touch_newer(&global);
+    let listed = tool.execute(json!({"action":"list"})).await.unwrap();
+    assert_eq!(listed["checklist"]["completed"], 1);
+}
+
+#[test]
+fn plan_tracker_provenance_round_trips_by_workspace_relative_path() {
+    use crate::core::agent::harness_artifacts::{mirrors_plan_tracker, with_plan_tracker_provenance};
+    let workspace = std::path::Path::new("/ws");
+    let mine = workspace.join(".vtcode/plans/a.tasks.md");
+    let other = workspace.join(".vtcode/plans/b.tasks.md");
+    let stamped = with_plan_tracker_provenance("# T\n", workspace, &mine);
+    assert!(stamped.ends_with("\n# T\n"));
+    assert!(mirrors_plan_tracker(&stamped, workspace, &mine));
+    assert!(!mirrors_plan_tracker(&stamped, workspace, &other));
+    assert!(!mirrors_plan_tracker("# T\n", workspace, &mine));
+}

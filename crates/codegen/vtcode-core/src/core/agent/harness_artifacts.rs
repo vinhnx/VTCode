@@ -18,6 +18,47 @@ pub fn current_task_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_TASK_FILE)
 }
 
+/// First-line marker naming the plan tracker sidecar a `current_task.md`
+/// mirror was written from. Checklist parsers skip it like any other
+/// non-item line.
+const PLAN_TRACKER_PROVENANCE_PREFIX: &str = "<!-- vtcode-plan-tracker: ";
+const PLAN_TRACKER_PROVENANCE_SUFFIX: &str = " -->";
+
+/// Workspace-relative, `/`-separated spelling used inside the marker.
+fn provenance_key(workspace_root: &Path, tracker_file: &Path) -> String {
+    tracker_file
+        .strip_prefix(workspace_root)
+        .unwrap_or(tracker_file)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Prefix a `current_task.md` mirror with the plan tracker it mirrors.
+///
+/// `current_task.md` is one workspace-wide file, while plan trackers are per
+/// plan. Without provenance, a session cannot tell its own mirror from one
+/// another session wrote, and newest-mtime selection adopted the other
+/// session's plan (session 20261126T151315Z ran 151102Z's steps).
+#[must_use]
+pub fn with_plan_tracker_provenance(markdown: &str, workspace_root: &Path, tracker_file: &Path) -> String {
+    format!(
+        "{PLAN_TRACKER_PROVENANCE_PREFIX}{}{PLAN_TRACKER_PROVENANCE_SUFFIX}\n{markdown}",
+        provenance_key(workspace_root, tracker_file)
+    )
+}
+
+/// Whether a `current_task.md` body is the mirror of `tracker_file`.
+/// Unmarked bodies (plain trackers, hand edits, older releases) are not.
+#[must_use]
+pub fn mirrors_plan_tracker(content: &str, workspace_root: &Path, tracker_file: &Path) -> bool {
+    content
+        .lines()
+        .next()
+        .and_then(|line| line.trim().strip_prefix(PLAN_TRACKER_PROVENANCE_PREFIX))
+        .and_then(|rest| rest.strip_suffix(PLAN_TRACKER_PROVENANCE_SUFFIX))
+        .is_some_and(|marked| marked == provenance_key(workspace_root, tracker_file))
+}
+
 /// Return the path to the current context reset manifest file.
 pub fn current_context_reset_path(workspace_root: &Path) -> PathBuf {
     workspace_root
