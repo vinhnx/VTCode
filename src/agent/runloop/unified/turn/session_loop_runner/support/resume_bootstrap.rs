@@ -5,7 +5,7 @@ use super::*;
 
 /// Remove an unanswered trailing user message and reconstruct its queued
 /// intent, retaining any persisted identity and provenance.
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) fn take_pending_resumed_user_prompt(
+pub(in super::super) fn take_pending_resumed_user_prompt(
     history: &mut Vec<vtcode_core::llm::provider::Message>,
 ) -> Option<QueuedFollowUpIntent> {
     let user_index = last_user_message_index(history)?;
@@ -55,7 +55,7 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
     Some(QueuedFollowUpIntent::from_parts_with_provenance(intent_id, prompt, provenance))
 }
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) fn prepare_resume_bootstrap_without_archive(
+pub(in super::super) fn prepare_resume_bootstrap_without_archive(
     resume: &ResumeSession,
     mut metadata: session_archive::SessionArchiveMetadata,
     reserved_archive_id: Option<String>,
@@ -98,7 +98,7 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
     (bootstrap, thread_id)
 }
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) async fn checkpoint_session_archive_start(
+pub(in super::super) async fn checkpoint_session_archive_start(
     archive: &session_archive::SessionArchive,
     thread_handle: &vtcode_core::core::threads::ThreadRuntimeHandle,
 ) -> Result<()> {
@@ -120,7 +120,7 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
     Ok(())
 }
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) async fn force_reload_workspace_config_for_execution(
+pub(in super::super) async fn force_reload_workspace_config_for_execution(
     workspace: &std::path::Path,
     runtime_cfg: &CoreAgentConfig,
     vt_cfg: &mut Option<VTCodeConfig>,
@@ -146,7 +146,7 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
     Ok(())
 }
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) async fn prompt_startup_planning_workflow(
+pub(in super::super) async fn prompt_startup_planning_workflow(
     handle: &InlineHandle,
     session: &mut InlineSession,
     ctrl_c_state: &Arc<crate::agent::runloop::unified::state::CtrlCState>,

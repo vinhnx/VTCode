@@ -3,7 +3,7 @@
 
 use super::*;
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) fn latest_assistant_result_text(
+pub(in super::super) fn latest_assistant_result_text(
     messages: &[vtcode_core::llm::provider::Message],
 ) -> Option<String> {
     messages.iter().rev().find_map(|message| {
@@ -21,17 +21,14 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) enum ExecutionSummaryStatus
-{
+pub(in super::super) enum ExecutionSummaryStatus {
     Completed,
     Blocked,
     Failed,
 }
 
 impl ExecutionSummaryStatus {
-    pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) const fn as_str(
-        self,
-    ) -> &'static str {
+    pub(in super::super) const fn as_str(self) -> &'static str {
         match self {
             Self::Completed => "completed",
             Self::Blocked => "blocked",
@@ -41,15 +38,12 @@ impl ExecutionSummaryStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) struct ExecutionSummary
-{
-    pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) status:
-        ExecutionSummaryStatus,
-    pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) blocker:
-        Option<String>,
+pub(in super::super) struct ExecutionSummary {
+    pub(in super::super) status: ExecutionSummaryStatus,
+    pub(in super::super) blocker: Option<String>,
 }
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) fn classify_execution_summary(
+pub(in super::super) fn classify_execution_summary(
     result: &TurnLoopResult,
     final_response_was_fallback: bool,
     checklist: Option<&serde_json::Value>,
@@ -178,7 +172,7 @@ pub(super) fn execution_summary_blocker(
     Some("the approved-plan checklist is not fully completed".to_string())
 }
 
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) async fn approved_plan_execution_summary(
+pub(in super::super) async fn approved_plan_execution_summary(
     tool_registry: &ToolRegistry,
     result: &TurnLoopResult,
     final_response_was_fallback: bool,

@@ -3,8 +3,7 @@
 
 /// One peer message delivered to this turn, kept for harness-event emission.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) struct PeerMessageReceived
-{
+pub(in super::super) struct PeerMessageReceived {
     /// Sending session id.
     pub peer_session: String,
     /// Mailbox message id (event `correlation_id`).
@@ -16,8 +15,7 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
 /// Mailbox drain outcome: the model-visible note plus per-message receipts
 /// the caller publishes as harness events (the user-visible surface).
 #[derive(Debug, Default)]
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) struct PeerMessageDelivery
-{
+pub(in super::super) struct PeerMessageDelivery {
     /// Note text for the transient system notes, when mail arrived.
     pub note: Option<String>,
     /// Receipts for formatted messages, not yet acknowledged. The caller acks
@@ -43,10 +41,7 @@ pub(super) const PEER_MESSAGE_TEXT_MAX_BYTES: usize = 300;
 /// never acknowledges: the caller acks via [`ack_peer_messages`] after the
 /// note is admitted, keeping at-least-once redelivery across a cancelled
 /// preparation.
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) fn drain_peer_messages(
-    workspace: &std::path::Path,
-    session_id: &str,
-) -> PeerMessageDelivery {
+pub(in super::super) fn drain_peer_messages(workspace: &std::path::Path, session_id: &str) -> PeerMessageDelivery {
     let drain = match vtcode_memory::drain_inbox(workspace, session_id) {
         Ok(drain) => drain,
         Err(error) => {
@@ -109,7 +104,7 @@ pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::se
 /// history. Returns the receipts that archived successfully; the caller emits
 /// one `SessionMessageReceived` event per returned receipt. Anything else
 /// stays queued and redelivers next turn (at-least-once).
-pub(in crate::agent::runloop::unified::turn::session_loop::session_loop_impl::session_loop_runner) fn ack_peer_messages(
+pub(in super::super) fn ack_peer_messages(
     workspace: &std::path::Path,
     session_id: &str,
     pending: &[PeerMessageReceived],
