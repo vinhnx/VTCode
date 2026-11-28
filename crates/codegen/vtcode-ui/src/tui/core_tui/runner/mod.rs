@@ -227,10 +227,10 @@ impl TerminalModeRestoreGuard {
         Self { state: Some(state) }
     }
 
-    fn state_mut(&mut self) -> &mut TerminalModeState {
-        self.state
-            .as_mut()
-            .expect("terminal mode restore guard must stay armed until shutdown")
+    /// `None` once [`Self::restore`] has consumed the state; callers during
+    /// setup always see `Some`.
+    fn state_mut(&mut self) -> Option<&mut TerminalModeState> {
+        self.state.as_mut()
     }
 
     fn restore(&mut self) -> Result<()> {
@@ -316,16 +316,19 @@ where
         // the cursor at the end of their transcript: restoring to the startup
         // position would yank it to the top of the frame and force the exit
         // summary onto a viewport-height jump (blank gap).
-        mode_restore_guard.state_mut().save_cursor_position(&mut stderr);
-        mode_restore_guard.state_mut().enter_alternate_screen(&mut stderr)?;
+        let Some(state) = mode_restore_guard.state_mut() else {
+            return Err(anyhow::anyhow!("terminal mode guard already restored"));
+        };
+        state.save_cursor_position(&mut stderr);
+        state.enter_alternate_screen(&mut stderr)?;
         // Record the surface so the canonical restore path can skip the
         // full-screen clear: leaving the alternate buffer already restores
         // the main screen (see panic_hook::restore_tui).
         crate::tui::core_tui::panic_hook::state::mark_alternate_screen_active(true);
     }
-    mode_restore_guard
-        .state_mut()
-        .push_keyboard_enhancement_flags(&mut stderr, keyboard_flags);
+    if let Some(state) = mode_restore_guard.state_mut() {
+        state.push_keyboard_enhancement_flags(&mut stderr, keyboard_flags);
+    }
 
     session.update_terminal_title();
     super::session::terminal_title::apply_iterm2_profile_once();

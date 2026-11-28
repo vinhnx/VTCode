@@ -296,7 +296,14 @@ impl StepFunProvider {
                 decoder.push_bytes(&chunk, &mut buffer);
 
                 while let Some((split_idx, delimiter_len)) = find_sse_boundary_bytes(&buffer, offset) {
-                    let event = std::str::from_utf8(&buffer[offset..split_idx]).expect("valid utf-8 stream data");
+                    // The decoder only appends complete UTF-8 chunks and SSE
+                    // boundaries are ASCII newlines, so the slice is valid
+                    // UTF-8; a decode failure would mean a decoder bug, so
+                    // skip the event rather than panic the stream task.
+                    let Ok(event) = std::str::from_utf8(&buffer[offset..split_idx]) else {
+                        offset = split_idx + delimiter_len;
+                        continue;
+                    };
                     offset = split_idx + delimiter_len;
 
                     let Some(data_payload) = extract_data_payload(event) else {

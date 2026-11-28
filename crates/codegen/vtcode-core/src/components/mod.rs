@@ -591,7 +591,7 @@ impl<Ctx: HasToolRef> ExecuteProvider<Ctx> for PassthroughExecutor {
 
 mod wrappers;
 pub use wrappers::{
-    HasToolInstance, ToolBridgeCtx, TypedToolExecutor, TypedToolMetadata, wrap_native_tool_ci,
+    HasToolInstance, ToolBridgeCtx, TypedToolCtx, TypedToolExecutor, TypedToolMetadata, wrap_native_tool_ci,
     wrap_native_tool_interactive, wrap_tool_ci, wrap_tool_interactive,
 };
 

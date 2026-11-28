@@ -107,7 +107,8 @@ mod paths;
 #[cfg(windows)]
 use paths::USERPROFILE_READ_ROOT_EXCLUSIONS;
 pub use paths::{DEFAULT_SENSITIVE_PATHS, SensitivePath, default_sensitive_paths};
-use paths::{path_starts_with_case_insensitive, protected_writable_root_sensitive_paths, vtcode_sensitive_paths};
+pub(crate) use paths::path_starts_with_case_insensitive;
+use paths::{protected_writable_root_sensitive_paths, vtcode_sensitive_paths};
 
 /// Resource limits for sandboxed execution.
 ///

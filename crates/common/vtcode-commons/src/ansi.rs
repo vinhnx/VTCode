@@ -213,7 +213,11 @@ fn strip_plain(text: &str) -> String {
     // Only ASCII control bytes are removed, so no multi-byte UTF-8 sequence
     // can be broken and `from_utf8` reuses the existing allocation.
     output.retain(|byte| !is_transcript_control(*byte));
-    String::from_utf8(output).expect("removing ASCII control bytes preserves UTF-8")
+    // Removing ASCII control bytes never splits a multi-byte UTF-8 sequence
+    // (their continuation bytes are all non-ASCII), so the decode below
+    // always succeeds; the lossy fallback only guards against a future
+    // filter change, in exchange for never panicking on stream input.
+    String::from_utf8(output).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
 /// Strip ANSI escape codes from text, keeping only plain text.

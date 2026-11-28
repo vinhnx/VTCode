@@ -157,8 +157,14 @@ pub(super) async fn effective_speed_config(
     if let Some(enabled) = enabled
         && crate::agent::runloop::unified::fast_mode::supports_fast_mode(agent, &config)
     {
-        crate::agent::runloop::unified::fast_mode::set_fast_mode_preference(agent, &mut config, enabled)
-            .expect("supported speed route accepts its fast-mode preference");
+        if let Err(error) =
+            crate::agent::runloop::unified::fast_mode::set_fast_mode_preference(agent, &mut config, enabled)
+        {
+            // The speed route only reaches here after `supports_fast_mode`
+            // passed, so failure means an unexpected preference mismatch;
+            // keep the session alive on the unmodified config.
+            tracing::warn!(%error, "speed preference rejected; using previous fast-mode config");
+        }
     }
     config
 }
