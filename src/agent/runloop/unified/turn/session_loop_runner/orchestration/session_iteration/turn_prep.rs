@@ -90,9 +90,13 @@ fn admit_prepared_goal(tracker: &mut vtcode_memory::GoalTracker, expected: uuid:
         && limit.is_none_or(|limit| tracker.claim_auto_continue_turn(limit).is_some())
 }
 
+/// Preparation runs before the turn loop emits `turn.started`, so a reported
+/// prep failure opens the turn itself: every `turn.failed` has a start.
 fn emit_prep_failure(emitter: Option<&HarnessEventEmitter>, reports_terminal: bool, reason: &str) -> Result<()> {
+    use crate::agent::runloop::unified::inline_events::harness::{turn_failed_event, turn_started_event};
     if reports_terminal && let Some(emitter) = emitter {
-        emitter.emit(crate::agent::runloop::unified::inline_events::harness::turn_failed_event(reason, None))?;
+        emitter.emit(turn_started_event())?;
+        emitter.emit(turn_failed_event(reason, None))?;
     }
     Ok(())
 }
@@ -469,5 +473,16 @@ mod tests {
         let log = std::fs::read_to_string(events).unwrap();
         assert!(log.contains("superseded explicit prompt"));
         assert!(!log.contains("superseded synthetic"));
+        // Session audit: `turn.failed` from preparation had no `turn.started`.
+        let types: Vec<String> = log
+            .lines()
+            .map(|line| {
+                serde_json::from_str::<serde_json::Value>(line).unwrap()["event"]["type"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(types, ["turn.started", "turn.failed"]);
     }
 }
