@@ -33,6 +33,38 @@ pub(super) fn preview_budget_bytes(max_output_tokens: usize) -> usize {
     output_budget_bytes(max_output_tokens).max(1)
 }
 
+/// Model-visible preview budget for one tool result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct OutputBudget {
+    /// Resolved (mode-clamped) token budget.
+    pub(super) tokens: usize,
+    /// Whether the model set `max_output_tokens` on the call. An explicit
+    /// budget replaces the configured spool threshold; a mode default keeps it.
+    pub(super) explicit: bool,
+}
+
+impl OutputBudget {
+    pub(super) const fn mode_default(tokens: usize) -> Self {
+        Self { tokens, explicit: false }
+    }
+}
+
+/// Whether a command-session response carries its complete output and that
+/// output fits the model's budget, so a handler-side spool marker need not
+/// replace it with the condensed default preview.
+pub(super) fn complete_output_fits_budget(value: &Value, max_output_tokens: usize) -> bool {
+    let incomplete = ["truncated", "output_truncated", "query_truncated"]
+        .into_iter()
+        .any(|field| value.get(field).and_then(Value::as_bool).unwrap_or(false));
+    if incomplete {
+        return false;
+    }
+    value
+        .get("output")
+        .and_then(Value::as_str)
+        .is_some_and(|output| !output.is_empty() && output.len() <= output_budget_bytes(max_output_tokens))
+}
+
 pub(super) fn should_force_spool(
     tool_name: &str,
     value: &Value,
@@ -107,4 +139,114 @@ pub(super) fn limit_spooled_preview(value: Value, max_output_tokens: usize) -> V
         return value;
     }
     limit_output_preview(value, max_output_tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ToolRegistry;
+    use super::*;
+    use crate::config::constants::tools;
+    use serde_json::json;
+
+    /// Session 20261127T032208Z: a 16 KB `exec_command` result requested with
+    /// `max_output_tokens: 8000` was cut to a ~4 KB preview because the handler
+    /// marked it spooled at the 8 KB default threshold.
+    fn spooled_exec_response(output: &str) -> Value {
+        json!({
+            "output_spooled": true,
+            "spool_path": ".vtcode/context/tool_outputs/exec_command_1.txt",
+            "spool_complete": true,
+            "total_output_bytes": output.len(),
+            "output": output,
+            "command": "sed -n '1,400p' src/lib.rs",
+            "exit_code": 0
+        })
+    }
+
+    #[tokio::test]
+    async fn explicit_budget_keeps_complete_in_budget_command_output_inline() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let output = format!("HEAD\n{}\nTAIL", "x".repeat(16_000));
+        let budget = OutputBudget { tokens: 6_000, explicit: true };
+
+        let result = registry
+            .process_tool_output_with_budget(tools::EXEC_COMMAND, spooled_exec_response(&output), false, budget)
+            .await;
+
+        assert_eq!(result["output"].as_str(), Some(output.as_str()));
+        assert!(result.get("preview").is_none());
+        assert!(result.get("output_spooled").is_none());
+        assert_eq!(result["spool_path"], ".vtcode/context/tool_outputs/exec_command_1.txt");
+    }
+
+    #[tokio::test]
+    async fn default_budget_still_condenses_handler_spooled_command_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let output = format!("HEAD\n{}\nTAIL", "x".repeat(16_000));
+
+        let result = registry
+            .process_tool_output_with_budget(
+                tools::EXEC_COMMAND,
+                spooled_exec_response(&output),
+                false,
+                OutputBudget::mode_default(6_000),
+            )
+            .await;
+
+        assert!(result.get("output").is_none());
+        assert!(result["preview"].as_str().unwrap().len() <= 6 * 1024);
+    }
+
+    #[tokio::test]
+    async fn explicit_budget_condenses_output_over_budget_or_truncated() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let explicit = OutputBudget { tokens: 2_000, explicit: true };
+        let over_budget = "y".repeat(2_000 * CHARS_PER_TOKEN + 1);
+        let mut truncated = spooled_exec_response("short but truncated");
+        truncated["truncated"] = json!(true);
+
+        for value in [spooled_exec_response(&over_budget), truncated] {
+            let result = registry
+                .process_tool_output_with_budget(tools::EXEC_COMMAND, value, false, explicit)
+                .await;
+            assert!(result.get("output").is_none(), "incomplete output must use the preview: {result}");
+            assert!(result.get("preview").is_some());
+        }
+    }
+
+    #[tokio::test]
+    async fn explicit_budget_replaces_configured_spool_threshold() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        // Above the 8 KB configured threshold, below the 6_000-token budget.
+        let content = "z".repeat(12_000);
+        let value = json!({"content": content});
+
+        let explicit = registry
+            .process_tool_output_with_budget(
+                tools::UNIFIED_FILE,
+                value.clone(),
+                false,
+                OutputBudget { tokens: 6_000, explicit: true },
+            )
+            .await;
+        assert!(explicit.get("spool_path").is_none());
+        assert_eq!(explicit["content"].as_str().map(str::len), Some(12_000));
+
+        let default = registry
+            .process_tool_output_with_budget(tools::UNIFIED_FILE, value, false, OutputBudget::mode_default(6_000))
+            .await;
+        assert!(default.get("spool_path").is_some());
+    }
+
+    #[test]
+    fn explicit_budget_detection_ignores_missing_and_null() {
+        use crate::tools::output_limits::has_explicit_max_output_tokens;
+        assert!(has_explicit_max_output_tokens(&json!({"max_output_tokens": 8000})));
+        assert!(!has_explicit_max_output_tokens(&json!({})));
+        assert!(!has_explicit_max_output_tokens(&json!({"max_output_tokens": null})));
+    }
 }

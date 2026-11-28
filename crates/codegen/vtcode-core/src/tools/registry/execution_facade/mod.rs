@@ -133,7 +133,7 @@ impl ToolRegistry {
 
         let execution_args = self.prepare_execution_args(&tool_name, args)?;
         let is_verification_command = execution_args.is_verification_command;
-        let max_output_tokens = execution_args.max_output_tokens;
+        let output_budget = execution_args.output_budget;
         let args = execution_args.handler_args.as_ref();
         let requested_name = name.to_string();
 
@@ -835,7 +835,7 @@ impl ToolRegistry {
                         &args_for_recording,
                         value,
                         is_mcp_tool,
-                        max_output_tokens,
+                        output_budget,
                         workspace_baseline,
                     )
                     .await;

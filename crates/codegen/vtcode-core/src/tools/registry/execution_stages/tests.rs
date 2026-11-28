@@ -125,7 +125,8 @@ async fn legacy_handler_strips_preview_metadata_and_retains_alias_history() -> R
     .await?;
     let args = json!({"input": "legacy", "max_output_tokens": 321});
     let prepared = registry.prepare_execution_args(ECHO_NAME, &args)?;
-    assert_eq!(prepared.max_output_tokens, 321);
+    assert_eq!(prepared.output_budget.tokens, 321);
+    assert!(prepared.output_budget.explicit);
     assert!(!prepared.is_verification_command);
     assert_eq!(prepared.handler_args.as_ref(), &json!({"input": "legacy"}));
     for _ in 0..2 {
@@ -163,7 +164,7 @@ async fn metadata_aware_handler_keeps_borrowed_and_owned_normalized_arguments() 
     let prepared = registry.prepare_execution_args(ECHO_NAME, &encoded)?;
     assert!(matches!(prepared.handler_args, Cow::Owned(_)));
     assert_eq!(prepared.handler_args.as_ref(), &json!({"count": 7, "max_output_tokens": 234}));
-    assert_eq!(prepared.max_output_tokens, 234);
+    assert_eq!(prepared.output_budget.tokens, 234);
     let response = registry.execute_tool_ref(ECHO_ALIAS, &encoded).await?;
     assert_eq!(response["received"], json!({"count": 7, "max_output_tokens": 234}));
     assert_eq!(encoded, json!({"count": "7", "max_output_tokens": 234}));
@@ -178,24 +179,32 @@ async fn planning_budget_classifies_normalized_verifiers_before_stripping_metada
     assert_eq!(
         registry
             .prepare_execution_args(tools::CODE_SEARCH, &inspection)?
-            .max_output_tokens,
+            .output_budget
+            .tokens,
         6_000
     );
     registry.enable_planning();
     assert_eq!(
         registry
             .prepare_execution_args(tools::CODE_SEARCH, &inspection)?
-            .max_output_tokens,
+            .output_budget
+            .tokens,
         2_000
+    );
+    assert!(
+        !registry
+            .prepare_execution_args(tools::CODE_SEARCH, &inspection)?
+            .output_budget
+            .explicit
     );
     let bounded_args = json!({"query": "definition", "max_output_tokens": 30_000});
     let bounded = registry.prepare_execution_args(tools::CODE_SEARCH, &bounded_args)?;
-    assert_eq!(bounded.max_output_tokens, 4_000);
+    assert_eq!(bounded.output_budget.tokens, 4_000);
     assert!(!bounded.is_verification_command);
     let args = json!({"command": "cargo check --locked 2>&1 | tail -n 5", "max_output_tokens": 30_000});
     let verification = registry.prepare_execution_args(tools::UNIFIED_EXEC, &args)?;
     assert!(verification.is_verification_command);
-    assert_eq!(verification.max_output_tokens, 30_000);
+    assert_eq!(verification.output_budget.tokens, 30_000);
     assert_eq!(verification.handler_args["command"], "cargo check --locked 2>&1");
     assert_eq!(args["command"], "cargo check --locked 2>&1 | tail -n 5");
     Ok(())

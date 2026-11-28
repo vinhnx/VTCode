@@ -30,7 +30,7 @@ use super::{ToolRegistry, execution_kernel};
 /// Normalized handler arguments and independently resolved preview metadata.
 pub(super) struct ExecutionArgs<'a> {
     pub(super) handler_args: Cow<'a, Value>,
-    pub(super) max_output_tokens: usize,
+    pub(super) output_budget: super::spool_processing::OutputBudget,
     pub(super) is_verification_command: bool,
 }
 
@@ -90,6 +90,10 @@ impl ToolRegistry {
             self.is_planning_active(),
             is_verification_command,
         )?;
+        let output_budget = super::spool_processing::OutputBudget {
+            tokens: max_output_tokens,
+            explicit: output_limits::has_explicit_max_output_tokens(normalized_args.as_ref()),
+        };
         let handler_args = if output_limits::handler_accepts_output_metadata(parameter_schema.as_ref()) {
             normalized_args
         } else {
@@ -97,7 +101,7 @@ impl ToolRegistry {
         };
         Ok(ExecutionArgs {
             handler_args,
-            max_output_tokens,
+            output_budget,
             is_verification_command,
         })
     }

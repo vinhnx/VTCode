@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use crate::config::constants::tools;
 use crate::tools::tool_intent;
 
+use super::spool_processing::OutputBudget;
 use super::{ToolRegistry, normalize_tool_output};
 
 pub(super) struct ExecutionOutput {
@@ -23,8 +24,15 @@ impl ToolRegistry {
         is_mcp: bool,
         max_output_tokens: usize,
     ) -> ExecutionOutput {
-        self.prepare_execution_output_with_baseline(tool_name, args, value, is_mcp, max_output_tokens, None)
-            .await
+        self.prepare_execution_output_with_baseline(
+            tool_name,
+            args,
+            value,
+            is_mcp,
+            OutputBudget::mode_default(max_output_tokens),
+            None,
+        )
+        .await
     }
 
     /// As [`Self::prepare_execution_output`], with a pre-execution workspace
@@ -35,7 +43,7 @@ impl ToolRegistry {
         args: &Value,
         value: Value,
         is_mcp: bool,
-        max_output_tokens: usize,
+        output_budget: OutputBudget,
         workspace_baseline: Option<super::workspace_fingerprint::WorkspaceFingerprint>,
     ) -> ExecutionOutput {
         if !is_mcp && crate::core::agent::completion::tracker_adoption_succeeded(tool_name, args, &value) {
@@ -68,7 +76,9 @@ impl ToolRegistry {
                 value = json!({"output": value, "no_spool": true});
             }
         }
-        let processed_value = self.process_tool_output(tool_name, value, is_mcp, max_output_tokens).await;
+        let processed_value = self
+            .process_tool_output_with_budget(tool_name, value, is_mcp, output_budget)
+            .await;
         let mut normalized_value = normalize_tool_output(processed_value);
         if tool_name == tools::CODE_SEARCH
             && let Some(output) = normalized_value.as_object_mut()

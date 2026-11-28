@@ -7,8 +7,8 @@ use vtcode_commons::tokens::{CHARS_PER_TOKEN, heuristic_tokens_from_byte_len};
 
 use super::ToolRegistry;
 use super::spool_processing::{
-    limit_output_preview, limit_spooled_preview, preview_budget_bytes, should_force_spool,
-    should_keep_inline_pty_output,
+    OutputBudget, complete_output_fits_budget, limit_output_preview, limit_spooled_preview, preview_budget_bytes,
+    should_force_spool, should_keep_inline_pty_output,
 };
 use crate::tools::output_spooler::{command_preview_content, ensure_spooled_reference_metadata};
 
@@ -162,13 +162,34 @@ impl ToolRegistry {
         is_mcp: bool,
         max_output_tokens: usize,
     ) -> Value {
+        self.process_tool_output_with_budget(tool_name, value, is_mcp, OutputBudget::mode_default(max_output_tokens))
+            .await
+    }
+
+    /// As [`Self::process_tool_output`], with the caller's knowledge of
+    /// whether the model explicitly requested the preview budget.
+    pub(super) async fn process_tool_output_with_budget(
+        &self,
+        tool_name: &str,
+        value: Value,
+        is_mcp: bool,
+        budget: OutputBudget,
+    ) -> Value {
         // Every result gets its own bounded preview. History compaction owns
         // accumulated context; prior calls must never hide fresh evidence.
-        let max_output_tokens = max_output_tokens.min(heuristic_tokens_from_byte_len(
+        let max_output_tokens = budget.tokens.min(heuristic_tokens_from_byte_len(
             vtcode_config::constants::output_limits::turn_preview_budget_bytes(self.is_planning_active()),
         ));
-        self.process_tool_output_inner(tool_name, value, is_mcp, max_output_tokens)
-            .await
+        self.process_tool_output_inner(
+            tool_name,
+            value,
+            is_mcp,
+            OutputBudget {
+                tokens: max_output_tokens,
+                explicit: budget.explicit,
+            },
+        )
+        .await
     }
 
     async fn process_tool_output_inner(
@@ -176,8 +197,9 @@ impl ToolRegistry {
         tool_name: &str,
         mut value: Value,
         is_mcp: bool,
-        max_output_tokens: usize,
+        budget: OutputBudget,
     ) -> Value {
+        let max_output_tokens = budget.tokens;
         if value.get("output_spooled").and_then(Value::as_bool) == Some(true) {
             redact_value_strings(&mut value);
             if value.get("no_spool").and_then(Value::as_bool) == Some(true) {
@@ -201,6 +223,21 @@ impl ToolRegistry {
             // fields. Sanitize those fields before trusting the marker; the
             // marker only describes storage, not the safety of the payload.
             ensure_spooled_reference_metadata(&mut value);
+            if crate::tools::tool_intent::is_command_session_tool(tool_name)
+                && budget.explicit
+                && complete_output_fits_budget(&value, max_output_tokens)
+            {
+                // The model asked for this much output and the handler
+                // returned all of it: keep it inline. The spool reference
+                // stays as provenance, but replacing in-budget output with
+                // the small default preview forces a redundant spool read.
+                if let Some(object) = value.as_object_mut() {
+                    object.remove("output_spooled");
+                    object.remove("raw_output");
+                    object.remove("preview");
+                }
+                return limit_spooled_preview(value, max_output_tokens);
+            }
             if crate::tools::tool_intent::is_command_session_tool(tool_name)
                 && let Some(content) = value
                     .get("preview")
@@ -227,8 +264,12 @@ impl ToolRegistry {
         let spooling_enabled = self.output_spooler.config().enabled;
         let force_spool = should_force_spool(tool_name, &value, is_mcp, spooling_enabled, max_output_tokens);
 
-        // Check if output should be spooled to file
-        if force_spool || self.output_spooler.should_spool(&value) {
+        // Check if output should be spooled to file. The configured spool
+        // threshold is the default context discipline; an explicit model
+        // budget replaces it, and `force_spool` already covers output that
+        // exceeds that budget.
+        let threshold_spool = !budget.explicit && self.output_spooler.should_spool(&value);
+        if force_spool || threshold_spool {
             match self
                 .output_spooler
                 .process_output_with_preview_limit(

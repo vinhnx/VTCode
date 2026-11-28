@@ -93,6 +93,12 @@ fn max_output_tokens_uncapped(args: &Value) -> Result<usize> {
     Ok(tokens)
 }
 
+/// Whether the call explicitly sets `max_output_tokens`. An explicit budget is
+/// the model's own context choice and replaces the configured spool threshold.
+pub(crate) fn has_explicit_max_output_tokens(args: &Value) -> bool {
+    args.get(MAX_OUTPUT_TOKENS_FIELD).is_some_and(|value| !value.is_null())
+}
+
 /// Removes execution-only output metadata before validating a legacy schema.
 /// The field is retained in the original payload and reaches the execution
 /// pipeline, but schemas authored before this common option remain strict.
