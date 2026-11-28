@@ -33,8 +33,10 @@ async fn every_registered_slash_command_resolves_without_prompt_fallback() {
             .await
             .unwrap_or_else(|error| panic!("{} should parse: {error}", spec.slash_name));
 
+        // Fall-through resubmits the raw `/<command>` text; a command that
+        // deliberately runs as a turn (`/review`) submits its own prompt.
         assert!(
-            !matches!(outcome, SlashCommandOutcome::SubmitPrompt { .. }),
+            !matches!(outcome, SlashCommandOutcome::SubmitPrompt { ref prompt } if prompt.starts_with('/')),
             "/{} fell through to plain prompt submission",
             spec.slash_name
         );

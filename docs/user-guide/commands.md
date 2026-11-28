@@ -348,7 +348,8 @@ into it; the runtime-owned sections (`reset`, `clear`, `checkup`, `doctor`, `mem
 - `/review` accepts free-form instructions (`/review Review the full diff for correctness and regressions`) or legacy
   flags (`--last-diff`, `--target <expr>`, `--file <path>`, positional files, `--style <style>`). Instructions describe
   focus only and are never used as shell arguments. The command stays read-only unless the text explicitly asks to
-  implement fixes.
+  implement fixes. `/review` runs as an ordinary agent turn with the session's tools and the same prompt as
+  `vtcode review`, so it is recorded in the session log and works from the input queue.
 - To keep the default prompt lean, command skills are not injected into the runtime `## Skills` prompt section; use
   slash completion or `/skills` discovery when you need them.
 - `/resume` opens archived sessions when the current run is idle.

@@ -58,7 +58,7 @@ async fn built_in_slash_command_beats_same_named_template() {
     assert!(matches!(outcome, SlashCommandOutcome::Handled));
 }
 #[tokio::test]
-async fn review_slash_routes_through_cmd_review_skill() {
+async fn review_slash_submits_the_review_prompt_as_a_normal_turn() {
     let workspace = tempfile::TempDir::new().expect("workspace");
     let mut renderer = renderer_for_tests();
 
@@ -66,15 +66,17 @@ async fn review_slash_routes_through_cmd_review_skill() {
         .await
         .expect("review should parse");
 
-    assert!(matches!(
-        outcome,
-        SlashCommandOutcome::ManageSkills {
-            action: crate::agent::runloop::SkillCommandAction::Use { ref name, ref input }
-        } if name == "cmd-review" && input == "--last-diff"
-    ));
+    // Same prompt as `vtcode review --last-diff`, run through the turn
+    // pipeline (tools, events, queue) instead of a tool-less skill side loop.
+    let SlashCommandOutcome::SubmitPrompt { prompt } = outcome else {
+        panic!("review must submit a turn prompt");
+    };
+    assert!(prompt.starts_with("You are a code reviewer."), "{prompt}");
+    assert!(prompt.contains("- Target: review the last committed git diff."), "{prompt}");
+    assert!(prompt.contains("Review only. Do not modify files"), "{prompt}");
 }
 #[tokio::test]
-async fn review_slash_routes_natural_language_through_cmd_review_skill() {
+async fn review_slash_submits_natural_language_instructions_as_a_turn() {
     let workspace = tempfile::TempDir::new().expect("workspace");
     let mut renderer = renderer_for_tests();
 
@@ -83,12 +85,11 @@ async fn review_slash_routes_natural_language_through_cmd_review_skill() {
         .await
         .expect("natural-language review should parse");
 
-    assert!(matches!(
-        outcome,
-        SlashCommandOutcome::ManageSkills {
-            action: crate::agent::runloop::SkillCommandAction::Use { ref name, input: ref skill_input }
-        } if name == "cmd-review" && skill_input == input
-    ));
+    let SlashCommandOutcome::SubmitPrompt { prompt } = outcome else {
+        panic!("natural-language review must submit a turn prompt");
+    };
+    assert!(prompt.contains(&format!("Input: {input}")), "{prompt}");
+    assert!(prompt.contains("- Target: review the current git diff in the workspace."), "{prompt}");
 }
 #[tokio::test]
 async fn removed_continue_edit_analyze_fall_through_to_prompt() {

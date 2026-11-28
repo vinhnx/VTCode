@@ -113,15 +113,26 @@ fn dispatch_traditional_command_skill(
             }
             // NL-first: free-form prose becomes review instructions; only
             // malformed CLI-looking input errors here.
-            if let Err(err) = parse_review_input(args) {
-                renderer.line(MessageStyle::Error, &err)?;
-                renderer.line(
-                    MessageStyle::Info,
-                    "Usage: /review [instructions | --last-diff | --target <expr> | --file <path> | files...] [--style <style>]",
-                )?;
-                return Ok(SlashCommandOutcome::Handled);
+            match parse_review_input(args) {
+                // Run the review as an ordinary turn, exactly like
+                // `vtcode review`: the session's tools, events, and queue
+                // handling apply. The skill side loop had no tools, wrote no
+                // `ThreadEvent`s, and silently dropped queued `/review`
+                // prompts (session 20261127T101930Z).
+                Ok(spec) => {
+                    return Ok(SlashCommandOutcome::SubmitPrompt {
+                        prompt: vtcode_core::review::build_review_prompt(&spec),
+                    });
+                }
+                Err(err) => {
+                    renderer.line(MessageStyle::Error, &err)?;
+                    renderer.line(
+                        MessageStyle::Info,
+                        "Usage: /review [instructions | --last-diff | --target <expr> | --file <path> | files...] [--style <style>]",
+                    )?;
+                    return Ok(SlashCommandOutcome::Handled);
+                }
             }
-            args.trim().to_string()
         }
         _ => args.trim().to_string(),
     };
