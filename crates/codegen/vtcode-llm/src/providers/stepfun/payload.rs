@@ -3,6 +3,7 @@
 use super::*;
 
 impl StepFunProvider {
+    /// Builds the `/responses` request payload.
     pub(super) fn build_payload(&self, request: &LLMRequest, stream: bool) -> Result<Value, LLMError> {
         let mut instructions_segments: Vec<String> = Vec::new();
         if let Some(system_prompt) = &request.system_prompt {

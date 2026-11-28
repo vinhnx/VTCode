@@ -3,6 +3,7 @@
 use super::*;
 
 impl ModelsManager {
+    /// Build available models by merging remote and local presets
     pub(super) fn build_available_models(&self, mut remote_models: Vec<ModelInfo>) -> Vec<ModelPreset> {
         // Sort by priority
         remote_models.sort_by_key(|a| a.priority);

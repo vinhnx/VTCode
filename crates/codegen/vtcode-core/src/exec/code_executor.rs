@@ -315,14 +315,13 @@ impl CodeExecutor {
                     ipc_handler.write_response(response).await?;
                     continue;
                 }
-                let builtin = builtin_executor
-                    .as_ref()
-                    .filter(|_| builtin_names.as_ref().is_some_and(|set| set.contains(request.tool_name.as_str())));
+                let builtin = builtin_executor.as_ref().filter(|_| {
+                    builtin_names
+                        .as_ref()
+                        .is_some_and(|set| set.contains(request.tool_name.as_str()))
+                });
                 let result = if let Some(executor) = builtin {
-                    match executor
-                        .execute_builtin_tool(&request.tool_name, &request.args)
-                        .await
-                    {
+                    match executor.execute_builtin_tool(&request.tool_name, &request.args).await {
                         Ok(result) => {
                             debug!(tool_name = %request.tool_name, "Built-in tool executed successfully");
                             ToolResponse {
