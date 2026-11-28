@@ -244,8 +244,16 @@ pub(super) fn prepare_exec_command(
     let existing_shell = command.first().map(|existing| normalized_shell_name(existing));
 
     let command_string = shell_script_text(payload, auto_raw_command.as_deref(), &command);
+    // Re-joining shell-split tokens quotes operators (`'2>&1' '|'`), so a
+    // wrapped request is displayed as the script text that actually runs.
+    let wraps_in_shell = existing_shell != Some(normalized_shell.clone());
+    let requested_command_display = if wraps_in_shell {
+        command_string.clone()
+    } else {
+        command_display_for_shell(&requested_command, shell_program)
+    };
 
-    if existing_shell != Some(normalized_shell.clone()) {
+    if wraps_in_shell {
         let mut shell_invocation = Vec::with_capacity(4);
         shell_invocation.push(shell_program.to_string());
 
@@ -260,7 +268,7 @@ pub(super) fn prepare_exec_command(
 
     PreparedExecCommand {
         display_command: command_display_for_shell(&command, shell_program),
-        requested_command_display: command_display_for_shell(&requested_command, shell_program),
+        requested_command_display,
         command,
         requested_command,
         shell_script: command_string,

@@ -835,8 +835,23 @@ fn prepare_exec_command_wraps_when_shell_is_missing() {
             "echo hi && pwd".to_string()
         ]
     );
-    assert_eq!(prepared.requested_command_display, "echo hi");
+    assert_eq!(prepared.requested_command_display, "echo hi && pwd");
     assert!(prepared.display_command.starts_with("/bin/zsh -l -c"));
+}
+
+#[test]
+fn requested_command_display_keeps_shell_operators_unquoted() {
+    // Session 20261023T171652Z: `... 2>&1 | head -30` displayed as
+    // `... '2>&1' '|' head -30`.
+    let payload = json!({});
+    let payload = payload.as_object().expect("payload object");
+    let script = "rg -n \"publish|release\" a.yml 2>&1 | head -30";
+    let command = shell_words::split(script).expect("split");
+
+    let prepared = prepare_exec_command(payload, "/bin/zsh", false, command, Some(script.to_string()));
+
+    assert_eq!(prepared.requested_command_display, script);
+    assert!(!prepared.requested_command_display.contains("'|'"));
 }
 
 #[test]
