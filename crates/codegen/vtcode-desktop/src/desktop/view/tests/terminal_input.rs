@@ -247,14 +247,19 @@ fn terminal_alt_up_reaches_shell(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_workspace_terminal(cx);
     press_keys(window, &["e", "c", "h", "o", "space", "r", "d", "y", "enter"], cx);
     pump_until_grid_count(window, &view, "rdy", 2, cx);
+    // A fixed sleep raced slow login shells: keys sent while the line editor
+    // or a preexec hook still owned the tty never reached `cat`. The marker
+    // prints after the shell has finished that setup and is running the line,
+    // so input queued from then on is read by `cat`.
     press_keys(
         window,
         &[
-            "c", "o", "m", "m", "a", "n", "d", "space", "c", "a", "t", "space", "-", "v", "enter",
+            "e", "c", "h", "o", "space", "c", "a", "t", "o", "k", ";", "space", "c", "o", "m", "m", "a", "n", "d",
+            "space", "c", "a", "t", "space", "-", "v", "enter",
         ],
         cx,
     );
-    std::thread::sleep(Duration::from_millis(500));
+    pump_until_grid_count(window, &view, "catok", 2, cx);
     press_keys(window, &["alt-up"], cx);
     pump_until_grid_count(window, &view, "^[[A", 1, cx);
 }
