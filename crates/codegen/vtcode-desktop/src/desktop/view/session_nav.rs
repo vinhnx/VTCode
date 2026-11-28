@@ -3,7 +3,7 @@
 //! Mirrors [`DesktopView::move_transcript_focus`]: a keyboard highlight over
 //! the thread lists that stays distinct from the loaded selection, with
 //! position memory across renders. The sidebar, the thread browser, and the
-//! tab strip share [`DesktopView::keyboard_focused_session`] and step it
+//! tab strip share [`SessionListState::keyboard_focused_session`] and step it
 //! through their own row order via [`step_highlight_order`]. Stale ids
 //! self-heal — an id that no longer resolves restarts movement from the list
 //! edge — so session-list refreshes need no explicit invalidation.

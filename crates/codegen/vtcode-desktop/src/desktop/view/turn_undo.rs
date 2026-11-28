@@ -10,7 +10,7 @@ use gpui_kit::component::notification::Notification;
 
 use super::*;
 
-/// Undo flight state for one turn. Absent from [`DesktopView::turn_undos`]
+/// Undo flight state for one turn. Absent from [`TurnLifecycleState::turn_undos`]
 /// means idle; failures remove the entry so the button re-enables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TurnUndoState {
@@ -112,7 +112,7 @@ impl DesktopView {
     }
 
     /// Toast the undo completion its response reports. Runs before
-    /// [`DesktopView::handle_backend_event`] while the turn is still pending;
+    /// `DesktopView::handle_backend_event` while the turn is still pending;
     /// failures already surface inline, so only classified outcomes notify.
     pub(super) fn notify_turn_undo(&self, event: &BackendEvent, window: &mut Window, cx: &mut Context<Self>) {
         let BackendEvent::Response { method, result, error } = event else {

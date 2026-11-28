@@ -12,7 +12,7 @@ pub(crate) enum Route {
 /// Panel navigation history with a cursor: entries hold the workspace base
 /// plus opened panels. Opening a panel truncates forward entries and replaces
 /// an open panel, so routes stay mutually exclusive; closing truncates back
-/// to the workspace base. Mirrors [`NavigationHistory`]'s cursor discipline
+/// to the workspace base. Mirrors [`NavigationHistory`](super::super::navigation_history::NavigationHistory)'s cursor discipline
 /// for the route domain. Invariant: non-empty with [`Route::Workspace`] at
 /// index 0 and the cursor inside the entries.
 pub(crate) struct RouteHistory {

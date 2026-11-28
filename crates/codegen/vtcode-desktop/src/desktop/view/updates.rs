@@ -231,7 +231,7 @@ impl DesktopView {
     }
 
     /// Announce a newly reported release exactly once per version. Runs ahead
-    /// of [`DesktopView::handle_backend_event`] so the system banner has a
+    /// of `DesktopView::handle_backend_event` so the system banner has a
     /// window, mirroring [`DesktopView::notify_agent_activity`].
     pub(super) fn maybe_notify_update_available(
         &mut self,
