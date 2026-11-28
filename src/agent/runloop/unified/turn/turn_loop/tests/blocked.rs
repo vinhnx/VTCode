@@ -466,6 +466,7 @@ async fn completed_and_interrupted_turns_close_unexecuted_calls_without_error_ou
     for result in [
         TurnLoopResult::Completed { plan_approved_execution_pending: false },
         TurnLoopResult::Cancelled,
+        TurnLoopResult::Blocked { reason: Some("blocked for test".into()) },
     ] {
         let mut backing = TestTurnProcessingBacking::new().await;
         let path = backing.enable_harness_emitter();
@@ -484,6 +485,25 @@ async fn completed_and_interrupted_turns_close_unexecuted_calls_without_error_ou
             .lines()
             .map(|line| serde_json::from_str::<VersionedThreadEvent>(line).unwrap().into_event())
             .collect::<Vec<_>>();
+        // Session 20261019T022628Z: undispatched calls were closed after
+        // turn.failed/turn.blocked. Every item closes before terminal events.
+        let terminal_index = events
+            .iter()
+            .position(|event| {
+                matches!(
+                    event,
+                    ThreadEvent::TurnCompleted(_) | ThreadEvent::TurnFailed(_) | ThreadEvent::TurnBlocked(_)
+                )
+            })
+            .expect("terminal turn event");
+        let last_closure_index = events
+            .iter()
+            .rposition(|event| {
+                matches!(event, ThreadEvent::ItemCompleted(item)
+                    if matches!(item.item.details, ThreadItemDetails::ToolInvocation(_) | ThreadItemDetails::ToolOutput(_)))
+            })
+            .expect("closure events");
+        assert!(last_closure_index < terminal_index, "{result:?}: items must close before the terminal turn event");
         let mut invocation_count = 0;
         let mut output_count = 0;
         for event in events {

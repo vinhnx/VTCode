@@ -120,6 +120,33 @@ pub(super) async fn finalize_turn(
             completed.final_response_item_id =
                 ctx.harness_state.final_response_item_id().map(|id| Box::new(id.to_owned()));
         }
+        // Close streamed tool-call items whose calls never reached the
+        // pipeline. Entries only survive here when the call was rejected
+        // pre-flight, dropped from a batch, or interrupted by the turn ending;
+        // dispatched calls remove themselves on execution or rejection. This
+        // runs BEFORE the terminal turn events so no item of this turn
+        // completes after `turn.completed`/`turn.failed`/`turn.blocked`.
+        for (tool_call_id, streamed) in ctx.harness_state.take_all_streamed_tool_call_item_ids() {
+            let failed = ToolCallStatus::Failed;
+            let raw_id = (!tool_call_id.trim().is_empty()).then_some(tool_call_id.as_str());
+            let _ = emitter.emit(tool_invocation_completed_event(
+                streamed.item_id.clone(),
+                &streamed.tool_name,
+                None,
+                raw_id,
+                failed.clone(),
+                ToolOutcome::Cancelled,
+            ));
+            let _ = emitter.emit(tool_output_completed_event(
+                streamed.item_id,
+                raw_id,
+                failed,
+                None,
+                None,
+                UNDISPATCHED_TOOL_CALL_CLOSURE_TEXT,
+                Vec::new(),
+            ));
+        }
         if let Err(e) = emitter.emit(event) {
             tracing::debug!(error = %e, "harness turn outcome event emission failed");
         }
@@ -169,32 +196,6 @@ pub(super) async fn finalize_turn(
             )) {
                 tracing::debug!(error = %e, "harness TurnBlocked event emission failed");
             }
-        }
-
-        // Close streamed tool-call items whose calls never reached the
-        // pipeline. Entries only survive here when the call was rejected
-        // pre-flight, dropped from a batch, or interrupted by the turn ending;
-        // dispatched calls remove themselves on execution or rejection.
-        for (tool_call_id, streamed) in ctx.harness_state.take_all_streamed_tool_call_item_ids() {
-            let failed = ToolCallStatus::Failed;
-            let raw_id = (!tool_call_id.trim().is_empty()).then_some(tool_call_id.as_str());
-            let _ = emitter.emit(tool_invocation_completed_event(
-                streamed.item_id.clone(),
-                &streamed.tool_name,
-                None,
-                raw_id,
-                failed.clone(),
-                ToolOutcome::Cancelled,
-            ));
-            let _ = emitter.emit(tool_output_completed_event(
-                streamed.item_id,
-                raw_id,
-                failed,
-                None,
-                None,
-                UNDISPATCHED_TOOL_CALL_CLOSURE_TEXT,
-                Vec::new(),
-            ));
         }
     }
     let _ = crate::agent::runloop::unified::stop_requests::await_with_stop(
