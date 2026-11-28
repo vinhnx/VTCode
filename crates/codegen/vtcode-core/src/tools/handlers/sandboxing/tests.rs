@@ -198,3 +198,34 @@ fn test_exec_tool_call_output() {
     assert!(!output.success());
     assert_eq!(output.combined_output(), "out\nerr");
 }
+
+/// `execute_env` runs with exactly the prepared environment; VT Code's own
+/// variables (credentials included) must not reach the child.
+#[cfg(unix)]
+#[tokio::test]
+async fn execute_env_does_not_inherit_the_parent_environment() {
+    assert!(std::env::var_os("HOME").is_some(), "HOME must exist in the parent to prove it is not inherited");
+    let cwd = tempfile::tempdir().unwrap();
+    let env = ExecEnv {
+        program: "sh".to_string(),
+        args: vec![
+            "-c".to_string(),
+            "printf '%s|%s' \"$ONLY\" \"${HOME-unset}\"".to_string(),
+        ],
+        cwd: cwd.path().to_path_buf(),
+        env: HashMap::from_iter([
+            ("ONLY".to_string(), "kept".to_string()),
+            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+        ]),
+        timeout_ms: Some(10_000),
+        sandbox: SandboxType::None,
+    };
+    let config = SandboxConfig {
+        policy: SandboxPolicy::DangerFullAccess,
+        network_access: NetworkAccess::Restricted,
+    };
+
+    let output = execute_env(env, &config).await.unwrap();
+    assert_eq!(output.exit_code, 0, "{}", output.stderr);
+    assert_eq!(output.stdout, "kept|unset");
+}

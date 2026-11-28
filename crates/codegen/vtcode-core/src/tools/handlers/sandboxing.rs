@@ -569,12 +569,21 @@ impl ExecToolCallOutput {
 }
 
 /// Execute command with environment (from Codex)
+///
+/// The child receives exactly `env.env`, like every other `ExecEnv` launch;
+/// VT Code's own environment (credentials included) is never inherited.
 pub async fn execute_env(env: ExecEnv, _policy: &SandboxConfig) -> Result<ExecToolCallOutput, anyhow::Error> {
-    use tokio::process::Command;
+    use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
-    let mut cmd = Command::new(&env.program);
+    let child_path = ChildPath::from_exact_env(env.env.iter());
+    let mut cmd = tokio::process::Command::from(command_for_spawn(
+        std::ffi::OsStr::new(&env.program),
+        child_path,
+        Some(&env.cwd),
+    ));
     cmd.args(&env.args)
         .current_dir(&env.cwd)
+        .env_clear()
         .envs(&env.env)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
