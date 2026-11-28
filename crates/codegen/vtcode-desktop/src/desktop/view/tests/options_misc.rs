@@ -820,7 +820,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let state = view.read(cx);
-        assert!(state.palette.is_none(), "effort commit dismisses the panel");
+        assert!(state.palette_panel.palette.is_none(), "effort commit dismisses the panel");
         assert!(state.appearance_controls.effort_slider.is_none(), "the knob is released with the panel");
         assert!(state.appearance_controls._effort_slider_subscriptions.is_empty());
         assert!(window.try_find("command-palette").is_none());
@@ -851,7 +851,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));
         window.press("left", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "blocked input keeps the panel open");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "blocked input keeps the panel open");
         assert_eq!(
             view.read(cx)
                 .appearance_controls
@@ -893,7 +893,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
             2.,
             "blocked drag must revert to the CLI high level"
         );
-        assert!(view.read(cx).palette.is_some(), "a blocked revert keeps the panel open");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "a blocked revert keeps the panel open");
         window.click("fast-mode-toggle", cx);
         window.render_frame(cx);
     })
@@ -918,8 +918,8 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let state = view.read(cx);
-        assert!(state.palette.is_some(), "speed toggle keeps the panel open");
-        assert!(state.palette_kind == super::super::PaletteKind::ModelOptions);
+        assert!(state.palette_panel.palette.is_some(), "speed toggle keeps the panel open");
+        assert!(state.palette_panel.palette_kind == super::super::PaletteKind::ModelOptions);
         assert!(state.appearance_controls.effort_slider.is_some());
         let mut ack = runtime_options_config();
         let options = ack.session_options.as_mut().unwrap();
@@ -956,7 +956,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let state = view.read(cx);
-        assert!(state.palette.is_none(), "explicit effort choice dismisses the panel too");
+        assert!(state.palette_panel.palette.is_none(), "explicit effort choice dismisses the panel too");
         assert!(window.try_find("command-palette").is_none());
     })
     .unwrap();

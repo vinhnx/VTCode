@@ -81,13 +81,13 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory {
             // Reverse search is inline: the panel shows rows only, so every
             // draft change re-ranks from the composer text. History owns the
             // session until accept/cancel — triggers must not hijack a search
             // just because the filter contains `@` or `/`.
             let draft = self.composer_panel.composer.read(cx).value();
-            if draft == self.palette_query {
+            if draft == self.palette_panel.palette_query {
                 // Cursor moves and clicks re-enter here with identical text:
                 // skip the re-rank so arrow-key navigation keeps its row.
                 return;
@@ -98,13 +98,13 @@ impl DesktopView {
         let value = self.composer_panel.composer.read(cx).value();
         let cursor = self.composer_panel.composer.read(cx).cursor();
         let Some(trigger) = composer_trigger(&value, cursor) else {
-            if matches!(self.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands) {
+            if matches!(self.palette_panel.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands) {
                 self.close_palette(window, cx);
             }
             return;
         };
 
-        let query_changed = self.palette_query.as_ref() != trigger.query.as_str();
+        let query_changed = self.palette_panel.palette_query.as_ref() != trigger.query.as_str();
         let query = trigger.query;
         let (kind, groups) = match trigger.kind {
             ComposerTriggerKind::FileMention => {
@@ -162,23 +162,24 @@ impl DesktopView {
             }
         };
 
-        self.palette_query = query.clone().into();
-        if self.palette_kind == kind && self.palette.is_some() {
-            self.palette_groups = share_palette_commands(groups);
+        self.palette_panel.palette_query = query.clone().into();
+        if self.palette_panel.palette_kind == kind && self.palette_panel.palette.is_some() {
+            self.palette_panel.palette_groups = share_palette_commands(groups);
             if query_changed {
                 let first = self
+                    .palette_panel
                     .palette_groups
                     .first()
                     .is_some_and(|(_, entries)| !entries.is_empty())
                     .then(|| gpui_kit::component::IndexPath::new(0));
-                if let Some(state) = self.palette.clone() {
+                if let Some(state) = self.palette_panel.palette.clone() {
                     state.update(cx, |state, cx| state.set_selected_index(first, window, cx));
                 }
             }
             cx.notify();
         } else {
             self.show_palette(kind, groups, window, cx);
-            self.palette_query = query.into();
+            self.palette_panel.palette_query = query.into();
         }
     }
 
@@ -189,17 +190,22 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> bool {
         if !matches!(
-            self.palette_kind,
+            self.palette_panel.palette_kind,
             PaletteKind::FileMentions | PaletteKind::SlashCommands | PaletteKind::PromptHistory
         ) {
             return false;
         }
-        let Some(state) = self.palette.clone() else {
+        let Some(state) = self.palette_panel.palette.clone() else {
             return false;
         };
         // Flat row order across sections; the history palette appends a
         // cross-thread recents section under the live thread.
-        let section_lens: Vec<usize> = self.palette_groups.iter().map(|(_, entries)| entries.len()).collect();
+        let section_lens: Vec<usize> = self
+            .palette_panel
+            .palette_groups
+            .iter()
+            .map(|(_, entries)| entries.len())
+            .collect();
         let item_count: usize = section_lens.iter().sum();
         if item_count == 0 {
             return false;
@@ -254,9 +260,10 @@ impl DesktopView {
     }
 
     pub(super) fn selected_composer_suggestion(&self, cx: &App) -> Option<PaletteAction> {
-        let state = self.palette.as_ref()?;
+        let state = self.palette_panel.palette.as_ref()?;
         let selected = state.read(cx).selected_index()?;
-        self.palette_groups
+        self.palette_panel
+            .palette_groups
             .get(selected.section)?
             .1
             .get(selected.row)
@@ -269,7 +276,7 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> bool {
         if !matches!(
-            self.palette_kind,
+            self.palette_panel.palette_kind,
             PaletteKind::FileMentions | PaletteKind::SlashCommands | PaletteKind::PromptHistory
         ) {
             return false;

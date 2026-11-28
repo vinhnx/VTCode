@@ -624,9 +624,9 @@ impl Render for DesktopView {
         if self.about_panel.changelog_open {
             body = body.child(self.render_changelog_viewer(cx));
         }
-        if !(self.current_route() == Route::Settings && self.palette_kind == PaletteKind::SettingsSearch)
-            && !self.palette_kind.is_composer_popup()
-            && let Some(state) = self.palette.clone()
+        if !(self.current_route() == Route::Settings && self.palette_panel.palette_kind == PaletteKind::SettingsSearch)
+            && !self.palette_panel.palette_kind.is_composer_popup()
+            && let Some(state) = self.palette_panel.palette.clone()
         {
             body = body.child(self.render_command_palette(state, window, cx));
         }

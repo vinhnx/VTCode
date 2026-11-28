@@ -402,7 +402,7 @@ fn filter_match_pill_cycles_search_matches_and_wraps(cx: &mut TestAppContext) {
         // Land on the middle match: the pill anchors at 2/3, the first cycle
         // step exercises the tool reveal path, the second proves wrapping.
         view.update(cx, |view, cx| {
-            view.palette_query = "needle".into();
+            view.palette_panel.palette_query = "needle".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),
@@ -456,7 +456,7 @@ fn filter_matches_cover_fuzzy_only_picks_and_dismiss_or_reset_clears(cx: &mut Te
         // A fuzzy-only pick (no substring) still joins the cycle so the
         // landing row is never outside the set the pill describes.
         view.update(cx, |view, cx| {
-            view.palette_query = "needle".into();
+            view.palette_panel.palette_query = "needle".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),
@@ -476,7 +476,7 @@ fn filter_matches_cover_fuzzy_only_picks_and_dismiss_or_reset_clears(cx: &mut Te
         assert!(view.read(cx).filter_matches.is_none());
         // Non-search jumps never seed the cycle, even with a stale query.
         view.update(cx, |view, cx| {
-            view.palette_query = "needle".into();
+            view.palette_panel.palette_query = "needle".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),
@@ -491,7 +491,7 @@ fn filter_matches_cover_fuzzy_only_picks_and_dismiss_or_reset_clears(cx: &mut Te
         assert!(window.try_find("transcript-filter-next").is_none(), "deeplinks seed no filter");
         // Session reset clears a live cycle.
         view.update(cx, |view, cx| {
-            view.palette_query = "needle".into();
+            view.palette_panel.palette_query = "needle".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),
@@ -541,7 +541,7 @@ fn filter_cycle_skips_evicted_matches_and_clears_when_empty(cx: &mut TestAppCont
         window.render_frame(cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.palette_query = "needle".into();
+            view.palette_panel.palette_query = "needle".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),
@@ -612,7 +612,7 @@ fn search_jump_flashes_landing_row_and_expiry_clears_only_its_generation(cx: &mu
         window.render_frame(cx);
         // A search pick lands, anchors, and tints only the target row.
         view.update(cx, |view, cx| {
-            view.palette_query = "target".into();
+            view.palette_panel.palette_query = "target".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),
@@ -690,7 +690,7 @@ fn deeplink_jump_flashes_without_seeding_filter_and_reset_clears(cx: &mut TestAp
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.palette_query = "deep".into();
+            view.palette_panel.palette_query = "deep".into();
             view.run_palette_action(
                 PaletteAction::JumpToTranscriptItem {
                     session_id: session_id.clone(),

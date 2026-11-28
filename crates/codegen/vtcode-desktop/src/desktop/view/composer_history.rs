@@ -14,7 +14,7 @@ impl DesktopView {
     /// re-ranks through `update_composer_suggestions`. The seed below only
     /// filters the first paint; cancel restores the pre-search draft.
     pub(super) fn open_prompt_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory {
             return;
         }
         // Stash the exact pre-search draft (untrimmed): the filter is typed
@@ -25,7 +25,7 @@ impl DesktopView {
         self.show_palette(PaletteKind::PromptHistory, self.history_palette_groups(&seed), window, cx);
         // `show_palette` clears the query: mirror the untrimmed draft (the
         // ranker trims internally) so the unchanged-text guard matches first try.
-        self.palette_query = draft;
+        self.palette_panel.palette_query = draft;
         self.request_recent_prompts();
     }
 
@@ -36,7 +36,7 @@ impl DesktopView {
             cx.propagate();
             return;
         }
-        if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory {
             if !self.move_composer_suggestion(true, window, cx) {
                 // A query matching no rows has nothing to cycle: stay open so
                 // the user can edit the filter instead of losing the palette.
@@ -51,7 +51,7 @@ impl DesktopView {
     /// (CLI parity). Finished elsewhere by the palette `on_cancel` path so
     /// focus returns through the same code as Escape.
     pub(super) fn cancel_prompt_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory {
             self.close_palette(window, cx);
         } else {
             // Nothing to cancel: a swallowed Ctrl+G would never reach the
@@ -67,9 +67,9 @@ impl DesktopView {
     /// needs the unfiltered answer.
     pub(super) fn prompt_history_is_empty(&self) -> bool {
         self.prompt_history_entries().is_empty()
-            && (self.history_scope == HistoryScope::Session
-                || self.recent_prompts_scope != Some(self.history_scope)
-                || self.recent_prompts.is_empty())
+            && (self.palette_panel.history_scope == HistoryScope::Session
+                || self.palette_panel.recent_prompts_scope != Some(self.palette_panel.history_scope)
+                || self.palette_panel.recent_prompts.is_empty())
     }
 
     /// Re-rank the history palette for `query`, driven from the composer
@@ -79,14 +79,14 @@ impl DesktopView {
     /// resets the highlight like a fresh query (Kit did this while it owned
     /// the input): first row when rows exist, none when empty.
     pub(super) fn refresh_prompt_history(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette_kind != PaletteKind::PromptHistory || self.palette.is_none() {
+        if self.palette_panel.palette_kind != PaletteKind::PromptHistory || self.palette_panel.palette.is_none() {
             return;
         }
-        self.palette_query = query.into();
+        self.palette_panel.palette_query = query.into();
         let groups = self.history_palette_groups(query);
         let has_rows = groups.iter().any(|(_, entries)| !entries.is_empty());
-        self.palette_groups = share_palette_commands(groups);
-        if has_rows && let Some(state) = self.palette.clone() {
+        self.palette_panel.palette_groups = share_palette_commands(groups);
+        if has_rows && let Some(state) = self.palette_panel.palette.clone() {
             if state.read(cx).matched_count() > 0 {
                 // Fresh model: resolve the highlight now so Enter accepts the
                 // first row without waiting a frame.
@@ -105,13 +105,13 @@ impl DesktopView {
     /// model was stale-empty. Skips when something is already highlighted —
     /// a newer refresh or arrow navigation may have won the race.
     pub(super) fn select_first_history_match(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette_kind != PaletteKind::PromptHistory || self.palette.is_none() {
+        if self.palette_panel.palette_kind != PaletteKind::PromptHistory || self.palette_panel.palette.is_none() {
             return;
         }
-        if !self.palette_groups.iter().any(|(_, entries)| !entries.is_empty()) {
+        if !self.palette_panel.palette_groups.iter().any(|(_, entries)| !entries.is_empty()) {
             return;
         }
-        if let Some(state) = self.palette.clone() {
+        if let Some(state) = self.palette_panel.palette.clone() {
             let highlighted = state.read(cx).selected_index().is_some();
             if !highlighted {
                 state.update(cx, |state, cx| {
@@ -137,12 +137,15 @@ impl DesktopView {
         let thread = ranked_prompt_rows(query, &thread_candidates);
 
         let mut others = Vec::new();
-        if self.history_scope != HistoryScope::Session && self.recent_prompts_scope == Some(self.history_scope) {
+        if self.palette_panel.history_scope != HistoryScope::Session
+            && self.palette_panel.recent_prompts_scope == Some(self.palette_panel.history_scope)
+        {
             // Dedup against every live prompt rather than only the ranked
             // survivors: a prompt this thread already owns must not reappear
             // as a recents row just because the query hid it above.
             let in_thread: HashSet<&str> = thread_candidates.iter().copied().collect();
             let recent_candidates: Vec<&str> = self
+                .palette_panel
                 .recent_prompts
                 .iter()
                 .map(|recent| recent.content.as_str())
@@ -170,10 +173,10 @@ impl DesktopView {
     /// immediately from the live thread plus any matching cache, then refresh
     /// cross-thread scopes from the service (Session needs no fetch).
     pub(super) fn set_history_scope(&mut self, scope: HistoryScope, cx: &mut Context<Self>) {
-        if self.history_scope == scope {
+        if self.palette_panel.history_scope == scope {
             return;
         }
-        self.history_scope = scope;
+        self.palette_panel.history_scope = scope;
         self.refresh_history_palette();
         self.request_recent_prompts_for_scope(scope);
         cx.notify();
@@ -185,19 +188,19 @@ impl DesktopView {
             cx.propagate();
             return;
         }
-        if self.palette.is_none() || self.palette_kind != PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_none() || self.palette_panel.palette_kind != PaletteKind::PromptHistory {
             self.open_prompt_history(window, cx);
             return;
         }
-        self.set_history_scope(self.history_scope.cycle_next(), cx);
+        self.set_history_scope(self.palette_panel.history_scope.cycle_next(), cx);
     }
 
     fn refresh_history_palette(&mut self) {
-        if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory {
             // Re-rank with the live query so a scope switch or a late recents
             // response keeps the current filter instead of resetting it.
-            let query = self.palette_query.to_string();
-            self.palette_groups = share_palette_commands(self.history_palette_groups(&query));
+            let query = self.palette_panel.palette_query.to_string();
+            self.palette_panel.palette_groups = share_palette_commands(self.history_palette_groups(&query));
         }
     }
 
@@ -207,10 +210,10 @@ impl DesktopView {
     /// path skips while a fetch is in flight; scope switches always refresh
     /// (responses echo their scope, so out-of-order arrivals cannot mislabel).
     fn request_recent_prompts(&mut self) {
-        if self.history_scope == HistoryScope::Session || self.recent_prompts_loading {
+        if self.palette_panel.history_scope == HistoryScope::Session || self.palette_panel.recent_prompts_loading {
             return;
         }
-        self.request_recent_prompts_for_scope(self.history_scope);
+        self.request_recent_prompts_for_scope(self.palette_panel.history_scope);
     }
 
     fn request_recent_prompts_for_scope(&mut self, scope: HistoryScope) {
@@ -221,25 +224,25 @@ impl DesktopView {
             return;
         };
         if self.request(protocol::method::SESSION_RECENT_PROMPTS, params) {
-            self.recent_prompts_loading = true;
+            self.palette_panel.recent_prompts_loading = true;
         }
     }
 
     /// Merge a `session/recent-prompts` response. The echoed scope tags the
     /// cache; only a matching open history palette rebuilds.
     pub(super) fn apply_recent_prompts(&mut self, result: Value) {
-        self.recent_prompts_loading = false;
+        self.palette_panel.recent_prompts_loading = false;
         let Ok(result) = serde_json::from_value::<protocol::RecentPromptsResult>(result) else {
             return;
         };
-        self.recent_prompts = result
+        self.palette_panel.recent_prompts = result
             .prompts
             .into_iter()
             .filter(|prompt| !prompt.content.trim().is_empty())
             .take(protocol::MAX_RECENT_PROMPTS)
             .collect();
-        self.recent_prompts_scope = Some(result.scope);
-        if result.scope == self.history_scope {
+        self.palette_panel.recent_prompts_scope = Some(result.scope);
+        if result.scope == self.palette_panel.history_scope {
             self.refresh_history_palette();
         }
     }

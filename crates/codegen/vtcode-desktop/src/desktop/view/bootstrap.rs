@@ -11,6 +11,7 @@ use super::diagnostics_panel_state::DiagnosticsPanelState;
 use super::goal_bar_state::GoalBarState;
 use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
+use super::palette_panel_state::PalettePanelState;
 use super::pane_layout_state::PaneLayoutState;
 use super::prompt_queue_state::PromptQueueState;
 use super::resource_preview_state::ResourcePreviewState;
@@ -463,8 +464,7 @@ impl DesktopView {
                 file_filter_input,
                 file_filter_subscription,
             ),
-            palette_return_focus: None,
-            palette_focus: cx.focus_handle(),
+            palette_panel: PalettePanelState::new(cx),
             pane_layout: PaneLayoutState::new(cx, zen_mode),
             inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
             route_history: RouteHistory::new(),
@@ -485,21 +485,12 @@ impl DesktopView {
                 tag_rename_input,
             ),
             git_branch: None,
-            palette: None,
-            palette_kind: PaletteKind::Commands,
-            history_scope_focus: cx.focus_handle().tab_stop(true),
-            palette_query: gpui_kit::SharedString::default(),
             appearance_controls: AppearanceControlsState::new(
                 cx,
                 contrast_slider,
                 contrast_slider_subscription,
                 contrast_event_subscription,
             ),
-            history_scope: HistoryScope::default(),
-            recent_prompts: Vec::new(),
-            recent_prompts_scope: None,
-            recent_prompts_loading: false,
-            palette_groups: Vec::new(),
             config_page: ConfigPageState::new(
                 cx,
                 config_search_input,

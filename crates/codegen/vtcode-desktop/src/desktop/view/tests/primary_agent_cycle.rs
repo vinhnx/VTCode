@@ -23,6 +23,7 @@ fn mode_picker_uses_the_cli_catalog_and_sends_custom_primary_agents(cx: &mut Tes
         ] {
             let label = view
                 .read(cx)
+                .palette_panel
                 .palette_groups
                 .iter()
                 .flat_map(|(_, entries)| entries)
@@ -112,11 +113,21 @@ fn shift_tab_cycles_primary_agent_and_defers_to_open_suggestions(cx: &mut TestAp
         window.render_frame(cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
-        let before = view.read(cx).palette.as_ref().and_then(|state| state.read(cx).selected_index());
+        assert!(view.read(cx).palette_panel.palette.is_some());
+        let before = view
+            .read(cx)
+            .palette_panel
+            .palette
+            .as_ref()
+            .and_then(|state| state.read(cx).selected_index());
         window.press("shift-tab", cx);
-        assert!(view.read(cx).palette.is_some(), "suggestion nav keeps the palette open");
-        let after = view.read(cx).palette.as_ref().and_then(|state| state.read(cx).selected_index());
+        assert!(view.read(cx).palette_panel.palette.is_some(), "suggestion nav keeps the palette open");
+        let after = view
+            .read(cx)
+            .palette_panel
+            .palette
+            .as_ref()
+            .and_then(|state| state.read(cx).selected_index());
         assert_ne!(before, after, "shift-tab moved the suggestion highlight");
         expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
         assert!(requests.try_recv().is_err(), "suggestion nav never cycles the agent");
@@ -145,7 +156,7 @@ fn shift_tab_on_multiline_draft_never_cycles_the_agent(cx: &mut TestAppContext) 
     .unwrap();
     assert!(requests.try_recv().is_err(), "multiline shift-tab keeps Kit's native outdent");
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }

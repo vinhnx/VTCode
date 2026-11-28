@@ -109,10 +109,10 @@ fn ctrl_m_opens_and_toggles_the_model_list(cx: &mut TestAppContext) {
         });
         window.press("ctrl-m", cx);
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, PaletteKind::Models));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, PaletteKind::Models));
         window.press("ctrl-m", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }
@@ -226,7 +226,7 @@ fn enter_with_empty_history_picker_submits_the_draft(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "empty picker still opens");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "empty picker still opens");
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
@@ -241,7 +241,7 @@ fn enter_with_empty_history_picker_submits_the_draft(cx: &mut TestAppContext) {
     assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
     assert_eq!(params["prompt"], "hello");
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).palette.is_none(), "failed accept closes the picker");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "failed accept closes the picker");
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "single submit");
@@ -377,10 +377,20 @@ fn ctrl_p_n_navigate_open_suggestions_before_history(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
-        let before = view.read(cx).palette.as_ref().and_then(|state| state.read(cx).selected_index());
+        assert!(view.read(cx).palette_panel.palette.is_some());
+        let before = view
+            .read(cx)
+            .palette_panel
+            .palette
+            .as_ref()
+            .and_then(|state| state.read(cx).selected_index());
         window.press("ctrl-p", cx);
-        let after = view.read(cx).palette.as_ref().and_then(|state| state.read(cx).selected_index());
+        let after = view
+            .read(cx)
+            .palette_panel
+            .palette
+            .as_ref()
+            .and_then(|state| state.read(cx).selected_index());
         assert_ne!(before, after, "ctrl-p moves the suggestion highlight");
         assert_eq!(
             view.read(cx).composer_panel.composer.read(cx).value(),
@@ -420,6 +430,7 @@ fn suggestion_nav_steps_within_filtered_matches(cx: &mut TestAppContext) {
         window.press("down", cx);
         assert!(
             view.read(cx)
+                .palette_panel
                 .palette
                 .as_ref()
                 .and_then(|state| state.read(cx).selected_index())
@@ -433,7 +444,7 @@ fn suggestion_nav_steps_within_filtered_matches(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Review stale diffs");
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }
@@ -464,8 +475,8 @@ fn recall_refreshes_trigger_suggestions(cx: &mut TestAppContext) {
     cx.update_window(window, |_, _, cx| {
         // Recall's silent write emits no Change, so the next-frame refresh is
         // what surfaces the mention palette for Tab completion.
-        assert!(view.read(cx).palette.is_some());
-        assert!(matches!(view.read(cx).palette_kind, PaletteKind::FileMentions));
+        assert!(view.read(cx).palette_panel.palette.is_some());
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, PaletteKind::FileMentions));
     })
     .unwrap();
 }

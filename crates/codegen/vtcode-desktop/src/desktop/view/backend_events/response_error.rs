@@ -74,7 +74,7 @@ impl DesktopView {
         if method == protocol::method::SESSION_RECENT_PROMPTS {
             // Enhancement, not a requirement: older services lack
             // the method, and the live thread still searches fine.
-            self.recent_prompts_loading = false;
+            self.palette_panel.recent_prompts_loading = false;
             return;
         }
         if method == protocol::method::WORKTREE_LIST || method == protocol::method::WORKTREE_REMOVE {

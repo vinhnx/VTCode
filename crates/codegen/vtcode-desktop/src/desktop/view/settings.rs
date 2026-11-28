@@ -83,7 +83,9 @@ impl DesktopView {
         // NARROW_PANEL_BREAKPOINT): the nav stacks above the content and
         // shares the height, mirroring the config rail breakpoint.
         let narrow = Self::settings_use_legacy_layout(window);
-        let content = if narrow && !(self.palette_kind == PaletteKind::SettingsSearch && self.palette.is_some()) {
+        let content = if narrow
+            && !(self.palette_panel.palette_kind == PaletteKind::SettingsSearch && self.palette_panel.palette.is_some())
+        {
             self.render_settings_section_motion(self.settings_page_index(), content, window, cx)
         } else {
             content
@@ -110,7 +112,9 @@ impl DesktopView {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|view, _, window, cx| {
-                        if view.palette.is_some() && view.palette_kind == PaletteKind::SettingsSearch {
+                        if view.palette_panel.palette.is_some()
+                            && view.palette_panel.palette_kind == PaletteKind::SettingsSearch
+                        {
                             view.close_palette(window, cx);
                         }
                         cx.stop_propagation();
@@ -351,8 +355,8 @@ impl DesktopView {
     /// renders here while the navigation stays visible; selecting a tab
     /// clears the configuration page and vice versa.
     fn render_settings_content(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        if self.palette_kind == PaletteKind::SettingsSearch
-            && let Some(state) = self.palette.clone()
+        if self.palette_panel.palette_kind == PaletteKind::SettingsSearch
+            && let Some(state) = self.palette_panel.palette.clone()
         {
             return self.render_command_palette(state, window, cx);
         }

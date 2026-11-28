@@ -104,7 +104,7 @@ fn zen_policy_button_changes_permission_and_blocks_during_active_work(cx: &mut T
             assert!(window.try_find(button).is_some(), "{button} stays visible while running");
             window.click(button, cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_none(), "{button} must not open a picker while running");
+            assert!(view.read(cx).palette_panel.palette.is_none(), "{button} must not open a picker while running");
         }
         assert!(requests.try_recv().is_err(), "no request while running");
 
@@ -172,14 +172,14 @@ fn zen_composer_popups_stay_above_input_in_narrow_window(cx: &mut TestAppContext
             assert!(popup.right() <= viewport.width, "{button} popup right={:?}, viewport={viewport:?}", popup.right());
             window.press("escape", cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_none(), "{button} popup must dismiss on escape");
+            assert!(view.read(cx).palette_panel.palette.is_none(), "{button} popup must dismiss on escape");
             // The trigger stays healthy: reopening works after dismissal.
             window.click(button, cx);
             window.render_frame(cx);
             assert!(window.try_find("command-palette").is_some(), "{button} must reopen after escape");
             window.press("escape", cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_none());
+            assert!(view.read(cx).palette_panel.palette.is_none());
         }
     })
     .unwrap();

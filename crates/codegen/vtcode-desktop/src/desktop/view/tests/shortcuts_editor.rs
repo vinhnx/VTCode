@@ -135,7 +135,7 @@ fn shortcut_capture_suppresses_bound_chords_and_rejects_reserved(cx: &mut TestAp
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         window.press("cmd-f", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "settings search never opens mid-capture");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "settings search never opens mid-capture");
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         window.press("enter", cx);
         window.render_frame(cx);
@@ -350,6 +350,7 @@ fn command_palette_badges_shortcuts_and_deeplinks_to_shortcut_settings(cx: &mut 
         let deeplink = {
             let state = view.read(cx);
             let entry = state
+                .palette_panel
                 .palette_groups
                 .iter()
                 .flat_map(|(_, entries)| entries)

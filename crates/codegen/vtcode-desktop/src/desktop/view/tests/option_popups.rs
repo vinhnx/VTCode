@@ -178,7 +178,7 @@ fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestApp
             assert!(popup.left() >= px(12.) && popup.right() <= window.viewport_size().width - px(12.));
             window.press("escape", cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_none());
+            assert!(view.read(cx).palette_panel.palette.is_none());
             assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "Keep\nthis\ndraft");
         }
         // The attach button opens the tabbed picker; it docks above the
@@ -527,7 +527,7 @@ fn quick_model_picker_omits_recommendations_and_keeps_full_search_visible(cx: &m
             model: "model-0".into(),
         });
         assert!(window.try_find(first_recommendation).is_none(), "quick selection does not list recommendations");
-        assert!(view.read(cx).palette_groups.is_empty(), "model browsing is reserved for full search");
+        assert!(view.read(cx).palette_panel.palette_groups.is_empty(), "model browsing is reserved for full search");
 
         window.click("model-search-all", cx);
         window.render_frame(cx);
@@ -564,6 +564,7 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
         assert!(
             !view
                 .read(cx)
+                .palette_panel
                 .palette_groups
                 .iter()
                 .flat_map(|(_, entries)| entries)
@@ -594,6 +595,7 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
         assert!(search_all_bounds.bottom() <= popup_bounds.bottom());
         assert!(
             view.read(cx)
+                .palette_panel
                 .palette_groups
                 .iter()
                 .flat_map(|(_, entries)| entries)
@@ -604,6 +606,7 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
         assert_eq!(window.find("command-palette").label(), Some("Choose a model"));
         assert!(
             view.read(cx)
+                .palette_panel
                 .palette_groups
                 .iter()
                 .flat_map(|(_, entries)| entries)
@@ -680,7 +683,7 @@ fn compact_model_picker_shows_current_options_and_full_search_selects_the_real_r
         assert!(window.try_find(gemini_id.clone()).is_none(), "catalog choices appear in full search only");
         assert_eq!(window.find("model-selected-name").label(), Some("gpt-5.6-sol"));
         assert_eq!(window.find("model-effort-value").label(), Some("Current reasoning effort: medium"));
-        assert!(view.read(cx).palette_groups.is_empty());
+        assert!(view.read(cx).palette_panel.palette_groups.is_empty());
         let search_all = window.find("model-search-all");
         assert_eq!(search_all.label(), Some("Search all models…"));
         let search_all_bounds = search_all.bounds();
@@ -710,8 +713,8 @@ fn compact_model_picker_shows_current_options_and_full_search_selects_the_real_r
         window.render_frame(cx);
         window.within("command-palette").input("gemini", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).query(cx), "gemini");
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).matched_count(), 1);
+        assert_eq!(view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).query(cx), "gemini");
+        assert_eq!(view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).matched_count(), 1);
         assert_eq!(window.find(gemini_id).label(), Some(gemini_row.as_str()));
         window.within("command-palette").press("enter", cx);
     })
@@ -770,7 +773,7 @@ fn palette_triggers_show_open_state_while_their_popup_is_up(cx: &mut TestAppCont
         ] {
             window.click(trigger, cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_some(), "{trigger} must open its popup");
+            assert!(view.read(cx).palette_panel.palette.is_some(), "{trigger} must open its popup");
             assert!(view.read(cx).palette_open_for(&kinds), "{trigger} must claim its kinds while open");
             for (name, other) in [
                 ("models", [PaletteKind::Models, PaletteKind::ModelOptions]),
@@ -783,7 +786,7 @@ fn palette_triggers_show_open_state_while_their_popup_is_up(cx: &mut TestAppCont
             }
             window.press("escape", cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_none());
+            assert!(view.read(cx).palette_panel.palette.is_none());
             assert!(!view.read(cx).palette_open_for(&kinds), "{trigger} must release its kinds once closed");
         }
 

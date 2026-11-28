@@ -33,7 +33,7 @@ fn conversation_search_filters_loaded_messages_and_jumps_to_the_selected_row(cx:
         let open_search = super::super::PaletteAction::OpenConversationSearch { session_id: session_id.clone() };
         window.within("command-palette").input("Find in conversation", cx);
         window.render_frame(cx);
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         assert_eq!(palette.read(cx).matched_count(), 1);
         assert!(window.try_find(palette_action_id(&open_search)).is_some());
         window.within("command-palette").press("enter", cx);
@@ -54,7 +54,7 @@ fn conversation_search_filters_loaded_messages_and_jumps_to_the_selected_row(cx:
         };
         window.within("command-palette").input("Needle phrase", cx);
         window.render_frame(cx);
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         assert_eq!(palette.read(cx).matched_count(), 1, "unmatched tool activity does not pollute the message results");
         assert!(window.try_find(palette_action_id(&target_action)).is_some());
         window.within("command-palette").press("enter", cx);
@@ -64,7 +64,7 @@ fn conversation_search_filters_loaded_messages_and_jumps_to_the_selected_row(cx:
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert_eq!(view.read(cx).message_scroller.read(cx).logical_scroll_top().item_ix, 8);
         assert!(window.try_find(format!("transcript-row-{target_id}")).is_some());
     })
@@ -110,6 +110,7 @@ fn conversation_search_includes_tool_activity_and_reveals_the_matching_row(cx: &
 
         let target_action = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .flat_map(|(_, entries)| entries)
@@ -118,7 +119,7 @@ fn conversation_search_includes_tool_activity_and_reveals_the_matching_row(cx: &
             .action
             .clone();
         assert!(matches!(target_action, super::super::PaletteAction::JumpToTranscriptItem { .. }));
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).matched_count(), 1);
+        assert_eq!(view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).matched_count(), 1);
         window.within("command-palette").press("enter", cx);
     })
     .unwrap();
@@ -128,7 +129,7 @@ fn conversation_search_includes_tool_activity_and_reveals_the_matching_row(cx: &
         window.render_frame(cx);
         window.render_frame(cx);
         let view_state = view.read(cx);
-        assert!(view_state.palette.is_none());
+        assert!(view_state.palette_panel.palette.is_none());
         assert!(view_state.transcript.get(40).unwrap().activity_expanded);
         assert!(view_state.transcript.get(41).unwrap().activity_expanded);
         assert!(view_state.transcript.get(41).unwrap().expanded);
@@ -163,10 +164,11 @@ fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(
         window.within("command-palette").input("archived-only-output-marker", cx);
         window.render_frame(cx);
 
-        let search = view.read(cx).palette.as_ref().unwrap().clone();
+        let search = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         assert_eq!(search.read(cx).matched_count(), 1);
         let target_action = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .flat_map(|(_, entries)| entries)
@@ -183,7 +185,7 @@ fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let view_state = view.read(cx);
-        assert!(view_state.palette.is_none());
+        assert!(view_state.palette_panel.palette.is_none());
         assert!(view_state.inspector.inspector_open);
         assert_eq!(view_state.inspector.inspector_tab, super::super::inspector::InspectorTab::Output);
         assert_eq!(view_state.selected_output_id.as_deref(), Some("archived-command"));
@@ -237,7 +239,7 @@ fn conversation_search_keeps_the_newest_capped_rows_in_each_group(cx: &mut TestA
         view.update(cx, |view, cx| view.open_conversation_search(session_id.clone(), window, cx));
         window.render_frame(cx);
 
-        let groups = view.read(cx).palette_groups.clone();
+        let groups = view.read(cx).palette_panel.palette_groups.clone();
         assert_eq!(groups.len(), 2, "messages and outputs both stay populated");
 
         let message_ids: Vec<String> = groups[0]
@@ -293,7 +295,7 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
         assert_eq!(window.find("conversation-search-load-earlier").role(), Some(gpui_kit::Role::Button));
         window.click("conversation-search-load-earlier", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "loading older messages keeps search open");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "loading older messages keeps search open");
         assert!(view.read(cx).session_load.history_page_loading);
     })
     .unwrap();
@@ -326,7 +328,10 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
     let mut target_row_id = None;
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "loading an archive page keeps the search palette open");
+        assert!(
+            view.read(cx).palette_panel.palette.is_some(),
+            "loading an archive page keeps the search palette open"
+        );
         assert_eq!(view.read(cx).session_load.history_start_index, 1);
         assert!(window.try_find("conversation-search-load-earlier").is_some());
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
@@ -334,9 +339,10 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
         window.within("command-palette").input("needle", cx);
         window.render_frame(cx);
 
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         let target_action = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .flat_map(|(_, entries)| entries)
@@ -362,7 +368,7 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let view_state = view.read(cx);
-        assert!(view_state.palette.is_none());
+        assert!(view_state.palette_panel.palette.is_none());
         assert_eq!(view_state.message_scroller.read(cx).logical_scroll_top().item_ix, 0);
         assert!(window.try_find(target_row_id.clone()).is_some());
         let tool = view_state.transcript.get(0).unwrap();
@@ -397,7 +403,7 @@ fn conversation_search_shortcut_opens_the_loaded_message_palette(cx: &mut TestAp
         assert_eq!(window.find("command-palette").label(), Some("Find in conversation"));
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette_focus.contains_focused(window, cx));
+        assert!(view.read(cx).palette_panel.palette_focus.contains_focused(window, cx));
     })
     .unwrap();
 }

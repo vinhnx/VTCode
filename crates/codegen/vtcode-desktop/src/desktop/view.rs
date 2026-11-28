@@ -222,6 +222,8 @@ mod theme_picker_state;
 use theme_picker_state::ThemePickerState;
 mod pane_layout_state;
 use pane_layout_state::PaneLayoutState;
+mod palette_panel_state;
+use palette_panel_state::PalettePanelState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -420,6 +422,8 @@ struct DesktopView {
     pub(super) theme_picker: ThemePickerState,
     /// Sidebar, Zen mode, pane widths, and splitter resizing.
     pub(super) pane_layout: PaneLayoutState,
+    /// Command palette, its focus, and the prompt-history cache.
+    pub(super) palette_panel: PalettePanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -521,8 +525,6 @@ struct DesktopView {
     service_info: Option<protocol::InitializeResult>,
     question_answer: Entity<TextareaState>,
     theme_mode: ThemeMode,
-    palette_return_focus: Option<FocusHandle>,
-    palette_focus: FocusHandle,
     route_history: RouteHistory,
     route_motion: NavigationMotion<Route>,
     chat_motion: NavigationMotion<(Option<String>, bool)>,
@@ -534,25 +536,6 @@ struct DesktopView {
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
     git_branch: Option<String>,
-    palette: Option<Entity<CommandState>>,
-    palette_kind: PaletteKind,
-    /// Tab stop for the prompt-history scope switcher; the Kit tabs inside it
-    /// are not focusable on their own.
-    history_scope_focus: FocusHandle,
-    palette_query: gpui_kit::SharedString,
-    /// History-palette search scope; kept across opens like the CLI picker.
-    history_scope: HistoryScope,
-    /// Last cross-thread recent prompts from `session/recent-prompts`, merged
-    /// under the live thread in the history palette so empty threads still
-    /// offer history search. Refreshed on every palette open (async).
-    recent_prompts: Vec<protocol::RecentPrompt>,
-    /// Scope the cache was fetched for; responses echo their scope so
-    /// out-of-order arrivals after a scope change never mislabel rows.
-    recent_prompts_scope: Option<HistoryScope>,
-    /// A recent-prompts request is in flight; guards against stacking one per
-    /// keypress while the palette stays open.
-    recent_prompts_loading: bool,
-    palette_groups: PaletteGroups,
     settings_scroll: ScrollHandle,
     settings_nav_scroll: ScrollHandle,
     utilities_scroll: ScrollHandle,

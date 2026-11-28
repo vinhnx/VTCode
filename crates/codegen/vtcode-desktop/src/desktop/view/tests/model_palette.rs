@@ -41,6 +41,7 @@ fn model_palette_groups_show_labels_in_picker_order(cx: &mut TestAppContext) {
 
         let labels: Vec<String> = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .map(|(label, _)| label.to_string())
@@ -49,6 +50,7 @@ fn model_palette_groups_show_labels_in_picker_order(cx: &mut TestAppContext) {
 
         let (description, keywords) = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .find(|(label, _)| label == "OpenAI")
@@ -63,6 +65,7 @@ fn model_palette_groups_show_labels_in_picker_order(cx: &mut TestAppContext) {
         let current_suffix = rust_i18n::t!("app.palette.current_suffix").trim().to_string();
         let current_marked = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .flat_map(|(_, entries)| entries)
@@ -98,7 +101,7 @@ fn model_palette_merges_provider_alias_into_canonical_group(cx: &mut TestAppCont
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
 
-        let groups = &view.read(cx).palette_groups;
+        let groups = &view.read(cx).palette_panel.palette_groups;
         assert_eq!(groups.len(), 1, "alias merges into one group");
         assert_eq!(groups[0].0, "Gemini");
         let mut providers: Vec<String> = groups[0]
@@ -160,7 +163,7 @@ fn model_palette_marks_catalog_route_current_through_provider_alias(cx: &mut Tes
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
 
-        let groups = &view.read(cx).palette_groups;
+        let groups = &view.read(cx).palette_panel.palette_groups;
         assert_eq!(groups.len(), 1, "alias merges into one group");
         assert_eq!(groups[0].0, "Gemini");
         assert_eq!(groups[0].1.len(), 1, "the catalog route is not duplicated by the fallback");
@@ -201,6 +204,7 @@ fn model_palette_preserves_catalog_generation_order_within_group(cx: &mut TestAp
 
         let openai = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .find(|(label, _)| label == "OpenAI")
@@ -257,18 +261,19 @@ fn opening_the_full_model_palette_selects_and_reveals_the_current_model(cx: &mut
             provider: "mycorp".into(),
             model: "corp-current".into(),
         };
-        let expected = view
-            .read(cx)
-            .palette_groups
-            .iter()
-            .enumerate()
-            .find_map(|(section, (_, entries))| {
-                entries
-                    .iter()
-                    .position(|entry| entry.action == current)
-                    .map(|row| gpui_kit::component::IndexPath::new(row).section(section))
-            });
-        let state = view.read(cx).palette.clone().expect("model palette is open");
+        let expected =
+            view.read(cx)
+                .palette_panel
+                .palette_groups
+                .iter()
+                .enumerate()
+                .find_map(|(section, (_, entries))| {
+                    entries
+                        .iter()
+                        .position(|entry| entry.action == current)
+                        .map(|row| gpui_kit::component::IndexPath::new(row).section(section))
+                });
+        let state = view.read(cx).palette_panel.palette.clone().expect("model palette is open");
         assert_eq!(
             state.read_with(cx, |state, _| state.selected_index()),
             expected,
@@ -309,13 +314,13 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
         ] {
             window.click(trigger, cx);
             window.render_frame(cx);
-            assert!(view.read(cx).palette.is_some(), "{trigger} must open its popup");
+            assert!(view.read(cx).palette_panel.palette.is_some(), "{trigger} must open its popup");
             assert!(view.read(cx).palette_open_for(&[kind]), "{trigger} must own the open popup");
 
             window.click(trigger, cx);
             window.render_frame(cx);
             assert!(
-                view.read(cx).palette.is_none(),
+                view.read(cx).palette_panel.palette.is_none(),
                 "{trigger} must dismiss its popup on a second click, not reopen it"
             );
         }

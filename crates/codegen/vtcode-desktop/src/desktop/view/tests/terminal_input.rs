@@ -189,7 +189,7 @@ fn terminal_focused_history_chords_yield_to_shell(cx: &mut TestAppContext) {
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert!(view.palette.is_none(), "ctrl-s/ctrl-r with terminal focus must not open history");
+        assert!(view.palette_panel.palette.is_none(), "ctrl-s/ctrl-r with terminal focus must not open history");
     });
     // Control: the same chords keep opening history from the composer, so the
     // gate is focus-dependent rather than a blanket disable.
@@ -200,8 +200,8 @@ fn terminal_focused_history_chords_yield_to_shell(cx: &mut TestAppContext) {
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert!(view.palette.is_some());
-        assert!(matches!(view.palette_kind, PaletteKind::PromptHistory));
+        assert!(view.palette_panel.palette.is_some());
+        assert!(matches!(view.palette_panel.palette_kind, PaletteKind::PromptHistory));
     });
 }
 
@@ -238,7 +238,7 @@ fn terminal_ctrl_r_reaches_shell_instead_of_opening_history(cx: &mut TestAppCont
     press_keys(window, &["ctrl-r"], cx);
     pump_until_grid_count(window, &view, "^R", 1, cx);
     view.update(cx, |view, _| {
-        assert!(view.palette.is_none(), "ctrl-r with terminal focus must not open history");
+        assert!(view.palette_panel.palette.is_none(), "ctrl-r with terminal focus must not open history");
     });
 }
 

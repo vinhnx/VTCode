@@ -26,7 +26,7 @@ impl DesktopView {
             self.close_attachment_picker(window, cx);
             return;
         }
-        if self.palette.is_some() {
+        if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         self.disarm_double_escape();

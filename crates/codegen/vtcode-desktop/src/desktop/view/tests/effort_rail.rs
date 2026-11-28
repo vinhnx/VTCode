@@ -57,7 +57,7 @@ fn reasoning_effort_rail_labels_every_stop_and_home_end_jump(cx: &mut TestAppCon
     assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_OPTIONS);
     assert_eq!(params["reasoningEffort"], "high");
     assert!(requests.try_recv().is_err());
-    cx.update(|cx| assert!(view.read(cx).palette.is_none(), "the second commit dismisses the panel too"));
+    cx.update(|cx| assert!(view.read(cx).palette_panel.palette.is_none(), "the second commit dismisses the panel too"));
 }
 
 #[gpui_kit::test]
@@ -123,7 +123,7 @@ fn reasoning_effort_option_click_commits_the_selected_level(cx: &mut TestAppCont
     assert!(requests.try_recv().is_err());
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "clicking an effort level dismisses the panel");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "clicking an effort level dismisses the panel");
         assert!(window.try_find(("effort-label", 2usize)).is_none());
     })
     .unwrap();
@@ -226,7 +226,7 @@ fn composer_clicks_stay_at_logical_coordinates_after_display_scale_change(cx: &m
         assert_eq!(window.find("composer-effort").bounds(), at_1x, "scale changes device pixels, not logical layout");
         window.click("composer-effort", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "logical hit testing opens the panel at 2x");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "logical hit testing opens the panel at 2x");
         assert!(window.try_find(("effort-label", 2usize)).is_some());
     })
     .unwrap();
@@ -237,7 +237,7 @@ fn composer_clicks_stay_at_logical_coordinates_after_display_scale_change(cx: &m
         assert_eq!(window.find("composer-effort").bounds(), at_1x, "1x restores the same logical frame");
         window.click("composer-effort", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "the same logical click closes the panel at 1x");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "the same logical click closes the panel at 1x");
     })
     .unwrap();
 }
@@ -266,7 +266,7 @@ fn reasoning_effort_slider_subscriptions_follow_palette_lifecycle(cx: &mut TestA
             assert!(view.appearance_controls.effort_slider.is_none());
             assert!(view.appearance_controls._effort_slider_subscriptions.is_empty());
             assert!(view.appearance_controls.observed_effort_slider_value.is_none());
-            assert!(view.palette.is_none());
+            assert!(view.palette_panel.palette.is_none());
         });
     })
     .unwrap();

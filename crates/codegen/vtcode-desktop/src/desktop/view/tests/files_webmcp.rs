@@ -721,7 +721,7 @@ fn settings_search_palette_to_connections_refreshes_webmcp_status(cx: &mut TestA
         window.render_frame(cx);
         window.press("cmd-f", cx);
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::SettingsSearch));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::SettingsSearch));
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
     })

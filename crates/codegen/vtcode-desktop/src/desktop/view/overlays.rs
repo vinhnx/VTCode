@@ -42,7 +42,7 @@ impl DesktopView {
 
     pub(super) fn activate_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_active_route(window, cx);
-        if self.palette.is_some() {
+        if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         if self.workspace_files.file_preview.is_some() {
@@ -92,9 +92,9 @@ impl DesktopView {
     }
 
     fn teardown_settings(&mut self) {
-        if self.palette_kind == PaletteKind::SettingsSearch && self.palette.is_some() {
+        if self.palette_panel.palette_kind == PaletteKind::SettingsSearch && self.palette_panel.palette.is_some() {
             self.clear_palette_state();
-            self.palette_return_focus = None;
+            self.palette_panel.palette_return_focus = None;
         }
         self.config_page.config_page_open = false;
         // Capture never survives the page, staged edits or not, so reopening never shows an
@@ -249,7 +249,7 @@ impl DesktopView {
             return;
         }
         self.teardown_current_route();
-        if self.palette.is_some() {
+        if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         if self.workspace_files.file_preview.is_some() {
@@ -294,7 +294,7 @@ impl DesktopView {
         self.current_route() != Route::Workspace
             && (self.config_page.config_editor.is_some()
                 || self.shortcut_editor.shortcut_capture.is_some()
-                || self.palette.is_some()
+                || self.palette_panel.palette.is_some()
                 || self.about_panel.license_viewer.is_some()
                 || self.config_page.config_page_open
                 || self.route_history.can_back())
@@ -321,7 +321,7 @@ impl DesktopView {
             self.cancel_shortcut_capture(window, cx);
         } else if self.custom_theme_editor_open() {
             self.cancel_custom_theme_editor(cx);
-        } else if self.palette.is_some() {
+        } else if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         } else if self.config_page.config_page_open {
             self.config_page.config_page_open = false;
@@ -450,14 +450,15 @@ impl DesktopView {
 
     pub(super) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let return_to_settings = matches!(
-            self.palette_kind,
+            self.palette_panel.palette_kind,
             PaletteKind::ConfigSettings | PaletteKind::Fonts(_) | PaletteKind::SettingsSearch
-        ) && self.palette.is_some();
+        ) && self.palette_panel.palette.is_some();
         // Reverse search types the filter into the composer: every dismissal
         // (Esc, Ctrl+G, click-out, Kit cancel, palette switch) restores the
         // pre-search draft. Accept is safe: it inserts after closing, and
         // Enter-with-no-match submits the restored original.
-        let restore_history_draft = self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory;
+        let restore_history_draft =
+            self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory;
         self.clear_palette_state();
         if restore_history_draft {
             let stash = std::mem::take(&mut self.composer_panel.history_filter_stash);
@@ -466,7 +467,7 @@ impl DesktopView {
                 .update(cx, |input, cx| input.replace_all(stash, window, cx));
             self.move_composer_caret_to_end(window, cx);
         }
-        let return_focus = self.palette_return_focus.take();
+        let return_focus = self.palette_panel.palette_return_focus.take();
         self.restore_overlay_focus(return_focus, window, cx);
         if return_to_settings {
             self.open_settings(window, cx);
@@ -475,10 +476,10 @@ impl DesktopView {
     }
 
     pub(super) fn clear_palette_state(&mut self) {
-        self.palette = None;
-        self.palette_query = gpui_kit::SharedString::default();
+        self.palette_panel.palette = None;
+        self.palette_panel.palette_query = gpui_kit::SharedString::default();
         self.release_effort_slider();
-        self.palette_groups.clear();
+        self.palette_panel.palette_groups.clear();
     }
 
     /// Rebuild the native menus when full-screen state flips so the View item
@@ -541,7 +542,7 @@ impl DesktopView {
             self.disarm_double_escape();
             self.pane_layout.navigation_peek = false;
             cx.notify();
-        } else if self.palette.is_some() {
+        } else if self.palette_panel.palette.is_some() {
             self.disarm_double_escape();
             self.close_palette(window, cx);
         } else if self.workspace_files.file_preview.is_some() {
@@ -603,7 +604,7 @@ impl DesktopView {
 
     pub(super) fn show_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.teardown_current_route();
-        if self.palette.is_some() {
+        if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         if self.workspace_files.file_preview.is_some() {
@@ -629,7 +630,7 @@ impl DesktopView {
             return;
         }
         self.teardown_current_route();
-        if self.palette.is_some() {
+        if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         if self.workspace_files.file_preview.is_some() {

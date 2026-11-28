@@ -29,7 +29,7 @@ impl DesktopView {
         // Reverse search types the filter into the composer: abandon the
         // search (restoring the pre-search draft) before reading anything to
         // submit, so Cmd+Enter submits the draft instead of filter text.
-        if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == PaletteKind::PromptHistory {
             self.close_palette(window, cx);
         }
         let prompt = self.composer_panel.composer.read(cx).value().to_string();

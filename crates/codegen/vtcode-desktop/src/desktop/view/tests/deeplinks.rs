@@ -10,6 +10,7 @@ fn goto_palette_lists_destinations_and_lands_on_confirm(cx: &mut TestAppContext)
         window.render_frame(cx);
         let goto = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .flat_map(|(_, entries)| entries)
@@ -19,11 +20,11 @@ fn goto_palette_lists_destinations_and_lands_on_confirm(cx: &mut TestAppContext)
             .clone();
         view.update(cx, |view, cx| view.run_palette_action(goto, window, cx));
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::GoTo));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::GoTo));
         assert_eq!(window.find("command-palette").label(), Some("Go to"));
         // Three groups: destinations (4 routes + 13 palettes), settings
         // (9 tabs + config page), and every shortcut command.
-        let groups = view.read(cx).palette_groups.clone();
+        let groups = view.read(cx).palette_panel.palette_groups.clone();
         assert_eq!(groups.len(), 3);
         assert_eq!(groups[0].1.len(), 17);
         assert_eq!(groups[1].1.len(), 10);
@@ -47,7 +48,7 @@ fn goto_palette_lists_destinations_and_lands_on_confirm(cx: &mut TestAppContext)
         )));
         view.update(cx, |view, cx| view.run_palette_action(browser, window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(view.read(cx).current_route() == Route::Browser);
     })
     .unwrap();
@@ -109,7 +110,7 @@ fn go_slash_opens_destinations_config_and_reports_unknown(cx: &mut TestAppContex
             assert!(opened);
         });
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::GoTo));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::GoTo));
     })
     .unwrap();
 }
@@ -126,7 +127,7 @@ fn go_refuses_unavailable_action_links_without_navigating(cx: &mut TestAppContex
         // dismiss it before no-op-ing.
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "canary palette is open");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "canary palette is open");
         view.update(cx, |view, cx| {
             let opened = view.handle_desktop_slash_action(
                 super::super::composer_controls::DesktopSlashAction::Go("action/conversation-search/abc".into()),
@@ -136,7 +137,7 @@ fn go_refuses_unavailable_action_links_without_navigating(cx: &mut TestAppContex
             assert!(!opened, "unavailable action links must not run");
         });
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "refused links leave the palette open");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "refused links leave the palette open");
         assert!(view.read(cx).current_route() == Route::Workspace, "no navigation happens");
     })
     .unwrap();
@@ -159,7 +160,7 @@ fn go_refuses_contentless_conversation_search_like_the_goto_row(cx: &mut TestApp
             assert!(!opened, "contentless search must not open");
         });
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "no palette opens");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "no palette opens");
     })
     .unwrap();
 }

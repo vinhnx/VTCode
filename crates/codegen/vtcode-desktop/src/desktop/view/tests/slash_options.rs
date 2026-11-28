@@ -174,8 +174,17 @@ fn add_popup_filters_cli_resources_and_inserts_a_skill_without_submitting(cx: &m
                 .is_some(),
             "skill row should be rendered"
         );
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).query(cx), "rust-skills");
-        assert!(view.read(cx).palette.as_ref().unwrap().read(cx).selected_index().is_some());
+        assert_eq!(view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).query(cx), "rust-skills");
+        assert!(
+            view.read(cx)
+                .palette_panel
+                .palette
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .selected_index()
+                .is_some()
+        );
         window.within("command-palette").press("enter", cx);
     })
     .unwrap();
@@ -232,7 +241,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
             view.update_composer_suggestions(window, cx);
         });
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::FileMentions));
         assert!(
             window
                 .try_find(palette_action_id(&super::super::PaletteAction::InsertFileMention("src/main.rs".into())))
@@ -246,7 +255,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         window.press("enter", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Inspect @src/main.rs ");
-        assert!(view.read(cx).palette.is_none(), "selecting a file reference only completes the draft");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "selecting a file reference only completes the draft");
         assert!(requests.try_recv().is_err(), "mention completion never submits a turn");
 
         view.update(cx, |view, cx| {
@@ -281,7 +290,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         window.press("down", cx);
         window.render_frame(cx);
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::FileMentions));
 
         view.update(cx, |view, cx| {
             view.composer_panel.composer.update(cx, |input, cx| {
@@ -291,7 +300,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
             view.update_composer_suggestions(window, cx);
         });
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::SlashCommands));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::SlashCommands));
         assert!(
             window
                 .try_find(palette_action_id(&super::super::PaletteAction::CompleteSlashCommand("review".into())))
@@ -309,7 +318,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         window.press("tab", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "/redo ");
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(requests.try_recv().is_err(), "Tab completion is an edit, not a submission");
 
         // Plain Enter follows CLI behavior: complete the selected slash command and submit it.
@@ -423,7 +432,7 @@ fn slash_files_opens_native_file_mentions_without_submitting_a_turn(cx: &mut Tes
         });
         window.render_frame(cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "@src/");
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::FileMentions));
         assert!(
             window
                 .try_find(palette_action_id(&super::super::PaletteAction::InsertFileMention("src/main.rs".into())))
@@ -467,7 +476,7 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
                 .iter()
                 .any(|entry| entry.rel_path == "src/main.rs")
         );
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::FileMentions));
         assert!(
             window
                 .try_find(palette_action_id(&super::super::PaletteAction::InsertFileMention("src/main.rs".into())))
@@ -475,127 +484,6 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
             "scan completion refreshes the active file mention results"
         );
         assert!(requests.try_recv().is_err(), "opening /files never submits a model turn");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn slash_history_opens_recent_thread_prompts_without_submitting(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(2);
-    let previous_prompt = "Review stale diffs\nUse the current branch.";
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("history-session".into());
-            view.transcript.push(TranscriptItem::new(
-                "history-user-1".into(),
-                "user".into(),
-                "You".into(),
-                previous_prompt.into(),
-            ));
-            view.transcript.push(TranscriptItem::new(
-                "history-assistant".into(),
-                "assistant".into(),
-                "VT Code".into(),
-                "I reviewed the changes.".into(),
-            ));
-            view.transcript.push(TranscriptItem::new(
-                "history-user-2".into(),
-                "user".into(),
-                "You".into(),
-                previous_prompt.into(),
-            ));
-            view.transcript.push(TranscriptItem::new(
-                "history-user-3".into(),
-                "user".into(),
-                "You".into(),
-                "Implement current changes".into(),
-            ));
-            view.focus_composer(window, cx);
-            view.composer_panel
-                .composer
-                .update(cx, |input, cx| input.set_value("/history", window, cx));
-            view.submit_prompt(window, cx);
-        });
-        window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::PromptHistory));
-        assert_eq!(view.read(cx).palette_groups[0].1.len(), 2, "duplicate prompts are collapsed");
-        assert!(
-            window
-                .try_find(palette_action_id(&super::super::PaletteAction::InsertHistoryPrompt(previous_prompt.into())))
-                .is_some()
-        );
-        assert!(
-            window
-                .try_find(palette_action_id(&super::super::PaletteAction::InsertHistoryPrompt(
-                    "I reviewed the changes.".into()
-                )))
-                .is_none(),
-            "assistant replies are not shown as prompt history"
-        );
-        view.update(cx, |view, cx| view.focus_palette_state(window, cx));
-        window.render_frame(cx);
-        window.press("down", cx);
-        window.press("enter", cx);
-        window.render_frame(cx);
-    })
-    .unwrap();
-
-    cx.run_until_parked();
-    cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), previous_prompt);
-        assert!(view.read(cx).palette.is_none());
-        expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
-        assert!(requests.try_recv().is_err(), "choosing history only restores a draft");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn ctrl_r_opens_prefiltered_prompt_history_with_toggle_and_restore(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(2);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("history-session".into());
-            for (id, text) in [
-                ("history-user-1", "Review stale diffs"),
-                ("history-user-2", "Implement current changes"),
-            ] {
-                view.transcript
-                    .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
-            }
-            view.composer_panel.composer.update(cx, |input, cx| {
-                input.set_value("stale", window, cx);
-                input.focus(window, cx);
-            });
-        });
-        window.render_frame(cx);
-        window.press("ctrl-r", cx);
-        window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::PromptHistory));
-        assert!(view.read(cx).palette.is_some());
-        // Second press keeps the palette open (CLI parity: Ctrl+R cycles); the
-        // seed matches one row, so the highlight stays on it.
-        window.press("ctrl-r", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "ctrl-r must not dismiss the palette");
-        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "stale", "draft stays untouched");
-        view.update(cx, |view, cx| view.focus_palette_state(window, cx));
-        window.render_frame(cx);
-        window.press("enter", cx);
-        window.render_frame(cx);
-    })
-    .unwrap();
-
-    cx.run_until_parked();
-    cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Review stale diffs");
-        assert!(view.read(cx).palette.is_none());
-        expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
-        assert!(requests.try_recv().is_err(), "choosing history only restores a draft");
     })
     .unwrap();
 }
@@ -690,7 +578,7 @@ fn composer_option_changes_are_blocked_during_runs_and_reject_malformed_catalogs
             view.configuration = Some(runtime_options_config());
             view.running = true;
             view.open_permissions(window, cx);
-            assert!(view.palette.is_none());
+            assert!(view.palette_panel.palette.is_none());
             let _selected = view.select_session_options(
                 vtcode_desktop_protocol::SessionOptionsSelectParams { mode: Some("plan".into()), ..Default::default() },
                 cx,
@@ -723,7 +611,7 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
         window.render_frame(cx);
         view.update(cx, |view, cx| {
             view.focus_palette_state(window, cx);
-            view.palette.as_ref().unwrap().update(cx, |state, cx| {
+            view.palette_panel.palette.as_ref().unwrap().update(cx, |state, cx| {
                 state.set_selected_index(Some(gpui_kit::component::IndexPath::new(2).section(4)), window, cx)
             });
             view.handle_backend_event(
@@ -739,6 +627,7 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
         window.render_frame(cx);
         assert_eq!(
             view.read(cx)
+                .palette_panel
                 .palette
                 .as_ref()
                 .unwrap()
@@ -818,7 +707,7 @@ fn model_switch_keeps_attached_draft_and_waits_for_pending_file_loading(cx: &mut
                 .update(cx, |input, cx| input.set_value("Review this source", window, cx));
             view.attachment_panel.attachments_picker_open = true;
             view.open_model_options(window, cx);
-            assert!(view.palette.is_none());
+            assert!(view.palette_panel.palette.is_none());
             view.attachment_panel.attachments_picker_open = false;
             view.handle_backend_event(
                 BackendEvent::Response {
@@ -852,7 +741,18 @@ fn runtime_option_popups_focus_the_current_choice_and_confirming_it_is_a_noop(cx
         window.click("composer-mode", cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).selected_index().unwrap().row, 1);
+        assert_eq!(
+            view.read(cx)
+                .palette_panel
+                .palette
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .selected_index()
+                .unwrap()
+                .row,
+            1
+        );
         window.within("command-palette").press("enter", cx);
     })
     .unwrap();
@@ -863,7 +763,18 @@ fn runtime_option_popups_focus_the_current_choice_and_confirming_it_is_a_noop(cx
         window.click("composer-policy", cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).selected_index().unwrap().row, 1);
+        assert_eq!(
+            view.read(cx)
+                .palette_panel
+                .palette
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .selected_index()
+                .unwrap()
+                .row,
+            1
+        );
         window.within("command-palette").press("enter", cx);
     })
     .unwrap();

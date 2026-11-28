@@ -82,7 +82,7 @@ fn attachment_filenames_match_palette_conversation_search(cx: &mut TestAppContex
         // attachment keyword can match.
         window.within("command-palette").input("main.rs", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).matched_count(), 1);
+        assert_eq!(view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).matched_count(), 1);
         let echo_id = palette_action_id(&super::super::PaletteAction::JumpToTranscriptItem {
             session_id: session_id.clone(),
             item_id: "echo-attachments".to_string(),

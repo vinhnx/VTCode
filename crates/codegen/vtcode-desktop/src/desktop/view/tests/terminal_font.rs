@@ -32,7 +32,7 @@ fn terminal_font_picker_follow_code_clears_a_stale_override(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert_eq!(view.read(cx).preferences.terminal_font_family(), None);
         assert_eq!(crate::desktop::preferences::Preferences::load().terminal_font_family(), None);
     })

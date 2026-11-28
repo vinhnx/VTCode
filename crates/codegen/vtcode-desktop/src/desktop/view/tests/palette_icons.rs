@@ -62,6 +62,6 @@ fn clicking_outside_dismisses_the_command_palette(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).palette.is_none(), "palette state must be closed");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "palette state must be closed");
     });
 }

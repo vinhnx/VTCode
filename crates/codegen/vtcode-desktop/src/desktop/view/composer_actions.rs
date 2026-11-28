@@ -113,7 +113,7 @@ impl DesktopView {
                 true
             }
             DesktopSlashAction::Settings(tab) => {
-                if self.palette.is_some() {
+                if self.palette_panel.palette.is_some() {
                     self.close_palette(window, cx);
                 }
                 self.settings_tab = tab.unwrap_or(settings::SettingsTab::Appearance);
@@ -301,7 +301,7 @@ impl DesktopView {
     /// non-empty draft with no picker claiming Tab and no silent submit
     /// block. Otherwise Tab keeps native focus navigation.
     pub(super) fn tab_enqueue_allowed(&self, cx: &App) -> bool {
-        self.palette.is_none()
+        self.palette_panel.palette.is_none()
             && !self.attachment_panel.attachments_picker_open
             && self.retained_submission.is_none()
             && self.submit_allowed()
@@ -315,7 +315,7 @@ impl DesktopView {
             cx.propagate();
             return;
         }
-        match self.palette_kind {
+        match self.palette_panel.palette_kind {
             PaletteKind::FileMentions => {
                 if !self.accept_composer_suggestion(window, cx) {
                     self.submit_or_jump_to_latest(window, cx);
@@ -394,7 +394,7 @@ impl DesktopView {
                     )
                 })
                 .collect();
-            self.palette_groups =
+            self.palette_panel.palette_groups =
                 share_palette_commands(vec![(rust_i18n::t!("app.composer.palette_group_effort").to_string(), entries)]);
             cx.notify();
             return;
@@ -412,7 +412,7 @@ impl DesktopView {
                 .default_value(selected as f32)
         });
         self.appearance_controls.observed_effort_slider_value = Some(slider.read(cx).value());
-        let palette_id = self.palette.as_ref().map(|state| state.entity_id());
+        let palette_id = self.palette_panel.palette.as_ref().map(|state| state.entity_id());
         let slider_observation = cx.observe(&slider, |view, slider, cx| {
             let value = slider.read(cx).value();
             if effort_slider_value_changed(&mut view.appearance_controls.observed_effort_slider_value, value) {
@@ -432,8 +432,8 @@ impl DesktopView {
                 // Deferred past the emit: the subscription borrows the view,
                 // so the commit runs after the current update releases it.
                 cx.defer_in(window, move |view, window, cx| {
-                    if view.palette_kind != PaletteKind::ModelOptions
-                        || view.palette.as_ref().map(|state| state.entity_id()) != palette_id
+                    if view.palette_panel.palette_kind != PaletteKind::ModelOptions
+                        || view.palette_panel.palette.as_ref().map(|state| state.entity_id()) != palette_id
                         || !view.model_is_current(&provider, &model)
                     {
                         return;

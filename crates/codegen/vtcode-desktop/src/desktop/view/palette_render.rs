@@ -23,10 +23,10 @@ impl DesktopView {
             px(0.)
         };
         let weak = cx.entity().downgrade();
-        let groups = if self.palette_kind == PaletteKind::AddContext {
+        let groups = if self.palette_panel.palette_kind == PaletteKind::AddContext {
             share_palette_commands(self.composer_resource_groups())
         } else {
-            self.palette_groups.clone()
+            self.palette_panel.palette_groups.clone()
         };
         let confirm_groups = groups
             .iter()
@@ -36,26 +36,27 @@ impl DesktopView {
                     entries
                         .iter()
                         .filter(|entry| {
-                            self.palette_kind == PaletteKind::AddContext
+                            self.palette_panel.palette_kind == PaletteKind::AddContext
                                 || self.palette_action_available(&entry.action, cx)
                         })
                         .cloned()
                         .collect::<Vec<_>>(),
                 )
             })
-            .filter(|(_, entries)| self.palette_kind == PaletteKind::AddContext || !entries.is_empty())
+            .filter(|(_, entries)| self.palette_panel.palette_kind == PaletteKind::AddContext || !entries.is_empty())
             .collect::<Vec<_>>();
-        let models = self.palette_kind == PaletteKind::Models;
-        let prompt_history = self.palette_kind == PaletteKind::PromptHistory;
-        let modes = self.palette_kind == PaletteKind::Modes;
-        let conversation_search = self.palette_kind == PaletteKind::ConversationSearch;
+        let models = self.palette_panel.palette_kind == PaletteKind::Models;
+        let prompt_history = self.palette_panel.palette_kind == PaletteKind::PromptHistory;
+        let modes = self.palette_panel.palette_kind == PaletteKind::Modes;
+        let conversation_search = self.palette_panel.palette_kind == PaletteKind::ConversationSearch;
         let older_history_available = self.session_load.history_has_earlier;
         let history_page_loading = self.session_load.history_page_loading;
         let history_page_failed = self.session_load.history_page_error.is_some();
         let transcript_has_capacity = self.transcript.remaining_capacity() > 0;
-        let composer_popup = self.palette_kind.is_composer_popup();
-        let inline_completion = matches!(self.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands);
-        let title = match self.palette_kind {
+        let composer_popup = self.palette_panel.palette_kind.is_composer_popup();
+        let inline_completion =
+            matches!(self.palette_panel.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands);
+        let title = match self.palette_panel.palette_kind {
             PaletteKind::Models => rust_i18n::t!(i18n::COMPOSER_CHOOSE_MODEL).to_string(),
             PaletteKind::ConversationSearch => rust_i18n::t!("app.palette.title.conversation_search").to_string(),
             PaletteKind::ModelOptions => rust_i18n::t!("app.composer.select_model").to_string(),
@@ -74,7 +75,7 @@ impl DesktopView {
             PaletteKind::Commands => rust_i18n::t!("app.palette.title.commands").to_string(),
             PaletteKind::GoTo => rust_i18n::t!(i18n::PALETTE_TITLE_GO_TO).to_string(),
         };
-        let quick_model = self.palette_kind == PaletteKind::ModelOptions;
+        let quick_model = self.palette_panel.palette_kind == PaletteKind::ModelOptions;
         // Prompt history filters host-side, so its rows are empty whenever the
         // query misses. "No history yet" must then come from the unfiltered
         // catalog, never from an empty filtered list — otherwise a typo reads
@@ -84,19 +85,19 @@ impl DesktopView {
         } else {
             confirm_groups.is_empty()
         };
-        let placeholder = if self.palette_kind == PaletteKind::SettingsSearch {
+        let placeholder = if self.palette_panel.palette_kind == PaletteKind::SettingsSearch {
             rust_i18n::t!("app.settings.search.placeholder").to_string()
-        } else if self.palette_kind == PaletteKind::ConfigSettings {
+        } else if self.palette_panel.palette_kind == PaletteKind::ConfigSettings {
             rust_i18n::t!("app.palette.placeholder.configuration").to_string()
-        } else if matches!(self.palette_kind, PaletteKind::Fonts(_)) {
+        } else if matches!(self.palette_panel.palette_kind, PaletteKind::Fonts(_)) {
             rust_i18n::t!("app.palette.placeholder.fonts").to_string()
         } else if models {
             rust_i18n::t!("app.composer.search_models").to_string()
-        } else if self.palette_kind == PaletteKind::FileMentions {
+        } else if self.palette_panel.palette_kind == PaletteKind::FileMentions {
             rust_i18n::t!("app.palette.placeholder.workspace_files").to_string()
-        } else if self.palette_kind == PaletteKind::SlashCommands {
+        } else if self.palette_panel.palette_kind == PaletteKind::SlashCommands {
             rust_i18n::t!("app.palette.placeholder.commands").to_string()
-        } else if self.palette_kind == PaletteKind::ReviewFiles {
+        } else if self.palette_panel.palette_kind == PaletteKind::ReviewFiles {
             rust_i18n::t!("app.palette.placeholder.changed_files").to_string()
         } else if conversation_search {
             rust_i18n::t!("app.palette.placeholder.conversation").to_string()
@@ -150,8 +151,8 @@ impl DesktopView {
             .when(prompt_history, |command| {
                 let scope_weak = weak.clone();
                 let palette_id = state.entity_id();
-                let current = self.history_scope;
-                let focus = self.history_scope_focus.clone();
+                let current = self.palette_panel.history_scope;
+                let focus = self.palette_panel.history_scope_focus.clone();
                 let ring = colors.ring;
                 let scopes = [HistoryScope::Everywhere, HistoryScope::Project, HistoryScope::Session];
                 let selected = scopes.iter().position(|scope| *scope == current).unwrap_or_default();
@@ -169,7 +170,7 @@ impl DesktopView {
                         scopes.len(),
                         move |next, _, cx| {
                             let _updated = key_weak.update(cx, |view, cx| {
-                                if view.palette_kind != PaletteKind::PromptHistory
+                                if view.palette_panel.palette_kind != PaletteKind::PromptHistory
                                     || !view.palette_is_current(palette_id)
                                 {
                                     return;
@@ -185,7 +186,7 @@ impl DesktopView {
                             .selected_index(selected)
                             .on_click(move |index: &usize, _, cx| {
                                 let _updated = click_weak.update(cx, |view, cx| {
-                                    if view.palette_kind != PaletteKind::PromptHistory
+                                    if view.palette_panel.palette_kind != PaletteKind::PromptHistory
                                         || !view.palette_is_current(palette_id)
                                     {
                                         return;
@@ -259,7 +260,7 @@ impl DesktopView {
                             .desktop_disabled(!can_load_history)
                             .on_click(move |_, _, cx| {
                                 let _updated = weak.update(cx, |view, cx| {
-                                    if view.palette_kind != PaletteKind::ConversationSearch
+                                    if view.palette_panel.palette_kind != PaletteKind::ConversationSearch
                                         || !view.palette_is_current(palette_id)
                                         || view.selected_session_id != session_id
                                     {
@@ -284,7 +285,7 @@ impl DesktopView {
                     options.fast_mode_enabled,
                     configuration.provider.clone(),
                     configuration.model.clone(),
-                    self.palette.as_ref().map(|state| state.entity_id()),
+                    self.palette_panel.palette.as_ref().map(|state| state.entity_id()),
                 ))
             });
             let speed_toggle_view = weak.clone();
@@ -330,8 +331,8 @@ impl DesktopView {
                         .when(options_enabled, |toggle| toggle.cursor_pointer())
                         .on_click(move |checked, _window, cx| {
                             let _updated = weak.update(cx, |view, cx| {
-                                if view.palette_kind != PaletteKind::ModelOptions
-                                    || view.palette.as_ref().map(|state| state.entity_id()) != palette_id
+                                if view.palette_panel.palette_kind != PaletteKind::ModelOptions
+                                    || view.palette_panel.palette.as_ref().map(|state| state.entity_id()) != palette_id
                                     || !view.model_is_current(&provider, &model)
                                 {
                                     return;
@@ -372,7 +373,7 @@ impl DesktopView {
                         .w_full()
                         .on_click(move |_, window, cx| {
                             let _updated = view.update(cx, |view, cx| {
-                                if view.palette_kind == PaletteKind::ModelOptions
+                                if view.palette_panel.palette_kind == PaletteKind::ModelOptions
                                     && view.palette_is_current(search_all_palette_id)
                                 {
                                     view.open_model_palette(window, cx);
@@ -382,7 +383,7 @@ impl DesktopView {
                 )
             });
         }
-        let palette_query = self.palette_query.clone();
+        let palette_query = self.palette_panel.palette_query.clone();
         for (label, entries) in &confirm_groups {
             let mut group = CommandGroup::new().label(label.clone());
             for entry in entries {
@@ -396,12 +397,12 @@ impl DesktopView {
                 // Derived once at ingestion; clone the shared handle instead of
                 // formatting this row again on every frame.
                 let accessible_label = entry.accessible_label.clone();
-                let permission_icon = permission_palette_mode(self.palette_kind, &entry.action)
+                let permission_icon = permission_palette_mode(self.palette_panel.palette_kind, &entry.action)
                     .map(|mode| composer_controls::permission_indicator(Some(mode), colors));
                 // Commands rows always reserve the leading slot (even when a
                 // future action maps to no icon) so labels share one spine.
                 // Hoisted: the row closure below is `'static` and cannot borrow `self`.
-                let is_commands = self.palette_kind == PaletteKind::Commands;
+                let is_commands = self.palette_panel.palette_kind == PaletteKind::Commands;
                 let commands_icon = if is_commands {
                     palette_action_icon(&entry.action)
                 } else {
@@ -502,7 +503,7 @@ impl DesktopView {
                     // No PromptHistory arm: the panel is rows-only
                     // (`searchable(false)`), so Kit never calls back — the
                     // draft drives refreshes instead.
-                    view.palette_query = query.into();
+                    view.palette_panel.palette_query = query.into();
                     cx.notify();
                 });
             })
@@ -529,7 +530,7 @@ impl DesktopView {
                 });
             });
 
-        if self.current_route() == Route::Settings && self.palette_kind == PaletteKind::SettingsSearch {
+        if self.current_route() == Route::Settings && self.palette_panel.palette_kind == PaletteKind::SettingsSearch {
             // The embedded search keeps its own mouse-downs: the settings
             // panel dismisses the search on any other press inside it.
             return div()
@@ -572,7 +573,7 @@ impl DesktopView {
                     if view
                         .composer_panel
                         .composer_pill_bounds
-                        .for_kind(&view.palette_kind)
+                        .for_kind(&view.palette_panel.palette_kind)
                         .is_some_and(|bounds| bounds.contains(&event.position))
                     {
                         return;
@@ -583,7 +584,7 @@ impl DesktopView {
             .on_action(|_: &gpui_kit::base::actions::Cancel, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(command.navigation_fade(("command-palette-content", state.entity_id()), true, false, cx.theme()))
-            .focus_trap(COMMAND_PALETTE_ELEMENT_ID, &self.palette_focus);
+            .focus_trap(COMMAND_PALETTE_ELEMENT_ID, &self.palette_panel.palette_focus);
         if composer_popup {
             // Pill-owned kinds anchor to their trigger pill's recorded
             // window bounds: the panel's bottom-left lands on the pill's
@@ -594,7 +595,11 @@ impl DesktopView {
             let mut anchor = anchored()
                 .offset(point(px(0.), ui_font_size * -0.5))
                 .snap_to_window_with_margin(popup_margin);
-            anchor = if let Some(pill_bounds) = self.composer_panel.composer_pill_bounds.for_kind(&self.palette_kind) {
+            anchor = if let Some(pill_bounds) = self
+                .composer_panel
+                .composer_pill_bounds
+                .for_kind(&self.palette_panel.palette_kind)
+            {
                 anchor.attach(pill_bounds, Anchor::TopLeft).anchor(Anchor::BottomLeft)
             } else {
                 anchor.anchor(Anchor::BottomLeft)
@@ -617,7 +622,10 @@ impl DesktopView {
     /// its replacement.
     #[must_use]
     fn palette_is_current(&self, palette_id: EntityId) -> bool {
-        self.palette.as_ref().is_some_and(|palette| palette.entity_id() == palette_id)
+        self.palette_panel
+            .palette
+            .as_ref()
+            .is_some_and(|palette| palette.entity_id() == palette_id)
     }
 }
 

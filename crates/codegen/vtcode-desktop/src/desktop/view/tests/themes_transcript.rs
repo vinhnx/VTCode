@@ -35,7 +35,7 @@ fn command_palette_searches_all_loaded_sessions_and_workspace_files(cx: &mut Tes
         let older_thread = palette_action_id(&super::super::PaletteAction::LoadSession("archived-15".into()));
         window.within("command-palette").input("Archived thread 15", cx);
         window.render_frame(cx);
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         assert_eq!(palette.read(cx).matched_count(), 1);
         assert_eq!(window.find(older_thread).label(), Some("Open session: Archived thread 15"));
 
@@ -68,7 +68,7 @@ fn command_palette_caps_workspace_file_rows(cx: &mut TestAppContext) {
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
 
         window.within("command-palette").input("generated-199", cx);
         window.render_frame(cx);
@@ -97,7 +97,7 @@ fn command_palette_keeps_dialog_accessible_with_reduced_motion(cx: &mut TestAppC
 
         assert_eq!(window.find("command-palette").role(), Some(gpui_kit::Role::Dialog));
         assert_eq!(window.find("command-palette").label(), Some("Command palette"));
-        assert!(view.read(cx).palette_focus.contains_focused(window, cx));
+        assert!(view.read(cx).palette_panel.palette_focus.contains_focused(window, cx));
     })
     .unwrap();
 }

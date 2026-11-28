@@ -42,10 +42,10 @@ fn second_trigger_closes_settings_browser_and_same_kind_palettes(cx: &mut TestAp
 
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "second Commands open must close the palette");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "second Commands open must close the palette");
 
         view.update(cx, |view, _| {
             let (commands, _) = tokio::sync::mpsc::channel(2);
@@ -53,18 +53,21 @@ fn second_trigger_closes_settings_browser_and_same_kind_palettes(cx: &mut TestAp
         });
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "second Models open must close the palette");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "second Models open must close the palette");
 
         // A different palette kind replaces instead of closing.
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
         window.render_frame(cx);
         let state = view.read(cx);
-        assert!(state.palette.is_some());
-        assert!(state.palette_kind == super::super::PaletteKind::Models, "switching kinds must replace the palette");
+        assert!(state.palette_panel.palette.is_some());
+        assert!(
+            state.palette_panel.palette_kind == super::super::PaletteKind::Models,
+            "switching kinds must replace the palette"
+        );
     })
     .unwrap();
 }
@@ -324,7 +327,7 @@ fn route_back_peels_settings_layers_in_order(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).config_page.config_editor.is_some());
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         assert!(view.read(cx).config_page.config_page_open);
 
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
@@ -332,9 +335,9 @@ fn route_back_peels_settings_layers_in_order(cx: &mut TestAppContext) {
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         assert!(view.read(cx).shortcut_editor.shortcut_capture.is_none(), "back cancels capture second");
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
-        assert!(view.read(cx).palette.is_none(), "back closes the palette third");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "back closes the palette third");
         assert!(view.read(cx).config_page.config_page_open);
         assert!(view.read(cx).current_route() == Route::Settings);
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
@@ -356,10 +359,10 @@ fn escape_closes_settings_palette_before_the_panel(cx: &mut TestAppContext) {
             view.open_settings_search_palette(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "escape closes the palette layer first");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "escape closes the palette layer first");
         assert!(view.read(cx).current_route() == Route::Settings);
         window.press("escape", cx);
         window.render_frame(cx);
@@ -415,10 +418,10 @@ fn escape_closes_prompt_history_then_double_escape_clears_the_draft(cx: &mut Tes
         window.render_frame(cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "escape dismisses the picker");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "escape dismisses the picker");
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "stale", "dismissal keeps the draft");
         window.press("escape", cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "stale", "dismissal does not arm the clear");
@@ -448,10 +451,10 @@ fn overlay_open_and_dismiss_disarm_pending_double_escape(cx: &mut TestAppContext
         window.press("escape", cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "escape dismisses the picker");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "escape dismisses the picker");
         // The intervening open/dismiss disarmed the first press: this Esc
         // re-arms instead of clearing.
         window.press("escape", cx);
@@ -520,8 +523,8 @@ fn palette_and_attachment_picker_are_mutually_exclusive(cx: &mut TestAppContext)
         let state = view.read(cx);
         assert!(state.attachment_panel.attachment_picker.is_none(), "a palette popup closes the picker");
         assert!(window.try_find("attachment-picker-tabs").is_none());
-        assert!(state.palette.is_some());
-        assert!(state.palette_kind == super::super::PaletteKind::Models);
+        assert!(state.palette_panel.palette.is_some());
+        assert!(state.palette_panel.palette_kind == super::super::PaletteKind::Models);
         assert!(window.try_find("command-palette").is_some());
         view.update(cx, |view, cx| view.close_palette(window, cx));
 
@@ -531,7 +534,7 @@ fn palette_and_attachment_picker_are_mutually_exclusive(cx: &mut TestAppContext)
         assert!(window.try_find("command-palette").is_some());
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "the picker closes an open palette");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "the picker closes an open palette");
         assert!(window.try_find("command-palette").is_none());
         assert!(window.try_find("attachment-picker-tabs").is_some());
     })

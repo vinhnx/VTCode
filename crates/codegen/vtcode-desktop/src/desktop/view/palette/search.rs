@@ -97,12 +97,12 @@ impl DesktopView {
     }
 
     pub(in crate::desktop::view) fn refresh_conversation_search(&mut self, session_id: &str) {
-        if self.palette_kind != PaletteKind::ConversationSearch
+        if self.palette_panel.palette_kind != PaletteKind::ConversationSearch
             || self.selected_session_id.as_deref() != Some(session_id)
         {
             return;
         }
-        self.palette_groups = share_palette_commands(self.conversation_search_groups(session_id));
+        self.palette_panel.palette_groups = share_palette_commands(self.conversation_search_groups(session_id));
     }
 
     /// Raw text of the newest user/assistant message, for the keyboard

@@ -24,7 +24,7 @@ fn palette_cancel_restores_focus_and_composer_shortcut_dismisses_overlay(cx: &mu
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(
             view.read(cx)
                 .composer_panel
@@ -38,7 +38,7 @@ fn palette_cancel_restores_focus_and_composer_shortcut_dismisses_overlay(cx: &mu
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
         window.press("cmd-l", cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(
             view.read(cx)
                 .composer_panel

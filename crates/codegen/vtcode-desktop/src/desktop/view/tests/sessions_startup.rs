@@ -620,6 +620,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
         assert_eq!(window.find("command-palette").label(), Some("Choose a model"));
         assert_eq!(
             view.read(cx)
+                .palette_panel
                 .palette
                 .as_ref()
                 .unwrap()
@@ -630,7 +631,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
             1,
             "frontier labs lead while the active entry stays selected in place"
         );
-        let groups = &view.read(cx).palette_groups;
+        let groups = &view.read(cx).palette_panel.palette_groups;
         assert_eq!(groups[0].1[0].label, "Claude Sonnet 5");
         assert_eq!(groups[1].1[0].label, "GPT OSS 20B");
         assert!(groups[1].1[0].description.as_ref().unwrap().contains("gpt-oss:20b"));
@@ -640,7 +641,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).palette.as_ref().unwrap().read(cx).matched_count(), 1);
+        assert_eq!(view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).matched_count(), 1);
         assert!(
             window
                 .find(palette_action_id(&super::super::PaletteAction::SelectModel {
@@ -657,7 +658,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
         assert_eq!(view.read(cx).status, "Switching model…");
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {

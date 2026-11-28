@@ -170,7 +170,7 @@ fn settings_search_filters_categories_and_cli_config_paths(cx: &mut TestAppConte
         assert!(window.within("settings-panel").try_find("command-palette").is_some());
         assert_eq!(window.find("settings-panel").role(), Some(gpui_kit::Role::Dialog));
         assert_eq!(window.find("command-palette").label(), Some("Search settings and CLI config"));
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::SettingsSearch));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::SettingsSearch));
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
     })
@@ -287,7 +287,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
         window.render_frame(cx);
         assert!(window.try_find("config-edit-agent.default_model").is_some());
         assert!(window.try_find("config-category-Model & Provider").is_some());
-        assert!(view.read(cx).palette.is_none(), "/config opens the configuration page first");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "/config opens the configuration page first");
         window.click("config-category-Tools", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).config_page.config_page_group.as_deref(), Some("Tools"));
@@ -298,7 +298,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
         assert!(window.try_find("config-edit-agent.default_model").is_some());
         window.click("browse-cli-config", cx);
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::ConfigSettings));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::ConfigSettings));
         assert_eq!(window.find("command-palette").label(), Some("VT Code configuration"));
         let action = super::super::PaletteAction::EditConfigSetting("agent.default_model".into());
         assert!(window.try_find(palette_action_id(&action)).is_some());
@@ -312,7 +312,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
             view.read(cx).current_route() == Route::Settings,
             "closing the settings browser returns to its parent panel"
         );
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }
@@ -547,7 +547,7 @@ fn command_palette_refreshes_recent_threads_on_demand(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.open_command_palette(window, cx);
             assert!(
-                view.palette_groups[0]
+                view.palette_panel.palette_groups[0]
                     .1
                     .iter()
                     .any(|entry| entry.label == "Refresh recent threads")

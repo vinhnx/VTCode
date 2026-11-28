@@ -38,7 +38,7 @@ fn open_history_with_draft(
         window.render_frame(cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(matches!(view.read(cx).palette_kind, PaletteKind::PromptHistory));
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, PaletteKind::PromptHistory));
     })
     .unwrap();
 }
@@ -81,7 +81,7 @@ fn history_search_matches_second_line_of_multiline_prompt(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         // Rows-only panel: Kit's match counter is vestigial, so the host
         // groups are the oracle.
-        let groups = section_contents(&view.read(cx).palette_groups);
+        let groups = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(
             groups[0].1,
             vec![target.to_string()],
@@ -94,7 +94,7 @@ fn history_search_matches_second_line_of_multiline_prompt(cx: &mut TestAppContex
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), target);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }
@@ -109,7 +109,7 @@ fn history_search_matches_text_beyond_truncated_title(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         // Rows-only panel: Kit's match counter is vestigial, so the host
         // groups are the oracle.
-        let groups = section_contents(&view.read(cx).palette_groups);
+        let groups = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(groups[0].1, vec![target.clone()], "search must cover the full prompt, not the 72-char title");
         window.press("enter", cx);
         window.render_frame(cx);
@@ -183,7 +183,11 @@ fn deliver_recent_prompts(
 }
 
 fn selected_row(view: &Entity<DesktopView>, cx: &gpui_kit::App) -> Option<gpui_kit::component::IndexPath> {
-    view.read(cx).palette.as_ref().and_then(|state| state.read(cx).selected_index())
+    view.read(cx)
+        .palette_panel
+        .palette
+        .as_ref()
+        .and_then(|state| state.read(cx).selected_index())
 }
 
 fn section_contents(
@@ -211,7 +215,13 @@ fn history_palette_caps_rows_at_cli_parity_limit(cx: &mut TestAppContext) {
     let refs: Vec<&str> = prompts.iter().map(String::as_str).collect();
     open_history_with_prompts(&window, &view, &refs, cx);
     cx.update_window(window, |_, _, cx| {
-        let rows: usize = view.read(cx).palette_groups.iter().map(|(_, entries)| entries.len()).sum();
+        let rows: usize = view
+            .read(cx)
+            .palette_panel
+            .palette_groups
+            .iter()
+            .map(|(_, entries)| entries.len())
+            .sum();
         assert_eq!(rows, 200, "history rows must cap at 200 like the CLI picker");
     })
     .unwrap();
@@ -222,14 +232,20 @@ fn empty_thread_shows_recents_after_fetch_and_accepts_full_text(cx: &mut TestApp
     let (window, view, mut requests) = open_history_with_backend(&[], cx);
     expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).palette_groups.iter().all(|(_, entries)| entries.is_empty()));
+        assert!(
+            view.read(cx)
+                .palette_panel
+                .palette_groups
+                .iter()
+                .all(|(_, entries)| entries.is_empty())
+        );
     })
     .unwrap();
 
     let target = "Other thread prompt\nwith a second line";
     deliver_recent_prompts(&window, &view, "everywhere", &[(target, "other-session")], cx);
     cx.update_window(window, |_, window, cx| {
-        let sections = section_contents(&view.read(cx).palette_groups);
+        let sections = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(sections.len(), 1, "empty thread shows the recents section only");
         assert_eq!(sections[0].1, vec![target.to_string()]);
         // Kit installs the rebuilt model at render; focus and accept after it.
@@ -242,7 +258,7 @@ fn empty_thread_shows_recents_after_fetch_and_accepts_full_text(cx: &mut TestApp
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), target);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }
@@ -259,7 +275,7 @@ fn recents_dedup_against_live_thread_with_thread_winning(cx: &mut TestAppContext
         cx,
     );
     cx.update_window(window, |_, _, cx| {
-        let sections = section_contents(&view.read(cx).palette_groups);
+        let sections = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(sections.len(), 2);
         assert_eq!(sections[0].1, vec!["shared prompt".to_string()]);
         assert_eq!(sections[1].1, vec!["foreign prompt".to_string()]);
@@ -273,14 +289,14 @@ fn session_scope_hides_recents_and_skips_fetch(cx: &mut TestAppContext) {
     expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
     deliver_recent_prompts(&window, &view, "everywhere", &[("foreign prompt", "other-session")], cx);
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).palette_groups.len(), 2);
+        assert_eq!(view.read(cx).palette_panel.palette_groups.len(), 2);
         view.update(cx, |view, cx| {
             view.set_history_scope(super::super::HistoryScope::Session, cx);
         });
     })
     .unwrap();
     cx.update_window(window, |_, _, cx| {
-        let sections = section_contents(&view.read(cx).palette_groups);
+        let sections = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(sections.len(), 1, "session scope shows the live thread only");
         assert_eq!(sections[0].1, vec!["thread prompt".to_string()]);
     })
@@ -301,8 +317,8 @@ fn ctrl_s_cycles_scope_and_refetches_cross_thread_scopes(cx: &mut TestAppContext
         cx.update_window(window, |_, window, cx| {
             window.press("ctrl-s", cx);
             window.render_frame(cx);
-            assert_eq!(view.read(cx).history_scope, scope);
-            assert!(view.read(cx).palette.is_some(), "cycling keeps the palette open");
+            assert_eq!(view.read(cx).palette_panel.history_scope, scope);
+            assert!(view.read(cx).palette_panel.palette.is_some(), "cycling keeps the palette open");
         })
         .unwrap();
         if fetch {
@@ -323,7 +339,7 @@ fn stale_scope_response_tags_cache_without_rebuilding(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.press("ctrl-s", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).history_scope, HistoryScope::Project);
+        assert_eq!(view.read(cx).palette_panel.history_scope, HistoryScope::Project);
     })
     .unwrap();
     expect_recent_prompts_request(&mut requests, HistoryScope::Project);
@@ -332,13 +348,13 @@ fn stale_scope_response_tags_cache_without_rebuilding(cx: &mut TestAppContext) {
     deliver_recent_prompts(&window, &view, "everywhere", &[("everywhere prompt", "other-session")], cx);
     cx.update_window(window, |_, _, cx| {
         let state = view.read(cx);
-        assert_eq!(state.recent_prompts_scope, Some(HistoryScope::Everywhere));
-        assert!(state.palette_groups.iter().all(|(_, entries)| entries.is_empty()));
+        assert_eq!(state.palette_panel.recent_prompts_scope, Some(HistoryScope::Everywhere));
+        assert!(state.palette_panel.palette_groups.iter().all(|(_, entries)| entries.is_empty()));
     })
     .unwrap();
     deliver_recent_prompts(&window, &view, "project", &[("project prompt", "project-session")], cx);
     cx.update_window(window, |_, _, cx| {
-        let sections = section_contents(&view.read(cx).palette_groups);
+        let sections = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(sections.len(), 1);
         assert_eq!(sections[0].1, vec!["project prompt".to_string()]);
     })
@@ -365,8 +381,8 @@ fn recents_error_stays_silent_and_keeps_thread_rows(cx: &mut TestAppContext) {
     cx.update_window(window, |_, _, cx| {
         let state = view.read(cx);
         assert!(state.error.is_none(), "missing server method stays silent");
-        assert!(!state.recent_prompts_loading);
-        let sections = section_contents(&state.palette_groups);
+        assert!(!state.palette_panel.recent_prompts_loading);
+        let sections = section_contents(&state.palette_panel.palette_groups);
         assert_eq!(sections.len(), 1);
         assert_eq!(sections[0].1, vec!["thread prompt".to_string()]);
     })
@@ -382,7 +398,7 @@ fn scope_switcher_click_changes_scope_and_fetches(cx: &mut TestAppContext) {
         assert!(window.try_find("history-scope-tabs").is_some(), "scope switcher offers the three scopes");
         window.within("history-scope-tabs").click(1usize, cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).history_scope, HistoryScope::Project);
+        assert_eq!(view.read(cx).palette_panel.history_scope, HistoryScope::Project);
     })
     .unwrap();
     expect_recent_prompts_request(&mut requests, HistoryScope::Project);
@@ -395,13 +411,13 @@ fn scope_switcher_keyboard_changes_scope_and_fetches(cx: &mut TestAppContext) {
     expect_recent_prompts_request(&mut requests, HistoryScope::Everywhere);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.read(cx).history_scope_focus.clone().focus(window, cx);
+        view.read(cx).palette_panel.history_scope_focus.clone().focus(window, cx);
         window.press("right", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).history_scope, HistoryScope::Project);
+        assert_eq!(view.read(cx).palette_panel.history_scope, HistoryScope::Project);
         window.press("end", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).history_scope, HistoryScope::Session, "End selects the last scope");
+        assert_eq!(view.read(cx).palette_panel.history_scope, HistoryScope::Session, "End selects the last scope");
     })
     .unwrap();
     expect_recent_prompts_request(&mut requests, HistoryScope::Project);
@@ -419,7 +435,7 @@ fn history_search_matches_non_contiguous_multi_word_query(cx: &mut TestAppContex
     cx.update_window(window, |_, _, cx| {
         // Rows-only panel: Kit's match counter is vestigial, so the host
         // groups are the oracle.
-        let groups = section_contents(&view.read(cx).palette_groups);
+        let groups = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(groups[0].1, vec![target.to_string()], "fuzzy multi-token search must span the phrase");
     })
     .unwrap();
@@ -430,7 +446,7 @@ fn history_empty_query_lists_prompts_newest_first(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     open_history_with_prompts(&window, &view, &["oldest prompt", "middle prompt", "newest prompt"], cx);
     cx.update_window(window, |_, _, cx| {
-        let groups = section_contents(&view.read(cx).palette_groups);
+        let groups = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(
             groups[0].1,
             vec![
@@ -454,7 +470,7 @@ fn ctrl_r_cycles_through_matches_without_closing(cx: &mut TestAppContext) {
         let first = selected_row(&view, cx);
         window.press("ctrl-r", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "ctrl-r cycles instead of closing");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "ctrl-r cycles instead of closing");
         let second = selected_row(&view, cx);
         assert_ne!(first, second, "ctrl-r advances the highlight");
         window.press("ctrl-r", cx);
@@ -478,8 +494,12 @@ fn history_palette_filters_from_composer_text(cx: &mut TestAppContext) {
             "beta",
             "the composer keeps focus and holds the typed filter"
         );
-        assert_eq!(view.read(cx).palette_query.to_string(), "beta", "the palette query mirrors the draft");
-        let groups = section_contents(&view.read(cx).palette_groups);
+        assert_eq!(
+            view.read(cx).palette_panel.palette_query.to_string(),
+            "beta",
+            "the palette query mirrors the draft"
+        );
+        let groups = section_contents(&view.read(cx).palette_panel.palette_groups);
         assert_eq!(groups[0].1, vec!["beta prompt".to_string()], "the fuzzy ranker narrows the rows to the match");
     })
     .unwrap();
@@ -496,7 +516,7 @@ fn history_cancel_after_typing_restores_presearch_draft(cx: &mut TestAppContext)
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().to_string(), "original requestzzz");
         window.press("ctrl-g", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "ctrl-g dismisses the history palette");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "ctrl-g dismisses the history palette");
         assert_eq!(
             view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "original request",
@@ -537,7 +557,7 @@ fn history_escape_after_typing_restores_presearch_draft(cx: &mut TestAppContext)
     cx.update_window(window, |_, window, cx| {
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "escape dismisses the history palette");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "escape dismisses the history palette");
         assert_eq!(
             view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "original request",
@@ -555,16 +575,21 @@ fn history_empty_then_nonempty_restores_highlight_and_accepts(cx: &mut TestAppCo
     // so Kit's installed model is stale-empty (the deferred-highlight input).
     set_history_query(&window, &view, "zzzznomatch", cx);
     cx.update_window(window, |_, window, cx| {
-        assert!(section_contents(&view.read(cx).palette_groups)[0].1.is_empty());
+        assert!(section_contents(&view.read(cx).palette_panel.palette_groups)[0].1.is_empty());
         view.update(cx, |view, cx| {
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("beta", window, cx));
             view.update_composer_suggestions(window, cx);
         });
-        let palette = view.read(cx).palette.clone().expect("history palette must be open");
+        let palette = view
+            .read(cx)
+            .palette_panel
+            .palette
+            .clone()
+            .expect("history palette must be open");
         assert_eq!(palette.read(cx).matched_count(), 0, "installed model is stale-empty");
-        assert!(!section_contents(&view.read(cx).palette_groups)[0].1.is_empty(), "host rows are back");
+        assert!(!section_contents(&view.read(cx).palette_panel.palette_groups)[0].1.is_empty(), "host rows are back");
         // Arrow against the stale model (the same-frame device race), then
         // render and drive the deferred post-install highlight (`on_next_frame`
         // never runs headless): Enter must accept the row.
@@ -600,7 +625,7 @@ fn history_cmd_enter_submits_presearch_draft_not_filter(cx: &mut TestAppContext)
         window.render_frame(cx);
         window.press("cmd-enter", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "submit abandons the search");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "submit abandons the search");
         let view = view.read(cx);
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
         assert_eq!(
@@ -625,7 +650,7 @@ fn history_enter_on_empty_match_submits_presearch_draft(cx: &mut TestAppContext)
         // never the filter-polluted draft.
         window.press("enter", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert_eq!(
             view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "original request",
@@ -660,7 +685,7 @@ fn ctrl_g_cancels_prompt_history_and_keeps_the_draft(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.press("ctrl-g", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none(), "ctrl-g dismisses the history palette");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "ctrl-g dismisses the history palette");
     })
     .unwrap();
 }
@@ -675,7 +700,7 @@ fn tab_cycles_history_matches_instead_of_accepting(cx: &mut TestAppContext) {
         let first = selected_row(&view, cx);
         window.press("tab", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "tab must not accept the row");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "tab must not accept the row");
         assert_ne!(first, selected_row(&view, cx), "tab cycles to the next match");
     })
     .unwrap();
@@ -688,6 +713,7 @@ fn history_rows_report_hidden_lines(cx: &mut TestAppContext) {
     cx.update_window(window, |_, _, cx| {
         let labels: Vec<String> = view
             .read(cx)
+            .palette_panel
             .palette_groups
             .iter()
             .flat_map(|(_, entries)| entries.iter().map(|entry| entry.label.to_string()))
@@ -717,7 +743,7 @@ fn history_rows_stay_within_one_merged_cap(cx: &mut TestAppContext) {
         .collect();
     deliver_recent_prompts(&window, &view, "everywhere", &borrowed, cx);
     cx.update_window(window, |_, _, cx| {
-        let sections = section_contents(&view.read(cx).palette_groups);
+        let sections = section_contents(&view.read(cx).palette_panel.palette_groups);
         let rows: usize = sections.iter().map(|(_, entries)| entries.len()).sum();
         assert_eq!(rows, 200, "the merged result caps at the CLI budget, not per section");
         assert_eq!(sections[0].1.len(), 200, "live rows fill the budget first");
@@ -733,7 +759,12 @@ fn unmatched_query_is_not_reported_as_empty_history(cx: &mut TestAppContext) {
     set_history_query(&window, &view, "zzzznomatch", cx);
     cx.update_window(window, |_, _, cx| {
         let state = view.read(cx);
-        let rows: usize = state.palette_groups.iter().map(|(_, entries)| entries.len()).sum();
+        let rows: usize = state
+            .palette_panel
+            .palette_groups
+            .iter()
+            .map(|(_, entries)| entries.len())
+            .sum();
         assert_eq!(rows, 0, "the query matches nothing");
         assert!(!state.prompt_history_is_empty(), "history exists; only the filter missed");
     })

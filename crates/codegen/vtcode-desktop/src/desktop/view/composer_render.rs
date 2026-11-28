@@ -480,8 +480,8 @@ impl DesktopView {
         // trigger pill's subtree detaches the popup's focus trap) and anchor
         // to their trigger pill's recorded bounds — see palette_render's
         // `attach` placement and `composer_trigger_pill`.
-        if self.palette_kind.is_composer_popup()
-            && let Some(state) = self.palette.clone()
+        if self.palette_panel.palette_kind.is_composer_popup()
+            && let Some(state) = self.palette_panel.palette.clone()
         {
             panel = panel.child(self.render_command_palette(state, window, cx));
         }
@@ -601,7 +601,9 @@ impl DesktopView {
                         // while running, immediate while idle) instead
                         // of moving focus. Anything else keeps native
                         // Tab navigation so keyboard focus never wedges.
-                        if view.palette_kind == PaletteKind::PromptHistory && view.palette.is_some() {
+                        if view.palette_panel.palette_kind == PaletteKind::PromptHistory
+                            && view.palette_panel.palette.is_some()
+                        {
                             let _cycled = view.move_composer_suggestion(true, window, cx);
                         } else if !view.accept_composer_suggestion(window, cx) {
                             if view.tab_enqueue_allowed(cx) {

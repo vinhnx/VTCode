@@ -229,7 +229,7 @@ fn vim_keys_are_inert_when_the_toggle_is_off(cx: &mut TestAppContext) {
             "i must not focus the composer"
         );
         window.press("/", cx);
-        assert!(view.read(cx).palette.is_none(), "/ must not open search");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "/ must not open search");
     })
     .unwrap();
 }
@@ -345,7 +345,7 @@ fn vim_i_focuses_composer_and_slash_opens_search(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.session_list.session_focus.focus(window, cx));
         window.press("/", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "/ opens conversation search");
+        assert!(view.read(cx).palette_panel.palette.is_some(), "/ opens conversation search");
     })
     .unwrap();
 }
@@ -371,7 +371,7 @@ fn vim_keys_typed_in_composer_never_drive_navigation(cx: &mut TestAppContext) {
         }
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), None, "threads must not move");
         assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), None, "transcript must not move");
-        assert!(view.read(cx).palette.is_none(), "search must not open");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "search must not open");
         assert!(
             view.read(cx)
                 .composer_panel
@@ -390,7 +390,7 @@ fn vim_keys_typed_in_composer_never_drive_navigation(cx: &mut TestAppContext) {
         window.input("vim jkl gh i/", cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "vim jkl gh i/");
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), None);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
     })
     .unwrap();
 }

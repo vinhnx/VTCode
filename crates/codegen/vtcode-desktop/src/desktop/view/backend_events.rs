@@ -156,7 +156,7 @@ impl DesktopView {
             self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
         }
         let overlay_open = self.current_route() != Route::Workspace
-            || self.palette.is_some()
+            || self.palette_panel.palette.is_some()
             || self.workspace_files.file_preview.is_some()
             || self.about_panel.license_viewer.is_some()
             || self.about_panel.changelog_open

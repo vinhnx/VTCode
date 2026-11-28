@@ -685,15 +685,18 @@ fn working_tree_review_searches_changed_files_without_closing_the_review(cx: &mu
 
         window.within("command-palette").press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "Escape clears the search before dismissing the picker");
-        assert!(view.read(cx).palette_query.is_empty());
+        assert!(
+            view.read(cx).palette_panel.palette.is_some(),
+            "Escape clears the search before dismissing the picker"
+        );
+        assert!(view.read(cx).palette_panel.palette_query.is_empty());
         window.within("command-palette").press("escape", cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(
             view.read(cx).current_route() == Route::Review,
             "Escape dismisses the picker before the underlying review"
@@ -718,7 +721,7 @@ fn working_tree_review_searches_changed_files_without_closing_the_review(cx: &mu
         window.render_frame(cx);
         let review = view.read(cx);
         assert!(review.current_route() == Route::Review);
-        assert!(review.palette.is_none());
+        assert!(review.palette_panel.palette.is_none());
         assert_eq!(review.workspace_review.as_ref().unwrap().selected_file.as_deref(), Some("b.rs"));
         assert_eq!(window.find("workspace-review-current-file").label(), Some("File 2 of 2 · b.rs"));
     })

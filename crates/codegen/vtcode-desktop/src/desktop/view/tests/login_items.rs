@@ -322,8 +322,8 @@ fn settings_slash_action_notifies_when_settings_already_open(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             // Commands kind + closed palette: the composer-clear cascade
             // cannot incidentally notify for the arm.
-            view.palette_kind = super::super::PaletteKind::Commands;
-            view.palette = None;
+            view.palette_panel.palette_kind = super::super::PaletteKind::Commands;
+            view.palette_panel.palette = None;
             view.login_item_status = None;
             let action = super::super::composer_controls::desktop_slash_action("/settings vtcode")
                 .expect("native /settings route");

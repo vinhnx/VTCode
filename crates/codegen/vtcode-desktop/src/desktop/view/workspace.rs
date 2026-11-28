@@ -118,7 +118,7 @@ impl DesktopView {
     /// is open, so a button must not switch the thread underneath it.
     pub(super) fn mouse_navigation_allowed(&self) -> bool {
         self.current_route() == Route::Workspace
-            && self.palette.is_none()
+            && self.palette_panel.palette.is_none()
             && !self.config_page.config_page_open
             && self.config_page.config_editor.is_none()
             && self.workspace_files.file_preview.is_none()

@@ -355,7 +355,7 @@ fn palette_filters_unavailable_commands_as_session_state_changes(cx: &mut TestAp
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         assert_eq!(palette.read(cx).matched_count(), 0, "no selected session to close");
         assert!(palette.read(cx).selected_index().is_none());
         view.update(cx, |view, cx| {
@@ -377,7 +377,7 @@ fn palette_filters_unavailable_commands_as_session_state_changes(cx: &mut TestAp
                 "active work keeps session changes reachable through the confirm"
             );
             view.run_palette_action(super::super::PaletteAction::CloseSession, window, cx);
-            assert!(view.palette.is_none(), "confirming a running session change closes the palette");
+            assert!(view.palette_panel.palette.is_none(), "confirming a running session change closes the palette");
             assert!(view.running_confirm.is_some(), "active work reroutes through the stop-then-proceed confirm");
         });
         window.render_frame(cx);
@@ -439,7 +439,7 @@ fn composer_model_picker_keeps_current_model_without_resetting_a_session(cx: &mu
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("keep-session"));
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Keep my draft");
     })
@@ -479,7 +479,7 @@ fn model_picker_revalidates_a_deferred_selection_against_the_current_catalog(cx:
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).palette.is_some());
+        assert!(view.read(cx).palette_panel.palette.is_some());
         assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("original-session"));
         assert!(view.read(cx).session_load.session_request.is_none());
     })
@@ -531,7 +531,7 @@ fn font_pickers_confirm_defaults_and_cancel_back_to_appearance(cx: &mut TestAppC
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
         assert_eq!(cx.theme().font_family.as_str(), ".SystemUIFont");
         assert_eq!(cx.theme().font_size, px(16.));
@@ -549,7 +549,7 @@ fn font_pickers_confirm_defaults_and_cancel_back_to_appearance(cx: &mut TestAppC
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_none());
+        assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
         assert!(view.read(cx).preferences.code_font_family.is_none());
     })

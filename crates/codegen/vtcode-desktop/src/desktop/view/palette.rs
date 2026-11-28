@@ -438,7 +438,7 @@ impl DesktopView {
     /// rows) unmount with it and need no mark; Kit-owned popovers mark their
     /// trigger themselves.
     pub(super) fn palette_open_for(&self, kinds: &[PaletteKind]) -> bool {
-        self.palette.is_some() && kinds.contains(&self.palette_kind)
+        self.palette_panel.palette.is_some() && kinds.contains(&self.palette_panel.palette_kind)
     }
 
     /// Close the palette when the same kind is already open, so a second
@@ -449,7 +449,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.palette.is_some() && self.palette_kind == kind {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == kind {
             self.close_palette(window, cx);
             true
         } else {
@@ -471,19 +471,19 @@ impl DesktopView {
         if self.current_route() == Route::Review && kind != PaletteKind::ReviewFiles {
             self.close_review(window, cx);
         }
-        if self.palette.is_some() {
+        if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         if self.current_route() == Route::Settings && kind != PaletteKind::SettingsSearch {
             self.close_settings(window, cx);
         }
-        self.palette_return_focus = window.focused(cx);
+        self.palette_panel.palette_return_focus = window.focused(cx);
         self.disarm_double_escape();
         let state = cx.new(|cx| CommandState::new(window, cx));
-        self.palette = Some(state.clone());
-        self.palette_kind = kind;
-        self.palette_query = gpui_kit::SharedString::default();
-        self.palette_groups = share_palette_commands(groups);
+        self.palette_panel.palette = Some(state.clone());
+        self.palette_panel.palette_kind = kind;
+        self.palette_panel.palette_query = gpui_kit::SharedString::default();
+        self.palette_panel.palette_groups = share_palette_commands(groups);
         // The palette installs its input state during its first render, so
         // focusing has to wait for that frame.
         cx.on_next_frame(window, |this, window, cx| this.focus_palette_state(window, cx));
@@ -491,19 +491,23 @@ impl DesktopView {
     }
 
     pub(super) fn focus_palette_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette.is_some()
-            && self.palette_kind == PaletteKind::ModelOptions
+        if self.palette_panel.palette.is_some()
+            && self.palette_panel.palette_kind == PaletteKind::ModelOptions
             && self.appearance_controls.effort_slider.is_some()
         {
             self.appearance_controls.effort_focus.focus(window, cx);
             return;
         }
         if matches!(
-            self.palette_kind,
+            self.palette_panel.palette_kind,
             PaletteKind::FileMentions | PaletteKind::SlashCommands | PaletteKind::PromptHistory
         ) {
-            let has_suggestions = self.palette_groups.first().is_some_and(|(_, entries)| !entries.is_empty());
-            if has_suggestions && let Some(state) = self.palette.clone() {
+            let has_suggestions = self
+                .palette_panel
+                .palette_groups
+                .first()
+                .is_some_and(|(_, entries)| !entries.is_empty());
+            if has_suggestions && let Some(state) = self.palette_panel.palette.clone() {
                 // Never clobber a live selection: with a prefilled query the
                 // model already highlights the first match, whose row is not
                 // necessarily row 0 (forcing row 0 would collapse to None).
@@ -516,9 +520,9 @@ impl DesktopView {
             }
             return;
         }
-        if let Some(state) = self.palette.clone() {
+        if let Some(state) = self.palette_panel.palette.clone() {
             let current = (matches!(
-                self.palette_kind,
+                self.palette_panel.palette_kind,
                 PaletteKind::Models
                     | PaletteKind::Permissions
                     | PaletteKind::Modes
@@ -527,12 +531,16 @@ impl DesktopView {
                     | PaletteKind::ReviewFiles
             ))
             .then(|| {
-                self.palette_groups.iter().enumerate().find_map(|(section, (_, entries))| {
-                    entries
-                        .iter()
-                        .position(|entry| self.is_current_palette_action(&entry.action))
-                        .map(|row| gpui_kit::component::IndexPath::new(row).section(section))
-                })
+                self.palette_panel
+                    .palette_groups
+                    .iter()
+                    .enumerate()
+                    .find_map(|(section, (_, entries))| {
+                        entries
+                            .iter()
+                            .position(|entry| self.is_current_palette_action(&entry.action))
+                            .map(|row| gpui_kit::component::IndexPath::new(row).section(section))
+                    })
             })
             .flatten();
             state.update(cx, |state, cx| {
@@ -553,7 +561,7 @@ impl DesktopView {
         // commit it and dismiss the panel, like the compact knob does. A
         // blocked choice leaves the panel open so the user can retry.
         if let PaletteAction::SelectSessionOptions(options) = &action
-            && self.palette_kind == PaletteKind::ModelOptions
+            && self.palette_panel.palette_kind == PaletteKind::ModelOptions
             && options.reasoning_effort.is_some()
         {
             if self.select_session_options(options.clone(), cx) {
@@ -564,7 +572,7 @@ impl DesktopView {
             return;
         }
         // Close clears the query, so search jumps capture it first.
-        let palette_query = self.palette_query.clone();
+        let palette_query = self.palette_panel.palette_query.clone();
         self.close_palette(window, cx);
         match action {
             PaletteAction::NewSession => {

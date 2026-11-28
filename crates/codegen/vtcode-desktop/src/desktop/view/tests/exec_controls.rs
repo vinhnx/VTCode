@@ -113,7 +113,7 @@ fn ending_a_focused_stop_button_restores_the_composer_context(cx: &mut TestAppCo
         window.press("ctrl-m", cx);
         window.render_frame(cx);
         assert!(
-            matches!(view.read(cx).palette_kind, PaletteKind::Models),
+            matches!(view.read(cx).palette_panel.palette_kind, PaletteKind::Models),
             "a COMPOSER-scoped binding must work after lost-focus restore"
         );
     })

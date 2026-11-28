@@ -734,6 +734,7 @@ mod plan_proposal;
 mod primary_agent_cycle;
 mod project_tags;
 mod prompt_history;
+mod prompt_history_palette;
 mod queue_drain;
 mod queue_reconcile;
 mod restored_output_pages;

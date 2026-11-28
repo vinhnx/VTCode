@@ -526,8 +526,11 @@ fn superseded_palette_confirmation_does_not_execute_or_dismiss_the_new_popup(cx:
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).palette.is_some(), "a stale confirmation cannot close the replacement palette");
-        assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::Modes));
+        assert!(
+            view.read(cx).palette_panel.palette.is_some(),
+            "a stale confirmation cannot close the replacement palette"
+        );
+        assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::Modes));
         assert_eq!(window.find("command-palette").label(), Some("Agent mode"));
         assert!(requests.try_recv().is_err(), "the old New session action must not execute");
     })
@@ -543,9 +546,9 @@ fn command_palette_confirms_the_highlighted_command(cx: &mut TestAppContext) {
             view.workspace = Some(std::env::temp_dir());
             view.backend = Some(BackendHandle { commands });
             view.open_command_palette(window, cx);
-            assert!(view.palette.is_some(), "palette state exists");
-            assert_eq!(view.palette_groups[0].0, "Session");
-            assert_eq!(view.palette_groups[0].1[0].label, "New session");
+            assert!(view.palette_panel.palette.is_some(), "palette state exists");
+            assert_eq!(view.palette_panel.palette_groups[0].0, "Session");
+            assert_eq!(view.palette_panel.palette_groups[0].1[0].label, "New session");
         });
         window.render_frame(cx);
         // Focus after the first render, matching the kit's draw-focus-draw
@@ -560,21 +563,24 @@ fn command_palette_confirms_the_highlighted_command(cx: &mut TestAppContext) {
         );
         window.input("new", cx);
         window.render_frame(cx);
-        let palette = view.read(cx).palette.as_ref().unwrap().clone();
+        let palette = view.read(cx).palette_panel.palette.as_ref().unwrap().clone();
         assert_eq!(palette.read(cx).query(cx), "new");
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).palette_query.as_ref(), "new");
+        assert_eq!(view.read(cx).palette_panel.palette_query.as_ref(), "new");
         assert_eq!(
             window.find(palette_action_id(&super::super::PaletteAction::NewSession)).label(),
             Some("New session")
         );
         for key in ["tab", "shift-tab", "tab"] {
             window.press(key, cx);
-            assert!(view.read(cx).palette_focus.contains_focused(window, cx), "{key} stays inside the palette");
+            assert!(
+                view.read(cx).palette_panel.palette_focus.contains_focused(window, cx),
+                "{key} stays inside the palette"
+            );
         }
         // Enter matches the palette's Command-context Confirm binding; the
         // confirm callback itself is deferred by the kit.
@@ -583,8 +589,8 @@ fn command_palette_confirms_the_highlighted_command(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert!(view.read(cx).palette.is_none(), "confirm closes the palette");
-        assert!(view.read(cx).palette_query.is_empty(), "closing resets the search highlight");
+        assert!(view.read(cx).palette_panel.palette.is_none(), "confirm closes the palette");
+        assert!(view.read(cx).palette_panel.palette_query.is_empty(), "closing resets the search highlight");
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "a blank thread does not start a runtime");
@@ -602,8 +608,8 @@ fn command_and_add_context_palettes_follow_the_selected_language(cx: &mut TestAp
         });
         window.render_frame(cx);
         assert_eq!(window.find("command-palette").label(), Some("Paleta de comandos"));
-        assert_eq!(view.read(cx).palette_groups[0].0, "Sesión");
-        assert_eq!(view.read(cx).palette_groups[0].1[0].label, "Nueva sesión");
+        assert_eq!(view.read(cx).palette_panel.palette_groups[0].0, "Sesión");
+        assert_eq!(view.read(cx).palette_panel.palette_groups[0].1[0].label, "Nueva sesión");
 
         view.update(cx, |view, cx| view.close_palette(window, cx));
         window.render_frame(cx);

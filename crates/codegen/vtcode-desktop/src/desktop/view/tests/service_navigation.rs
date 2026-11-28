@@ -677,10 +677,10 @@ fn mouse_navigation_over_palette_or_preview_does_not_switch_threads(cx: &mut Tes
     .unwrap();
     press_mouse_navigation(window, NavigationDirection::Back, cx);
     assert!(requests.try_recv().is_err(), "mouse Back must not navigate behind an open palette");
-    assert!(cx.update(|cx| view.read(cx).palette.is_some()), "the palette stays open");
+    assert!(cx.update(|cx| view.read(cx).palette_panel.palette.is_some()), "the palette stays open");
 
     cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| view.palette = None);
+        view.update(cx, |view, _| view.palette_panel.palette = None);
         view.update(cx, |view, cx| view.open_file_preview("vtcode-mouse-preview.png".into(), window, cx));
         window.render_frame(cx);
     })
