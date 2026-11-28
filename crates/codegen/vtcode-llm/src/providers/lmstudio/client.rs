@@ -10,7 +10,7 @@ use std::path::Path;
 
 use serde_json::Value as JsonValue;
 
-use crate::process_env::sanitize_std_command_environment;
+use crate::process_env::provider_std_command;
 
 pub(crate) const LMSTUDIO_CONNECTION_ERROR: &str =
     "LM Studio is not responding. Install from https://lmstudio.ai/download and run 'lms server start'.";
@@ -245,9 +245,7 @@ impl LMStudioClient {
         let lms_for_task = lms.clone();
         let model_for_task = model.clone();
         let status = tokio::task::spawn_blocking(move || {
-            let mut command = std::process::Command::new(&lms_for_task);
-            sanitize_std_command_environment(&mut command, &[]);
-            command
+            provider_std_command(&lms_for_task, None, &[])
                 .args(["get", "--yes", &model_for_task])
                 .stdout(std::process::Stdio::inherit())
                 .stderr(std::process::Stdio::null())

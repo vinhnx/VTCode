@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use tokio::process::Child;
 
-use crate::process_env::{sanitize_std_command_environment, sanitize_tokio_command_environment};
+use crate::process_env::provider_tokio_command;
 use vtcode_config::constants::{env_vars, urls};
 
 use super::common::override_base_url;
@@ -459,8 +459,7 @@ async fn start_ollama() -> Result<String> {
     }
 
     let binary = caps.binary_path.unwrap_or_else(|| "ollama".to_string());
-    let mut cmd = tokio::process::Command::new(&binary);
-    sanitize_tokio_command_environment(&mut cmd, &[]);
+    let mut cmd = provider_tokio_command(&binary, None, &[]);
     cmd.arg("serve")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -496,8 +495,7 @@ async fn start_lmstudio() -> Result<String> {
     }
 
     let binary = caps.binary_path.unwrap_or_else(|| "lms".to_string());
-    let mut command = tokio::process::Command::new(&binary);
-    sanitize_tokio_command_environment(&mut command, &[]);
+    let mut command = provider_tokio_command(&binary, None, &[]);
     let output = command
         .args(["server", "start"])
         .output()
@@ -553,8 +551,7 @@ async fn start_llamacpp() -> Result<String> {
         args.extend(shell_words::split(&extra).unwrap_or_default());
     }
 
-    let mut cmd = tokio::process::Command::new(&binary);
-    sanitize_tokio_command_environment(&mut cmd, &[]);
+    let mut cmd = provider_tokio_command(&binary, None, &[]);
     cmd.args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -607,8 +604,7 @@ async fn stop_lmstudio() -> Result<String> {
     }
 
     let binary = caps.binary_path.unwrap_or_else(|| "lms".to_string());
-    let mut command = tokio::process::Command::new(&binary);
-    sanitize_tokio_command_environment(&mut command, &[]);
+    let mut command = provider_tokio_command(&binary, None, &[]);
     let output = command
         .args(["server", "stop"])
         .output()

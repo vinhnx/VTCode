@@ -1,8 +1,10 @@
 //! Inherited environment policy for provider-owned child processes.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
 
 use tokio::process::Command as TokioCommand;
+use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 use vtcode_safety::sandboxing::should_filter_env_var;
 
 /// Environment variables intentionally forwarded to the Copilot runtime.
@@ -49,14 +51,34 @@ where
         .collect()
 }
 
-/// Replace a Tokio command's inherited environment with the filtered set.
-pub(crate) fn sanitize_tokio_command_environment(command: &mut TokioCommand, allowed_env_vars: &[&str]) {
-    let _ = command.env_clear().envs(filtered_provider_environment(allowed_env_vars));
+/// Build a provider child command that receives only the filtered environment.
+///
+/// The program is resolved against the filtered `PATH` before the environment is
+/// cleared, so the standard library keeps launching it with `posix_spawn`
+/// rather than falling back to `fork` (see `vtcode_commons::spawn_program`).
+/// `cwd`, when given, is applied here because it affects that resolution.
+pub(crate) fn provider_std_command(
+    program: impl AsRef<OsStr>,
+    cwd: Option<&Path>,
+    allowed_env_vars: &[&str],
+) -> std::process::Command {
+    let environment = filtered_provider_environment(allowed_env_vars);
+    let child_path = ChildPath::from_exact_env(environment.iter().map(|(key, value)| (key, value)));
+    let mut command = command_for_spawn(program.as_ref(), child_path, cwd);
+    if let Some(cwd) = cwd {
+        let _ = command.current_dir(cwd);
+    }
+    let _ = command.env_clear().envs(environment);
+    command
 }
 
-/// Replace a synchronous command's inherited environment with the filtered set.
-pub(crate) fn sanitize_std_command_environment(command: &mut std::process::Command, allowed_env_vars: &[&str]) {
-    let _ = command.env_clear().envs(filtered_provider_environment(allowed_env_vars));
+/// Tokio variant of [`provider_std_command`].
+pub(crate) fn provider_tokio_command(
+    program: impl AsRef<OsStr>,
+    cwd: Option<&Path>,
+    allowed_env_vars: &[&str],
+) -> TokioCommand {
+    TokioCommand::from(provider_std_command(program, cwd, allowed_env_vars))
 }
 
 /// Apply the filtered environment to a portable PTY command builder.
@@ -70,8 +92,9 @@ pub(crate) fn sanitize_pty_command_environment(command: &mut portable_pty::Comma
 
 #[cfg(test)]
 mod tests {
-    use super::{COPILOT_AUTH_ENV_VARS, filter_provider_environment, sanitize_tokio_command_environment};
-    use std::ffi::OsString;
+    use super::{COPILOT_AUTH_ENV_VARS, filter_provider_environment, provider_tokio_command};
+    use std::ffi::{OsStr, OsString};
+    use std::path::Path;
     use tokio::process::Command;
 
     fn names(environment: &[(OsString, OsString)]) -> Vec<&str> {
@@ -135,26 +158,6 @@ mod tests {
     }
 
     #[test]
-    fn command_overrides_cannot_restore_filtered_credentials() {
-        let mut command = Command::new("provider-helper");
-        let _ = command.env("OPENAI_API_KEY", "override-secret");
-        let _ = command.env("AWS_SECRET_ACCESS_KEY", "override-secret");
-        let _ = command.env("GITHUB_TOKEN", "github-secret");
-
-        sanitize_tokio_command_environment(&mut command, &[]);
-
-        let configured_names: Vec<String> = command
-            .as_std()
-            .get_envs()
-            .filter_map(|(key, value)| value.map(|_| key.to_string_lossy().into_owned()))
-            .collect();
-
-        assert!(!configured_names.iter().any(|name| name == "OPENAI_API_KEY"));
-        assert!(!configured_names.iter().any(|name| name == "AWS_SECRET_ACCESS_KEY"));
-        assert!(!configured_names.iter().any(|name| name == "GITHUB_TOKEN"));
-    }
-
-    #[test]
     #[serial_test::serial]
     fn copilot_exception_preserves_only_its_auth_token() {
         // The sanitizer re-reads allowed variables from the process environment,
@@ -165,15 +168,28 @@ mod tests {
         guard.set_var("GITHUB_TOKEN", "github-from-process-a73");
         guard.set_var("OPENAI_API_KEY", "openai-from-process-b29");
 
-        let mut command = Command::new("copilot");
-        // Distinct command overrides prove the sanitizer re-reads allowed
-        // values from the process snapshot instead of keeping the override.
-        let _ = command.env("GITHUB_TOKEN", "github-from-command-override");
-        let _ = command.env("OPENAI_API_KEY", "openai-from-command-override");
-
-        sanitize_tokio_command_environment(&mut command, COPILOT_AUTH_ENV_VARS);
+        let command = provider_tokio_command("copilot", None, COPILOT_AUTH_ENV_VARS);
 
         assert_eq!(configured_value(&command, "GITHUB_TOKEN").as_deref(), Some("github-from-process-a73"));
         assert_eq!(configured_value(&command, "OPENAI_API_KEY"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial_test::serial]
+    fn provider_command_resolves_bare_program_through_filtered_path() {
+        let bin = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("/bin/sh", bin.path().join("vtcode-provider-sh")).unwrap();
+        let guard = vtcode_commons::env_lock::lock();
+        guard.set_var("PATH", bin.path());
+
+        let mut command = super::provider_std_command("vtcode-provider-sh", None, &[]);
+        drop(guard);
+
+        // Absolute program keeps std on posix_spawn despite env_clear().
+        assert_eq!(std::path::Path::new(command.get_program()), bin.path().join("vtcode-provider-sh"));
+        let output = command.args(["-c", "printf %s \"$0\""]).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"vtcode-provider-sh");
     }
 }

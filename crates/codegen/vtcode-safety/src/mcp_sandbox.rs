@@ -201,10 +201,6 @@ fn conservative_resource_limits(overrides: &McpSandboxOverrides) -> ResourceLimi
 /// stdio configuration is inherited by default — callers that need to
 /// redirect stdin/stdout/stderr should configure the returned command after
 /// this call.
-#[expect(
-    unused_results,
-    reason = "MCP command builder methods configure the owned command and return a fluent mutable reference."
-)]
 pub fn wrap_stdio_command(
     command: std::process::Command,
     sandbox_policy: &SandboxPolicy,
@@ -261,12 +257,7 @@ pub fn wrap_stdio_command(
         .transform(spec, sandbox_policy, &current_dir, linux_launcher.as_ref())
         .context("transform MCP stdio command with the sandbox policy")?;
 
-    let mut new_command = std::process::Command::new(exec_env.program);
-    new_command.args(exec_env.args).current_dir(exec_env.cwd).env_clear();
-    for (key, value) in exec_env.env {
-        new_command.env(key, value);
-    }
-    Ok(new_command)
+    Ok(exec_env.to_command())
 }
 
 #[cfg(test)]

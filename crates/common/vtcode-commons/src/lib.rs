@@ -76,6 +76,7 @@ pub mod sanitizer;
 pub mod search;
 pub mod serde_helpers;
 pub mod slug;
+pub mod spawn_program;
 #[doc(hidden)]
 pub mod startup_trace;
 pub mod stop_hints;

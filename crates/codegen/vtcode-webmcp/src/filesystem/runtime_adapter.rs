@@ -159,11 +159,7 @@ impl RuntimeAdapter for FilesystemWorkspace {
         let exec_env = SandboxManager::new()
             .transform(spec, &check_policy, self.root.as_ref(), linux_launcher.as_ref())
             .map_err(|error| WebmcpError::Adapter(format!("failed to sandbox WebMCP check: {error}")))?;
-        let mut child = Command::new(exec_env.program)
-            .args(exec_env.args)
-            .current_dir(exec_env.cwd)
-            .env_clear()
-            .envs(exec_env.env)
+        let mut child = Command::from(exec_env.to_command())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

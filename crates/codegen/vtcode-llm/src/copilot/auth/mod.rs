@@ -28,8 +28,7 @@ use super::command::{
 };
 use super::types::{COPILOT_AUTH_DOC_PATH, CopilotAuthEvent, CopilotAuthStatus};
 use crate::process_env::{
-    COPILOT_AUTH_ENV_VARS, GITHUB_CLI_AUTH_ENV_VARS, sanitize_pty_command_environment,
-    sanitize_tokio_command_environment,
+    COPILOT_AUTH_ENV_VARS, GITHUB_CLI_AUTH_ENV_VARS, provider_tokio_command, sanitize_pty_command_environment,
 };
 
 const DEFAULT_HOST_URL: &str = "https://github.com";
@@ -789,8 +788,7 @@ async fn github_cli_auth_available(host: &CopilotHost, workspace_root: Option<&P
         return Ok(false);
     }
 
-    let mut command = tokio::process::Command::new("gh");
-    sanitize_tokio_command_environment(&mut command, GITHUB_CLI_AUTH_ENV_VARS);
+    let mut command = provider_tokio_command("gh", workspace_root, GITHUB_CLI_AUTH_ENV_VARS);
     command
         .arg("auth")
         .arg("status")
@@ -799,10 +797,6 @@ async fn github_cli_auth_available(host: &CopilotHost, workspace_root: Option<&P
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-
-    if let Some(cwd) = workspace_root {
-        command.current_dir(cwd);
-    }
 
     let mut child = command
         .spawn()

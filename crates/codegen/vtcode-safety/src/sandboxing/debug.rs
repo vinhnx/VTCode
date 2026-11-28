@@ -95,13 +95,8 @@ pub async fn debug_sandbox(
         .transform_with_proxy(spec, policy, cwd, linux_launcher, proxy)
         .context("Failed to transform command for sandbox")?;
 
-    let mut cmd = Command::new(&exec_env.program);
-    cmd.args(&exec_env.args)
-        .current_dir(&exec_env.cwd)
-        .env_clear()
-        .envs(&exec_env.env)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut cmd = Command::from(exec_env.to_command());
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let output = cmd.output().await.context("Failed to execute sandboxed command")?;
 

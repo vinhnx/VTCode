@@ -9,6 +9,7 @@ use rmcp_reqwest::header::HeaderMap;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use tokio::process::Command;
+use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
 use vtcode_config::mcp::McpStdioServerConfig;
 
@@ -27,13 +28,14 @@ pub fn create_stdio_transport(
     stdio_config: &McpStdioServerConfig,
     env: &hashbrown::HashMap<OsString, OsString>,
 ) -> Result<TokioChildProcess> {
-    let mut cmd = Command::new(&stdio_config.command);
+    let working_dir = stdio_config.working_directory.as_deref().map(Path::new);
+    let mut cmd = stdio_command(OsStr::new(&stdio_config.command), working_dir, env);
 
     // Add arguments
     let _command = cmd.args(&stdio_config.args);
 
     // Set working directory if specified
-    if let Some(working_dir) = &stdio_config.working_directory {
+    if let Some(working_dir) = working_dir {
         let _command = cmd.current_dir(working_dir);
     }
 
@@ -76,7 +78,7 @@ pub fn create_stdio_transport_with_stderr(
     working_dir: Option<&Path>,
     env: &hashbrown::HashMap<OsString, OsString>,
 ) -> Result<(TokioChildProcess, Option<tokio::process::ChildStderr>)> {
-    let mut cmd = Command::new(program);
+    let mut cmd = stdio_command(program, working_dir, env);
 
     let _command = cmd
         .kill_on_drop(true)
@@ -104,6 +106,15 @@ pub fn create_stdio_transport_with_stderr(
         .stderr(std::process::Stdio::piped())
         .spawn()
         .context("Failed to create stdio transport with stderr capture")
+}
+
+/// Start a command for an MCP stdio server whose environment will be exactly `env`.
+///
+/// Resolving the program against that environment's `PATH` (and `working_dir`)
+/// keeps the launch on `posix_spawn`; with `env_clear()` and a bare name such
+/// as `npx`, the standard library would otherwise fall back to `fork`.
+fn stdio_command(program: &OsStr, working_dir: Option<&Path>, env: &hashbrown::HashMap<OsString, OsString>) -> Command {
+    Command::from(command_for_spawn(program, ChildPath::from_exact_env(env.iter()), working_dir))
 }
 
 /// Create an HTTP-based transport from endpoint URL (Phase 3.2)
@@ -190,6 +201,36 @@ mod tests {
                 vtcode_commons::canonicalize(contents).unwrap(),
                 vtcode_commons::canonicalize(expected).unwrap()
             );
+        }
+    }
+
+    /// A bare server command is found through the child's configured `PATH` (not
+    /// vtcode's), and a relative one through its working directory; both keep
+    /// the configured name as `argv[0]`.
+    #[tokio::test]
+    async fn stdio_transport_resolves_program_like_the_child_would() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("server-bin");
+        std::fs::create_dir(&bin).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", bin.join("vtcode-mcp-sh")).unwrap();
+        let args = [
+            OsString::from("-c"),
+            OsString::from("printf '%s' \"$0\" > \"$MCP_DUMP\""),
+        ];
+
+        for (program, path_value, working_dir) in [
+            ("vtcode-mcp-sh", bin.as_os_str().to_owned(), None),
+            ("./server-bin/vtcode-mcp-sh", OsString::from("/nonexistent"), Some(dir.path())),
+        ] {
+            let dump = dir.path().join("argv0.txt");
+            let env = hashbrown::HashMap::from_iter([
+                (OsString::from("MCP_DUMP"), dump.as_os_str().to_owned()),
+                (OsString::from("PATH"), path_value),
+            ]);
+            let (transport, _stderr) =
+                create_stdio_transport_with_stderr(OsStr::new(program), &args, working_dir, &env).unwrap();
+            let contents = child_env_dump(transport, &dump).await.unwrap();
+            assert_eq!(contents, program);
         }
     }
 

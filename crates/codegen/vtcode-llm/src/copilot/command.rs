@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use tokio::process::{Child, Command};
 use vtcode_config::auth::CopilotAuthConfig;
 
-use crate::process_env::{COPILOT_AUTH_ENV_VARS, sanitize_tokio_command_environment};
+use crate::process_env::{COPILOT_AUTH_ENV_VARS, provider_tokio_command};
 
 static WHICH_CACHE: LazyLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> =
     LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
@@ -51,12 +51,8 @@ impl ResolvedCopilotCommand {
     }
 
     pub fn command(&self, cwd: Option<&Path>, extra_args: &[String]) -> Command {
-        let mut command = Command::new(&self.program);
+        let mut command = provider_tokio_command(&self.program, cwd, COPILOT_AUTH_ENV_VARS);
         command.args(&self.args).args(extra_args);
-        if let Some(cwd) = cwd {
-            command.current_dir(cwd);
-        }
-        sanitize_tokio_command_environment(&mut command, COPILOT_AUTH_ENV_VARS);
         command
     }
 }

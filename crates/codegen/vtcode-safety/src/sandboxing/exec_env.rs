@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
+use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
 use super::SandboxPermissions;
 
@@ -172,6 +173,22 @@ pub struct ExecEnv {
     pub sandbox_type: SandboxType,
 }
 
+impl ExecEnv {
+    /// Build a command that runs this environment exactly: the transformed
+    /// program and arguments in `cwd`, with only `env` (nothing inherited).
+    ///
+    /// The program is resolved against `env`'s `PATH` first, so clearing the
+    /// inherited environment does not force the standard library from
+    /// `posix_spawn` back to `fork` (see `vtcode_commons::spawn_program`).
+    #[must_use]
+    pub fn to_command(&self) -> std::process::Command {
+        let child_path = ChildPath::from_exact_env(self.env.iter());
+        let mut command = command_for_spawn(self.program.as_os_str(), child_path, Some(&self.cwd));
+        let _ = command.args(&self.args).current_dir(&self.cwd).env_clear().envs(&self.env);
+        command
+    }
+}
+
 /// How the Linux sandbox helper binary is invoked.
 ///
 /// The default helper is the `vtcode` binary itself (busybox pattern): the
@@ -334,5 +351,38 @@ mod tests {
 
         let default = ExecExpiration::DefaultTimeout;
         assert_eq!(default.timeout_ms(), Some(30_000));
+    }
+
+    /// The child sees only the transformed environment (nothing inherited from
+    /// vtcode), and a bare program is found through that environment's PATH.
+    #[cfg(unix)]
+    #[test]
+    fn to_command_runs_exact_env_and_resolves_through_its_path() {
+        let cwd = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("/bin/sh", cwd.path().join("vtcode-exec-sh")).unwrap();
+        let exec_env = ExecEnv {
+            program: PathBuf::from("vtcode-exec-sh"),
+            args: vec![
+                "-c".to_string(),
+                "printf '%s|%s|%s' \"$0\" \"$ONLY_VAR\" \"${HOME-unset}\"".to_string(),
+            ],
+            cwd: cwd.path().to_path_buf(),
+            env: HashMap::from_iter([
+                ("PATH".to_string(), ".".to_string()),
+                ("ONLY_VAR".to_string(), "kept".to_string()),
+            ]),
+            expiration: ExecExpiration::DefaultTimeout,
+            sandbox_active: false,
+            sandbox_type: SandboxType::None,
+        };
+
+        let mut command = exec_env.to_command();
+        assert_eq!(std::path::Path::new(command.get_program()), cwd.path().join("vtcode-exec-sh"));
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        // HOME is set for this test process but absent from `env`.
+        assert!(std::env::var_os("HOME").is_some());
+        assert_eq!(stdout, "vtcode-exec-sh|kept|unset");
     }
 }

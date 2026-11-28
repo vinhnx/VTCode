@@ -10,7 +10,7 @@ use tokio::time::timeout;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_config::core::CustomProviderCommandAuthConfig;
 
-use crate::process_env::sanitize_tokio_command_environment;
+use crate::process_env::provider_tokio_command;
 
 // Retained custom auth transport for OpenAI-compatible providers.
 // Rig does not model VT Code's configured command-token provider, refresh
@@ -98,17 +98,13 @@ impl CustomProviderAuthHandle {
     }
 
     async fn fetch_token(&self) -> Result<String> {
-        let mut command = Command::new(&self.config.command);
-        sanitize_tokio_command_environment(&mut command, &[]);
+        let cwd = self.resolve_cwd();
+        let mut command = provider_tokio_command(&self.config.command, cwd.as_deref(), &[]);
         command
             .args(&self.config.args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-
-        if let Some(cwd) = self.resolve_cwd() {
-            command.current_dir(cwd);
-        }
 
         let output = timeout(self.timeout(), command.output())
             .await
