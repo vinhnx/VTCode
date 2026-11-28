@@ -444,12 +444,6 @@ impl PodManager {
     }
 }
 
-impl Default for PodManager {
-    fn default() -> Self {
-        Self::new().expect("pod manager should initialize with a home directory")
-    }
-}
-
 fn select_gpus(pod: &PodState, count: usize) -> Vec<u32> {
     if count >= pod.gpus.len() {
         return pod.gpus.iter().map(|gpu| gpu.id).collect();
