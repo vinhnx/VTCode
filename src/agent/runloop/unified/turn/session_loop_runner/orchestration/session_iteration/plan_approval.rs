@@ -92,6 +92,36 @@ pub(super) enum PlanApprovalFlow {
     },
 }
 
+/// Re-enter planning after the approval handoff failed before the request was
+/// resolved. Re-entry resets the planning session, so the still-open request is
+/// carried across it: the plan stays approvable and retrying the selection
+/// passes the idle-loop pending-approval gate instead of being ignored.
+async fn reenter_planning_keeping_approval(
+    tool_registry: &ToolRegistry,
+    session_stats: &mut SessionStats,
+    plan_session: &mut PlanningWorkflowSessionState,
+    handle: &InlineHandle,
+    active_primary_agent: &ActivePrimaryAgentState,
+    vt_cfg: &Option<VTCodeConfig>,
+) {
+    let pending = plan_session.take_pending_plan_approval();
+    transition_to_planning_workflow(
+        tool_registry,
+        session_stats,
+        plan_session,
+        handle,
+        PlanningEntrySource::AgentSelection,
+        Some(active_primary_agent.active().name().to_string()),
+        vt_cfg.as_ref().map(|cfg| cfg.default_primary_agent.clone()),
+        false,
+        false,
+    )
+    .await;
+    if let Some(pending) = pending {
+        plan_session.mark_plan_approval_pending(pending.thread_id, pending.turn_id);
+    }
+}
+
 /// Drive the `PlanApproved` handoff and seed the implementation turn input.
 pub(super) async fn handle_plan_approval(gate: PlanApprovalGate<'_>) -> Result<PlanApprovalFlow> {
     // Same early-exit contract as the iteration root: finalize canonical
@@ -150,16 +180,13 @@ pub(super) async fn handle_plan_approval(gate: PlanApprovalGate<'_>) -> Result<P
                 ),
             )
             .await?;
-            transition_to_planning_workflow(
+            reenter_planning_keeping_approval(
                 tool_registry,
                 session_stats,
                 plan_session,
                 handle,
-                PlanningEntrySource::AgentSelection,
-                Some(active_primary_agent.active().name().to_string()),
-                vt_cfg.as_ref().map(|cfg| cfg.default_primary_agent.clone()),
-                false,
-                false,
+                active_primary_agent,
+                vt_cfg,
             )
             .await;
             return Ok(PlanApprovalFlow::ContinueLoop);
@@ -183,16 +210,13 @@ pub(super) async fn handle_plan_approval(gate: PlanApprovalGate<'_>) -> Result<P
             ),
         )
         .await?;
-        transition_to_planning_workflow(
+        reenter_planning_keeping_approval(
             tool_registry,
             session_stats,
             plan_session,
             handle,
-            PlanningEntrySource::AgentSelection,
-            Some(active_primary_agent.active().name().to_string()),
-            vt_cfg.as_ref().map(|cfg| cfg.default_primary_agent.clone()),
-            false,
-            false,
+            active_primary_agent,
+            vt_cfg,
         )
         .await;
         return Ok(PlanApprovalFlow::ContinueLoop);
@@ -219,7 +243,7 @@ pub(super) async fn handle_plan_approval(gate: PlanApprovalGate<'_>) -> Result<P
             harness_emitter.as_ref(),
             renderer.line(
                 MessageStyle::Error,
-                "Fresh execution could not start because the approved plan was not found. The plan was retained; please retry approval.",
+                "Fresh execution could not start because the approved plan was not found. The plan was retained; type `implement` to review it again.",
             ),
         )
         .await?;

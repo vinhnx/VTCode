@@ -337,6 +337,17 @@ pub(super) async fn resolve_inline_loop_action(
             InlineLoopActionResolution::Outcome(InteractionOutcome::PlanApproved { target })
         }
         InlineLoopAction::PlanEditRequested => {
+            // Choosing to revise resolves the published request, closing the
+            // approval gate above so a later stale selection cannot start
+            // execution for the plan the user asked to change.
+            crate::agent::runloop::unified::planning_workflow::resolve_plan_approval(
+                ctx.plan_session,
+                ctx.harness_emitter,
+                ctx.thread_id,
+                ctx.thread_id,
+                vtcode_core::exec::events::PlanApprovalDecision::Revise,
+                false,
+            );
             ctx.renderer
                 .line(MessageStyle::Info, "Continuing the planning workflow. Refine the plan before execution.")?;
             InlineLoopActionResolution::ContinueLoop
