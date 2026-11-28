@@ -76,6 +76,7 @@ mod tool_search_index;
 mod trait_impls;
 mod unified_actions;
 mod utils;
+mod workspace_fingerprint;
 
 pub use approval_recorder::ApprovalRecorder;
 pub use cgp_facade::CgpRuntimeMode;

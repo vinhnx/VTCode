@@ -8,3 +8,4 @@ mod inspections_misc;
 mod pipelines_custom;
 mod required_checks;
 mod sessions_wait;
+mod workspace_proof;

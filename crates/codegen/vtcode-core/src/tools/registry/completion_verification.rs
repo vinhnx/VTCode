@@ -613,6 +613,47 @@ impl ToolRegistry {
         self.observe_completion_mutation_from(name, args, output, MutationEvidenceSource::Live);
     }
 
+    /// Whether a command call needs before/after workspace evidence: it runs a
+    /// command whose syntax is not statically provable as non-mutating, so
+    /// accounting would otherwise assume a code change.
+    pub(super) fn exec_needs_workspace_proof(&self, name: &str, args: &Value) -> bool {
+        let name = crate::tools::names::canonical_tool_name(name);
+        if !tool_intent::is_command_run_tool_call(name, args) {
+            return false;
+        }
+        let executed = tool_intent::shell_args_as_executed(name, args);
+        if tool_intent::classify_shell_activity(name, &executed) != tool_intent::ShellActivity::Mutation {
+            return false;
+        }
+        command_args::raw_command_text(&executed)
+            .or_else(|| command_args::shell_command_text_with_args(&executed))
+            .is_some_and(|command| {
+                tool_intent::activity::exec_mutation_should_incur_debt(&command, &serde_json::json!({}))
+            })
+    }
+
+    /// Observe a terminal command result whose workspace was fingerprinted
+    /// before and after execution. An unchanged workspace is evidence that the
+    /// command (VCS metadata, writes outside the workspace, OS automation)
+    /// changed no code, so it incurs no verification debt.
+    pub(super) fn observe_completion_mutation_with_workspace_proof(
+        &self,
+        name: &str,
+        args: &Value,
+        output: &Value,
+        workspace_unchanged: bool,
+    ) {
+        let terminal = output.get("exit_code").and_then(Value::as_i64).is_some();
+        if workspace_unchanged
+            && terminal
+            && tool_intent::is_command_tool(crate::tools::names::canonical_tool_name(name))
+            && !tool_intent::activity::exec_output_has_changes(output)
+        {
+            return;
+        }
+        self.observe_completion_mutation(name, args, output);
+    }
+
     /// Retire verification bookkeeping for exec sessions removed by bulk
     /// cleanup paths (`terminate_*_exec_sessions_async`, TUI force-cancel)
     /// that bypass per-call observation. Without this, a terminated mutating

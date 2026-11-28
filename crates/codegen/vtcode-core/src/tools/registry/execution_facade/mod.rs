@@ -643,6 +643,12 @@ impl ToolRegistry {
                 json!(uuid::Uuid::new_v4().to_string()),
             );
         }
+        // Fingerprint only for commands whose debt would otherwise be a guess.
+        let workspace_baseline = if !is_mcp_tool && self.exec_needs_workspace_proof(&tool_name, &args) {
+            super::workspace_fingerprint::WorkspaceFingerprint::capture(self.workspace_root().clone()).await
+        } else {
+            None
+        };
         let exec_future = async {
             if is_mcp_tool {
                 let mcp_name = mcp_tool_name
@@ -824,12 +830,13 @@ impl ToolRegistry {
                 }
                 self.record_tool_latency(timeout_category, execution_started_at.elapsed());
                 let super::execution_results::ExecutionOutput { normalized_value, structured_error } = self
-                    .prepare_execution_output(
+                    .prepare_execution_output_with_baseline(
                         &tool_name_owned,
                         &args_for_recording,
                         value,
                         is_mcp_tool,
                         max_output_tokens,
+                        workspace_baseline,
                     )
                     .await;
 

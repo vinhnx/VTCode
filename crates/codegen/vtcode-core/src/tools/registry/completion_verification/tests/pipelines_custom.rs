@@ -108,17 +108,32 @@ async fn completion_verification_declared_custom_checks_do_not_invalidate_their_
 }
 #[cfg(unix)]
 #[tokio::test]
-async fn completion_verification_undeclared_custom_commands_still_create_mutation_debt() {
+async fn completion_verification_undeclared_custom_commands_never_clear_debt_and_edits_still_create_it() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("verify.sh");
     std::fs::write(&script, "#!/bin/sh\nprintf done\n").unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let editor = dir.path().join("edit.sh");
+    std::fs::write(&editor, "#!/bin/sh\nprintf 'fn b() {}\\n' > lib.rs\n").unwrap();
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o700)).unwrap();
     let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
     registry.allow_all_tools().await.unwrap();
     let mut commands = registry.commands_config();
     commands.allow_list.push("./verify.sh".into());
+    commands.allow_list.push("./edit.sh".into());
     registry.apply_commands_config(&commands);
+
+    // An unproven script that edits source creates debt from workspace evidence.
+    let edited = registry
+        .execute_tool(tools::EXEC_COMMAND, json!({"cmd":"./edit.sh"}))
+        .await
+        .unwrap();
+    assert_eq!(edited["exit_code"], 0, "{edited}");
+    assert_eq!(std::fs::read_to_string(dir.path().join("lib.rs")).unwrap(), "fn b() {}\n");
+    assert!(registry.completion_verification_pending(), "source edit must create debt");
+
+    // An undeclared custom command is not a verifier: exit 0 cannot clear debt.
     let result = registry
         .execute_tool(tools::EXEC_COMMAND, json!({"cmd":"./verify.sh"}))
         .await

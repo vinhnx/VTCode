@@ -25,6 +25,15 @@ Concrete changed-file evidence always creates shell mutation debt. This
 proof affects freshness only; admission and permissions
 remain unchanged.
 
+When the static proof fails (`git commit`, `osascript`, a screenshot written to
+`/tmp`, an arbitrary script), the registry fingerprints the visible workspace
+(`tools/registry/workspace_fingerprint.rs`: every non-ignored file's relative
+path, size, and mtime, skipping `.git/`, `target/`, `.vtcode/` and other
+default-excluded directories) before and after the call. A terminal result with
+an unchanged fingerprint creates no debt; a changed, unavailable, or oversized
+(>50k files) fingerprint, or a still-running session, keeps the conservative
+debt. An unchanged workspace never turns an undeclared command into a verifier.
+
 Verification evidence belongs to runtime state in the existing tool registry,
 separate from source inspection. Each verifier has a launch identity, mutation
 generation, session identity while running, and observed terminal verdict. A

@@ -14,6 +14,7 @@ pub(super) struct ExecutionOutput {
 
 impl ToolRegistry {
     /// Prepare handler output without changing breaker, history, or middleware state.
+    #[cfg(test)]
     pub(super) async fn prepare_execution_output(
         &self,
         tool_name: &str,
@@ -21,6 +22,21 @@ impl ToolRegistry {
         value: Value,
         is_mcp: bool,
         max_output_tokens: usize,
+    ) -> ExecutionOutput {
+        self.prepare_execution_output_with_baseline(tool_name, args, value, is_mcp, max_output_tokens, None)
+            .await
+    }
+
+    /// As [`Self::prepare_execution_output`], with a pre-execution workspace
+    /// fingerprint that turns command mutation accounting into evidence.
+    pub(super) async fn prepare_execution_output_with_baseline(
+        &self,
+        tool_name: &str,
+        args: &Value,
+        value: Value,
+        is_mcp: bool,
+        max_output_tokens: usize,
+        workspace_baseline: Option<super::workspace_fingerprint::WorkspaceFingerprint>,
     ) -> ExecutionOutput {
         if !is_mcp && crate::core::agent::completion::tracker_adoption_succeeded(tool_name, args, &value) {
             self.harness_context
@@ -30,7 +46,15 @@ impl ToolRegistry {
         if !is_mcp && tool_name == tools::TASK_TRACKER && self.tracker_adopted_for_request() {
             self.observe_required_completion_verifiers(&value);
         }
-        self.observe_completion_mutation(tool_name, args, &value);
+        match workspace_baseline {
+            Some(baseline) if value.get("exit_code").and_then(Value::as_i64).is_some() => {
+                let after =
+                    super::workspace_fingerprint::WorkspaceFingerprint::capture(self.workspace_root().clone()).await;
+                let unchanged = after == Some(baseline);
+                self.observe_completion_mutation_with_workspace_proof(tool_name, args, &value, unchanged);
+            }
+            _ => self.observe_completion_mutation(tool_name, args, &value),
+        }
         // Dynamic context discovery: spool large outputs to files
         let mut value = value;
         if tool_intent::is_spool_file_read_command(tool_name, args) {
