@@ -96,11 +96,11 @@ fn parse_command(input: &str) -> Option<Result<WebmcpCommand, WebmcpParseError>>
 
 impl DesktopView {
     pub(super) fn reset_webmcp_state(&mut self, notice: Option<WebmcpNotice>) {
-        self.webmcp_status = None;
-        self.webmcp_pairing = None;
-        self.webmcp_request_pending = None;
-        self.webmcp_status_dirty = false;
-        self.webmcp_notice = notice;
+        self.webmcp_panel.webmcp_status = None;
+        self.webmcp_panel.webmcp_pairing = None;
+        self.webmcp_panel.webmcp_request_pending = None;
+        self.webmcp_panel.webmcp_status_dirty = false;
+        self.webmcp_panel.webmcp_notice = notice;
     }
 
     pub(super) fn open_cli_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -146,20 +146,21 @@ impl DesktopView {
         self.open_cli_settings(window, cx);
         match command {
             WebmcpCommand::Help => {
-                self.webmcp_notice = Some(WebmcpNotice::CommandsHelp);
+                self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::CommandsHelp);
                 self.request_webmcp_status();
             }
             WebmcpCommand::Status => self.request_webmcp_status(),
             WebmcpCommand::Pair { origin, replace } => {
-                self.webmcp_origin_input
+                self.webmcp_panel
+                    .webmcp_origin_input
                     .update(cx, |input, cx| input.set_value(origin.clone(), window, cx));
                 self.request_webmcp_pair(origin, replace);
             }
             WebmcpCommand::Tools => {
-                self.webmcp_notice = Some(WebmcpNotice::Text(WEBMCP_TOOLS_HELP.into()));
+                self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::Text(WEBMCP_TOOLS_HELP.into()));
             }
             WebmcpCommand::Roots => {
-                self.webmcp_notice = Some(WebmcpNotice::Text(WEBMCP_ROOTS_HELP.into()));
+                self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::Text(WEBMCP_ROOTS_HELP.into()));
             }
             WebmcpCommand::Stop => self.request_webmcp_stop(),
         }
@@ -445,25 +446,28 @@ impl DesktopView {
     }
 
     pub(super) fn request_webmcp_status(&mut self) {
-        if self.webmcp_request_pending.is_some() {
+        if self.webmcp_panel.webmcp_request_pending.is_some() {
             return;
         }
-        self.webmcp_request_pending = Some(protocol::method::WEBMCP_STATUS);
+        self.webmcp_panel.webmcp_request_pending = Some(protocol::method::WEBMCP_STATUS);
         if !self.request(protocol::method::WEBMCP_STATUS, json!({})) {
-            self.webmcp_request_pending = None;
-            self.webmcp_status_dirty = true;
-            self.webmcp_notice = Some(WebmcpNotice::RequestQueueUnavailable);
+            self.webmcp_panel.webmcp_request_pending = None;
+            self.webmcp_panel.webmcp_status_dirty = true;
+            self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::RequestQueueUnavailable);
         } else {
-            self.webmcp_status_dirty = false;
+            self.webmcp_panel.webmcp_status_dirty = false;
         }
     }
 
     pub(super) fn invalidate_webmcp_status(&mut self) {
-        if self.webmcp_status.is_none() && self.webmcp_request_pending.is_none() && !self.webmcp_status_dirty {
+        if self.webmcp_panel.webmcp_status.is_none()
+            && self.webmcp_panel.webmcp_request_pending.is_none()
+            && !self.webmcp_panel.webmcp_status_dirty
+        {
             return;
         }
-        self.webmcp_status_dirty = true;
-        if self.webmcp_request_pending.is_none() {
+        self.webmcp_panel.webmcp_status_dirty = true;
+        if self.webmcp_panel.webmcp_request_pending.is_none() {
             self.request_webmcp_status();
         }
     }
@@ -474,28 +478,28 @@ impl DesktopView {
     }
 
     fn request_webmcp_pair(&mut self, origin: String, replace: bool) {
-        if self.webmcp_request_pending.is_some() {
+        if self.webmcp_panel.webmcp_request_pending.is_some() {
             return;
         }
-        self.webmcp_pairing = None;
-        self.webmcp_notice = None;
-        self.webmcp_request_pending = Some(protocol::method::WEBMCP_PAIR);
+        self.webmcp_panel.webmcp_pairing = None;
+        self.webmcp_panel.webmcp_notice = None;
+        self.webmcp_panel.webmcp_request_pending = Some(protocol::method::WEBMCP_PAIR);
         if !self.request(protocol::method::WEBMCP_PAIR, json!({ "origin": origin, "replace": replace })) {
-            self.webmcp_request_pending = None;
-            self.webmcp_notice = Some(WebmcpNotice::RequestQueueUnavailable);
+            self.webmcp_panel.webmcp_request_pending = None;
+            self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::RequestQueueUnavailable);
         }
     }
 
     fn request_webmcp_stop(&mut self) {
-        if self.webmcp_request_pending.is_some() {
+        if self.webmcp_panel.webmcp_request_pending.is_some() {
             return;
         }
-        self.webmcp_pairing = None;
-        self.webmcp_notice = None;
-        self.webmcp_request_pending = Some(protocol::method::WEBMCP_STOP);
+        self.webmcp_panel.webmcp_pairing = None;
+        self.webmcp_panel.webmcp_notice = None;
+        self.webmcp_panel.webmcp_request_pending = Some(protocol::method::WEBMCP_STOP);
         if !self.request(protocol::method::WEBMCP_STOP, json!({})) {
-            self.webmcp_request_pending = None;
-            self.webmcp_notice = Some(WebmcpNotice::RequestQueueUnavailable);
+            self.webmcp_panel.webmcp_request_pending = None;
+            self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::RequestQueueUnavailable);
         }
     }
 
@@ -506,34 +510,39 @@ impl DesktopView {
         ) {
             return false;
         }
-        self.webmcp_request_pending = None;
+        self.webmcp_panel.webmcp_request_pending = None;
         match method {
-            protocol::method::WEBMCP_STATUS if self.webmcp_status_dirty => {
+            protocol::method::WEBMCP_STATUS if self.webmcp_panel.webmcp_status_dirty => {
                 self.request_webmcp_status();
             }
             protocol::method::WEBMCP_STATUS => match serde_json::from_value::<protocol::WebmcpBridgeStatus>(result) {
                 Ok(status) => {
-                    self.webmcp_status = Some(status);
-                    if self.webmcp_notice.as_ref().is_some_and(WebmcpNotice::clears_on_status_refresh) {
-                        self.webmcp_notice = None;
+                    self.webmcp_panel.webmcp_status = Some(status);
+                    if self
+                        .webmcp_panel
+                        .webmcp_notice
+                        .as_ref()
+                        .is_some_and(WebmcpNotice::clears_on_status_refresh)
+                    {
+                        self.webmcp_panel.webmcp_notice = None;
                     }
                 }
                 Err(_) => {
-                    self.webmcp_status_dirty = true;
-                    self.webmcp_notice = Some(WebmcpNotice::InvalidStatus);
+                    self.webmcp_panel.webmcp_status_dirty = true;
+                    self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::InvalidStatus);
                 }
             },
             protocol::method::WEBMCP_PAIR => match serde_json::from_value::<protocol::WebmcpPairResult>(result) {
                 Ok(pairing) => {
-                    self.webmcp_notice = Some(WebmcpNotice::PairingCreated);
-                    self.webmcp_pairing = Some(pairing);
+                    self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::PairingCreated);
+                    self.webmcp_panel.webmcp_pairing = Some(pairing);
                     self.request_webmcp_status();
                 }
-                Err(_) => self.webmcp_notice = Some(WebmcpNotice::InvalidPairing),
+                Err(_) => self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::InvalidPairing),
             },
             protocol::method::WEBMCP_STOP => {
-                self.webmcp_pairing = None;
-                self.webmcp_notice = Some(WebmcpNotice::Stopped);
+                self.webmcp_panel.webmcp_pairing = None;
+                self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::Stopped);
                 self.request_webmcp_status();
             }
             _ => {}
@@ -549,9 +558,9 @@ impl DesktopView {
         ) {
             return false;
         }
-        self.webmcp_request_pending = None;
-        self.webmcp_status_dirty = true;
-        self.webmcp_notice = Some(WebmcpNotice::Text(error.to_string()));
+        self.webmcp_panel.webmcp_request_pending = None;
+        self.webmcp_panel.webmcp_status_dirty = true;
+        self.webmcp_panel.webmcp_notice = Some(WebmcpNotice::Text(error.to_string()));
         self.error = Some(error.to_string());
         true
     }
@@ -576,15 +585,15 @@ impl WebmcpSettingsProps {
     /// logic cannot drift between them.
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            status: view.webmcp_status.clone(),
-            busy: view.webmcp_request_pending.is_some(),
-            pairing: view.webmcp_pairing.clone(),
+            status: view.webmcp_panel.webmcp_status.clone(),
+            busy: view.webmcp_panel.webmcp_request_pending.is_some(),
+            pairing: view.webmcp_panel.webmcp_pairing.clone(),
             session_busy: view.session_load.session_request.is_some()
                 || view.running
                 || view.interaction_panel.interaction.is_some(),
-            status_dirty: view.webmcp_status_dirty,
-            origin_input: view.webmcp_origin_input.clone(),
-            notice: view.webmcp_notice.clone(),
+            status_dirty: view.webmcp_panel.webmcp_status_dirty,
+            origin_input: view.webmcp_panel.webmcp_origin_input.clone(),
+            notice: view.webmcp_panel.webmcp_notice.clone(),
         }
     }
 }

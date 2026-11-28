@@ -11,12 +11,12 @@ use super::*;
 
 impl DesktopView {
     pub(super) fn request_update_status(&mut self) {
-        if self.update_request_pending {
+        if self.app_update.update_request_pending {
             return;
         }
-        self.update_request_pending = true;
+        self.app_update.update_request_pending = true;
         if !self.request(protocol::method::UPDATE_STATUS, json!({})) {
-            self.update_request_pending = false;
+            self.app_update.update_request_pending = false;
         }
     }
 
@@ -27,12 +27,12 @@ impl DesktopView {
     /// I/O and reports the refreshed result, which is what the label promises.
     /// Returns whether the check was actually sent.
     pub(super) fn request_update_check(&mut self) -> bool {
-        if self.update_request_pending {
+        if self.app_update.update_request_pending {
             return false;
         }
-        self.update_request_pending = true;
+        self.app_update.update_request_pending = true;
         if !self.request(protocol::method::UPDATE_CHECK, json!({})) {
-            self.update_request_pending = false;
+            self.app_update.update_request_pending = false;
             return false;
         }
         true
@@ -51,6 +51,7 @@ impl DesktopView {
     /// re-trigger this — status responses only — so it cannot loop.
     fn maybe_backfill_release_notes(&mut self) {
         let needs_backfill = self
+            .app_update
             .update_status
             .as_ref()
             .is_some_and(|status| !status.current_release_seen && status.current_release_highlights.is_empty());
@@ -58,7 +59,7 @@ impl DesktopView {
             return;
         }
         if self.request_update_check() {
-            self.update_backfill_in_flight = true;
+            self.app_update.update_backfill_in_flight = true;
         }
     }
 
@@ -70,12 +71,12 @@ impl DesktopView {
     /// download that never began. A request the service *rejects* is handled
     /// by the error path in `handle.rs`, which records the failure.
     pub(super) fn request_update_install(&mut self) {
-        if self.update_install_state.is_in_flight() {
+        if self.app_update.update_install_state.is_in_flight() {
             return;
         }
-        self.update_install_state = protocol::UpdateInstallState::Downloading { downloaded: 0, total: None };
+        self.app_update.update_install_state = protocol::UpdateInstallState::Downloading { downloaded: 0, total: None };
         if !self.request(protocol::method::UPDATE_INSTALL, json!({})) {
-            self.update_install_state = protocol::UpdateInstallState::Idle;
+            self.app_update.update_install_state = protocol::UpdateInstallState::Idle;
         }
     }
 
@@ -85,13 +86,13 @@ impl DesktopView {
     /// from selection paths only, never from render: a failing service would
     /// otherwise be retried once per frame, and this page has no Retry control.
     pub(super) fn maybe_request_update_status(&mut self) {
-        if self.update_status.is_none() {
+        if self.app_update.update_status.is_none() {
             self.request_update_status();
         }
     }
 
     pub(super) fn handle_update_status_response(&mut self, result: Value) {
-        self.update_request_pending = false;
+        self.app_update.update_request_pending = false;
         self.apply_update_status(result);
         self.maybe_backfill_release_notes();
     }
@@ -99,15 +100,15 @@ impl DesktopView {
     /// `update/check` and `update/status` share a snapshot shape, so one
     /// applier serves both: the live check simply refreshes what is displayed.
     pub(super) fn handle_update_check_response(&mut self, result: Value) {
-        self.update_request_pending = false;
-        self.update_backfill_in_flight = false;
+        self.app_update.update_request_pending = false;
+        self.app_update.update_backfill_in_flight = false;
         self.apply_update_status(result);
     }
 
     /// Apply an `update/installProgress` notification. Coalescable: only the
     /// newest phase matters, so a burst of download ticks keeps the last one.
     pub(super) fn handle_update_install_progress(&mut self, state: protocol::UpdateInstallState) {
-        self.update_install_state = state;
+        self.app_update.update_install_state = state;
     }
 
     /// Reset in-flight update bookkeeping when the service goes away. The
@@ -125,13 +126,13 @@ impl DesktopView {
     /// alone reads as a definite failure and hides the restart/CLI recovery
     /// path; see `update_install_status_description` for the appended hint.
     pub(super) fn reset_update_state_on_disconnect(&mut self) {
-        if self.update_install_state.is_in_flight() {
-            self.update_install_state = protocol::UpdateInstallState::Failed {
+        if self.app_update.update_install_state.is_in_flight() {
+            self.app_update.update_install_state = protocol::UpdateInstallState::Failed {
                 message: rust_i18n::t!("app.settings.about.install_disconnected").to_string(),
             };
         }
-        self.update_request_pending = false;
-        self.update_backfill_in_flight = false;
+        self.app_update.update_request_pending = false;
+        self.app_update.update_backfill_in_flight = false;
     }
 
     /// Store a status snapshot and re-derive the release-notes banner. Shared
@@ -144,8 +145,8 @@ impl DesktopView {
                 // adopting it keeps a restarted client (or one that missed a
                 // progress tick) consistent with the install. Progress
                 // notifications still drive the live row between refreshes.
-                self.update_install_state = status.install.clone();
-                self.update_status = Some(status);
+                self.app_update.update_install_state = status.install.clone();
+                self.app_update.update_status = Some(status);
                 // The viewer implies viewable content; a refresh that drops
                 // the installed version's notes closes it rather than
                 // stranding an empty dialog.
@@ -156,7 +157,7 @@ impl DesktopView {
                 // The release-notes banner is passive: it never steals focus
                 // or blocks input, so arming it here needs no window and
                 // survives any number of refreshes until dismissed.
-                self.release_notes_banner_visible_now = self.should_show_release_notes_banner();
+                self.app_update.release_notes_banner_visible_now = self.should_show_release_notes_banner();
             }
             Err(_) => self.error = Some(rust_i18n::t!("app.service.invalid_updates").to_string()),
         }
@@ -174,18 +175,18 @@ impl DesktopView {
     /// version: the service self-matches cached notes against its own binary
     /// before sending them, so a newer cached release cannot arm this banner.
     fn should_show_release_notes_banner(&self) -> bool {
-        let Some(status) = self.update_status.as_ref() else {
+        let Some(status) = self.app_update.update_status.as_ref() else {
             return false;
         };
         !status.current_release_highlights.is_empty()
             && !status.current_release_seen
-            && self.dismissed_release_notes_version.as_deref() != Some(status.current_version.as_str())
+            && self.app_update.dismissed_release_notes_version.as_deref() != Some(status.current_version.as_str())
     }
 
     /// The banner is shown on every route (welcome, workspace, zen) because it
     /// sits in the conversation column and owns no overlay or focus.
     pub(super) fn release_notes_banner_visible(&self) -> bool {
-        self.release_notes_banner_visible_now
+        self.app_update.release_notes_banner_visible_now
     }
 
     /// Dismiss the banner and mark the running version's notes seen. The
@@ -197,13 +198,13 @@ impl DesktopView {
     /// rejects `update/acknowledge` and keeps reporting the notes unseen, so
     /// the banner must stay retired for this launch regardless of the echo.
     pub(super) fn dismiss_release_notes_banner(&mut self, cx: &mut Context<Self>) {
-        if !self.release_notes_banner_visible_now {
+        if !self.app_update.release_notes_banner_visible_now {
             return;
         }
-        if let Some(status) = self.update_status.as_ref() {
-            self.dismissed_release_notes_version = Some(status.current_version.clone());
+        if let Some(status) = self.app_update.update_status.as_ref() {
+            self.app_update.dismissed_release_notes_version = Some(status.current_version.clone());
         }
-        self.release_notes_banner_visible_now = false;
+        self.app_update.release_notes_banner_visible_now = false;
         let _ = self.request(protocol::method::UPDATE_ACKNOWLEDGE, json!({}));
         cx.notify();
     }
@@ -223,7 +224,7 @@ impl DesktopView {
     /// re-opens it. An already-open viewer keeps its mode: the banner stays
     /// as the fallback instead of yanking what the user is reading.
     pub(super) fn maybe_autoshow_release_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.changelog_open || !self.release_notes_banner_visible_now {
+        if self.changelog_open || !self.app_update.release_notes_banner_visible_now {
             return;
         }
         self.view_release_notes_from_banner(window, cx);
@@ -281,7 +282,7 @@ impl DesktopView {
     /// means no reader entry point should appear: a cached newer release is
     /// an update *offer*, not something the user has already received.
     pub(super) fn installed_changelog_version(&self) -> Option<&str> {
-        let status = self.update_status.as_ref()?;
+        let status = self.app_update.update_status.as_ref()?;
         self.can_view_current_changelog().then_some(status.current_version.as_str())
     }
 
@@ -289,7 +290,8 @@ impl DesktopView {
     /// "what's new" moment). Needs no available update: the notes belong to
     /// the binary the user is running, not to a cached offer.
     pub(super) fn can_view_current_changelog(&self) -> bool {
-        self.update_status
+        self.app_update
+            .update_status
             .as_ref()
             .is_some_and(|status| !status.current_release_highlights.is_empty())
     }
@@ -341,7 +343,7 @@ impl DesktopView {
     pub(super) fn render_changelog_viewer(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        let status = self.update_status.as_ref();
+        let status = self.app_update.update_status.as_ref();
         let shown_version = status.map(|status| status.current_version.as_str()).unwrap_or_default();
         let highlights: &[String] = status
             .map(|status| status.current_release_highlights.as_slice())
@@ -468,7 +470,7 @@ impl DesktopView {
     /// post-update user sees it on their workspace without losing their place.
     pub(super) fn render_release_notes_banner(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let Some(status) = self.update_status.as_ref() else {
+        let Some(status) = self.app_update.update_status.as_ref() else {
             return div().into_any_element();
         };
         let highlights = &status.current_release_highlights;

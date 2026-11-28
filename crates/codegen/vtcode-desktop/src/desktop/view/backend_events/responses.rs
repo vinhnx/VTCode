@@ -122,9 +122,9 @@ impl DesktopView {
                 // arrive on `update/installProgress`. Adopt the echoed
                 // state so the UI never lags a rejected install.
                 match serde_json::from_value::<protocol::UpdateInstallState>(result) {
-                    Ok(state) => self.update_install_state = state,
+                    Ok(state) => self.app_update.update_install_state = state,
                     Err(_) => {
-                        self.update_install_state = protocol::UpdateInstallState::Failed {
+                        self.app_update.update_install_state = protocol::UpdateInstallState::Failed {
                             message: rust_i18n::t!("app.service.invalid_updates").to_string(),
                         };
                     }

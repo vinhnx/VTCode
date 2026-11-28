@@ -645,8 +645,8 @@ fn settings_shortcut_opens_webmcp_sections_with_unique_accessibility_ids(cx: &mu
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.webmcp_status = Some(connected_webmcp_status());
-            view.webmcp_pairing = Some(vtcode_desktop_protocol::WebmcpPairResult {
+            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
+            view.webmcp_panel.webmcp_pairing = Some(vtcode_desktop_protocol::WebmcpPairResult {
                 endpoint: "ws://127.0.0.1:43719/mcp".into(),
                 origin: "https://example.test".into(),
                 pairing_code: "0123456789abcdef".into(),
@@ -665,7 +665,7 @@ fn settings_shortcut_opens_webmcp_sections_with_unique_accessibility_ids(cx: &mu
         assert_eq!(window.find("webmcp-session-status").role(), Some(gpui_kit::Role::Status));
         assert_eq!(window.find("webmcp-session-status").label(), Some("Connected · desktop session ready"));
         view.update(cx, |view, cx| {
-            view.webmcp_status_dirty = true;
+            view.webmcp_panel.webmcp_status_dirty = true;
             cx.notify();
         });
         window.render_frame(cx);

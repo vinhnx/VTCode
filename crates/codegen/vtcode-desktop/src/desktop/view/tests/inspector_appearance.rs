@@ -287,8 +287,8 @@ fn initialization_gates_commands_until_the_negotiated_protocol_is_validated(cx: 
                 let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else { panic!("discovery") };
                 assert_eq!(method, expected);
             }
-            assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            assert!(view.update_request_pending);
+            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+            assert!(view.app_update.update_request_pending);
             assert!(requests.try_recv().is_err());
         });
     }).unwrap();

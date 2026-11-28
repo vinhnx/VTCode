@@ -145,46 +145,46 @@ fn webmcp_status_discards_snapshots_superseded_by_session_changes(cx: &mut TestA
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.webmcp_status = Some(connected_webmcp_status());
+            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
             view.selected_session_id = Some("session-old".into());
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_CLOSE.into(),
                 result: Some(json!({ "closed": true })), error: None,
             }, cx);
-            assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_CREATE.into(),
                 result: Some(json!({ "sessionId": "new", "title": null, "workspace": "/workspace", "completed": false, "resumable": true })), error: None,
             }, cx);
-            assert!(view.webmcp_status_dirty);
+            assert!(view.webmcp_panel.webmcp_status_dirty);
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
                 result: Some(serde_json::to_value(connected_webmcp_status()).unwrap()), error: None,
             }, cx);
-            assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
             let mut fresh = connected_webmcp_status();
             fresh.session_id = Some("new".into());
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
                 result: Some(serde_json::to_value(fresh.clone()).unwrap()), error: None,
             }, cx);
-            assert_eq!(view.webmcp_status, Some(fresh));
-            assert!(!view.webmcp_status_dirty);
+            assert_eq!(view.webmcp_panel.webmcp_status, Some(fresh));
+            assert!(!view.webmcp_panel.webmcp_status_dirty);
             view.handle_backend_event(BackendEvent::TurnStatus(json!({ "sessionId": "new", "turnId": "browser-turn", "status": "running" })), cx);
-            assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
                 result: Some(json!({})), error: None,
             }, cx);
-            assert!(view.webmcp_status_dirty, "an invalid refresh cannot validate the old snapshot");
-            assert!(view.webmcp_notice.as_ref().unwrap().text().contains("invalid WebMCP status"));
+            assert!(view.webmcp_panel.webmcp_status_dirty, "an invalid refresh cannot validate the old snapshot");
+            assert!(view.webmcp_panel.webmcp_notice.as_ref().unwrap().text().contains("invalid WebMCP status"));
             view.request_webmcp_status();
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
                 result: Some(serde_json::to_value(connected_webmcp_status()).unwrap()), error: None,
             }, cx);
-            assert!(!view.webmcp_status_dirty);
-            assert!(view.webmcp_notice.is_none());
+            assert!(!view.webmcp_panel.webmcp_status_dirty);
+            assert!(view.webmcp_panel.webmcp_notice.is_none());
         });
     }).unwrap();
     for _ in 0..4 {
@@ -204,10 +204,10 @@ fn webmcp_notice_tracks_the_selected_language_and_typed_refresh_state(cx: &mut T
             view.preferences
                 .set_ui_language(crate::desktop::localization::UiLanguage::Turkish);
             crate::desktop::localization::set_language(crate::desktop::localization::UiLanguage::Turkish);
-            view.webmcp_notice = Some(super::super::webmcp::WebmcpNotice::Disconnected);
+            view.webmcp_panel.webmcp_notice = Some(super::super::webmcp::WebmcpNotice::Disconnected);
         });
         let turkish = rust_i18n::t!("app.webmcp_notice.disconnected", locale = "tr").to_string();
-        assert_eq!(view.read(cx).webmcp_notice.as_ref().unwrap().text(), turkish);
+        assert_eq!(view.read(cx).webmcp_panel.webmcp_notice.as_ref().unwrap().text(), turkish);
 
         view.update(cx, |view, _cx| {
             view.preferences
@@ -215,25 +215,25 @@ fn webmcp_notice_tracks_the_selected_language_and_typed_refresh_state(cx: &mut T
             crate::desktop::localization::set_language(crate::desktop::localization::UiLanguage::Polish);
         });
         let polish = rust_i18n::t!("app.webmcp_notice.disconnected", locale = "pl").to_string();
-        assert_eq!(view.read(cx).webmcp_notice.as_ref().unwrap().text(), polish);
+        assert_eq!(view.read(cx).webmcp_panel.webmcp_notice.as_ref().unwrap().text(), polish);
 
         view.update(cx, |view, cx| {
-            assert_eq!(view.webmcp_notice, Some(super::super::webmcp::WebmcpNotice::Disconnected));
+            assert_eq!(view.webmcp_panel.webmcp_notice, Some(super::super::webmcp::WebmcpNotice::Disconnected));
             assert!(view.handle_webmcp_response(
                 vtcode_desktop_protocol::method::WEBMCP_STATUS,
                 serde_json::to_value(connected_webmcp_status()).unwrap(),
                 cx
             ));
-            assert!(view.webmcp_notice.is_none(), "a successful refresh clears typed connection failures");
+            assert!(view.webmcp_panel.webmcp_notice.is_none(), "a successful refresh clears typed connection failures");
 
-            view.webmcp_notice = Some(super::super::webmcp::WebmcpNotice::PairingCreated);
+            view.webmcp_panel.webmcp_notice = Some(super::super::webmcp::WebmcpNotice::PairingCreated);
             assert!(view.handle_webmcp_response(
                 vtcode_desktop_protocol::method::WEBMCP_STATUS,
                 serde_json::to_value(connected_webmcp_status()).unwrap(),
                 cx
             ));
             assert_eq!(
-                view.webmcp_notice,
+                view.webmcp_panel.webmcp_notice,
                 Some(super::super::webmcp::WebmcpNotice::PairingCreated),
                 "a status refresh preserves informational pairing feedback"
             );

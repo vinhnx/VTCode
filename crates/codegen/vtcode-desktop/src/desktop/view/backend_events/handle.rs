@@ -249,7 +249,7 @@ impl DesktopView {
             BackendEvent::UpdateInstallProgress(state) => {
                 // Download ticks are frequent and often identical; only a real
                 // phase change may dirty the whole window (FPS/INV lesson).
-                let changed = self.update_install_state != state;
+                let changed = self.app_update.update_install_state != state;
                 if changed {
                     self.handle_update_install_progress(state);
                     cx.notify();

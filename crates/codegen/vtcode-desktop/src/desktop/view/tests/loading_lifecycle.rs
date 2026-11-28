@@ -121,10 +121,10 @@ fn disconnect_while_an_install_is_running_fails_the_row(cx: &mut TestAppContext)
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.update_install_state =
+            view.app_update.update_install_state =
                 vtcode_desktop_protocol::UpdateInstallState::Downloading { downloaded: 0, total: None };
-            view.update_request_pending = true;
-            view.update_backfill_in_flight = true;
+            view.app_update.update_request_pending = true;
+            view.app_update.update_backfill_in_flight = true;
         });
         // Swap in a fresh event channel and drop its sender: the drain loop
         // then observes the same `Disconnected` a dying service produces.
@@ -135,14 +135,17 @@ fn disconnect_while_an_install_is_running_fails_the_row(cx: &mut TestAppContext)
             let _ = view.drain_events(window, cx);
         });
         view.update(cx, |view, _| {
-            match &view.update_install_state {
+            match &view.app_update.update_install_state {
                 vtcode_desktop_protocol::UpdateInstallState::Failed { message } => {
                     assert!(message.contains("during the update"), "{message}");
                 }
                 other => panic!("an interrupted install must be failed locally, got {other:?}"),
             }
-            assert!(!view.update_request_pending, "a check that died with the service is no longer pending");
-            assert!(!view.update_backfill_in_flight, "a backfill that died with the service is no longer in flight");
+            assert!(!view.app_update.update_request_pending, "a check that died with the service is no longer pending");
+            assert!(
+                !view.app_update.update_backfill_in_flight,
+                "a backfill that died with the service is no longer in flight"
+            );
         });
     })
     .unwrap();

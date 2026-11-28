@@ -10,7 +10,7 @@ impl DesktopView {
     /// follows the CTA that opened it while keyboard navigation keeps
     /// working.
     pub(super) fn render_webmcp_connection_pill(&self, cx: &mut Context<Self>) -> Button {
-        let running = self.webmcp_status.as_ref().is_some_and(|status| status.running);
+        let running = self.webmcp_panel.webmcp_status.as_ref().is_some_and(|status| status.running);
         let button = desktop_ghost_button("composer-cli-webmcp")
             .tooltip(rust_i18n::t!("app.composer.webmcp_tooltip").to_string())
             .small()

@@ -77,15 +77,15 @@ fn service_launch_failure_exposes_a_retry_path(cx: &mut TestAppContext) {
                 echo_id: "first-request".into(),
                 delivery_uncertain: false,
             });
-            view.webmcp_status = Some(connected_webmcp_status());
-            view.webmcp_pairing = Some(pending_webmcp_pairing());
-            view.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
+            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
+            view.webmcp_panel.webmcp_pairing = Some(pending_webmcp_pairing());
+            view.webmcp_panel.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
             view.handle_backend_event(BackendEvent::LaunchFailed("Helper executable is unavailable.".into()), cx);
             assert_eq!(view.status, "Could not connect to the local VT Code service");
             assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("Keep this request"));
-            assert!(view.webmcp_status.is_none());
-            assert!(view.webmcp_pairing.is_none());
-            assert!(view.webmcp_request_pending.is_none());
+            assert!(view.webmcp_panel.webmcp_status.is_none());
+            assert!(view.webmcp_panel.webmcp_pairing.is_none());
+            assert!(view.webmcp_panel.webmcp_request_pending.is_none());
             assert!(!view.can_reload_cli_settings(), "resolve retained content before a service restart");
             assert!(view.error.as_deref().is_some_and(|error| {
                 error.contains("Helper executable is unavailable")
@@ -155,20 +155,24 @@ fn service_exit_discards_stale_webmcp_state_and_refreshes_after_reconnect(cx: &m
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.webmcp_status = Some(connected_webmcp_status());
-            view.webmcp_pairing = Some(pending_webmcp_pairing());
-            view.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
+            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
+            view.webmcp_panel.webmcp_pairing = Some(pending_webmcp_pairing());
+            view.webmcp_panel.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
             view.event_tx
                 .send(BackendEvent::Exited { status: Some(1), authentication_required: false })
                 .unwrap();
 
             let _batch_full = view.drain_events(window, cx);
 
-            assert!(view.webmcp_status.is_none());
-            assert!(view.webmcp_pairing.is_none(), "pairing codes belong to the exited service process");
-            assert!(view.webmcp_request_pending.is_none(), "an abandoned request cannot keep the panel busy");
+            assert!(view.webmcp_panel.webmcp_status.is_none());
+            assert!(view.webmcp_panel.webmcp_pairing.is_none(), "pairing codes belong to the exited service process");
             assert!(
-                view.webmcp_notice
+                view.webmcp_panel.webmcp_request_pending.is_none(),
+                "an abandoned request cannot keep the panel busy"
+            );
+            assert!(
+                view.webmcp_panel
+                    .webmcp_notice
                     .as_ref()
                     .is_some_and(|notice| notice.text().contains("disconnected"))
             );
@@ -195,8 +199,11 @@ fn service_exit_discards_stale_webmcp_state_and_refreshes_after_reconnect(cx: &m
                 methods.push(method);
             }
             assert_eq!(methods.last().map(String::as_str), Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            assert!(view.webmcp_status.is_none(), "the new status appears only after its response arrives");
+            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+            assert!(
+                view.webmcp_panel.webmcp_status.is_none(),
+                "the new status appears only after its response arrives"
+            );
 
             view.handle_backend_event(
                 BackendEvent::Response {
@@ -206,9 +213,9 @@ fn service_exit_discards_stale_webmcp_state_and_refreshes_after_reconnect(cx: &m
                 },
                 cx,
             );
-            assert_eq!(view.webmcp_status, Some(connected_webmcp_status()));
-            assert!(view.webmcp_request_pending.is_none());
-            assert!(view.webmcp_notice.is_none(), "a successful refresh clears the disconnect notice");
+            assert_eq!(view.webmcp_panel.webmcp_status, Some(connected_webmcp_status()));
+            assert!(view.webmcp_panel.webmcp_request_pending.is_none());
+            assert!(view.webmcp_panel.webmcp_notice.is_none(), "a successful refresh clears the disconnect notice");
         });
         window.render_frame(cx);
     })

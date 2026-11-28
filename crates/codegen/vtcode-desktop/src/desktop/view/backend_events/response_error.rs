@@ -87,22 +87,22 @@ impl DesktopView {
             // retired itself. Never banner for bookkeeping.
             return;
         }
-        if method == protocol::method::UPDATE_CHECK && self.update_backfill_in_flight {
+        if method == protocol::method::UPDATE_CHECK && self.app_update.update_backfill_in_flight {
             // Best-effort backfill, never user-visible: an offline
             // launch must not paint an error for a quiet refresh.
-            self.update_request_pending = false;
-            self.update_backfill_in_flight = false;
+            self.app_update.update_request_pending = false;
+            self.app_update.update_backfill_in_flight = false;
             return;
         }
         if method == protocol::method::UPDATE_STATUS || method == protocol::method::UPDATE_CHECK {
-            self.update_request_pending = false;
+            self.app_update.update_request_pending = false;
         }
         if method == protocol::method::UPDATE_INSTALL {
             // A rejected install must not leave the UI showing an
             // in-flight download; report the failure instead and
             // skip the generic banner below, which would repeat
             // the raw error the row already sanitizes.
-            self.update_install_state = protocol::UpdateInstallState::Failed {
+            self.app_update.update_install_state = protocol::UpdateInstallState::Failed {
                 message: rust_i18n::t!("app.service.invalid_updates").to_string(),
             };
             return;

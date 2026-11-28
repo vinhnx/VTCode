@@ -924,7 +924,7 @@ fn about_row_names_the_running_version_when_no_newer_release_is_known(cx: &mut T
         assert!(view.changelog_open);
         assert_eq!(
             view.installed_changelog_version(),
-            Some(view.update_status.as_ref().expect("status").current_version.as_str()),
+            Some(view.app_update.update_status.as_ref().expect("status").current_version.as_str()),
             "the reader names the running version"
         );
     });

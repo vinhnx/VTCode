@@ -815,7 +815,7 @@ fn startup_interaction_refreshes_webmcp_availability_on_question_and_answer(cx: 
     view.update(cx, |view, cx| {
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session-old".into());
-        view.webmcp_status = Some(connected_webmcp_status());
+        view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
         view.handle_backend_event(
             BackendEvent::Interaction(InteractionRequest {
                 session_id: "session-old".into(),
@@ -833,7 +833,7 @@ fn startup_interaction_refreshes_webmcp_availability_on_question_and_answer(cx: 
             }),
             cx,
         );
-        assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+        assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
         let mut busy = connected_webmcp_status();
         busy.turns_available = false;
         view.handle_backend_event(
@@ -858,7 +858,7 @@ fn startup_interaction_refreshes_webmcp_availability_on_question_and_answer(cx: 
             cx,
         );
         assert!(view.interaction_panel.interaction.is_none());
-        assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
+        assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
     });
     for _ in 0..2 {
         let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {

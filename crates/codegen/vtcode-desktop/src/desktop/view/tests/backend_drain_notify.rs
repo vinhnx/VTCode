@@ -130,7 +130,7 @@ fn terminal_monitor_output_still_notifies_the_drain(cx: &mut TestAppContext) {
 fn late_turn_ack_keeps_the_webmcp_invalidation_signal(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.webmcp_status = Some(connected_webmcp_status());
+        view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
         view.selected_session_id = Some("session".into());
         view.active_turn_id = Some("turn".into());
     });

@@ -333,7 +333,7 @@ fn zen_connection_actions_keep_order_wrap_and_visibility(cx: &mut TestAppContext
 
     cx.simulate_window_resize(window, size(px(360.), px(720.)));
     view.update(cx, |view, cx| {
-        view.webmcp_status = Some(vtcode_desktop_protocol::webmcp::WebmcpBridgeStatus {
+        view.webmcp_panel.webmcp_status = Some(vtcode_desktop_protocol::webmcp::WebmcpBridgeStatus {
             running: true,
             endpoint: None,
             allowed_origins: vec![],

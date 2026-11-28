@@ -13,7 +13,7 @@ fn duplicate_install_progress_ticks_do_not_notify(cx: &mut TestAppContext) {
     let tick = UpdateInstallState::Downloading { downloaded: 1024, total: Some(2048) };
     // Seed the current phase directly (no notify) before arming the probe, so
     // the no-change phase is measured without any intervening render.
-    view.update(cx, |view, _| view.update_install_state = tick.clone());
+    view.update(cx, |view, _| view.app_update.update_install_state = tick.clone());
     cx.run_until_parked();
     cx.update(|_| {});
     let notified = Rc::new(Cell::new(0_usize));
@@ -37,7 +37,7 @@ fn duplicate_install_progress_ticks_do_not_notify(cx: &mut TestAppContext) {
     cx.update(|_| {});
     assert!(notified.get() >= 1, "a real phase change must notify");
     view.update(cx, |view, _| {
-        assert_eq!(view.update_install_state, UpdateInstallState::Verifying);
+        assert_eq!(view.app_update.update_install_state, UpdateInstallState::Verifying);
     });
 }
 

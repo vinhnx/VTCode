@@ -815,7 +815,7 @@ fn webmcp_tools_and_roots_commands_show_shared_guidance_without_backend_requests
             assert!(view.current_route() == Route::Settings);
             assert!(!view.running);
             assert_eq!(
-                view.webmcp_notice.as_ref().unwrap().text(),
+                view.webmcp_panel.webmcp_notice.as_ref().unwrap().text(),
                 vtcode_desktop_protocol::slash_command::WEBMCP_TOOLS_HELP
             );
 
@@ -824,7 +824,7 @@ fn webmcp_tools_and_roots_commands_show_shared_guidance_without_backend_requests
                 .update(cx, |state, cx| state.set_value("/webmcp roots", window, cx));
             view.submit_prompt(window, cx);
             assert_eq!(
-                view.webmcp_notice.as_ref().unwrap().text(),
+                view.webmcp_panel.webmcp_notice.as_ref().unwrap().text(),
                 vtcode_desktop_protocol::slash_command::WEBMCP_ROOTS_HELP
             );
         });

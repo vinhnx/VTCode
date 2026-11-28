@@ -194,6 +194,10 @@ mod prompt_queue_state;
 use prompt_queue_state::PromptQueueState;
 mod session_load_state;
 use session_load_state::SessionLoadState;
+mod app_update_state;
+use app_update_state::AppUpdateState;
+mod webmcp_panel_state;
+use webmcp_panel_state::WebmcpPanelState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -364,6 +368,10 @@ struct DesktopView {
     pub(super) prompt_queue: PromptQueueState,
     /// Session load and paging state: the in-flight session request, load task and generation, earlier-history paging, and restored output paging.
     pub(super) session_load: SessionLoadState,
+    /// App update state: cached update status, check/install flight flags, live install progress, and release-notes banner visibility.
+    pub(super) app_update: AppUpdateState,
+    /// WebMCP bridge panel state: bridge status and pairing, the origin input, request flight state, and the inline notice.
+    pub(super) webmcp_panel: WebmcpPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -500,8 +508,6 @@ struct DesktopView {
     changelog_focus: FocusHandle,
     changelog_return_focus: Option<FocusHandle>,
     changelog_scroll: ScrollHandle,
-    release_notes_banner_visible_now: bool,
-    dismissed_release_notes_version: Option<String>,
     service_info: Option<protocol::InitializeResult>,
     ui_language_select: Entity<UiLanguageSelectState>,
     _ui_language_subscription: Subscription,
@@ -607,22 +613,6 @@ struct DesktopView {
     settings_navigation_focus: FocusHandle,
     settings_tab: settings::SettingsTab,
     storage: storage::StorageState,
-    webmcp_status: Option<protocol::WebmcpBridgeStatus>,
-    webmcp_pairing: Option<protocol::WebmcpPairResult>,
-    webmcp_origin_input: Entity<TextareaState>,
-    webmcp_request_pending: Option<&'static str>,
-    webmcp_status_dirty: bool,
-    webmcp_notice: Option<webmcp::WebmcpNotice>,
-    update_status: Option<protocol::UpdateStatusSnapshot>,
-    update_request_pending: bool,
-    /// Whether the in-flight `update/check` is an automatic release-notes
-    /// backfill rather than a manual "Check for updates": its failures stay
-    /// silent instead of painting the generic error banner.
-    update_backfill_in_flight: bool,
-    /// Live install state, updated by `update/installProgress`. Kept beside
-    /// the cached snapshot rather than inside it: progress is ephemeral and
-    /// must survive a status refresh that carries no install field.
-    update_install_state: protocol::UpdateInstallState,
     models: Vec<protocol::ModelInfo>,
     attachments: Vec<protocol::TurnAttachment>,
     /// Decoded-ready thumbnails for image attachments, keyed by attach path.

@@ -81,8 +81,8 @@ impl AboutSettingsProps {
         Self {
             changelog: view.installed_changelog_version().map(str::to_owned),
             update_status_description: view.update_status_description(),
-            update_check_pending: view.update_request_pending,
-            update_install: view.update_install_state.clone(),
+            update_check_pending: view.app_update.update_request_pending,
+            update_install: view.app_update.update_install_state.clone(),
             // An install is offered only while one is not already running: the
             // service refuses a second concurrent install anyway, so offering
             // the action would just produce a rejection.
@@ -324,7 +324,7 @@ impl DesktopView {
         .into_any_element()
     }
     pub(super) fn update_status_description(&self) -> String {
-        let Some(status) = self.update_status.as_ref() else {
+        let Some(status) = self.app_update.update_status.as_ref() else {
             return rust_i18n::t!("app.settings.about.status_unavailable").to_string();
         };
         match (status.update_available, status.latest_version.as_deref()) {
@@ -341,13 +341,14 @@ impl DesktopView {
     /// a concurrent install, and a completed one needs a relaunch rather
     /// than a reinstall of the same bundle.
     pub(super) fn can_offer_update_install(&self) -> bool {
-        if self.update_install_state.is_in_flight() {
+        if self.app_update.update_install_state.is_in_flight() {
             return false;
         }
-        if matches!(self.update_install_state, protocol::UpdateInstallState::Completed { .. }) {
+        if matches!(self.app_update.update_install_state, protocol::UpdateInstallState::Completed { .. }) {
             return false;
         }
-        self.update_status
+        self.app_update
+            .update_status
             .as_ref()
             .is_some_and(|status| status.update_available && status.latest_version.is_some())
     }

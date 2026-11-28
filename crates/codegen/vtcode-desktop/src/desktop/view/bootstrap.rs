@@ -1,6 +1,7 @@
 //! App startup: menus, window reopen, construction, and preference persistence
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
+use super::app_update_state::AppUpdateState;
 use super::composer_panel_state::ComposerPanelState;
 use super::config_page_state::ConfigPageState;
 use super::inspector_state::InspectorState;
@@ -9,6 +10,7 @@ use super::prompt_queue_state::PromptQueueState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
 use super::terminal_panel_state::TerminalPanelState;
+use super::webmcp_panel_state::WebmcpPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
 use gpui_kit::WindowBounds;
@@ -318,6 +320,11 @@ impl DesktopView {
                 cx.notify();
             }
         });
+        let webmcp_origin_input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 2)
+                .placeholder("https://vtcode.vinhnx.chatgpt.site")
+        });
         let config_value_input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 12));
         let secret_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -431,8 +438,7 @@ impl DesktopView {
             changelog_focus: cx.focus_handle(),
             changelog_return_focus: None,
             changelog_scroll: ScrollHandle::default(),
-            release_notes_banner_visible_now: false,
-            dismissed_release_notes_version: None,
+            app_update: AppUpdateState::default(),
             service_info: None,
             interaction_panel: InteractionPanelState::new(cx),
             ui_language_select,
@@ -525,20 +531,7 @@ impl DesktopView {
             settings_navigation_focus: cx.focus_handle().tab_stop(true),
             settings_tab: settings::SettingsTab::Appearance,
             storage: storage::StorageState::default(),
-            webmcp_status: None,
-            webmcp_pairing: None,
-            webmcp_origin_input: cx.new(|cx| {
-                TextareaState::new(window, cx)
-                    .auto_grow(1, 2)
-                    .placeholder("https://vtcode.vinhnx.chatgpt.site")
-            }),
-            webmcp_request_pending: None,
-            webmcp_status_dirty: false,
-            webmcp_notice: None,
-            update_status: None,
-            update_request_pending: false,
-            update_backfill_in_flight: false,
-            update_install_state: protocol::UpdateInstallState::Idle,
+            webmcp_panel: WebmcpPanelState::new(webmcp_origin_input),
             models: Vec::new(),
             attachments: Vec::new(),
             attachment_thumbnails: HashMap::new(),

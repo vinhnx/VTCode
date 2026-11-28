@@ -300,16 +300,16 @@ fn update_status_response_stores_snapshot_and_reports_invalid_payloads(cx: &mut 
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, cx| {
-            view.update_request_pending = true;
+            view.app_update.update_request_pending = true;
             view.handle_backend_event(update_status_event("0.180.5", Some("0.181.0"), true), cx);
-            assert!(!view.update_request_pending);
-            let status = view.update_status.as_ref().expect("snapshot stored");
+            assert!(!view.app_update.update_request_pending);
+            let status = view.app_update.update_status.as_ref().expect("snapshot stored");
             assert_eq!(status.current_version, "0.180.5");
             assert_eq!(status.latest_version.as_deref(), Some("0.181.0"));
             assert!(status.update_available);
             assert!(view.error.is_none());
 
-            view.update_request_pending = true;
+            view.app_update.update_request_pending = true;
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::UPDATE_STATUS.into(),
@@ -318,14 +318,17 @@ fn update_status_response_stores_snapshot_and_reports_invalid_payloads(cx: &mut 
                 },
                 cx,
             );
-            assert!(!view.update_request_pending);
+            assert!(!view.app_update.update_request_pending);
             assert!(
                 view.error
                     .as_deref()
                     .is_some_and(|error| error.contains("invalid update status"))
             );
             assert_eq!(
-                view.update_status.as_ref().and_then(|status| status.latest_version.as_deref()),
+                view.app_update
+                    .update_status
+                    .as_ref()
+                    .and_then(|status| status.latest_version.as_deref()),
                 Some("0.181.0")
             );
         });
@@ -338,7 +341,7 @@ fn update_status_error_clears_the_pending_request(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, cx| {
-            view.update_request_pending = true;
+            view.app_update.update_request_pending = true;
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::UPDATE_STATUS.into(),
@@ -347,7 +350,7 @@ fn update_status_error_clears_the_pending_request(cx: &mut TestAppContext) {
                 },
                 cx,
             );
-            assert!(!view.update_request_pending);
+            assert!(!view.app_update.update_request_pending);
             assert!(
                 view.error
                     .as_deref()
@@ -375,7 +378,7 @@ fn check_for_updates_button_requests_a_live_check(cx: &mut TestAppContext) {
         assert_button_fill(window, "about-settings-check-for-updates", cx.theme().colors.button_primary);
         window.click("about-settings-check-for-updates", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).update_request_pending);
+        assert!(view.read(cx).app_update.update_request_pending);
         let mut requests = requests;
         let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
             panic!("update request")
@@ -482,7 +485,7 @@ fn install_progress_drives_the_row_description_and_retires_the_action(cx: &mut T
             window.try_find("about-settings-install-update").is_none(),
             "a finished install must not offer another"
         );
-        assert!(!view.read(cx).update_install_state.is_in_flight());
+        assert!(!view.read(cx).app_update.update_install_state.is_in_flight());
     })
     .unwrap();
 }
