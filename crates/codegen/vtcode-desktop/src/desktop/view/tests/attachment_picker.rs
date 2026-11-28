@@ -38,7 +38,10 @@ fn attachment_picker_opens_with_workspace_tree(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(view.read(cx).attachment_picker.is_some(), "picker state must be open after open_attachment_picker");
+        assert!(
+            view.read(cx).attachment_panel.attachment_picker.is_some(),
+            "picker state must be open after open_attachment_picker"
+        );
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -109,9 +112,9 @@ fn attachment_picker_rows_toggle_attachments(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 1, "clicking a row attaches the file");
-        assert_eq!(state.attachments[0].path, "notes.md");
-        assert!(state.attachment_picker.is_some(), "the picker stays open for multi-attach");
+        assert_eq!(state.attachment_panel.attachments.len(), 1, "clicking a row attaches the file");
+        assert_eq!(state.attachment_panel.attachments[0].path, "notes.md");
+        assert!(state.attachment_panel.attachment_picker.is_some(), "the picker stays open for multi-attach");
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -130,7 +133,7 @@ fn attachment_picker_rows_toggle_attachments(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).attachments.is_empty(), "clicking an attached row detaches it");
+        assert!(view.read(cx).attachment_panel.attachments.is_empty(), "clicking an attached row detaches it");
     });
     // Enter runs the same toggle through the real tree key context. The
     // click above focused the tree; selection is set explicitly because
@@ -139,7 +142,9 @@ fn attachment_picker_rows_toggle_attachments(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(window.find("picker-file-notes.md").label(), Some("File: notes.md"));
         view.update(cx, |view, cx| {
-            view.picker_tree.update(cx, |tree, cx| tree.set_selected_index(Some(0), cx));
+            view.attachment_panel
+                .picker_tree
+                .update(cx, |tree, cx| tree.set_selected_index(Some(0), cx));
         });
         window.press("enter", cx);
         window.render_frame(cx);
@@ -149,8 +154,8 @@ fn attachment_picker_rows_toggle_attachments(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 1, "Enter attaches the selected row");
-        assert_eq!(state.attachments[0].path, "notes.md");
+        assert_eq!(state.attachment_panel.attachments.len(), 1, "Enter attaches the selected row");
+        assert_eq!(state.attachment_panel.attachments[0].path, "notes.md");
     });
 }
 
@@ -177,7 +182,7 @@ fn attachment_picker_computer_tab_hands_off_to_native_picker(cx: &mut TestAppCon
     .unwrap();
     cx.update(|cx| {
         assert!(
-            view.read(cx).attachment_picker.is_none(),
+            view.read(cx).attachment_panel.attachment_picker.is_none(),
             "choosing from this computer closes the picker before the native dialog"
         );
     });
@@ -208,7 +213,7 @@ fn escape_dismisses_the_attachment_picker_and_restores_focus(cx: &mut TestAppCon
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).attachment_picker.is_none(), "Escape closes the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "Escape closes the picker");
     });
 }
 
@@ -233,7 +238,7 @@ fn attachment_picker_shows_an_empty_state_without_files(cx: &mut TestAppContext)
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).attachment_picker.is_some(), "the empty picker stays open");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_some(), "the empty picker stays open");
     });
 }
 
@@ -252,7 +257,8 @@ fn attachment_picker_filter_narrows_to_file_hits(cx: &mut TestAppContext) {
         // `set_value` emits no Change headless, so the subscription handler
         // runs explicitly, like the inspector filter test.
         view.update(cx, |view, cx| {
-            view.picker_filter_input
+            view.attachment_panel
+                .picker_filter_input
                 .update(cx, |input, cx| input.set_value("notes", window, cx));
             view.rebuild_picker_tree(cx);
         });
@@ -262,21 +268,25 @@ fn attachment_picker_filter_narrows_to_file_hits(cx: &mut TestAppContext) {
         assert!(window.try_find("picker-file-src").is_none());
         assert_eq!(window.find("picker-file-filter-count").label(), Some("1 of 2 shown"));
         view.update(cx, |view, cx| {
-            view.picker_filter_input
+            view.attachment_panel
+                .picker_filter_input
                 .update(cx, |input, cx| input.set_value("src", window, cx));
             view.rebuild_picker_tree(cx);
         });
         window.render_frame(cx);
         assert!(window.try_find("picker-file-src").is_none(), "directories never rank as attachable hits");
         view.update(cx, |view, cx| {
-            view.picker_filter_input
+            view.attachment_panel
+                .picker_filter_input
                 .update(cx, |input, cx| input.set_value("zzz-no-match", window, cx));
             view.rebuild_picker_tree(cx);
         });
         window.render_frame(cx);
         assert!(window.try_find("picker-file-filter-empty").is_some(), "misses name their state");
         view.update(cx, |view, cx| {
-            view.picker_filter_input.update(cx, |input, cx| input.set_value("", window, cx));
+            view.attachment_panel
+                .picker_filter_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
             view.rebuild_picker_tree(cx);
         });
         window.render_frame(cx);
@@ -311,9 +321,9 @@ fn workspace_switch_clears_picker_rows_until_rescan(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.attachment_picker.is_some(), "the picker survives the switch");
+        assert!(state.attachment_panel.attachment_picker.is_some(), "the picker survives the switch");
         assert!(state.workspace_files.file_search_hit_count.is_none());
-        assert!(state.picker_search_hit_count.is_none());
+        assert!(state.attachment_panel.picker_search_hit_count.is_none());
     });
     cx.run_until_parked();
 }
@@ -330,7 +340,7 @@ fn picker_source_tabs_move_with_arrow_and_home_end_keys(cx: &mut TestAppContext)
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.read(cx).picker_tab_focus.clone().focus(window, cx);
+        view.read(cx).attachment_panel.picker_tab_focus.clone().focus(window, cx);
         window.press("right", cx);
         window.render_frame(cx);
         assert!(window.try_find("picker-choose-files").is_some(), "Right selects This computer");
@@ -362,7 +372,7 @@ fn clicking_a_picker_tab_arms_arrow_navigation(cx: &mut TestAppContext) {
         window.within("attachment-picker-tabs").click(1usize, cx);
         window.render_frame(cx);
         assert!(
-            view.read(cx).picker_tab_focus.is_focused(window),
+            view.read(cx).attachment_panel.picker_tab_focus.is_focused(window),
             "clicking a tab must focus the choice wrapper so arrow keys work"
         );
         window.press("left", cx);
@@ -394,7 +404,10 @@ fn attachment_picker_contains_tab_focus_on_both_tabs(cx: &mut TestAppContext) {
                 window.press(key, cx);
                 window.render_frame(cx);
                 assert!(
-                    view.read(cx).attachment_picker_focus.contains_focused(window, cx),
+                    view.read(cx)
+                        .attachment_panel
+                        .attachment_picker_focus
+                        .contains_focused(window, cx),
                     "{key} stays inside the picker on tab {tab}"
                 );
             }
@@ -420,7 +433,7 @@ fn attachment_picker_home_end_move_selection_without_toggling(cx: &mut TestAppCo
         // Clicking a row focuses the picker tree (and attaches that file).
         window.click("picker-file-notes.md", cx);
         window.render_frame(cx);
-        let tree = view.read(cx).picker_tree.clone();
+        let tree = view.read(cx).attachment_panel.picker_tree.clone();
         let selected = |app: &gpui_kit::App| tree.read(app).selected_item().map(|item| item.id.to_string());
         assert_eq!(selected(cx).as_deref(), Some("notes.md"), "click selects the row");
 
@@ -432,6 +445,6 @@ fn attachment_picker_home_end_move_selection_without_toggling(cx: &mut TestAppCo
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).attachments.len(), 1, "edge jumps never toggle attachments");
+        assert_eq!(view.read(cx).attachment_panel.attachments.len(), 1, "edge jumps never toggle attachments");
     });
 }

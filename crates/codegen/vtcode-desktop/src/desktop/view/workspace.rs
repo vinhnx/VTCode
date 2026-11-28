@@ -493,7 +493,7 @@ impl DesktopView {
             self.terminal_panel.terminal_pump_wake = None;
         }
         self.reset_webmcp_state(None);
-        let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachments));
+        let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachment_panel.attachments));
         self.workspace = Some(workspace.to_path_buf());
         self.remember_workspace(workspace);
         self.pending_workspace = None;
@@ -506,7 +506,7 @@ impl DesktopView {
             self.record_current_navigation();
         }
         if let Some(sources) = draft_sources {
-            self.attachments = sources;
+            self.attachment_panel.attachments = sources;
         }
         self.configuration = None;
         self.config_page.cli_config_settings = None;
@@ -542,7 +542,7 @@ impl DesktopView {
             self.workspace_files.files_truncated = false;
             self.workspace_files.file_directory_paths = Arc::new(HashSet::new());
             self.workspace_files.expanded_file_directories.clear();
-            self.expanded_picker_directories.clear();
+            self.attachment_panel.expanded_picker_directories.clear();
             self.workspace_files
                 .file_tree
                 .update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
@@ -551,8 +551,10 @@ impl DesktopView {
             // survives: it needs no window to keep, and the rebuild applies
             // it to the new workspace.
             self.workspace_files.file_search_hit_count = None;
-            self.picker_tree.update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
-            self.picker_search_hit_count = None;
+            self.attachment_panel
+                .picker_tree
+                .update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
+            self.attachment_panel.picker_search_hit_count = None;
         }
         self.git_branch = None;
         self.workspace_files.preview_task = None;

@@ -236,7 +236,7 @@ impl DesktopView {
     /// drafts, and cached thumbnails all key on the workspace-relative path.
     /// Directory renames rebase descendants too (`src/x` follows `src`).
     fn remap_attachment_paths(&mut self, old: &str, new: &str) {
-        for attachment in &mut self.attachments {
+        for attachment in &mut self.attachment_panel.attachments {
             if let Some(next) = rebased_path(old, new, &attachment.path) {
                 attachment.path = next;
             }
@@ -256,13 +256,14 @@ impl DesktopView {
             }
         }
         let moves: Vec<(String, String)> = self
+            .attachment_panel
             .attachment_thumbnails
             .keys()
             .filter_map(|path| rebased_path(old, new, path).map(|next| (path.clone(), next)))
             .collect();
         for (from, to) in moves {
-            if let Some(thumbnail) = self.attachment_thumbnails.remove(&from) {
-                let _ = self.attachment_thumbnails.insert(to, thumbnail);
+            if let Some(thumbnail) = self.attachment_panel.attachment_thumbnails.remove(&from) {
+                let _ = self.attachment_panel.attachment_thumbnails.insert(to, thumbnail);
             }
         }
     }

@@ -160,7 +160,7 @@ impl DesktopView {
             || self.workspace_files.file_preview.is_some()
             || self.license_viewer.is_some()
             || self.changelog_open
-            || self.attachment_picker.is_some()
+            || self.attachment_panel.attachment_picker.is_some()
             || self.full_access_confirm.is_some()
             || self.running_confirm.is_some()
             || self.workspace_files.file_rename.is_some()

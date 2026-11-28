@@ -564,7 +564,7 @@ fn zen_attach_button_opens_the_picker_with_workspace_and_disables_without(cx: &m
         assert!(view.read(cx).zen_mode);
         window.click("attach-files", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "disabled attach opens nothing");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "disabled attach opens nothing");
     })
     .unwrap();
     // With a workspace it opens the same tabbed picker.
@@ -576,7 +576,7 @@ fn zen_attach_button_opens_the_picker_with_workspace_and_disables_without(cx: &m
         window.click("attach-files", cx);
         window.render_frame(cx);
         assert!(window.try_find("attachment-picker-trap").is_some(), "zen attach opens the picker");
-        assert!(view.read(cx).attachment_picker.is_some());
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_some());
     })
     .unwrap();
 }

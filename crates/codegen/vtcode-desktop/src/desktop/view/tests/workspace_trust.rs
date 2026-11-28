@@ -536,7 +536,7 @@ fn first_open_trust_prompt_defers_while_a_paint_above_overlay_is_open(cx: &mut T
     let (commands, _requests) = tokio::sync::mpsc::channel(8);
     seed_trust(&view, cx, commands);
     view.update(cx, |view, cx| {
-        view.tag_manager_open = true;
+        view.tag_panel.tag_manager_open = true;
         cx.notify();
     });
 

@@ -625,7 +625,7 @@ impl DesktopView {
                 _ => false,
             },
             PaletteLink::Models => {
-                if !self.session_change_allowed(None) || self.attachments_picker_open {
+                if !self.session_change_allowed(None) || self.attachment_panel.attachments_picker_open {
                     return false;
                 }
                 self.open_model_palette(window, cx);

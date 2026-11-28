@@ -195,7 +195,7 @@ fn tag_manager_edits_tags_and_escape_restores_focus(cx: &mut TestAppContext) {
         window.click("tag-manage-open", cx);
         window.render_frame(cx);
         assert!(window.try_find("tag-manager-dialog").is_some());
-        assert!(view.read(cx).tag_manager_focus.is_focused(window));
+        assert!(view.read(cx).tag_panel.tag_manager_focus.is_focused(window));
 
         window.click(opaque_path_element_id("tag-manager-edit", "/work/alpha"), cx);
         window.render_frame(cx);
@@ -204,7 +204,7 @@ fn tag_manager_edits_tags_and_escape_restores_focus(cx: &mut TestAppContext) {
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(window.try_find("tag-manager-dialog").is_none(), "Escape dismisses the topmost layer");
-        assert!(!view.read(cx).tag_manager_open);
+        assert!(!view.read(cx).tag_panel.tag_manager_open);
     })
     .unwrap();
 }
@@ -241,8 +241,8 @@ fn all_tags_row_opens_the_searchable_multi_select_picker(cx: &mut TestAppContext
         window.render_frame(cx);
         window.click("tag-section-all", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).tag_all_open, "the section row opens its own picker");
-        assert!(!view.read(cx).tag_filter_open, "the compact picker stays closed");
+        assert!(view.read(cx).tag_panel.tag_all_open, "the section row opens its own picker");
+        assert!(!view.read(cx).tag_panel.tag_filter_open, "the compact picker stays closed");
         assert!(window.try_find("tag-filter-dev").is_some());
         assert!(window.try_find("tag-filter-infra").is_some());
 
@@ -269,27 +269,28 @@ fn section_picker_closes_before_the_manager_or_on_collapse(cx: &mut TestAppConte
         window.render_frame(cx);
         window.click("tag-section-all", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).tag_all_open);
+        assert!(view.read(cx).tag_panel.tag_all_open);
 
         window.click("tag-manage-open", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).tag_manager_open);
-        assert!(!view.read(cx).tag_all_open, "a popover must not paint above the modal scrim");
+        assert!(view.read(cx).tag_panel.tag_manager_open);
+        assert!(!view.read(cx).tag_panel.tag_all_open, "a popover must not paint above the modal scrim");
         assert!(window.try_find("tag-filter-list").is_none());
 
         window.press("escape", cx);
         window.render_frame(cx);
         window.click("tag-section-all", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).tag_all_open);
+        assert!(view.read(cx).tag_panel.tag_all_open);
         view.update(cx, |view, cx| {
-            view.tag_search
+            view.tag_panel
+                .tag_search
                 .update(cx, |input, cx| input.set_value("stale query", window, cx));
         });
         window.click("tag-section-toggle", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).tag_all_open, "folding the section retires its picker");
-        assert_eq!(view.read(cx).tag_search.read(cx).value(), "", "a prop-driven close resets the query");
+        assert!(!view.read(cx).tag_panel.tag_all_open, "folding the section retires its picker");
+        assert_eq!(view.read(cx).tag_panel.tag_search.read(cx).value(), "", "a prop-driven close resets the query");
     })
     .unwrap();
 }
@@ -302,10 +303,10 @@ fn section_picker_dismisses_with_escape(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("tag-section-all", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).tag_all_open);
+        assert!(view.read(cx).tag_panel.tag_all_open);
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).tag_all_open, "Escape dismisses the picker");
+        assert!(!view.read(cx).tag_panel.tag_all_open, "Escape dismisses the picker");
     })
     .unwrap();
 }

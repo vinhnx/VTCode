@@ -83,12 +83,12 @@ impl DesktopView {
             // loosens below, so the bottom inset matches normal mode
             // instead of shrinking with the column.
             .when(self.zen_mode, |panel| panel.pb_3());
-        if !self.attachments.is_empty() {
-            panel = panel.child(div().w_full().flex().flex_wrap().gap_2().children(self.attachments.iter().map(
-                |attachment| {
+        if !self.attachment_panel.attachments.is_empty() {
+            panel = panel.child(div().w_full().flex().flex_wrap().gap_2().children(
+                self.attachment_panel.attachments.iter().map(|attachment| {
                     let path = attachment.path.clone();
                     let is_image = files::is_image_path(&attachment.path);
-                    let thumbnail = self.attachment_thumbnails.get(&path).cloned();
+                    let thumbnail = self.attachment_panel.attachment_thumbnails.get(&path).cloned();
                     attachment_cards::base_attachment_card(&attachment.path, attachment.text.len(), is_image, thumbnail)
                         .actions(
                             AttachmentActions::new()
@@ -135,8 +135,8 @@ impl DesktopView {
                                         ),
                                 ),
                         )
-                },
-            )));
+                }),
+            ));
         }
         if self.first_submission.is_some() && self.session_load.session_request.is_none() {
             let waiting_label = rust_i18n::t!("app.session.waiting_to_send").to_string();
@@ -277,8 +277,8 @@ impl DesktopView {
                                     .label(rust_i18n::t!("app.composer.restore_draft").to_string())
                                     .desktop_disabled(
                                         !self.composer_panel.composer.read(cx).value().is_empty()
-                                            || !self.attachments.is_empty()
-                                            || self.attachments_picker_open
+                                            || !self.attachment_panel.attachments.is_empty()
+                                            || self.attachment_panel.attachments_picker_open
                                             || self.session_load.session_request.is_some(),
                                     )
                                     .on_click(cx.listener(|view, _, window, cx| view.restore_submission(window, cx))),
@@ -322,8 +322,9 @@ impl DesktopView {
         }
 
         let draft_ready = !self.composer_panel.composer.read(cx).value().trim().is_empty();
-        let composer_gates_open =
-            self.workspace_permission_ready() && !self.attachments_picker_open && self.retained_submission.is_none();
+        let composer_gates_open = self.workspace_permission_ready()
+            && !self.attachment_panel.attachments_picker_open
+            && self.retained_submission.is_none();
         let can_submit = self.session_change_idle() && composer_gates_open && draft_ready;
         // The running-tolerant twin of `can_submit`: a running turn queues
         // behind it instead of blocking, so the queue commit enables under
@@ -486,7 +487,7 @@ impl DesktopView {
         }
         // The attachment picker is a composer-anchored popover, sibling to
         // the palette popups so it docks above the input the same way.
-        if self.attachment_picker.is_some() {
+        if self.attachment_panel.attachment_picker.is_some() {
             panel = panel.child(self.render_attachment_picker(cx));
         }
         // Normal mode folds workspace, connection, and mode controls into the

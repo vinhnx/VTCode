@@ -4,7 +4,9 @@ use super::*;
 
 impl DesktopView {
     pub(super) fn can_select_session_options(&self) -> bool {
-        self.session_change_allowed(None) && !self.attachments_picker_open && self.session_options().is_some()
+        self.session_change_allowed(None)
+            && !self.attachment_panel.attachments_picker_open
+            && self.session_options().is_some()
     }
 
     pub(super) fn select_session_options(

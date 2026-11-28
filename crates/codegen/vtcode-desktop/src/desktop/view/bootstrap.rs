@@ -2,6 +2,7 @@
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::app_update_state::AppUpdateState;
+use super::attachment_panel_state::AttachmentPanelState;
 use super::composer_panel_state::ComposerPanelState;
 use super::config_page_state::ConfigPageState;
 use super::inspector_state::InspectorState;
@@ -9,6 +10,7 @@ use super::interaction_panel_state::InteractionPanelState;
 use super::prompt_queue_state::PromptQueueState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
+use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::webmcp_panel_state::WebmcpPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
@@ -191,7 +193,7 @@ impl DesktopView {
         });
         let picker_tree = cx.new(|cx| TreeState::new(cx));
         let picker_tree_subscription = cx.subscribe(&picker_tree, |view, _, event, cx| {
-            if track_tree_expansion(&mut view.expanded_picker_directories, event) {
+            if track_tree_expansion(&mut view.attachment_panel.expanded_picker_directories, event) {
                 cx.notify();
             }
         });
@@ -456,7 +458,13 @@ impl DesktopView {
             _turn_completion_subscription: turn_completion_subscription,
             question_answer: cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4)),
             theme_mode,
-            attachments_task: None,
+            attachment_panel: AttachmentPanelState::new(
+                cx,
+                picker_tree,
+                picker_tree_subscription,
+                picker_filter_input,
+                picker_filter_subscription,
+            ),
             workspace_files: WorkspaceFilesState::new(
                 cx,
                 file_tree,
@@ -476,21 +484,15 @@ impl DesktopView {
             workspace_review: None,
             review_focus: cx.focus_handle().tab_stop(true),
             pinned_section_expanded: true,
-            tag_filter_open: false,
-            tag_all_open: false,
-            tag_section_expanded: true,
-            _tag_search_subscription,
-            tag_search,
-            tag_manager_open: false,
-            tag_manager_focus: cx.focus_handle().tab_stop(true),
-            tag_project_editor: None,
-            _tag_project_subscription,
-            tag_project_input,
-            tag_rename_target: None,
-            _tag_rename_subscription,
-            tag_rename_input,
-            tag_delete_target: None,
-            tag_error: None,
+            tag_panel: TagPanelState::new(
+                cx,
+                _tag_search_subscription,
+                tag_search,
+                _tag_project_subscription,
+                tag_project_input,
+                _tag_rename_subscription,
+                tag_rename_input,
+            ),
             git_branch: None,
             palette: None,
             palette_kind: PaletteKind::Commands,
@@ -533,19 +535,7 @@ impl DesktopView {
             storage: storage::StorageState::default(),
             webmcp_panel: WebmcpPanelState::new(webmcp_origin_input),
             models: Vec::new(),
-            attachments: Vec::new(),
-            attachment_thumbnails: HashMap::new(),
-            attachment_picker: None,
-            attachment_picker_focus: cx.focus_handle(),
-            picker_tab_focus: cx.focus_handle().tab_stop(true),
             menus_show_exit_full_screen: false,
-            picker_tree,
-            expanded_picker_directories: HashSet::new(),
-            _picker_tree_subscription: picker_tree_subscription,
-            picker_filter_input,
-            _picker_filter_subscription: picker_filter_subscription,
-            picker_search_hit_count: None,
-            attachments_picker_open: false,
             pending_submission: None,
             pending_first_submission: false,
             first_submission: None,

@@ -167,7 +167,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Recover this request", window, cx));
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "source.rs".into(),
                 text: "original source".into(),
             });
@@ -213,7 +213,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
         view.update(cx, |view, cx| {
             view.restore_submission(window, cx);
             assert!(view.composer_panel.composer.read(cx).value().is_empty());
-            assert!(view.attachments.is_empty());
+            assert!(view.attachment_panel.attachments.is_empty());
             let draft = view.retained_submission.as_ref().unwrap();
             assert_eq!(draft.prompt, "Recover this request");
             assert_eq!(draft.attachments[0].text, "original source");
@@ -240,9 +240,9 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
         window.click("restore-submission", cx);
         let view = view.read(cx);
         assert_eq!(view.composer_panel.composer.read(cx).value(), "Recover this request");
-        assert_eq!(view.attachments.len(), 1);
-        assert_eq!(view.attachments[0].path, "source.rs");
-        assert_eq!(view.attachments[0].text, "original source");
+        assert_eq!(view.attachment_panel.attachments.len(), 1);
+        assert_eq!(view.attachment_panel.attachments[0].path, "source.rs");
+        assert_eq!(view.attachment_panel.attachments[0].text, "original source");
         assert!(view.retained_submission.is_none());
         assert!(view.session_change_allowed(None));
     })

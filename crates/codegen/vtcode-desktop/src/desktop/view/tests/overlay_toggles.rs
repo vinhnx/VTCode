@@ -505,7 +505,7 @@ fn palette_and_attachment_picker_are_mutually_exclusive(cx: &mut TestAppContext)
         assert!(window.try_find("attachment-picker-tabs").is_some());
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "a modal palette closes the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "a modal palette closes the picker");
         assert!(window.try_find("attachment-picker-tabs").is_none());
         assert!(window.try_find("command-palette").is_some());
         view.update(cx, |view, cx| view.close_palette(window, cx));
@@ -518,7 +518,7 @@ fn palette_and_attachment_picker_are_mutually_exclusive(cx: &mut TestAppContext)
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
         window.render_frame(cx);
         let state = view.read(cx);
-        assert!(state.attachment_picker.is_none(), "a palette popup closes the picker");
+        assert!(state.attachment_panel.attachment_picker.is_none(), "a palette popup closes the picker");
         assert!(window.try_find("attachment-picker-tabs").is_none());
         assert!(state.palette.is_some());
         assert!(state.palette_kind == super::super::PaletteKind::Models);
@@ -547,7 +547,7 @@ fn second_attach_trigger_closes_the_picker(cx: &mut TestAppContext) {
         assert!(window.try_find("attachment-picker-tabs").is_some());
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "second trigger closes the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "second trigger closes the picker");
         assert!(window.try_find("attachment-picker-tabs").is_none());
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
         window.render_frame(cx);
@@ -566,7 +566,7 @@ fn clicking_away_closes_the_attachment_picker(cx: &mut TestAppContext) {
         assert!(window.try_find("attachment-picker-tabs").is_some());
         window.click("message-composer-frame", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "clicking away closes the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "clicking away closes the picker");
         assert!(window.try_find("attachment-picker-tabs").is_none());
         assert!(
             view.read(cx)
@@ -595,12 +595,15 @@ fn opening_a_route_drops_the_attachment_picker(cx: &mut TestAppContext) {
                 _ => view.update(cx, |view, cx| view.show_review(window, cx)),
             }
             window.render_frame(cx);
-            assert!(view.read(cx).attachment_picker.is_none(), "route {index} drops the composer-anchored picker");
+            assert!(
+                view.read(cx).attachment_panel.attachment_picker.is_none(),
+                "route {index} drops the composer-anchored picker"
+            );
             assert!(window.try_find("attachment-picker-tabs").is_none());
             view.update(cx, |view, cx| view.close_active_route(window, cx));
             window.render_frame(cx);
             assert!(
-                view.read(cx).attachment_picker.is_none(),
+                view.read(cx).attachment_panel.attachment_picker.is_none(),
                 "returning to the workspace must not resurrect the picker"
             );
         })
@@ -868,28 +871,28 @@ fn opening_a_modal_drops_the_attachment_picker(cx: &mut TestAppContext) {
         assert!(window.try_find("attachment-picker-tabs").is_some());
         view.update(cx, |view, cx| view.open_about(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "about drops the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "about drops the picker");
         assert!(window.try_find("about-dialog").is_some());
         view.update(cx, |view, cx| view.close_about(window, cx));
 
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
         view.update(cx, |view, cx| view.open_running_confirm(super::super::RunningSwitchIntent::NewThread, window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "running confirm drops the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "running confirm drops the picker");
         assert!(window.try_find("running-confirm-dialog").is_some());
         view.update(cx, |view, cx| view.cancel_running_confirm(window, cx));
 
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
         view.update(cx, |view, cx| view.open_license_viewer(super::super::licenses::LicenseDocument::Mit, window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "license viewer drops the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "license viewer drops the picker");
         assert!(window.try_find("license-viewer").is_some());
         view.update(cx, |view, cx| view.close_license_viewer(window, cx));
 
         view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
         view.update(cx, |view, cx| view.open_file_rename("notes.md".to_string(), window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "rename drops the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "rename drops the picker");
         assert!(window.try_find("file-rename-dialog").is_some());
         view.update(cx, |view, cx| view.cancel_file_rename(window, cx));
 
@@ -905,7 +908,7 @@ fn opening_a_modal_drops_the_attachment_picker(cx: &mut TestAppContext) {
             )
         });
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "full-access confirm drops the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "full-access confirm drops the picker");
         assert!(window.try_find("full-access-confirm-dialog").is_some());
         view.update(cx, |view, cx| view.cancel_full_access_confirm(window, cx));
 
@@ -916,7 +919,7 @@ fn opening_a_modal_drops_the_attachment_picker(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none(), "file preview drops the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none(), "file preview drops the picker");
         assert!(window.try_find("file-preview").is_some());
     })
     .unwrap();

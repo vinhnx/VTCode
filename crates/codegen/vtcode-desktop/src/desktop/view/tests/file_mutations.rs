@@ -12,7 +12,8 @@ fn file_rename_round_trip_refreshes_tree_repoints_preview_and_remaps_attachments
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
-            view.attachments
+            view.attachment_panel
+                .attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "shot.png".into(), text: String::new() });
             view.refresh_files(cx);
         });
@@ -78,6 +79,7 @@ fn file_rename_round_trip_refreshes_tree_repoints_preview_and_remaps_attachments
         );
         assert_eq!(
             state
+                .attachment_panel
                 .attachments
                 .iter()
                 .map(|attachment| attachment.path.as_str())
@@ -103,11 +105,12 @@ fn file_rename_of_a_directory_rebases_descendants_and_keeps_expansion(cx: &mut T
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "src/nested/deep.png".into(),
                 text: String::new(),
             });
-            view.attachments
+            view.attachment_panel
+                .attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "src2/other.rs".into(), text: "other".into() });
             view.refresh_files(cx);
         });
@@ -164,6 +167,7 @@ fn file_rename_of_a_directory_rebases_descendants_and_keeps_expansion(cx: &mut T
         );
         assert_eq!(
             state
+                .attachment_panel
                 .attachments
                 .iter()
                 .map(|attachment| attachment.path.as_str())

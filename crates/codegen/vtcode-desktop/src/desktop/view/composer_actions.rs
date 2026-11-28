@@ -95,7 +95,7 @@ impl DesktopView {
                 true
             }
             DesktopSlashAction::ModelPicker => {
-                if !self.session_change_allowed(None) || self.attachments_picker_open {
+                if !self.session_change_allowed(None) || self.attachment_panel.attachments_picker_open {
                     return false;
                 }
                 self.clear_submitted_command(window, cx);
@@ -280,7 +280,10 @@ impl DesktopView {
         if self.toggle_palette_kind(PaletteKind::AddContext, window, cx) {
             return;
         }
-        if self.workspace.is_none() || self.attachments_picker_open || self.session_load.session_request.is_some() {
+        if self.workspace.is_none()
+            || self.attachment_panel.attachments_picker_open
+            || self.session_load.session_request.is_some()
+        {
             return;
         }
         self.show_palette(PaletteKind::AddContext, Vec::new(), window, cx);
@@ -299,7 +302,7 @@ impl DesktopView {
     /// block. Otherwise Tab keeps native focus navigation.
     pub(super) fn tab_enqueue_allowed(&self, cx: &App) -> bool {
         self.palette.is_none()
-            && !self.attachments_picker_open
+            && !self.attachment_panel.attachments_picker_open
             && self.retained_submission.is_none()
             && self.submit_allowed()
             && !self.composer_panel.composer.read(cx).value().trim().is_empty()
@@ -352,7 +355,7 @@ impl DesktopView {
         if self.toggle_palette_kind(PaletteKind::ModelOptions, window, cx) {
             return;
         }
-        if !self.session_change_allowed(None) || self.attachments_picker_open {
+        if !self.session_change_allowed(None) || self.attachment_panel.attachments_picker_open {
             return;
         }
         self.show_palette(PaletteKind::ModelOptions, Vec::new(), window, cx);

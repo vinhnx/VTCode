@@ -500,12 +500,13 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                     cache_creation_tokens: 0,
                 });
                 view.inspector.selected_change = Some("old.rs".into());
-                view.attachments
+                view.attachment_panel
+                    .attachments
                     .push(vtcode_desktop_protocol::TurnAttachment { path: "old.rs".into(), text: "old code".into() });
                 view.interaction_panel.interaction_choice_ids.push(Some("old-choice".into()));
                 view.interaction_panel.interaction_answer_texts.push(Some("old answer".into()));
                 view.interaction_panel.interaction_step_index = 2;
-                view.attachments_picker_open = true;
+                view.attachment_panel.attachments_picker_open = true;
                 if method == vtcode_desktop_protocol::method::SESSION_LOAD {
                     view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
                 }
@@ -534,12 +535,12 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                 assert_eq!(view.inspector.changes.entries().len(), 1);
                 assert_eq!(view.inspector.selected_change.as_deref(), Some("old.rs"));
                 assert!(view.inspector.change_viewer.is_some());
-                assert_eq!(view.attachments.len(), 1);
-                assert_eq!(view.attachments[0].path, "old.rs");
+                assert_eq!(view.attachment_panel.attachments.len(), 1);
+                assert_eq!(view.attachment_panel.attachments[0].path, "old.rs");
                 assert_eq!(view.interaction_panel.interaction_choice_ids, vec![Some("old-choice".to_string())]);
                 assert_eq!(view.interaction_panel.interaction_answer_texts, vec![Some("old answer".to_string())]);
                 assert_eq!(view.interaction_panel.interaction_step_index, 2);
-                assert!(view.attachments_picker_open);
+                assert!(view.attachment_panel.attachments_picker_open);
                 // The loop shares one view: the LOAD leg's restored row plus
                 // this leg's seeded rows (answer + diff card mirror) all
                 // survive the model switch.
@@ -556,11 +557,11 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
             assert!(view.inspector.changes.entries().is_empty(), "{method}");
             assert!(view.inspector.selected_change.is_none(), "{method}");
             assert!(view.inspector.change_viewer.is_none(), "{method}");
-            assert!(view.attachments.is_empty(), "{method}");
+            assert!(view.attachment_panel.attachments.is_empty(), "{method}");
             assert!(view.interaction_panel.interaction_choice_ids.is_empty(), "{method}");
             assert!(view.interaction_panel.interaction_answer_texts.is_empty(), "{method}");
             assert_eq!(view.interaction_panel.interaction_step_index, 0, "{method}");
-            assert!(!view.attachments_picker_open, "{method}");
+            assert!(!view.attachment_panel.attachments_picker_open, "{method}");
             if method == vtcode_desktop_protocol::method::SESSION_LOAD {
                 assert_eq!(view.transcript.get(0).unwrap().text, "Restored answer");
                 assert!(view.session_load.session_request.is_none());
@@ -580,7 +581,7 @@ fn pending_attachments_prevent_submitting_an_incomplete_prompt(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.attachments_picker_open = true;
+            view.attachment_panel.attachments_picker_open = true;
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Review attached file", window, cx));
@@ -845,7 +846,7 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Original request", window, cx));
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "source.rs".into(),
                 text: "original file".into(),
             });
@@ -889,8 +890,8 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
             let view = view.read(cx);
             assert!(view.retained_submission.is_none());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Original request");
-            assert_eq!(view.attachments[0].path, "source.rs");
-            assert_eq!(view.attachments[0].text, "original file");
+            assert_eq!(view.attachment_panel.attachments[0].path, "source.rs");
+            assert_eq!(view.attachment_panel.attachments[0].text, "original file");
         }
         window.render_frame(cx);
         window.click("send-prompt", cx);
@@ -917,7 +918,7 @@ fn oversized_encoded_submission_keeps_composer_attachments_and_connection(cx: &m
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Review files", window, cx));
-            view.attachments = (0..5)
+            view.attachment_panel.attachments = (0..5)
                 .map(|index| vtcode_desktop_protocol::TurnAttachment {
                     path: format!("file-{index}.txt"),
                     text: "\u{1}".repeat(64 * 1024),
@@ -929,7 +930,7 @@ fn oversized_encoded_submission_keeps_composer_attachments_and_connection(cx: &m
             assert!(view.pending_submission.is_none());
             assert!(view.transcript.is_empty());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Review files");
-            assert_eq!(view.attachments.len(), 5);
+            assert_eq!(view.attachment_panel.attachments.len(), 5);
             assert!(view.error.as_deref().unwrap().contains("1 MiB"));
         });
     })

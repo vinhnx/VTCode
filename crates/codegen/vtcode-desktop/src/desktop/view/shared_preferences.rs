@@ -47,8 +47,8 @@ impl DesktopView {
         };
         self.session_change_idle()
             && !self.has_unresolved_submission()
-            && !self.attachments_picker_open
-            && self.attachments_task.is_none()
+            && !self.attachment_panel.attachments_picker_open
+            && self.attachment_panel.attachments_task.is_none()
             && !self.workspace_picker_open
             && self
                 .configuration
@@ -80,8 +80,8 @@ impl DesktopView {
             && self.workspace_switch_idle()
             && self.interaction_panel.interaction.is_none()
             && !self.has_unresolved_submission()
-            && !self.attachments_picker_open
-            && self.attachments_task.is_none()
+            && !self.attachment_panel.attachments_picker_open
+            && self.attachment_panel.attachments_task.is_none()
             && !self.workspace_picker_open
     }
 

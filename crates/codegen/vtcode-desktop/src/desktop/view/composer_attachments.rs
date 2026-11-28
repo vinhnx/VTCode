@@ -27,7 +27,7 @@ impl DesktopView {
     /// cannot leak decoded images while restorable drafts keep their chips.
     pub(super) fn prune_attachment_thumbnails(&mut self) {
         let mut live_paths: Vec<&str> = Vec::new();
-        for attachment in &self.attachments {
+        for attachment in &self.attachment_panel.attachments {
             live_paths.push(attachment.path.as_str());
         }
         for draft in [
@@ -42,7 +42,9 @@ impl DesktopView {
                 live_paths.push(attachment.path.as_str());
             }
         }
-        self.attachment_thumbnails.retain(|path, _| live_paths.contains(&path.as_str()));
+        self.attachment_panel
+            .attachment_thumbnails
+            .retain(|path, _| live_paths.contains(&path.as_str()));
     }
 
     /// Reset the load gate, then push freshly read attachments — skipping
@@ -56,17 +58,26 @@ impl DesktopView {
         results: Vec<AttachmentLoad>,
         cx: &mut Context<Self>,
     ) {
-        self.attachments_picker_open = false;
+        self.attachment_panel.attachments_picker_open = false;
         if self.workspace.as_ref() != Some(workspace) || self.selected_session_id != *session {
             return;
         }
         for (attachment, thumbnail) in results {
             match attachment {
-                Ok(attachment) if !self.attachments.iter().any(|existing| existing.path == attachment.path) => {
+                Ok(attachment)
+                    if !self
+                        .attachment_panel
+                        .attachments
+                        .iter()
+                        .any(|existing| existing.path == attachment.path) =>
+                {
                     if let Some(image) = thumbnail {
-                        let _ = self.attachment_thumbnails.insert(attachment.path.clone(), image);
+                        let _ = self
+                            .attachment_panel
+                            .attachment_thumbnails
+                            .insert(attachment.path.clone(), image);
                     }
-                    self.attachments.push(attachment)
+                    self.attachment_panel.attachments.push(attachment)
                 }
                 Ok(_) => {}
                 Err(error) => self.error = Some(error),
@@ -76,10 +87,10 @@ impl DesktopView {
     }
 
     pub(super) fn attach_context_file(&mut self, path: String, cx: &mut Context<Self>) {
-        if self.attachments_picker_open || self.session_load.session_request.is_some() {
+        if self.attachment_panel.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }
-        if self.attachments.len() >= 5 {
+        if self.attachment_panel.attachments.len() >= 5 {
             self.error = Some(rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = 5).to_string());
             cx.notify();
             return;
@@ -88,8 +99,8 @@ impl DesktopView {
             return;
         };
         let session = self.selected_session_id.clone();
-        self.attachments_picker_open = true;
-        self.attachments_task = Some(cx.spawn(async move |view, cx| {
+        self.attachment_panel.attachments_picker_open = true;
+        self.attachment_panel.attachments_task = Some(cx.spawn(async move |view, cx| {
             let root = workspace.clone();
             let (attachment, thumbnail) = cx.background_spawn(async move { load_attachment(root, path) }).await;
             let _updated = view.update(cx, |view, cx| {
@@ -107,7 +118,10 @@ impl DesktopView {
     /// never reach the app. Reads run on the background executor like the
     /// picker flow.
     pub(super) fn attach_dropped_files(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        if paths.is_empty() || self.attachments_picker_open || self.session_load.session_request.is_some() {
+        if paths.is_empty()
+            || self.attachment_panel.attachments_picker_open
+            || self.session_load.session_request.is_some()
+        {
             return;
         }
         let Some(workspace) = self.workspace.clone() else {
@@ -115,7 +129,7 @@ impl DesktopView {
         };
         let mut queued: Vec<String> = Vec::new();
         for path in paths {
-            if self.attachments.len() + queued.len() >= 5 {
+            if self.attachment_panel.attachments.len() + queued.len() >= 5 {
                 self.error = Some(rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = 5).to_string());
                 break;
             }
@@ -129,8 +143,8 @@ impl DesktopView {
             return;
         }
         let session = self.selected_session_id.clone();
-        self.attachments_picker_open = true;
-        self.attachments_task = Some(cx.spawn(async move |view, cx| {
+        self.attachment_panel.attachments_picker_open = true;
+        self.attachment_panel.attachments_task = Some(cx.spawn(async move |view, cx| {
             let root = workspace.clone();
             let results = cx
                 .background_spawn(async move {

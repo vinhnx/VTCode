@@ -134,7 +134,7 @@ impl DesktopView {
                 return true;
             }
         };
-        if !self.attachments.is_empty() {
+        if !self.attachment_panel.attachments.is_empty() {
             self.error = Some(rust_i18n::t!("app.webmcp.attachments_error").to_string());
             cx.notify();
             return true;

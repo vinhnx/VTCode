@@ -30,14 +30,14 @@ impl DesktopView {
                 .child("A tag exists while a project carries it. Renaming onto an existing tag merges them."),
         );
 
-        if let Some(error) = &self.tag_error {
+        if let Some(error) = &self.tag_panel.tag_error {
             body = body.child(accessible_error("tag-manager-error", error.clone(), &colors));
         }
 
         // Tag list: rename and delete.
         for (tag, count) in &tags {
-            let is_renaming = self.tag_rename_target.as_deref() == Some(tag.as_str());
-            let is_deleting = self.tag_delete_target.as_deref() == Some(tag.as_str());
+            let is_renaming = self.tag_panel.tag_rename_target.as_deref() == Some(tag.as_str());
+            let is_deleting = self.tag_panel.tag_delete_target.as_deref() == Some(tag.as_str());
             let selected = active.contains(tag);
             let pinned = self.preferences.pinned.is_tag_pinned(tag);
             let row_weak = weak.clone();
@@ -91,9 +91,9 @@ impl DesktopView {
                                     .tooltip(format!("Delete {tag}"))
                                     .on_click(move |_, _, cx| {
                                         let _updated = delete_weak.update(cx, |view, cx| {
-                                            view.tag_delete_target = Some(delete_tag.clone());
-                                            view.tag_rename_target = None;
-                                            view.tag_error = None;
+                                            view.tag_panel.tag_delete_target = Some(delete_tag.clone());
+                                            view.tag_panel.tag_rename_target = None;
+                                            view.tag_panel.tag_error = None;
                                             cx.notify();
                                         });
                                     })
@@ -105,7 +105,7 @@ impl DesktopView {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(Input::new(&self.tag_rename_input).small().flex_1())
+                                .child(Input::new(&self.tag_panel.tag_rename_input).small().flex_1())
                                 .child({
                                     let save_weak = weak.clone();
                                     desktop_primary_button("tag-manager-rename-save")
@@ -122,7 +122,7 @@ impl DesktopView {
                                         .small()
                                         .on_click(move |_, _, cx| {
                                             let _updated = cancel_weak.update(cx, |view, cx| {
-                                                view.tag_rename_target = None;
+                                                view.tag_panel.tag_rename_target = None;
                                                 cx.notify();
                                             });
                                         })
@@ -158,7 +158,7 @@ impl DesktopView {
                                         .small()
                                         .on_click(move |_, _, cx| {
                                             let _updated = cancel_weak.update(cx, |view, cx| {
-                                                view.tag_delete_target = None;
+                                                view.tag_panel.tag_delete_target = None;
                                                 cx.notify();
                                             });
                                         })
@@ -173,7 +173,7 @@ impl DesktopView {
 
         for path in projects {
             let tags = state.workspaces.get(&path).cloned().unwrap_or_default();
-            let expanded = self.tag_project_editor.as_deref() == Some(path.as_str());
+            let expanded = self.tag_panel.tag_project_editor.as_deref() == Some(path.as_str());
             let editor_weak = weak.clone();
             let editor_path = path.clone();
             body = body.child(
@@ -227,12 +227,13 @@ impl DesktopView {
                                     .tooltip("Edit tags")
                                     .on_click(move |_, window, cx| {
                                         let _updated = editor_weak.update(cx, |view, cx| {
-                                            view.tag_project_editor = Some(editor_path.clone());
-                                            view.tag_project_input
+                                            view.tag_panel.tag_project_editor = Some(editor_path.clone());
+                                            view.tag_panel
+                                                .tag_project_input
                                                 .update(cx, |input, cx| input.set_value("", window, cx));
-                                            view.tag_delete_target = None;
-                                            view.tag_rename_target = None;
-                                            view.tag_error = None;
+                                            view.tag_panel.tag_delete_target = None;
+                                            view.tag_panel.tag_rename_target = None;
+                                            view.tag_panel.tag_error = None;
                                             cx.notify();
                                         });
                                     }),
@@ -273,7 +274,7 @@ impl DesktopView {
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .child(Input::new(&self.tag_project_input).small().flex_1())
+                                    .child(Input::new(&self.tag_panel.tag_project_input).small().flex_1())
                                     .child(
                                         desktop_secondary_button("tag-manager-add")
                                             .label("Add tag")
@@ -311,8 +312,8 @@ impl DesktopView {
                 div()
                     .id("tag-manager-dialog")
                     .test_support()
-                    .track_focus(&self.tag_manager_focus)
-                    .focus_trap("tag-manager-dialog", &self.tag_manager_focus)
+                    .track_focus(&self.tag_panel.tag_manager_focus)
+                    .focus_trap("tag-manager-dialog", &self.tag_panel.tag_manager_focus)
                     .on_mouse_down_out(move |_, window, cx| {
                         let _updated = close_weak.update(cx, |view, cx| view.close_tag_manager(window, cx));
                     })

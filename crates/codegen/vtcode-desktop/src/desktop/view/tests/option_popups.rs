@@ -176,7 +176,7 @@ fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestApp
         assert!(picker.left() >= px(12.) && picker.right() <= window.viewport_size().width - px(12.));
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none());
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none());
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "Keep\nthis\ndraft");
     })
     .unwrap();
@@ -431,7 +431,8 @@ fn permission_picker_emits_typed_selection_and_preserves_draft_sources(cx: &mut 
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
             view.selected_session_id = Some("old-session".into());
-            view.attachments
+            view.attachment_panel
+                .attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "source.rs".into(), text: "source".into() });
             view.composer_panel
                 .composer
@@ -460,7 +461,7 @@ fn permission_picker_emits_typed_selection_and_preserves_draft_sources(cx: &mut 
             view.handle_backend_event(BackendEvent::Response { method, result: Some(json!(config)), error: None }, cx);
         });
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Preserve my draft");
-        assert_eq!(view.read(cx).attachments[0].path, "source.rs");
+        assert_eq!(view.read(cx).attachment_panel.attachments[0].path, "source.rs");
         assert_eq!(
             view.read(cx).selected_session_id.as_deref(),
             Some("old-session"),
@@ -789,11 +790,11 @@ fn palette_triggers_show_open_state_while_their_popup_is_up(cx: &mut TestAppCont
         // open styling: marked while up, clear once dismissed.
         window.click("attach-files", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_some(), "attach must open its picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_some(), "attach must open its picker");
         assert!(view.update(cx, |view, cx| view.render_attach_button(cx).is_open()));
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_none());
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_none());
         assert!(!view.update(cx, |view, cx| view.render_attach_button(cx).is_open()));
     })
     .unwrap();

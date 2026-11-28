@@ -173,13 +173,13 @@ impl DesktopView {
                                     .tooltip(rust_i18n::t!("app.utilities.attach_tooltip").to_string())
                                     .desktop_disabled(
                                         self.workspace.is_none()
-                                            || self.attachments_picker_open
+                                            || self.attachment_panel.attachments_picker_open
                                             || self.session_load.session_request.is_some(),
                                     )
                                     .on_click(cx.listener(|view, _, window, cx| view.attach_files(window, cx))),
                             ),
                     )
-                    .when(self.attachments.is_empty(), |card| {
+                    .when(self.attachment_panel.attachments.is_empty(), |card| {
                         card.child(
                             div()
                                 .py_2()
@@ -188,7 +188,7 @@ impl DesktopView {
                                 .child(rust_i18n::t!("app.utilities.attach_hint").to_string()),
                         )
                     })
-                    .children(self.attachments.iter().map(|attachment| {
+                    .children(self.attachment_panel.attachments.iter().map(|attachment| {
                         let path = attachment.path.clone();
                         desktop_ghost_button(opaque_path_element_id("utilities-source", &path))
                             .w_full()

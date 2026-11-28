@@ -244,7 +244,7 @@ fn utilities_pane_projects_real_activity_and_routes_existing_workflows(cx: &mut 
         view.update(cx, |view, _| {
             view.inspector.inspector_open = true;
             view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities;
-            view.attachments = vec![
+            view.attachment_panel.attachments = vec![
                 vtcode_desktop_protocol::TurnAttachment {
                     path: "src/main.rs".into(),
                     text: "fn main() {}".into(),
@@ -287,7 +287,7 @@ fn utilities_pane_projects_real_activity_and_routes_existing_workflows(cx: &mut 
             window.find(opaque_path_element_id("utilities-source", "src/lib.rs")).label(),
             Some("Open attached source: src/lib.rs")
         );
-        view.update(cx, |view, _| view.attachments.reverse());
+        view.update(cx, |view, _| view.attachment_panel.attachments.reverse());
         window.render_frame(cx);
         assert_eq!(
             window.find(opaque_path_element_id("utilities-source", "src/main.rs")).label(),
@@ -310,7 +310,7 @@ fn utilities_pane_projects_real_activity_and_routes_existing_workflows(cx: &mut 
         window.render_frame(cx);
         window.click("utilities-browse-files", cx);
         assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Files);
-        assert_eq!(view.read(cx).attachments.len(), 2, "navigation preserves the draft sources");
+        assert_eq!(view.read(cx).attachment_panel.attachments.len(), 2, "navigation preserves the draft sources");
     })
     .unwrap();
 }

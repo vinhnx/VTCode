@@ -118,7 +118,7 @@ fn cli_settings_reload_waits_for_shutdown_and_preserves_draft_sources(cx: &mut T
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "notes.md".into(),
                 text: "local draft source".into(),
             });
@@ -133,12 +133,12 @@ fn cli_settings_reload_waits_for_shutdown_and_preserves_draft_sources(cx: &mut T
             assert!(requests.try_recv().is_err(), "only one shutdown may be pending");
             let workspace = view.workspace.clone().unwrap();
             view.prepare_workspace(&workspace, cx);
-            assert_eq!(view.attachments[0].text, "local draft source");
+            assert_eq!(view.attachment_panel.attachments[0].text, "local draft source");
             assert_eq!(view.composer_panel.composer.read(cx).value().as_str(), "Keep this unsent draft");
             assert!(view.configuration.is_none());
             assert!(view.selected_session_id.is_none());
             view.prepare_workspace(&workspace.join("different-workspace"), cx);
-            assert!(view.attachments.is_empty(), "workspace-bound sources cannot cross workspaces");
+            assert!(view.attachment_panel.attachments.is_empty(), "workspace-bound sources cannot cross workspaces");
         });
     })
     .unwrap();
@@ -156,10 +156,10 @@ fn cli_settings_reload_rejects_busy_and_closed_transport(cx: &mut TestAppContext
             assert!(requests.try_recv().is_err());
             assert!(view.pending_workspace.is_none());
             view.running = false;
-            view.attachments_picker_open = true;
+            view.attachment_panel.attachments_picker_open = true;
             view.reload_cli_settings(cx);
             assert!(requests.try_recv().is_err());
-            view.attachments_picker_open = false;
+            view.attachment_panel.attachments_picker_open = false;
             drop(requests);
             view.reload_cli_settings(cx);
             assert!(view.pending_workspace.is_none(), "failed shutdown must not strand the transition gate");

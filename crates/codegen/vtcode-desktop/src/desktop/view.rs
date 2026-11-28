@@ -198,6 +198,10 @@ mod app_update_state;
 use app_update_state::AppUpdateState;
 mod webmcp_panel_state;
 use webmcp_panel_state::WebmcpPanelState;
+mod tag_panel_state;
+use tag_panel_state::TagPanelState;
+mod attachment_panel_state;
+use attachment_panel_state::AttachmentPanelState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -372,6 +376,10 @@ struct DesktopView {
     pub(super) app_update: AppUpdateState,
     /// WebMCP bridge panel state: bridge status and pairing, the origin input, request flight state, and the inline notice.
     pub(super) webmcp_panel: WebmcpPanelState,
+    /// Project-tag sidebar state: filter popover, section disclosure, tag search, the tag manager with per-project editor, rename, and delete confirmation.
+    pub(super) tag_panel: TagPanelState,
+    /// Composer attachment state: staged attachments and thumbnails, the attachment picker overlay with its file tree and filter, and the load task.
+    pub(super) attachment_panel: AttachmentPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -524,7 +532,6 @@ struct DesktopView {
     _turn_completion_subscription: Subscription,
     question_answer: Entity<TextareaState>,
     theme_mode: ThemeMode,
-    attachments_task: Option<Task<()>>,
     palette_return_focus: Option<FocusHandle>,
     palette_focus: FocusHandle,
     sidebar_resize_focus: FocusHandle,
@@ -538,25 +545,6 @@ struct DesktopView {
     /// Disclosure state for the Workspace Pinned section. Pin data itself is
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
-    /// Project-tag filter state owned by the sidebar popover and manager.
-    tag_filter_open: bool,
-    tag_all_open: bool,
-    tag_section_expanded: bool,
-    _tag_search_subscription: Subscription,
-    tag_search: Entity<InputState>,
-    tag_manager_open: bool,
-    tag_manager_focus: FocusHandle,
-    /// Workspace whose inline tag editor is expanded in the manager.
-    tag_project_editor: Option<String>,
-    _tag_project_subscription: Subscription,
-    tag_project_input: Entity<InputState>,
-    /// Tag being renamed; its old name is replaced everywhere on save.
-    tag_rename_target: Option<String>,
-    _tag_rename_subscription: Subscription,
-    tag_rename_input: Entity<InputState>,
-    /// Tag awaiting a destructive delete confirmation.
-    tag_delete_target: Option<String>,
-    tag_error: Option<String>,
     git_branch: Option<String>,
     palette: Option<Entity<CommandState>>,
     palette_kind: PaletteKind,
@@ -614,24 +602,8 @@ struct DesktopView {
     settings_tab: settings::SettingsTab,
     storage: storage::StorageState,
     models: Vec<protocol::ModelInfo>,
-    attachments: Vec<protocol::TurnAttachment>,
-    /// Decoded-ready thumbnails for image attachments, keyed by attach path.
-    attachment_thumbnails: HashMap<String, Arc<gpui_kit::Image>>,
-    attachments_picker_open: bool,
-    attachment_picker: Option<attachment_picker::AttachmentPickerState>,
-    attachment_picker_focus: FocusHandle,
-    /// Tab stop for the picker's segmented source choice; Kit tabs are not
-    /// focusable, so the wrapper owns focus and arrow-key navigation.
-    picker_tab_focus: FocusHandle,
     /// Mirrors `window.is_fullscreen()` for the native menu labels.
     menus_show_exit_full_screen: bool,
-    picker_tree: Entity<TreeState>,
-    expanded_picker_directories: HashSet<String>,
-    _picker_tree_subscription: Subscription,
-    picker_filter_input: Entity<InputState>,
-    _picker_filter_subscription: Subscription,
-    /// Ranked hit count for the current picker query (`None` in browse mode).
-    picker_search_hit_count: Option<usize>,
     pending_submission: Option<SubmissionDraft>,
     pending_first_submission: bool,
     first_submission: Option<SubmissionDraft>,

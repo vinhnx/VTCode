@@ -328,11 +328,11 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("attach-files", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).attachment_picker.is_some(), "attach opens the picker");
+        assert!(view.read(cx).attachment_panel.attachment_picker.is_some(), "attach opens the picker");
         window.click("attach-files", cx);
         window.render_frame(cx);
         assert!(
-            view.read(cx).attachment_picker.is_none(),
+            view.read(cx).attachment_panel.attachment_picker.is_none(),
             "a second attach click must dismiss the picker, not reopen it"
         );
     })

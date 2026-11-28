@@ -504,7 +504,7 @@ impl DesktopView {
         if self.about_open {
             self.disarm_double_escape();
             self.close_about(window, cx);
-        } else if self.tag_manager_open {
+        } else if self.tag_panel.tag_manager_open {
             self.disarm_double_escape();
             self.close_tag_manager(window, cx);
         } else if self.running_confirm.is_some() {
@@ -530,7 +530,7 @@ impl DesktopView {
         } else if self.license_viewer.is_some() {
             self.disarm_double_escape();
             self.close_license_viewer(window, cx);
-        } else if self.attachment_picker.is_some() {
+        } else if self.attachment_panel.attachment_picker.is_some() {
             self.disarm_double_escape();
             self.close_attachment_picker(window, cx);
         } else if self.go_route_back(window, cx) {

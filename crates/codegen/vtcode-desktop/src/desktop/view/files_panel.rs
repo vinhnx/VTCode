@@ -159,12 +159,15 @@ impl DesktopView {
     pub(super) fn attach_files(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         const MAX_ATTACHMENTS: usize = 5;
 
-        if self.attachments_picker_open || self.workspace.is_none() || self.session_load.session_request.is_some() {
+        if self.attachment_panel.attachments_picker_open
+            || self.workspace.is_none()
+            || self.session_load.session_request.is_some()
+        {
             return;
         }
-        self.attachments_picker_open = true;
+        self.attachment_panel.attachments_picker_open = true;
         let Some(workspace) = self.workspace.clone() else {
-            self.attachments_picker_open = false;
+            self.attachment_panel.attachments_picker_open = false;
             return;
         };
         let picked = cx.prompt_for_paths(PathPromptOptions {
@@ -175,7 +178,7 @@ impl DesktopView {
         });
         cx.notify();
         let session_id = self.selected_session_id.clone();
-        self.attachments_task = Some(cx.spawn(async move |view, cx| {
+        self.attachment_panel.attachments_task = Some(cx.spawn(async move |view, cx| {
             let result = picked.await;
             let result = match result {
                 Ok(Ok(Some(paths))) => {
@@ -198,7 +201,7 @@ impl DesktopView {
                 Err(_) => Err(rust_i18n::t!("app.files.picker_disconnected").to_string()),
             };
             let _updated = view.update(cx, |view, cx| {
-                view.attachments_picker_open = false;
+                view.attachment_panel.attachments_picker_open = false;
                 if view.workspace.as_ref() != Some(&workspace) || view.selected_session_id != session_id {
                     cx.notify();
                     return;
@@ -213,17 +216,22 @@ impl DesktopView {
                         for result in results {
                             match result {
                                 Ok(attachment) => {
-                                    if view.attachments.iter().any(|existing| existing.path == attachment.path) {
+                                    if view
+                                        .attachment_panel
+                                        .attachments
+                                        .iter()
+                                        .any(|existing| existing.path == attachment.path)
+                                    {
                                         continue;
                                     }
-                                    if view.attachments.len() >= MAX_ATTACHMENTS {
+                                    if view.attachment_panel.attachments.len() >= MAX_ATTACHMENTS {
                                         view.error = Some(
                                             rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = MAX_ATTACHMENTS)
                                                 .to_string(),
                                         );
                                         break;
                                     }
-                                    view.attachments.push(attachment);
+                                    view.attachment_panel.attachments.push(attachment);
                                 }
                                 Err(error) => view.error = Some(error),
                             }
@@ -236,8 +244,8 @@ impl DesktopView {
     }
 
     pub(super) fn remove_attachment(&mut self, path: String, cx: &mut Context<Self>) {
-        self.attachments.retain(|attachment| attachment.path != path);
-        let _ = self.attachment_thumbnails.remove(&path);
+        self.attachment_panel.attachments.retain(|attachment| attachment.path != path);
+        let _ = self.attachment_panel.attachment_thumbnails.remove(&path);
         cx.notify();
     }
 
@@ -417,11 +425,11 @@ impl DesktopView {
     }
 
     pub(super) fn select_first_picker_file(&mut self, cx: &mut Context<Self>) {
-        Self::select_tree_edge(&self.picker_tree, true, cx);
+        Self::select_tree_edge(&self.attachment_panel.picker_tree, true, cx);
     }
 
     pub(super) fn select_last_picker_file(&mut self, cx: &mut Context<Self>) {
-        Self::select_tree_edge(&self.picker_tree, false, cx);
+        Self::select_tree_edge(&self.attachment_panel.picker_tree, false, cx);
     }
 
     pub(super) fn open_selected_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {

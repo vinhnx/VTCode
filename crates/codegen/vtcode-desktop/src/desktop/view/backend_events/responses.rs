@@ -237,9 +237,9 @@ impl DesktopView {
                     // The first draft rides out the reset in a local:
                     // restore its thumbnails, then prune once it lands
                     // in the pending or retained slot.
-                    let thumbnails = std::mem::take(&mut self.attachment_thumbnails);
+                    let thumbnails = std::mem::take(&mut self.attachment_panel.attachment_thumbnails);
                     self.reset_session_state();
-                    self.attachment_thumbnails = thumbnails;
+                    self.attachment_panel.attachment_thumbnails = thumbnails;
                     self.record_current_navigation();
                     self.status = rust_i18n::t!("app.service.session_ready").to_string();
                     if let Some(draft) = first_submission {
@@ -263,8 +263,12 @@ impl DesktopView {
                 let pending_navigation = self.pending_navigation.take();
                 let new_thread = self.session_load.pending_new_thread;
                 let closing = self.selected_session_id.clone();
-                let preserved = (new_thread || pending_navigation.is_some())
-                    .then(|| (std::mem::take(&mut self.attachments), std::mem::take(&mut self.attachment_thumbnails)));
+                let preserved = (new_thread || pending_navigation.is_some()).then(|| {
+                    (
+                        std::mem::take(&mut self.attachment_panel.attachments),
+                        std::mem::take(&mut self.attachment_panel.attachment_thumbnails),
+                    )
+                });
                 self.selected_session_id = None;
                 if !new_thread
                     && pending_navigation.is_none()
@@ -274,8 +278,8 @@ impl DesktopView {
                 }
                 self.reset_session_state();
                 if let Some((attachments, thumbnails)) = preserved {
-                    self.attachments = attachments;
-                    self.attachment_thumbnails = thumbnails;
+                    self.attachment_panel.attachments = attachments;
+                    self.attachment_panel.attachment_thumbnails = thumbnails;
                     self.prune_attachment_thumbnails();
                 }
                 if let Some(pending) = pending_navigation {

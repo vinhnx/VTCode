@@ -502,7 +502,7 @@ impl DesktopView {
             || self.skills_consent_open
             || self.full_access_confirm.is_some()
             || self.running_confirm.is_some()
-            || self.tag_manager_open
+            || self.tag_panel.tag_manager_open
             || self.workspace_files.file_rename.is_some()
             || self.about_open
         {

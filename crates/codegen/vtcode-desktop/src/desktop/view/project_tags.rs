@@ -194,18 +194,20 @@ fn tag_filter_popover(
             let _updated = open_view.update(cx, |view, cx| {
                 // Kit does not announce prop-driven closes, so reset on both
                 // transitions and keep only one picker open at a time.
-                view.tag_search.update(cx, |input, cx| input.set_value("", window, cx));
+                view.tag_panel
+                    .tag_search
+                    .update(cx, |input, cx| input.set_value("", window, cx));
                 match anchor {
                     TagPickerAnchor::Header => {
-                        view.tag_filter_open = *is_open;
+                        view.tag_panel.tag_filter_open = *is_open;
                         if *is_open {
-                            view.tag_all_open = false;
+                            view.tag_panel.tag_all_open = false;
                         }
                     }
                     TagPickerAnchor::AllTags => {
-                        view.tag_all_open = *is_open;
+                        view.tag_panel.tag_all_open = *is_open;
                         if *is_open {
-                            view.tag_filter_open = false;
+                            view.tag_panel.tag_filter_open = false;
                         }
                     }
                 }
@@ -302,7 +304,7 @@ impl DesktopView {
     fn new_thread_page_untouched(&self, cx: &Context<Self>) -> bool {
         self.selected_session_id.is_none()
             && self.composer_panel.composer.read(cx).value().trim().is_empty()
-            && self.attachments.is_empty()
+            && self.attachment_panel.attachments.is_empty()
             && self.retained_submission.is_none()
             && self.workspace_switch_idle()
     }
@@ -367,50 +369,54 @@ impl DesktopView {
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims, so neither picker may
         // survive the manager opening.
-        self.tag_filter_open = false;
-        self.tag_all_open = false;
-        self.tag_search.update(cx, |input, cx| input.set_value("", window, cx));
-        self.tag_manager_open = true;
-        self.tag_error = None;
-        self.tag_manager_focus.focus(window, cx);
+        self.tag_panel.tag_filter_open = false;
+        self.tag_panel.tag_all_open = false;
+        self.tag_panel
+            .tag_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.tag_panel.tag_manager_open = true;
+        self.tag_panel.tag_error = None;
+        self.tag_panel.tag_manager_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn close_tag_manager(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        self.tag_manager_open = false;
-        self.tag_project_editor = None;
-        self.tag_rename_target = None;
-        self.tag_delete_target = None;
-        self.tag_error = None;
+        self.tag_panel.tag_manager_open = false;
+        self.tag_panel.tag_project_editor = None;
+        self.tag_panel.tag_rename_target = None;
+        self.tag_panel.tag_delete_target = None;
+        self.tag_panel.tag_error = None;
         self.focus_composer(window, cx);
         cx.notify();
     }
 
     pub(super) fn add_project_tag(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let raw = self.tag_project_input.read(cx).value().to_string();
+        let raw = self.tag_panel.tag_project_input.read(cx).value().to_string();
         let Some(tag) = normalize_tag(&raw) else {
-            self.tag_error = Some("Use 1-32 lowercase characters, without commas".to_owned());
+            self.tag_panel.tag_error = Some("Use 1-32 lowercase characters, without commas".to_owned());
             cx.notify();
             return;
         };
         let state = &self.preferences.workspace_tags;
         let current = state.workspaces.get(workspace);
         if current.is_some_and(|tags| tags.contains(&tag)) {
-            self.tag_error = Some(format!("\"{tag}\" is already on this project"));
+            self.tag_panel.tag_error = Some(format!("\"{tag}\" is already on this project"));
             cx.notify();
             return;
         }
         if current.is_some_and(|tags| tags.len() >= MAX_TAGS_PER_WORKSPACE) {
-            self.tag_error = Some(format!("At the {MAX_TAGS_PER_WORKSPACE}-tag limit"));
+            self.tag_panel.tag_error = Some(format!("At the {MAX_TAGS_PER_WORKSPACE}-tag limit"));
             cx.notify();
             return;
         }
         let changed = self.preferences.workspace_tags.add_tag(workspace, &tag);
         if changed {
-            self.tag_project_input.update(cx, |input, cx| input.set_value("", window, cx));
+            self.tag_panel
+                .tag_project_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
         }
-        self.tag_error = None;
+        self.tag_panel.tag_error = None;
         self.commit_tag_change(changed, cx);
     }
 
@@ -420,37 +426,39 @@ impl DesktopView {
     }
 
     pub(super) fn start_tag_rename(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.tag_rename_target = Some(tag.to_owned());
-        self.tag_delete_target = None;
-        self.tag_error = None;
-        self.tag_rename_input.update(cx, |input, cx| input.set_value(tag, window, cx));
+        self.tag_panel.tag_rename_target = Some(tag.to_owned());
+        self.tag_panel.tag_delete_target = None;
+        self.tag_panel.tag_error = None;
+        self.tag_panel
+            .tag_rename_input
+            .update(cx, |input, cx| input.set_value(tag, window, cx));
         cx.notify();
     }
 
     pub(super) fn confirm_tag_rename(&mut self, cx: &mut Context<Self>) {
-        let Some(from) = self.tag_rename_target.clone() else {
+        let Some(from) = self.tag_panel.tag_rename_target.clone() else {
             return;
         };
-        let to = self.tag_rename_input.read(cx).value().to_string();
+        let to = self.tag_panel.tag_rename_input.read(cx).value().to_string();
         let Some(normalized) = normalize_tag(&to) else {
-            self.tag_error = Some("Use 1-32 lowercase characters, without commas".to_owned());
+            self.tag_panel.tag_error = Some("Use 1-32 lowercase characters, without commas".to_owned());
             cx.notify();
             return;
         };
         let tag_changed = self.preferences.workspace_tags.rename_tag(&from, &normalized);
         let pin_changed = self.preferences.pinned.rename_tag(&from, &normalized);
-        self.tag_rename_target = None;
-        self.tag_error = None;
+        self.tag_panel.tag_rename_target = None;
+        self.tag_panel.tag_error = None;
         self.commit_tag_change(tag_changed || pin_changed, cx);
     }
 
     pub(super) fn confirm_tag_delete(&mut self, cx: &mut Context<Self>) {
-        let Some(tag) = self.tag_delete_target.clone() else {
+        let Some(tag) = self.tag_panel.tag_delete_target.clone() else {
             return;
         };
         let tag_changed = self.preferences.workspace_tags.delete_tag(&tag);
         let pin_changed = self.preferences.pinned.delete_tag(&tag);
-        self.tag_delete_target = None;
+        self.tag_panel.tag_delete_target = None;
         self.commit_tag_change(tag_changed || pin_changed, cx);
     }
 
@@ -469,14 +477,14 @@ impl DesktopView {
                 "Filter projects by tag".to_owned()
             })
             .tooltip("Filter projects by tag")
-            .toggled(self.tag_filter_open || active);
+            .toggled(self.tag_panel.tag_filter_open || active);
         tag_filter_popover(
             "project-tag-filter-popover",
             TagPickerAnchor::Header,
             trigger,
-            self.tag_filter_open && !self.tag_all_open,
+            self.tag_panel.tag_filter_open && !self.tag_panel.tag_all_open,
             cx.entity().downgrade(),
-            self.tag_search.clone(),
+            self.tag_panel.tag_search.clone(),
         )
         .into_any_element()
     }
@@ -485,7 +493,7 @@ impl DesktopView {
     /// filters, plus "All Tags…" for the searchable multi-select picker.
     pub(super) fn render_tag_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let expanded = self.tag_section_expanded;
+        let expanded = self.tag_panel.tag_section_expanded;
         let title = "Tags";
         let header = desktop_ghost_button("tag-section-toggle")
             .w_full()
@@ -503,10 +511,12 @@ impl DesktopView {
                     .child(transcript_chevron_lane(expanded).text_color(colors.muted_foreground)),
             )
             .on_click(cx.listener(|view: &mut Self, _, window, cx| {
-                view.tag_section_expanded = !view.tag_section_expanded;
-                if !view.tag_section_expanded {
-                    view.tag_all_open = false;
-                    view.tag_search.update(cx, |input, cx| input.set_value("", window, cx));
+                view.tag_panel.tag_section_expanded = !view.tag_panel.tag_section_expanded;
+                if !view.tag_panel.tag_section_expanded {
+                    view.tag_panel.tag_all_open = false;
+                    view.tag_panel
+                        .tag_search
+                        .update(cx, |input, cx| input.set_value("", window, cx));
                 }
                 cx.notify();
             }));
@@ -582,14 +592,14 @@ impl DesktopView {
                 .tooltip(format!("{total_tags} tags"))
                 .w_full()
                 .justify_start()
-                .toggled(self.tag_all_open);
+                .toggled(self.tag_panel.tag_all_open);
             section = section.child(tag_filter_popover(
                 "tag-section-all-popover",
                 TagPickerAnchor::AllTags,
                 all_trigger,
-                self.tag_all_open && !self.tag_filter_open,
+                self.tag_panel.tag_all_open && !self.tag_panel.tag_filter_open,
                 cx.entity().downgrade(),
-                self.tag_search.clone(),
+                self.tag_panel.tag_search.clone(),
             ));
         }
         section.into_any_element()

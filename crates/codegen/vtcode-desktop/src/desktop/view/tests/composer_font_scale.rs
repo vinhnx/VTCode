@@ -11,7 +11,8 @@ fn composer_labels_scale_with_the_ui_font_size(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.configuration = Some(runtime_options_config());
-        view.attachments
+        view.attachment_panel
+            .attachments
             .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "hello".into() });
         view.first_submission = Some(super::super::SubmissionDraft {
             prompt: "waiting draft".into(),

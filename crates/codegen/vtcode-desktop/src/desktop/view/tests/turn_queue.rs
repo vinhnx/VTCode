@@ -721,7 +721,8 @@ fn immediate_ack_releases_the_consumed_draft_thumbnails(cx: &mut TestAppContext)
         view.selected_session_id = Some("session".to_string());
         view.pending_submission = Some(draft_with_image("with image", "shot.png"));
         assert!(
-            view.attachment_thumbnails
+            view.attachment_panel
+                .attachment_thumbnails
                 .insert("shot.png".to_string(), test_thumbnail_image())
                 .is_none(),
             "fixture thumbnail seeded"
@@ -736,7 +737,7 @@ fn immediate_ack_releases_the_consumed_draft_thumbnails(cx: &mut TestAppContext)
         assert!(view.pending_submission.is_none());
         assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
         assert!(
-            view.attachment_thumbnails.is_empty(),
+            view.attachment_panel.attachment_thumbnails.is_empty(),
             "an accepted turn consumes its draft, so its thumbnails must go with it"
         );
     });
@@ -750,7 +751,8 @@ fn demoted_submit_releases_thumbnails_with_its_attachments(cx: &mut TestAppConte
         view.running = true;
         view.pending_submission = Some(draft_with_image("gap submit", "shot.png"));
         assert!(
-            view.attachment_thumbnails
+            view.attachment_panel
+                .attachment_thumbnails
                 .insert("shot.png".to_string(), test_thumbnail_image())
                 .is_none(),
             "fixture thumbnail seeded"
@@ -765,7 +767,7 @@ fn demoted_submit_releases_thumbnails_with_its_attachments(cx: &mut TestAppConte
         assert!(view.pending_submission.is_none());
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "the ack demotes the in-flight submit");
         assert!(
-            view.attachment_thumbnails.is_empty(),
+            view.attachment_panel.attachment_thumbnails.is_empty(),
             "queue entries keep no attachments, so demotion must release the thumbnails"
         );
     });
@@ -779,7 +781,8 @@ fn take_latest_overwrite_releases_the_replaced_draft_thumbnails(cx: &mut TestApp
             view.selected_session_id = Some("session".to_string());
             view.retained_submission = Some(draft_with_image("uncertain", "shot.png"));
             assert!(
-                view.attachment_thumbnails
+                view.attachment_panel
+                    .attachment_thumbnails
                     .insert("shot.png".to_string(), test_thumbnail_image())
                     .is_none(),
                 "fixture thumbnail seeded"
@@ -796,7 +799,7 @@ fn take_latest_overwrite_releases_the_replaced_draft_thumbnails(cx: &mut TestApp
             );
             assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("popped"));
             assert!(
-                view.attachment_thumbnails.is_empty(),
+                view.attachment_panel.attachment_thumbnails.is_empty(),
                 "replacing the retained draft must release the previous draft's thumbnails"
             );
         });

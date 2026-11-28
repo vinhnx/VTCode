@@ -297,7 +297,7 @@ impl DesktopView {
     /// newest entry, which only maps to the newest local row once every
     /// ack has landed.
     pub(super) fn take_latest_queued(&mut self, cx: &mut Context<Self>) {
-        if !self.take_latest_ready() || self.attachments_picker_open || self.backend.is_none() {
+        if !self.take_latest_ready() || self.attachment_panel.attachments_picker_open || self.backend.is_none() {
             return;
         }
         let Some(session_id) = self.selected_session_id.clone() else {

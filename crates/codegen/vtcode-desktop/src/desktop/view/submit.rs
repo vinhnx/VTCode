@@ -42,7 +42,8 @@ impl DesktopView {
                 self.handle_desktop_slash_action(composer_controls::DesktopSlashAction::StopTurn, window, cx);
             return;
         }
-        if !self.submit_allowed() || self.attachments_picker_open || self.retained_submission.is_some() {
+        if !self.submit_allowed() || self.attachment_panel.attachments_picker_open || self.retained_submission.is_some()
+        {
             return;
         }
         if prompt.trim().is_empty() {
@@ -84,7 +85,7 @@ impl DesktopView {
         }
         let draft = SubmissionDraft {
             prompt,
-            attachments: std::mem::take(&mut self.attachments),
+            attachments: std::mem::take(&mut self.attachment_panel.attachments),
             echo_id: format!("desktop-user-{}", uuid_like_id()),
             delivery_uncertain: false,
         };
@@ -94,14 +95,14 @@ impl DesktopView {
                 self.status = rust_i18n::t!("app.composer.creating_session").to_string();
                 true
             } else {
-                self.attachments = draft.attachments;
+                self.attachment_panel.attachments = draft.attachments;
                 false
             }
         } else if self.running {
             match self.enqueue_queued_submission(draft, batchable, cx) {
                 Ok(()) => true,
                 Err(draft) => {
-                    self.attachments = draft.attachments;
+                    self.attachment_panel.attachments = draft.attachments;
                     false
                 }
             }
@@ -109,7 +110,7 @@ impl DesktopView {
             match self.enqueue_submission(draft, cx) {
                 Ok(()) => true,
                 Err(draft) => {
-                    self.attachments = draft.attachments;
+                    self.attachment_panel.attachments = draft.attachments;
                     false
                 }
             }
@@ -179,8 +180,8 @@ impl DesktopView {
 
     pub(super) fn restore_submission(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.composer_panel.composer.read(cx).value().is_empty()
-            || !self.attachments.is_empty()
-            || self.attachments_picker_open
+            || !self.attachment_panel.attachments.is_empty()
+            || self.attachment_panel.attachments_picker_open
             || self.session_load.session_request.is_some()
         {
             return;
@@ -189,7 +190,7 @@ impl DesktopView {
             self.transcript.remove(&draft.echo_id);
             self.replace_composer_text(draft.prompt, window, cx);
             self.reset_history_recall();
-            self.attachments = draft.attachments;
+            self.attachment_panel.attachments = draft.attachments;
             self.clear_error();
             self.status = rust_i18n::t!("app.composer.draft_restored").to_string();
             cx.notify();

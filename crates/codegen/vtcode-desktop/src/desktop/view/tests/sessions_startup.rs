@@ -533,15 +533,15 @@ fn attachments_ride_the_turn_request_as_removable_chips(cx: &mut TestAppContext)
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(workspace.path().to_path_buf());
             view.selected_session_id = Some("session-att".to_string());
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "notes.md".to_string(),
                 text: "attached notes".to_string(),
             });
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "scratch.txt".to_string(),
                 text: "drop me".to_string(),
             });
-            view.attachments.reverse();
+            view.attachment_panel.attachments.reverse();
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Summarize the attachment", window, cx));
@@ -549,11 +549,11 @@ fn attachments_ride_the_turn_request_as_removable_chips(cx: &mut TestAppContext)
         window.render_frame(cx);
         // Stable path IDs still target the same chip after the attachment order changes.
         window.click(opaque_path_element_id("remove-attachment", "scratch.txt"), cx);
-        assert_eq!(view.read(cx).attachments.len(), 1);
+        assert_eq!(view.read(cx).attachment_panel.attachments.len(), 1);
 
         window.click("send-prompt", cx);
         let view = view.read(cx);
-        assert!(view.attachments.is_empty(), "attachments clear after submit");
+        assert!(view.attachment_panel.attachments.is_empty(), "attachments clear after submit");
         let echo = view.transcript.get(0).unwrap();
         assert_eq!(echo.text.as_str(), "Summarize the attachment");
         assert_eq!(echo.user_attachments.len(), 1, "the echo keeps the surviving attachment as card data");

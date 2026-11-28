@@ -63,7 +63,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.composer_panel.composer.update(cx, |input, cx| input.set_value("First prompt", window, cx));
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "original".into() });
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "original".into() });
             view.submit_prompt(window, cx);
         });
         assert!(matches!(requests.try_recv(), Ok(BackendCommand::Request { method, .. }) if method == vtcode_desktop_protocol::method::SESSION_CREATE));
@@ -208,7 +208,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.composer_panel.composer.update(cx, |state, cx| state.set_value("First request", window, cx));
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment { path: "first.rs".into(), text: "first content".into() });
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment { path: "first.rs".into(), text: "first content".into() });
         });
         window.render_frame(cx);
         let welcome_motion = view.read(cx).chat_motion.started_at;
@@ -266,7 +266,8 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
                 "VT Code".into(),
                 "Old conversation".into(),
             ));
-            view.attachments
+            view.attachment_panel
+                .attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "source".into() });
             view.composer_panel
                 .composer
@@ -297,7 +298,7 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
             );
             assert!(view.selected_session_id.is_none());
             assert!(view.transcript.is_empty());
-            assert_eq!(view.attachments[0].path, "notes.txt");
+            assert_eq!(view.attachment_panel.attachments[0].path, "notes.txt");
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Edited while closing");
         });
         window.render_frame(cx);
@@ -364,7 +365,7 @@ fn session_creation_failure_retains_first_message_and_unlocks_transitions(cx: &m
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Keep first message", window, cx));
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "keep.txt".into(),
                 text: "keep attachment".into(),
             });
@@ -388,7 +389,7 @@ fn session_creation_failure_retains_first_message_and_unlocks_transitions(cx: &m
         window.render_frame(cx);
         window.click("restore-submission", cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Keep first message");
-        assert_eq!(view.read(cx).attachments[0].text, "keep attachment");
+        assert_eq!(view.read(cx).attachment_panel.attachments[0].text, "keep attachment");
         window.render_frame(cx);
         window.click("send-prompt", cx);
     })
@@ -494,14 +495,15 @@ fn blank_first_prompt_and_full_creation_queue_keep_the_composer_intact(cx: &mut 
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("Keep unsent message", window, cx));
-            view.attachments
+            view.attachment_panel
+                .attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "notes".into() });
             view.submit_prompt(window, cx);
             assert!(view.session_load.session_request.is_none());
             assert!(view.first_submission.is_none());
             assert!(view.retained_submission.is_none());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Keep unsent message");
-            assert_eq!(view.attachments[0].text, "notes");
+            assert_eq!(view.attachment_panel.attachments[0].text, "notes");
             assert!(view.error.as_deref().unwrap().contains("queue is full"));
         });
     })

@@ -183,12 +183,14 @@ impl DesktopView {
     pub(in crate::desktop::view) fn render_attach_button(&self, cx: &Context<Self>) -> Button {
         desktop_ghost_button("attach-files")
             .icon(IconName::Plus)
-            .open(self.attachment_picker.is_some())
+            .open(self.attachment_panel.attachment_picker.is_some())
             .accessibility_label(rust_i18n::t!("app.composer.attach_files").to_string())
             .tooltip(rust_i18n::t!("app.composer.attach_files").to_string())
             .small()
             .desktop_disabled(
-                self.workspace.is_none() || self.attachments_picker_open || self.session_load.session_request.is_some(),
+                self.workspace.is_none()
+                    || self.attachment_panel.attachments_picker_open
+                    || self.session_load.session_request.is_some(),
             )
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_attachment_picker(window, cx);

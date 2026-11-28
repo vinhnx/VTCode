@@ -636,7 +636,7 @@ impl Render for DesktopView {
         if self.skills_consent_open {
             body = body.child(self.render_skills_consent(cx));
         }
-        if self.tag_manager_open {
+        if self.tag_panel.tag_manager_open {
             body = body.child(self.render_tag_manager(cx));
         }
         // Rename paints above the preview: it can repoint a previewing file.

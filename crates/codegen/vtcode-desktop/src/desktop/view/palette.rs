@@ -339,7 +339,7 @@ impl DesktopView {
         if self.toggle_palette_kind(PaletteKind::Models, window, cx) {
             return;
         }
-        if !self.session_change_allowed(None) || self.attachments_picker_open {
+        if !self.session_change_allowed(None) || self.attachment_panel.attachments_picker_open {
             return;
         }
         let mut groups = std::collections::BTreeMap::<String, Vec<PaletteCommand>>::new();
@@ -731,7 +731,9 @@ impl DesktopView {
             }
             PaletteAction::SelectSessionOptions(_) => self.can_select_session_options(),
             PaletteAction::AttachFiles | PaletteAction::AttachFile(_) => {
-                self.workspace.is_some() && !self.attachments_picker_open && self.session_load.session_request.is_none()
+                self.workspace.is_some()
+                    && !self.attachment_panel.attachments_picker_open
+                    && self.session_load.session_request.is_none()
             }
             PaletteAction::InsertDraft(_)
             | PaletteAction::InsertFileMention(_)
@@ -776,7 +778,7 @@ impl DesktopView {
                     self.selected_session_id.is_some() && self.has_searchable_conversation_content()
                 }
                 deeplinks::DeepLink::Palette(deeplinks::PaletteLink::Models) => {
-                    self.session_change_allowed(None) && !self.attachments_picker_open
+                    self.session_change_allowed(None) && !self.attachment_panel.attachments_picker_open
                 }
                 deeplinks::DeepLink::Palette(deeplinks::PaletteLink::Permissions | deeplinks::PaletteLink::Modes) => {
                     self.can_select_session_options()

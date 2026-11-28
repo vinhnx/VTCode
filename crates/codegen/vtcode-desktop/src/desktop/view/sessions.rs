@@ -131,7 +131,7 @@ impl DesktopView {
     /// be changed right now. Both surfaces share this gate so the effort rows
     /// can never stay bright while the model button is disabled (and vice versa).
     pub(super) fn model_selection_allowed(&self) -> bool {
-        self.session_change_allowed(None) && !self.attachments_picker_open
+        self.session_change_allowed(None) && !self.attachment_panel.attachments_picker_open
     }
 
     /// Whether a stop-then-proceed flow owns the session-change funnel: an
@@ -631,7 +631,7 @@ impl DesktopView {
         // The retained draft rides out the load in a local: keep its
         // thumbnails alive across the reset inside `load_history`.
         let retained_submission = self.retained_submission.take();
-        let thumbnails = std::mem::take(&mut self.attachment_thumbnails);
+        let thumbnails = std::mem::take(&mut self.attachment_panel.attachment_thumbnails);
         self.load_history(history);
         self.restored_timeline = Arc::new(loaded.timeline_events);
         let timeline = Arc::clone(&self.restored_timeline);
@@ -681,7 +681,7 @@ impl DesktopView {
             }
         }
         self.retained_submission = retained_submission;
-        self.attachment_thumbnails = thumbnails;
+        self.attachment_panel.attachment_thumbnails = thumbnails;
         self.prune_attachment_thumbnails();
         self.selected_session_id = Some(loaded.session.session_id.clone());
         self.ensure_tab(loaded.session.session_id.clone());
@@ -729,7 +729,7 @@ impl DesktopView {
     /// runtime under the same session id; the thread keeps its history and
     /// the new route applies to subsequent turns.
     pub(super) fn select_model(&mut self, provider: String, model: String, cx: &mut Context<Self>) {
-        if self.attachments_picker_open {
+        if self.attachment_panel.attachments_picker_open {
             return;
         }
         if self.request_session_change(
@@ -819,9 +819,9 @@ impl DesktopView {
         self.turn_undos.clear();
         self.cancel_requested = false;
         self.cancel_request_sent = false;
-        self.attachments_task = None;
-        self.attachments_picker_open = false;
-        self.attachments.clear();
+        self.attachment_panel.attachments_task = None;
+        self.attachment_panel.attachments_picker_open = false;
+        self.attachment_panel.attachments.clear();
         self.pending_submission = None;
         self.pending_first_submission = false;
         self.first_submission = None;
@@ -850,11 +850,11 @@ impl DesktopView {
     /// editable draft's files while the reset drops everything else, including
     /// thumbnails for drafts that do not survive.
     pub(super) fn reset_preserving_composer_attachments(&mut self) {
-        let attachments = std::mem::take(&mut self.attachments);
-        let thumbnails = std::mem::take(&mut self.attachment_thumbnails);
+        let attachments = std::mem::take(&mut self.attachment_panel.attachments);
+        let thumbnails = std::mem::take(&mut self.attachment_panel.attachment_thumbnails);
         self.reset_session_state();
-        self.attachments = attachments;
-        self.attachment_thumbnails = thumbnails;
+        self.attachment_panel.attachments = attachments;
+        self.attachment_panel.attachment_thumbnails = thumbnails;
         self.prune_attachment_thumbnails();
     }
 

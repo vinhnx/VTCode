@@ -35,7 +35,7 @@ fn dropped_workspace_file_attaches_asynchronously(cx: &mut TestAppContext) {
     let paths = ExternalPaths([file].into_iter().collect());
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
-        let attachments = &view.read(cx).attachments;
+        let attachments = &view.read(cx).attachment_panel.attachments;
         assert_eq!(attachments.len(), 1, "dropped workspace file must attach");
         assert_eq!(attachments[0].path, "notes.md");
         assert!(view.read(cx).error.is_none(), "valid drop must not set an error");
@@ -63,11 +63,11 @@ fn dropped_file_outside_the_workspace_attaches_with_its_absolute_path(cx: &mut T
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 1, "outside files attach like workspace files");
+        assert_eq!(state.attachment_panel.attachments.len(), 1, "outside files attach like workspace files");
         // Temp roots sit behind a symlink, so the label carries the canonical path.
         let canonical = vtcode_commons::paths::canonicalize(&file).expect("canonical fixture path");
-        assert_eq!(state.attachments[0].path, canonical.display().to_string());
-        assert_eq!(state.attachments[0].text, "shared");
+        assert_eq!(state.attachment_panel.attachments[0].path, canonical.display().to_string());
+        assert_eq!(state.attachment_panel.attachments[0].text, "shared");
         assert!(state.error.is_none(), "valid outside drop must not set an error");
     });
 }
@@ -90,7 +90,7 @@ fn drop_batch_stops_at_the_attachment_limit(cx: &mut TestAppContext) {
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 5, "drop batch must stop at the five-attachment limit");
+        assert_eq!(state.attachment_panel.attachments.len(), 5, "drop batch must stop at the five-attachment limit");
         assert!(state.error.is_some(), "overflowing batch must surface the limit notice");
     });
 }
@@ -112,7 +112,7 @@ fn dropping_without_a_workspace_is_a_silent_no_op(cx: &mut TestAppContext) {
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.attachments.is_empty(), "no workspace means nothing to attach");
+        assert!(state.attachment_panel.attachments.is_empty(), "no workspace means nothing to attach");
         assert!(
             state.error.is_none(),
             "workspace absence is not a containment failure; it must not surface the boundary notice"
@@ -140,12 +140,12 @@ fn dropped_image_attaches_by_path_and_caches_a_thumbnail(cx: &mut TestAppContext
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
         let state = view.read(cx);
-        let attachments = &state.attachments;
+        let attachments = &state.attachment_panel.attachments;
         assert_eq!(attachments.len(), 1, "dropped image must attach");
         assert_eq!(attachments[0].path, "shot.png");
         assert!(attachments[0].text.is_empty(), "images attach by path, never inline text");
         assert!(
-            state.attachment_thumbnails.contains_key("shot.png"),
+            state.attachment_panel.attachment_thumbnails.contains_key("shot.png"),
             "the image thumbnail must be cached for the composer chip"
         );
     });
@@ -193,7 +193,7 @@ fn attachment_chip_actions_view_open_and_delete(cx: &mut TestAppContext) {
     );
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
-        assert_eq!(view.read(cx).attachments.len(), 2, "both files attach");
+        assert_eq!(view.read(cx).attachment_panel.attachments.len(), 2, "both files attach");
     });
 
     // View opens the in-app viewer for the image chip only; text chips
@@ -254,9 +254,12 @@ fn attachment_chip_actions_view_open_and_delete(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 1, "delete removes the image chip");
-        assert_eq!(state.attachments[0].path, "notes.txt");
-        assert!(!state.attachment_thumbnails.contains_key("shot.png"), "delete must drop the cached thumbnail");
+        assert_eq!(state.attachment_panel.attachments.len(), 1, "delete removes the image chip");
+        assert_eq!(state.attachment_panel.attachments[0].path, "notes.txt");
+        assert!(
+            !state.attachment_panel.attachment_thumbnails.contains_key("shot.png"),
+            "delete must drop the cached thumbnail"
+        );
     });
 }
 
@@ -285,8 +288,8 @@ fn pasting_copied_files_attaches_them(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 1, "pasted file attaches");
-        assert_eq!(state.attachments[0].path, "notes.md");
+        assert_eq!(state.attachment_panel.attachments.len(), 1, "pasted file attaches");
+        assert_eq!(state.attachment_panel.attachments[0].path, "notes.md");
     });
     // Files never land inside the text input.
     cx.update_window(window, |_, _window, cx| {
@@ -313,7 +316,7 @@ fn pasting_text_still_inserts_into_the_composer(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).attachments.is_empty(), "text paste never attaches");
+        assert!(view.read(cx).attachment_panel.attachments.is_empty(), "text paste never attaches");
     });
 }
 
@@ -341,8 +344,8 @@ fn copied_file_from_the_tree_pastes_as_an_attachment(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert_eq!(state.attachments.len(), 1, "copied file pastes as an attachment");
-        assert_eq!(state.attachments[0].path, "notes.md");
+        assert_eq!(state.attachment_panel.attachments.len(), 1, "copied file pastes as an attachment");
+        assert_eq!(state.attachment_panel.attachments[0].path, "notes.md");
     });
     cx.update_window(window, |_, _window, cx| {
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "");
@@ -362,7 +365,7 @@ fn session_reset_drops_thumbnails_once_no_draft_references_them(cx: &mut TestApp
     dispatch_file_drop(window, paths, cx);
     cx.update(|cx| {
         assert!(
-            view.read(cx).attachment_thumbnails.contains_key("shot.png"),
+            view.read(cx).attachment_panel.attachment_thumbnails.contains_key("shot.png"),
             "the image thumbnail must be cached for the composer chip"
         );
     });
@@ -371,15 +374,15 @@ fn session_reset_drops_thumbnails_once_no_draft_references_them(cx: &mut TestApp
     view.update(cx, |view, _| {
         view.retained_submission = Some(super::super::SubmissionDraft {
             prompt: "sent".into(),
-            attachments: std::mem::take(&mut view.attachments),
+            attachments: std::mem::take(&mut view.attachment_panel.attachments),
             echo_id: "echo-1".into(),
             delivery_uncertain: false,
         });
         view.reset_session_state();
-        assert!(view.attachments.is_empty());
+        assert!(view.attachment_panel.attachments.is_empty());
         assert!(view.retained_submission.is_none());
         assert!(
-            view.attachment_thumbnails.is_empty(),
+            view.attachment_panel.attachment_thumbnails.is_empty(),
             "session reset must drop thumbnails once no draft references them"
         );
     });
@@ -403,11 +406,12 @@ fn thumbnail_prune_keeps_live_images_and_drops_orphans(cx: &mut TestAppContext) 
     view.update(cx, |view, _| {
         // kept.png stays in the composer; sent.png moves into a live draft.
         let sent_index = view
+            .attachment_panel
             .attachments
             .iter()
             .position(|attachment| attachment.path == "sent.png")
             .expect("sent image attached");
-        let sent = view.attachments.remove(sent_index);
+        let sent = view.attachment_panel.attachments.remove(sent_index);
         view.retained_submission = Some(super::super::SubmissionDraft {
             prompt: "sent".into(),
             attachments: vec![sent],
@@ -415,13 +419,22 @@ fn thumbnail_prune_keeps_live_images_and_drops_orphans(cx: &mut TestAppContext) 
             delivery_uncertain: false,
         });
         view.prune_attachment_thumbnails();
-        assert!(view.attachment_thumbnails.contains_key("kept.png"), "composer images keep their chips");
-        assert!(view.attachment_thumbnails.contains_key("sent.png"), "live drafts keep their chips for restore");
+        assert!(
+            view.attachment_panel.attachment_thumbnails.contains_key("kept.png"),
+            "composer images keep their chips"
+        );
+        assert!(
+            view.attachment_panel.attachment_thumbnails.contains_key("sent.png"),
+            "live drafts keep their chips for restore"
+        );
         // Dismissing the draft orphans its image while the composer image stays.
         view.retained_submission = None;
         view.prune_attachment_thumbnails();
-        assert!(view.attachment_thumbnails.contains_key("kept.png"));
-        assert!(!view.attachment_thumbnails.contains_key("sent.png"), "dismissed drafts must release their images");
+        assert!(view.attachment_panel.attachment_thumbnails.contains_key("kept.png"));
+        assert!(
+            !view.attachment_panel.attachment_thumbnails.contains_key("sent.png"),
+            "dismissed drafts must release their images"
+        );
     });
 }
 
@@ -439,7 +452,7 @@ fn session_load_keeps_the_retained_draft_and_its_thumbnails(cx: &mut TestAppCont
         view.update(cx, |view, cx| {
             view.retained_submission = Some(super::super::SubmissionDraft {
                 prompt: "uncertain".into(),
-                attachments: std::mem::take(&mut view.attachments),
+                attachments: std::mem::take(&mut view.attachment_panel.attachments),
                 echo_id: "echo-1".into(),
                 delivery_uncertain: true,
             });
@@ -473,7 +486,7 @@ fn session_load_keeps_the_retained_draft_and_its_thumbnails(cx: &mut TestAppCont
         );
         assert!(state.retained_submission.is_some(), "the unsent draft survives reloading its session");
         assert!(
-            state.attachment_thumbnails.contains_key("shot.png"),
+            state.attachment_panel.attachment_thumbnails.contains_key("shot.png"),
             "the surviving draft keeps its chips across the load"
         );
     });
@@ -495,9 +508,9 @@ fn new_thread_without_a_session_keeps_composer_thumbnails(cx: &mut TestAppContex
             view.backend = Some(BackendHandle { commands });
             assert!(view.selected_session_id.is_none());
             assert!(view.begin_new_thread(cx), "new thread starts without a session");
-            assert_eq!(view.attachments.len(), 1, "the draft's files survive the reset");
+            assert_eq!(view.attachment_panel.attachments.len(), 1, "the draft's files survive the reset");
             assert!(
-                view.attachment_thumbnails.contains_key("shot.png"),
+                view.attachment_panel.attachment_thumbnails.contains_key("shot.png"),
                 "the surviving files keep their chips across the reset"
             );
         });

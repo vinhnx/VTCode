@@ -809,17 +809,17 @@ fn model_switch_keeps_attached_draft_and_waits_for_pending_file_loading(cx: &mut
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "context.rs".into(),
                 text: "complete source".into(),
             });
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("Review this source", window, cx));
-            view.attachments_picker_open = true;
+            view.attachment_panel.attachments_picker_open = true;
             view.open_model_options(window, cx);
             assert!(view.palette.is_none());
-            view.attachments_picker_open = false;
+            view.attachment_panel.attachments_picker_open = false;
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::CONFIG_SELECT.into(),
@@ -828,7 +828,7 @@ fn model_switch_keeps_attached_draft_and_waits_for_pending_file_loading(cx: &mut
                 },
                 cx,
             );
-            assert_eq!(view.attachments[0].path, "context.rs");
+            assert_eq!(view.attachment_panel.attachments[0].path, "context.rs");
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Review this source");
         });
     })

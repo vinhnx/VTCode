@@ -426,9 +426,9 @@ fn sync_cli_theme_persists_through_the_protocol_and_preserves_composer_draft(cx:
             view.retained_submission = Some(submission());
             assert!(!view.can_sync_theme_to_cli(), "an uncertain send must be restored or dismissed first");
             view.retained_submission = None;
-            view.attachments_picker_open = true;
+            view.attachment_panel.attachments_picker_open = true;
             assert!(!view.can_sync_theme_to_cli(), "an active attachment picker must finish first");
-            view.attachments_picker_open = false;
+            view.attachment_panel.attachments_picker_open = false;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
