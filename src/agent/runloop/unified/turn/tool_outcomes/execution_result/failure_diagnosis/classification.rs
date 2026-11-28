@@ -61,8 +61,23 @@ const SAFEGUARD_MESSAGE_MARKERS: &[&str] = &[
 ];
 
 fn message_indicates_safeguard(message: &str) -> bool {
-    let message = bounded_field(message).to_ascii_lowercase();
+    let message = without_path_tokens(&bounded_field(message).to_ascii_lowercase());
     SAFEGUARD_MESSAGE_MARKERS.iter().any(|marker| message.contains(marker))
+}
+
+/// Drop path-like tokens before marker matching: a file named
+/// `policy_facade.rs` or `sandbox/mod.rs` in an unrelated error (patch
+/// context mismatch, missing file) is not a safeguard denial.
+fn without_path_tokens(message: &str) -> String {
+    message
+        .split_whitespace()
+        .filter(|token| {
+            let core = token.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-');
+            let core_without_trailing_dot = core.trim_end_matches('.');
+            !(token.contains('/') || token.contains('\\') || core_without_trailing_dot.contains('.'))
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Whether failure-like output carries a safeguard denial (markers or a
@@ -177,6 +192,20 @@ fn web_fetch_policy_guidance(error_message: &str) -> Option<(&'static str, &'sta
     ))
 }
 
+/// Strip every "Tool preflight validation failed ..." layer that the kernel
+/// and nested hops add, so callers prefix the root cause exactly once.
+pub(crate) fn strip_preflight_prefixes<'a>(error: &'a str, tool_name: &str) -> &'a str {
+    let tool_prefix = format!("Tool preflight validation failed for '{tool_name}': ");
+    let mut inner = error.trim_start();
+    while let Some(stripped) = inner
+        .strip_prefix(tool_prefix.as_str())
+        .or_else(|| inner.strip_prefix("Tool preflight validation failed: "))
+    {
+        inner = stripped.trim_start();
+    }
+    inner
+}
+
 pub(crate) fn deterministic_preflight_diagnosis(
     tool_name: &str,
     error: &str,
@@ -201,7 +230,10 @@ pub(crate) fn deterministic_preflight_diagnosis(
         ToolFailureClass::Routine
     };
     ToolFailureDiagnosis::new(
-        format!("Tool preflight validation failed for '{tool_name}': {error}"),
+        format!(
+            "Tool preflight validation failed for '{tool_name}': {}",
+            strip_preflight_prefixes(&error, &tool_name)
+        ),
         if policy_correction.is_some() {
             "The call was rejected before execution by the active planning or command security policy."
         } else {
@@ -443,6 +475,10 @@ pub(super) fn is_deterministic_only_error(error: &ToolExecutionError) -> bool {
 fn is_safeguard_failure(error: &ToolExecutionError) -> bool {
     if is_policy_sensitive(error.category) || is_preflight_failure(error) {
         return true;
+    }
+    // Structured patch/edit failures are content mismatches, never denials.
+    if error.patch_context_mismatch_path().is_some() {
+        return false;
     }
 
     message_indicates_safeguard(&error.message)

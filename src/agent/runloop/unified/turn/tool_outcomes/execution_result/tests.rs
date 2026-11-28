@@ -2,6 +2,8 @@ use std::borrow::Cow;
 
 use vtcode_core::tools::registry::{ToolErrorType, ToolExecutionError};
 
+use super::failure_diagnosis::ToolFailureClass;
+
 use super::*;
 
 #[test]
@@ -956,4 +958,53 @@ fn stderr_preview_truncates_unicode_safely() {
     let stderr = "an’t ".repeat(200);
     let preview = truncate_stderr_preview(&stderr);
     assert!(preview.ends_with("... (truncated)"));
+}
+
+/// Session 20261127T101930Z event 2719: a patch context mismatch in
+/// `policy_facade.rs` surfaced as `tool.policy_denied` because the bare
+/// "policy" marker matched the file path.
+#[test]
+fn file_paths_naming_policy_or_sandbox_are_not_safeguard_denials() {
+    let args = serde_json::json!({"input": "*** Begin Patch"});
+    for message in [
+        "Patch context mismatch in 'crates/codegen/vtcode-core/src/tools/registry/policy_facade.rs'",
+        "failed to read src/sandbox/mod.rs: No such file or directory",
+        "missing file policy.toml",
+    ] {
+        let error = ToolExecutionError::new(
+            tool_names::APPLY_PATCH.to_string(),
+            ToolErrorType::ExecutionError,
+            message.to_string(),
+        );
+        assert_eq!(
+            classify_error_failure(tool_names::APPLY_PATCH, &args, &error),
+            ToolFailureClass::Routine,
+            "{message}"
+        );
+        let output = serde_json::json!({"error": message});
+        assert_eq!(
+            classify_output_failure(tool_names::APPLY_PATCH, &args, &output),
+            ToolFailureClass::Routine,
+            "{message}"
+        );
+    }
+    for message in [
+        "Tool 'apply_patch' blocked by policy.",
+        "Operation not permitted by sandbox",
+    ] {
+        let output = serde_json::json!({"error": message});
+        assert_eq!(
+            classify_output_failure(tool_names::APPLY_PATCH, &args, &output),
+            ToolFailureClass::Policy,
+            "{message}"
+        );
+    }
+}
+
+/// Sessions 20261127T042452Z event 10 and 20261127T101930Z event 3826.
+#[test]
+fn preflight_diagnosis_prefixes_the_root_cause_once() {
+    let wrapped = "Tool preflight validation failed for 'exec_command': Tool preflight validation failed: missing cmd";
+    let diagnosis = deterministic_preflight_diagnosis(tool_names::EXEC_COMMAND, wrapped, false, false);
+    assert_eq!(diagnosis.observed, "Tool preflight validation failed for 'exec_command': missing cmd");
 }
