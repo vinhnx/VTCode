@@ -294,14 +294,15 @@ impl AgentRunner {
 
                 let reasoning_mapping = turn_reasoning
                     .map(|requested| {
-                        crate::llm::reasoning_effort::ReasoningEffortMapper::resolve(
+                        crate::llm::reasoning_effort::ReasoningEffortMapper::resolve_explicit(
                             self.provider_client.as_ref(),
                             &turn_model,
                             requested,
                             self.config().agent.allow_reasoning_effort_downgrade,
                         )
                     })
-                    .transpose();
+                    .transpose()
+                    .map(Option::flatten);
                 let reasoning_effort = match reasoning_mapping {
                     Ok(mapping) => mapping,
                     Err(error) => {

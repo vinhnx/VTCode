@@ -26,6 +26,14 @@ pub struct ReasoningEffortUnsupported {
 
 impl std::fmt::Display for ReasoningEffortUnsupported {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.supported.is_empty() {
+            // Downgrade cannot help a route with no effort control at all.
+            return write!(
+                formatter,
+                "Requested reasoning effort `{}` is unsupported: this route has no reasoning-effort control. Remove the effort setting or choose a model that supports it",
+                self.requested
+            );
+        }
         write!(
             formatter,
             "Requested reasoning effort `{}` is unsupported by this route (supported: {}). Select a supported effort or explicitly enable agent.allow_reasoning_effort_downgrade",
@@ -57,6 +65,29 @@ impl ReasoningEffortMapper {
     ) -> Result<ReasoningEffortMapping> {
         let supported = Self::supported_levels(provider, model);
         Self::map(requested, supported, allow_downgrade)
+    }
+
+    /// Strict resolution for an explicit request that tolerates routes with no
+    /// effort control: those return `Ok(None)` (omit the field, provider
+    /// default) instead of blocking, because there is nothing to downgrade to.
+    /// Routes that do expose levels keep the strict no-silent-downgrade rule.
+    pub fn resolve_explicit(
+        provider: &dyn LLMProvider,
+        model: &str,
+        requested: ReasoningEffortLevel,
+        allow_downgrade: bool,
+    ) -> Result<Option<ReasoningEffortMapping>> {
+        let supported = Self::supported_levels(provider, model);
+        if supported.is_empty() && requested != ReasoningEffortLevel::None {
+            tracing::warn!(
+                provider = provider.name(),
+                model,
+                requested = %requested,
+                "Route has no reasoning-effort control; omitting the requested effort"
+            );
+            return Ok(None);
+        }
+        Self::map(requested, supported, allow_downgrade).map(Some)
     }
 
     /// Best-effort counterpart to [`Self::resolve`] for session-persistent
@@ -141,6 +172,18 @@ impl ReasoningEffortMapper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sessions 20261023T162240Z/162643Z/162730Z: an empty supported list
+    /// failed every exec run with advice to enable a downgrade that cannot work.
+    #[test]
+    fn empty_route_error_does_not_suggest_downgrade() {
+        let error = ReasoningEffortMapper::map(ReasoningEffortLevel::High, &[], true).unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("no reasoning-effort control"), "{text}");
+        assert!(!text.contains("allow_reasoning_effort_downgrade"), "{text}");
+        let error = ReasoningEffortMapper::map(ReasoningEffortLevel::XHigh, &["low", "high"], false).unwrap_err();
+        assert!(error.to_string().contains("allow_reasoning_effort_downgrade"));
+    }
 
     #[test]
     fn actual_provider_reasoning_matrix_preserves_all_supported_levels() {
