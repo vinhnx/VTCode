@@ -424,7 +424,7 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            assert!(view.interaction.is_none());
+            assert!(view.interaction_panel.interaction.is_none());
             assert_eq!(view.selected_session_id.as_deref(), Some("saved"));
             assert!(view.status.contains("partial"));
             assert!(!view.restored_review_history_incomplete);

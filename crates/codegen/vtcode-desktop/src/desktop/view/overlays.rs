@@ -12,7 +12,7 @@ pub(super) use route::{Route, RouteHistory};
 impl DesktopView {
     pub(super) fn global_loading_active(&self) -> bool {
         vtcode_commons::ui_protocol::LoadingActivity {
-            blocked: self.interaction.is_some(),
+            blocked: self.interaction_panel.interaction.is_some(),
             turn: self.running,
             thinking: self.turn_awaiting_content(),
             progress: self.ui_progress_active,
@@ -547,7 +547,7 @@ impl DesktopView {
         } else if self.workspace_files.file_preview.is_some() {
             self.disarm_double_escape();
             self.close_file_preview(window, cx);
-        } else if self.interaction.is_some() {
+        } else if self.interaction_panel.interaction.is_some() {
             // A pending approval is the active surface even without focus:
             // Escape from anywhere cancels it, matching the panel's own
             // Escape handler and the Cancel request row. `submit_interaction`

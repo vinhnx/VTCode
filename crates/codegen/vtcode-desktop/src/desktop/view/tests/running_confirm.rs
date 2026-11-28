@@ -615,7 +615,7 @@ fn armed_switch_fails_loud_when_blocked_at_drain(cx: &mut TestAppContext) {
         let _ = take_cancel_pair(&mut requests, "thread-b");
         // A decision lands while the turn stops: the deferred send refuses.
         view.update(cx, |view, _| {
-            view.interaction = Some(vtcode_desktop_protocol::InteractionRequest {
+            view.interaction_panel.interaction = Some(vtcode_desktop_protocol::InteractionRequest {
                 session_id: "thread-b".into(),
                 turn_id: "turn-1".into(),
                 interaction_id: "decision-1".into(),

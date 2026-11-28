@@ -317,7 +317,7 @@ impl DesktopView {
         if let Some(error) = self.error.as_ref() {
             panel = panel.child(error_alert("composer-error", error.clone(), &colors));
         }
-        if let Some(interaction) = self.interaction.clone() {
+        if let Some(interaction) = self.interaction_panel.interaction.clone() {
             panel = panel.child(self.render_interaction(&interaction, window, cx));
         }
 

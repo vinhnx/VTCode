@@ -111,14 +111,14 @@ pub(super) struct ActivePrimaryAgentDisplay {
 
 impl DesktopView {
     pub(super) fn session_change_idle(&self) -> bool {
-        self.workspace_switch_idle() && self.backend.is_some() && self.interaction.is_none()
+        self.workspace_switch_idle() && self.backend.is_some() && self.interaction_panel.interaction.is_none()
     }
 
     /// Whether a prompt may be submitted right now. Unlike
     /// `session_change_idle`, a running turn does not block: the prompt
     /// queues behind it. True session transitions still block.
     pub(super) fn submit_allowed(&self) -> bool {
-        self.workspace_transition_idle() && self.backend.is_some() && self.interaction.is_none()
+        self.workspace_transition_idle() && self.backend.is_some() && self.interaction_panel.interaction.is_none()
     }
 
     pub(super) fn session_change_allowed(&self, reload_session_id: Option<&str>) -> bool {
@@ -150,7 +150,7 @@ impl DesktopView {
             && !self.running_switch_pending()
             && self.workspace_transition_idle()
             && self.backend.is_some()
-            && self.interaction.is_none()
+            && self.interaction_panel.interaction.is_none()
             && self.retained_submission.is_none()
     }
 

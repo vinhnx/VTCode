@@ -186,6 +186,8 @@ mod terminal_panel;
 use inspector_state::InspectorState;
 mod session_list_state;
 use session_list_state::SessionListState;
+mod interaction_panel_state;
+use interaction_panel_state::InteractionPanelState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -348,6 +350,8 @@ struct DesktopView {
     pub(super) inspector: InspectorState,
     /// Thread list state: loaded sessions and paging, open tabs, keyboard highlight, and threads-panel/browser list focus and scroll.
     pub(super) session_list: SessionListState,
+    /// Interaction panel state: the pending service request, choice/answer staging, wizard step, and panel focus/scroll geometry.
+    pub(super) interaction_panel: InteractionPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -487,33 +491,6 @@ struct DesktopView {
     release_notes_banner_visible_now: bool,
     dismissed_release_notes_version: Option<String>,
     service_info: Option<protocol::InitializeResult>,
-    interaction: Option<InteractionRequest>,
-    interaction_focus: FocusHandle,
-    /// Scroll region for the interaction body: long choice lists and plan
-    /// proposals scroll inside a capped panel instead of stretching the
-    /// composer (header and decision row stay pinned).
-    interaction_scroll: ScrollHandle,
-    /// Window-space bounds of each rendered interaction choice row, captured
-    /// at paint each frame and indexed by `visible_choices` position. Keyboard
-    /// Up/Down reads them to keep the highlighted row inside the capped scroll
-    /// region (`DesktopView::reveal_interaction_choice`): Confirm submits the
-    /// highlight, so an off-screen highlight would commit an unseen choice.
-    interaction_choice_bounds: Rc<RefCell<Vec<Option<gpui_kit::Bounds<Pixels>>>>>,
-    pending_interaction_response: Option<String>,
-    /// A plan-edit hotkey is in flight: the service owns the editor and will
-    /// re-show the approval, so the panel stays locked on the editing copy
-    /// until the follow-up request arrives.
-    interaction_edit_pending: bool,
-    interaction_choice_ids: Vec<Option<String>>,
-    interaction_choice_groups: Vec<Vec<String>>,
-    interaction_answer_texts: Vec<Option<String>>,
-    interaction_step_index: usize,
-    /// Mouse selection for immediate (non-wizard) choice panels. `None` means
-    /// the service default (selected row, else first row). Clicking a card
-    /// moves this; digits still commit immediately and Confirm submits it.
-    interaction_immediate_choice_id: Option<String>,
-    /// Approval panel's full-plan visibility; reset on every interaction.
-    interaction_plan_expanded: bool,
     ui_language_select: Entity<UiLanguageSelectState>,
     _ui_language_subscription: Subscription,
     terminal_position_select: Entity<preferences::TerminalPositionSelectState>,

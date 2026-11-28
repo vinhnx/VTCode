@@ -19,7 +19,7 @@ fn session_load_defers_startup_interaction_until_history_is_ready(cx: &mut TestA
             })).unwrap();
             assert!(!view.drain_events(window, cx));
             assert!(view.session_load_task.is_some());
-            assert!(view.interaction.is_none());
+            assert!(view.interaction_panel.interaction.is_none());
             assert!(!view.drain_events(window, cx), "the pending load must not consume later events");
         });
     }).unwrap();
@@ -29,7 +29,10 @@ fn session_load_defers_startup_interaction_until_history_is_ready(cx: &mut TestA
             assert_eq!(view.selected_session_id.as_deref(), Some("restored"));
             assert!(view.session_load_task.is_none());
             assert_eq!(
-                view.interaction.as_ref().map(|interaction| interaction.interaction_id.as_str()),
+                view.interaction_panel
+                    .interaction
+                    .as_ref()
+                    .map(|interaction| interaction.interaction_id.as_str()),
                 Some("startup")
             );
         });

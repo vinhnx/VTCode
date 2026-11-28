@@ -3,6 +3,7 @@
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::composer_panel_state::ComposerPanelState;
 use super::inspector_state::InspectorState;
+use super::interaction_panel_state::InteractionPanelState;
 use super::session_list_state::SessionListState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
@@ -424,18 +425,7 @@ impl DesktopView {
             release_notes_banner_visible_now: false,
             dismissed_release_notes_version: None,
             service_info: None,
-            interaction: None,
-            interaction_focus: cx.focus_handle(),
-            interaction_scroll: ScrollHandle::new(),
-            interaction_choice_bounds: Default::default(),
-            pending_interaction_response: None,
-            interaction_edit_pending: false,
-            interaction_choice_ids: Vec::new(),
-            interaction_choice_groups: Vec::new(),
-            interaction_answer_texts: Vec::new(),
-            interaction_step_index: 0,
-            interaction_immediate_choice_id: None,
-            interaction_plan_expanded: false,
+            interaction_panel: InteractionPanelState::new(cx),
             ui_language_select,
             _ui_language_subscription: ui_language_subscription,
             terminal_position_select,

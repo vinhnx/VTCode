@@ -111,7 +111,7 @@ fn service_exit_clears_pending_interaction_and_answer_before_retry(cx: &mut Test
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.interaction = Some(InteractionRequest {
+            view.interaction_panel.interaction = Some(InteractionRequest {
                 session_id: "session".into(),
                 turn_id: "turn".into(),
                 interaction_id: "approval".into(),
@@ -125,9 +125,9 @@ fn service_exit_clears_pending_interaction_and_answer_before_retry(cx: &mut Test
                 selected_choice_ids: Vec::new(),
                 plan_markdown: None,
             });
-            view.interaction_choice_ids = vec![Some("approve".into())];
-            view.pending_interaction_response = Some("approval".into());
-            view.interaction_answer_texts = vec![Some("private answer".into())];
+            view.interaction_panel.interaction_choice_ids = vec![Some("approve".into())];
+            view.interaction_panel.pending_interaction_response = Some("approval".into());
+            view.interaction_panel.interaction_answer_texts = vec![Some("private answer".into())];
             view.question_answer
                 .update(cx, |state, cx| state.set_value("private answer", window, cx));
             view.event_tx
@@ -136,10 +136,10 @@ fn service_exit_clears_pending_interaction_and_answer_before_retry(cx: &mut Test
 
             let _batch_full = view.drain_events(window, cx);
 
-            assert!(view.interaction.is_none());
-            assert!(view.pending_interaction_response.is_none());
-            assert!(view.interaction_choice_ids.is_empty());
-            assert!(view.interaction_answer_texts.is_empty());
+            assert!(view.interaction_panel.interaction.is_none());
+            assert!(view.interaction_panel.pending_interaction_response.is_none());
+            assert!(view.interaction_panel.interaction_choice_ids.is_empty());
+            assert!(view.interaction_panel.interaction_answer_texts.is_empty());
             assert!(view.question_answer.read(cx).value().is_empty());
             assert!(view.can_reload_cli_settings(), "an exited interaction cannot block reconnection");
         });

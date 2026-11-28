@@ -50,7 +50,8 @@ impl DesktopView {
     /// Plan tab's rail membership and selection fallback both key off this.
     fn has_pending_plan_proposal(&self) -> bool {
         has_viewable_plan_markdown(
-            self.interaction
+            self.interaction_panel
+                .interaction
                 .as_ref()
                 .and_then(|interaction| interaction.plan_markdown.as_deref()),
         )
@@ -191,6 +192,7 @@ impl DesktopView {
     fn render_plan_tab(&self, cx: &mut Context<Self>) -> AnyElement {
         let pane = inspector_tab_body().id("inspector-plan-tab").test_support();
         let markdown = self
+            .interaction_panel
             .interaction
             .as_ref()
             .and_then(|interaction| interaction.plan_markdown.as_deref())

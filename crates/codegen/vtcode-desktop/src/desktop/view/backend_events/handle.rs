@@ -53,8 +53,9 @@ impl DesktopView {
                 }
             }
             BackendEvent::InteractionResponded { identity, error } => {
-                if self.pending_interaction_response.as_deref() != Some(identity.interaction_id.as_str())
-                    || !self.interaction.as_ref().is_some_and(|interaction| {
+                if self.interaction_panel.pending_interaction_response.as_deref()
+                    != Some(identity.interaction_id.as_str())
+                    || !self.interaction_panel.interaction.as_ref().is_some_and(|interaction| {
                         interaction.interaction_id == identity.interaction_id
                             && interaction.session_id == identity.session_id
                             && interaction.turn_id == identity.turn_id
@@ -63,18 +64,18 @@ impl DesktopView {
                     return false;
                 }
                 if let Some(error) = error {
-                    self.pending_interaction_response = None;
-                    self.interaction_edit_pending = false;
+                    self.interaction_panel.pending_interaction_response = None;
+                    self.interaction_panel.interaction_edit_pending = false;
                     self.error = Some(error);
                     self.status = rust_i18n::t!("app.service.decision_rejected").to_string();
-                } else if self.interaction_edit_pending {
+                } else if self.interaction_panel.interaction_edit_pending {
                     // The service accepted the edit signal and will re-show
                     // the approval after the editor closes. Keep the pending
                     // lock so the panel stays on the editing copy instead of
                     // flashing away mid-edit.
                     self.status = rust_i18n::t!("app.interaction.editing_plan").to_string();
                 } else {
-                    self.pending_interaction_response = None;
+                    self.interaction_panel.pending_interaction_response = None;
                     self.clear_pending_interaction();
                     self.invalidate_webmcp_status();
                     self.clear_error();
@@ -210,30 +211,32 @@ impl DesktopView {
                     || (interaction.turn_id != protocol::SESSION_START_TURN_ID
                         && !self.notification_matches(&interaction.session_id, Some(&interaction.turn_id)))
                     || self
+                        .interaction_panel
                         .interaction
                         .as_ref()
                         .is_some_and(|current| current.interaction_id == interaction.interaction_id)
                 {
                     return false;
                 }
-                self.interaction_choice_ids =
+                self.interaction_panel.interaction_choice_ids =
                     interaction.steps.iter().map(|step| step.selected_choice_id.clone()).collect();
-                if self.interaction_choice_ids.is_empty() {
-                    self.interaction_choice_ids = interaction.selected_choice_ids.iter().cloned().map(Some).collect();
+                if self.interaction_panel.interaction_choice_ids.is_empty() {
+                    self.interaction_panel.interaction_choice_ids =
+                        interaction.selected_choice_ids.iter().cloned().map(Some).collect();
                 }
-                self.interaction_choice_groups =
+                self.interaction_panel.interaction_choice_groups =
                     interaction.steps.iter().map(|step| step.selected_choice_ids.clone()).collect();
-                self.interaction_answer_texts = vec![None; interaction.steps.len()];
-                self.interaction_step_index = 0;
-                self.interaction_immediate_choice_id = None;
-                self.interaction_plan_expanded = false;
+                self.interaction_panel.interaction_answer_texts = vec![None; interaction.steps.len()];
+                self.interaction_panel.interaction_step_index = 0;
+                self.interaction_panel.interaction_immediate_choice_id = None;
+                self.interaction_panel.interaction_plan_expanded = false;
                 // A new interaction renders fresh content in the shared scroll
                 // region; a stale offset from the previous prompt would open
                 // it mid-list.
-                self.interaction_scroll.set_offset(point(px(0.), px(0.)));
-                self.pending_interaction_response = None;
-                self.interaction_edit_pending = false;
-                self.interaction = Some(interaction);
+                self.interaction_panel.interaction_scroll.set_offset(point(px(0.), px(0.)));
+                self.interaction_panel.pending_interaction_response = None;
+                self.interaction_panel.interaction_edit_pending = false;
+                self.interaction_panel.interaction = Some(interaction);
                 self.reset_hidden_inspector_tab_if_stranded();
                 self.invalidate_webmcp_status();
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();

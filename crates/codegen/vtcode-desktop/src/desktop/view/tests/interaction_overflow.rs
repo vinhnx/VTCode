@@ -82,8 +82,8 @@ fn a_new_interaction_opens_the_scrolled_body_at_its_top(cx: &mut TestAppContext)
     deliver(&view, long_interaction(false), cx);
     // Simulate the reader having scrolled the long list before responding.
     view.update(cx, |view, _| {
-        view.interaction_scroll.set_offset(point(px(0.), px(240.)));
-        assert_eq!(view.interaction_scroll.offset().y, px(240.));
+        view.interaction_panel.interaction_scroll.set_offset(point(px(0.), px(240.)));
+        assert_eq!(view.interaction_panel.interaction_scroll.offset().y, px(240.));
     });
     // A follow-up prompt renders fresh content: the stale offset must not
     // carry into it. The follow-up needs its own interaction id — the
@@ -92,7 +92,11 @@ fn a_new_interaction_opens_the_scrolled_body_at_its_top(cx: &mut TestAppContext)
     follow_up.interaction_id = "tool-loop-follow-up".into();
     deliver(&view, follow_up, cx);
     view.update(cx, |view, _| {
-        assert_eq!(view.interaction_scroll.offset().y, px(0.), "a new interaction opens its body at the top");
+        assert_eq!(
+            view.interaction_panel.interaction_scroll.offset().y,
+            px(0.),
+            "a new interaction opens its body at the top"
+        );
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -145,7 +149,7 @@ fn crowded_interaction_never_clips_detail_text(cx: &mut TestAppContext) {
         let code = window.find("interaction-detail-1").bounds();
         assert!(code.size.height > px(40.), "the command block keeps its full height: {code:?}");
         // The panel scrolls instead of shaving text off the details.
-        let max_offset = view.read(cx).interaction_scroll.max_offset();
+        let max_offset = view.read(cx).interaction_panel.interaction_scroll.max_offset();
         assert!(max_offset.y > px(0.), "crowded content scrolls inside the capped body: {max_offset:?}");
     })
     .unwrap();
@@ -174,7 +178,10 @@ fn arrow_navigation_keeps_the_highlighted_choice_in_view(cx: &mut TestAppContext
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert!(view.interaction_scroll.offset().y < px(0.), "walking past the cap scrolls the body");
+        assert!(
+            view.interaction_panel.interaction_scroll.offset().y < px(0.),
+            "walking past the cap scrolls the body"
+        );
     });
     // Walking back up reveals each landing row again (minimal scroll: the
     // body may rest a little below its top while the highlight stays visible).

@@ -576,11 +576,12 @@ impl DesktopView {
                 self.ensure_notification_session(&session_id, window, cx);
                 self.open_route_link(Route::Workspace, window, cx);
                 if self
+                    .interaction_panel
                     .interaction
                     .as_ref()
                     .is_some_and(|current| current.interaction_id == interaction_id)
                 {
-                    self.interaction_focus.focus(window, cx);
+                    self.interaction_panel.interaction_focus.focus(window, cx);
                 }
             }
             NotificationTarget::Workspace => self.open_route_link(Route::Workspace, window, cx),

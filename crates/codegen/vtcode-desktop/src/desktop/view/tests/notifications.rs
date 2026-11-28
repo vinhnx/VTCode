@@ -706,7 +706,7 @@ fn system_notification_click_focuses_the_waiting_interaction(cx: &mut TestAppCon
                 .send(question_interaction_event("session", "turn-3", "interaction-1"))
                 .unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert!(view.interaction.is_some());
+            assert!(view.interaction_panel.interaction.is_some());
         });
         window.render_frame(cx);
         // Move to another surface without resolving the prompt.
@@ -719,7 +719,10 @@ fn system_notification_click_focuses_the_waiting_interaction(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         let view = view.read(cx);
         assert!(view.current_route() == Route::Workspace, "click returns to the thread");
-        assert!(view.interaction_focus.contains_focused(window, cx), "click focuses the waiting prompt");
+        assert!(
+            view.interaction_panel.interaction_focus.contains_focused(window, cx),
+            "click focuses the waiting prompt"
+        );
     })
     .unwrap();
 }
@@ -737,7 +740,7 @@ fn system_notification_click_tolerates_a_resolved_interaction(cx: &mut TestAppCo
                 .unwrap();
             let _batch_full = view.drain_events(window, cx);
             // Resolve before clicking: the banner now names a dead prompt.
-            view.interaction = None;
+            view.interaction_panel.interaction = None;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -748,7 +751,10 @@ fn system_notification_click_tolerates_a_resolved_interaction(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         let view = view.read(cx);
         assert!(view.current_route() == Route::Workspace, "a stale click still lands on the thread");
-        assert!(!view.interaction_focus.contains_focused(window, cx), "a stale click must not steal focus");
+        assert!(
+            !view.interaction_panel.interaction_focus.contains_focused(window, cx),
+            "a stale click must not steal focus"
+        );
     })
     .unwrap();
 }
@@ -785,7 +791,7 @@ fn focused_waiting_prompt_posts_in_app_toast_and_system_banner(cx: &mut TestAppC
                 .send(question_interaction_event("session", "turn-3", "interaction-1"))
                 .unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert!(view.interaction.is_some());
+            assert!(view.interaction_panel.interaction.is_some());
         });
         window.render_frame(cx);
     })

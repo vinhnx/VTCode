@@ -115,13 +115,13 @@ fn interaction_acknowledgements_preserve_retry_drafts_and_cannot_dismiss_new_que
         view.update(cx, |view, cx| {
             view.event_tx.send(reply("question-a", false, None)).unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert_eq!(view.pending_interaction_response.as_deref(), Some("question-b"));
+            assert_eq!(view.interaction_panel.pending_interaction_response.as_deref(), Some("question-b"));
             assert_eq!(view.question_answer.read(cx).value(), "New answer");
             view.focus_handle.focus(window, cx);
             view.event_tx.send(reply("question-b", false, None)).unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert!(view.interaction.is_none());
-            assert!(view.pending_interaction_response.is_none());
+            assert!(view.interaction_panel.interaction.is_none());
+            assert!(view.interaction_panel.pending_interaction_response.is_none());
             assert!(view.question_answer.read(cx).value().is_empty());
             assert_eq!(view.status, "Decision accepted");
             assert!(view.focus_handle.is_focused(window), "acceptance cannot steal focus from another area");
@@ -139,10 +139,10 @@ fn interaction_acknowledgements_preserve_retry_drafts_and_cannot_dismiss_new_que
         assert_eq!(params["answerTexts"], json!([]));
         assert!(params["text"].is_null(), "cancellation never transmits the private answer draft");
         view.update(cx, |view, cx| {
-            view.interaction_focus.focus(window, cx);
+            view.interaction_panel.interaction_focus.focus(window, cx);
             view.event_tx.send(reply("question-c", true, None)).unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert!(view.interaction.is_none());
+            assert!(view.interaction_panel.interaction.is_none());
             assert_eq!(view.status, "Interaction cancelled");
             assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });

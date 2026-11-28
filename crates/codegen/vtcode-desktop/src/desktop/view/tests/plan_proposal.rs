@@ -273,7 +273,7 @@ fn plan_edit_round_trip_locks_panel_until_reshow(cx: &mut TestAppContext) {
         assert_eq!(window.find("interaction-plan-edit").label(), Some("Edit plan"));
         window.click("interaction-plan-edit", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).interaction_edit_pending, "edit locks the panel");
+        assert!(view.read(cx).interaction_panel.interaction_edit_pending, "edit locks the panel");
         assert_eq!(view.read(cx).status, "Editing plan…");
         assert!(window.find("interaction-response-status").visible());
     })
@@ -314,7 +314,10 @@ fn plan_edit_round_trip_locks_panel_until_reshow(cx: &mut TestAppContext) {
         assert!(window.try_find("interaction-plan-edit").is_some(), "the panel stays through the edit round-trip");
         assert_eq!(window.find("interaction-plan-toggle").disabled(), Some(true), "controls stay locked");
         assert_eq!(view.read(cx).status, "Editing plan…");
-        assert!(view.read(cx).pending_interaction_response.is_some(), "the pending lock survives the ack");
+        assert!(
+            view.read(cx).interaction_panel.pending_interaction_response.is_some(),
+            "the pending lock survives the ack"
+        );
     })
     .unwrap();
 
@@ -322,7 +325,7 @@ fn plan_edit_round_trip_locks_panel_until_reshow(cx: &mut TestAppContext) {
     deliver(&view, plan_approval_interaction("plan-2", Some("# Second plan\n\nSecond body.")), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).interaction_edit_pending, "re-show clears the edit lock");
+        assert!(!view.read(cx).interaction_panel.interaction_edit_pending, "re-show clears the edit lock");
         assert_ne!(window.find("interaction-plan-toggle").disabled(), Some(true), "re-show unlocks the controls");
         assert!(window.try_find("interaction-response-status").is_none(), "re-show clears the editing copy");
         window.click("interaction-plan-toggle", cx);
@@ -369,7 +372,7 @@ fn plan_edit_lock_releases_only_on_terminal_turn_end(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.handle_backend_event(ack(), cx));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).interaction_edit_pending, "ack locks the panel for the edit");
+        assert!(view.read(cx).interaction_panel.interaction_edit_pending, "ack locks the panel for the edit");
         // Blocked, recovered, running, and foreign-turn ends still hold (or
         // never held) this approval wait: the lock stays.
         for (turn_id, status, restarted) in [
@@ -379,14 +382,14 @@ fn plan_edit_lock_releases_only_on_terminal_turn_end(cx: &mut TestAppContext) {
             ("other-turn", "completed", false),
         ] {
             view.update(cx, |view, cx| view.handle_backend_event(turn_status(turn_id, status, restarted), cx));
-            assert!(view.read(cx).interaction_edit_pending, "{status} keeps the edit lock");
+            assert!(view.read(cx).interaction_panel.interaction_edit_pending, "{status} keeps the edit lock");
         }
         // A terminal end of this turn without a re-show (stop, error) releases
         // the stranded panel instead of locking it on "Editing plan…" forever.
         view.update(cx, |view, cx| view.handle_backend_event(turn_status(start_turn, "failed", false), cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).interaction_edit_pending, "terminal failure releases the lock");
-        assert!(view.read(cx).interaction.is_none(), "the stranded panel clears");
+        assert!(!view.read(cx).interaction_panel.interaction_edit_pending, "terminal failure releases the lock");
+        assert!(view.read(cx).interaction_panel.interaction.is_none(), "the stranded panel clears");
         assert!(window.try_find("interaction-plan-edit").is_none());
     })
     .unwrap();
@@ -398,8 +401,8 @@ fn plan_edit_lock_releases_only_on_terminal_turn_end(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.handle_backend_event(ack(), cx));
     view.update(cx, |view, cx| view.handle_backend_event(turn_status(start_turn, "completed", false), cx));
     cx.update_window(window, |_, _, cx| {
-        assert!(!view.read(cx).interaction_edit_pending, "terminal completion releases the lock");
-        assert!(view.read(cx).interaction.is_none());
+        assert!(!view.read(cx).interaction_panel.interaction_edit_pending, "terminal completion releases the lock");
+        assert!(view.read(cx).interaction_panel.interaction.is_none());
     })
     .unwrap();
 }
@@ -437,7 +440,7 @@ fn plan_edit_rejection_unlocks_panel_for_retry(cx: &mut TestAppContext) {
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).interaction_edit_pending, "rejection clears the edit lock");
+        assert!(!view.read(cx).interaction_panel.interaction_edit_pending, "rejection clears the edit lock");
         assert_eq!(view.read(cx).error.as_deref(), Some("interaction hotkey is invalid"));
         assert_ne!(window.find("interaction-plan-edit").disabled(), Some(true), "edit re-enables after the rejection");
         window.click("interaction-plan-edit", cx);

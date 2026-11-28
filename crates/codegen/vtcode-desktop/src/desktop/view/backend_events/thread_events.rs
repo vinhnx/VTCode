@@ -63,11 +63,12 @@ impl DesktopView {
                 || (label.eq_ignore_ascii_case(tool_status::FAILED)
                     && !status.get(keys::RESTARTED).and_then(Value::as_bool).unwrap_or(false));
             let turn_matches = status.get(keys::TURN_ID).and_then(Value::as_str).is_some_and(|turn_id| {
-                self.interaction
+                self.interaction_panel
+                    .interaction
                     .as_ref()
                     .is_some_and(|interaction| interaction.turn_id == turn_id)
             });
-            if terminal && self.interaction_edit_pending && turn_matches {
+            if terminal && self.interaction_panel.interaction_edit_pending && turn_matches {
                 self.clear_pending_interaction();
             }
         }
@@ -191,7 +192,7 @@ impl DesktopView {
                 // decision, so "Awaiting decision" (or "Editing plan") stays
                 // up instead of being replaced by sibling item activity.
                 if self.running
-                    && self.interaction.is_none()
+                    && self.interaction_panel.interaction.is_none()
                     && self.notification_matches(&notification.session_id, notification.turn_id.as_deref())
                     && let Some(status) = turn_activity_status(&event.item.details)
                 {

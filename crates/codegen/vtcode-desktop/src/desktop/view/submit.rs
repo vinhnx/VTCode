@@ -278,15 +278,15 @@ impl DesktopView {
     }
 
     pub(super) fn clear_pending_interaction(&mut self) {
-        self.interaction = None;
-        self.pending_interaction_response = None;
-        self.interaction_edit_pending = false;
-        self.interaction_choice_ids.clear();
-        self.interaction_choice_groups.clear();
-        self.interaction_answer_texts.clear();
-        self.interaction_step_index = 0;
-        self.interaction_immediate_choice_id = None;
-        self.interaction_plan_expanded = false;
+        self.interaction_panel.interaction = None;
+        self.interaction_panel.pending_interaction_response = None;
+        self.interaction_panel.interaction_edit_pending = false;
+        self.interaction_panel.interaction_choice_ids.clear();
+        self.interaction_panel.interaction_choice_groups.clear();
+        self.interaction_panel.interaction_answer_texts.clear();
+        self.interaction_panel.interaction_step_index = 0;
+        self.interaction_panel.interaction_immediate_choice_id = None;
+        self.interaction_panel.interaction_plan_expanded = false;
         self.reset_hidden_inspector_tab_if_stranded();
     }
 
@@ -297,17 +297,17 @@ impl DesktopView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pending_interaction_response.is_some() {
+        if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
-        let Some(interaction) = self.interaction.clone() else {
+        let Some(interaction) = self.interaction_panel.interaction.clone() else {
             return;
         };
         self.store_current_interaction_answer(cx);
         let answer_texts = if cancelled {
             Vec::new()
         } else {
-            self.interaction_answer_texts.clone()
+            self.interaction_panel.interaction_answer_texts.clone()
         };
         let choice_ids = if cancelled { Vec::new() } else { choice_ids };
         let response = InteractionResponse {
@@ -322,9 +322,14 @@ impl DesktopView {
                     .enumerate()
                     .map(|(index, step)| {
                         if step.multi_select {
-                            self.interaction_choice_groups.get(index).cloned().unwrap_or_default()
+                            self.interaction_panel
+                                .interaction_choice_groups
+                                .get(index)
+                                .cloned()
+                                .unwrap_or_default()
                         } else {
-                            self.interaction_choice_ids
+                            self.interaction_panel
+                                .interaction_choice_ids
                                 .get(index)
                                 .and_then(Clone::clone)
                                 .into_iter()
@@ -348,10 +353,10 @@ impl DesktopView {
     /// its configured editor and re-shows the approval; the panel stays
     /// locked until that follow-up request arrives.
     pub(super) fn submit_interaction_hotkey(&mut self, cx: &mut Context<Self>) {
-        if self.pending_interaction_response.is_some() {
+        if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
-        let Some(interaction) = self.interaction.clone() else {
+        let Some(interaction) = self.interaction_panel.interaction.clone() else {
             return;
         };
         if !has_viewable_plan_markdown(interaction.plan_markdown.as_deref()) {
@@ -380,8 +385,8 @@ impl DesktopView {
             return;
         }
         if self.request(protocol::method::INTERACTION_RESPOND, params) {
-            self.pending_interaction_response = Some(response.interaction_id);
-            self.interaction_edit_pending = editing;
+            self.interaction_panel.pending_interaction_response = Some(response.interaction_id);
+            self.interaction_panel.interaction_edit_pending = editing;
             self.clear_error();
             self.status = if editing {
                 rust_i18n::t!("app.interaction.editing_plan").to_string()
@@ -401,14 +406,14 @@ impl DesktopView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pending_interaction_response.is_some() {
+        if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
-        let Some(interaction) = self.interaction.as_ref() else {
+        let Some(interaction) = self.interaction_panel.interaction.as_ref() else {
             return;
         };
         if interaction_render::is_wizard_interaction(interaction) {
-            if step_index != self.interaction_step_index
+            if step_index != self.interaction_panel.interaction_step_index
                 || !interaction
                     .steps
                     .get(step_index)
@@ -417,7 +422,7 @@ impl DesktopView {
                 return;
             }
             if interaction.steps.get(step_index).is_some_and(|step| step.multi_select) {
-                if let Some(group) = self.interaction_choice_groups.get_mut(step_index) {
+                if let Some(group) = self.interaction_panel.interaction_choice_groups.get_mut(step_index) {
                     if let Some(index) = group.iter().position(|id| id == &choice_id) {
                         let _removed = group.remove(index);
                     } else {
@@ -428,7 +433,7 @@ impl DesktopView {
                 cx.notify();
                 return;
             }
-            if let Some(selected) = self.interaction_choice_ids.get_mut(step_index) {
+            if let Some(selected) = self.interaction_panel.interaction_choice_ids.get_mut(step_index) {
                 *selected = Some(choice_id);
             }
             self.clear_error();
@@ -438,13 +443,13 @@ impl DesktopView {
         // Immediate choices are select-then-confirm: activating the checked
         // card is a Kit-level no-op, so without a selection step the
         // preselected row could never be submitted by mouse.
-        if !interaction_render::visible_choices(interaction, self.interaction_step_index)
+        if !interaction_render::visible_choices(interaction, self.interaction_panel.interaction_step_index)
             .iter()
             .any(|choice| choice.id == choice_id)
         {
             return;
         }
-        self.interaction_immediate_choice_id = Some(choice_id);
+        self.interaction_panel.interaction_immediate_choice_id = Some(choice_id);
         self.clear_error();
         cx.notify();
     }
@@ -454,13 +459,13 @@ impl DesktopView {
     /// checked row, the Confirm button and arrow keys can never disagree.
     /// Digits keep their immediate-commit contract; arrows only select.
     pub(super) fn move_interaction_choice(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending_interaction_response.is_some() {
+        if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
-        let Some(interaction) = self.interaction.clone() else {
+        let Some(interaction) = self.interaction_panel.interaction.clone() else {
             return;
         };
-        let step_index = self.interaction_step_index;
+        let step_index = self.interaction_panel.interaction_step_index;
         let choices = interaction_render::visible_choices(&interaction, step_index);
         if choices.len() < 2 {
             return;
@@ -469,7 +474,10 @@ impl DesktopView {
             return;
         }
         let current_id = if interaction_render::is_wizard_interaction(&interaction) {
-            self.interaction_choice_ids.get(step_index).and_then(|id| id.clone())
+            self.interaction_panel
+                .interaction_choice_ids
+                .get(step_index)
+                .and_then(|id| id.clone())
         } else {
             self.effective_immediate_choice_id()
         };
@@ -496,11 +504,18 @@ impl DesktopView {
     /// (`interaction_choice_bounds`); a no-op when the row is already visible
     /// or has not been painted yet.
     fn reveal_interaction_choice(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(row) = self.interaction_choice_bounds.borrow().get(index).copied().flatten() else {
+        let Some(row) = self
+            .interaction_panel
+            .interaction_choice_bounds
+            .borrow()
+            .get(index)
+            .copied()
+            .flatten()
+        else {
             return;
         };
-        let viewport = self.interaction_scroll.bounds();
-        let mut offset = self.interaction_scroll.offset();
+        let viewport = self.interaction_panel.interaction_scroll.bounds();
+        let mut offset = self.interaction_panel.interaction_scroll.offset();
         if row.top() < viewport.top() {
             offset.y += viewport.top() - row.top();
         } else if row.bottom() > viewport.bottom() {
@@ -508,21 +523,26 @@ impl DesktopView {
         } else {
             return;
         }
-        let max = self.interaction_scroll.max_offset().y;
+        let max = self.interaction_panel.interaction_scroll.max_offset().y;
         offset.y = offset.y.clamp(-max, px(0.));
-        self.interaction_scroll.set_offset(point(offset.x, offset.y));
+        self.interaction_panel.interaction_scroll.set_offset(point(offset.x, offset.y));
         cx.notify();
     }
 
     /// Submit the highlighted immediate choice (mouse selection, else the
     /// service default). Digit shortcuts bypass this and commit directly.
     pub(super) fn confirm_immediate_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending_interaction_response.is_some() {
+        if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
         // Wizards commit through Next/Submit with per-step answers; a single
         // immediate choice would silently discard the other steps.
-        if self.interaction.as_ref().is_some_and(interaction_render::is_wizard_interaction) {
+        if self
+            .interaction_panel
+            .interaction
+            .as_ref()
+            .is_some_and(interaction_render::is_wizard_interaction)
+        {
             return;
         }
         let Some(choice_id) = self.effective_immediate_choice_id() else {
@@ -534,17 +554,18 @@ impl DesktopView {
     /// The row Confirm submits: the mouse selection when it still names a
     /// visible row, else the service default (selected row, else first row).
     pub(super) fn effective_immediate_choice_id(&self) -> Option<String> {
-        let interaction = self.interaction.as_ref()?;
-        let choices = interaction_render::visible_choices(interaction, self.interaction_step_index);
+        let interaction = self.interaction_panel.interaction.as_ref()?;
+        let choices = interaction_render::visible_choices(interaction, self.interaction_panel.interaction_step_index);
         if choices.is_empty() {
             return None;
         }
         if self
+            .interaction_panel
             .interaction_immediate_choice_id
             .as_deref()
             .is_some_and(|selected| choices.iter().any(|choice| choice.id == selected))
         {
-            return self.interaction_immediate_choice_id.clone();
+            return self.interaction_panel.interaction_immediate_choice_id.clone();
         }
         choices
             .iter()
@@ -554,30 +575,40 @@ impl DesktopView {
     }
 
     fn store_current_interaction_answer(&mut self, cx: &App) {
-        if self.interaction.as_ref().is_none_or(|interaction| interaction.steps.is_empty()) {
+        if self
+            .interaction_panel
+            .interaction
+            .as_ref()
+            .is_none_or(|interaction| interaction.steps.is_empty())
+        {
             return;
         }
         let answer = self.question_answer.read(cx).value().to_string();
-        if let Some(stored) = self.interaction_answer_texts.get_mut(self.interaction_step_index) {
+        if let Some(stored) = self
+            .interaction_panel
+            .interaction_answer_texts
+            .get_mut(self.interaction_panel.interaction_step_index)
+        {
             *stored = (!answer.trim().is_empty()).then_some(answer);
         }
     }
 
     pub(super) fn show_interaction_step(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending_interaction_response.is_some()
-            || index == self.interaction_step_index
-            || self.interaction.as_ref().is_none_or(|interaction| {
+        if self.interaction_panel.pending_interaction_response.is_some()
+            || index == self.interaction_panel.interaction_step_index
+            || self.interaction_panel.interaction.as_ref().is_none_or(|interaction| {
                 interaction.kind != protocol::InteractionKind::Question || interaction.steps.get(index).is_none()
             })
         {
             return;
         }
         self.store_current_interaction_answer(cx);
-        self.interaction_step_index = index;
+        self.interaction_panel.interaction_step_index = index;
         // Each step is its own page: land at its top, not at the previous
         // step's scroll offset.
-        self.interaction_scroll.set_offset(point(px(0.), px(0.)));
+        self.interaction_panel.interaction_scroll.set_offset(point(px(0.), px(0.)));
         let answer = self
+            .interaction_panel
             .interaction_answer_texts
             .get(index)
             .and_then(Clone::clone)
@@ -588,30 +619,38 @@ impl DesktopView {
     }
 
     pub(super) fn advance_interaction_step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending_interaction_response.is_some() {
+        if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
-        let Some(interaction) = self.interaction.as_ref() else {
+        let Some(interaction) = self.interaction_panel.interaction.as_ref() else {
             return;
         };
         let selected = self
+            .interaction_panel
             .interaction_choice_ids
-            .get(self.interaction_step_index)
+            .get(self.interaction_panel.interaction_step_index)
             .and_then(Option::as_deref);
         if interaction.steps.iter().any(|step| step.multi_select) {
             self.store_current_interaction_answer(cx);
-            let Some(interaction) = self.interaction.as_ref() else {
+            let Some(interaction) = self.interaction_panel.interaction.as_ref() else {
                 return;
             };
             let answered = |index: usize, step: &InteractionStep| {
                 let has_choice = if step.multi_select {
-                    self.interaction_choice_groups.get(index).is_some_and(|ids| !ids.is_empty())
+                    self.interaction_panel
+                        .interaction_choice_groups
+                        .get(index)
+                        .is_some_and(|ids| !ids.is_empty())
                 } else {
-                    self.interaction_choice_ids.get(index).is_some_and(Option::is_some)
+                    self.interaction_panel
+                        .interaction_choice_ids
+                        .get(index)
+                        .is_some_and(Option::is_some)
                 };
                 has_choice
                     || (step.allow_freeform
                         && self
+                            .interaction_panel
                             .interaction_answer_texts
                             .get(index)
                             .and_then(Option::as_ref)
@@ -619,15 +658,15 @@ impl DesktopView {
             };
             if !interaction
                 .steps
-                .get(self.interaction_step_index)
-                .is_some_and(|step| answered(self.interaction_step_index, step))
+                .get(self.interaction_panel.interaction_step_index)
+                .is_some_and(|step| answered(self.interaction_panel.interaction_step_index, step))
             {
                 self.error = Some(rust_i18n::t!("app.composer.choose_option").to_string());
                 cx.notify();
                 return;
             }
-            if self.interaction_step_index + 1 < interaction.steps.len() {
-                self.show_interaction_step(self.interaction_step_index + 1, window, cx);
+            if self.interaction_panel.interaction_step_index + 1 < interaction.steps.len() {
+                self.show_interaction_step(self.interaction_panel.interaction_step_index + 1, window, cx);
                 return;
             }
             if !interaction.steps.iter().enumerate().all(|(index, step)| answered(index, step)) {
@@ -640,16 +679,21 @@ impl DesktopView {
         }
         if !interaction
             .steps
-            .get(self.interaction_step_index)
+            .get(self.interaction_panel.interaction_step_index)
             .is_some_and(|step| step.choices.iter().any(|choice| Some(choice.id.as_str()) == selected))
         {
             self.error = Some(rust_i18n::t!("app.composer.choose_option").to_string());
             cx.notify();
             return;
         }
-        let final_step = self.interaction_step_index + 1 >= interaction.steps.len();
+        let final_step = self.interaction_panel.interaction_step_index + 1 >= interaction.steps.len();
         if final_step {
-            let selections = self.interaction_choice_ids.iter().filter_map(Clone::clone).collect::<Vec<_>>();
+            let selections = self
+                .interaction_panel
+                .interaction_choice_ids
+                .iter()
+                .filter_map(Clone::clone)
+                .collect::<Vec<_>>();
             if selections.len() != interaction.steps.len() {
                 self.error = Some(rust_i18n::t!("app.composer.choose_all_options").to_string());
                 cx.notify();
@@ -657,7 +701,7 @@ impl DesktopView {
             }
             self.submit_interaction(selections, false, window, cx);
         } else {
-            self.show_interaction_step(self.interaction_step_index + 1, window, cx);
+            self.show_interaction_step(self.interaction_panel.interaction_step_index + 1, window, cx);
         }
     }
 }

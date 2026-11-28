@@ -97,11 +97,16 @@ impl DesktopView {
     fn process_drained_event(&mut self, event: BackendEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let accepted_decision = matches!(&event,
             BackendEvent::InteractionResponded { identity, error: None }
-                if self.pending_interaction_response.as_deref() == Some(identity.interaction_id.as_str()))
-            && self.interaction_focus.contains_focused(window, cx);
+                if self.interaction_panel.pending_interaction_response.as_deref() == Some(identity.interaction_id.as_str()))
+            && self.interaction_panel.interaction_focus.contains_focused(window, cx);
         let new_interaction = matches!(&event, BackendEvent::Interaction(_));
         let previous_interaction_id = new_interaction
-            .then(|| self.interaction.as_ref().map(|interaction| interaction.interaction_id.clone()))
+            .then(|| {
+                self.interaction_panel
+                    .interaction
+                    .as_ref()
+                    .map(|interaction| interaction.interaction_id.clone())
+            })
             .flatten();
         self.notify_agent_activity(&event, window, cx);
         self.notify_turn_undo(&event, window, cx);
@@ -140,8 +145,14 @@ impl DesktopView {
         }
         let interaction_replaced = new_interaction
             && previous_interaction_id.as_deref()
-                != self.interaction.as_ref().map(|interaction| interaction.interaction_id.as_str());
-        if (self.interaction.is_none() || interaction_replaced) && !self.question_answer.read(cx).value().is_empty() {
+                != self
+                    .interaction_panel
+                    .interaction
+                    .as_ref()
+                    .map(|interaction| interaction.interaction_id.as_str());
+        if (self.interaction_panel.interaction.is_none() || interaction_replaced)
+            && !self.question_answer.read(cx).value().is_empty()
+        {
             self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
         }
         let overlay_open = self.current_route() != Route::Workspace
@@ -155,7 +166,7 @@ impl DesktopView {
             || self.workspace_files.file_rename.is_some()
             || self.about_open;
         if interaction_replaced && !overlay_open && !self.terminal_panel.terminal_focus.contains_focused(window, cx) {
-            if self.interaction.as_ref().is_some_and(|interaction| {
+            if self.interaction_panel.interaction.as_ref().is_some_and(|interaction| {
                 interaction.kind == protocol::InteractionKind::Question
                     && interaction.steps.first().is_some_and(|step| step.allow_freeform)
             }) {
@@ -163,10 +174,10 @@ impl DesktopView {
             } else if self.composer_panel.composer.read(cx).value().trim().is_empty() {
                 // Digit shortcuts commit approval choices, so a pending draft
                 // keeps focus: keystrokes mid-sentence must not become grants.
-                self.interaction_focus.focus(window, cx);
+                self.interaction_panel.interaction_focus.focus(window, cx);
             }
         }
-        if accepted_decision && self.interaction.is_none() && !overlay_open {
+        if accepted_decision && self.interaction_panel.interaction.is_none() && !overlay_open {
             self.focus_composer(window, cx);
         }
         self.restore_focus_after_review_close(window, cx);
@@ -211,6 +222,7 @@ impl DesktopView {
                 if self.selected_session_id.as_deref() != Some(interaction.session_id.as_str())
                     || !current_turn
                     || self
+                        .interaction_panel
                         .interaction
                         .as_ref()
                         .is_some_and(|current| current.interaction_id == interaction.interaction_id)

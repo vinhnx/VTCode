@@ -129,7 +129,7 @@ fn deliver(
 fn focus_panel(view: &Entity<DesktopView>, window: AnyWindowHandle, cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.interaction_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.interaction_panel.interaction_focus.focus(window, cx));
         window.render_frame(cx);
     })
     .unwrap();

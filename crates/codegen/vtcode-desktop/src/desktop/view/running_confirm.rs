@@ -103,7 +103,8 @@ impl DesktopView {
     }
 
     fn execute_running_switch(&mut self, switch: RunningSwitch, cx: &mut Context<Self>) {
-        if self.workspace != switch.workspace || self.backend.is_none() || self.interaction.is_some() {
+        if self.workspace != switch.workspace || self.backend.is_none() || self.interaction_panel.interaction.is_some()
+        {
             self.error = Some(rust_i18n::t!("app.session.running_switch_failed").to_string());
             cx.notify();
             return;

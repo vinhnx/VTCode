@@ -97,7 +97,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
                 session_id: "new".into(), turn_id: "session-start".into(), interaction_id: "question".into(), cancelled: true,
             }, error: Some("Decision rejected".into()) }, cx);
             assert!(view.first_submission.is_some(), "a failed decision must not send or discard the prompt");
-            assert!(view.interaction.is_some());
+            assert!(view.interaction_panel.interaction.is_some());
             view.submit_interaction(Vec::new(), true, window, cx);
         });
         assert!(matches!(requests.try_recv(), Ok(BackendCommand::Request { method, .. }) if method == vtcode_desktop_protocol::method::INTERACTION_RESPOND));
@@ -161,7 +161,7 @@ fn pending_startup_send_can_be_kept_as_a_draft(cx: &mut TestAppContext) {
                 echo_id: "echo".into(),
                 delivery_uncertain: false,
             });
-            view.interaction = Some(InteractionRequest {
+            view.interaction_panel.interaction = Some(InteractionRequest {
                 session_id: "new".into(),
                 turn_id: "session-start".into(),
                 interaction_id: "question".into(),
@@ -181,7 +181,7 @@ fn pending_startup_send_can_be_kept_as_a_draft(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             assert!(view.first_submission.is_none());
             assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "Keep this");
-            view.pending_interaction_response = Some("question".into());
+            view.interaction_panel.pending_interaction_response = Some("question".into());
             view.handle_backend_event(
                 BackendEvent::InteractionResponded {
                     identity: InteractionResponseIdentity {
@@ -656,11 +656,11 @@ fn interaction_notifications_preserve_startup_questions_and_reject_stale_turns(c
             };
             view.handle_backend_event(request("other-session", "active-turn", "wrong-session"), cx);
             view.handle_backend_event(request("session", "old-turn", "wrong-turn"), cx);
-            assert!(view.interaction.is_none());
+            assert!(view.interaction_panel.interaction.is_none());
             view.handle_backend_event(request("session", "session-start", "startup-question"), cx);
-            assert_eq!(view.interaction.as_ref().unwrap().interaction_id, "startup-question");
+            assert_eq!(view.interaction_panel.interaction.as_ref().unwrap().interaction_id, "startup-question");
             view.handle_backend_event(request("session", "active-turn", "current-question"), cx);
-            assert_eq!(view.interaction.as_ref().unwrap().interaction_id, "current-question");
+            assert_eq!(view.interaction_panel.interaction.as_ref().unwrap().interaction_id, "current-question");
         });
     })
     .unwrap();
@@ -703,7 +703,7 @@ fn multi_step_question_progress_tracks_the_runtime_step_order(cx: &mut TestAppCo
     .collect();
     view.update(cx, |view, cx| {
         view.backend = Some(BackendHandle { commands });
-        view.interaction = Some(InteractionRequest {
+        view.interaction_panel.interaction = Some(InteractionRequest {
             session_id: "session".into(),
             turn_id: "turn".into(),
             interaction_id: "question-wizard".into(),
@@ -717,9 +717,9 @@ fn multi_step_question_progress_tracks_the_runtime_step_order(cx: &mut TestAppCo
             selected_choice_ids: Vec::new(),
             plan_markdown: None,
         });
-        view.interaction_step_index = 0;
-        view.interaction_choice_ids = vec![None; 3];
-        view.interaction_answer_texts = vec![None; 3];
+        view.interaction_panel.interaction_step_index = 0;
+        view.interaction_panel.interaction_choice_ids = vec![None; 3];
+        view.interaction_panel.interaction_answer_texts = vec![None; 3];
         cx.notify();
     });
 
@@ -751,7 +751,7 @@ fn multi_step_question_progress_tracks_the_runtime_step_order(cx: &mut TestAppCo
         window.click("interaction-question-choice-workspace", cx);
         window.render_frame(cx);
         assert_eq!(
-            view.read(cx).interaction_choice_ids[0].as_deref(),
+            view.read(cx).interaction_panel.interaction_choice_ids[0].as_deref(),
             Some("workspace"),
             "selecting a radio must update VT Code's controlled interaction state"
         );
@@ -762,7 +762,7 @@ fn multi_step_question_progress_tracks_the_runtime_step_order(cx: &mut TestAppCo
         assert_eq!(window.find("interaction-question-choice-workspace").selected(), Some(false));
         assert_eq!(window.find("interaction-question-choice-another-workspace").selected(), Some(true));
         assert_eq!(
-            view.read(cx).interaction_choice_ids[0].as_deref(),
+            view.read(cx).interaction_panel.interaction_choice_ids[0].as_deref(),
             Some("another-workspace"),
             "selecting another radio must update the controlled interaction state"
         );
@@ -844,7 +844,7 @@ fn startup_interaction_refreshes_webmcp_availability_on_question_and_answer(cx: 
             },
             cx,
         );
-        view.pending_interaction_response = Some("question".into());
+        view.interaction_panel.pending_interaction_response = Some("question".into());
         view.handle_backend_event(
             BackendEvent::InteractionResponded {
                 identity: InteractionResponseIdentity {
@@ -857,7 +857,7 @@ fn startup_interaction_refreshes_webmcp_availability_on_question_and_answer(cx: 
             },
             cx,
         );
-        assert!(view.interaction.is_none());
+        assert!(view.interaction_panel.interaction.is_none());
         assert_eq!(view.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
     });
     for _ in 0..2 {

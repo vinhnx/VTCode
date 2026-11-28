@@ -78,7 +78,7 @@ impl DesktopView {
     pub(super) fn can_reload_cli_settings(&self) -> bool {
         self.workspace.is_some()
             && self.workspace_switch_idle()
-            && self.interaction.is_none()
+            && self.interaction_panel.interaction.is_none()
             && !self.has_unresolved_submission()
             && !self.attachments_picker_open
             && self.attachments_task.is_none()

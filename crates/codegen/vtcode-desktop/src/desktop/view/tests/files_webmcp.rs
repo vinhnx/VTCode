@@ -502,9 +502,9 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                 view.inspector.selected_change = Some("old.rs".into());
                 view.attachments
                     .push(vtcode_desktop_protocol::TurnAttachment { path: "old.rs".into(), text: "old code".into() });
-                view.interaction_choice_ids.push(Some("old-choice".into()));
-                view.interaction_answer_texts.push(Some("old answer".into()));
-                view.interaction_step_index = 2;
+                view.interaction_panel.interaction_choice_ids.push(Some("old-choice".into()));
+                view.interaction_panel.interaction_answer_texts.push(Some("old answer".into()));
+                view.interaction_panel.interaction_step_index = 2;
                 view.attachments_picker_open = true;
                 if method == vtcode_desktop_protocol::method::SESSION_LOAD {
                     view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
@@ -536,9 +536,9 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                 assert!(view.inspector.change_viewer.is_some());
                 assert_eq!(view.attachments.len(), 1);
                 assert_eq!(view.attachments[0].path, "old.rs");
-                assert_eq!(view.interaction_choice_ids, vec![Some("old-choice".to_string())]);
-                assert_eq!(view.interaction_answer_texts, vec![Some("old answer".to_string())]);
-                assert_eq!(view.interaction_step_index, 2);
+                assert_eq!(view.interaction_panel.interaction_choice_ids, vec![Some("old-choice".to_string())]);
+                assert_eq!(view.interaction_panel.interaction_answer_texts, vec![Some("old answer".to_string())]);
+                assert_eq!(view.interaction_panel.interaction_step_index, 2);
                 assert!(view.attachments_picker_open);
                 // The loop shares one view: the LOAD leg's restored row plus
                 // this leg's seeded rows (answer + diff card mirror) all
@@ -557,9 +557,9 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
             assert!(view.inspector.selected_change.is_none(), "{method}");
             assert!(view.inspector.change_viewer.is_none(), "{method}");
             assert!(view.attachments.is_empty(), "{method}");
-            assert!(view.interaction_choice_ids.is_empty(), "{method}");
-            assert!(view.interaction_answer_texts.is_empty(), "{method}");
-            assert_eq!(view.interaction_step_index, 0, "{method}");
+            assert!(view.interaction_panel.interaction_choice_ids.is_empty(), "{method}");
+            assert!(view.interaction_panel.interaction_answer_texts.is_empty(), "{method}");
+            assert_eq!(view.interaction_panel.interaction_step_index, 0, "{method}");
             assert!(!view.attachments_picker_open, "{method}");
             if method == vtcode_desktop_protocol::method::SESSION_LOAD {
                 assert_eq!(view.transcript.get(0).unwrap().text, "Restored answer");

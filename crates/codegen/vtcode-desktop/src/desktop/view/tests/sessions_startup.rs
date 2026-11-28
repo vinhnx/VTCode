@@ -83,7 +83,7 @@ fn inactive_agent_events_post_system_notices_and_click_reopens_the_window(cx: &m
                 }))
                 .unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert!(view.interaction.is_some());
+            assert!(view.interaction_panel.interaction.is_some());
         });
         window.render_frame(cx);
         assert!(window.notifications(cx).is_empty(), "background notices do not duplicate an in-app toast");

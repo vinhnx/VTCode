@@ -244,7 +244,7 @@ fn arriving_approval_does_not_take_focus_from_modal(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         assert!(view.read(cx).about_focus.contains_focused(window, cx));
-        assert!(!view.read(cx).interaction_focus.contains_focused(window, cx));
+        assert!(!view.read(cx).interaction_panel.interaction_focus.contains_focused(window, cx));
     })
     .unwrap();
 }
@@ -286,7 +286,7 @@ fn arriving_approval_preserves_terminal_focus(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         assert!(view.read(cx).terminal_panel.terminal_focus.contains_focused(window, cx));
-        assert!(!view.read(cx).interaction_focus.contains_focused(window, cx));
+        assert!(!view.read(cx).interaction_panel.interaction_focus.contains_focused(window, cx));
     })
     .unwrap();
 }
@@ -324,7 +324,7 @@ fn arriving_approval_preserves_composer_draft_focus(cx: &mut TestAppContext) {
                 .focus_handle(cx)
                 .is_focused(window)
         );
-        assert!(!view.read(cx).interaction_focus.contains_focused(window, cx));
+        assert!(!view.read(cx).interaction_panel.interaction_focus.contains_focused(window, cx));
         window.press("2", cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "mid-sentence draft2");
     })
@@ -401,7 +401,7 @@ fn wizard_choice_identity_follows_the_choice_id_not_its_slot(cx: &mut TestAppCon
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert_eq!(view.interaction_choice_ids[0].as_deref(), Some("beta"));
+        assert_eq!(view.interaction_panel.interaction_choice_ids[0].as_deref(), Some("beta"));
     });
 }
 
@@ -483,8 +483,8 @@ fn digits_never_commit_while_freeform_answer_is_focused(cx: &mut TestAppContext)
     .unwrap();
     assert!(requests.try_recv().is_err(), "typing digits must not commit a row");
     view.update(cx, |view, _cx| {
-        assert!(view.interaction.is_some(), "the prompt stays open");
-        assert!(view.pending_interaction_response.is_none(), "nothing is in flight");
+        assert!(view.interaction_panel.interaction.is_some(), "the prompt stays open");
+        assert!(view.interaction_panel.pending_interaction_response.is_none(), "nothing is in flight");
     });
 }
 
@@ -511,7 +511,7 @@ fn clicking_choice_row_selects_without_submitting(cx: &mut TestAppContext) {
     assert!(requests.try_recv().is_err(), "selecting a row never submits");
     view.update(cx, |view, _cx| {
         assert_eq!(view.effective_immediate_choice_id().as_deref(), Some("stop"));
-        assert!(view.pending_interaction_response.is_none(), "nothing is in flight");
+        assert!(view.interaction_panel.pending_interaction_response.is_none(), "nothing is in flight");
     });
 }
 
@@ -601,8 +601,8 @@ fn confirm_ignores_wizard_questions(cx: &mut TestAppContext) {
     .unwrap();
     assert!(requests.try_recv().is_err(), "confirm never submits a wizard step");
     view.update(cx, |view, _cx| {
-        assert!(view.interaction.is_some(), "the wizard stays open");
-        assert!(view.pending_interaction_response.is_none(), "nothing is in flight");
+        assert!(view.interaction_panel.interaction.is_some(), "the wizard stays open");
+        assert!(view.interaction_panel.pending_interaction_response.is_none(), "nothing is in flight");
     });
 }
 
@@ -676,7 +676,7 @@ fn digit_selects_without_submitting_for_question_steps(cx: &mut TestAppContext) 
     assert!(requests.try_recv().is_err(), "selecting a question row never submits");
     view.update(cx, |view, _cx| {
         assert_eq!(
-            view.interaction_choice_ids.first().and_then(Option::as_deref),
+            view.interaction_panel.interaction_choice_ids.first().and_then(Option::as_deref),
             Some("second"),
             "the digit updates the controlled step selection"
         );
@@ -720,7 +720,7 @@ fn hovering_choice_card_never_selects_or_commits(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(window.find("interaction-question-choice-first").selected(), Some(false));
         assert_eq!(window.find("interaction-question-choice-second").selected(), Some(false));
-        assert!(view.read(cx).pending_interaction_response.is_none(), "hover never submits");
+        assert!(view.read(cx).interaction_panel.pending_interaction_response.is_none(), "hover never submits");
         // Hover leaves the card fully interactive: the same row still selects.
         window.click("interaction-question-choice-second", cx);
         window.render_frame(cx);
@@ -951,7 +951,10 @@ fn multi_select_checkboxes_toggle_and_submit_grouped_choices(cx: &mut TestAppCon
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert_eq!(view.interaction_choice_groups, vec![vec!["first".to_string(), "second".to_string()]])
+        assert_eq!(
+            view.interaction_panel.interaction_choice_groups,
+            vec![vec!["first".to_string(), "second".to_string()]]
+        )
     });
     assert!(requests.try_recv().is_err());
     cx.update_window(window, |_, window, cx| {
@@ -975,7 +978,7 @@ fn multi_select_space_activates_only_the_focused_checkbox(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("interaction-checkbox-second", cx);
-        view.update(cx, |view, cx| view.interaction_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.interaction_panel.interaction_focus.focus(window, cx));
         window.render_frame(cx);
         for _ in 0..20 {
             if window.find("interaction-checkbox-second").focused() == Some(true) {
@@ -989,6 +992,6 @@ fn multi_select_space_activates_only_the_focused_checkbox(cx: &mut TestAppContex
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert_eq!(view.interaction_choice_groups, vec![Vec::<String>::new()]);
+        assert_eq!(view.interaction_panel.interaction_choice_groups, vec![Vec::<String>::new()]);
     });
 }
