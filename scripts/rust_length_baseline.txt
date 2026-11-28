@@ -73,7 +73,6 @@ crates/codegen/vtcode-llm/src/providers/anthropic/capabilities.rs=904
 crates/codegen/vtcode-llm/src/providers/anthropic/compat.rs=893
 crates/codegen/vtcode-llm/src/providers/anthropic/provider.rs=842
 crates/codegen/vtcode-llm/src/providers/anthropic_types.rs=844
-crates/codegen/vtcode-llm/src/providers/gemini/helpers/request.rs=988
 crates/codegen/vtcode-llm/src/providers/huggingface/mod.rs=899
 crates/codegen/vtcode-llm/src/providers/local_server.rs=901
 crates/codegen/vtcode-llm/src/providers/merge_gateway_contract.rs=896
