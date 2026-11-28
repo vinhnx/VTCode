@@ -15,6 +15,14 @@ pub(super) fn generate_suggested_options(question: &RequestUserInputQuestion) ->
     }
     let global_context = global_context.to_lowercase();
 
+    // A closed yes/no question must offer Yes/No, never planning strategies:
+    // canned "Proceed with best default (Recommended)" answers to "Do you
+    // approve the plan? (yes/no)" let the model claim approval that the user
+    // never gave (session 20261016T093533Z). No option is pre-recommended.
+    if is_binary_question(&question_context) {
+        return Some(binary_options());
+    }
+
     let intent = classify_question_intent(&question_context, &metadata_context);
     let mut options = match intent {
         QuestionIntent::OutcomeAndConstraints => outcome_and_constraint_options(),
@@ -192,6 +200,55 @@ fn generic_improvement_options() -> Vec<RequestUserInputOption> {
         RequestUserInputOption {
             label: "Deep quality pass".to_string(),
             description: "Prioritize thoroughness, including stronger tests and operational guardrails.".to_string(),
+        },
+    ]
+}
+
+/// Whether a lowercased question is a closed yes/no question: an explicit
+/// `(yes/no)`-style marker, or an auxiliary-verb question without listed
+/// alternatives ("Should I use A or B?" is not binary).
+pub(super) fn is_binary_question(question: &str) -> bool {
+    let question = question.trim();
+    if ["(yes/no)", "(y/n)", "[y/n]", "[yes/no]", "yes or no"]
+        .iter()
+        .any(|marker| question.contains(marker))
+    {
+        return true;
+    }
+    const AUXILIARY_STARTS: &[&str] = &[
+        "do you ",
+        "does ",
+        "did ",
+        "should i ",
+        "should we ",
+        "shall i ",
+        "shall we ",
+        "can i ",
+        "may i ",
+        "is it ",
+        "is this ",
+        "is that ",
+        "are you ",
+        "would you like me to ",
+        "do i ",
+        "will you ",
+        "ok to ",
+        "okay to ",
+    ];
+    question.ends_with('?')
+        && !question.contains(" or ")
+        && AUXILIARY_STARTS.iter().any(|start| question.starts_with(start))
+}
+
+pub(super) fn binary_options() -> Vec<RequestUserInputOption> {
+    vec![
+        RequestUserInputOption {
+            label: "Yes".to_string(),
+            description: "Confirm and continue.".to_string(),
+        },
+        RequestUserInputOption {
+            label: "No".to_string(),
+            description: "Decline; explain what to change instead.".to_string(),
         },
     ]
 }

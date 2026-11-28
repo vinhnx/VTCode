@@ -509,4 +509,33 @@ mod tests {
         let labels = sanitized.iter().map(|option| option.label.as_str()).collect::<Vec<_>>();
         assert_eq!(labels, vec!["A (Recommended)", "B"]);
     }
+
+    #[test]
+    fn binary_questions_get_yes_no_options_not_planning_strategies() {
+        for text in [
+            "Do you approve the proposed plan? (yes/no)",
+            "Should I proceed with the migration?",
+            "Is it okay to delete the generated files?",
+        ] {
+            let question = RequestUserInputQuestion {
+                multi_select: false,
+                id: "q1".to_string(),
+                header: "Confirm".to_string(),
+                question: text.to_string(),
+                options: None,
+                focus_area: None,
+                analysis_hints: Vec::new(),
+            };
+            let resolved = resolve_question_options(std::slice::from_ref(&question));
+            let labels: Vec<_> = resolved[0]
+                .as_ref()
+                .expect("options")
+                .iter()
+                .map(|option| option.label.clone())
+                .collect();
+            assert_eq!(labels, ["Yes", "No"], "{text}");
+        }
+        assert!(!super::suggestions::is_binary_question("should i use postgres or sqlite?"));
+        assert!(!super::suggestions::is_binary_question("what is the highest-impact decision?"));
+    }
 }
