@@ -480,19 +480,6 @@ async fn test_create_with_new_structure_replaces_checklist() {
     assert_eq!(replaced["checklist"]["completed"], 0);
 }
 
-#[test]
-fn task_tracker_descriptions_state_that_repeat_create_replaces() {
-    for planning_active in [false, true] {
-        let description = task_tracker_description_for_workflow(planning_active);
-        assert!(
-            description.contains("Calling action=create again replaces"),
-            "planning_active={planning_active}: {description}"
-        );
-        assert!(!description.contains("subsequent calls update"), "planning_active={planning_active}");
-    }
-    assert!(task_tracker_description_for_workflow(false).contains("no-op"));
-}
-
 #[tokio::test]
 async fn test_update_supports_bulk_item_sync() {
     let temp = TempDir::new().unwrap();
@@ -802,5 +789,29 @@ async fn flat_mode_reports_tracker_file_on_every_action() {
         assert_eq!(result["status"], status, "{call}");
         assert_eq!(result["tracker_file"], expected, "{call}");
         assert!(result.get("task_file").is_none(), "{call}");
+    }
+}
+
+#[test]
+fn both_tracker_descriptions_state_the_shared_create_contract() {
+    for planning_active in [false, true] {
+        let description = task_tracker_description_for_workflow(planning_active);
+        for expected in [
+            "keeps the active checklist and its progress",
+            "is a no-op when they match exactly",
+            "otherwise replaces it",
+            "starts a checklist when none exists",
+        ] {
+            assert!(
+                description.contains(expected),
+                "planning_active={planning_active} missing {expected:?}: {description}"
+            );
+        }
+        for stale in [
+            "subsequent calls update",
+            "replaces the plan task list and its progress",
+        ] {
+            assert!(!description.contains(stale), "planning_active={planning_active} still says {stale:?}");
+        }
     }
 }
