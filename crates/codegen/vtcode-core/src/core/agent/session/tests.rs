@@ -279,3 +279,32 @@ fn push_warning_inserts_elision_marker_at_cap() {
     assert!(!state.warnings.iter().any(|w| w == "overflow A"));
     assert!(!state.warnings.iter().any(|w| w == "overflow B"));
 }
+
+/// Sessions 20261023T163607Z / 172941Z / 173320Z: every tool-only turn hashed
+/// the same empty text, so distinct research fired the stagnation nudge on
+/// every turn after the fourth.
+#[test]
+fn distinct_tool_only_turns_are_not_stagnation_but_identical_ones_are() {
+    use crate::llm::provider::ToolCall;
+    let mut state = AgentSessionState::new("session".to_string(), 64, 16_000);
+    for turn in 0..8 {
+        let call =
+            ToolCall::function(format!("call_{turn}"), "read_file".to_string(), format!("{{\"path\":\"f{turn}.rs\"}}"));
+        state
+            .messages_mut()
+            .push(Message::assistant_with_tools(String::new(), vec![call]));
+        assert!(!state.record_progress_hash_and_check_stagnation(), "distinct call {turn} is progress");
+    }
+
+    let mut repeating = AgentSessionState::new("session".to_string(), 64, 16_000);
+    let mut stagnant = false;
+    for turn in 0..8 {
+        let call =
+            ToolCall::function(format!("call_{turn}"), "read_file".to_string(), "{\"path\":\"same.rs\"}".to_string());
+        repeating
+            .messages_mut()
+            .push(Message::assistant_with_tools(String::new(), vec![call]));
+        stagnant |= repeating.record_progress_hash_and_check_stagnation();
+    }
+    assert!(stagnant, "identical repeated calls remain stagnation");
+}

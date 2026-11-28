@@ -394,6 +394,14 @@ impl AgentSessionState {
                 }
             }
         }
+        // Tool-only turns carry empty text; without the calls every such turn
+        // hashed identically and distinct research tripped the stagnation nudge.
+        for call in last_assistant.tool_calls.iter().flatten() {
+            if let Some(function) = &call.function {
+                function.name.hash(&mut hasher);
+                function.arguments.hash(&mut hasher);
+            }
+        }
         Some(hasher.finish())
     }
 
