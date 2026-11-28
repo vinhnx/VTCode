@@ -18,7 +18,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-token".into(),
                 "assistant".into(),
@@ -111,7 +111,7 @@ fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
     cx.update_window(code_window, |_, window, cx| {
         code_view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-code".into(),
                 "assistant".into(),
@@ -152,7 +152,7 @@ fn assistant_prose_measure_follows_the_column_minus_title_inset(cx: &mut TestApp
     let (window, view) = open_desktop_sized(cx, 1600., 900.);
     view.update(cx, |view, _| {
         view.sidebar_open = false;
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
         view.transcript.push(TranscriptItem::new(
             "measure-prose".into(),
             "assistant".into(),
@@ -225,7 +225,7 @@ fn wide_tables_stay_inside_the_conversation_column(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-table".into(),
                 "assistant".into(),
@@ -274,7 +274,7 @@ fn edited_files_card_aligns_with_assistant_prose_and_tool_titles(cx: &mut TestAp
     let (window, view) = open_desktop_sized(cx, 1600., 900.);
     view.update(cx, |view, _| {
         view.sidebar_open = false;
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
         view.transcript
             .push(TranscriptItem::new("card-tool".into(), "tool".into(), "Edit".into(), "completed".into()));
         let mut answer = TranscriptItem::new(

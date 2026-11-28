@@ -9,7 +9,7 @@ fn composer_model_summary_refreshes_effort_and_processing_tier_after_cli_acknowl
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             let mut configuration = runtime_options_config();
             let options = configuration.session_options.as_mut().unwrap();
             options.speed = Some("ULTRAFAST".into());
@@ -759,7 +759,7 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert!(view.read(cx).composer_panel.composer.read(cx).value().is_empty());
     });
 }

@@ -361,7 +361,7 @@ impl DesktopView {
         if let Some(viewer) = self.workspace_review.as_ref().and_then(|review| review.viewer.as_ref()) {
             sync(viewer, cx);
         }
-        if let Some(viewer) = self.change_viewer.as_ref() {
+        if let Some(viewer) = self.inspector.change_viewer.as_ref() {
             sync(viewer, cx);
         }
     }

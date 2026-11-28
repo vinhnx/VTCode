@@ -57,7 +57,7 @@ impl DesktopView {
         self.inspector_width = preferences.inspector_width();
         self.apply_typography(cx);
         self.refresh_dock_icon();
-        self.inspector_open = false;
+        self.inspector.inspector_open = false;
         cx.notify();
     }
 
@@ -67,7 +67,7 @@ impl DesktopView {
     pub(in crate::desktop::view) fn save_preferences(&mut self) {
         self.layout_save_pending = false;
         self.preferences.theme = Some(self.theme_id.clone());
-        self.preferences.inspector_open = Some(self.inspector_open);
+        self.preferences.inspector_open = Some(self.inspector.inspector_open);
         self.preferences.zen_mode = Some(self.zen_mode);
         self.preferences.set_widths(self.sidebar_width, self.inspector_width);
         self.preferences

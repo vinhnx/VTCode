@@ -7,8 +7,9 @@ pub(super) use kinds::*;
 impl DesktopView {
     /// Entry indexes matching the active kind filter, newest first.
     pub(super) fn visible_change_indexes(&self) -> Vec<usize> {
-        let filter = self.change_kind_filter;
-        self.changes
+        let filter = self.inspector.change_kind_filter;
+        self.inspector
+            .changes
             .entries()
             .iter()
             .enumerate()
@@ -19,7 +20,7 @@ impl DesktopView {
 
     /// Toggle the Changes list kind filter; selecting the active kind clears it.
     pub(super) fn toggle_change_kind_filter(&mut self, kind: DiffFileKind) {
-        self.change_kind_filter = if self.change_kind_filter == Some(kind) {
+        self.inspector.change_kind_filter = if self.inspector.change_kind_filter == Some(kind) {
             None
         } else {
             Some(kind)
@@ -59,11 +60,11 @@ impl DesktopView {
     /// Call after every interaction replacement or clear (Plan) and every
     /// tracker snapshot clear (Tasks).
     pub(super) fn reset_hidden_inspector_tab_if_stranded(&mut self) {
-        if self.inspector_tab == InspectorTab::Plan && !self.has_pending_plan_proposal() {
-            self.inspector_tab = InspectorTab::Changes;
+        if self.inspector.inspector_tab == InspectorTab::Plan && !self.has_pending_plan_proposal() {
+            self.inspector.inspector_tab = InspectorTab::Changes;
         }
-        if self.inspector_tab == InspectorTab::Tasks && self.tracker_snapshot.is_none() {
-            self.inspector_tab = InspectorTab::Changes;
+        if self.inspector.inspector_tab == InspectorTab::Tasks && self.tracker_snapshot.is_none() {
+            self.inspector.inspector_tab = InspectorTab::Changes;
         }
     }
 
@@ -91,22 +92,22 @@ impl DesktopView {
         if self.zen_mode {
             self.zen_inspector_revealed = true;
         }
-        self.inspector_open = true;
+        self.inspector.inspector_open = true;
         self.set_inspector_tab(tab, cx);
     }
 
     fn update_inspector_tab(&mut self, index: usize, reveal: bool, focus: Option<&mut Window>, cx: &mut Context<Self>) {
         let visible = self.visible_inspector_tabs();
         if let Some(tab) = visible.get(index) {
-            self.inspector_tab = *tab;
-            if self.inspector_tab == InspectorTab::Files {
+            self.inspector.inspector_tab = *tab;
+            if self.inspector.inspector_tab == InspectorTab::Files {
                 self.ensure_file_tree(cx);
             }
             if reveal {
-                self.inspector_tabs_scroll.scroll_to_item(index);
+                self.inspector.inspector_tabs_scroll.scroll_to_item(index);
             }
             if let Some(window) = focus {
-                self.inspector_focus.focus(window, cx);
+                self.inspector.inspector_focus.focus(window, cx);
             }
             cx.notify();
         }
@@ -115,7 +116,10 @@ impl DesktopView {
     fn cycle_inspector_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let visible = self.visible_inspector_tabs();
         let count = visible.len();
-        let current = visible.iter().position(|tab| *tab == self.inspector_tab).unwrap_or_default();
+        let current = visible
+            .iter()
+            .position(|tab| *tab == self.inspector.inspector_tab)
+            .unwrap_or_default();
         let index = if forward {
             (current + 1) % count
         } else {
@@ -150,7 +154,7 @@ impl DesktopView {
             .when_some(goal_pin, |panel, pin| panel.child(pin))
             .child(self.render_inspector_tab_bar(cx));
 
-        let content = match self.inspector_tab {
+        let content = match self.inspector.inspector_tab {
             InspectorTab::Changes => self.render_changes_tab(&colors, cx),
             InspectorTab::Files => self.render_inspector_files_tab(cx),
             InspectorTab::Activity => self.render_activity_tab(&colors, cx),
@@ -159,9 +163,9 @@ impl DesktopView {
             InspectorTab::Utilities => self.render_utilities(cx),
             InspectorTab::Plan => self.render_plan_tab(cx),
         };
-        let _changed = self
-            .inspector_motion
-            .update(self.inspector_tab, false, false, cx.background_executor().now());
+        let _changed =
+            self.inspector_motion
+                .update(self.inspector.inspector_tab, false, false, cx.background_executor().now());
         let content = self.inspector_motion.fade(
             div().flex_1().min_h_0().min_w_0().flex().flex_col().child(content),
             true,
@@ -170,7 +174,7 @@ impl DesktopView {
         );
         panel
             .child(content)
-            .when(self.inspector_tab == InspectorTab::Changes, |panel| {
+            .when(self.inspector.inspector_tab == InspectorTab::Changes, |panel| {
                 panel
                     .key_context(key_context::DIFF_REVIEW)
                     .on_action(cx.listener(|view, _: &NextReviewFile, _, cx| view.navigate_change_file(true, cx)))
@@ -228,7 +232,7 @@ impl DesktopView {
     fn render_inspector_tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let inspector_view = cx.entity().downgrade();
-        let selected_tab = self.inspector_tab;
+        let selected_tab = self.inspector.inspector_tab;
         let visible_tabs = self.visible_inspector_tabs();
         let overflow_label = rust_i18n::t!("app.inspector.inspector_tabs").to_string();
         let overflow = desktop_ghost_button("inspector-tabs-menu")
@@ -283,10 +287,10 @@ impl DesktopView {
                 div()
                     .id("inspector-tabs-focus")
                     .test_support()
-                    .track_focus(&self.inspector_focus)
+                    .track_focus(&self.inspector.inspector_focus)
                     .child(
                         desktop_folder_tab_bar("inspector-tabs")
-                            .track_scroll(&self.inspector_tabs_scroll)
+                            .track_scroll(&self.inspector.inspector_tabs_scroll)
                             .suffix(
                                 div().flex().items_center().child(overflow).child(
                                     desktop_ghost_button("close-inspector")
@@ -304,7 +308,7 @@ impl DesktopView {
                             .selected_index(
                                 self.visible_inspector_tabs()
                                     .iter()
-                                    .position(|tab| *tab == self.inspector_tab)
+                                    .position(|tab| *tab == self.inspector.inspector_tab)
                                     .unwrap_or_default(),
                             )
                             .on_click(cx.listener(|view, index: &usize, window, cx| {
@@ -379,7 +383,7 @@ impl DesktopView {
             themes::diff_text_foreground(colors.background, colors.foreground, colors.success, colors.danger);
         let mut body = div().w_full().flex_1().min_h_0().flex().flex_col();
 
-        if self.changes.is_empty() {
+        if self.inspector.changes.is_empty() {
             return empty_state(
                 rust_i18n::t!("app.inspector.empty_changes_title").to_string(),
                 rust_i18n::t!("app.inspector.empty_changes_description").to_string(),
@@ -388,24 +392,28 @@ impl DesktopView {
             .into_any_element();
         }
 
-        let filter = self.change_kind_filter;
+        let filter = self.inspector.change_kind_filter;
         let visible: Rc<Vec<usize>> = Rc::new(self.visible_change_indexes());
         let mut kinds_present = Vec::with_capacity(3);
         for kind in [DiffFileKind::Add, DiffFileKind::Delete, DiffFileKind::Update] {
             // The active filter stays rendered even at zero so it never
             // strands: the toggle that set it is always the toggle that clears it.
-            if filter == Some(kind) || self.changes.entries().iter().any(|entry| entry.kind == kind) {
+            if filter == Some(kind) || self.inspector.changes.entries().iter().any(|entry| entry.kind == kind) {
                 kinds_present.push(kind);
             }
         }
         let files_count = if filter.is_some() {
-            rust_i18n::t!("app.inspector.filtered_count", shown = visible.len(), total = self.changes.entries().len())
-                .to_string()
+            rust_i18n::t!(
+                "app.inspector.filtered_count",
+                shown = visible.len(),
+                total = self.inspector.changes.entries().len()
+            )
+            .to_string()
         } else {
-            rust_i18n::t!("app.inspector.files_count", count = self.changes.entries().len()).to_string()
+            rust_i18n::t!("app.inspector.files_count", count = self.inspector.changes.entries().len()).to_string()
         };
-        let filtered_preview_count = self.changes.filtered_preview_count(filter);
-        let totals = self.changes.totals();
+        let filtered_preview_count = self.inspector.changes.filtered_preview_count(filter);
+        let totals = self.inspector.changes.totals();
         let files_header = panel_header(
             div()
                 .flex()
@@ -470,7 +478,7 @@ impl DesktopView {
         );
 
         let change_row_height = scale_row_height_for_ui_font(CHANGE_ROW_HEIGHT, cx.theme().font_size);
-        let change_sizes = self.change_row_sizes.get(visible.len(), change_row_height);
+        let change_sizes = self.inspector.change_row_sizes.get(visible.len(), change_row_height);
         let max_height = if expanded { 220. } else { 112. };
         let mut visible_rows = 0;
         let mut list_height = 0.;
@@ -498,10 +506,10 @@ impl DesktopView {
                     visible_range
                         .filter_map(|index| {
                             let entry_index = visible.get(index)?;
-                            let entry = view.changes.entries().get(*entry_index)?;
+                            let entry = view.inspector.changes.entries().get(*entry_index)?;
                             let path = entry.path.clone();
-                            let selected = view.selected_change.as_deref() == Some(entry.path.as_str());
-                            let preview_available = view.changes.has_preview(&path);
+                            let selected = view.inspector.selected_change.as_deref() == Some(entry.path.as_str());
+                            let preview_available = view.inspector.changes.has_preview(&path);
                             let file_summary = match (entry.additions, entry.deletions) {
                                 (Some(additions), Some(deletions)) => format!("+{additions} −{deletions}"),
                                 _ if entry.preview_incomplete => {
@@ -590,9 +598,9 @@ impl DesktopView {
                         })
                         .collect::<Vec<_>>()
                 })
-                .track_scroll(&self.change_list_scroll),
+                .track_scroll(&self.inspector.change_list_scroll),
             )
-            .child(Scrollbar::vertical(&self.change_list_scroll));
+            .child(Scrollbar::vertical(&self.inspector.change_list_scroll));
         let mut file_column = div().w_full().flex().flex_col().child(files_header);
         // The filter only earns its row when kinds actually differ, but the row
         // always stays while a filter is active so the toggle can clear it.
@@ -642,8 +650,10 @@ impl DesktopView {
         body = body.child(diff_pane_group(file_column.child(change_list), colors));
 
         // Full syntax-highlighted diff of the selected file.
-        if let (Some(path), Some(viewer)) = (self.selected_change.clone(), self.change_viewer.clone()) {
-            let patch = self.changes.patch_for(&self.transcript, &path);
+        if let (Some(path), Some(viewer)) =
+            (self.inspector.selected_change.clone(), self.inspector.change_viewer.clone())
+        {
+            let patch = self.inspector.changes.patch_for(&self.transcript, &path);
             let rel_path = path.clone();
             let mut viewer_panel = div().w_full().flex_1().min_h_0().flex().flex_col();
             let mut header = div()
@@ -835,7 +845,7 @@ impl DesktopView {
     fn navigate_review_change(&self, next: bool, cx: &mut Context<Self>) {
         let viewer = match &self.workspace_review {
             Some(review) => review.viewer.as_ref(),
-            None => self.change_viewer.as_ref(),
+            None => self.inspector.change_viewer.as_ref(),
         };
         if let Some(viewer) = viewer {
             viewer.update(cx, |viewer, cx| {

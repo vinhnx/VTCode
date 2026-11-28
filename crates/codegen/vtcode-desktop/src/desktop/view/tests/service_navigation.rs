@@ -381,10 +381,10 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
             )
         });
         window.press("cmd-shift-i", cx);
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).preferences.inspector_open, Some(false));
         window.press("cmd-shift-i", cx);
-        assert!(view.read(cx).inspector_open);
+        assert!(view.read(cx).inspector.inspector_open);
         view.update(cx, |view, _| {
             view.selected_session_id = Some("session".into());
             view.running = true;
@@ -458,12 +458,12 @@ fn workspace_shortcuts_match_navigation_and_review_controls(cx: &mut TestAppCont
         window.render_frame(cx);
 
         window.press("cmd-shift-u", cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
 
         window.press("cmd-shift-e", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Files);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Files);
 
         window.press("cmd-shift-g", cx);
         window.render_frame(cx);

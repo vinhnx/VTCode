@@ -781,12 +781,12 @@ impl DesktopView {
         self.output_page_task = None;
         self.output_page_error = None;
         self.selected_output_id = None;
-        self.activity_scroll = VirtualListScrollHandle::new();
-        self.activity_filter = None;
-        self.activity_follow_filter = None;
-        self.activity_seen_head = None;
-        self.change_list_scroll = VirtualListScrollHandle::new();
-        self.tasks_scroll = VirtualListScrollHandle::new();
+        self.inspector.activity_scroll = VirtualListScrollHandle::new();
+        self.inspector.activity_filter = None;
+        self.inspector.activity_follow_filter = None;
+        self.inspector.activity_seen_head = None;
+        self.inspector.change_list_scroll = VirtualListScrollHandle::new();
+        self.inspector.tasks_scroll = VirtualListScrollHandle::new();
         self.restored_review_history_incomplete = false;
         self.restored_activity_history_incomplete = false;
         self.restored_timeline = Arc::new(Vec::new());
@@ -795,12 +795,12 @@ impl DesktopView {
         self.goal_expanded = false;
         self.goal_notified = None;
         self.reset_hidden_inspector_tab_if_stranded();
-        self.changes = ChangesProjection::default();
-        self.selected_change = None;
-        self.selected_change_source = None;
-        self.change_kind_filter = None;
-        self.change_viewer = None;
-        self.change_viewer_dirty = false;
+        self.inspector.changes = ChangesProjection::default();
+        self.inspector.selected_change = None;
+        self.inspector.selected_change_source = None;
+        self.inspector.change_kind_filter = None;
+        self.inspector.change_viewer = None;
+        self.inspector.change_viewer_dirty = false;
         if self.current_route() == Route::Review {
             self.teardown_current_route();
             self.route_history.dismiss_to_workspace();

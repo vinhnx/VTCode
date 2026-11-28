@@ -7,13 +7,16 @@ impl DesktopView {
         let workspace = self
             .workspace_file_name()
             .unwrap_or_else(|| rust_i18n::t!("app.utilities.no_workspace").to_string());
-        let totals = self.changes.totals();
+        let totals = self.inspector.changes.totals();
         let change_accessibility_label = totals.map_or_else(
-            || rust_i18n::t!("app.utilities.changes_unavailable", n = self.changes.entries().len()).to_string(),
+            || {
+                rust_i18n::t!("app.utilities.changes_unavailable", n = self.inspector.changes.entries().len())
+                    .to_string()
+            },
             |(additions, deletions)| {
                 rust_i18n::t!(
                     "app.utilities.changes_totals",
-                    n = self.changes.entries().len(),
+                    n = self.inspector.changes.entries().len(),
                     a = additions,
                     d = deletions
                 )

@@ -24,7 +24,7 @@ fn output_surfaces_show_clean_terminal_text_and_copy_the_capture(cx: &mut TestAp
             item.output = Some(raw.into());
             item.expanded = true;
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
         assert_eq!(window.find("output-body").label(), Some("first error\nsecond"));
@@ -49,7 +49,7 @@ fn empty_tool_capture_does_not_fall_back_to_metadata(cx: &mut TestAppContext) {
             item.output = Some("".into());
             item.expanded = true;
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
         assert!(window.try_find("tool-output-empty-output").is_none());
@@ -67,7 +67,7 @@ fn transcript_opens_full_capture_in_inspector(cx: &mut TestAppContext) {
             item.output = Some(numbered_output_lines(20).into());
             item.expanded = true;
             view.transcript.push(item);
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         // Running rows preview the live tail inline (last N lines only);
@@ -115,7 +115,7 @@ fn long_command_wraps_and_copies_without_overlaying_code(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             let mut item =
                 TranscriptItem::new("long-command".into(), "tool".into(), "Run command".into(), "done".into());
             item.command = Some(command.clone().into());
@@ -214,7 +214,7 @@ fn output_surfaces_never_show_the_structured_envelope(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             view.project_runtime_item(&projected_command("structured-command", raw), false);
             view.transcript.toggle_tool("structured-command");
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
 
@@ -241,7 +241,7 @@ fn output_surfaces_leave_truncated_structured_json_as_plain_text(cx: &mut TestAp
             // render it literally — noise, never loss.
             view.project_runtime_item(&projected_command("truncated-output", output), false);
             view.transcript.toggle_tool("truncated-output");
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
 
@@ -279,13 +279,16 @@ fn output_tab_follows_growing_output_while_pinned_to_bottom(cx: &mut TestAppCont
             );
             item.output = Some(numbered_output_lines(300).into());
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
 
         let state = view.read(cx);
-        assert!(state.output_scroll.max_offset().y > px(0.), "fixture must overflow the pane");
-        assert!(output_remaining_to_bottom(&state.output_scroll) <= px(1.), "fresh output pins to its live edge");
+        assert!(state.inspector.output_scroll.max_offset().y > px(0.), "fixture must overflow the pane");
+        assert!(
+            output_remaining_to_bottom(&state.inspector.output_scroll) <= px(1.),
+            "fresh output pins to its live edge"
+        );
         assert!(window.try_find("output-jump-latest").is_none());
 
         view.update(cx, |view, _| {
@@ -302,7 +305,7 @@ fn output_tab_follows_growing_output_while_pinned_to_bottom(cx: &mut TestAppCont
 
         let state = view.read(cx);
         assert!(
-            output_remaining_to_bottom(&state.output_scroll) <= px(1.),
+            output_remaining_to_bottom(&state.inspector.output_scroll) <= px(1.),
             "growth while pinned follows the live edge"
         );
         assert!(window.try_find("output-jump-latest").is_none());
@@ -321,12 +324,12 @@ fn output_tab_follows_changed_tail_with_unchanged_byte_length(cx: &mut TestAppCo
             let mut item = TranscriptItem::new("same-length".into(), "tool".into(), "Command".into(), "running".into());
             item.output = Some(first.into());
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
         view.update(cx, |view, _| view.transcript.set_output("same-length", Some(next.into())));
         window.render_frame(cx);
-        assert!(output_remaining_to_bottom(&view.read(cx).output_scroll) <= px(1.));
+        assert!(output_remaining_to_bottom(&view.read(cx).inspector.output_scroll) <= px(1.));
     })
     .unwrap();
 }
@@ -344,19 +347,22 @@ fn output_tab_pauses_follow_when_scrolled_up_until_jump_to_latest(cx: &mut TestA
             );
             item.output = Some(numbered_output_lines(300).into());
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
         view.update(cx, |view, _| {
-            let mid = view.output_scroll.max_offset().y / 2.;
-            view.output_scroll.set_offset(point(px(0.), -mid));
+            let mid = view.inspector.output_scroll.max_offset().y / 2.;
+            view.inspector.output_scroll.set_offset(point(px(0.), -mid));
         });
         window.render_frame(cx);
 
         let state = view.read(cx);
-        assert!(state.output_scroll.max_offset().y > px(0.), "fixture must overflow the pane");
-        assert!(output_remaining_to_bottom(&state.output_scroll) > px(1.), "scrolling up leaves the live edge");
-        let held_offset = state.output_scroll.offset();
+        assert!(state.inspector.output_scroll.max_offset().y > px(0.), "fixture must overflow the pane");
+        assert!(
+            output_remaining_to_bottom(&state.inspector.output_scroll) > px(1.),
+            "scrolling up leaves the live edge"
+        );
+        let held_offset = state.inspector.output_scroll.offset();
 
         view.update(cx, |view, _| {
             let mut grown = TranscriptItem::new(
@@ -371,14 +377,14 @@ fn output_tab_pauses_follow_when_scrolled_up_until_jump_to_latest(cx: &mut TestA
         window.render_frame(cx);
 
         let state = view.read(cx);
-        assert_eq!(state.output_scroll.offset(), held_offset, "growth must not move a reader");
+        assert_eq!(state.inspector.output_scroll.offset(), held_offset, "growth must not move a reader");
         assert_eq!(window.find("output-jump-latest").label(), Some("Jump to latest output"));
 
         window.click("output-jump-latest", cx);
         window.render_frame(cx);
 
         let state = view.read(cx);
-        assert!(output_remaining_to_bottom(&state.output_scroll) <= px(1.), "jump resumes the live edge");
+        assert!(output_remaining_to_bottom(&state.inspector.output_scroll) <= px(1.), "jump resumes the live edge");
         assert!(window.try_find("output-jump-latest").is_none());
     })
     .unwrap();
@@ -397,7 +403,7 @@ fn output_tab_filters_lines_by_query_with_counts_and_empty_state(cx: &mut TestAp
             );
             item.output = Some("alpha one\nbeta two\nALPHA three\n".into());
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
 
@@ -405,7 +411,8 @@ fn output_tab_filters_lines_by_query_with_counts_and_empty_state(cx: &mut TestAp
         assert_eq!(window.find("output-body").label(), Some("alpha one\nbeta two\nALPHA three\n"));
 
         view.update(cx, |view, cx| {
-            view.output_filter_input
+            view.inspector
+                .output_filter_input
                 .update(cx, |input, cx| input.set_value("alpha", window, cx));
         });
         window.render_frame(cx);
@@ -414,7 +421,8 @@ fn output_tab_filters_lines_by_query_with_counts_and_empty_state(cx: &mut TestAp
         assert_eq!(window.find("output-filter-count").label(), Some("2 of 3 shown"));
 
         view.update(cx, |view, cx| {
-            view.output_filter_input
+            view.inspector
+                .output_filter_input
                 .update(cx, |input, cx| input.set_value("zzz", window, cx));
         });
         window.render_frame(cx);
@@ -423,7 +431,9 @@ fn output_tab_filters_lines_by_query_with_counts_and_empty_state(cx: &mut TestAp
         assert_eq!(window.find("output-filter-count").label(), Some("0 of 3 shown"));
 
         view.update(cx, |view, cx| {
-            view.output_filter_input.update(cx, |input, cx| input.set_value("", window, cx));
+            view.inspector
+                .output_filter_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
         });
         window.render_frame(cx);
 
@@ -447,12 +457,12 @@ fn output_tab_resets_scroll_when_switching_captures(cx: &mut TestAppContext) {
             done.output = Some(numbered_output_lines(350).into());
             view.transcript.push(done);
             view.selected_output_id = Some("running-output".into());
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
 
         let state = view.read(cx);
-        assert!(state.output_scroll.offset().y < px(0.), "running output must have followed away from top");
+        assert!(state.inspector.output_scroll.offset().y < px(0.), "running output must have followed away from top");
 
         view.update(cx, |view, _| {
             view.selected_output_id = Some("done-output".into());
@@ -460,7 +470,7 @@ fn output_tab_resets_scroll_when_switching_captures(cx: &mut TestAppContext) {
         window.render_frame(cx);
 
         let state = view.read(cx);
-        assert_eq!(state.output_scroll.offset().y, px(0.), "a new capture starts at the top");
+        assert_eq!(state.inspector.output_scroll.offset().y, px(0.), "a new capture starts at the top");
         assert_eq!(window.find("output-body").label(), Some(numbered_output_lines(350).as_str()));
     })
     .unwrap();

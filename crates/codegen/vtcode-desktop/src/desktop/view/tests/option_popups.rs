@@ -142,7 +142,7 @@ fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestApp
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("Keep\nthis\ndraft", window, cx));
@@ -192,7 +192,7 @@ fn model_popup_follows_composer_above_growing_input(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         // The trigger pill records its bounds on the composer's first frame;
         // the popup anchors to those bounds from the frame it opens.
@@ -253,7 +253,7 @@ fn enlarged_model_popup_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
             view.apply_typography(cx);
             view.configuration = Some(runtime_options_config());
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.open_model_palette(window, cx);
         });
         window.render_frame(cx);
@@ -492,7 +492,7 @@ fn quick_model_picker_omits_recommendations_and_keeps_full_search_visible(cx: &m
                 })
                 .collect();
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         window.click("composer-effort", cx);
@@ -727,7 +727,7 @@ fn palette_triggers_show_open_state_while_their_popup_is_up(cx: &mut TestAppCont
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         // Closed rest state: no trigger claims any kind.

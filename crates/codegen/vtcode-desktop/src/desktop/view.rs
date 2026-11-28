@@ -150,6 +150,7 @@ mod motion;
 mod navigation;
 mod navigation_history;
 use motion::{NavigationFadeExt as _, NavigationMotion};
+mod inspector_state;
 mod overlays;
 mod palette;
 mod palette_render;
@@ -182,6 +183,7 @@ mod storage;
 mod submit;
 mod tabs;
 mod terminal_panel;
+use inspector_state::InspectorState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -340,6 +342,8 @@ struct DesktopView {
     pub(super) composer_panel: ComposerPanelState,
     /// Workspace files state (snapshot, tree, filter, preview, rename).
     pub(super) workspace_files: WorkspaceFilesState,
+    /// Inspector pane state: open/tab/focus, Changes, Output, Activity, and Tasks list state.
+    pub(super) inspector: InspectorState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -552,18 +556,6 @@ struct DesktopView {
     palette_return_focus: Option<FocusHandle>,
     palette_focus: FocusHandle,
     sidebar_resize_focus: FocusHandle,
-    inspector_resize_focus: FocusHandle,
-    inspector_open: bool,
-    inspector_tab: InspectorTab,
-    inspector_focus: FocusHandle,
-    inspector_tabs_scroll: ScrollHandle,
-    changes: ChangesProjection,
-    selected_change: Option<String>,
-    selected_change_source: Option<String>,
-    /// Kind filter for the Changes list; `None` shows every file.
-    change_kind_filter: Option<DiffFileKind>,
-    change_viewer: Option<Entity<DiffState>>,
-    change_viewer_dirty: bool,
     route_history: RouteHistory,
     route_motion: NavigationMotion<Route>,
     chat_motion: NavigationMotion<(Option<String>, bool)>,
@@ -652,42 +644,10 @@ struct DesktopView {
     settings_nav_scroll: ScrollHandle,
     config_rail_scroll: ScrollHandle,
     utilities_scroll: ScrollHandle,
-    output_scroll: ScrollHandle,
-    output_filter_input: Entity<InputState>,
-    _output_filter_subscription: Subscription,
-    /// Last rendered Output tail; bounded tails can change without growing.
-    output_tail_seen: Option<gpui_kit::SharedString>,
-    /// Selected output id at the last Output tab render; a change resets the
-    /// scroll offset to the top because a new capture is a new document.
-    output_follow_selection: Option<String>,
     review_scroll: ScrollHandle,
     session_scroll: VirtualListScrollHandle,
-    activity_scroll: VirtualListScrollHandle,
-    /// Status filter for the Activity tab; `None` shows every row.
-    activity_filter: Option<ActivityState>,
-    /// Filter value at the last Activity render; a change resets the list to
-    /// the top because a filtered list is a new document.
-    activity_follow_filter: Option<ActivityState>,
-    /// Head row id at the last Activity render; a change means new entries
-    /// arrived at the top while the reader may have scrolled away.
-    activity_seen_head: Option<String>,
-    /// Tracked focus for the Activity list. Arrows move
-    /// [`Self::keyboard_focused_activity`] in visible-row order; row action
-    /// buttons stay tab stops (transcript pattern — no Enter binding, so no
-    /// focus/button ambiguity).
-    activity_focus: FocusHandle,
-    /// Keyboard highlight over Activity rows (row id). Navigation and
-    /// screen-reader position only; actions stay on the row buttons.
-    keyboard_focused_activity: Option<String>,
-    change_list_scroll: VirtualListScrollHandle,
-    /// Scroll position for the Tasks checklist virtual list; retained here so
-    /// it survives re-renders and can be reset on session switch.
-    tasks_scroll: VirtualListScrollHandle,
     browser_scroll: VirtualListScrollHandle,
     session_row_sizes: FixedRowSizeCache,
-    activity_row_sizes: FixedRowSizeCache,
-    tasks_row_sizes: FixedRowSizeCache,
-    change_row_sizes: FixedRowSizeCache,
     browser_row_sizes: FixedRowSizeCache,
     settings_focus: FocusHandle,
     settings_navigation_focus: FocusHandle,

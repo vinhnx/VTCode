@@ -12,13 +12,13 @@ fn quiet_welcome_keeps_workspace_utilities_in_navigation_without_creating_a_sess
         }
         view.update(cx, |view, cx| view.open_utilities(cx));
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
         assert!(view.read(cx).selected_session_id.is_none());
         assert_eq!(window.find("send-prompt").label(), Some("Send message"));
         view.update(cx, |view, _| {
             view.workspace = None;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         assert!(window.find_all("open-first-workspace").is_empty());
@@ -81,7 +81,7 @@ fn selected_diff_tracks_runtime_updates_and_keeps_unrelated_review_state(cx: &mu
         });
         window.render_frame(cx);
         window.click(opaque_path_element_id("change-row", "src/app.rs"), cx);
-        let viewer = view.read(cx).change_viewer.as_ref().unwrap().clone();
+        let viewer = view.read(cx).inspector.change_viewer.as_ref().unwrap().clone();
         viewer.update(cx, |viewer, cx| {
             viewer.set_mode(DiffMode::Split, cx);
             viewer.set_selected_lines(Some(DiffLineRange::new("src/app.rs", DiffSide::Modified, 1, 1)), cx);
@@ -115,25 +115,25 @@ fn selected_diff_tracks_runtime_updates_and_keeps_unrelated_review_state(cx: &mu
             .within("diff-review-panel")
             .click(opaque_path_element_id("change-row", "docs/app.rs.bak"), cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("docs/app.rs.bak"));
-        assert_eq!(view.read(cx).change_viewer.as_ref().unwrap().read(cx).mode(), DiffMode::Split);
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("docs/app.rs.bak"));
+        assert_eq!(view.read(cx).inspector.change_viewer.as_ref().unwrap().read(cx).mode(), DiffMode::Split);
         window
             .within("diff-review-panel")
             .click(opaque_path_element_id("change-row", "src/app.rs"), cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/app.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/app.rs"));
         // A malformed replacement invalidates this item's preview rather than leaving a stale viewer.
         view.update(cx, |view, cx| {
             view.event_tx.send(notification("edit", "src/app.rs", "invalid patch")).unwrap();
             let _batch_full = view.drain_events(window, cx);
-            assert!(view.selected_change.is_none());
-            assert!(view.change_viewer.is_none());
+            assert!(view.inspector.selected_change.is_none());
+            assert!(view.inspector.change_viewer.is_none());
             assert!(view.current_route() != Route::Review);
             assert!(!view.review_focus.contains_focused(window, cx));
             assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });
-        assert!(view.read(cx).selected_change.is_none());
-        assert!(view.read(cx).change_viewer.is_none());
+        assert!(view.read(cx).inspector.selected_change.is_none());
+        assert!(view.read(cx).inspector.change_viewer.is_none());
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Review);
         assert!(
@@ -198,10 +198,13 @@ fn loaded_session_restores_review_without_replaying_live_run_state(cx: &mut Test
             assert!(view.status.contains("partial"));
             assert!(view.restored_review_history_incomplete);
             assert!(!view.restored_activity_history_incomplete);
-            assert_eq!(view.changes.entries().len(), 1);
-            assert_eq!(view.changes.patch_for(&view.transcript, "src/app.rs").as_deref(), Some(patch.as_str()));
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
+            assert_eq!(view.inspector.changes.entries().len(), 1);
+            assert_eq!(
+                view.inspector.changes.patch_for(&view.transcript, "src/app.rs").as_deref(),
+                Some(patch.as_str())
+            );
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
         });
         window.render_frame(cx);
         let warning = window.find("review-history-warning");
@@ -234,8 +237,8 @@ fn changes_inspector_lists_structured_paths_without_diff_previews(cx: &mut TestA
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(std::env::temp_dir());
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
             view.upsert_diff_card(
                 "change-no-preview".into(),
                 &vtcode_exec_events::FileChangeItem {
@@ -251,8 +254,8 @@ fn changes_inspector_lists_structured_paths_without_diff_previews(cx: &mut TestA
                     deletions: None,
                 },
             );
-            assert_eq!(view.changes.entries().len(), 1);
-            assert_eq!(view.changes.totals(), None);
+            assert_eq!(view.inspector.changes.entries().len(), 1);
+            assert_eq!(view.inspector.changes.totals(), None);
             cx.notify();
         });
         window.render_frame(cx);
@@ -287,8 +290,8 @@ fn changes_inspector_virtualizes_file_rows_and_scrolls_to_the_selected_path(cx: 
         .collect::<String>();
 
     view.update(cx, |view, cx| {
-        view.inspector_open = true;
-        view.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
+        view.inspector.inspector_open = true;
+        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
         view.upsert_diff_card(
             "many-changes".into(),
             &FileChangeItem {
@@ -300,7 +303,7 @@ fn changes_inspector_virtualizes_file_rows_and_scrolls_to_the_selected_path(cx: 
                 deletions: Some(file_count as u64),
             },
         );
-        assert_eq!(view.changes.entries().len(), file_count);
+        assert_eq!(view.inspector.changes.entries().len(), file_count);
         cx.notify();
     });
 
@@ -342,7 +345,7 @@ fn changes_tab_filters_by_kind_and_gates_navigation_on_visible_previews(cx: &mut
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
             // One added, one modified, one deleted file: asymmetric kinds so
             // the filter cannot pass on identical rows.
             let mut item = TranscriptItem::new("edits".into(), "diff".into(), "Edits".into(), String::new());
@@ -356,8 +359,8 @@ fn changes_tab_filters_by_kind_and_gates_navigation_on_visible_previews(cx: &mut
                     .into(),
             });
             view.transcript.push(item);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
-            assert_eq!(view.changes.entries().len(), 3);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            assert_eq!(view.inspector.changes.entries().len(), 3);
         });
         window.render_frame(cx);
 
@@ -404,7 +407,7 @@ fn changes_filter_stays_clearable_when_its_kind_disappears(cx: &mut TestAppConte
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
             let mut item = TranscriptItem::new("edits".into(), "diff".into(), "Edits".into(), String::new());
             item.diff = Some(super::super::DiffCard {
                 files: Vec::new(),
@@ -416,7 +419,7 @@ fn changes_filter_stays_clearable_when_its_kind_disappears(cx: &mut TestAppConte
                     .into(),
             });
             view.transcript.push(item);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
         });
         window.render_frame(cx);
 
@@ -438,8 +441,8 @@ fn changes_filter_stays_clearable_when_its_kind_disappears(cx: &mut TestAppConte
                 patch: "--- a/added.rs\n+++ b/added.rs\n@@ -1 +1 @@\n-new\n+newer\n".into(),
             });
             view.transcript.push(reedit);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
-            assert_eq!(view.changes.entries().len(), 2);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            assert_eq!(view.inspector.changes.entries().len(), 2);
         });
         window.render_frame(cx);
 
@@ -471,7 +474,7 @@ fn changes_filter_clears_directly_from_a_stale_toggle(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
             let mut item = TranscriptItem::new("edits".into(), "diff".into(), "Edits".into(), String::new());
             item.diff = Some(super::super::DiffCard {
                 files: Vec::new(),
@@ -483,7 +486,7 @@ fn changes_filter_clears_directly_from_a_stale_toggle(cx: &mut TestAppContext) {
                     .into(),
             });
             view.transcript.push(item);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
         });
         window.render_frame(cx);
 
@@ -501,7 +504,7 @@ fn changes_filter_clears_directly_from_a_stale_toggle(cx: &mut TestAppContext) {
                 patch: "--- a/added.rs\n+++ b/added.rs\n@@ -1 +1 @@\n-new\n+newer\n".into(),
             });
             view.transcript.push(reedit);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
         });
         window.render_frame(cx);
 
@@ -574,16 +577,16 @@ fn restored_review_batch_matches_single_rebuild_with_newest_wins(cx: &mut TestAp
         let paths = |projection: &super::super::ChangesProjection| {
             projection.entries().iter().map(|entry| entry.path.clone()).collect::<Vec<_>>()
         };
-        assert_eq!(paths(&view.changes), paths(&expected));
-        assert_eq!(view.changes.totals(), expected.totals());
-        assert_eq!(view.changes.entries().len(), 2);
+        assert_eq!(paths(&view.inspector.changes), paths(&expected));
+        assert_eq!(view.inspector.changes.totals(), expected.totals());
+        assert_eq!(view.inspector.changes.entries().len(), 2);
         assert_eq!(
-            view.changes.patch_for(&view.transcript, "src/shared.rs").as_deref(),
+            view.inspector.changes.patch_for(&view.transcript, "src/shared.rs").as_deref(),
             Some(new_patch),
             "the newest change-set wins for an overlapping path"
         );
         assert_eq!(
-            view.changes.entries().first().map(|entry| entry.path.as_str()),
+            view.inspector.changes.entries().first().map(|entry| entry.path.as_str()),
             Some("src/only.rs"),
             "entries list newest change-sets first"
         );
@@ -605,24 +608,24 @@ fn restored_review_batch_dirties_viewer_only_when_selected_patch_changes(cx: &mu
     view.update(cx, |view, _cx| {
         // Pre-stage a selected change so the dirty flag has both outcomes.
         view.upsert_diff_card("stable-card".into(), &restored_file_change("src/stable.rs", stable_patch));
-        view.selected_change = Some("src/stable.rs".into());
-        assert!(!view.change_viewer_dirty);
+        view.inspector.selected_change = Some("src/stable.rs".into());
+        assert!(!view.inspector.change_viewer_dirty);
 
         // A batch that only touches other paths leaves the viewer clean.
         view.project_restored_review(&[restored_review_item("rev-other", "src/other.rs", other_patch)]);
-        assert!(!view.change_viewer_dirty, "untouched selections stay clean");
-        assert_eq!(view.changes.entries().len(), 2);
+        assert!(!view.inspector.change_viewer_dirty, "untouched selections stay clean");
+        assert_eq!(view.inspector.changes.entries().len(), 2);
 
         // A batch that replaces the selected patch dirties the viewer.
         view.project_restored_review(&[restored_review_item("rev-stable", "src/stable.rs", updated_patch)]);
-        assert!(view.change_viewer_dirty, "a replaced selected patch refreshes the viewer");
-        assert_eq!(view.changes.patch_for(&view.transcript, "src/stable.rs").as_deref(), Some(updated_patch));
+        assert!(view.inspector.change_viewer_dirty, "a replaced selected patch refreshes the viewer");
+        assert_eq!(view.inspector.changes.patch_for(&view.transcript, "src/stable.rs").as_deref(), Some(updated_patch));
 
         // An empty batch is a no-op: no rebuild, no dirty flag, no rows.
-        view.change_viewer_dirty = false;
+        view.inspector.change_viewer_dirty = false;
         let rows_before = view.transcript.len();
         view.project_restored_review(&[]);
-        assert!(!view.change_viewer_dirty);
+        assert!(!view.inspector.change_viewer_dirty);
         assert_eq!(view.transcript.len(), rows_before);
     });
     cx.update_window(window, |_, window, cx| {
@@ -728,8 +731,8 @@ fn changes_inspector_fails_closed_on_invalid_hunk_prefixes_but_keeps_valid_unico
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(std::env::temp_dir());
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Changes;
             // Asymmetric pair: an invalid hunk prefix must fail closed (path
             // listed, no preview, no counts) while a valid unicode patch on
             // the sibling card must still parse and attach its preview.
@@ -763,17 +766,18 @@ fn changes_inspector_fails_closed_on_invalid_hunk_prefixes_but_keeps_valid_unico
                     deletions: Some(1),
                 },
             );
-            assert_eq!(view.changes.entries().len(), 2);
-            assert!(!view.changes.has_preview("src/broken.rs"));
-            assert!(view.changes.has_preview("src/unicode.rs"));
+            assert_eq!(view.inspector.changes.entries().len(), 2);
+            assert!(!view.inspector.changes.has_preview("src/broken.rs"));
+            assert!(view.inspector.changes.has_preview("src/unicode.rs"));
             let valid = view
+                .inspector
                 .changes
                 .entries()
                 .iter()
                 .find(|entry| entry.path == "src/unicode.rs")
                 .expect("valid card keeps its entry");
             assert_eq!((valid.additions, valid.deletions), (Some(1), Some(1)));
-            assert_eq!(view.changes.totals(), None);
+            assert_eq!(view.inspector.changes.totals(), None);
             cx.notify();
         });
         window.render_frame(cx);
@@ -846,14 +850,14 @@ fn turn_file_row_click_jumps_to_the_change(cx: &mut TestAppContext) {
         // A file without a preview still lands on the tab, like View changes.
         window.click("turn-file-turn-1-missing.rs", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
-        assert_eq!(view.read(cx).selected_change.as_deref(), None);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), None);
         assert!(view.read(cx).workspace_files.file_preview.is_none(), "no overlay opens");
 
         window.click("turn-file-turn-1-src/main.rs", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/main.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/main.rs"));
         assert!(view.read(cx).workspace_files.file_preview.is_none(), "no overlay opens");
     })
     .unwrap();

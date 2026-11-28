@@ -184,8 +184,8 @@ fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(
         window.render_frame(cx);
         let view_state = view.read(cx);
         assert!(view_state.palette.is_none());
-        assert!(view_state.inspector_open);
-        assert_eq!(view_state.inspector_tab, super::super::inspector::InspectorTab::Output);
+        assert!(view_state.inspector.inspector_open);
+        assert_eq!(view_state.inspector.inspector_tab, super::super::inspector::InspectorTab::Output);
         assert_eq!(view_state.selected_output_id.as_deref(), Some("archived-command"));
         let output = super::super::inspector::output_for(
             &view_state.transcript,

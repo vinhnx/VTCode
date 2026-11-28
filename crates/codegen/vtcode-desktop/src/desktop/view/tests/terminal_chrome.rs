@@ -33,7 +33,7 @@ fn terminal_dock_bottom_floats_card_on_chrome(cx: &mut TestAppContext) {
 fn terminal_dock_left_places_panel_beside_content(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_workspace_terminal(cx);
     view.update(cx, |view, cx| {
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
         view.set_terminal_position(TerminalPosition::Left, cx);
     });
     cx.update_window(window, |_, window, cx| {
@@ -70,7 +70,7 @@ fn terminal_dock_left_places_panel_beside_content(cx: &mut TestAppContext) {
 fn terminal_dock_right_places_panel_beside_content(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_workspace_terminal(cx);
     view.update(cx, |view, cx| {
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
         view.set_terminal_position(TerminalPosition::Right, cx);
     });
     cx.update_window(window, |_, window, cx| {

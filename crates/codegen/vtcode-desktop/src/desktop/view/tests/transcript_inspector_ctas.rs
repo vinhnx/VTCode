@@ -28,7 +28,7 @@ fn activity_group_cta_opens_activity_without_toggling_group(cx: &mut TestAppCont
                 "failed (exit 1)\nstructured details".into(),
             ));
             view.transcript.set_output("read", Some("read-output-marker".into()));
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         assert_eq!(window.find("activity-group-read").label(), Some("Expand 2 tool actions · 1 failed"));
@@ -44,17 +44,17 @@ fn activity_group_cta_opens_activity_without_toggling_group(cx: &mut TestAppCont
         window.render_frame(cx);
         window.click("activity-group-open-activity-read", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open, "CTA opens a closed inspector");
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Activity);
+        assert!(view.read(cx).inspector.inspector_open, "CTA opens a closed inspector");
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Activity);
         assert!(window.try_find("activity-list").is_some());
         assert_eq!(window.find("activity-group-read").checked(), Some(false), "CTA must not toggle the group");
 
         // The dropped tabs stay one keyboard switch away through the real tab
         // strip: Activity -> Output -> Utilities.
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
         window.press("right", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Output);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Output);
         assert!(window.try_find("inspector-output-tab").is_some());
         assert!(
             window.find("output-body").label().unwrap().contains("read-output-marker"),
@@ -62,7 +62,7 @@ fn activity_group_cta_opens_activity_without_toggling_group(cx: &mut TestAppCont
         );
         window.press("right", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Utilities);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Utilities);
         assert!(window.try_find("utilities-pane").is_some());
 
         // The toggle keeps its own behavior beside the CTA.
@@ -101,7 +101,7 @@ fn activity_group_cta_exits_zen_to_reveal_inspector(cx: &mut TestAppContext) {
                 "failed (exit 1)\nstructured details".into(),
             ));
             view.transcript.set_output("read", Some("read-output-marker".into()));
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.zen_mode = true;
         });
         window.render_frame(cx);
@@ -115,8 +115,8 @@ fn activity_group_cta_exits_zen_to_reveal_inspector(cx: &mut TestAppContext) {
         window.click("activity-group-open-activity-read", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).zen_mode, "explicit reveal exits zen");
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Activity);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Activity);
         assert!(window.try_find("activity-list").is_some());
         assert_eq!(window.find("activity-group-read").checked(), Some(false), "CTA must not toggle the group");
 
@@ -124,13 +124,13 @@ fn activity_group_cta_exits_zen_to_reveal_inspector(cx: &mut TestAppContext) {
         // zen, since it reveals no hidden panel.
         view.update(cx, |view, _| {
             view.zen_mode = true;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         window.click("activity-group-read", cx);
         window.render_frame(cx);
         assert!(view.read(cx).zen_mode, "inline toggle keeps zen");
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert_eq!(window.find("activity-group-read").checked(), Some(true));
     })
     .unwrap();
@@ -175,7 +175,7 @@ fn tool_output_cta_selects_that_tool_output_and_hides_without_output(cx: &mut Te
             ));
             view.transcript.set_output("first", Some("first-output-marker".into()));
             view.transcript.set_output("second", Some("second-output-marker".into()));
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
 
@@ -199,8 +199,8 @@ fn tool_output_cta_selects_that_tool_output_and_hides_without_output(cx: &mut Te
         assert_eq!(cta.label(), Some("View output: Second command"));
         window.click("tool-open-output-second", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Output);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Output);
         assert_eq!(view.read(cx).selected_output_id.as_deref(), Some("second"));
         let output = window.find("output-body");
         let body = output.label().unwrap();
@@ -256,8 +256,8 @@ fn diff_card_cta_selects_first_previewable_file_or_just_opens_changes(cx: &mut T
                 patch: String::new(),
             });
             view.transcript.push(pending);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
-            view.inspector_open = false;
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         assert_eq!(window.find("diff-open-changes-edits").role(), Some(gpui_kit::Role::Button));
@@ -265,22 +265,22 @@ fn diff_card_cta_selects_first_previewable_file_or_just_opens_changes(cx: &mut T
 
         window.click("diff-open-changes-edits", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Changes);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/app.rs"));
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/app.rs"));
         assert!(window.try_find("inspector-changes-tab").is_some());
 
         // No preview anywhere: the CTA still opens the tab instead of no-op.
         view.update(cx, |view, _| {
-            view.selected_change = None;
-            view.inspector_open = false;
+            view.inspector.selected_change = None;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         window.click("diff-open-changes-pending", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Changes);
-        assert_eq!(view.read(cx).selected_change, None);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.selected_change, None);
     })
     .unwrap();
 }
@@ -307,9 +307,9 @@ fn selecting_change_item_uses_its_patch_for_same_path(cx: &mut TestAppContext) {
             });
             view.transcript.push(row);
         }
-        view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+        view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
         assert!(view.select_change_from_item("old", "src/app.rs", cx));
-        assert_eq!(view.change_viewer.as_ref().unwrap().read(cx).files()[0].additions(), 1);
+        assert_eq!(view.inspector.change_viewer.as_ref().unwrap().read(cx).files()[0].additions(), 1);
         let newer = vtcode_exec_events::FileChangeItem {
             changes: vec![vtcode_exec_events::FileUpdateChange {
                 path: "src/app.rs".into(),
@@ -324,9 +324,9 @@ fn selecting_change_item_uses_its_patch_for_same_path(cx: &mut TestAppContext) {
         };
         view.upsert_diff_card("new".into(), &newer);
         view.refresh_selected_change(cx);
-        assert_eq!(view.change_viewer.as_ref().unwrap().read(cx).files()[0].additions(), 1);
+        assert_eq!(view.inspector.change_viewer.as_ref().unwrap().read(cx).files()[0].additions(), 1);
         assert!(view.select_change_from_item("new", "src/app.rs", cx));
-        assert_eq!(view.change_viewer.as_ref().unwrap().read(cx).files()[0].additions(), 3);
+        assert_eq!(view.inspector.change_viewer.as_ref().unwrap().read(cx).files()[0].additions(), 3);
         assert!(!view.select_change_from_item("old", "missing.rs", cx));
     });
 }
@@ -363,8 +363,8 @@ fn activity_group_header_summarizes_tool_verbs(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("activity-group-open-activity-read-1", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Activity);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Activity);
     })
     .unwrap();
 }

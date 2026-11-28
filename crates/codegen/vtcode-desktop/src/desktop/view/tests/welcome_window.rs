@@ -8,7 +8,7 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.workspace = Some(PathBuf::from("/projects/vtcode"));
             view.welcome_period = WelcomePeriod::Afternoon;
         });
@@ -93,7 +93,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.welcome_period = WelcomePeriod::Afternoon;
             view.workspace = Some(PathBuf::from("/projects").join(&workspace_name));
         });

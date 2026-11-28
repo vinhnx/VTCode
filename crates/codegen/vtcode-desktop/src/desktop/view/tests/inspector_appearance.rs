@@ -393,7 +393,7 @@ fn composer_model_picker_keeps_current_model_without_resetting_a_session(cx: &mu
     settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("keep-session".into());
             // Custom active models need not appear in the built-in catalog.

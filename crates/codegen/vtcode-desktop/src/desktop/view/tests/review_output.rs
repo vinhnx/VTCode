@@ -275,7 +275,7 @@ fn merged_restored_row_pages_by_its_capture_identity(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("archive-session".into());
             view.selected_output_id = Some("merged-capture".into());
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
             let _previous = view.restored_output_cursors.insert(
                 "merged-capture".into(),
                 vtcode_desktop_protocol::SessionOutputCursor {
@@ -455,8 +455,8 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
                 .expect("historical command activity");
             assert!(!restored_command.text.contains(output), "output is not duplicated in activity metadata");
             assert_eq!(restored_command.output.as_deref(), Some(output), "full output remains recoverable");
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
         });
         window.render_frame(cx);
         let warning = window.find("activity-history-warning");
@@ -530,7 +530,7 @@ fn output_tab_bounds_rendered_large_output_but_copies_the_full_capture(cx: &mut 
             item.output = Some(output.clone().into());
             item.expanded = true;
             view.transcript.push(item);
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
 
@@ -604,7 +604,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("archive-session".into());
             view.selected_output_id = Some("historical-output".into());
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
             let mut item = TranscriptItem::new(
                 "historical-output".into(),
                 "tool".into(),
@@ -834,8 +834,8 @@ fn failed_historical_output_page_keeps_the_incomplete_marker_and_retry_control(c
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("archive-session".into());
         view.selected_output_id = Some("historical-output".into());
-        view.inspector_open = true;
-        view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+        view.inspector.inspector_open = true;
+        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         let mut item = TranscriptItem::new(
             "historical-output".into(),
             "tool".into(),

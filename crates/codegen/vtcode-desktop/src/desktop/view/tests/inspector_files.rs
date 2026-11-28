@@ -357,20 +357,20 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
                     },
                 })),
             });
-            assert_eq!(view.changes.entries().len(), 1);
-            assert_eq!(view.changes.entries()[0].path, "src/app.rs");
-            assert_eq!(view.changes.totals(), Some((80, 80)));
+            assert_eq!(view.inspector.changes.entries().len(), 1);
+            assert_eq!(view.inspector.changes.entries()[0].path, "src/app.rs");
+            assert_eq!(view.inspector.changes.totals(), Some((80, 80)));
         });
         window.render_frame(cx);
         window.click(opaque_path_element_id("change-row", "src/app.rs"), cx);
         {
             let view = view.read(cx);
-            assert_eq!(view.selected_change.as_deref(), Some("src/app.rs"));
-            assert!(view.change_viewer.is_some(), "selecting a file builds the diff viewer");
+            assert_eq!(view.inspector.selected_change.as_deref(), Some("src/app.rs"));
+            assert!(view.inspector.change_viewer.is_some(), "selecting a file builds the diff viewer");
         }
         window.click("copy-change-patch", cx);
         assert!(cx.read_from_clipboard().unwrap().text().unwrap().contains("+here"));
-        let viewer = view.read(cx).change_viewer.as_ref().unwrap().clone();
+        let viewer = view.read(cx).inspector.change_viewer.as_ref().unwrap().clone();
         window.click("expand-change-review", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Review);
@@ -392,7 +392,7 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Review);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/app.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/app.rs"));
         window.click("expand-change-review", cx);
         window.render_frame(cx);
         window.click("close-diff-review", cx);
@@ -423,7 +423,7 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Review);
-        assert!(view.read(cx).change_viewer.is_none());
+        assert!(view.read(cx).inspector.change_viewer.is_none());
         assert!(
             view.read(cx)
                 .composer_panel
@@ -441,7 +441,7 @@ fn diff_panes_group_the_file_list_above_the_viewer_with_a_divider(cx: &mut TestA
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
             let mut item = TranscriptItem::new("edits".into(), "diff".into(), "Edits".into(), String::new());
             item.diff = Some(super::super::DiffCard {
                 files: Vec::new(),
@@ -452,7 +452,7 @@ fn diff_panes_group_the_file_list_above_the_viewer_with_a_divider(cx: &mut TestA
                 patch: "--- a/first.rs\n+++ b/first.rs\n@@ -1 +1 @@\n-old\n+new\n".into(),
             });
             view.transcript.push(item);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
             view.select_change("first.rs".into(), cx);
         });
         window.render_frame(cx);

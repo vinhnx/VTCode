@@ -6,7 +6,7 @@ fn transcript_content_column_is_centered_and_uses_scroller_inset(cx: &mut TestAp
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "assistant-center".into(),
                 "assistant".into(),
@@ -88,7 +88,7 @@ fn user_bubble_grows_with_multiline_content_without_clipping(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.transcript.push(TranscriptItem::new(
                 "user-single".into(),
                 "user".into(),
@@ -490,16 +490,16 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                         deletions: Some(1),
                     },
                 );
-                assert_eq!(view.changes.entries().len(), 1);
+                assert_eq!(view.inspector.changes.entries().len(), 1);
                 view.select_change("old.rs".into(), cx);
-                assert!(view.change_viewer.is_some());
+                assert!(view.inspector.change_viewer.is_some());
                 view.last_usage = Some(vtcode_exec_events::Usage {
                     input_tokens: 100,
                     output_tokens: 20,
                     cached_input_tokens: 0,
                     cache_creation_tokens: 0,
                 });
-                view.selected_change = Some("old.rs".into());
+                view.inspector.selected_change = Some("old.rs".into());
                 view.attachments
                     .push(vtcode_desktop_protocol::TurnAttachment { path: "old.rs".into(), text: "old code".into() });
                 view.interaction_choice_ids.push(Some("old-choice".into()));
@@ -531,9 +531,9 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                 let usage = view.last_usage.as_ref().expect("usage survives a model switch");
                 assert_eq!(usage.input_tokens, 100);
                 assert_eq!(usage.output_tokens, 20);
-                assert_eq!(view.changes.entries().len(), 1);
-                assert_eq!(view.selected_change.as_deref(), Some("old.rs"));
-                assert!(view.change_viewer.is_some());
+                assert_eq!(view.inspector.changes.entries().len(), 1);
+                assert_eq!(view.inspector.selected_change.as_deref(), Some("old.rs"));
+                assert!(view.inspector.change_viewer.is_some());
                 assert_eq!(view.attachments.len(), 1);
                 assert_eq!(view.attachments[0].path, "old.rs");
                 assert_eq!(view.interaction_choice_ids, vec![Some("old-choice".to_string())]);
@@ -553,9 +553,9 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                 return;
             }
             assert!(view.last_usage.is_none(), "{method}");
-            assert!(view.changes.entries().is_empty(), "{method}");
-            assert!(view.selected_change.is_none(), "{method}");
-            assert!(view.change_viewer.is_none(), "{method}");
+            assert!(view.inspector.changes.entries().is_empty(), "{method}");
+            assert!(view.inspector.selected_change.is_none(), "{method}");
+            assert!(view.inspector.change_viewer.is_none(), "{method}");
             assert!(view.attachments.is_empty(), "{method}");
             assert!(view.interaction_choice_ids.is_empty(), "{method}");
             assert!(view.interaction_answer_texts.is_empty(), "{method}");

@@ -7,7 +7,7 @@ fn inspector_card_sits_beside_the_workspace_with_an_even_gap(cx: &mut TestAppCon
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open, "suite baseline opens the inspector");
+        assert!(view.read(cx).inspector.inspector_open, "suite baseline opens the inspector");
         let pane = window.find("pane-root").bounds();
         let workspace = window.find("workspace-surface").bounds();
         let inspector = window.find("inspector-panel").bounds();
@@ -69,7 +69,7 @@ fn each_inspector_tab_mounts_its_own_container(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         for (tab, id) in tabs {
             view.update(cx, |view, cx| {
-                view.inspector_tab = tab;
+                view.inspector.inspector_tab = tab;
                 cx.notify();
             });
             window.render_frame(cx);
@@ -92,15 +92,15 @@ fn inspector_close_button_collapses_the_card_and_round_trips_through_the_toolbar
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open, "suite baseline opens the inspector");
+        assert!(view.read(cx).inspector.inspector_open, "suite baseline opens the inspector");
         assert_eq!(window.find("close-inspector").role(), Some(gpui_kit::Role::Button));
         assert_eq!(window.find("close-inspector").label(), Some("Hide panel"));
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
         window.render_frame(cx);
 
         window.click("close-inspector", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).preferences.inspector_open, Some(false));
         assert!(window.try_find("inspector-panel").is_none());
         assert!(window.try_find("resize-inspector").is_none());
@@ -112,7 +112,7 @@ fn inspector_close_button_collapses_the_card_and_round_trips_through_the_toolbar
         // Close is a collapse, not a teardown: the overflow toggle brings the card back.
         view.update(cx, |view, cx| view.toggle_inspector(cx));
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
+        assert!(view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).preferences.inspector_open, Some(true));
         assert!(window.try_find("inspector-panel").is_some());
         assert!(window.try_find("close-inspector").is_some());
@@ -128,15 +128,15 @@ fn toggle_inspector_in_zen_reveals_and_hides_without_leaving_zen(cx: &mut TestAp
         // invisible state, and it keeps the user's Zen choice.
         view.update(cx, |view, _| {
             view.zen_mode = true;
-            view.inspector_open = false;
-            view.inspector_tab = InspectorTab::Utilities;
+            view.inspector.inspector_open = false;
+            view.inspector.inspector_tab = InspectorTab::Utilities;
         });
         window.render_frame(cx);
         assert!(window.try_find("inspector-panel").is_none());
         view.update(cx, |view, cx| view.toggle_inspector(cx));
         window.render_frame(cx);
         assert!(view.read(cx).zen_mode, "toggle keeps Zen");
-        assert!(view.read(cx).inspector_open);
+        assert!(view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).preferences.inspector_open, Some(true));
         assert!(window.try_find("utilities-pane").is_some());
 
@@ -145,21 +145,21 @@ fn toggle_inspector_in_zen_reveals_and_hides_without_leaving_zen(cx: &mut TestAp
         window.click("close-inspector", cx);
         window.render_frame(cx);
         assert!(view.read(cx).zen_mode);
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert!(window.try_find("inspector-panel").is_none());
 
         // A dock left open in normal mode stays hidden on entering Zen: a
         // reveal is scoped to the current Zen session.
         view.update(cx, |view, _| {
             view.zen_mode = false;
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
         });
         window.render_frame(cx);
         assert!(window.try_find("inspector-panel").is_some());
         view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
         window.render_frame(cx);
         assert!(view.read(cx).zen_mode);
-        assert!(view.read(cx).inspector_open);
+        assert!(view.read(cx).inspector.inspector_open);
         assert!(window.try_find("inspector-panel").is_none(), "Zen hides a dock revealed in normal mode");
     })
     .unwrap();
@@ -173,7 +173,7 @@ fn closing_the_inspector_gives_the_workspace_the_full_row(cx: &mut TestAppContex
         assert!(window.try_find("inspector-panel").is_some());
         view.update(cx, |view, cx| view.toggle_inspector(cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert!(window.try_find("inspector-panel").is_none());
         assert!(window.try_find("resize-inspector").is_none());
         let pane = window.find("pane-root").bounds();
@@ -215,7 +215,7 @@ fn inspector_overflow_has_a_name_and_selects_a_tab(cx: &mut TestAppContext) {
         }
         window.press("enter", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Utilities);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Utilities);
     })
     .unwrap();
 }

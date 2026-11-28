@@ -79,7 +79,7 @@ impl DesktopView {
         };
         let focus = match edge {
             ResizeEdge::Sidebar => &self.sidebar_resize_focus,
-            ResizeEdge::Inspector => &self.inspector_resize_focus,
+            ResizeEdge::Inspector => &self.inspector.inspector_resize_focus,
             ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
                 &self.terminal_panel.terminal_resize_focus
             }
@@ -173,7 +173,7 @@ impl DesktopView {
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     match edge {
                         ResizeEdge::Sidebar => this.sidebar_resize_focus.focus(window, cx),
-                        ResizeEdge::Inspector => this.inspector_resize_focus.focus(window, cx),
+                        ResizeEdge::Inspector => this.inspector.inspector_resize_focus.focus(window, cx),
                         ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
                             this.terminal_panel.terminal_resize_focus.focus(window, cx);
                         }

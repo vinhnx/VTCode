@@ -157,7 +157,7 @@ fn tasks_tab_renders_header_progress_and_rows(cx: &mut TestAppContext) {
                     item("3", "Ship it", TrackerItemStatus::Blocked),
                 ],
             ));
-            view.inspector_tab = InspectorTab::Tasks;
+            view.inspector.inspector_tab = InspectorTab::Tasks;
         });
         window.render_frame(cx);
         assert!(window.try_find("tasks-list").is_some());
@@ -179,15 +179,15 @@ fn tasks_tab_hides_without_a_snapshot_and_empties_on_empty_items(cx: &mut TestAp
             assert!(!view.visible_inspector_tabs().contains(&InspectorTab::Tasks));
             // A stranded selection resets when the snapshot clears.
             view.tracker_snapshot = Some(snapshot("Release", 0, 0, Vec::new()));
-            view.inspector_tab = InspectorTab::Tasks;
+            view.inspector.inspector_tab = InspectorTab::Tasks;
             view.reset_session_state();
-            assert_eq!(view.inspector_tab, InspectorTab::Changes);
+            assert_eq!(view.inspector.inspector_tab, InspectorTab::Changes);
         });
 
         // An empty checklist keeps the tab with the empty state.
         view.update(cx, |view, _| {
             view.tracker_snapshot = Some(snapshot("Release", 0, 0, Vec::new()));
-            view.inspector_tab = InspectorTab::Tasks;
+            view.inspector.inspector_tab = InspectorTab::Tasks;
         });
         window.render_frame(cx);
         assert!(window.try_find("tasks-list").is_some());

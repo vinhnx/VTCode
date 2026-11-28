@@ -285,13 +285,13 @@ fn vim_hl_cycle_inspector_and_settings_tabs(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.toggle_vim_navigation(cx));
         window.render_frame(cx);
         assert!(window.try_find("inspector-panel").is_some(), "inspector starts open");
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
-        let first_tab = view.read(cx).inspector_tab;
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
+        let first_tab = view.read(cx).inspector.inspector_tab;
         window.press("l", cx);
-        let moved = view.read(cx).inspector_tab;
+        let moved = view.read(cx).inspector.inspector_tab;
         assert_ne!(moved, first_tab, "l advances the inspector tab");
         window.press("h", cx);
-        assert_eq!(view.read(cx).inspector_tab, first_tab, "h returns to the starting tab");
+        assert_eq!(view.read(cx).inspector.inspector_tab, first_tab, "h returns to the starting tab");
 
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);

@@ -9,8 +9,8 @@ fn pending_historical_output_page_names_its_loading_status(cx: &mut TestAppConte
     view.update(cx, |view, _| {
         view.selected_session_id = Some("archive-session".into());
         view.selected_output_id = Some("historical-output".into());
-        view.inspector_open = true;
-        view.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+        view.inspector.inspector_open = true;
+        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         let mut item = TranscriptItem::new(
             "historical-output".into(),
             "tool".into(),

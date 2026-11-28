@@ -154,8 +154,8 @@ fn zen_utilities_button_opens_the_utilities_without_exiting_zen(cx: &mut TestApp
         assert_eq!(button.label(), Some("Workspace utilities"));
         window.click("nav-utilities", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open, "Zen Utilities opens the inspector");
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Utilities);
+        assert!(view.read(cx).inspector.inspector_open, "Zen Utilities opens the inspector");
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Utilities);
         assert!(view.read(cx).zen_mode, "opening Utilities keeps the user's Zen choice");
         assert!(window.try_find("utilities-pane").is_some(), "the dock renders beside the Zen conversation");
 
@@ -164,7 +164,7 @@ fn zen_utilities_button_opens_the_utilities_without_exiting_zen(cx: &mut TestApp
         window.click("close-inspector", cx);
         window.render_frame(cx);
         assert!(view.read(cx).zen_mode);
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert!(window.try_find("utilities-pane").is_none());
     })
     .unwrap();

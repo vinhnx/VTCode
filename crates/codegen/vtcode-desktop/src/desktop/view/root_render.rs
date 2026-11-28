@@ -67,8 +67,9 @@ impl DesktopView {
         } else {
             NAVIGATION_RAIL_WIDTH
         };
-        let inspector_visible =
-            self.inspector_open && self.workspace.is_some() && (!self.zen_mode || self.zen_inspector_revealed);
+        let inspector_visible = self.inspector.inspector_open
+            && self.workspace.is_some()
+            && (!self.zen_mode || self.zen_inspector_revealed);
         let inspector_footprint = if inspector_visible {
             self.inspector_width + gap
         } else {
@@ -239,8 +240,9 @@ impl Render for DesktopView {
             window.set_window_title(title);
         }
         let colors = cx.theme().colors;
-        let inspector_visible =
-            self.inspector_open && self.workspace.is_some() && (!self.zen_mode || self.zen_inspector_revealed);
+        let inspector_visible = self.inspector.inspector_open
+            && self.workspace.is_some()
+            && (!self.zen_mode || self.zen_inspector_revealed);
         let navigation_visible = self.preferences.navigation_visible() && !self.zen_mode;
         let navigation_on_right = self.preferences.navigation_on_right();
         // Compact layout: a narrow viewport yields the sidebar to its rail

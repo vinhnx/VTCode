@@ -43,12 +43,12 @@ fn inspector_diff_toggle_persists_and_relaunch_seeds_it(cx: &mut TestAppContext)
         });
         window.render_frame(cx);
         window.click(opaque_path_element_id("change-row", "src/app.rs"), cx);
-        assert_eq!(view.read(cx).change_viewer.as_ref().unwrap().read(cx).mode(), DiffMode::Unified);
+        assert_eq!(view.read(cx).inspector.change_viewer.as_ref().unwrap().read(cx).mode(), DiffMode::Unified);
         window.click("expand-change-review", cx);
         window.render_frame(cx);
         window.within("diff-review-panel").click("review-split", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).change_viewer.as_ref().unwrap().read(cx).mode(), DiffMode::Split);
+        assert_eq!(view.read(cx).inspector.change_viewer.as_ref().unwrap().read(cx).mode(), DiffMode::Split);
     })
     .unwrap();
     assert_eq!(
@@ -67,7 +67,7 @@ fn inspector_diff_toggle_persists_and_relaunch_seeds_it(cx: &mut TestAppContext)
         relaunched_window.render_frame(cx);
         relaunched_window.click(opaque_path_element_id("change-row", "src/app.rs"), cx);
         assert_eq!(
-            relaunched.read(cx).change_viewer.as_ref().unwrap().read(cx).mode(),
+            relaunched.read(cx).inspector.change_viewer.as_ref().unwrap().read(cx).mode(),
             DiffMode::Split,
             "a relaunched viewer starts in the saved layout without another toggle"
         );

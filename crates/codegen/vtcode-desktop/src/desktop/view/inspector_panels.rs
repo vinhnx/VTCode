@@ -142,7 +142,7 @@ impl DesktopView {
     /// Toggle the Activity tab's status filter. Selecting the active status
     /// again clears the filter, so filtering stays visible and reversible.
     pub(super) fn toggle_activity_filter(&mut self, state: ActivityState) {
-        self.activity_filter = if self.activity_filter == Some(state) {
+        self.inspector.activity_filter = if self.inspector.activity_filter == Some(state) {
             None
         } else {
             Some(state)
@@ -467,7 +467,7 @@ impl DesktopView {
         }
         let (output, tail) = self.cached_output_view();
         let Some(output) = output else {
-            self.output_tail_seen = None;
+            self.inspector.output_tail_seen = None;
             return pane
                 .child(empty_state(
                     rust_i18n::t!("app.inspector.empty_output_title").to_string(),
@@ -480,16 +480,16 @@ impl DesktopView {
         // the bounded tail can change even when its length stays constant.
         // A reader who scrolled up keeps
         // their offset; the jump button below resumes following.
-        if self.output_follow_selection != self.selected_output_id {
-            self.output_scroll.set_offset(point(px(0.), px(0.)));
-            self.output_follow_selection = self.selected_output_id.clone();
+        if self.inspector.output_follow_selection != self.selected_output_id {
+            self.inspector.output_scroll.set_offset(point(px(0.), px(0.)));
+            self.inspector.output_follow_selection = self.selected_output_id.clone();
         }
-        let changed = self.output_tail_seen.as_ref() != Some(&tail);
-        self.output_tail_seen = Some(tail.clone());
-        if output.running && changed && output_pinned_to_bottom(&self.output_scroll) {
-            self.output_scroll.scroll_to_bottom();
+        let changed = self.inspector.output_tail_seen.as_ref() != Some(&tail);
+        self.inspector.output_tail_seen = Some(tail.clone());
+        if output.running && changed && output_pinned_to_bottom(&self.inspector.output_scroll) {
+            self.inspector.output_scroll.scroll_to_bottom();
         }
-        let pinned = output_pinned_to_bottom(&self.output_scroll);
+        let pinned = output_pinned_to_bottom(&self.inspector.output_scroll);
         let is_selected_output = self
             .selected_output_id
             .as_deref()
@@ -618,7 +618,7 @@ impl DesktopView {
         }
         // Line filter over the loaded tail; follow-tracking above keeps using
         // the unfiltered tail so live growth still pins while filtered.
-        let filter_query = self.output_filter_input.read(cx).value().trim().to_string();
+        let filter_query = self.inspector.output_filter_input.read(cx).value().trim().to_string();
         let filtering = !filter_query.is_empty();
         let (shown_text, matched_lines, total_lines) = if filtering {
             let (text, matched, total) = inspector::filter_output_lines(&tail, &filter_query);
@@ -638,7 +638,7 @@ impl DesktopView {
                 .px_3()
                 .py_1()
                 .child(
-                    Input::new(&self.output_filter_input)
+                    Input::new(&self.inspector.output_filter_input)
                         .id("output-filter")
                         .flex_1()
                         .min_w_0()
@@ -697,9 +697,9 @@ impl DesktopView {
                         .aria_label(shown_text.clone())
                         .flex_1()
                         .min_h_0()
-                        .track_scroll(&self.output_scroll)
+                        .track_scroll(&self.inspector.output_scroll)
                         .overflow_y_scroll()
-                        .vertical_scrollbar(&self.output_scroll)
+                        .vertical_scrollbar(&self.inspector.output_scroll)
                         .p_3()
                         .text_xs()
                         .font_family(mono)
@@ -722,7 +722,7 @@ impl DesktopView {
                                 .border_color(themes::soft_edge_color(&colors))
                                 .text_color(colors.foreground)
                                 .on_click(cx.listener(|view, _, _, cx| {
-                                    view.output_scroll.scroll_to_bottom();
+                                    view.inspector.output_scroll.scroll_to_bottom();
                                     cx.notify();
                                 })),
                         ),

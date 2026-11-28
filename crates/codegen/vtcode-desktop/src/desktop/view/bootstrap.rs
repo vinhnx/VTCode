@@ -2,6 +2,7 @@
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::composer_panel_state::ComposerPanelState;
+use super::inspector_state::InspectorState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
@@ -468,17 +469,7 @@ impl DesktopView {
             palette_return_focus: None,
             palette_focus: cx.focus_handle(),
             sidebar_resize_focus: cx.focus_handle().tab_stop(true),
-            inspector_resize_focus: cx.focus_handle().tab_stop(true),
-            inspector_open: false,
-            inspector_tab: InspectorTab::default(),
-            inspector_focus: cx.focus_handle().tab_stop(true),
-            inspector_tabs_scroll: ScrollHandle::default(),
-            changes: ChangesProjection::default(),
-            selected_change: None,
-            selected_change_source: None,
-            change_kind_filter: None,
-            change_viewer: None,
-            change_viewer_dirty: false,
+            inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
             route_history: RouteHistory::new(),
             route_motion: NavigationMotion::default(),
             chat_motion: NavigationMotion::default(),
@@ -535,26 +526,10 @@ impl DesktopView {
             settings_nav_scroll: ScrollHandle::default(),
             config_rail_scroll: ScrollHandle::default(),
             utilities_scroll: ScrollHandle::default(),
-            output_scroll: ScrollHandle::default(),
-            output_filter_input,
-            _output_filter_subscription: output_filter_subscription,
-            output_tail_seen: None,
-            output_follow_selection: None,
             review_scroll: ScrollHandle::default(),
             session_scroll: VirtualListScrollHandle::new(),
-            activity_scroll: VirtualListScrollHandle::new(),
-            activity_filter: None,
-            activity_follow_filter: None,
-            activity_seen_head: None,
-            activity_focus: cx.focus_handle().tab_stop(true),
-            keyboard_focused_activity: None,
-            change_list_scroll: VirtualListScrollHandle::new(),
-            tasks_scroll: VirtualListScrollHandle::new(),
             browser_scroll: VirtualListScrollHandle::new(),
             session_row_sizes: FixedRowSizeCache::default(),
-            activity_row_sizes: FixedRowSizeCache::default(),
-            tasks_row_sizes: FixedRowSizeCache::default(),
-            change_row_sizes: FixedRowSizeCache::default(),
             browser_row_sizes: FixedRowSizeCache::default(),
             settings_focus: cx.focus_handle().tab_stop(true),
             settings_navigation_focus: cx.focus_handle().tab_stop(true),

@@ -153,10 +153,10 @@ fn translucent_sidebar_toggle_persists_and_reset_restores_opaque(cx: &mut TestAp
 fn partial_history_warnings_remain_visible_when_no_rows_were_restored(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.inspector_open = true;
+        view.inspector.inspector_open = true;
         view.restored_review_history_incomplete = true;
         view.restored_activity_history_incomplete = true;
-        view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
         cx.notify();
     });
 
@@ -166,12 +166,12 @@ fn partial_history_warnings_remain_visible_when_no_rows_were_restored(cx: &mut T
         assert_eq!(warning.role(), Some(gpui_kit::Role::Alert));
         assert_eq!(warning.label(), Some("Saved tool history is partial. Some output may be missing or shortened."));
 
-        view.update(cx, |view, _| view.inspector_tab = crate::desktop::inspector::InspectorTab::Output);
+        view.update(cx, |view, _| view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output);
         window.render_frame(cx);
         let warning = window.find("activity-history-warning");
         assert_eq!(warning.role(), Some(gpui_kit::Role::Alert));
 
-        view.update(cx, |view, _| view.inspector_tab = crate::desktop::inspector::InspectorTab::Changes);
+        view.update(cx, |view, _| view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Changes);
         window.render_frame(cx);
         let warning = window.find("review-history-warning");
         assert_eq!(warning.role(), Some(gpui_kit::Role::Alert));
@@ -254,7 +254,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
                 server_version: "test".into(),
                 slash_commands: Vec::new(),
             });
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
         });
         window.render_frame(cx);
         window.click("review-working-tree", cx);
@@ -318,10 +318,10 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
             assert!(!review.pending);
             assert_eq!(review.viewer.as_ref().unwrap().read(cx).files().len(), 2);
             assert!(view.transcript.is_empty());
-            assert!(view.changes.is_empty());
+            assert!(view.inspector.changes.is_empty());
             assert!(view.selected_session_id.is_none());
             // Session projection invalidation cannot close a Git review.
-            view.change_viewer_dirty = true;
+            view.inspector.change_viewer_dirty = true;
             view.refresh_selected_change(cx);
             assert!(view.current_route() == Route::Review);
         });
@@ -778,7 +778,7 @@ fn hidden_navigation_moves_its_actions_to_the_header_and_can_be_restored(cx: &mu
     view.update(cx, |view, _| {
         view.preferences.navigation_visible = Some(false);
         view.sidebar_open = true;
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -859,7 +859,7 @@ fn long_thread_titles_truncate_within_the_header_in_narrow_windows(cx: &mut Test
             "Conversation remains visible.".into(),
         ));
         view.preferences.navigation_visible = Some(false);
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -897,7 +897,7 @@ fn zen_toggle_floats_above_the_edge_to_edge_surface_and_redocks_on_exit(cx: &mut
             "Conversation remains visible.".into(),
         ));
         view.preferences.navigation_visible = Some(false);
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
     });
 
     cx.update_window(window, |_, window, cx| {

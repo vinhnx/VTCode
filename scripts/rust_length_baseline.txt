@@ -55,7 +55,6 @@ crates/codegen/vtcode-core/src/tools/registry/executors/exec_sessions/mod.rs=940
 crates/codegen/vtcode-core/src/tools/skills/mod.rs=841
 crates/codegen/vtcode-core/src/utils/dot_config.rs=930
 crates/codegen/vtcode-desktop/src/desktop/preferences.rs=990
-crates/codegen/vtcode-desktop/src/desktop/view.rs=954
 crates/codegen/vtcode-desktop/src/desktop/view/appearance.rs=973
 crates/codegen/vtcode-desktop/src/desktop/view/components.rs=996
 crates/codegen/vtcode-desktop/src/desktop/view/configuration.rs=976

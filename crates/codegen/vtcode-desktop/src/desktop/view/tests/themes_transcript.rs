@@ -154,7 +154,7 @@ fn saved_preferences_restore_theme_widths_and_inspector_state(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             assert_eq!(view.theme_id, super::super::themes::ThemeId::gruvbox::DARK);
             assert_eq!(view.theme_mode, ThemeMode::Dark);
-            assert!(!view.inspector_open);
+            assert!(!view.inspector.inspector_open);
             assert!((view.sidebar_width - 230.0).abs() < f32::EPSILON);
             assert!((view.inspector_width - 400.0).abs() < f32::EPSILON);
             cx.notify();
@@ -285,13 +285,16 @@ fn pane_splitters_expose_accessibility_and_keyboard_resize(cx: &mut TestAppConte
         assert!(view.read(cx).sidebar_resize_focus.is_focused(window), "pointer interaction focuses the splitter");
 
         for _ in 0..128 {
-            if view.read(cx).inspector_resize_focus.is_focused(window) {
+            if view.read(cx).inspector.inspector_resize_focus.is_focused(window) {
                 break;
             }
             window.press("tab", cx);
             window.render_frame(cx);
         }
-        assert!(view.read(cx).inspector_resize_focus.is_focused(window), "Tab reaches the inspector splitter");
+        assert!(
+            view.read(cx).inspector.inspector_resize_focus.is_focused(window),
+            "Tab reaches the inspector splitter"
+        );
         window.press("left", cx);
         assert_eq!(view.read(cx).inspector_width, 484.);
         window.press("shift-right", cx);

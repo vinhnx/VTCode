@@ -69,7 +69,7 @@ fn file_tree_home_end_jump_to_edges_without_leaving_the_tree(cx: &mut TestAppCon
         window.press("home", cx);
         assert_eq!(selected(cx).as_deref(), Some("src"), "Home returns to the first row");
         assert_eq!(
-            view.read(cx).inspector_tab,
+            view.read(cx).inspector.inspector_tab,
             super::super::InspectorTab::Files,
             "Tree-scoped edges do not move tabs"
         );

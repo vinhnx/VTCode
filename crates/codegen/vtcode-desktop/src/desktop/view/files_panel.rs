@@ -305,7 +305,7 @@ impl DesktopView {
         // Deferred past the tab switch: the action borrows the view, so the
         // focus move runs after the current update releases it.
         cx.defer_in(window, move |view, window, cx| {
-            if !view.inspector_open || view.inspector_tab != InspectorTab::Files {
+            if !view.inspector.inspector_open || view.inspector.inspector_tab != InspectorTab::Files {
                 return;
             }
             view.workspace_files.file_tree.update(cx, |tree, cx| {

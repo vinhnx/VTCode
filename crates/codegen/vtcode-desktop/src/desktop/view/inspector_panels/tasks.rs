@@ -142,9 +142,9 @@ impl DesktopView {
                 ),
         );
         let row_height = scale_row_height_for_ui_font(TASKS_ROW_HEIGHT, cx.theme().font_size);
-        let item_sizes = self.tasks_row_sizes.get(row_count, row_height);
+        let item_sizes = self.inspector.tasks_row_sizes.get(row_count, row_height);
         let row_colors = *colors;
-        let scroll = self.tasks_scroll.clone();
+        let scroll = self.inspector.tasks_scroll.clone();
         body.child(
             div()
                 .id("tasks-rows")

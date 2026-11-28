@@ -47,12 +47,12 @@ impl DesktopView {
     pub(super) fn move_activity_focus(&mut self, down: bool, cx: &mut Context<Self>) {
         let target = {
             let activity = self.cached_activity_projection();
-            let visible = activity_visible_indices(&activity.rows, self.activity_filter);
+            let visible = activity_visible_indices(&activity.rows, self.inspector.activity_filter);
             let order: Vec<&str> = visible
                 .iter()
                 .filter_map(|&index| activity.rows.get(index).map(|row| row.id.as_str()))
                 .collect();
-            step_highlight_order(&order, self.keyboard_focused_activity.as_deref(), down)
+            step_highlight_order(&order, self.inspector.keyboard_focused_activity.as_deref(), down)
                 .and_then(|position| order.get(position).map(|id| (position, id.to_string())))
         };
         let Some((position, row_id)) = target else {
@@ -65,7 +65,7 @@ impl DesktopView {
     pub(super) fn move_activity_focus_edge(&mut self, first: bool, cx: &mut Context<Self>) {
         let target = {
             let activity = self.cached_activity_projection();
-            let visible = activity_visible_indices(&activity.rows, self.activity_filter);
+            let visible = activity_visible_indices(&activity.rows, self.inspector.activity_filter);
             let position = if first { 0 } else { visible.len().saturating_sub(1) };
             visible
                 .get(position)
@@ -79,10 +79,12 @@ impl DesktopView {
     }
 
     fn focus_activity_at(&mut self, position: usize, row_id: String, cx: &mut Context<Self>) {
-        self.keyboard_focused_activity = Some(row_id);
+        self.inspector.keyboard_focused_activity = Some(row_id);
         // Same Kit limitation as the thread lists: `scroll_to_item` pins to the
         // viewport top, so every step re-pins instead of revealing minimally.
-        self.activity_scroll.scroll_to_item(position, gpui_kit::ScrollStrategy::Top);
+        self.inspector
+            .activity_scroll
+            .scroll_to_item(position, gpui_kit::ScrollStrategy::Top);
         cx.notify();
     }
 
@@ -96,7 +98,7 @@ impl DesktopView {
         let has_older_activity = activity.has_older;
         // The legend always reflects the full projection so its counts stay
         // stable; only the rendered rows narrow to the selected status.
-        let filter = self.activity_filter;
+        let filter = self.inspector.activity_filter;
         let visible: Rc<Vec<usize>> = Rc::new(activity_visible_indices(&activity.rows, filter));
         let mut body = inspector_tab_body()
             .id("activity-list")
@@ -301,30 +303,30 @@ impl DesktopView {
             .first()
             .and_then(|index| activity.rows.get(*index))
             .map(|row| row.id.clone());
-        if self.activity_follow_filter != self.activity_filter {
-            self.activity_follow_filter = self.activity_filter;
-            self.activity_seen_head = head_id.clone();
-            self.activity_scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
-        } else if self.activity_seen_head != head_id {
-            self.activity_seen_head = head_id.clone();
-            if activity_pinned_to_top(&self.activity_scroll) {
-                self.activity_scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
+        if self.inspector.activity_follow_filter != self.inspector.activity_filter {
+            self.inspector.activity_follow_filter = self.inspector.activity_filter;
+            self.inspector.activity_seen_head = head_id.clone();
+            self.inspector.activity_scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
+        } else if self.inspector.activity_seen_head != head_id {
+            self.inspector.activity_seen_head = head_id.clone();
+            if activity_pinned_to_top(&self.inspector.activity_scroll) {
+                self.inspector.activity_scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
             }
         }
-        let pinned = activity_pinned_to_top(&self.activity_scroll);
+        let pinned = activity_pinned_to_top(&self.inspector.activity_scroll);
         let activity_row_height = scale_row_height_for_ui_font(ACTIVITY_ROW_HEIGHT, cx.theme().font_size);
-        let item_sizes = self.activity_row_sizes.get(visible.len(), activity_row_height);
+        let item_sizes = self.inspector.activity_row_sizes.get(visible.len(), activity_row_height);
         let activity_count = visible.len();
         let activity_rows = Rc::clone(&activity);
         let visible_rows = Rc::clone(&visible);
-        let focused_activity = self.keyboard_focused_activity.clone();
+        let focused_activity = self.inspector.keyboard_focused_activity.clone();
         let row_colors = *colors;
         let weak_view = cx.entity().downgrade();
         body = body.child(
             div()
                 .id("activity-rows")
                 .test_support()
-                .track_focus(&self.activity_focus)
+                .track_focus(&self.inspector.activity_focus)
                 .key_context(key_context::ACTIVITY)
                 .on_action(cx.listener(|view, _: &ActivityPrevious, _, cx| view.move_activity_focus(false, cx)))
                 .on_action(cx.listener(|view, _: &ActivityNext, _, cx| view.move_activity_focus(true, cx)))
@@ -447,9 +449,9 @@ impl DesktopView {
                             })
                             .collect::<Vec<_>>()
                     })
-                    .track_scroll(&self.activity_scroll),
+                    .track_scroll(&self.inspector.activity_scroll),
                 )
-                .child(Scrollbar::vertical(&self.activity_scroll))
+                .child(Scrollbar::vertical(&self.inspector.activity_scroll))
                 .when(!pinned, |wrap| {
                     // Top-centered overlay in the Output jump-button shape:
                     // icon-only circle, label carried by tooltip and accessible
@@ -466,7 +468,7 @@ impl DesktopView {
                                 .border_color(themes::soft_edge_color(colors))
                                 .text_color(colors.foreground)
                                 .on_click(cx.listener(|view, _, _, cx| {
-                                    view.activity_scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
+                                    view.inspector.activity_scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
                                     cx.notify();
                                 })),
                         ),

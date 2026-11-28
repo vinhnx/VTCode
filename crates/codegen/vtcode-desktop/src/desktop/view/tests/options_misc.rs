@@ -685,11 +685,11 @@ fn workspace_utilities_can_return_to_changes_without_creating_a_session(cx: &mut
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_utilities(cx));
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
         window.press("home", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
+        assert!(view.read(cx).inspector.inspector_open);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
         assert!(view.read(cx).selected_session_id.is_none());
         assert_eq!(window.find("send-prompt").label(), Some("Send message"));
     })

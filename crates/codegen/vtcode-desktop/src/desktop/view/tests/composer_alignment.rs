@@ -245,7 +245,7 @@ fn composer_button_row_stays_aligned_in_normal_mode(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.sidebar_open = false;
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
     });
     for base_size in [14., 24.] {
         cx.update(|cx| {

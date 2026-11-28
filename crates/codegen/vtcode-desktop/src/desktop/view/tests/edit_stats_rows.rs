@@ -109,8 +109,8 @@ fn edited_filename_opens_its_change(cx: &mut TestAppContext) {
         window.render_frame(cx);
         focus_element_by_tab(window, "tool-file-edit-1", cx);
         window.press("enter", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/main.rs"));
-        assert_eq!(view.read(cx).inspector_tab, super::super::InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/main.rs"));
+        assert_eq!(view.read(cx).inspector.inspector_tab, super::super::InspectorTab::Changes);
     })
     .unwrap();
 }
@@ -132,7 +132,7 @@ fn edit_link_survives_change_arriving_before_invocation(cx: &mut TestAppContext)
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("tool-file-edit-1", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/main.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/main.rs"));
     })
     .unwrap();
 }
@@ -154,8 +154,8 @@ fn restored_edit_activity_opens_its_change(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(window.find("activity-change-edit-1").role(), Some(gpui_kit::Role::Button));
         window.click("activity-change-edit-1", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/main.rs"));
-        assert_eq!(view.read(cx).inspector_tab, super::super::InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/main.rs"));
+        assert_eq!(view.read(cx).inspector.inspector_tab, super::super::InspectorTab::Changes);
     })
     .unwrap();
 }
@@ -232,7 +232,7 @@ fn ambiguous_change_does_not_offer_a_misleading_filename_action(cx: &mut TestApp
         });
         window.render_frame(cx);
         window.click("tool-file-edit-1", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("src/main.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("src/main.rs"));
     })
     .unwrap();
 }

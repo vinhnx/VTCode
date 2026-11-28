@@ -33,7 +33,7 @@ fn zen_toggle_floats_above_content_with_reduced_motion(cx: &mut TestAppContext) 
     view.update(cx, |view, cx| {
         view.workspace = Some(workspace.path().to_path_buf());
         view.preferences.navigation_visible = Some(false);
-        view.inspector_open = false;
+        view.inspector.inspector_open = false;
         view.set_reduced_motion(crate::desktop::preferences::ReducedMotionPreference::On, cx);
     });
 
@@ -91,7 +91,7 @@ fn zen_mode_hides_navigation_and_floats_the_toggle(cx: &mut TestAppContext) {
             "Conversation remains visible.".into(),
         ));
         view.sidebar_open = true;
-        view.inspector_open = true;
+        view.inspector.inspector_open = true;
         view.preferences.show_status_bar = true;
     });
 
@@ -326,8 +326,8 @@ fn activity_rows_scale_with_the_accessibility_font_size(cx: &mut TestAppContext)
     view.update(cx, |view, cx| {
         view.preferences.ui_font_size = Some(24);
         view.apply_typography(cx);
-        view.inspector_open = true;
-        view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+        view.inspector.inspector_open = true;
+        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
         view.transcript.push(TranscriptItem::new(
             "tool-font-scale".into(),
             "tool".into(),

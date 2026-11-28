@@ -361,12 +361,12 @@ impl DesktopView {
                 // instead of flipping hidden state or leaving Zen.
                 if self.zen_inspector_revealed {
                     self.zen_inspector_revealed = false;
-                    self.inspector_open = false;
+                    self.inspector.inspector_open = false;
                 } else {
-                    self.reveal_inspector_tab(self.inspector_tab, cx);
+                    self.reveal_inspector_tab(self.inspector.inspector_tab, cx);
                 }
             } else {
-                self.inspector_open.toggle();
+                self.inspector.inspector_open.toggle();
             }
             self.save_preferences();
             cx.notify();
@@ -585,7 +585,7 @@ impl DesktopView {
             self.close_review(window, cx);
             return;
         }
-        if self.change_viewer.is_none() {
+        if self.inspector.change_viewer.is_none() {
             return;
         }
         self.workspace_review = None;

@@ -107,15 +107,15 @@ fn plan_open_button_reveals_inspector_plan_tab(cx: &mut TestAppContext) {
     deliver(&view, plan_approval_interaction("plan-1", Some("# Retry plan\n\nWrap generate in retry.")), cx);
     // Arrange the precondition explicitly: the shared test preferences can
     // restore the inspector open from an earlier test in this process.
-    view.update(cx, |view, _| view.inspector_open = false);
+    view.update(cx, |view, _| view.inspector.inspector_open = false);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).inspector_open, "the inspector starts closed");
+        assert!(!view.read(cx).inspector.inspector_open, "the inspector starts closed");
         assert_eq!(window.find("interaction-plan-open-inspector").label(), Some("Open in inspector"));
         window.click("interaction-plan-open-inspector", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_open, "the shortcut opens the inspector");
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Plan);
+        assert!(view.read(cx).inspector.inspector_open, "the shortcut opens the inspector");
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Plan);
         let viewer = window.find("inspector-plan-proposal");
         assert!(viewer.visible(), "the side viewer lays out");
         let spoken = viewer.label().unwrap_or_default();
@@ -151,7 +151,11 @@ fn plan_tab_follows_the_live_interaction(cx: &mut TestAppContext) {
     deliver(&view, plan_approval_interaction("plan-3", None), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Changes, "selection falls back when the plan leaves");
+        assert_eq!(
+            view.read(cx).inspector.inspector_tab,
+            InspectorTab::Changes,
+            "selection falls back when the plan leaves"
+        );
         assert!(window.try_find("inspector-plan-tab").is_none(), "Plan tab leaves the rail with its plan");
     })
     .unwrap();
@@ -163,7 +167,7 @@ fn plan_tab_absent_from_rail_without_pending_approval(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.open_inspector_tab(InspectorTab::Plan, cx));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Changes, "opening a hidden tab is a no-op");
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Changes, "opening a hidden tab is a no-op");
         let tabs = window.within("inspector-tabs").find_all_by_role(gpui_kit::Role::Tab);
         assert_eq!(tabs.len(), 5, "only the persistent tabs render");
         assert!(window.try_find("inspector-plan-tab").is_none(), "no Plan content without a plan");
@@ -177,8 +181,8 @@ fn stranded_plan_selection_degrades_to_empty_state(cx: &mut TestAppContext) {
     // White-box the unreachable-by-construction fallback: force the
     // selection the rail guards normally prevent.
     view.update(cx, |view, _| {
-        view.inspector_open = true;
-        view.inspector_tab = InspectorTab::Plan;
+        view.inspector.inspector_open = true;
+        view.inspector.inspector_tab = InspectorTab::Plan;
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -195,14 +199,14 @@ fn plan_tab_joins_keyboard_cycle_while_approval_pends(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.open_inspector_tab(InspectorTab::Changes, cx));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
         window.render_frame(cx);
         window.press("end", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Plan, "end reaches the joined tab");
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Plan, "end reaches the joined tab");
         window.press("home", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Changes);
     })
     .unwrap();
 }

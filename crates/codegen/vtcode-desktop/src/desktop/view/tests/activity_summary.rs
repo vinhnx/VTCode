@@ -5,8 +5,8 @@ fn activity_summary_legend_lists_nonzero_statuses_and_rows_stay_compact(cx: &mut
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
             // Asymmetric counts across every rendered branch: running (spinner),
             // done x2, failed (output action), other; interrupted stays zero.
             for (id, title, text) in [
@@ -47,8 +47,8 @@ fn activity_tab_leads_with_newest_and_filters_by_legend_status(cx: &mut TestAppC
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
             // Asymmetric statuses across distinct titles: order and filter
             // assertions cannot pass on identical rows.
             for (id, title, text) in [
@@ -99,8 +99,8 @@ fn activity_filter_stays_clearable_when_its_status_hits_zero(cx: &mut TestAppCon
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
             for (id, title, text) in [
                 ("read", "Read Cargo.toml", "completed\nmanifest"),
                 ("retry", "cargo check", "in progress\nretrying"),
@@ -149,8 +149,8 @@ fn activity_tab_follows_newest_until_the_reader_scrolls_away(cx: &mut TestAppCon
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
             for index in 0..40 {
                 view.transcript.push(TranscriptItem::new(
                     format!("tool-{index}"),
@@ -166,7 +166,10 @@ fn activity_tab_follows_newest_until_the_reader_scrolls_away(cx: &mut TestAppCon
         assert!(window.try_find("activity-tool-0").is_none(), "older entries start offscreen");
         assert!(window.try_find("activity-jump-latest").is_none(), "no jump button while pinned to the top");
 
-        view.read(cx).activity_scroll.scroll_to_item(39, gpui_kit::ScrollStrategy::Top);
+        view.read(cx)
+            .inspector
+            .activity_scroll
+            .scroll_to_item(39, gpui_kit::ScrollStrategy::Top);
         // The deferred scroll lands in layout; a second frame renders the
         // jump button from the settled offset.
         window.render_frame(cx);

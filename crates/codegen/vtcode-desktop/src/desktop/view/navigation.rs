@@ -33,7 +33,9 @@ impl NavMenuAction {
             Self::SearchCommands => rust_i18n::t!(i18n::NAVIGATION_SEARCH_COMMANDS).to_string(),
             Self::ToggleStatusBar => rust_i18n::t!("app.navigation.toggle_status_bar").to_string(),
             Self::Settings => rust_i18n::t!("app.navigation.settings_menu").to_string(),
-            Self::Utilities if view.inspector_open && view.inspector_tab == InspectorTab::Utilities => {
+            Self::Utilities
+                if view.inspector.inspector_open && view.inspector.inspector_tab == InspectorTab::Utilities =>
+            {
                 rust_i18n::t!("app.navigation.workspace_utilities_selected").to_string()
             }
             Self::Utilities => rust_i18n::t!(i18n::NAVIGATION_WORKSPACE_UTILITIES).to_string(),
@@ -131,7 +133,10 @@ impl DesktopView {
             .icon(IconName::Wrench)
             .small()
             .rounded_lg()
-            .desktop_selected(self.inspector_open && self.inspector_tab == InspectorTab::Utilities, &colors)
+            .desktop_selected(
+                self.inspector.inspector_open && self.inspector.inspector_tab == InspectorTab::Utilities,
+                &colors,
+            )
             .accessibility_label(label.clone())
             .tooltip_with_action(label, &OpenUtilities, Some(key_context::DESKTOP))
             .desktop_disabled(self.workspace.is_none())

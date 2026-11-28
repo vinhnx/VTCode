@@ -191,7 +191,7 @@ fn sidebar_changed_file_navigation_wraps_and_copies_the_selected_patch(cx: &mut 
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.inspector_open = true;
+            view.inspector.inspector_open = true;
             let mut item = TranscriptItem::new("edits".into(), "diff".into(), "Edits".into(), String::new());
             item.diff = Some(super::super::DiffCard {
                 files: Vec::new(), additions: Some(2), deletions: Some(2), incomplete: false, failed: false,
@@ -208,31 +208,31 @@ fn sidebar_changed_file_navigation_wraps_and_copies_the_selected_patch(cx: &mut 
                 patch: String::new(),
             });
             view.transcript.push(unavailable);
-            view.changes = super::super::ChangesProjection::rebuild(&view.transcript);
-            assert_eq!(view.changes.filtered_preview_count(None), 2);
+            view.inspector.changes = super::super::ChangesProjection::rebuild(&view.transcript);
+            assert_eq!(view.inspector.changes.filtered_preview_count(None), 2);
             view.select_change("first.rs".into(), cx);
         });
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
         window.within("inspector-navigation").press("alt-f7", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("second.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("second.rs"));
         window.within("inspector-navigation").press("alt-shift-f7", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("first.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("first.rs"));
         focus_element_by_tab(window, "next-change-file", cx);
         window.within("inspector-changes-tab").press("alt-f7", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("second.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("second.rs"));
         window.within("inspector-changes-tab").press("alt-shift-f7", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("first.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("first.rs"));
         window.click("next-change-file", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("second.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("second.rs"));
         window.render_frame(cx);
         window.click("copy-change-patch", cx);
         let copied = cx.read_from_clipboard().unwrap().text().unwrap();
         assert!(copied.contains("+second"));
         window.click("next-change-file", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("first.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("first.rs"));
         window.click("previous-change-file", cx);
-        assert_eq!(view.read(cx).selected_change.as_deref(), Some("second.rs"));
+        assert_eq!(view.read(cx).inspector.selected_change.as_deref(), Some("second.rs"));
         assert_eq!(window.find("open-change-file").label(), Some("Open file"));
     }).unwrap();
 }
@@ -242,8 +242,8 @@ fn utilities_pane_projects_real_activity_and_routes_existing_workflows(cx: &mut 
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities;
             view.attachments = vec![
                 vtcode_desktop_protocol::TurnAttachment {
                     path: "src/main.rs".into(),
@@ -295,21 +295,21 @@ fn utilities_pane_projects_real_activity_and_routes_existing_workflows(cx: &mut 
             "source identity follows its path after reordering"
         );
         window.click("utilities-activity", cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Activity);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Activity);
         window.render_frame(cx);
         assert_eq!(
             window.find("activity-status-chart").label(),
             Some("Recent activity statuses: 1 running · 1 done · 1 failed · 0 interrupted · 0 other")
         );
         assert!(window.try_find("activity-read").is_some(), "the virtual list renders visible activity rows");
-        view.update(cx, |view, _| view.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities);
+        view.update(cx, |view, _| view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities);
         window.render_frame(cx);
         window.click("utilities-changes", cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
-        view.update(cx, |view, _| view.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
+        view.update(cx, |view, _| view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities);
         window.render_frame(cx);
         window.click("utilities-browse-files", cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Files);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Files);
         assert_eq!(view.read(cx).attachments.len(), 2, "navigation preserves the draft sources");
     })
     .unwrap();
@@ -320,8 +320,8 @@ fn activity_tab_virtualizes_the_bounded_tool_history(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_open = true;
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_open = true;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
             view.selected_session_id = Some("activity-history-thread".into());
             view.transcript.push(TranscriptItem::new(
                 "activity-history-prompt".into(),
@@ -380,7 +380,7 @@ fn running_activity_uses_the_kit_spinner_while_finished_rows_stay_static(cx: &mu
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
+            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
             view.transcript.push(TranscriptItem::new(
                 "running".into(),
                 "tool".into(),
@@ -409,7 +409,7 @@ fn startup_collapses_panels_and_navigation_peek_is_transient(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         let fresh = cx.new(|cx| DesktopView::new(window, cx, ThemeMode::Dark));
         assert!(!fresh.read(cx).sidebar_open);
-        assert!(!fresh.read(cx).inspector_open);
+        assert!(!fresh.read(cx).inspector.inspector_open);
         view.update(cx, |view, cx| {
             view.preferences.inspector_open = Some(true);
             view.load_preferences(window, cx);
@@ -417,7 +417,10 @@ fn startup_collapses_panels_and_navigation_peek_is_transient(cx: &mut TestAppCon
             view.focus_handle.focus(window, cx);
         });
         window.render_frame(cx);
-        assert!(!view.read(cx).inspector_open, "launch remains focused even after an earlier expanded inspector");
+        assert!(
+            !view.read(cx).inspector.inspector_open,
+            "launch remains focused even after an earlier expanded inspector"
+        );
         window.hover("nav-home", cx);
         window.render_frame(cx);
         assert!(view.read(cx).navigation_peek);
@@ -788,7 +791,7 @@ fn compact_composer_holds_five_rows_and_auto_expands_long_drafts(cx: &mut TestAp
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         let compact = window.find("message-composer").bounds();
@@ -863,7 +866,7 @@ fn narrow_composer_wraps_actions_and_bounds_long_model_names(cx: &mut TestAppCon
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, _| {
             view.sidebar_open = false;
-            view.inspector_open = false;
+            view.inspector.inspector_open = false;
             view.configuration = Some(serde_json::from_value(json!({
                 "provider": "local", "model": "a-very-long-model-name-with-a-large-context-window-and-extra-provider-description",
                 "authenticated": true, "credentialSetupCommand": "", "sandbox": "Ask before protected actions",

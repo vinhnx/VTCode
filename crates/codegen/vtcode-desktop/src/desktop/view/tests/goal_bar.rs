@@ -297,7 +297,7 @@ fn goal_utilities_section_renders_with_and_without_snapshot(cx: &mut TestAppCont
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_tab = InspectorTab::Utilities;
+            view.inspector.inspector_tab = InspectorTab::Utilities;
             view.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
         });
         window.render_frame(cx);
@@ -324,7 +324,7 @@ fn inspector_goal_pin_shows_on_every_tab_and_opens_utilities(cx: &mut TestAppCon
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.inspector_tab = InspectorTab::Tasks;
+            view.inspector.inspector_tab = InspectorTab::Tasks;
             view.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
         });
         window.render_frame(cx);
@@ -333,7 +333,7 @@ fn inspector_goal_pin_shows_on_every_tab_and_opens_utilities(cx: &mut TestAppCon
 
         window.click("inspector-goal-pin", cx);
         view.update(cx, |view, _| {
-            assert_eq!(view.inspector_tab, InspectorTab::Utilities, "pin reveals full status in Utilities");
+            assert_eq!(view.inspector.inspector_tab, InspectorTab::Utilities, "pin reveals full status in Utilities");
             view.goal_snapshot = None;
         });
         window.render_frame(cx);

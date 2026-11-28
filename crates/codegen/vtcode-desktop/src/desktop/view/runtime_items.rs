@@ -553,7 +553,7 @@ impl DesktopView {
 
     /// Raw patch text behind the selected change, for viewer refresh detection.
     fn selected_change_patch(&self) -> Option<String> {
-        if let Some(id) = &self.selected_change_source {
+        if let Some(id) = &self.inspector.selected_change_source {
             return self
                 .transcript
                 .position_by_id(id)
@@ -561,39 +561,41 @@ impl DesktopView {
                 .and_then(|item| item.diff.as_ref())
                 .map(|diff| diff.patch.clone());
         }
-        self.selected_change
+        self.inspector
+            .selected_change
             .as_deref()
-            .and_then(|path| self.changes.patch_for(&self.transcript, path))
+            .and_then(|path| self.inspector.changes.patch_for(&self.transcript, path))
     }
 
     /// Rebuild the inspector projection eagerly so renders never parse
     /// patches. Change-sets are rare; session loads stage rows first and call
     /// this once for the whole batch.
     fn rebuild_changes(&mut self, previous_patch: Option<String>) {
-        self.changes = ChangesProjection::rebuild(&self.transcript);
-        self.change_viewer_dirty |= self.selected_change.is_some() && self.selected_change_patch() != previous_patch;
+        self.inspector.changes = ChangesProjection::rebuild(&self.transcript);
+        self.inspector.change_viewer_dirty |=
+            self.inspector.selected_change.is_some() && self.selected_change_patch() != previous_patch;
     }
 
     /// Refresh only when the selected file's accepted patch changed, preserving its mode.
     pub(super) fn refresh_selected_change(&mut self, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.change_viewer_dirty) {
+        if !std::mem::take(&mut self.inspector.change_viewer_dirty) {
             return;
         }
-        let file = self.selected_change.as_deref().and_then(|path| {
-            if self.selected_change_source.is_some() {
+        let file = self.inspector.selected_change.as_deref().and_then(|path| {
+            if self.inspector.selected_change_source.is_some() {
                 self.selected_change_patch()
                     .and_then(|patch| gpui_kit::component::diff::DiffFile::parse(&patch).ok())
                     .and_then(|files| files.into_iter().find(|file| file.path() == path))
             } else {
-                self.changes.select(path)
+                self.inspector.changes.select(path)
             }
         });
-        if let (Some(viewer), Some(file)) = (self.change_viewer.as_ref(), file) {
+        if let (Some(viewer), Some(file)) = (self.inspector.change_viewer.as_ref(), file) {
             viewer.update(cx, |viewer, cx| viewer.set_files(vec![file], cx));
         } else {
-            self.selected_change = None;
-            self.selected_change_source = None;
-            self.change_viewer = None;
+            self.inspector.selected_change = None;
+            self.inspector.selected_change_source = None;
+            self.inspector.change_viewer = None;
             if self.workspace_review.is_none() && self.current_route() == Route::Review {
                 self.teardown_current_route();
                 self.route_history.dismiss_to_workspace();
@@ -603,7 +605,7 @@ impl DesktopView {
 
     /// Open one changed file in the inspector's syntax-highlighted diff view.
     pub(super) fn select_change(&mut self, path: String, cx: &mut Context<Self>) {
-        let Some(file) = self.changes.select(&path) else {
+        let Some(file) = self.inspector.changes.select(&path) else {
             return;
         };
         self.show_change(path, file, None, cx);
@@ -613,7 +615,7 @@ impl DesktopView {
     /// has no preview. Shared by the turn-files card rows and their View
     /// changes CTA so the fallback cannot drift between them.
     pub(super) fn open_change_or_tab(&mut self, path: String, cx: &mut Context<Self>) {
-        if self.changes.has_preview(&path) {
+        if self.inspector.changes.has_preview(&path) {
             self.select_change(path, cx);
         } else {
             self.open_inspector_tab(InspectorTab::Changes, cx);
@@ -644,8 +646,9 @@ impl DesktopView {
         source: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let filter = self.change_kind_filter;
+        let filter = self.inspector.change_kind_filter;
         let position = self
+            .inspector
             .changes
             .entries()
             .iter()
@@ -653,17 +656,20 @@ impl DesktopView {
             .filter(|(_, entry)| filter.is_none_or(|kind| kind == entry.kind))
             .position(|(_, entry)| entry.path == path);
         if let Some(position) = position {
-            self.change_list_scroll.scroll_to_item(position, gpui_kit::ScrollStrategy::Top);
+            self.inspector
+                .change_list_scroll
+                .scroll_to_item(position, gpui_kit::ScrollStrategy::Top);
         }
         let mode = self
+            .inspector
             .change_viewer
             .as_ref()
             .map(|viewer| viewer.read(cx).mode())
             .unwrap_or_else(|| self.preferences.diff_mode());
-        self.selected_change = Some(path);
-        self.selected_change_source = source;
-        self.change_viewer_dirty = false;
-        self.change_viewer =
+        self.inspector.selected_change = Some(path);
+        self.inspector.selected_change_source = source;
+        self.inspector.change_viewer_dirty = false;
+        self.inspector.change_viewer =
             Some(cx.new(|cx| diff_preferences::new_diff_state(vec![file], mode, &self.preferences.diff, cx)));
         self.open_inspector_tab(InspectorTab::Changes, cx);
     }
@@ -671,7 +677,7 @@ impl DesktopView {
     /// Inspector diff layout toggle: updates the live viewer and records the
     /// shared viewer default so relaunches keep the user's choice.
     pub(super) fn set_inspector_diff_mode(&mut self, mode: DiffMode, cx: &mut Context<Self>) {
-        if let Some(viewer) = self.change_viewer.as_ref() {
+        if let Some(viewer) = self.inspector.change_viewer.as_ref() {
             viewer.update(cx, |viewer, cx| viewer.set_mode(mode, cx));
         }
         self.preferences.set_diff_mode(mode);
@@ -690,21 +696,23 @@ impl DesktopView {
             .unwrap_or(id);
         self.selected_output_id = Some(capture_id);
         self.open_inspector_tab(InspectorTab::Output, cx);
-        self.inspector_focus.focus(window, cx);
+        self.inspector.inspector_focus.focus(window, cx);
     }
 
     pub(super) fn navigate_change_file(&mut self, next: bool, cx: &mut Context<Self>) {
         let available = self
+            .inspector
             .changes
             .entries()
             .iter()
-            .filter(|entry| self.change_kind_filter.is_none_or(|kind| kind == entry.kind))
-            .filter(|entry| self.changes.has_preview(&entry.path))
+            .filter(|entry| self.inspector.change_kind_filter.is_none_or(|kind| kind == entry.kind))
+            .filter(|entry| self.inspector.changes.has_preview(&entry.path))
             .collect::<Vec<_>>();
         if available.len() < 2 {
             return;
         }
         let current = self
+            .inspector
             .selected_change
             .as_deref()
             .and_then(|path| available.iter().position(|entry| entry.path.as_str() == path));

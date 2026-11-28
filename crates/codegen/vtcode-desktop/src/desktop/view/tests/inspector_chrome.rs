@@ -12,7 +12,7 @@ fn inspector_tabs_expose_selection_and_keyboard_navigation(cx: &mut TestAppConte
         assert_eq!(window.within("inspector-tabs").find(0usize).selected(), Some(true));
         window.within("inspector-tabs").click(1usize, cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Files);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Files);
         assert_eq!(window.within("inspector-tabs").find(1usize).selected(), Some(true));
         for (key, expected) in [
             ("right", crate::desktop::inspector::InspectorTab::Activity),
@@ -23,9 +23,9 @@ fn inspector_tabs_expose_selection_and_keyboard_navigation(cx: &mut TestAppConte
         ] {
             window.press(key, cx);
             window.render_frame(cx);
-            assert_eq!(view.read(cx).inspector_tab, expected, "{key}");
+            assert_eq!(view.read(cx).inspector.inspector_tab, expected, "{key}");
             if key == "end" || key == "left" {
-                let scroll = &view.read(cx).inspector_tabs_scroll;
+                let scroll = &view.read(cx).inspector.inspector_tabs_scroll;
                 let visible = horizontal_scroll_item_is_visible(scroll, 4);
                 let offset = scroll.offset().x;
                 assert!(visible, "keyboard selection reveals the final inspector tab; scroll offset={offset:?}");
@@ -35,7 +35,7 @@ fn inspector_tabs_expose_selection_and_keyboard_navigation(cx: &mut TestAppConte
         window.press("cmd-l", cx);
         window.input("composer text", cx);
         window.press("left", cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "composer text");
     })
     .unwrap();
@@ -70,14 +70,14 @@ fn hiding_a_focused_inspector_restores_the_desktop_focus_path(cx: &mut TestAppCo
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.inspector_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).inspector_focus.is_focused(window));
+        assert!(view.read(cx).inspector.inspector_focus.is_focused(window));
 
         view.update(cx, |view, cx| view.toggle_inspector(cx));
         window.render_frame(cx);
 
-        assert!(!view.read(cx).inspector_open);
+        assert!(!view.read(cx).inspector.inspector_open);
         assert!(view.read(cx).focus_handle.is_focused(window));
         window.press("cmd-l", cx);
         window.render_frame(cx);
@@ -103,13 +103,13 @@ fn inspector_programmatic_selection_reveals_selected_tab(cx: &mut TestAppContext
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_utilities(cx));
         window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
+        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
         assert!(
-            horizontal_scroll_item_is_visible(&view.read(cx).inspector_tabs_scroll, 4),
+            horizontal_scroll_item_is_visible(&view.read(cx).inspector.inspector_tabs_scroll, 4),
             "workflow selection reveals the selected inspector tab"
         );
         assert!(
-            view.read(cx).inspector_tabs_scroll.offset().x < px(0.),
+            view.read(cx).inspector.inspector_tabs_scroll.offset().x < px(0.),
             "workflow selection must scroll the narrow inspector tab row"
         );
     })

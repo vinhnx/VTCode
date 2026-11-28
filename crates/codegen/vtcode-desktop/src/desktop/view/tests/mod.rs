@@ -198,7 +198,7 @@ fn open_desktop_sized_with_preferences_path(
                     if normal_baseline {
                         view.workspace = Some(std::env::temp_dir());
                         view.sidebar_open = true;
-                        view.inspector_open = true;
+                        view.inspector.inspector_open = true;
                         // Suite baseline is normal mode; zen-by-default is pinned
                         // by zen_mode_is_active_on_fresh_launch below.
                         view.zen_mode = false;
