@@ -20,9 +20,9 @@ impl AccessibilitySettingsProps {
         Self {
             show_status_bar: view.preferences.show_status_bar,
             reduced_motion: view.preferences.reduced_motion,
-            motion_choice_focus: view.motion_choice_focus.clone(),
-            contrast_slider: view.contrast_slider.clone(),
-            contrast_focus: view.contrast_focus.clone(),
+            motion_choice_focus: view.appearance_controls.motion_choice_focus.clone(),
+            contrast_slider: view.appearance_controls.contrast_slider.clone(),
+            contrast_focus: view.appearance_controls.contrast_focus.clone(),
             contrast: view.preferences.contrast(),
             high_contrast: view.preferences.high_contrast,
         }
@@ -70,17 +70,20 @@ impl DesktopView {
                             .capture_any_mouse_down(move |event, window, cx| {
                                 if event.button == MouseButton::Left {
                                     focus.focus(window, cx);
-                                    drag_view.update(cx, |view, _| view.contrast_drag_active = true);
+                                    drag_view
+                                        .update(cx, |view, _| view.appearance_controls.contrast_drag_active = true);
                                 }
                             })
                             // Safety net: a press that starts on the wrapper but
                             // not the slider track emits no `Release`, so clear
                             // the drag flag on any pointer-up too.
                             .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-                                drag_view_up.update(cx, |view, _| view.contrast_drag_active = false);
+                                drag_view_up
+                                    .update(cx, |view, _| view.appearance_controls.contrast_drag_active = false);
                             })
                             .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
-                                drag_view_out.update(cx, |view, _| view.contrast_drag_active = false);
+                                drag_view_out
+                                    .update(cx, |view, _| view.appearance_controls.contrast_drag_active = false);
                             })
                             .on_key_down(move |event, window, cx| {
                                 if event.keystroke.modifiers.control

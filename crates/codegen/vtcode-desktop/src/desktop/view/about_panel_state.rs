@@ -1,4 +1,5 @@
-//! About panel state: the About dialog, the bundled license viewer, and the changelog sheet, each with its focus and return-focus handles.
+//! About panel state: the About dialog, the bundled license viewer, and the
+//! changelog sheet, each with its focus and return-focus handles.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;

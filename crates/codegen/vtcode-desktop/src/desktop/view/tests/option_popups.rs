@@ -569,7 +569,7 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
                 .flat_map(|(_, entries)| entries)
                 .any(|entry| entry.label == "Custom route")
         );
-        view.update(cx, |view, cx| view.effort_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));
         window.press("right", cx);
         window.render_frame(cx);
     })

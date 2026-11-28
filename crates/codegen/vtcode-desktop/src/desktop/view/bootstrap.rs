@@ -3,6 +3,7 @@
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::about_panel_state::AboutPanelState;
 use super::app_update_state::AppUpdateState;
+use super::appearance_controls_state::AppearanceControlsState;
 use super::attachment_panel_state::AttachmentPanelState;
 use super::composer_panel_state::ComposerPanelState;
 use super::config_page_state::ConfigPageState;
@@ -138,9 +139,9 @@ impl DesktopView {
             |view, _, event: &gpui_kit::component::slider::SliderEvent, _, _| {
                 use gpui_kit::component::slider::SliderEvent;
                 match event {
-                    SliderEvent::Change(_) if !view.contrast_drag_active => view.save_preferences(),
+                    SliderEvent::Change(_) if !view.appearance_controls.contrast_drag_active => view.save_preferences(),
                     SliderEvent::Release(_) => {
-                        view.contrast_drag_active = false;
+                        view.appearance_controls.contrast_drag_active = false;
                         view.save_preferences();
                     }
                     _ => {}
@@ -485,16 +486,12 @@ impl DesktopView {
             palette_kind: PaletteKind::Commands,
             history_scope_focus: cx.focus_handle().tab_stop(true),
             palette_query: gpui_kit::SharedString::default(),
-            effort_slider: None,
-            observed_effort_slider_value: None,
-            contrast_slider,
-            contrast_focus: cx.focus_handle().tab_stop(true),
-            motion_choice_focus: cx.focus_handle().tab_stop(true),
-            _contrast_slider_subscription: contrast_slider_subscription,
-            _contrast_event_subscription: contrast_event_subscription,
-            contrast_drag_active: false,
-            effort_focus: cx.focus_handle().tab_stop(true),
-            _effort_slider_subscriptions: Vec::new(),
+            appearance_controls: AppearanceControlsState::new(
+                cx,
+                contrast_slider,
+                contrast_slider_subscription,
+                contrast_event_subscription,
+            ),
             history_scope: HistoryScope::default(),
             recent_prompts: Vec::new(),
             recent_prompts_scope: None,

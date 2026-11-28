@@ -110,7 +110,9 @@ impl DesktopView {
 
     pub(super) fn reset_contrast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_contrast(0.0, window, cx);
-        self.contrast_slider.update(cx, |slider, cx| slider.set_value(0.0, window, cx));
+        self.appearance_controls
+            .contrast_slider
+            .update(cx, |slider, cx| slider.set_value(0.0, window, cx));
         // Discrete action: persist once (the drag path above never saves).
         self.save_preferences();
     }
@@ -131,7 +133,8 @@ impl DesktopView {
         self.sync_terminal_palette(cx);
         self.refresh_composer_highlight(cx);
         self.transcript.remeasure();
-        self.contrast_slider
+        self.appearance_controls
+            .contrast_slider
             .update(cx, |slider, cx| slider.set_value(f32::from(contrast), window, cx));
         self.save_preferences();
         cx.notify();

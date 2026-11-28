@@ -80,7 +80,7 @@ fn reasoning_effort_options_accessible_label_tracks_the_cli_level(cx: &mut TestA
         assert_eq!(window.find("model-effort-value").label(), Some("Current reasoning effort: medium"));
 
         view.update(cx, |view, cx| {
-            let slider = view.effort_slider.clone().unwrap();
+            let slider = view.appearance_controls.effort_slider.clone().unwrap();
             slider.update(cx, |state, cx| state.set_value(2., window, cx));
         });
         window.render_frame(cx);
@@ -145,7 +145,7 @@ fn reasoning_effort_option_does_not_submit_at_its_boundary(cx: &mut TestAppConte
         window.click("composer-effort", cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
-        assert!(view.read(cx).effort_focus.is_focused(window));
+        assert!(view.read(cx).appearance_controls.effort_focus.is_focused(window));
         window.press("right", cx);
     })
     .unwrap();
@@ -257,15 +257,15 @@ fn reasoning_effort_slider_subscriptions_follow_palette_lifecycle(cx: &mut TestA
         window.render_frame(cx);
 
         view.update(cx, |view, cx| {
-            let slider = view.effort_slider.clone().expect("filtered knob");
-            assert_eq!(view._effort_slider_subscriptions.len(), 2);
+            let slider = view.appearance_controls.effort_slider.clone().expect("filtered knob");
+            assert_eq!(view.appearance_controls._effort_slider_subscriptions.len(), 2);
             // The guard seeds from the live slider, so a repeated drag tick at
             // the initial step cannot trigger a redundant palette repaint.
-            assert_eq!(view.observed_effort_slider_value, Some(slider.read(cx).value()));
+            assert_eq!(view.appearance_controls.observed_effort_slider_value, Some(slider.read(cx).value()));
             view.close_palette(window, cx);
-            assert!(view.effort_slider.is_none());
-            assert!(view._effort_slider_subscriptions.is_empty());
-            assert!(view.observed_effort_slider_value.is_none());
+            assert!(view.appearance_controls.effort_slider.is_none());
+            assert!(view.appearance_controls._effort_slider_subscriptions.is_empty());
+            assert!(view.appearance_controls.observed_effort_slider_value.is_none());
             assert!(view.palette.is_none());
         });
     })

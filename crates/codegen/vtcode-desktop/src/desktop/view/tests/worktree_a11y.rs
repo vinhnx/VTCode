@@ -45,7 +45,7 @@ fn contrast_slider_keyboard_changes_persist_and_reset(cx: &mut TestAppContext) {
         window.render_frame(cx);
         scroll_settings_by(window, px(-3000.), cx);
         window.render_frame(cx);
-        view.read(cx).contrast_focus.clone().focus(window, cx);
+        view.read(cx).appearance_controls.contrast_focus.clone().focus(window, cx);
         window.press("right", cx);
     })
     .unwrap();
@@ -54,7 +54,7 @@ fn contrast_slider_keyboard_changes_persist_and_reset(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(view.read(cx).preferences.contrast(), 1);
         assert_eq!(crate::desktop::preferences::Preferences::load().contrast(), 1);
-        let slider_id = ("slider", view.read(cx).contrast_slider.entity_id());
+        let slider_id = ("slider", view.read(cx).appearance_controls.contrast_slider.entity_id());
         assert_eq!(window.find(slider_id).role(), Some(gpui_kit::Role::Slider));
         assert_eq!(window.find(slider_id).label(), Some("Contrast"));
         let track = window.find("slider-bar-container").bounds();
@@ -68,7 +68,7 @@ fn contrast_slider_keyboard_changes_persist_and_reset(cx: &mut TestAppContext) {
         let before = view.read(cx).preferences.contrast();
         window.press("right", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).contrast_slider.read(cx).value().start(), f32::from(before + 1));
+        assert_eq!(view.read(cx).appearance_controls.contrast_slider.read(cx).value().start(), f32::from(before + 1));
         // Reset lives on the Appearance page; Contrast moved to Accessibility.
         view.update(cx, |view, _| {
             view.select_settings_tab(super::super::settings::SettingsTab::Appearance);
@@ -92,7 +92,7 @@ fn contrast_assistive_increment_persists_without_a_drag(cx: &mut TestAppContext)
         // This is the exact path the Kit slider's `AccessibleAction::Increment`
         // takes: `step_thumb` emits `Change` but never `Release`. It must still
         // persist — unlike a pointer drag, which saves once on `Release`.
-        let slider = view.read(cx).contrast_slider.clone();
+        let slider = view.read(cx).appearance_controls.contrast_slider.clone();
         slider.update(cx, |slider, cx| {
             slider.step_thumb(false, slider.accessibility_step(), window, cx);
         });
@@ -107,7 +107,7 @@ fn contrast_assistive_increment_persists_without_a_drag(cx: &mut TestAppContext)
 fn contrast_survives_theme_change_and_restores_from_preferences(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
-        let slider = view.read(cx).contrast_slider.clone();
+        let slider = view.read(cx).appearance_controls.contrast_slider.clone();
         slider.update(cx, |slider, cx| slider.set_value(67.0, window, cx));
     })
     .unwrap();
@@ -672,7 +672,7 @@ fn reduced_motion_segment_moves_with_keyboard_and_reports_selection(cx: &mut Tes
         select_settings_category(window, 2, cx);
         scroll_settings_by(window, px(-240.), cx);
         window.render_frame(cx);
-        view.read(cx).motion_choice_focus.clone().focus(window, cx);
+        view.read(cx).appearance_controls.motion_choice_focus.clone().focus(window, cx);
         window.press("right", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).preferences.reduced_motion, crate::desktop::preferences::ReducedMotionPreference::On);

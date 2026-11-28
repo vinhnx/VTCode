@@ -245,7 +245,7 @@ fn hidden_efforts_still_offer_supported_choices_for_unsupported_effort(cx: &mut 
             view.open_model_options(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).effort_slider.is_none(), "no knob without visible levels");
+        assert!(view.read(cx).appearance_controls.effort_slider.is_none(), "no knob without visible levels");
         assert_eq!(
             window
                 .find(palette_action_id(&super::super::PaletteAction::SelectSessionOptions(
@@ -272,14 +272,17 @@ fn reopening_model_options_clears_a_stale_knob(cx: &mut TestAppContext) {
             view.open_model_options(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).effort_slider.is_some());
+        assert!(view.read(cx).appearance_controls.effort_slider.is_some());
         view.update(cx, |view, cx| {
             let config = view.configuration.as_mut().expect("configuration");
             config.session_options.as_mut().unwrap().reasoning_effort = "max".into();
             view.open_model_options(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).effort_slider.is_none(), "the fallback must not reuse the previous knob range");
+        assert!(
+            view.read(cx).appearance_controls.effort_slider.is_none(),
+            "the fallback must not reuse the previous knob range"
+        );
     })
     .unwrap();
 }
@@ -296,7 +299,7 @@ fn filtered_efforts_keep_the_current_level_in_knob_position(cx: &mut TestAppCont
             view.open_model_options(window, cx);
         });
         window.render_frame(cx);
-        let slider = view.read(cx).effort_slider.clone().expect("filtered knob");
+        let slider = view.read(cx).appearance_controls.effort_slider.clone().expect("filtered knob");
         assert_eq!(slider.read(cx).value().start(), 1.0, "medium stays at index 1 of [low, medium]");
     })
     .unwrap();

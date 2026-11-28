@@ -272,7 +272,7 @@ impl DesktopView {
             });
         }
         if quick_model {
-            let slider = self.effort_slider.clone();
+            let slider = self.appearance_controls.effort_slider.clone();
             let configuration = self.configuration.clone();
             let speed_toggle = configuration.as_ref().and_then(|configuration| {
                 let options = configuration.session_options.as_ref()?;
@@ -293,7 +293,7 @@ impl DesktopView {
                     .map(str::to_owned)
                     .unwrap_or_else(|| config.model.clone())
             });
-            let effort_focus = self.effort_focus.clone();
+            let effort_focus = self.appearance_controls.effort_focus.clone();
             let effort_levels = self.visible_effort_levels();
             // Same gate as the composer model button: the effort rows and the
             // speed toggle must darken exactly when the model button darkens.

@@ -47,9 +47,9 @@ impl DesktopView {
     /// Release the model-options slider and its subscriptions as one unit, so a
     /// stale observed value cannot suppress the first repaint after reopening.
     pub(super) fn release_effort_slider(&mut self) {
-        self._effort_slider_subscriptions.clear();
-        self.effort_slider = None;
-        self.observed_effort_slider_value = None;
+        self.appearance_controls._effort_slider_subscriptions.clear();
+        self.appearance_controls.effort_slider = None;
+        self.appearance_controls.observed_effort_slider_value = None;
     }
 
     fn clear_submitted_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -411,11 +411,11 @@ impl DesktopView {
                 .step(1.)
                 .default_value(selected as f32)
         });
-        self.observed_effort_slider_value = Some(slider.read(cx).value());
+        self.appearance_controls.observed_effort_slider_value = Some(slider.read(cx).value());
         let palette_id = self.palette.as_ref().map(|state| state.entity_id());
         let slider_observation = cx.observe(&slider, |view, slider, cx| {
             let value = slider.read(cx).value();
-            if effort_slider_value_changed(&mut view.observed_effort_slider_value, value) {
+            if effort_slider_value_changed(&mut view.appearance_controls.observed_effort_slider_value, value) {
                 cx.notify();
             }
         });
@@ -459,7 +459,7 @@ impl DesktopView {
                             revert_levels.iter().position(|level| level == &options.reasoning_effort)
                         });
                         if let Some(index) = current
-                            && let Some(slider) = view.effort_slider.clone()
+                            && let Some(slider) = view.appearance_controls.effort_slider.clone()
                         {
                             slider.update(cx, |state, cx| state.set_value(index as f32, window, cx));
                         }
@@ -467,8 +467,8 @@ impl DesktopView {
                 });
             }
         });
-        self.effort_slider = Some(slider);
-        self._effort_slider_subscriptions = vec![slider_observation, slider_events];
+        self.appearance_controls.effort_slider = Some(slider);
+        self.appearance_controls._effort_slider_subscriptions = vec![slider_observation, slider_events];
         cx.notify();
     }
 }

@@ -805,7 +805,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         window.click("composer-effort", cx);
         window.render_frame(cx);
         assert_eq!(window.find("command-palette").label(), Some("Select model"));
-        view.update(cx, |view, cx| view.effort_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));
         // medium -> high is a successful commit; it closes the panel.
         window.press("right", cx);
         window.render_frame(cx);
@@ -821,10 +821,10 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let state = view.read(cx);
         assert!(state.palette.is_none(), "effort commit dismisses the panel");
-        assert!(state.effort_slider.is_none(), "the knob is released with the panel");
-        assert!(state._effort_slider_subscriptions.is_empty());
+        assert!(state.appearance_controls.effort_slider.is_none(), "the knob is released with the panel");
+        assert!(state.appearance_controls._effort_slider_subscriptions.is_empty());
         assert!(window.try_find("command-palette").is_none());
-        assert!(!state.effort_focus.is_focused(window), "focus leaves the dismissed knob");
+        assert!(!state.appearance_controls.effort_focus.is_focused(window), "focus leaves the dismissed knob");
     })
     .unwrap();
 
@@ -848,12 +848,19 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
             view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS)
         });
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.effort_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));
         window.press("left", cx);
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_some(), "blocked input keeps the panel open");
         assert_eq!(
-            view.read(cx).effort_slider.as_ref().unwrap().read(cx).value().start(),
+            view.read(cx)
+                .appearance_controls
+                .effort_slider
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .value()
+                .start(),
             2.,
             "blocked knob input must not move the slider"
         );
@@ -861,7 +868,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         // sticking on the uncommitted level; the early-return commit path must
         // not swallow that revert.
         view.update(cx, |view, cx| {
-            let slider = view.effort_slider.clone().unwrap();
+            let slider = view.appearance_controls.effort_slider.clone().unwrap();
             slider.update(cx, |state, cx| {
                 state.set_value(0., window, cx);
                 cx.emit(gpui_kit::component::slider::SliderEvent::Release(state.value()));
@@ -875,7 +882,14 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            view.read(cx).effort_slider.as_ref().unwrap().read(cx).value().start(),
+            view.read(cx)
+                .appearance_controls
+                .effort_slider
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .value()
+                .start(),
             2.,
             "blocked drag must revert to the CLI high level"
         );
@@ -906,7 +920,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         let state = view.read(cx);
         assert!(state.palette.is_some(), "speed toggle keeps the panel open");
         assert!(state.palette_kind == super::super::PaletteKind::ModelOptions);
-        assert!(state.effort_slider.is_some());
+        assert!(state.appearance_controls.effort_slider.is_some());
         let mut ack = runtime_options_config();
         let options = ack.session_options.as_mut().unwrap();
         options.reasoning_effort = "high".into();
@@ -928,7 +942,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         // Unsupported inherited value offers explicit choices without a knob.
-        assert!(view.read(cx).effort_slider.is_none());
+        assert!(view.read(cx).appearance_controls.effort_slider.is_none());
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.within("command-palette").press("enter", cx);
     })

@@ -491,8 +491,11 @@ impl DesktopView {
     }
 
     pub(super) fn focus_palette_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette.is_some() && self.palette_kind == PaletteKind::ModelOptions && self.effort_slider.is_some() {
-            self.effort_focus.focus(window, cx);
+        if self.palette.is_some()
+            && self.palette_kind == PaletteKind::ModelOptions
+            && self.appearance_controls.effort_slider.is_some()
+        {
+            self.appearance_controls.effort_focus.focus(window, cx);
             return;
         }
         if matches!(

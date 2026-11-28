@@ -216,6 +216,8 @@ mod diagnostics_panel_state;
 use diagnostics_panel_state::DiagnosticsPanelState;
 mod settings_selects_state;
 use settings_selects_state::SettingsSelectsState;
+mod appearance_controls_state;
+use appearance_controls_state::AppearanceControlsState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -402,12 +404,14 @@ struct DesktopView {
     pub(super) goal_bar: GoalBarState,
     /// Workspace trust state: the full-auto consent dialog, write flight, first-open prompt dedupe, wizard override, and trusted-folder list expansion.
     pub(super) trust_panel: TrustPanelState,
-    /// About panel state: the About dialog, the bundled license viewer, and the changelog sheet, each with its focus and return-focus handles.
+    /// About dialog, license viewer, and changelog sheet.
     pub(super) about_panel: AboutPanelState,
-    /// Diagnostics panel state: offered repairs, the in-flight probe, the expanded repair row, and the last repair notice.
+    /// Diagnostics checkup repairs, request flag, and notice.
     pub(super) diagnostics_panel: DiagnosticsPanelState,
-    /// Settings dropdowns: the select entities behind language, terminal position, chat width, file destination, CLI terminal, and turn-completion preferences, their event subscriptions, and the destination discovery task.
+    /// Settings preference dropdowns and the installed-app scan.
     pub(super) settings_selects: SettingsSelectsState,
+    /// Effort and contrast sliders plus their focus stops.
+    pub(super) appearance_controls: AppearanceControlsState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -529,25 +533,6 @@ struct DesktopView {
     /// are not focusable on their own.
     history_scope_focus: FocusHandle,
     palette_query: gpui_kit::SharedString,
-    effort_slider: Option<Entity<gpui_kit::component::slider::SliderState>>,
-    /// Last observed effort-slider value. Kit emits a notify on every drag tick,
-    /// even when the snapped value is unchanged; the observer only repaints the
-    /// palette when this differs, so an equal write costs no full-view render.
-    observed_effort_slider_value: Option<gpui_kit::component::slider::SliderValue>,
-    contrast_slider: Entity<gpui_kit::component::slider::SliderState>,
-    contrast_focus: FocusHandle,
-    /// Tab stop for the reduced-motion segmented choice (Kit tabs do not own
-    /// focus); arrow/Home/End move the selection through the wrapper.
-    motion_choice_focus: FocusHandle,
-    _contrast_slider_subscription: Subscription,
-    /// Persists contrast on `Release` and on discrete (non-drag) `Change`s such
-    /// as assistive-technology increments; never per pointer-drag tick.
-    _contrast_event_subscription: Subscription,
-    /// True while the pointer is held on the contrast slider, so a drag writes
-    /// once on `Release` instead of an fsync per `Change` tick.
-    contrast_drag_active: bool,
-    effort_focus: FocusHandle,
-    _effort_slider_subscriptions: Vec<Subscription>,
     /// History-palette search scope; kept across opens like the CLI picker.
     history_scope: HistoryScope,
     /// Last cross-thread recent prompts from `session/recent-prompts`, merged
