@@ -416,6 +416,13 @@ Loop-family and repeated-shell keys retain a readable prefix plus a digest of th
 exceeds the prefix limit. Commands, paths, and search patterns that differ only after that limit must remain distinct;
 genuine repeats still advance the same streak. These keys control loop detection, not execution authorization.
 
+In the headless/subagent runner, the first hard loop stop grants one tool-free synthesis turn (`tool_choice: none`)
+so the run reports what it found; the run then ends `loop_detected` with that answer as its final agent message. A
+second hard stop ends immediately. Delegated subagents always run single-agent orchestration: the parent owns the
+plan and the workspace task artifacts. The exec runner's internal `analyze/change/verify` scaffold treats `verify` as
+harness-owned, so a completion candidate is accepted (or verified) without the model updating that step, and a
+successful run publishes the model's closing answer rather than the run report.
+
 Recognized planning/security preflight denials return `retryable: false` with policy guidance even at the denial
 circuit limit. Correctable arguments retain their bounded recovery allowance; policy denials cannot initiate schema
 repair or replenish that allowance. Permitted alternatives still pass normal admission.
