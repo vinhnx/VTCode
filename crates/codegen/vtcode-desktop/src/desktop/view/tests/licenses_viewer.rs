@@ -98,7 +98,14 @@ fn settings_rows_open_the_viewer_at_their_document(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).license_viewer.as_ref().map(LicenseViewerState::document), Some(LicenseDocument::Mit));
+        assert_eq!(
+            view.read(cx)
+                .about_panel
+                .license_viewer
+                .as_ref()
+                .map(LicenseViewerState::document),
+            Some(LicenseDocument::Mit)
+        );
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -114,7 +121,11 @@ fn settings_rows_open_the_viewer_at_their_document(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         assert_eq!(
-            view.read(cx).license_viewer.as_ref().map(LicenseViewerState::document),
+            view.read(cx)
+                .about_panel
+                .license_viewer
+                .as_ref()
+                .map(LicenseViewerState::document),
             Some(LicenseDocument::Notices)
         );
     });
@@ -139,7 +150,14 @@ fn about_page_rows_open_the_viewer_at_their_document(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).license_viewer.as_ref().map(LicenseViewerState::document), Some(LicenseDocument::Mit));
+        assert_eq!(
+            view.read(cx)
+                .about_panel
+                .license_viewer
+                .as_ref()
+                .map(LicenseViewerState::document),
+            Some(LicenseDocument::Mit)
+        );
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -155,7 +173,11 @@ fn about_page_rows_open_the_viewer_at_their_document(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         assert_eq!(
-            view.read(cx).license_viewer.as_ref().map(LicenseViewerState::document),
+            view.read(cx)
+                .about_panel
+                .license_viewer
+                .as_ref()
+                .map(LicenseViewerState::document),
             Some(LicenseDocument::Notices)
         );
     });
@@ -167,7 +189,7 @@ fn viewer_groups_first_party_and_third_party_documents(cx: &mut TestAppContext) 
     open_viewer(window, &view, LicenseDocument::Mit, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).license_viewer.is_some(), "open_license_viewer records the viewer state");
+        assert!(view.read(cx).about_panel.license_viewer.is_some(), "open_license_viewer records the viewer state");
         assert!(window.try_find("license-viewer").is_some(), "the viewer opens");
         assert_eq!(window.find("license-viewer-rail").role(), Some(gpui_kit::Role::Navigation));
         assert_eq!(window.find("license-document-mit").checked(), Some(true), "MIT is the active document");
@@ -191,7 +213,11 @@ fn viewer_groups_first_party_and_third_party_documents(cx: &mut TestAppContext) 
     .unwrap();
     cx.update(|cx| {
         assert_eq!(
-            view.read(cx).license_viewer.as_ref().map(LicenseViewerState::document),
+            view.read(cx)
+                .about_panel
+                .license_viewer
+                .as_ref()
+                .map(LicenseViewerState::document),
             Some(LicenseDocument::Apache)
         );
     });
@@ -238,7 +264,7 @@ fn escape_closes_the_viewer_and_restores_the_composer(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).license_viewer.is_none(), "Escape closes the viewer");
+        assert!(view.read(cx).about_panel.license_viewer.is_none(), "Escape closes the viewer");
         assert!(
             view.read(cx)
                 .composer_panel
@@ -261,7 +287,7 @@ fn navigation_into_settings_drops_the_viewer(cx: &mut TestAppContext) {
         // still open; the page must not render under a stale overlay.
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).license_viewer.is_none(), "Settings navigation drops the viewer");
+        assert!(view.read(cx).about_panel.license_viewer.is_none(), "Settings navigation drops the viewer");
         assert!(window.try_find("license-viewer").is_none(), "no viewer layer renders over the page");
     })
     .unwrap();
@@ -273,7 +299,7 @@ fn viewer_shows_an_error_scoped_to_the_external_open_action(cx: &mut TestAppCont
     open_viewer(window, &view, LicenseDocument::Mit, cx);
     cx.update(|cx| {
         view.update(cx, |view, cx| {
-            if let Some(viewer) = view.license_viewer.as_mut() {
+            if let Some(viewer) = view.about_panel.license_viewer.as_mut() {
                 viewer.set_open_error(Some("could not launch".into()));
             }
             cx.notify();
@@ -289,6 +315,7 @@ fn viewer_shows_an_error_scoped_to_the_external_open_action(cx: &mut TestAppCont
     cx.update(|cx| {
         assert!(
             view.read(cx)
+                .about_panel
                 .license_viewer
                 .as_ref()
                 .is_some_and(|viewer| viewer.open_error().is_none()),
@@ -320,7 +347,7 @@ fn clicking_outside_closes_the_license_viewer(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).license_viewer.is_none(), "viewer state must be closed");
+        assert!(view.read(cx).about_panel.license_viewer.is_none(), "viewer state must be closed");
     });
 }
 

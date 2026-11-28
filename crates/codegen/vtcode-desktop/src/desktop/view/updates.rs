@@ -150,9 +150,9 @@ impl DesktopView {
                 // The viewer implies viewable content; a refresh that drops
                 // the installed version's notes closes it rather than
                 // stranding an empty dialog.
-                if self.changelog_open && !self.can_view_current_changelog() {
-                    self.changelog_open = false;
-                    self.changelog_return_focus = None;
+                if self.about_panel.changelog_open && !self.can_view_current_changelog() {
+                    self.about_panel.changelog_open = false;
+                    self.about_panel.changelog_return_focus = None;
                 }
                 // The release-notes banner is passive: it never steals focus
                 // or blocks input, so arming it here needs no window and
@@ -224,7 +224,7 @@ impl DesktopView {
     /// re-opens it. An already-open viewer keeps its mode: the banner stays
     /// as the fallback instead of yanking what the user is reading.
     pub(super) fn maybe_autoshow_release_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.changelog_open || !self.app_update.release_notes_banner_visible_now {
+        if self.about_panel.changelog_open || !self.app_update.release_notes_banner_visible_now {
             return;
         }
         self.view_release_notes_from_banner(window, cx);
@@ -315,21 +315,21 @@ impl DesktopView {
         self.close_attachment_picker(window, cx);
         // One modal at a time: the viewer would otherwise stack scrims.
         self.discard_license_viewer();
-        if !self.changelog_open {
-            self.changelog_return_focus = window.focused(cx);
+        if !self.about_panel.changelog_open {
+            self.about_panel.changelog_return_focus = window.focused(cx);
         }
-        self.changelog_open = true;
-        self.changelog_focus.focus(window, cx);
+        self.about_panel.changelog_open = true;
+        self.about_panel.changelog_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn close_changelog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.changelog_open {
+        if !self.about_panel.changelog_open {
             return;
         }
         self.disarm_double_escape();
-        self.changelog_open = false;
-        let return_focus = self.changelog_return_focus.take();
+        self.about_panel.changelog_open = false;
+        let return_focus = self.about_panel.changelog_return_focus.take();
         self.restore_overlay_focus(return_focus, window, cx);
         cx.notify();
     }
@@ -376,7 +376,7 @@ impl DesktopView {
                 .id("changelog-highlights")
                 .lock_scroll_axis()
                 .test_support()
-                .track_scroll(&self.changelog_scroll)
+                .track_scroll(&self.about_panel.changelog_scroll)
                 .overflow_y_scroll()
                 .max_h(px(360.))
                 .flex()
@@ -398,8 +398,8 @@ impl DesktopView {
                 div()
                     .id("changelog-dialog")
                     .test_support()
-                    .track_focus(&self.changelog_focus)
-                    .focus_trap("changelog-dialog", &self.changelog_focus)
+                    .track_focus(&self.about_panel.changelog_focus)
+                    .focus_trap("changelog-dialog", &self.about_panel.changelog_focus)
                     // Click-away dismissal, mirroring the palette panel: a
                     // press on the scrim closes through the Done path.
                     .on_mouse_down_out(move |_, window, cx| {

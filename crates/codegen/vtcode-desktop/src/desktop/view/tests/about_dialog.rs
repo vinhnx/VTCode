@@ -28,7 +28,7 @@ fn about_action_opens_the_branded_dialog(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).about_open, "dialog state must be open");
+        assert!(view.read(cx).about_panel.about_open, "dialog state must be open");
     });
 }
 
@@ -85,7 +85,7 @@ fn escape_dismisses_the_about_dialog_and_restores_focus(cx: &mut TestAppContext)
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).about_open, "Escape must close the topmost About layer");
+        assert!(!view.read(cx).about_panel.about_open, "Escape must close the topmost About layer");
     });
 }
 
@@ -99,7 +99,7 @@ fn done_closes_the_about_dialog(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).about_open, "Done must close the dialog");
+        assert!(!view.read(cx).about_panel.about_open, "Done must close the dialog");
     });
 }
 
@@ -114,9 +114,10 @@ fn acknowledgments_opens_the_viewer_at_the_third_party_notices(cx: &mut TestAppC
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(!state.about_open, "acknowledgments must close the dialog");
+        assert!(!state.about_panel.about_open, "acknowledgments must close the dialog");
         assert_eq!(
             state
+                .about_panel
                 .license_viewer
                 .as_ref()
                 .map(super::super::licenses::LicenseViewerState::document),
@@ -137,9 +138,10 @@ fn license_button_opens_the_viewer_at_the_mit_text(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(!state.about_open, "License must close the About dialog");
+        assert!(!state.about_panel.about_open, "License must close the About dialog");
         assert_eq!(
             state
+                .about_panel
                 .license_viewer
                 .as_ref()
                 .map(super::super::licenses::LicenseViewerState::document),
@@ -170,7 +172,7 @@ fn clicking_outside_closes_the_about_dialog(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).about_open, "dialog state must be closed");
+        assert!(!view.read(cx).about_panel.about_open, "dialog state must be closed");
     });
 }
 

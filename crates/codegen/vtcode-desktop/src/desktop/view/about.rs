@@ -153,17 +153,17 @@ impl DesktopView {
         }
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
         self.close_attachment_picker(window, cx);
-        self.about_open = true;
-        self.about_focus.focus(window, cx);
+        self.about_panel.about_open = true;
+        self.about_panel.about_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn close_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.about_open {
+        if !self.about_panel.about_open {
             return;
         }
         self.disarm_double_escape();
-        self.about_open = false;
+        self.about_panel.about_open = false;
         self.focus_composer(window, cx);
         cx.notify();
     }
@@ -412,8 +412,8 @@ impl DesktopView {
                 div()
                     .id("about-dialog")
                     .test_support()
-                    .track_focus(&self.about_focus)
-                    .focus_trap("about-dialog", &self.about_focus)
+                    .track_focus(&self.about_panel.about_focus)
+                    .focus_trap("about-dialog", &self.about_panel.about_focus)
                     // Click-away dismissal, mirroring the palette panel: a
                     // press on the scrim closes through the Done path.
                     .on_mouse_down_out(move |_, window, cx| {

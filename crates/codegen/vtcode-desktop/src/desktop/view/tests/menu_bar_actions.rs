@@ -116,7 +116,7 @@ fn status_menu_opens_the_about_dialog(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
     cx.update(|cx| dispatch_status_action(MenuBarAction::About, cx));
-    cx.update(|cx| assert!(view.read(cx).about_open));
+    cx.update(|cx| assert!(view.read(cx).about_panel.about_open));
 }
 
 #[gpui_kit::test]

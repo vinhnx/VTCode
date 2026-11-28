@@ -95,7 +95,7 @@ fn about_release_notes_row_opens_viewer_with_highlights(cx: &mut TestAppContext)
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).changelog_open, "settings button opens the viewer");
+        assert!(view.read(cx).about_panel.changelog_open, "settings button opens the viewer");
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -131,15 +131,15 @@ fn done_button_closes_and_consumes_return_focus(cx: &mut TestAppContext) {
         scroll_settings_into_view(window, "about-settings-changelog", cx);
         window.click("about-settings-changelog", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open);
+        assert!(view.read(cx).about_panel.changelog_open);
         window.click("close-changelog", cx);
         window.render_frame(cx);
     })
     .unwrap();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(!view.changelog_open, "done closes the viewer");
-        assert!(view.changelog_return_focus.is_none(), "return focus is consumed");
+        assert!(!view.about_panel.changelog_open, "done closes the viewer");
+        assert!(view.about_panel.changelog_return_focus.is_none(), "return focus is consumed");
     });
 }
 
@@ -153,10 +153,10 @@ fn escape_dismisses_viewer_before_settings(cx: &mut TestAppContext) {
             view.open_changelog(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open);
+        assert!(view.read(cx).about_panel.changelog_open);
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).changelog_open, "escape closes the viewer first");
+        assert!(!view.read(cx).about_panel.changelog_open, "escape closes the viewer first");
         assert!(view.read(cx).current_route() == Route::Settings, "settings stays open");
     })
     .unwrap();
@@ -207,7 +207,7 @@ fn update_notification_click_lands_on_about_update_status(cx: &mut TestAppContex
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings, "an offer lands on Settings");
         assert_eq!(view.read(cx).settings_tab, SettingsTab::About, "on the About page");
-        assert!(!view.read(cx).changelog_open, "never opens notes for an uninstalled release");
+        assert!(!view.read(cx).about_panel.changelog_open, "never opens notes for an uninstalled release");
         assert!(window.try_find("about-settings-check-for-updates").is_some(), "Update status actions are visible");
     })
     .unwrap();
@@ -220,13 +220,13 @@ fn refresh_clearing_availability_closes_viewer(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_changelog(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open);
+        assert!(view.read(cx).about_panel.changelog_open);
         // Updated elsewhere: the refresh reports no installed notes.
         view.update(cx, |view, _| {
             view.handle_update_status_response(status_payload("0.182.0", None, false, &[], None));
         });
         window.render_frame(cx);
-        assert!(!view.read(cx).changelog_open, "nothing viewable means nothing open");
+        assert!(!view.read(cx).about_panel.changelog_open, "nothing viewable means nothing open");
     })
     .unwrap();
 }
@@ -241,8 +241,8 @@ fn opening_viewer_discards_license_viewer_instead_of_stacking(cx: &mut TestAppCo
             view.open_changelog(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open);
-        assert!(view.read(cx).license_viewer.is_none(), "one modal at a time: no stacked scrims");
+        assert!(view.read(cx).about_panel.changelog_open);
+        assert!(view.read(cx).about_panel.license_viewer.is_none(), "one modal at a time: no stacked scrims");
         assert!(window.try_find("changelog-dialog").is_some());
         assert!(window.try_find("license-viewer").is_none());
     })
@@ -255,7 +255,7 @@ fn open_changelog_refuses_without_installed_notes(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_changelog(window, cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).changelog_open, "no status means no viewer");
+        assert!(!view.read(cx).about_panel.changelog_open, "no status means no viewer");
         assert!(window.try_find("changelog-dialog").is_none());
     })
     .unwrap();
@@ -263,7 +263,7 @@ fn open_changelog_refuses_without_installed_notes(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_changelog(window, cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).changelog_open, "quiet status means no viewer");
+        assert!(!view.read(cx).about_panel.changelog_open, "quiet status means no viewer");
     })
     .unwrap();
 }
@@ -284,7 +284,7 @@ fn release_notes_banner_shows_once_and_dismiss_records_seen(cx: &mut TestAppCont
         window.render_frame(cx);
         assert!(view.read(cx).release_notes_banner_visible());
         assert!(window.try_find("release-notes-banner").is_some(), "the banner renders inline");
-        assert!(!view.read(cx).changelog_open, "the banner never steals the workspace with a modal");
+        assert!(!view.read(cx).about_panel.changelog_open, "the banner never steals the workspace with a modal");
         window.click("release-notes-dismiss", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).release_notes_banner_visible(), "dismiss hides it");
@@ -452,7 +452,7 @@ fn launch_status_without_notes_triggers_one_live_backfill(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(view.read(cx).release_notes_banner_visible(), "backfilled notes arm the banner");
-        assert!(!view.read(cx).changelog_open, "the backfill never auto-opens the dialog");
+        assert!(!view.read(cx).about_panel.changelog_open, "the backfill never auto-opens the dialog");
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "served notes never re-trigger");
@@ -522,7 +522,7 @@ fn release_notes_banner_view_opens_current_changelog(cx: &mut TestAppContext) {
         assert!(view.read(cx).release_notes_banner_visible());
         window.click("release-notes-open", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open, "View opens the viewer on demand");
+        assert!(view.read(cx).about_panel.changelog_open, "View opens the viewer on demand");
         assert!(!view.read(cx).release_notes_banner_visible(), "viewing retires the banner");
         assert!(window.try_find("changelog-subtitle").is_none(), "installed notes carry no upgrade arrow");
         assert!(window.try_find("open-release-notes").is_some(), "current notes link out");
@@ -544,7 +544,7 @@ fn launch_status_with_unseen_notes_auto_opens_current_changelog(cx: &mut TestApp
     drain_status(window, &view, post_update_payload(), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open, "first sight opens the dialog");
+        assert!(view.read(cx).about_panel.changelog_open, "first sight opens the dialog");
         assert!(window.try_find("changelog-dialog").is_some());
         assert!(window.try_find("changelog-highlights").is_some(), "highlights render");
         assert!(!view.read(cx).release_notes_banner_visible(), "auto-open retires the banner");
@@ -566,10 +566,10 @@ fn launch_status_without_unseen_notes_never_auto_opens(cx: &mut TestAppContext) 
     let mut seen = post_update_payload();
     let _ = seen.as_object_mut().unwrap().insert("currentReleaseSeen".into(), json!(true));
     drain_status(window, &view, seen, cx);
-    cx.update(|cx| assert!(!view.read(cx).changelog_open, "seen notes stay quiet"));
+    cx.update(|cx| assert!(!view.read(cx).about_panel.changelog_open, "seen notes stay quiet"));
     // Fresh-install shape: up to date with no notes cached at all.
     drain_status(window, &view, status_payload("0.182.0", None, false, &[], None), cx);
-    cx.update(|cx| assert!(!view.read(cx).changelog_open, "notes-less launches stay quiet"));
+    cx.update(|cx| assert!(!view.read(cx).about_panel.changelog_open, "notes-less launches stay quiet"));
     // A failing service must not pop the dialog either.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
@@ -583,7 +583,7 @@ fn launch_status_without_unseen_notes_never_auto_opens(cx: &mut TestAppContext) 
             let _batch_full = view.drain_events(window, cx);
         });
         window.render_frame(cx);
-        assert!(!view.read(cx).changelog_open, "failed responses stay quiet");
+        assert!(!view.read(cx).about_panel.changelog_open, "failed responses stay quiet");
     })
     .unwrap();
 }
@@ -594,7 +594,7 @@ fn launch_status_without_unseen_notes_never_auto_opens(cx: &mut TestAppContext) 
 fn release_notes_auto_open_fires_once_per_launch(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     drain_status(window, &view, post_update_payload(), cx);
-    cx.update(|cx| assert!(view.read(cx).changelog_open, "first sight opens"));
+    cx.update(|cx| assert!(view.read(cx).about_panel.changelog_open, "first sight opens"));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.close_changelog(window, cx));
         window.render_frame(cx);
@@ -602,7 +602,7 @@ fn release_notes_auto_open_fires_once_per_launch(cx: &mut TestAppContext) {
     .unwrap();
     drain_status(window, &view, post_update_payload(), cx);
     cx.update(|cx| {
-        assert!(!view.read(cx).changelog_open, "a closed announcement never re-opens");
+        assert!(!view.read(cx).about_panel.changelog_open, "a closed announcement never re-opens");
         assert!(!view.read(cx).release_notes_banner_visible(), "and the banner stays retired");
     });
 }
@@ -616,7 +616,7 @@ fn release_notes_auto_open_yields_to_an_open_viewer(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_changelog(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open);
+        assert!(view.read(cx).about_panel.changelog_open);
     })
     .unwrap();
     let payload = with_current_notes(
@@ -627,7 +627,7 @@ fn release_notes_auto_open_yields_to_an_open_viewer(cx: &mut TestAppContext) {
     drain_status(window, &view, payload, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).changelog_open, "the open viewer stays intact");
+        assert!(view.read(cx).about_panel.changelog_open, "the open viewer stays intact");
         assert!(window.try_find("changelog-dialog").is_some());
         assert!(view.read(cx).release_notes_banner_visible(), "the banner stays as the fallback");
     })
@@ -652,7 +652,7 @@ fn changelog_verb_opens_installed_notes(cx: &mut TestAppContext) {
         let reachable = view.update(cx, |view, cx| view.open_deeplink(DeepLink::Changelog, window, cx));
         window.render_frame(cx);
         assert!(reachable, "installed notes make the verb reachable");
-        assert!(view.read(cx).changelog_open);
+        assert!(view.read(cx).about_panel.changelog_open);
         assert!(window.try_find("changelog-subtitle").is_none(), "no upgrade arrow for installed notes");
         assert!(window.try_find("changelog-highlights").is_some());
     })
@@ -680,7 +680,7 @@ fn changelog_verb_refused_without_notes_leaves_state_untouched(cx: &mut TestAppC
         let reachable = view.update(cx, |view, cx| view.open_deeplink(DeepLink::Changelog, window, cx));
         window.render_frame(cx);
         assert!(!reachable, "nothing viewable refuses the verb so /go reports it");
-        assert!(!view.read(cx).changelog_open, "refused links leave state untouched");
+        assert!(!view.read(cx).about_panel.changelog_open, "refused links leave state untouched");
         assert!(window.try_find("changelog-dialog").is_none());
     })
     .unwrap();
@@ -775,7 +775,7 @@ fn about_row_reads_installed_notes_without_an_offered_update(cx: &mut TestAppCon
     .unwrap();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(view.changelog_open, "the About row opens the viewer");
+        assert!(view.about_panel.changelog_open, "the About row opens the viewer");
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -815,7 +815,7 @@ fn newer_release_notes_never_become_a_reader_entry_point(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_changelog(window, cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).changelog_open, "the verb refuses too");
+        assert!(!view.read(cx).about_panel.changelog_open, "the verb refuses too");
         assert!(window.try_find("changelog-dialog").is_none());
     })
     .unwrap();
@@ -835,7 +835,7 @@ fn about_row_is_disabled_without_cached_notes(cx: &mut TestAppContext) {
         window.render_frame(cx);
     })
     .unwrap();
-    cx.update(|cx| assert!(!view.read(cx).changelog_open, "a disabled row cannot open an empty viewer"));
+    cx.update(|cx| assert!(!view.read(cx).about_panel.changelog_open, "a disabled row cannot open an empty viewer"));
 }
 
 /// With no newer release cached, the running version's own notes are still a
@@ -851,7 +851,7 @@ fn about_row_reads_current_notes_when_no_newer_release_is_cached(cx: &mut TestAp
         window.render_frame(cx);
     })
     .unwrap();
-    cx.update(|cx| assert!(view.read(cx).changelog_open, "running notes are all there is"));
+    cx.update(|cx| assert!(view.read(cx).about_panel.changelog_open, "running notes are all there is"));
 }
 
 /// A cached release whose notes carry no Highlights section has nothing to
@@ -921,7 +921,7 @@ fn about_row_names_the_running_version_when_no_newer_release_is_known(cx: &mut T
     .unwrap();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(view.changelog_open);
+        assert!(view.about_panel.changelog_open);
         assert_eq!(
             view.installed_changelog_version(),
             Some(view.app_update.update_status.as_ref().expect("status").current_version.as_str()),

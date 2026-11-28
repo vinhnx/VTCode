@@ -210,6 +210,8 @@ mod goal_bar_state;
 use goal_bar_state::GoalBarState;
 mod trust_panel_state;
 use trust_panel_state::TrustPanelState;
+mod about_panel_state;
+use about_panel_state::AboutPanelState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -396,6 +398,8 @@ struct DesktopView {
     pub(super) goal_bar: GoalBarState,
     /// Workspace trust state: the full-auto consent dialog, write flight, first-open prompt dedupe, wizard override, and trusted-folder list expansion.
     pub(super) trust_panel: TrustPanelState,
+    /// About panel state: the About dialog, the bundled license viewer, and the changelog sheet, each with its focus and return-focus handles.
+    pub(super) about_panel: AboutPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -498,16 +502,6 @@ struct DesktopView {
     running_confirm: Option<RunningSwitch>,
     running_confirm_focus: FocusHandle,
     armed_running_switch: Option<RunningSwitch>,
-    about_open: bool,
-    about_focus: FocusHandle,
-    license_viewer: Option<licenses::LicenseViewerState>,
-    license_viewer_focus: FocusHandle,
-    license_return_focus: Option<FocusHandle>,
-    license_open_task: Option<Task<()>>,
-    changelog_open: bool,
-    changelog_focus: FocusHandle,
-    changelog_return_focus: Option<FocusHandle>,
-    changelog_scroll: ScrollHandle,
     service_info: Option<protocol::InitializeResult>,
     ui_language_select: Entity<UiLanguageSelectState>,
     _ui_language_subscription: Subscription,

@@ -243,7 +243,7 @@ fn arriving_approval_does_not_take_focus_from_modal(cx: &mut TestAppContext) {
             let _ = view.drain_events(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).about_focus.contains_focused(window, cx));
+        assert!(view.read(cx).about_panel.about_focus.contains_focused(window, cx));
         assert!(!view.read(cx).interaction_panel.interaction_focus.contains_focused(window, cx));
     })
     .unwrap();

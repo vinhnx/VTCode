@@ -610,12 +610,12 @@ impl Render for DesktopView {
         if self.workspace_files.file_preview.is_some() {
             body = body.child(self.render_file_preview(cx));
         }
-        if self.license_viewer.is_some() {
+        if self.about_panel.license_viewer.is_some() {
             body = body.child(self.render_license_viewer(cx));
         }
         // The changelog viewer paints above the license viewer (opening it
         // discards that layer) and below the palette popovers.
-        if self.changelog_open {
+        if self.about_panel.changelog_open {
             body = body.child(self.render_changelog_viewer(cx));
         }
         if !(self.current_route() == Route::Settings && self.palette_kind == PaletteKind::SettingsSearch)
@@ -645,7 +645,7 @@ impl Render for DesktopView {
         }
         // About is the topmost modal: it opens from the application menu over
         // any route, so it paints last and Escape dismisses it first.
-        if self.about_open {
+        if self.about_panel.about_open {
             body = body.child(self.render_about(cx));
         }
         // Drop affordance mounts above content but beneath the modals, and

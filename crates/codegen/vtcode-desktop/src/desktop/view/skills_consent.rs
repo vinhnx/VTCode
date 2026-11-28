@@ -30,7 +30,7 @@ impl DesktopView {
         if self.trust_panel.workspace_trust_confirm.is_some()
             || self.full_access_confirm.is_some()
             || self.running_confirm.is_some()
-            || self.about_open
+            || self.about_panel.about_open
         {
             return;
         }

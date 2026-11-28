@@ -193,26 +193,30 @@ impl DesktopView {
         self.close_attachment_picker(window, cx);
         // The About dialog unmounts its buttons as it closes, so it must not
         // become the restore target; fall back to the composer instead.
-        let return_focus = if self.about_open { None } else { window.focused(cx) };
-        self.about_open = false;
-        if self.license_viewer.is_none() {
-            self.license_return_focus = return_focus;
+        let return_focus = if self.about_panel.about_open {
+            None
+        } else {
+            window.focused(cx)
+        };
+        self.about_panel.about_open = false;
+        if self.about_panel.license_viewer.is_none() {
+            self.about_panel.license_return_focus = return_focus;
         }
         // A launch from a previous viewer instance must not publish into this
         // one, even when it targets the same document.
-        self.license_open_task = None;
-        self.license_viewer = Some(LicenseViewerState::new(document));
-        self.license_viewer_focus.focus(window, cx);
+        self.about_panel.license_open_task = None;
+        self.about_panel.license_viewer = Some(LicenseViewerState::new(document));
+        self.about_panel.license_viewer_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn close_license_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        if self.license_viewer.take().is_none() {
+        if self.about_panel.license_viewer.take().is_none() {
             return;
         }
-        self.license_open_task = None;
-        let return_focus = self.license_return_focus.take();
+        self.about_panel.license_open_task = None;
+        let return_focus = self.about_panel.license_return_focus.take();
         self.restore_overlay_focus(return_focus, window, cx);
         cx.notify();
     }
@@ -220,9 +224,9 @@ impl DesktopView {
     /// Drop viewer state when leaving for a route or overlay that replaces it,
     /// without stealing focus from the destination.
     pub(super) fn discard_license_viewer(&mut self) {
-        self.license_viewer = None;
-        self.license_return_focus = None;
-        self.license_open_task = None;
+        self.about_panel.license_viewer = None;
+        self.about_panel.license_return_focus = None;
+        self.about_panel.license_open_task = None;
     }
 
     pub(super) fn select_license_document(
@@ -231,7 +235,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(viewer) = self.license_viewer.as_mut() else {
+        let Some(viewer) = self.about_panel.license_viewer.as_mut() else {
             return;
         };
         if viewer.document == document {
@@ -240,18 +244,18 @@ impl DesktopView {
         viewer.document = document;
         viewer.open_error = None;
         viewer.scroll = ScrollHandle::default();
-        self.license_open_task = None;
-        self.license_viewer_focus.focus(window, cx);
+        self.about_panel.license_open_task = None;
+        self.about_panel.license_viewer_focus.focus(window, cx);
         cx.notify();
     }
 
     fn open_license_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.license_viewer.as_ref().map(LicenseViewerState::document) else {
+        let Some(document) = self.about_panel.license_viewer.as_ref().map(LicenseViewerState::document) else {
             return;
         };
         // Stored, not detached: replacing the task supersedes an older launch
         // so only the latest completion can publish or clear the error notice.
-        self.license_open_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.about_panel.license_open_task = Some(cx.spawn_in(window, async move |view, cx| {
             let result = cx
                 .background_spawn(async move {
                     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
@@ -263,10 +267,15 @@ impl DesktopView {
             let _updated = view.update_in(cx, |view, _, cx| {
                 // A completion for a document the viewer no longer shows is
                 // stale; dropping it keeps the notice honest.
-                if view.license_viewer.as_ref().is_none_or(|viewer| viewer.document != document) {
+                if view
+                    .about_panel
+                    .license_viewer
+                    .as_ref()
+                    .is_none_or(|viewer| viewer.document != document)
+                {
                     return;
                 }
-                if let Some(viewer) = view.license_viewer.as_mut() {
+                if let Some(viewer) = view.about_panel.license_viewer.as_mut() {
                     viewer.open_error = result.err().map(|error| {
                         rust_i18n::t!("app.licenses.open_error", document = document.file_name(), error = error)
                             .to_string()
@@ -343,7 +352,7 @@ impl DesktopView {
         let colors = &theme.colors;
         let mono = theme.mono_font_family.clone();
         let mono_size = theme.mono_font_size;
-        let Some(viewer) = self.license_viewer.as_ref() else {
+        let Some(viewer) = self.about_panel.license_viewer.as_ref() else {
             return div().into_any_element();
         };
         let document = viewer.document;
@@ -418,8 +427,8 @@ impl DesktopView {
                 div()
                     .id("license-viewer-panel")
                     .test_support()
-                    .track_focus(&self.license_viewer_focus)
-                    .focus_trap("license-viewer", &self.license_viewer_focus)
+                    .track_focus(&self.about_panel.license_viewer_focus)
+                    .focus_trap("license-viewer", &self.about_panel.license_viewer_focus)
                     // Click-away dismissal, mirroring the palette panel: a
                     // press on the scrim closes the viewer.
                     .on_mouse_down_out(move |_, window, cx| {

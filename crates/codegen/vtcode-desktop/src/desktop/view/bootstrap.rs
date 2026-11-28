@@ -1,6 +1,7 @@
 //! App startup: menus, window reopen, construction, and preference persistence
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
+use super::about_panel_state::AboutPanelState;
 use super::app_update_state::AppUpdateState;
 use super::attachment_panel_state::AttachmentPanelState;
 use super::composer_panel_state::ComposerPanelState;
@@ -424,16 +425,7 @@ impl DesktopView {
             running_confirm: None,
             running_confirm_focus: cx.focus_handle(),
             armed_running_switch: None,
-            about_open: false,
-            about_focus: cx.focus_handle(),
-            license_viewer: None,
-            license_viewer_focus: cx.focus_handle().tab_stop(true),
-            license_return_focus: None,
-            license_open_task: None,
-            changelog_open: false,
-            changelog_focus: cx.focus_handle(),
-            changelog_return_focus: None,
-            changelog_scroll: ScrollHandle::default(),
+            about_panel: AboutPanelState::new(cx),
             app_update: AppUpdateState::default(),
             service_info: None,
             interaction_panel: InteractionPanelState::new(cx),

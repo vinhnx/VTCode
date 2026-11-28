@@ -48,7 +48,7 @@ impl DesktopView {
         if self.workspace_files.file_preview.is_some() {
             self.close_file_preview(window, cx);
         }
-        if self.license_viewer.is_some() {
+        if self.about_panel.license_viewer.is_some() {
             self.discard_license_viewer();
             cx.notify();
         }
@@ -295,7 +295,7 @@ impl DesktopView {
             && (self.config_page.config_editor.is_some()
                 || self.shortcut_editor.shortcut_capture.is_some()
                 || self.palette.is_some()
-                || self.license_viewer.is_some()
+                || self.about_panel.license_viewer.is_some()
                 || self.config_page.config_page_open
                 || self.route_history.can_back())
     }
@@ -308,7 +308,7 @@ impl DesktopView {
         if self.current_route() == Route::Workspace {
             return false;
         }
-        if self.license_viewer.is_some() {
+        if self.about_panel.license_viewer.is_some() {
             self.close_license_viewer(window, cx);
             return true;
         }
@@ -501,7 +501,7 @@ impl DesktopView {
     pub(super) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // About is the topmost modal: it opens over any route from the
         // application menu, so Escape dismisses it before other layers.
-        if self.about_open {
+        if self.about_panel.about_open {
             self.disarm_double_escape();
             self.close_about(window, cx);
         } else if self.tag_panel.tag_manager_open {
@@ -523,11 +523,11 @@ impl DesktopView {
         } else if self.workspace_files.file_rename.is_some() {
             self.disarm_double_escape();
             self.cancel_file_rename(window, cx);
-        } else if self.changelog_open {
+        } else if self.about_panel.changelog_open {
             // Painted above the license viewer, so Escape reaches it first.
             self.disarm_double_escape();
             self.close_changelog(window, cx);
-        } else if self.license_viewer.is_some() {
+        } else if self.about_panel.license_viewer.is_some() {
             self.disarm_double_escape();
             self.close_license_viewer(window, cx);
         } else if self.attachment_panel.attachment_picker.is_some() {
