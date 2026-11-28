@@ -441,6 +441,7 @@ pub fn normalize_history_for_request(messages: &[Message]) -> Vec<Message> {
     Arc::unwrap_or_clone(normalize_history_for_request_shared(Arc::new(messages.to_vec())))
 }
 
+mod superseded_reads;
 mod tool_result_clearing;
 pub use tool_result_clearing::{
     clear_old_tool_results, clear_old_tool_results_with_recent_batches, resolve_tool_result_clearing_trigger,

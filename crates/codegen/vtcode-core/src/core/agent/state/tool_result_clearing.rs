@@ -12,6 +12,10 @@ use super::analyze_request_history;
 /// and `ThreadEvent` log keep the original payload.
 const CLEARED_TOOL_RESULT_NOTE: &str = "Older tool result cleared to bound context growth. Full output remains in session logs; re-run the tool if raw bytes are needed.";
 
+/// Placeholder body for a read result that a later read of the same file
+/// covers. It must not invite a re-read: the newer copy is still in context.
+const SUPERSEDED_READ_NOTE: &str = "Earlier read of this file cleared because a later read in this conversation covers the same content; use that newer result instead of re-reading.";
+
 /// Cap local clearing at 60% of the history capacity left after the request
 /// prefix and output reserve. Zero capacity is unknown; zero trigger or an
 /// explicit opt-out keeps clearing disabled.
@@ -118,6 +122,9 @@ pub fn clear_old_tool_results_with_recent_batches(
 
     let mut cleared_tokens = 0u64;
     let analysis = analyze_request_history(messages);
+    // Superseded reads are always cleared and never charged to the evidence
+    // window, so duplicate copies cannot crowd out distinct evidence.
+    let superseded = super::superseded_reads::superseded_read_results(messages, &analysis);
     let mut retained_batches: HashSet<usize> = tool_indices
         .iter()
         .rev()
@@ -139,6 +146,9 @@ pub fn clear_old_tool_results_with_recent_batches(
         .map(|batch| messages[batch.assistant_index].estimate_tokens() as u64)
         .collect();
     for (&result_index, &batch_index) in &analysis.result_batch_by_index {
+        if superseded.contains(&result_index) {
+            continue;
+        }
         batch_tokens[batch_index] =
             batch_tokens[batch_index].saturating_add(messages[result_index].estimate_tokens() as u64);
     }
@@ -159,12 +169,20 @@ pub fn clear_old_tool_results_with_recent_batches(
     let mut out = messages.to_vec();
     for &tool_index in &tool_indices[..tool_indices.len() - keep] {
         let batch_index = analysis.result_batch_by_index.get(&tool_index);
-        if batch_index.is_some_and(|index| retained_batches.contains(index)) {
+        let is_superseded = superseded.contains(&tool_index);
+        if !is_superseded && batch_index.is_some_and(|index| retained_batches.contains(index)) {
             continue;
         }
         let original = &messages[tool_index];
         let original_tokens = original.estimate_tokens() as u64;
-        let stub = build_cleared_tool_result_stub(original);
+        let stub = build_cleared_tool_result_stub(
+            original,
+            if is_superseded {
+                SUPERSEDED_READ_NOTE
+            } else {
+                CLEARED_TOOL_RESULT_NOTE
+            },
+        );
         let stub_tokens = stub.estimate_tokens() as u64;
         if stub_tokens >= original_tokens {
             continue;
@@ -262,13 +280,13 @@ pub fn should_apply_local_tool_result_clearing(
     clearing_enabled && !(provider_name.eq_ignore_ascii_case("anthropic") && context_edits)
 }
 
-fn build_cleared_tool_result_stub(original: &Message) -> Message {
+fn build_cleared_tool_result_stub(original: &Message, note: &str) -> Message {
     let mut stub = original.clone();
     // serde_json (not `{:?}`) so non-ASCII tool names / call ids stay valid JSON.
     let body = serde_json::json!({
         "cleared": "tool_result",
         "reason": "tool_result_clearing",
-        "note": CLEARED_TOOL_RESULT_NOTE,
+        "note": note,
         "tool": original.origin_tool.as_deref().unwrap_or("tool"),
         "tool_call_id": original.tool_call_id.as_deref().unwrap_or(""),
     })

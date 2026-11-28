@@ -365,3 +365,74 @@ fn request_edit_invalidation_drops_only_reasoning_items_after_the_edit() {
     assert_eq!(invalidate_reasoning_details_after_request_edits(&mut unchanged, &original), 0);
     assert_eq!(unchanged, original);
 }
+
+fn read_batch(messages: &mut Vec<Message>, id: &str, cmd: &str, body: String) {
+    let mut assistant = Message::assistant(String::new());
+    assistant.tool_calls = Some(vec![ToolCall::function(
+        id.to_string(),
+        "exec_command".into(),
+        serde_json::json!({"cmd": cmd}).to_string(),
+    )]);
+    messages.push(assistant);
+    messages.push(Message::tool_response(id.to_string(), body));
+}
+
+fn is_cleared(message: &Message) -> bool {
+    message.content.as_text().contains("\"cleared\":\"tool_result\"")
+}
+
+/// Session 20261125T050554Z: repeated reads of `compose.rs` filled the
+/// evidence window, so distinct files were cleared and re-read after every
+/// answer. Covered duplicates are now cleared first and cost no window budget.
+#[test]
+fn superseded_reads_are_cleared_and_free_the_evidence_window() {
+    let mut messages = vec![Message::user("start".to_string())];
+    read_batch(&mut messages, "a", "cat compose.rs", "compose_v1 ".repeat(3000));
+    read_batch(&mut messages, "b", "cat constants.rs", "constants ".repeat(600));
+    read_batch(&mut messages, "c", "sed -n '10,40p' compose.rs", "compose_slice ".repeat(150));
+    read_batch(&mut messages, "d", "cat compose.rs", "compose_v2 ".repeat(600));
+    read_batch(&mut messages, "e", "git status --short", "M compose.rs ".repeat(20));
+
+    // Size the evidence window (half the trigger) to hold batches e, d, b and
+    // the superseded slice's assistant call, but not the slice's result too:
+    // charging the duplicate slice would push the distinct `constants.rs`
+    // read out of the window.
+    let tokens = |range: std::ops::RangeInclusive<usize>| -> u64 {
+        messages[range].iter().map(|message| message.estimate_tokens() as u64).sum()
+    };
+    let slack = tokens(6..=6) / 2;
+    assert!(slack > 0);
+    let evidence_budget = tokens(9..=10) + tokens(7..=8) + tokens(5..=5) + tokens(3..=4) + slack;
+    let trigger = evidence_budget * 2;
+    assert!(tokens(0..=10) >= trigger, "history must exceed the trigger");
+    let projected = clear_old_tool_results_with_recent_batches(&messages, trigger, 1, 1, 1, true);
+
+    assert!(is_cleared(&projected[2]), "older full read is superseded");
+    assert!(projected[2].content.as_text().contains("later read"), "stub must point at the newer copy");
+    assert!(is_cleared(&projected[6]), "ranged read inside the later full read is superseded");
+    assert!(!is_cleared(&projected[4]), "distinct evidence keeps its window slot");
+    assert!(!is_cleared(&projected[8]), "the newest copy stays");
+    assert!(validate_history_invariants(&projected).is_valid());
+    assert_eq!(clear_old_tool_results_with_recent_batches(&projected, trigger, 1, 1, 1, true), projected);
+}
+
+#[test]
+fn incomplete_or_narrower_later_reads_do_not_supersede() {
+    let mut messages = vec![Message::user("start".to_string())];
+    read_batch(&mut messages, "a", "cat compose.rs", "compose_full ".repeat(600));
+    read_batch(
+        &mut messages,
+        "b",
+        "cat compose.rs",
+        serde_json::json!({"output": "head", "spool_path": ".vtcode/context/tool_outputs/x.txt"}).to_string(),
+    );
+    read_batch(&mut messages, "c", "sed -n '1,5p' compose.rs", "narrow ".repeat(10));
+    read_batch(&mut messages, "d", "git status --short", "ok".into());
+
+    // Below the trigger nothing is cleared at all.
+    assert_eq!(clear_old_tool_results_with_recent_batches(&messages, 1_000_000, 1, 1, 1, true), messages);
+    // Above it, the full read only clears by age; its stub never claims a
+    // newer copy exists.
+    let projected = clear_old_tool_results_with_recent_batches(&messages, 1_000, 1, 1, 1, true);
+    assert!(!projected[2].content.as_text().contains("later read"));
+}
