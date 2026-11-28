@@ -216,7 +216,7 @@ pub fn builtin_primary_build_agent() -> SubagentSpec {
         warnings: Vec::new(),
         tool_policy_overrides: {
             let mut m = BTreeMap::new();
-            m.insert("exec_command".to_string(), ToolPolicy::Allow);
+            m.insert(tools::EXEC_COMMAND.to_string(), ToolPolicy::Allow);
             m
         },
     }
@@ -249,7 +249,7 @@ pub fn builtin_primary_auto_agent() -> SubagentSpec {
         warnings: Vec::new(),
         tool_policy_overrides: {
             let mut m = BTreeMap::new();
-            m.insert("exec_command".to_string(), ToolPolicy::Allow);
+            m.insert(tools::EXEC_COMMAND.to_string(), ToolPolicy::Allow);
             m
         },
     }

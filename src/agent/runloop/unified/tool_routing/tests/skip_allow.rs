@@ -183,7 +183,7 @@ async fn active_agent_allow_default_keeps_protected_write_prompts() {
 }
 #[tokio::test]
 async fn agent_overlay_allow_disarms_safety_prompt_under_skip_confirmations() {
-    // Mirror of `skip_confirmations_does_not_bypass_safety_gateway_needs_approval`
+    // Mirror of `skip_confirmations_does_not_bypass_safety_gateway_needs_approval_for_non_command_tools`
     // with the fixed session-setup behavior: the active agent's overrides are
     // applied before the first tool call, so an explicit agent Allow disarms
     // the safety-gateway prompt and skip_confirmations auto-approves.

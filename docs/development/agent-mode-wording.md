@@ -21,6 +21,9 @@ The separate command permission selector offers:
 
 - **Ask before protected actions:** confirm protected commands through the approval flow.
 - **Auto-approve commands:** skip command confirmations; sandbox and tool authorization still apply.
+  This holds in every agent mode and in workspaces that enforce safe-mode prompts: a shell command the
+  safety gateway flags as risky is auto-approved, while flagged non-command tools (file writes, network,
+  computer use), explicit denies, and the command policy still apply.
 - **Full access:** disable the process sandbox and approval prompts after explicit consent;
   explicit denies still apply.
 

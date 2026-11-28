@@ -38,6 +38,7 @@ use vtcode_core::permissions::{
 };
 use vtcode_core::tool_policy::ToolPolicy;
 use vtcode_core::tools::registry::{ToolPermissionDecision, ToolRegistry};
+use vtcode_core::tools::tool_intent::is_command_run_tool_call;
 use vtcode_core::tools::{JustificationExtractor, ToolRiskScorer};
 use vtcode_tui_runtime::interfaces::ui::UiSession;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -513,12 +514,22 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
         && tool_registry
             .has_persisted_approval(&approval_learning_target.approval_key)
             .await;
+    // Auto-approve ("skip confirmations") is the user's standing approval for
+    // shell commands in every agent mode, matching the `exec_command` Allow
+    // overlay Build/Auto already carry. Explicit denies, the command policy,
+    // the sandbox, and safety flags on non-command tools still apply. Decide
+    // on the preflight-normalized name only: raw aliases such as `bash` count
+    // as runs regardless of args, so they must not widen the exemption.
+    let skip_command_confirmation = skip_confirmations
+        && !full_auto_allowlist_active
+        && tool_args.is_some_and(|args| is_command_run_tool_call(&normalized_tool_name, args));
     // The safety gateway flagged this call as requiring approval (destructive,
     // network access, etc.). Force a prompt unless the user explicitly set the
     // tool to Allow — explicit Allow means the user already reviewed the risk.
     let safety_requires_prompt = safety_approval_justification.is_some()
         && policy_decision != ToolPermissionDecision::Allow
-        && !skill_approval_persisted;
+        && !skill_approval_persisted
+        && !skip_command_confirmation;
     let raw_requires_rule_prompt = hook_requires_prompt
         || permission_decision == ResolvedPermissionDecision::Ask
         || requires_protected_write_prompt
@@ -672,9 +683,8 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
     }
 
     // skip_confirmations bypasses the normal HITL prompt flow, but must NOT
-    // bypass the safety gateway's NeedsApproval decision. The safety gateway
-    // flags destructive/risky tool calls that require explicit human review
-    // regardless of the skip_confirmations setting.
+    // bypass a safety-gateway NeedsApproval on non-command tools (file writes,
+    // dotfile protection, network, computer use); see `skip_command_confirmation`.
     if skip_confirmations && !full_auto_allowlist_active && !safety_requires_prompt {
         return Ok(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args).await);
     }

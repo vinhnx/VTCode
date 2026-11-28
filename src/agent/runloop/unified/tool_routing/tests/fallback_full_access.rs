@@ -211,8 +211,15 @@ async fn full_access_approves_promptable_commands_but_preserves_explicit_denials
     .expect("permission flow");
     assert_eq!(flow, ToolPermissionFlow::Denied);
 }
-#[tokio::test]
-async fn skip_confirmations_does_not_bypass_safety_gateway_needs_approval() {
+/// Run one call with a Prompt tool policy, no agent overlay (custom/duck modes
+/// carry none), and a reject-all approval policy, so any prompt the flow would
+/// show resolves to `Denied`. `safety_flagged` injects a gateway NeedsApproval.
+async fn call_under_prompt_policy(
+    skip_confirmations: bool,
+    safety_flagged: bool,
+    tool_name: &str,
+    args: serde_json::Value,
+) -> ToolPermissionFlow {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
     isolate_workspace_config(temp_dir.path());
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
@@ -222,32 +229,72 @@ async fn skip_confirmations_does_not_bypass_safety_gateway_needs_approval() {
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let permissions = PermissionsConfig { ..PermissionsConfig::default() };
-    let agent_permissions = AgentPermissionsConfig::new(PermissionDefault::Deny);
+    let agent_permissions = AgentPermissionsConfig::new(PermissionDefault::Ask);
+    // Production trigger: a not-fully-trusted (new) workspace enforces
+    // safe-mode prompts, which forces command tools to Prompt ahead of the
+    // agent overlay and any persisted Allow. A Prompt policy keeps
+    // `policy_decision != Allow`, so only the auto-approve command exemption
+    // can disarm the safety prompt; guard that precondition explicitly.
+    registry.set_enforce_safe_mode_prompts(true).await;
+    registry
+        .set_tool_policy(tool_name, ToolPolicy::Prompt)
+        .await
+        .expect("prompt policy");
+    assert_eq!(
+        registry.evaluate_tool_policy(tool_name).await.expect("evaluate policy"),
+        vtcode_core::tools::registry::ToolPermissionDecision::Prompt,
+        "{tool_name} must resolve to Prompt"
+    );
 
-    // Set the tool policy to Prompt so that policy_decision != Allow,
-    // which is required for safety_requires_prompt to be true.
-    let _ = registry.set_tool_policy(tools::UNIFIED_EXEC, ToolPolicy::Prompt).await;
-
-    // When safety_approval_justification is Some, it means the safety gateway
-    // flagged this tool call as requiring approval. Even with skip_confirmations
-    // set to true, the tool should NOT be auto-approved.
-    let flow = ensure_tool_permission(
+    ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
             .with_approval_policy(reject_all_approvals())
-            .with_skip_confirmations(true)
-            .with_safety_approval_justification(Some("Destructive operation: rm -rf".to_string()))
+            .with_skip_confirmations(skip_confirmations)
+            .with_safety_approval_justification(safety_flagged.then(|| "Destructive operation".to_string()))
             .build(),
-        tools::UNIFIED_EXEC,
-        Some(&json!({"action": "run", "command": "rm -rf /tmp/test"})),
+        tool_name,
+        Some(&args),
     )
     .await
-    .expect("permission flow");
+    .expect("permission flow")
+}
 
-    // The tool should be denied because the safety gateway requires approval,
-    // and skip_confirmations should not bypass this.
-    assert_eq!(flow, ToolPermissionFlow::Denied);
+#[tokio::test]
+async fn skip_confirmations_auto_approves_safety_flagged_command_in_safe_mode_workspace() {
+    // Regression: in a new (not fully trusted) workspace, Auto-approve kept
+    // prompting on every mutating command: safe mode forced `exec_command` to
+    // Prompt ahead of Build's Allow overlay, and the safety flag then blocked
+    // the skip-confirmations path.
+    let approved = ToolPermissionFlow::Approved { updated_args: None };
+    let run = || json!({"cmd": "osascript -e 'tell application \"Calendar\" to activate'"});
+    assert_eq!(call_under_prompt_policy(true, true, tools::EXEC_COMMAND, run()).await, approved);
+    // Deliberate scope: Auto-approve covers destructive commands too, the
+    // same authority Build/Auto's `exec_command` Allow overlay already grants;
+    // the command policy, explicit denies, and the sandbox remain the guards.
+    let destructive = json!({"cmd": "rm -rf build/tmp"});
+    assert_eq!(call_under_prompt_policy(true, true, tools::EXEC_COMMAND, destructive).await, approved);
+    // Without auto-approve the same flagged command still prompts.
+    assert_eq!(call_under_prompt_policy(false, true, tools::EXEC_COMMAND, run()).await, ToolPermissionFlow::Denied);
+}
+
+#[tokio::test]
+async fn skip_confirmations_does_not_bypass_safety_gateway_needs_approval_for_non_command_tools() {
+    // "Auto-approve commands" covers shell commands only: a safety-flagged
+    // network tool or a non-run exec action must still reach the prompt.
+    let search = || json!({"query": "vtcode"});
+    assert_eq!(call_under_prompt_policy(true, true, tools::WEB_SEARCH, search()).await, ToolPermissionFlow::Denied);
+    // Control: unflagged, the same call is auto-approved, so the safety flag
+    // (not the Prompt policy or approval policy) is what forces the prompt.
+    assert_eq!(
+        call_under_prompt_policy(true, false, tools::WEB_SEARCH, search()).await,
+        ToolPermissionFlow::Approved { updated_args: None }
+    );
+    assert_eq!(
+        call_under_prompt_policy(true, true, tools::EXEC_COMMAND, json!({"yield_time_ms": 1000})).await,
+        ToolPermissionFlow::Denied
+    );
 }
 #[tokio::test]
 async fn once_approval_for_one_command_does_not_approve_other_commands() {
