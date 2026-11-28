@@ -184,8 +184,8 @@ fn other_name(command: &InlineCommand) -> &'static str {
 }
 
 mod agent_settings;
-mod interjection_privacy;
 mod idle_interrupts;
+mod interjection_privacy;
 mod open_guards;
 mod plan_interrupt;
 mod prompt_misc;
