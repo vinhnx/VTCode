@@ -17,19 +17,19 @@ tool_display_mode = "compact"
 ```
 
 Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A single command
-shows its executed command including arguments, for example `• Ran cargo check --locked · … +12 lines`;
-consecutive calls collapse to
-`• Ran 2 commands`. The review suffix includes the configured shortcut and a styled `click to expand` affordance. In
-both display modes, running PTY blocks show a bounded live tail that is replaced in place as output arrives; after
-completion, successful bodies collapse to the activity row. The spinner/status line is only a secondary signal, never
-the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr diagnostics, meaningful diffs, and useful artifacts
-retain bounded inline context. Complete output is available in the session-local Transcript Review opened with the
-configured review shortcut, including outside fullscreen, where it is ordered with user messages, assistant responses,
-reasoning, and other status entries. Rich review rendering is the default; `r` switches to ANSI-free raw text. Plan
-updates, non-command tools, and explicit result bodies end a command group. The review hint follows the configured
-primary review binding and is omitted when that action is unbound. Successful file mutations also end a command group
-and remain visible as a glanceable `• Edited path (+N -M)` (or created/deleted) row followed by the numbered diff
-preview; the complete tool result remains available to the agent and Transcript Review.
+shows its executed command including arguments, for example `• Ran cargo check --locked · … +12 lines`; consecutive
+calls collapse to `• Ran 2 commands`. The review suffix includes the configured shortcut and a styled `click to
+expand` affordance. In both display modes, running PTY blocks show a bounded live tail that is replaced in place as
+output arrives; after completion, successful bodies collapse to the activity row. The spinner/status line is only a
+secondary signal, never the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr
+diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. Complete output is available in the
+session-local Transcript Review opened with the configured review shortcut, including outside fullscreen, where it is
+ordered with user messages, assistant responses, reasoning, and other status entries. Rich review rendering is the
+default; `r` switches to ANSI-free raw text. Plan updates, non-command tools, and explicit result bodies end a command
+group. The review hint follows the configured primary review binding and is omitted when that action is unbound.
+Successful file mutations also end a command group and remain visible as a glanceable `• Edited path (+N -M)` (or
+created/deleted) row followed by the numbered diff preview; the complete tool result remains available to the agent
+and Transcript Review.
 
 Failure-like results (hard failures, timeouts, and non-zero command exits) also record a bounded diagnosis with
 `Observed`, `Likely cause`, and `Next action`. It is derived from the existing bounded preview, while complete raw

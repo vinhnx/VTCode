@@ -352,15 +352,15 @@ window, a full-window drop overlay lifts (light scrim, accent ring, and a locali
 pill) and unmounts entirely when no workspace is open; the Add popup remains the keyboard-reachable equivalent.
 Discovery uses shared CLI loaders on a blocking worker while
 idle, a three-second request deadline, bounded wire metadata, and the retained query state.
-
-Workspace trust is shared with the CLI: opening a folder with no trust record shows a checkbox-gated confirmation dialog
-once per folder, as soon as the service reports its trust snapshot. **Trust with full auto** writes a `full_auto` entry to
-the CLI trust store after explicit checkbox consent; **Stay restricted** (including Escape and backdrop dismissal) records
-a local per-folder decision and leaves Restricted Mode active. The wizard's Trust action uses the same modal and grant path.
-The service restarts the session so the new prompt policy applies. Untrusted workspaces keep safe-mode prompts,
-full-auto/autonomous runs, and WebMCP turns unavailable; those features can only be unlocked by the same trust grant the CLI
-enforces. Full access remains a separate, session-only option and is cleared when trust is granted. Removing an entry from
-the wizard revokes trust through the service; local dismissal flags only hide the banner or wizard, and revoking a folder
+Workspace trust is shared with the CLI: opening a folder with no trust record shows a checkbox-gated confirmation
+dialog once per folder, as soon as the service reports its trust snapshot. **Trust with full auto** writes a
+`full_auto` entry to the CLI trust store after explicit checkbox consent; **Stay restricted** (including Escape and
+backdrop dismissal) records a local per-folder decision and leaves Restricted Mode active. The wizard's Trust action
+uses the same modal and grant path. The service restarts the session so the new prompt policy applies. Untrusted
+workspaces keep safe-mode prompts, full-auto/autonomous runs, and WebMCP turns unavailable; those features can only be
+unlocked by the same trust grant the CLI enforces. Full access remains a separate, session-only option and is cleared
+when trust is granted. Removing an entry from the wizard revokes trust through the service; local dismissal flags only
+hide the banner or wizard, and revoking a folder
 makes the first-open prompt available again.
 
 The permission control (⌘⇧P) chooses **Ask before protected actions**, **Auto-approve commands**, or **Full access**. It
@@ -678,7 +678,7 @@ checkpoints remain persistence-only, and the completed plan snapshot replaces th
 | `turn/submit`, `turn/cancel`                                                         | Submit one user turn (queued behind a running turn when busy) or cancel its exact session/turn identity. Stops also kill exec sessions where the stop is observed (foreground cooperatively; every session, background included, once forced); a repeat press while a cancel is outstanding escalates immediately, otherwise a turn still active 5s after cancel rebuilds from durable history (see escalation below).                                                                                                                           |
 | `turn/queue/take-latest`                                                             | Pop the newest queued message back for editing; returns its text (empty queue returns null).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `turn/queue/remove`, `turn/queue/edit`                                               | Remove one queued message by `entryId` (a `qe-…` token). `edit` replaces a queued prompt's text in place, keeping FIFO position and id; stale ids answer `removed`/`edited` false without an error.                                                                                                                                                                                                                                                                                                                                              |
-| `turn/steer`, `turn/steer/result`                                                    | Send a prompt to the live turn. The service reserves any addressed queue entry until the runtime receipt resolves, bounded by a 5 s lease: a hung tool releases the reservation so FIFO can drain, but a late admission still consumes the paired queued row so the prompt never runs twice. An entry-id-less steer (optimistic promotion of a fresh draft) consumes its newest matching queued row on acceptance. Rejection releases the row for normal dispatch.                                                                                        |
+| `turn/steer`, `turn/steer/result`                                                    | Send a prompt to the live turn. The service reserves any addressed queue entry until the runtime receipt resolves, bounded by a 5 s lease: a hung tool releases the reservation so FIFO can drain, but a late admission still consumes the paired queued row so the prompt never runs twice. An entry-id-less steer (optimistic promotion of a fresh draft) consumes its newest matching queued row on acceptance. Rejection releases the row for normal dispatch.                                                                               |
 | `turn/queue-status`                                                                  | Publish the authoritative queue snapshot (`queueDepth`, oldest-first `previews`, matching `entryIds`, cumulative `droppedTotal`, and legacy `queuedForSecs`, no longer rendered by the client).                                                                                                                                                                                                                                                                                                                                                  |
 | `interaction/respond`                                                                | Resolve one pending approval or question using its session, turn, and interaction IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `composer/resources`                                                                 | List bounded CLI-safe resource tokens for composer file and mention autocomplete.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -794,8 +794,8 @@ Turning the option off keeps the active profile's typography as the shared setti
 | UI font size                  | Base size for controls and conversation text                                                          |
 | Code font size                | Monospace code surfaces; independent saved preference                                                 |
 | Terminal font                 | Follows the Code font until overridden; validated against installed families                          |
-| Terminal font size            | 11–32px, default 16px; independent of the Code font                                                    |
-| Smooth text                   | macOS `AppleFontSmoothing` (app-wide, restart required); on by default                               |
+| Terminal font size            | 11–32px, default 16px; independent of the Code font                                                   |
+| Smooth text                   | macOS `AppleFontSmoothing` (app-wide, restart required); on by default                                |
 | Separate light and dark modes | Stores independent themes and typography for each appearance                                          |
 | Reset appearance to defaults  | Restores the default theme (Noir), font families, sizes; preserves workspaces, sessions, pane widths  |
 
