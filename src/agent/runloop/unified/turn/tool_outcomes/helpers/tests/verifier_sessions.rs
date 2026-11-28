@@ -718,3 +718,37 @@ fn pty_follow_up_unrelated_failure_while_pending_grants_no_fix_window() {
 
     assert!(!tracker.take_verification_result_lost_notice());
 }
+
+/// Session 20261118T025102Z: 15 harness waits on its own running `cargo
+/// check` counted as navigation and tripped the Navigation Loop guard.
+#[test]
+fn polling_a_running_owned_verifier_is_not_navigation() {
+    let mut tracker = LoopTracker::with_verification_snapshot((true, 0));
+    tracker.pending_verifier_session_id = Some("run-c7093701".to_string());
+    let running = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
+        output: json!({"session_id":"run-c7093701", "output":"Compiling..."}),
+        stdout: None,
+        modified_files: vec![],
+        command_success: true,
+    });
+    for _ in 0..20 {
+        update_repetition_tracker(
+            &mut tracker,
+            &running,
+            tools::WRITE_STDIN,
+            &json!({"session_id":"run-c7093701", "chars":""}),
+        );
+    }
+    assert_eq!(tracker.consecutive_navigations, 0);
+    assert_eq!(tracker.pending_verifier_session_id.as_deref(), Some("run-c7093701"));
+
+    // Polling an unrelated session is still navigation.
+    let other = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
+        output: json!({"session_id":"run-other", "output":"..."}),
+        stdout: None,
+        modified_files: vec![],
+        command_success: true,
+    });
+    update_repetition_tracker(&mut tracker, &other, tools::WRITE_STDIN, &json!({"session_id":"run-other", "chars":""}));
+    assert_eq!(tracker.consecutive_navigations, 1);
+}

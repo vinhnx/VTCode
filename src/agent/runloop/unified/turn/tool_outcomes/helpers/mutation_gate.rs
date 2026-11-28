@@ -113,7 +113,11 @@ fn update_repetition_tracker_inner(
                 output.get("status").and_then(serde_json::Value::as_str),
                 Some("created" | "replaced" | "updated" | "added")
             ) {
-                loop_tracker.reset_navigation_window(true);
+                // A status edit is bookkeeping, not implementation progress:
+                // keep the consecutive-navigation count so approved-plan
+                // execution that only reads and ticks the tracker still hits
+                // the stall bound (session 20261106T072229Z: 60 loops, 0 edits).
+                loop_tracker.clear_tracker_observation_attempts();
                 loop_tracker.tracker_observation_warning_emitted = false;
                 loop_tracker.record_required_verifier_progress(None);
             } else if args.get("action").and_then(serde_json::Value::as_str) == Some("list")
@@ -186,6 +190,17 @@ fn update_repetition_tracker_inner(
         }
         loop_tracker.reset_navigation_window(true);
         return exit_code != 0;
+    }
+    // Polling a still-running owned verifier or diagnostic checker is waiting,
+    // not navigation: counting it let the harness's own `cargo check` waits
+    // trip the Navigation Loop guard and abandon the live verifier
+    // (session 20261118T025102Z).
+    if is_session_follow_up(canonical_name, args)
+        && (targets_pending_verifier || targets_diagnostic_checker)
+        && matches!(&outcome.status, ToolExecutionStatus::Success { output, .. }
+            if output.get("exit_code").and_then(serde_json::Value::as_i64).is_none())
+    {
+        return false;
     }
     let navigation_family =
         crate::agent::runloop::unified::turn::tool_outcomes::handlers::low_signal_family_key(canonical_name, args);

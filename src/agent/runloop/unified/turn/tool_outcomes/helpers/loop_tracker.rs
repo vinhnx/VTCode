@@ -404,6 +404,14 @@ impl LoopTracker {
         self.coarse_inspection_attempts.clear();
     }
 
+    /// A tracker status change ends repeated tracker *observation* (list
+    /// polling) without resetting implementation-free navigation pressure.
+    pub(super) fn clear_tracker_observation_attempts(&mut self) {
+        self.low_signal_attempts
+            .retain(|signature, _| !signature.starts_with("task_tracker:"));
+        self.reset_low_signal_navigation_counters();
+    }
+
     fn reset_low_signal_navigation_counters(&mut self) {
         self.consecutive_low_signal_navigations = 0;
         self.total_low_signal_navigations = 0;

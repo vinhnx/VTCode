@@ -69,6 +69,9 @@ fn tracker_observations_cannot_reset_navigation_or_verification_progress() {
     );
     assert!(!tracker.tracker_observations_stalled());
     assert_eq!(tracker.verification_snapshot(), (true, 0));
+    // Session 20261106T072229Z: status ticks reset the navigation window, so
+    // approved execution read for 60 loops without an edit. Ticks are not progress.
+    assert_eq!(tracker.consecutive_navigations, 2, "a status update must not reset navigation pressure");
 }
 #[test]
 fn rejected_verifier_does_not_grant_repair_edits() {
