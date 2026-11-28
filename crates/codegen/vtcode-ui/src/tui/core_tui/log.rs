@@ -268,9 +268,7 @@ pub(crate) fn take_dropped_tui_logs() -> bool {
 
 fn truncate_log_field(field: &mut String) {
     if field.len() > MAX_LOG_FIELD_BYTES {
-        let end = field.floor_char_boundary(MAX_LOG_FIELD_BYTES - 3);
-        field.truncate(end);
-        field.push_str("...");
+        *field = vtcode_commons::formatting::truncate_byte_budget(field, MAX_LOG_FIELD_BYTES - 3, "...");
     }
 }
 

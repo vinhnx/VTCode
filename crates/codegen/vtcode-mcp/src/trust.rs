@@ -28,47 +28,11 @@ pub fn render_untrusted_mcp_description(provider: &str, tool_name: &str, descrip
 }
 
 fn escape_xml_attribute(value: &str) -> String {
-    escape_xml(value)
+    vtcode_commons::untrusted_xml::escape_xml_attribute(value)
 }
 
 fn escape_xml_body_bounded(value: &str, max_bytes: usize) -> String {
-    let marker = TRUNCATION_MARKER.as_bytes();
-    let mut output = String::with_capacity(value.len().min(max_bytes));
-    let mut truncated = false;
-
-    for character in value.chars() {
-        let escaped = escape_xml_character(character);
-        if output.len().saturating_add(escaped.len()).saturating_add(marker.len()) > max_bytes {
-            truncated = true;
-            break;
-        }
-        output.push_str(&escaped);
-    }
-
-    if truncated {
-        output.push_str(TRUNCATION_MARKER);
-    }
-    output
-}
-
-fn escape_xml(value: &str) -> String {
-    let mut output = String::with_capacity(value.len());
-    for character in value.chars() {
-        output.push_str(&escape_xml_character(character));
-    }
-    output
-}
-
-fn escape_xml_character(character: char) -> String {
-    match character {
-        '&' => "&amp;".to_owned(),
-        '<' => "&lt;".to_owned(),
-        '>' => "&gt;".to_owned(),
-        '"' => "&quot;".to_owned(),
-        '\'' => "&apos;".to_owned(),
-        character if character.is_control() && !matches!(character, '\n' | '\r' | '\t') => "�".to_owned(),
-        character => character.to_string(),
-    }
+    vtcode_commons::untrusted_xml::escape_xml_body_bounded(value, max_bytes, TRUNCATION_MARKER)
 }
 
 #[cfg(test)]

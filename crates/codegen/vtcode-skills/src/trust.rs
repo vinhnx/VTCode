@@ -65,7 +65,7 @@ pub fn render_untrusted_skill_instructions_with_context<S: AsRef<str>>(
     if let Some(dir) = skill_dir {
         let dir_str = dir.to_string_lossy().replace('\\', "/");
         rendered.push_str("Skill directory: ");
-        rendered.push_str(&escape_xml(&dir_str));
+        rendered.push_str(&vtcode_commons::untrusted_xml::escape_xml(&dir_str));
         rendered.push_str("\nRelative paths in this skill are relative to the skill directory.\n");
     }
     rendered.push_str(&escaped_body);
@@ -76,7 +76,7 @@ pub fn render_untrusted_skill_instructions_with_context<S: AsRef<str>>(
         // Cap listing to avoid prompt bloat; full list available via skill tool.
         for resource in sorted.into_iter().take(MAX_LISTED_SKILL_RESOURCES) {
             rendered.push_str("  <file>");
-            rendered.push_str(&escape_xml(resource));
+            rendered.push_str(&vtcode_commons::untrusted_xml::escape_xml(resource));
             rendered.push_str("</file>\n");
         }
         if resources.len() > MAX_LISTED_SKILL_RESOURCES {
@@ -89,49 +89,11 @@ pub fn render_untrusted_skill_instructions_with_context<S: AsRef<str>>(
 }
 
 fn escape_xml_attribute(value: &str) -> String {
-    escape_xml(value)
+    vtcode_commons::untrusted_xml::escape_xml_attribute(value)
 }
 
 fn escape_xml_body_bounded(value: &str, max_bytes: usize) -> String {
-    let marker = TRUNCATION_MARKER.as_bytes();
-    let mut output = String::with_capacity(value.len().min(max_bytes));
-    let mut truncated = false;
-
-    for character in value.chars() {
-        let escaped = escaped_xml_character(character);
-        if output.len().saturating_add(escaped.len()).saturating_add(marker.len()) > max_bytes {
-            truncated = true;
-            break;
-        }
-        output.push_str(&escaped);
-    }
-
-    if truncated {
-        output.push_str(TRUNCATION_MARKER);
-    }
-    output
-}
-
-fn escape_xml(value: &str) -> String {
-    let mut output = String::with_capacity(value.len());
-    for character in value.chars() {
-        output.push_str(&escaped_xml_character(character));
-    }
-    output
-}
-
-fn escaped_xml_character(character: char) -> String {
-    match character {
-        '&' => "&amp;".to_owned(),
-        '<' => "&lt;".to_owned(),
-        '>' => "&gt;".to_owned(),
-        '"' => "&quot;".to_owned(),
-        '\'' => "&apos;".to_owned(),
-        // XML 1.0 does not allow most control characters. Keep ordinary
-        // whitespace useful to the model while replacing the rest.
-        character if character.is_control() && !matches!(character, '\n' | '\r' | '\t') => "�".to_owned(),
-        character => character.to_string(),
-    }
+    vtcode_commons::untrusted_xml::escape_xml_body_bounded(value, max_bytes, TRUNCATION_MARKER)
 }
 
 #[cfg(test)]

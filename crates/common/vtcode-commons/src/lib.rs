@@ -96,6 +96,7 @@ pub mod tracker_title;
 pub mod tty;
 pub mod ui_protocol;
 pub mod unicode;
+pub mod untrusted_xml;
 pub mod utf8_stream;
 pub mod utils;
 pub mod validation;

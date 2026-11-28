@@ -510,6 +510,9 @@ fn join_args(args: &[String]) -> String {
     args.iter().map(|value| shell_quote(value)).collect::<Vec<_>>().join(" ")
 }
 
+/// POSIX single-quote for pod command templates. Safe-set is wider than
+/// `tools::command::quote_argument_posix` (`,` and `=` appear in model
+/// server flags we generate ourselves, not attacker input).
 fn shell_quote(value: &str) -> String {
     if value.is_empty() {
         return "''".to_string();

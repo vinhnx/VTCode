@@ -269,6 +269,12 @@ fn log_audit_for_command(_command: &str, _reason: &str) {
     // Audit logging removed - kept as no-op for backwards compatibility
 }
 
+/// POSIX single-quote one argument. Deliberately distinct from
+/// `pods::manager::shell_quote` (smaller safe-set: `,` and `=` stay quoted
+/// here, since exec arguments are attacker-influenced) and from
+/// `desktop::files::launch::shell_quote` (which always quotes and escapes
+/// with `'\''` for terminal hand-off scripts). Do not merge them:
+/// consolidating would change generated command bytes on the exec path.
 fn quote_argument_posix(arg: &str) -> String {
     if arg.is_empty() {
         return "''".to_owned();
