@@ -25,6 +25,9 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use vtcode_commons::workspace_relative_display;
 
+/// Title used when a create or bulk sync starts a plan tracker without one.
+const DEFAULT_PLAN_TITLE: &str = "Updated Plan";
+
 type PlanTaskStatus = TaskTrackingStatus;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -556,7 +559,7 @@ impl PlanningTaskTrackerTool {
         }
 
         let mut document = PlanTaskDocument {
-            title: args.title.clone().unwrap_or_else(|| "Updated Plan".to_string()),
+            title: args.title.clone().unwrap_or_else(|| DEFAULT_PLAN_TITLE.to_string()),
             items: build_tree_from_flat(&flat_lines),
             notes: None,
         };
@@ -594,13 +597,16 @@ impl PlanningTaskTrackerTool {
         validate_update_shape(args.items.as_deref(), args.index, args.index_path.as_deref(), args.status.as_deref())?;
         let is_bulk_update =
             is_bulk_sync_update(args.items.as_deref(), args.index, args.index_path.as_deref(), args.status.as_deref());
-        let mut document = self
-            .load_document()
-            .await?
-            .context("No active plan tracker. Use action='create' first.")?;
-        let previous = document.clone();
+        let previous = self.load_document().await?;
 
         if is_bulk_update {
+            // A bulk sync carries the full checklist, so with no tracker yet it
+            // starts one (flat-mode parity) instead of forcing a separate create.
+            let mut document = previous.clone().unwrap_or_else(|| PlanTaskDocument {
+                title: DEFAULT_PLAN_TITLE.to_string(),
+                items: Vec::new(),
+                notes: None,
+            });
             let input_items = args.items.as_deref().unwrap_or(&[]);
             let flat_lines = build_flat_task_lines(input_items, &document.items)?;
             if flat_lines.is_empty() {
@@ -613,9 +619,11 @@ impl PlanningTaskTrackerTool {
             document.notes = append_notes(document.notes.take(), args.notes.as_deref());
 
             return self
-                .persist_update(&previous, &document, "Checklist synchronized from provided items.".to_string())
+                .persist_update(previous.as_ref(), &document, "Checklist synchronized from provided items.".to_string())
                 .await;
         }
+
+        let mut document = previous.clone().context("No active plan tracker. Use action='create' first.")?;
 
         let index_path = args
             .index_path
@@ -648,7 +656,7 @@ impl PlanningTaskTrackerTool {
         document.notes = append_notes(document.notes.take(), args.notes.as_deref());
 
         self.persist_update(
-            &previous,
+            previous.as_ref(),
             &document,
             format!("Item {index_path} status changed: {old_status} -> {new_status_str}"),
         )
@@ -657,11 +665,11 @@ impl PlanningTaskTrackerTool {
 
     async fn persist_update(
         &self,
-        previous: &PlanTaskDocument,
+        previous: Option<&PlanTaskDocument>,
         document: &PlanTaskDocument,
         message: String,
     ) -> Result<Value> {
-        let (status, message) = if previous == document {
+        let (status, message) = if previous == Some(document) {
             ("unchanged", "Checklist already matches requested state.".to_string())
         } else {
             ("updated", message)

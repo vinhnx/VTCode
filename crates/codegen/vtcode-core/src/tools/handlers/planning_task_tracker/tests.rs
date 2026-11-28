@@ -468,3 +468,35 @@ async fn create_with_different_shape_reports_replaced() {
     assert_eq!(progressed["status"], "replaced");
     assert_eq!(progressed["checklist"]["completed"], 1);
 }
+
+#[tokio::test]
+async fn bulk_update_without_tracker_starts_one_like_flat_mode() {
+    let (temp, state, tool) = setup_planning_workflow().await;
+
+    let synced = tool
+        .execute(json!({"action": "update", "items": ["[x] Parent", "  Child", "Sibling"]}))
+        .await
+        .expect("bulk sync starts a tracker");
+
+    assert_eq!(synced["status"], "updated");
+    assert_eq!(synced["view"]["title"], "Updated Plan");
+    assert_eq!(synced["checklist"]["total"], 3);
+    assert_eq!(synced["checklist"]["completed"], 1);
+    assert!(temp.path().join(".vtcode/plans/test-plan.tasks.md").is_file());
+
+    let single = PlanningTaskTrackerTool::new(state)
+        .execute(json!({"action": "update", "index_path": "1.1", "status": "completed"}))
+        .await
+        .expect("single update after bulk start");
+    assert_eq!(single["checklist"]["completed"], 2);
+}
+
+#[tokio::test]
+async fn single_update_without_tracker_still_requires_create() {
+    let (_temp, _state, tool) = setup_planning_workflow().await;
+    let error = tool
+        .execute(json!({"action": "update", "index_path": "1", "status": "completed"}))
+        .await
+        .expect_err("single update needs a tracker");
+    assert!(error.to_string().contains("No active plan tracker"), "{error:#}");
+}
