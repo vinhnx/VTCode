@@ -79,10 +79,7 @@ mod tests {
             panic!("expected a resume target");
         };
         assert_eq!(argv, ["vtcode", "--resume", "session-ws1-20260101T000000Z_000001-12345"]);
-        assert!(
-            !argv.iter().any(|arg| arg.contains("/tmp/ws")),
-            "workspace must not appear in argv: {argv:?}"
-        );
+        assert!(!argv.iter().any(|arg| arg.contains("/tmp/ws")), "workspace must not appear in argv: {argv:?}");
         assert_eq!(cwd.as_deref(), Some("/tmp/ws"));
     }
 
