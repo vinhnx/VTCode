@@ -59,6 +59,20 @@ fn child_config_uses_lightweight_default_profile() {
 }
 
 #[test]
+fn child_config_never_runs_its_own_plan_build_evaluate_planner() {
+    // Session 20261010T025512Z (agent-explorer): a read-only explorer ran the
+    // planner and overwrote the parent's `.vtcode/tasks/current_*.md`.
+    use vtcode_config::core::agent::HarnessOrchestrationMode;
+    let mut parent = VTCodeConfig::default();
+    parent.agent.harness.orchestration_mode = HarnessOrchestrationMode::PlanBuildEvaluate;
+
+    let child = build_child_config(&parent, &test_subagent_spec(), models::openai::GPT_5_6_SOL, None, false);
+
+    assert_eq!(child.agent.harness.orchestration_mode, HarnessOrchestrationMode::Single);
+    assert_eq!(parent.agent.harness.orchestration_mode, HarnessOrchestrationMode::PlanBuildEvaluate);
+}
+
+#[test]
 fn child_config_attaches_explicit_mcp_servers() {
     let mut parent = VTCodeConfig::default();
     parent.mcp.providers.push(McpProviderConfig::default());

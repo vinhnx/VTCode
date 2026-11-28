@@ -122,11 +122,14 @@ fn build_child_config_from_runtime(
 }
 
 /// Forces the minimal system-prompt and tool-documentation modes for a
-/// subagent child config. Isolated so the subagent profile contract is
-/// testable without building a full runtime.
+/// subagent child config, and single-agent orchestration: the parent owns the
+/// plan, and a child planner would rewrite the workspace-shared
+/// `.vtcode/tasks/*` artifacts (even for read-only specs). Isolated so the
+/// subagent profile contract is testable without building a full runtime.
 fn apply_subagent_lightweight_profile(child: &mut VTCodeConfig) {
     child.agent.system_prompt_mode = SystemPromptMode::Minimal;
     child.agent.tool_documentation_mode = ToolDocumentationMode::Minimal;
+    child.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
 }
 
 /// Returns the subagent-internal tool names blocked from a child at the given
