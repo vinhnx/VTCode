@@ -30,8 +30,11 @@ pub(crate) const ASSISTANT_TEXT_RESPONSE_CAP_REASON: &str =
 pub(crate) const PENDING_VERIFICATION_BLOCK_REASON: &str =
     "Turn blocked after repeated unverified assistant responses; verification is still pending.";
 /// The durable reason names the missing checks and their observed evidence.
+/// No resume instruction: the outer loop either queues verification
+/// auto-recovery (a manual `continue` would be wrong) or writes a handoff that
+/// carries the exact resume step.
 fn pending_verification_final_response() -> String {
-    "Completion remains unverified. Preserve the changes and passing evidence; resolve the missing checks before claiming success. Type `continue` to resume.".to_string()
+    "Completion remains unverified. Preserve the changes and passing evidence; resolve the missing checks before claiming success.".to_string()
 }
 const CONTEXT_CAPACITY_FINAL_RESPONSE: &str = "The turn is blocked because context capacity or compaction failed. \
     The retained tool outputs and progress are preserved; resume the request or switch \

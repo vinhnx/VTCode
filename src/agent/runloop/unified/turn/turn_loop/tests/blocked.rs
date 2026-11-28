@@ -6,7 +6,8 @@ fn blocked_turn_final_response_explains_pending_verification() {
 
     assert!(response.contains("Completion remains unverified"));
     assert!(response.contains("passing evidence"));
-    assert!(response.contains("continue"));
+    // Auto-recovery may already be queued; the handoff owns resume guidance.
+    assert!(!response.contains("continue"), "{response}");
     assert!(!response.contains("already tried"));
     assert!(!response.contains("Inspection-only"));
 }
