@@ -102,8 +102,44 @@ pub(crate) fn turn_report_lines(outcome: &ComputerTurnOutcome) -> Vec<String> {
                 ));
             }
             lines.extend(result_report_lines(results));
+            lines.push(task_status_line(summary, results));
             lines
         }
+    }
+}
+
+/// Action kinds that only observe the target and change nothing in it.
+const OBSERVATION_ACTION_KINDS: [&str; 5] = ["screenshot", "zoom", "cursor_position", "wait", "move"];
+
+/// What a completed turn does and does not prove about the requested task.
+///
+/// "Completed" means the proposed batch ran, not that the task succeeded.
+/// Session 20261120T081714Z: one screenshot-only batch "completed", and the
+/// model answered "Opened Settings in the preview". The preview is also torn
+/// down after every batch, so no later call continues from this state.
+fn task_status_line(summary: &RedactedTurnSummary, results: &NativeTurnResults) -> String {
+    let errors = match results {
+        NativeTurnResults::Anthropic(positioned) => positioned
+            .iter()
+            .filter(|(_, block)| block.get("is_error") == Some(&serde_json::json!(true)))
+            .count(),
+        NativeTurnResults::OpenAi(_) => 0,
+    };
+    let observation_only = !summary.action_kinds.is_empty()
+        && summary
+            .action_kinds
+            .iter()
+            .all(|kind| OBSERVATION_ACTION_KINDS.contains(&kind.as_str()));
+    let status = if observation_only {
+        "Task status: not performed. The batch only observed the target (no click, key, type, drag, or scroll ran), so the requested task was not carried out; do not report it as done."
+    } else {
+        "Task status: unverified. The proposed actions ran, but completion does not confirm the requested task succeeded; rely on the screenshot evidence, and say what is unconfirmed."
+    };
+    let persistence = "The preview was torn down after this batch; a later computer_use call starts from a fresh target.";
+    if errors > 0 {
+        format!("{status} {errors} call(s) returned errors. {persistence}")
+    } else {
+        format!("{status} {persistence}")
     }
 }
 
@@ -319,6 +355,12 @@ mod tests {
             "{lines:?}"
         );
         assert!(lines.iter().any(|line| line == "call c1 (#1): ok"), "{lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("Task status: not performed") && line.contains("1 call(s) returned errors")),
+            "{lines:?}"
+        );
         assert!(lines.iter().any(|line| line == "call c2 (#3): error"), "{lines:?}");
         assert!(!lines.iter().any(|line| line.contains("secret")), "{lines:?}");
         let lines = turn_report_lines(&outcome(ComputerTurnOutcomeKind::Completed {
@@ -396,6 +438,22 @@ mod tests {
             assert!(line.contains("browser fixture-app (1 action: click)"), "{line:?}");
             assert!(line.contains("target removed (finished)"), "{line:?}");
         }
+        // Task status: observation-only batches are never reported as done;
+        // any interaction makes the outcome unverified, not successful.
+        let results = NativeTurnResults::OpenAi(vec![]);
+        let status = |kinds: &[&str]| {
+            let mut summary = summary(None);
+            summary.action_kinds = kinds.iter().map(|kind| kind.to_string()).collect();
+            task_status_line(&summary, &results)
+        };
+        assert!(status(&["screenshot"]).starts_with("Task status: not performed"));
+        assert!(status(&["move", "screenshot", "wait"]).starts_with("Task status: not performed"));
+        assert!(status(&["click", "screenshot"]).starts_with("Task status: unverified"));
+        // A malformed member names its tool, not a decoded action: never
+        // claim nothing happened when the kinds cannot be read.
+        assert!(status(&["computer"]).starts_with("Task status: unverified"));
+        assert!(status(&[]).starts_with("Task status: unverified"));
+        assert!(status(&["type"]).contains("fresh target"));
         // Asymmetric: a failed teardown flips the target phrase, never the shape.
         let mut failed = summary(None);
         failed.teardown = TeardownOutcome::Failed("boom".to_string());
