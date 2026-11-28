@@ -98,7 +98,6 @@ crates/codegen/vtcode-ui/src/tui/core_tui/session/reflow/blocks.rs=825
 crates/codegen/vtcode-ui/src/tui/core_tui/session/state.rs=912
 crates/codegen/vtcode-ui/src/tui/core_tui/session/transcript_links/mod.rs=885
 crates/codegen/vtcode-ui/src/tui/core_tui/widgets/transcript.rs=998
-crates/codegen/vtcode-ui/src/tui/ui/markdown/code_blocks/mod.rs=994
 crates/codegen/vtcode-webmcp/src/remote_mcp/mod.rs=971
 crates/codegen/vtcode-webmcp/src/server/mod.rs=929
 crates/common/vtcode-commons/src/ansi_codes.rs=876
