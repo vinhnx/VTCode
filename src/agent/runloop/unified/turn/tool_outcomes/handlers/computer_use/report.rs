@@ -135,7 +135,8 @@ fn task_status_line(summary: &RedactedTurnSummary, results: &NativeTurnResults) 
     } else {
         "Task status: unverified. The proposed actions ran, but completion does not confirm the requested task succeeded; rely on the screenshot evidence, and say what is unconfirmed."
     };
-    let persistence = "The preview was torn down after this batch; a later computer_use call starts from a fresh target.";
+    let persistence =
+        "The preview was torn down after this batch; a later computer_use call starts from a fresh target.";
     if errors > 0 {
         format!("{status} {errors} call(s) returned errors. {persistence}")
     } else {
@@ -356,9 +357,9 @@ mod tests {
         );
         assert!(lines.iter().any(|line| line == "call c1 (#1): ok"), "{lines:?}");
         assert!(
-            lines
-                .iter()
-                .any(|line| line.starts_with("Task status: not performed") && line.contains("1 call(s) returned errors")),
+            lines.iter().any(
+                |line| line.starts_with("Task status: not performed") && line.contains("1 call(s) returned errors")
+            ),
             "{lines:?}"
         );
         assert!(lines.iter().any(|line| line == "call c2 (#3): error"), "{lines:?}");

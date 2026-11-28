@@ -101,7 +101,10 @@ async fn spool_copy_of_capped_path_is_blocked_and_charges_its_sources() {
             .iter()
             .any(|message| message.content.as_text().contains("is a saved copy of 'sample.txt'")),
         "block message must name the capped source: {:?}",
-        ctx.working_history.iter().map(|message| message.content.as_text()).collect::<Vec<_>>()
+        ctx.working_history
+            .iter()
+            .map(|message| message.content.as_text())
+            .collect::<Vec<_>>()
     );
 
     // The other source only received spool charges, so a direct read of it

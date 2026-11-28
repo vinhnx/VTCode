@@ -59,6 +59,23 @@ pub(crate) fn planning_workflow_interview_ready(
     has_discovery_tool(session_stats) && plan_session.turns() >= MIN_PLANNING_WORKFLOW_TURNS_BEFORE_INTERVIEW
 }
 
+/// A text answer given right after a safety or policy refusal (for example
+/// planning denying `git add`) reports a blocker. Forcing the generic
+/// planning interview there replaces that report with an unrelated question
+/// (session 20261127T101930Z asked one on a `commit` request). The refusal
+/// is a structured turn fact, not a reading of the answer's prose. A
+/// response carrying a plan still goes through the plan path.
+pub(crate) fn blocked_answer_skips_interview(
+    processing_result: &crate::agent::runloop::unified::turn::context::TurnProcessingResult,
+    response_text: Option<&str>,
+    ended_on_safety_block: bool,
+) -> bool {
+    use crate::agent::runloop::unified::turn::context::TurnProcessingResult;
+    ended_on_safety_block
+        && matches!(processing_result, TurnProcessingResult::TextResponse { proposed_plan: None, .. })
+        && !response_text.is_some_and(|text| text.contains("<proposed_plan>") || text.contains("<plan>"))
+}
+
 pub(super) fn evaluate_interview_gate(
     response_text: Option<&str>,
     response_has_plan: bool,

@@ -237,10 +237,64 @@ fn maybe_force_planning_workflow_interview_prioritizes_open_decision_before_plan
         TurnProcessingResult::ToolCalls { tool_calls, assistant_text, .. } => {
             assert_eq!(tool_calls.len(), 1);
             assert_eq!(tool_calls[0].tool_name(), tools::REQUEST_USER_INPUT);
-            assert!(assistant_text.is_empty());
+            // The draft stays beside the question instead of being discarded.
+            assert_eq!(assistant_text, text);
         }
         _ => panic!("Expected clarification before plan approval"),
     }
+}
+
+#[test]
+fn open_decision_interview_keeps_a_plan_carried_only_in_proposed_plan() {
+    let mut stats = SessionStats::default();
+    let mut plan_session = PlanningWorkflowSessionState::default();
+    stats.record_tool(tools::READ_FILE);
+    plan_session.increment_turns();
+    let plan = "Summary\nNext open decision: choose the migration scope.";
+    let processing_result = TurnProcessingResult::TextResponse {
+        text: String::new(),
+        reasoning: Vec::new(),
+        reasoning_details: None,
+        proposed_plan: Some(plan.to_string()),
+    };
+    let tagged = format!("<proposed_plan>\n{plan}\n</proposed_plan>");
+
+    let result =
+        maybe_force_planning_workflow_interview(processing_result, Some(&tagged), &stats, &mut plan_session, 5);
+
+    let TurnProcessingResult::ToolCalls { tool_calls, assistant_text, .. } = result else {
+        panic!("Expected clarification before plan approval");
+    };
+    assert_eq!(tool_calls[0].tool_name(), tools::REQUEST_USER_INPUT);
+    assert_eq!(assistant_text, tagged);
+}
+
+#[test]
+fn blocked_answer_skips_interview_only_after_a_refusal_without_a_plan() {
+    use super::gating::blocked_answer_skips_interview;
+    let text = |body: &str, plan: Option<&str>| TurnProcessingResult::TextResponse {
+        text: body.to_string(),
+        reasoning: Vec::new(),
+        reasoning_details: None,
+        proposed_plan: plan.map(str::to_string),
+    };
+    let blocker = "Commit blocked: `git add` was denied by the planning workflow.";
+    // Session 20261127T101930Z: the refusal is the structured fact.
+    assert!(blocked_answer_skips_interview(&text(blocker, None), Some(blocker), true));
+    // Same prose without a refusal keeps the normal interview behavior.
+    assert!(!blocked_answer_skips_interview(&text(blocker, None), Some(blocker), false));
+    // A plan response still flows to the plan path after a refusal.
+    assert!(!blocked_answer_skips_interview(&text("", Some("Plan")), Some(""), true));
+    let tagged = "<proposed_plan>\nPlan\n</proposed_plan>";
+    assert!(!blocked_answer_skips_interview(&text(tagged, None), Some(tagged), true));
+    // Tool calls are not a final answer.
+    let calls = TurnProcessingResult::ToolCalls {
+        tool_calls: Vec::new(),
+        assistant_text: String::new(),
+        reasoning: Vec::new(),
+        reasoning_details: None,
+    };
+    assert!(!blocked_answer_skips_interview(&calls, None, true));
 }
 
 #[test]

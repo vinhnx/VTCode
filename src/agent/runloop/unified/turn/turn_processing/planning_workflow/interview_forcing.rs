@@ -4,25 +4,7 @@ use vtcode_core::llm::provider as uni;
 use super::super::response_processing::prepare_tool_calls;
 use super::PLANNING_WORKFLOW_REMINDER;
 use super::interview_payload::build_fallback_question;
-use crate::agent::runloop::unified::turn::context::{NoOutputFacts, TurnProcessingResult};
-
-pub(super) fn strip_assistant_text(processing_result: TurnProcessingResult) -> TurnProcessingResult {
-    match processing_result {
-        TurnProcessingResult::ToolCalls {
-            tool_calls,
-            assistant_text: _,
-            reasoning,
-            reasoning_details,
-        } => TurnProcessingResult::ToolCalls {
-            tool_calls,
-            assistant_text: String::new(),
-            reasoning,
-            reasoning_details,
-        },
-        TurnProcessingResult::TextResponse { .. } => TurnProcessingResult::Empty { facts: NoOutputFacts::default() },
-        TurnProcessingResult::Empty { .. } | TurnProcessingResult::Refusal { .. } => processing_result,
-    }
-}
+use crate::agent::runloop::unified::turn::context::TurnProcessingResult;
 
 fn append_planning_workflow_reminder_text(text: &str) -> String {
     if text.contains(PLANNING_WORKFLOW_REMINDER) || text.trim().is_empty() {
@@ -101,17 +83,19 @@ pub(super) fn inject_planning_workflow_interview(
                 reasoning_details,
             }
         }
-        TurnProcessingResult::TextResponse {
-            text,
-            reasoning,
-            reasoning_details,
-            proposed_plan: _,
-        } => TurnProcessingResult::ToolCalls {
-            tool_calls: prepare_tool_calls(vec![call]),
-            assistant_text: text,
-            reasoning,
-            reasoning_details,
-        },
+        TurnProcessingResult::TextResponse { text, reasoning, reasoning_details, proposed_plan } => {
+            TurnProcessingResult::ToolCalls {
+                tool_calls: prepare_tool_calls(vec![call]),
+                // A plan carried only in `proposed_plan` stays in the transcript
+                // as its tagged block rather than vanishing behind the question.
+                assistant_text: match proposed_plan {
+                    Some(plan) if text.trim().is_empty() => format!("<proposed_plan>\n{plan}\n</proposed_plan>"),
+                    _ => text,
+                },
+                reasoning,
+                reasoning_details,
+            }
+        }
         TurnProcessingResult::Refusal { .. } => processing_result,
         TurnProcessingResult::Empty { .. } => TurnProcessingResult::ToolCalls {
             tool_calls: prepare_tool_calls(vec![call]),

@@ -150,8 +150,9 @@ pub(crate) async fn run_turn_loop(
     use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnProcessingResult};
     use crate::agent::runloop::unified::turn::guards::run_proactive_guards;
     use crate::agent::runloop::unified::turn::turn_processing::{
-        HandleTurnProcessingResultParams, execute_llm_request, handle_turn_processing_result,
-        maybe_force_planning_workflow_interview, process_llm_response, resolve_effective_request_model,
+        HandleTurnProcessingResultParams, blocked_answer_skips_interview, execute_llm_request,
+        handle_turn_processing_result, maybe_force_planning_workflow_interview, process_llm_response,
+        resolve_effective_request_model,
     };
 
     // Approval starts implementation with usable validation state, including
@@ -639,7 +640,15 @@ pub(crate) async fn run_turn_loop(
         // be executed — it only trips the recovery contract guard and collapses
         // the turn to a dead-end fallback. Skip interview synthesis/forcing
         // here; the recovery synthesis can still produce a valid text answer.
-        if turn_config.request_user_input_enabled && !tool_free_recovery && turn_processing_ctx.is_planning_active() {
+        if turn_config.request_user_input_enabled
+            && !tool_free_recovery
+            && turn_processing_ctx.is_planning_active()
+            && !blocked_answer_skips_interview(
+                &processing_result,
+                response.content.as_deref(),
+                turn_processing_ctx.harness_state.ended_on_safety_block(),
+            )
+        {
             processing_result = maybe_force_planning_workflow_interview(
                 processing_result,
                 response.content.as_deref(),

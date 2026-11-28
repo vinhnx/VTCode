@@ -19,11 +19,11 @@ mod interview_payload;
 
 use crate::agent::runloop::unified::turn::context::TurnProcessingResult;
 use crate::agent::runloop::unified::turn::turn_processing::response_processing::extract_interview_questions;
-pub(crate) use gating::planning_workflow_interview_ready;
 use gating::{InterviewGate, evaluate_interview_gate};
+pub(crate) use gating::{blocked_answer_skips_interview, planning_workflow_interview_ready};
 use interview_forcing::{
     InterviewToolCallFilter, InterviewToolCallFilterPolicy, filter_interview_tool_calls,
-    inject_planning_workflow_interview, maybe_append_planning_workflow_reminder, strip_assistant_text,
+    inject_planning_workflow_interview, maybe_append_planning_workflow_reminder,
 };
 
 #[cfg(test)]
@@ -72,7 +72,10 @@ fn handle_plan_response(
     .processing_result;
 
     if gate.allow_interview && gate.needs_interview {
-        return inject_planning_workflow_interview(strip_assistant_text(filtered), plan_session, conversation_len);
+        // Keep the draft visible beside the open-decision question: the
+        // interview defers approval, it must not discard a ready draft the
+        // next pass can revise instead of re-researching.
+        return inject_planning_workflow_interview(filtered, plan_session, conversation_len);
     }
 
     maybe_append_planning_workflow_reminder(filtered)
