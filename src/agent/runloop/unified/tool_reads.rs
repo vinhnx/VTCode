@@ -1,3 +1,4 @@
+use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use serde_json::Value;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::tools::tool_intent;
@@ -54,7 +55,7 @@ const SPOOL_PAGE_SHELL_COMMANDS: &[&str] = &["sed", "cat", "head", "tail", "bat"
 /// [`spool_chunk_read_path`]; this covers the exec channel, which is how
 /// models usually page spools.
 pub(crate) fn exec_spool_page_source(canonical_tool_name: &str, args: &Value) -> Option<String> {
-    if !matches!(canonical_tool_name, tool_names::UNIFIED_EXEC | tool_names::EXEC_COMMAND | "command_session") {
+    if !is_command_launch_tool_name(canonical_tool_name) {
         return None;
     }
     let words = vtcode_core::tools::command_args::command_words(args).ok()??;

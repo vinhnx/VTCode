@@ -74,6 +74,10 @@ fn every_tool_name_is_unique() {
         names::ASK_SESSION,
         names::ANSWER_SESSION,
         names::LIST_SESSIONS,
+        names::LEGACY_COMMAND_SESSION,
+        names::LEGACY_UNIFIED_EXEC,
+        names::LEGACY_FILE_OPERATION,
+        names::LEGACY_SEARCH_DISPATCH,
     ];
     let mut seen = std::collections::HashSet::new();
     for name in all {
@@ -85,7 +89,7 @@ fn every_tool_name_is_unique() {
 #[test]
 fn composable_groups_cover_the_flat_namespace() {
     use super::tool_names::groups as g;
-    let groups: [&[&str]; 12] = [
+    let groups: [&[&str]; 13] = [
         g::MODEL_FACING,
         g::DISPATCHERS,
         g::EXECUTION,
@@ -98,6 +102,7 @@ fn composable_groups_cover_the_flat_namespace() {
         g::DIAGNOSTICS,
         g::IDS,
         g::ALIASES,
+        g::LEGACY,
     ];
     let flat = [
         names::EXEC_COMMAND,
@@ -177,6 +182,10 @@ fn composable_groups_cover_the_flat_namespace() {
         names::REPO_BROWSER_LIST_FILES,
         names::REPO_BROWSER_READ_FILE,
         names::REPO_BROWSER_WRITE_FILE,
+        names::LEGACY_COMMAND_SESSION,
+        names::LEGACY_UNIFIED_EXEC,
+        names::LEGACY_FILE_OPERATION,
+        names::LEGACY_SEARCH_DISPATCH,
     ];
     let mut covered = std::collections::HashSet::new();
     for group in groups {

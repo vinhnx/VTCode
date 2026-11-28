@@ -10,6 +10,7 @@
 //! - **Family cap**: Catches identical slice retries (same path + same offset/limit)
 //! - **Per-file-path cap**: Catches paginated reads of the same file (different offsets)
 
+use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use serde_json::{Value, json};
 use vtcode_core::config::constants::tools as tool_names;
 
@@ -179,7 +180,7 @@ fn repeated_file_read_family_key(canonical_tool_name: &str, args: &Value) -> Opt
         tool_names::READ_FILE | tool_names::UNIFIED_FILE => low_signal_family_key(canonical_tool_name, args),
         tool_names::CODE_SEARCH => vtcode_core::tools::normalised_code_search_loop_identity(args)
             .map(|identity| format!("code_search::{identity}")),
-        tool_names::UNIFIED_EXEC | tool_names::EXEC_COMMAND | "command_session" => {
+        name if is_command_launch_tool_name(name) => {
             if let Some(exec_read) = vtcode_core::tools::parse_exec_read_target(args) {
                 let slice_suffix = exec_read_slice_suffix(&exec_read);
                 return Some(format!("unified_exec::read::{}{}", exec_read.path, slice_suffix));
@@ -217,7 +218,7 @@ pub(crate) fn parse_simple_exec_read_target(args: &Value) -> Option<vtcode_core:
 
 fn repeated_read_path(canonical_tool_name: &str, effective_args: &Value) -> Option<String> {
     if let Some(target) = parse_simple_exec_read_target(effective_args) {
-        if matches!(canonical_tool_name, tool_names::UNIFIED_EXEC | tool_names::EXEC_COMMAND | "command_session") {
+        if is_command_launch_tool_name(canonical_tool_name) {
             return Some(target.path);
         }
     }

@@ -1,3 +1,4 @@
+use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -260,9 +261,9 @@ pub(super) fn task_tracker_create_signature(tool_name: &str, args: &Value) -> Op
 /// accepted so callers/tests that predate the rename keep working.
 fn stable_family_label(name: &str) -> Cow<'_, str> {
     match name {
-        tool_names::UNIFIED_EXEC | tool_names::EXEC_COMMAND | "command_session" => Cow::Borrowed("unified_exec"),
-        tool_names::UNIFIED_FILE | "file_operation" => Cow::Borrowed("unified_file"),
-        tool_names::UNIFIED_SEARCH | "search_dispatch" => Cow::Borrowed("search_dispatch"),
+        name if is_command_launch_tool_name(name) => Cow::Borrowed("unified_exec"),
+        tool_names::UNIFIED_FILE | tool_names::LEGACY_FILE_OPERATION => Cow::Borrowed("unified_file"),
+        tool_names::UNIFIED_SEARCH | tool_names::LEGACY_SEARCH_DISPATCH => Cow::Borrowed("search_dispatch"),
         _ => Cow::Borrowed(name),
     }
 }

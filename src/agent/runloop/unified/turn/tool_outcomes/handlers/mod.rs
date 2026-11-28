@@ -1,4 +1,5 @@
 //! Tool outcome handling helpers for turn execution.
+use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use anyhow::Result;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::exec_policy::AskForApproval;
@@ -174,7 +175,7 @@ pub(crate) fn handle_preflight_failure(
     let exhausted = ctx.session_stats.preflight_recovery.exhausted();
     let circuit_tripped = !is_llm_mistake && (failure_count >= max_failures || exhausted);
     let schema_correction = if is_cleared_echo && policy_correction.is_none() {
-        if matches!(tool_name, tool_names::EXEC_COMMAND | tool_names::UNIFIED_EXEC | "command_session") {
+        if is_command_launch_tool_name(tool_name) {
             format!(
                 "Do not echo the history stub '{{\"cleared\":\"tool_input\"}}'. Provide real arguments matching the declared schema for '{tool_name}' (exec_command requires \"cmd\"; \"command\" is accepted as an alias)."
             )
@@ -283,14 +284,10 @@ fn preflight_schema_correction(tool_name: &str, error: &str) -> String {
     if tool_name == tool_names::APPLY_PATCH || error.contains("apply_patch is a tool") {
         return vtcode_core::tools::apply_patch::APPLY_PATCH_ARGUMENT_CORRECTION.to_string();
     }
-    if matches!(tool_name, tool_names::EXEC_COMMAND | tool_names::UNIFIED_EXEC | "command_session")
-        && error.contains("dynamic shell expansion in find commands")
-    {
+    if is_command_launch_tool_name(tool_name) && error.contains("dynamic shell expansion in find commands") {
         return "Do not retry the rejected dynamic find command. Use a literal path and quoted pattern, for example `find src -name '*.rs'`, or use `rg --files src | rg '\\.rs$'`. Do not use `$()`, backticks, variable/brace expansion, or dynamically spliced find options.".to_string();
     }
-    if matches!(tool_name, tool_names::EXEC_COMMAND | tool_names::UNIFIED_EXEC | "command_session")
-        && error.contains("Missing required argument: command")
-    {
+    if is_command_launch_tool_name(tool_name) && error.contains("Missing required argument: command") {
         return "Provide `{\"cmd\": \"<shell command>\"}` for exec_command (`command` is accepted as an alias). Parse the arguments as JSON before retrying.".to_string();
     }
 

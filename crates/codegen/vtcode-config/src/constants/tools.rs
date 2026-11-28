@@ -5,6 +5,12 @@ pub use vtcode_commons::tool_types::tool_names::{
     REPO_BROWSER_WRITE_FILE,
 };
 
+// Pre-rename dispatcher names still carried by archived transcripts and older
+// callers. Recognized by history-facing classifiers; never registered.
+pub use vtcode_commons::tool_types::tool_names::{
+    LEGACY_COMMAND_SESSION, LEGACY_FILE_OPERATION, LEGACY_SEARCH_DISPATCH, LEGACY_UNIFIED_EXEC,
+};
+
 // ============================================================
 // MODEL-FACING TOOLS
 // ============================================================

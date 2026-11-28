@@ -281,23 +281,23 @@ fn normalize_turn_balancer_tool_name(name: &str) -> Cow<'_, str> {
         | "list errors"
         | "show agent info"
         | "fetch"
-        | "search_dispatch"
-        | "search_dispatch_internal" => Cow::Borrowed(tool_names::UNIFIED_SEARCH),
+        | tool_names::LEGACY_SEARCH_DISPATCH
+        | tool_names::UNIFIED_SEARCH => Cow::Borrowed(tool_names::UNIFIED_SEARCH),
         "run command (pty)"
         | "run command"
         | "run code"
         | "exec code"
         | "bash"
-        | "command_session"
+        | tool_names::LEGACY_COMMAND_SESSION
         | "container.exec"
-        | "command_session_internal" => Cow::Borrowed(tool_names::UNIFIED_EXEC),
+        | tool_names::UNIFIED_EXEC => Cow::Borrowed(tool_names::UNIFIED_EXEC),
         "apply patch"
         | "delete file"
         | "move file"
         | "copy file"
         | "file operation"
-        | "file_operation"
-        | "file_operation_internal" => Cow::Borrowed(tool_names::UNIFIED_FILE),
+        | tool_names::LEGACY_FILE_OPERATION
+        | tool_names::UNIFIED_FILE => Cow::Borrowed(tool_names::UNIFIED_FILE),
         _ => Cow::Owned(lowered),
     }
 }

@@ -306,3 +306,23 @@ fn is_exec_session_call_treats_actionless_unified_exec_as_followup() {
         &json!({ "action": "run", "cmd": "cargo check", "session_id": "run-abc" })
     ));
 }
+
+#[test]
+fn command_launch_names_cover_canonical_and_legacy_launchers_only() {
+    for launcher in [tools::EXEC_COMMAND, tools::UNIFIED_EXEC, tools::LEGACY_COMMAND_SESSION] {
+        assert!(is_command_launch_tool_name(launcher), "{launcher} launches a command");
+    }
+    // Near misses: follow-ups address a running session, the legacy dispatcher
+    // spelling is recognized only by policy-denial guidance, PTY helpers are a
+    // separate family, and matching is exact (no case folding or trimming).
+    for other in [
+        tools::WRITE_STDIN,
+        tools::LEGACY_UNIFIED_EXEC,
+        tools::RUN_PTY_CMD,
+        "Exec_Command",
+        " exec_command",
+        "",
+    ] {
+        assert!(!is_command_launch_tool_name(other), "{other:?} is not a launcher");
+    }
+}

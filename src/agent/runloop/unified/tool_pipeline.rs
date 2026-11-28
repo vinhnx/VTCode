@@ -88,6 +88,13 @@ pub(crate) fn is_exec_session_tool_name(tool_name: &str) -> bool {
     EXEC_SESSION_FOLLOWUP_TOOLS.contains(&tool_name)
 }
 
+/// Whether a tool name launches a shell command through the command-session
+/// family: the model-facing `exec_command`, the internal dispatcher, and the
+/// legacy public name that archived and resumed sessions can still carry.
+pub(crate) fn is_command_launch_tool_name(tool_name: &str) -> bool {
+    matches!(tool_name, tools::EXEC_COMMAND | tools::UNIFIED_EXEC | tools::LEGACY_COMMAND_SESSION)
+}
+
 /// Whether a call addresses an exec session, handling `unified_exec` follow-ups.
 ///
 /// Every `unified_exec` action except `run` is a follow-up; `run` (explicit or

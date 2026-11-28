@@ -1,4 +1,5 @@
 use super::*;
+use vtcode_core::config::constants::tools as tool_names;
 
 pub(super) fn format_command_preview_line(line: &str) -> String {
     // Same control-char mapping as `truncate_middle`: a lone `\r` survives
@@ -102,16 +103,16 @@ pub(super) fn compact_justification_lines(just: &vtcode_core::tools::ToolJustifi
 pub(super) fn tool_args_diff_preview(tool_name: &str, tool_args: Option<&Value>) -> Option<Vec<String>> {
     let args = tool_args?.as_object()?;
     let (before, after) = match tool_name {
-        "edit_file" => {
+        tool_names::EDIT_FILE => {
             let old_str = args.get("old_str").or_else(|| args.get("old_string")).and_then(Value::as_str)?;
             let new_str = args.get("new_str").or_else(|| args.get("new_string")).and_then(Value::as_str)?;
             (Some(old_str), new_str)
         }
-        "write_file" | "create_file" => {
+        tool_names::WRITE_FILE | tool_names::CREATE_FILE => {
             let content = args.get("content").and_then(Value::as_str)?;
             (None, content)
         }
-        "file_operation" => {
+        tool_names::LEGACY_FILE_OPERATION => {
             let action = args
                 .get("action")
                 .and_then(Value::as_str)

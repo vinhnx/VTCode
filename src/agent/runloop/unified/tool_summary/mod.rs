@@ -165,7 +165,7 @@ pub(crate) fn is_file_modification_tool(tool_name: &str, args: &Value) -> bool {
         {
             true
         }
-        name if name == tool_names::UNIFIED_FILE || name == "file_operation" => {
+        name if name == tool_names::UNIFIED_FILE || name == tool_names::LEGACY_FILE_OPERATION => {
             let action = file_operation_action(args);
 
             matches!(action, "write" | "create" | "edit" | "patch" | "apply_patch" | "delete" | "move")

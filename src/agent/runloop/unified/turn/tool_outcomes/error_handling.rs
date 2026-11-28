@@ -39,21 +39,22 @@ pub(crate) fn tool_denial_diagnostic(tool_name: &str) -> Option<serde_json::Valu
             "impact": "Full-page retrieval was not authorized. Search excerpts do not grant fetch permission.",
             "next_action": "Report the denial and ask the user to review web_fetch approval, [tools.policies], and domain restrictions. Preserve network safety checks; do not bypass the denial using another search provider, shell commands, or another route."
         })),
-        tool_names::RUN_PTY_CMD | tool_names::UNIFIED_EXEC | tool_names::EXEC_COMMAND | "unified_exec" => {
-            Some(serde_json::json!({
-                "cause": format!("The '{tool_name}' tool (shell command execution) is denied by tool policy configuration."),
-                "impact": "No shell commands can be executed, including: cargo build, cargo check, cargo test, cargo clippy, cargo fmt, and any other command-line tools.",
-                "fix": {
-                    "action": "Change the tool policy from 'deny' to 'allow' (or 'prompt') in the configuration files.",
-                    "files": [
-                    format!("vtcode.toml: [tools.policies] section - set '{tool_name}' to \"allow\""),
-                    format!(".vtcode/tool-policy.json: policies object - set '{tool_name}' to \"allow\""),
-                    "Recognized shell aliases: run_pty_cmd, unified_exec, exec_command; update the exact alias shown in this denial.".to_string()
-                    ],
-                "note": format!("Update that exact tool alias '{tool_name}' (recognized shell aliases: run_pty_cmd, unified_exec, exec_command), then restart the session so the policy snapshot is rebuilt. Configuration changes do not alter the current session policy snapshot.")
-                }
-            }))
-        }
+        tool_names::RUN_PTY_CMD
+        | tool_names::UNIFIED_EXEC
+        | tool_names::EXEC_COMMAND
+        | tool_names::LEGACY_UNIFIED_EXEC => Some(serde_json::json!({
+            "cause": format!("The '{tool_name}' tool (shell command execution) is denied by tool policy configuration."),
+            "impact": "No shell commands can be executed, including: cargo build, cargo check, cargo test, cargo clippy, cargo fmt, and any other command-line tools.",
+            "fix": {
+                "action": "Change the tool policy from 'deny' to 'allow' (or 'prompt') in the configuration files.",
+                "files": [
+                format!("vtcode.toml: [tools.policies] section - set '{tool_name}' to \"allow\""),
+                format!(".vtcode/tool-policy.json: policies object - set '{tool_name}' to \"allow\""),
+                "Recognized shell aliases: run_pty_cmd, unified_exec, exec_command; update the exact alias shown in this denial.".to_string()
+                ],
+            "note": format!("Update that exact tool alias '{tool_name}' (recognized shell aliases: run_pty_cmd, unified_exec, exec_command), then restart the session so the policy snapshot is rebuilt. Configuration changes do not alter the current session policy snapshot.")
+            }
+        })),
         // `request_user_input` is permanently unavailable in non-interactive
         // runtimes (e.g. headless sessions). Without this directive, the model
         // sees a generic "execution denied by policy" and retries the call

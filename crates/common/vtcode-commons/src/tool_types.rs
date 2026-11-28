@@ -164,6 +164,17 @@ pub mod tool_names {
         pub const REPO_BROWSER_WRITE_FILE: &str = "repo_browser.write_file";
     }
 
+    /// Pre-rename public names of the internal dispatchers. No registration
+    /// produces them now, but archived transcripts, resumed sessions, and
+    /// older callers can still carry them, so history-facing guards and
+    /// family classifiers keep recognizing them. Never register these.
+    pub mod legacy {
+        pub const COMMAND_SESSION: &str = "command_session";
+        pub const UNIFIED_EXEC: &str = "unified_exec";
+        pub const FILE_OPERATION: &str = "file_operation";
+        pub const SEARCH_DISPATCH: &str = "search_dispatch";
+    }
+
     /// Wildcard (not a real tool name — exempt from the canonical-name shape).
     pub const WILDCARD_ALL: &str = "*";
 
@@ -191,6 +202,10 @@ pub mod tool_names {
         MCP_DISCONNECT_SERVER, MCP_GET_TOOL_DETAILS, MCP_LIST_SERVERS, MCP_SEARCH_TOOLS, SEARCH_TOOLS, SHELL, THINK,
         WEB_FETCH, WEB_SEARCH,
     };
+    pub use legacy::{
+        COMMAND_SESSION as LEGACY_COMMAND_SESSION, FILE_OPERATION as LEGACY_FILE_OPERATION,
+        SEARCH_DISPATCH as LEGACY_SEARCH_DISPATCH, UNIFIED_EXEC as LEGACY_UNIFIED_EXEC,
+    };
     pub use model_facing::{APPLY_PATCH, CODE_SEARCH, COMPUTER_USE, EXEC_COMMAND, RECORD_DECISION, WRITE_STDIN};
     pub use planning::{START_PLANNING, TASK_TRACKER};
     pub use skills::{LIST_SKILLS, LOAD_SKILL, LOAD_SKILL_RESOURCE};
@@ -203,9 +218,15 @@ pub mod tool_names {
     /// whole category rather than one name at a time.
     pub mod groups {
         use super::{
-            aliases, control, diagnostics, dispatchers, execution, files, goal, ids, model_facing, planning, skills,
-            subagents,
+            aliases, control, diagnostics, dispatchers, execution, files, goal, ids, legacy, model_facing, planning,
+            skills, subagents,
         };
+        pub const LEGACY: &[&str] = &[
+            legacy::COMMAND_SESSION,
+            legacy::UNIFIED_EXEC,
+            legacy::FILE_OPERATION,
+            legacy::SEARCH_DISPATCH,
+        ];
         pub const MODEL_FACING: &[&str] = &[
             model_facing::EXEC_COMMAND,
             model_facing::WRITE_STDIN,
