@@ -306,6 +306,12 @@ runs under the execution agent after approval instead of silently re-entering Pl
 tagged with another agent keep their tags. An explicit agent change (Shift+Tab, `/agent`, the palette, or `/plan`)
 leaves existing tags alone, and a tag that already names the active agent never re-runs selection.
 
+A plan-approval selection starts execution only while a published plan is still awaiting a decision. Once the request is
+resolved (approved, revised, or cancelled), a late or duplicate selection, for example one that arrives after the user
+cancelled the overlay, is ignored with a notice instead of leaving planning; type `implement` to review the plan again.
+After a session resume, an approval-ready plan recorded in the planning checkpoint is approvable again while planning is
+still active, so a host approval card answered after a restart keeps working.
+
 ### Mid-Execution Replans
 
 Execution agents may emit one `<proposed_plan>` block while implementing when the plan they are executing no longer

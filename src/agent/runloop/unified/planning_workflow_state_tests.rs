@@ -434,3 +434,69 @@ fn mark_planning_turn_started_emits_single_researching_row() {
         "exactly one researching row per planning turn, got: {text:?}"
     );
 }
+
+/// Regression (session-vtcode-20261127T101930Z): a plan-approval selection
+/// that reached the idle loop after the user cancelled the overlay ran the
+/// execution handoff. The pending request is the admission gate: resolving it
+/// (cancel or revise) must close it, while an approved handoff keeps it until
+/// its own resolution so the post-turn path still emits telemetry.
+#[test]
+fn resolving_a_plan_approval_closes_the_admission_gate() {
+    use crate::agent::runloop::unified::planning_workflow::resolve_plan_approval;
+    use vtcode_core::exec::events::PlanApprovalDecision;
+
+    for decision in [PlanApprovalDecision::Cancel, PlanApprovalDecision::Revise] {
+        let mut state = PlanningWorkflowSessionState::default();
+        state.enter(PlanningEntrySource::UserRequest);
+        assert!(!state.has_pending_plan_approval(), "no plan published yet");
+        state.mark_plan_approval_pending("thread".to_owned(), "turn".to_owned());
+        assert!(state.has_pending_plan_approval());
+
+        resolve_plan_approval(&mut state, None, "thread", "turn", decision, false);
+        assert!(!state.has_pending_plan_approval(), "{decision:?} must close the gate");
+    }
+
+    let mut state = PlanningWorkflowSessionState::default();
+    state.enter(PlanningEntrySource::UserRequest);
+    state.mark_plan_approval_pending("thread".to_owned(), "turn".to_owned());
+    state.exit_preserving_pending_approval();
+    assert!(state.has_pending_plan_approval(), "approved handoff keeps the request until resolved");
+    state.exit();
+    assert!(!state.has_pending_plan_approval(), "a full exit clears the request");
+}
+
+/// Resume keeps an approval-ready plan approvable: the in-memory request is
+/// rebuilt from the persisted recovery outcome, but only while planning is
+/// active and the checkpoint actually recorded an approval-ready plan.
+#[test]
+fn resume_restores_pending_approval_only_for_an_active_approval_ready_plan() {
+    use crate::agent::runloop::unified::planning_workflow::resolve_plan_approval;
+    use vtcode_core::exec::events::PlanApprovalDecision;
+    use vtcode_core::exec::events::planning::PlanningOutcome;
+
+    let resumed = |outcome: PlanningOutcome, planning_active: bool| {
+        let mut state = PlanningWorkflowSessionState::default();
+        state.recovery.outcome = outcome;
+        state.restore_pending_plan_approval(planning_active, "thread");
+        state
+    };
+
+    let mut state = resumed(PlanningOutcome::AwaitingApproval, true);
+    assert!(state.has_pending_plan_approval());
+    // The restored request resolves like a live one and then closes the gate.
+    resolve_plan_approval(&mut state, None, "thread", "turn", PlanApprovalDecision::Cancel, false);
+    assert!(!state.has_pending_plan_approval());
+
+    assert!(
+        !resumed(PlanningOutcome::AwaitingApproval, false).has_pending_plan_approval(),
+        "an executed or exited plan is not approvable after resume"
+    );
+    for outcome in [
+        PlanningOutcome::Researching,
+        PlanningOutcome::Synthesizing,
+        PlanningOutcome::Repairing,
+        PlanningOutcome::AwaitingInput,
+    ] {
+        assert!(!resumed(outcome, true).has_pending_plan_approval(), "{outcome:?}");
+    }
+}

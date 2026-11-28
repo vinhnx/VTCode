@@ -525,6 +525,8 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
                     &config.model,
                 )
             });
+            let planning_active = tool_registry.is_planning_active();
+            plan_session.restore_pending_plan_approval(planning_active, thread_handle.thread_id().as_str());
             finalize_harness_on_err(
                 harness_emitter.as_ref(),
                 emitter

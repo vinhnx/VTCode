@@ -307,6 +307,24 @@ pub(super) async fn resolve_inline_loop_action(
         }
         InlineLoopAction::Exit(reason) => InlineLoopActionResolution::Outcome(InteractionOutcome::Exit { reason }),
         InlineLoopAction::PlanApproved { target } => {
+            // The approval overlay is answered inside the turn loop. A plan
+            // selection reaching the idle loop is only valid while a published
+            // plan still awaits a decision (e.g. a host approval card for a
+            // headless plan). After Cancel/Revise resolved the request, a late
+            // or duplicate selection must not run the execution handoff, which
+            // would silently leave planning and start an approved-plan turn.
+            if !ctx.plan_session.has_pending_plan_approval() {
+                tracing::warn!(
+                    target: "vtcode.planning_workflow",
+                    destination = ?target.destination,
+                    "Ignoring plan approval selection with no pending plan approval"
+                );
+                ctx.renderer.line(
+                    MessageStyle::Info,
+                    "No plan is awaiting approval; ignoring the selection. Type `implement` to review the plan again.",
+                )?;
+                return Ok(InlineLoopActionResolution::ContinueLoop);
+            }
             let message = match target.execution_context {
                 crate::agent::runloop::unified::planning_workflow::PlanExecutionContext::Current => {
                     "Plan approved. Starting execution in the current context."

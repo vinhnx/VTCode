@@ -408,6 +408,29 @@ impl PlanningWorkflowSessionState {
     pub(crate) fn take_pending_plan_approval(&mut self) -> Option<PendingPlanApproval> {
         self.pending_approval.take()
     }
+
+    /// Whether a published plan still awaits the user's decision. Resolving
+    /// the request (approve, revise, or cancel) clears it, so an approval
+    /// selection that arrives afterwards is stale and must not start
+    /// execution.
+    pub(crate) fn has_pending_plan_approval(&self) -> bool {
+        self.pending_approval.is_some()
+    }
+
+    /// Re-arm the approval request after resume. The in-memory request does
+    /// not survive a restart, but the persisted recovery checkpoint records an
+    /// approval-ready plan, which stays approvable while planning is active
+    /// (cancelling leaves it available for a later approval). The original
+    /// turn identity is not persisted, so resolution falls back to the
+    /// resolving turn's id.
+    pub(crate) fn restore_pending_plan_approval(&mut self, planning_active: bool, thread_id: &str) {
+        if planning_active
+            && self.pending_approval.is_none()
+            && self.recovery.outcome == vtcode_core::exec::events::planning::PlanningOutcome::AwaitingApproval
+        {
+            self.mark_plan_approval_pending(thread_id.to_owned(), String::new());
+        }
+    }
 }
 
 pub(crate) const PLANNING_WORKFLOW_REVIEW_AND_EXECUTE_HINT: &str = "Planning workflow is active. Continue refining the plan; approval controls appear only after a validated draft is persisted.";
