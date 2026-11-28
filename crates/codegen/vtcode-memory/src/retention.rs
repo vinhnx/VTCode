@@ -288,9 +288,6 @@ pub fn mark_abandoned_active_sessions(
     max_age_days: u64,
     preserve_session_id: Option<&str>,
 ) -> Result<usize, SessionStoreError> {
-    if max_age_days == 0 {
-        return Ok(0);
-    }
     let root = sessions_root(workspace);
     if !is_sessions_root(&root)? {
         return Ok(0);
@@ -299,7 +296,9 @@ pub fn mark_abandoned_active_sessions(
     let Ok(entries) = std::fs::read_dir(&root) else {
         return Ok(0);
     };
-    let cutoff = age_cutoff(max_age_days);
+    // `max_age_days == 0` disables age-based abandonment; zero-turn stores
+    // with a released lock are still abandoned immediately (see below).
+    let cutoff = (max_age_days > 0).then(|| age_cutoff(max_age_days));
     let mut marked = 0usize;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -339,11 +338,16 @@ pub fn mark_abandoned_active_sessions(
         if !is_active {
             continue;
         }
+        // A zero-turn store whose lock is free never held resumable work
+        // (startup or resume created it, then the process exited): abandon it
+        // now instead of after `max_age_days`, so phase 0 can drop the shell.
+        let zero_turns = summary.get("turn_count").and_then(serde_json::Value::as_u64) == Some(0);
         let updated_at = summary
             .get("updated_at")
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default();
-        if !older_than(updated_at, cutoff) {
+        let aged_out = cutoff.is_some_and(|cutoff| older_than(updated_at, cutoff));
+        if !zero_turns && !aged_out {
             continue;
         }
         if let Some(object) = summary.as_object_mut() {

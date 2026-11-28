@@ -591,3 +591,44 @@ fn retention_skips_symlink_sessions_root() {
     assert_eq!(crate::retention::mark_abandoned_active_sessions(dir.path(), 30, None).expect("mark"), 0);
     assert_eq!(fs::read_to_string(active_manifest).expect("read active manifest"), original_active);
 }
+
+/// Sessions 20261030T024128Z, 20261120T011608Z, 20261127T050755Z and 11 more:
+/// startup/resume created a store, the process exited before any turn, and the
+/// 121-byte `active` shell survived until the 30-day age window.
+#[test]
+fn abandoned_zero_turn_active_shells_are_reclaimed_without_waiting_for_age() {
+    let dir = TempDir::new().expect("tempdir");
+    let empty = open(dir.path(), "empty-active", DEFAULT_MAX_EVENTS).expect("open empty");
+    empty
+        .append(&ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id: "empty-active".to_string() }))
+        .expect("append thread start");
+    empty.flush().expect("flush");
+    drop(empty);
+
+    // Recent abandoned store WITH work stays active until the age window.
+    let worked = open(dir.path(), "worked-active", DEFAULT_MAX_EVENTS).expect("open worked");
+    for e in sample_turn().iter().filter(|e| !matches!(e, ThreadEvent::ThreadCompleted(_))) {
+        worked.append(e).expect("append");
+    }
+    worked.flush().expect("flush");
+    drop(worked);
+
+    // A live zero-turn store (lock held) must not be touched.
+    let live = open(dir.path(), "live-empty", DEFAULT_MAX_EVENTS).expect("open live");
+    live.append(&ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id: "live-empty".to_string() }))
+        .expect("append live");
+    live.flush().expect("flush");
+
+    let removed = apply_retention(dir.path(), crate::retention::RetentionPolicy { max_sessions: 50, max_age_days: 30 })
+        .expect("retain");
+    assert_eq!(removed, 1, "only the abandoned empty shell is removed");
+    let root = sessions_root(dir.path());
+    assert!(!root.join("empty-active").exists());
+    assert!(root.join("worked-active").exists());
+    assert!(root.join("live-empty").exists(), "live session must survive");
+    let worked: crate::SessionManifest =
+        serde_json::from_str(&fs::read_to_string(root.join("worked-active").join("manifest.json")).expect("read"))
+            .expect("parse");
+    assert_eq!(worked.status, "active", "recent sessions with turns keep their status");
+    drop(live);
+}
