@@ -179,16 +179,19 @@ fn rotate_current_trajectory(dir: &Path) {
     if metadata.len() == 0 {
         return;
     }
-    let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
-    // Pids disambiguate concurrent startups landing in the same second; the
-    // counter covers same-process repeats (tests, crash loops). Bounded: past
-    // the bound, skip rotation — appending is safer than clobbering.
-    let pid = std::process::id();
+    // Name the archive after the run it holds, not the process rotating it:
+    // using `now()` and the current pid labelled every archive with the NEXT
+    // session's start, so logs could not be matched to sessions by time.
+    let timestamp = first_record_timestamp(&current)
+        .or_else(|| metadata.created().ok().map(chrono::DateTime::<chrono::Utc>::from))
+        .unwrap_or_else(chrono::Utc::now)
+        .format("%Y%m%dT%H%M%SZ");
+    // The counter disambiguates runs that started in the same second.
     for counter in 0..1000u32 {
         let rotated_name = if counter == 0 {
-            format!("{TRAJECTORY_PREFIX}{timestamp}-pid{pid}.{TRAJECTORY_EXTENSION}")
+            format!("{TRAJECTORY_PREFIX}{timestamp}.{TRAJECTORY_EXTENSION}")
         } else {
-            format!("{TRAJECTORY_PREFIX}{timestamp}-pid{pid}-{counter}.{TRAJECTORY_EXTENSION}")
+            format!("{TRAJECTORY_PREFIX}{timestamp}-{counter}.{TRAJECTORY_EXTENSION}")
         };
         let rotated_path = dir.join(rotated_name);
         if rotated_path.exists() {
@@ -200,6 +203,17 @@ fn rotate_current_trajectory(dir: &Path) {
         return;
     }
     tracing::warn!("Skipping trajectory rotation: too many colliding rotations; appending instead");
+}
+
+/// Start time of the logged run: the `ts` (unix seconds) of the first record.
+/// Reads only the first line, so rotation stays cheap for large logs.
+fn first_record_timestamp(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> {
+    use std::io::{BufRead, Read};
+    let file = fs::File::open(path).ok()?;
+    let mut line = String::new();
+    std::io::BufReader::new(file.take(64 * 1024)).read_line(&mut line).ok()?;
+    let ts = serde_json::from_str::<serde_json::Value>(&line).ok()?.get("ts")?.as_i64()?;
+    chrono::DateTime::from_timestamp(ts, 0)
 }
 
 fn is_trajectory_file(path: &Path) -> bool {
@@ -410,6 +424,26 @@ mod tests {
             .filter(|e| is_trajectory_file(&e.path()))
             .collect();
         assert!(remaining.len() <= 3, "Should keep at most 3 files");
+    }
+
+    /// Archives must be named after the run they hold (first record `ts`),
+    /// not the rotating process: every Nov 19-28 archive was labelled with the
+    /// next session's start time and pid.
+    #[test]
+    fn rotation_names_archive_from_first_record_timestamp() {
+        let temp_dir = TempDir::new().unwrap();
+        let dir = temp_dir.path();
+        // 2026-11-19T05:00:29Z
+        fs::write(dir.join("trajectory.jsonl"), "{\"kind\":\"route\",\"ts\":1795064429}\n{\"ts\":1795499999}\n")
+            .unwrap();
+        rotate_current_trajectory(dir);
+        assert!(dir.join("trajectory-20261119T050029Z.jsonl").exists());
+        assert!(!dir.join("trajectory.jsonl").exists());
+
+        // Same start second gets a counter, never clobbers.
+        fs::write(dir.join("trajectory.jsonl"), "{\"ts\":1795064429}\n").unwrap();
+        rotate_current_trajectory(dir);
+        assert!(dir.join("trajectory-20261119T050029Z-1.jsonl").exists());
     }
 
     #[tokio::test]
