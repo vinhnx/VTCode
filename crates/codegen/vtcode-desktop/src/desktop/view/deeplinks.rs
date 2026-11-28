@@ -604,7 +604,7 @@ impl DesktopView {
         if self.current_route() == Route::Settings {
             self.close_settings(window, cx);
         }
-        self.config_page_open = true;
+        self.config_page.config_page_open = true;
         if let Some(target) = target {
             self.resolve_config_deep_link(&target, window, cx);
         }

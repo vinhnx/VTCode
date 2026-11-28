@@ -180,25 +180,26 @@ fn escape_closes_cli_config_editor_before_the_settings_page(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "agent.default_model".into(),
-                    value: json!("model-a"),
-                    origin: Some("workspace".into()),
-                    label: Some("Default model".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Model used for new conversations.".into()),
-                    options: Vec::new(),
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "agent.default_model".into(),
+                        value: json!("model-a"),
+                        origin: Some("workspace".into()),
+                        label: Some("Default model".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Model used for new conversations.".into()),
+                        options: Vec::new(),
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
         });
@@ -208,13 +209,18 @@ fn escape_closes_cli_config_editor_before_the_settings_page(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.simulate_next_frame(cx) > 0);
-        assert!(view.read(cx).config_editor.is_some());
+        assert!(view.read(cx).config_page.config_editor.is_some());
         assert!(
-            view.read(cx).config_value_input.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .config_page
+                .config_value_input
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "free-form values receive initial focus"
         );
         view.update(cx, |view, cx| {
-            view.config_write_pending = true;
+            view.config_page.config_write_pending = true;
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
         });
         window.render_frame(cx);
@@ -230,7 +236,7 @@ fn escape_closes_cli_config_editor_before_the_settings_page(cx: &mut TestAppCont
         assert_eq!(window.find("save-cli-config-edit").disabled(), Some(true));
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none());
+        assert!(view.read(cx).config_page.config_editor.is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
         assert!(view.read(cx).settings_focus.contains_focused(window, cx));
         window.press("escape", cx);
@@ -247,25 +253,26 @@ fn settings_surface_close_clears_the_editor_first_and_never_during_a_write(cx: &
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "agent.default_model".into(),
-                    value: json!("model-a"),
-                    origin: Some("workspace".into()),
-                    label: Some("Default model".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Model used for new conversations.".into()),
-                    options: Vec::new(),
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "agent.default_model".into(),
+                        value: json!("model-a"),
+                        origin: Some("workspace".into()),
+                        label: Some("Default model".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Model used for new conversations.".into()),
+                        options: Vec::new(),
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
         });
@@ -276,25 +283,25 @@ fn settings_surface_close_clears_the_editor_first_and_never_during_a_write(cx: &
         window.render_frame(cx);
         assert!(window.simulate_next_frame(cx) > 0);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some(), "editor state must be set");
+        assert!(view.read(cx).config_page.config_editor.is_some(), "editor state must be set");
         assert!(window.try_find("cancel-cli-config-edit").is_some());
 
         // A write in flight pins the editor: backdrop/dismiss must wait.
         view.update(cx, |view, cx| {
-            view.config_write_pending = true;
+            view.config_page.config_write_pending = true;
             assert!(view.go_route_back(window, cx));
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some());
+        assert!(view.read(cx).config_page.config_editor.is_some());
         assert!(view.read(cx).current_route() == Route::Settings);
 
         // Idle editor closes first, settings stays for the next decision.
         view.update(cx, |view, cx| {
-            view.config_write_pending = false;
+            view.config_page.config_write_pending = false;
             assert!(view.go_route_back(window, cx));
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none());
+        assert!(view.read(cx).config_page.config_editor.is_none());
         assert!(window.try_find("cancel-cli-config-edit").is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
 
@@ -315,25 +322,26 @@ fn cli_config_enum_editor_uses_kit_select_and_writes_the_selected_option(cx: &mu
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "provider.openai.service_tier".into(),
-                    value: json!("auto"),
-                    origin: Some("user".into()),
-                    label: Some("Service tier".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Choose the request service tier.".into()),
-                    options: vec!["auto".into(), "fast".into()],
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "provider.openai.service_tier".into(),
+                        value: json!("auto"),
+                        origin: Some("user".into()),
+                        label: Some("Service tier".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Choose the request service tier.".into()),
+                        options: vec!["auto".into(), "fast".into()],
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("provider.openai.service_tier".into(), window, cx);
         });
@@ -342,6 +350,7 @@ fn cli_config_enum_editor_uses_kit_select_and_writes_the_selected_option(cx: &mu
         assert_eq!(window.find("cli-config-option-select").label(), Some("Value for provider.openai.service_tier"));
         let select = view
             .read(cx)
+            .config_page
             .config_editor
             .as_ref()
             .and_then(|editor| editor.option_select.clone())
@@ -360,6 +369,7 @@ fn cli_config_enum_editor_uses_kit_select_and_writes_the_selected_option(cx: &mu
     cx.update_window(window, |_, window, cx| {
         let select = view
             .read(cx)
+            .config_page
             .config_editor
             .as_ref()
             .and_then(|editor| editor.option_select.clone())
@@ -813,25 +823,26 @@ fn cli_config_enum_editor_contains_tab_focus(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "provider.openai.service_tier".into(),
-                    value: json!("auto"),
-                    origin: Some("user".into()),
-                    label: Some("Service tier".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Choose the request service tier.".into()),
-                    options: vec!["auto".into(), "fast".into()],
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "provider.openai.service_tier".into(),
+                        value: json!("auto"),
+                        origin: Some("user".into()),
+                        label: Some("Service tier".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Choose the request service tier.".into()),
+                        options: vec!["auto".into(), "fast".into()],
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("provider.openai.service_tier".into(), window, cx);
         });
@@ -852,14 +863,20 @@ fn cli_config_enum_editor_contains_tab_focus(cx: &mut TestAppContext) {
             }
             window.press("tab", cx);
             window.render_frame(cx);
-            assert!(view.read(cx).config_editor_focus.contains_focused(window, cx), "tab stays inside the editor");
+            assert!(
+                view.read(cx).config_page.config_editor_focus.contains_focused(window, cx),
+                "tab stays inside the editor"
+            );
             visited_select |= window.find("cli-config-option-select").focused() == Some(true);
             visited_save |= window.find("save-cli-config-edit").focused() == Some(true);
         }
         for key in ["shift-tab", "shift-tab"] {
             window.press(key, cx);
             window.render_frame(cx);
-            assert!(view.read(cx).config_editor_focus.contains_focused(window, cx), "{key} stays inside the editor");
+            assert!(
+                view.read(cx).config_page.config_editor_focus.contains_focused(window, cx),
+                "{key} stays inside the editor"
+            );
         }
         assert!(visited_select && visited_save, "tab cycles the editor stops");
     })
@@ -873,25 +890,26 @@ fn cli_config_editor_copy_buttons_write_path_and_saved_value(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "agent.default_model".into(),
-                    value: json!("model-a"),
-                    origin: Some("workspace".into()),
-                    label: Some("Default model".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Model used for new conversations.".into()),
-                    options: Vec::new(),
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "agent.default_model".into(),
+                        value: json!("model-a"),
+                        origin: Some("workspace".into()),
+                        label: Some("Default model".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Model used for new conversations.".into()),
+                        options: Vec::new(),
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
         });
@@ -922,7 +940,7 @@ fn cli_config_editor_copy_buttons_write_path_and_saved_value(cx: &mut TestAppCon
         window.render_frame(cx);
         // Saved-state semantics, like the row menu: the quoted summary of
         // the stored value, and copying never dismisses the dialog.
-        assert!(view.read(cx).config_editor.is_some());
+        assert!(view.read(cx).config_page.config_editor.is_some());
     })
     .unwrap();
     assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("\"model-a\""));

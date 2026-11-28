@@ -141,25 +141,26 @@ fn settings_search_filters_categories_and_cli_config_paths(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "agent.default_model".into(),
-                    value: json!("model-a"),
-                    origin: Some("workspace".into()),
-                    label: Some("Default model".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Model used for new conversations.".into()),
-                    options: Vec::new(),
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "agent.default_model".into(),
+                        value: json!("model-a"),
+                        origin: Some("workspace".into()),
+                        label: Some("Default model".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Model used for new conversations.".into()),
+                        options: Vec::new(),
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -223,7 +224,7 @@ fn settings_search_filters_categories_and_cli_config_paths(cx: &mut TestAppConte
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some(), "selecting a CLI setting opens its editor");
+        assert!(view.read(cx).config_page.config_editor.is_some(), "selecting a CLI setting opens its editor");
         assert!(view.read(cx).current_route() == Route::Settings);
     })
     .unwrap();
@@ -236,33 +237,34 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                    path: "agent.default_model".into(),
-                    value: json!("model-a"),
-                    origin: Some("workspace".into()),
-                    label: Some("Default model".into()),
-                    type_name: Some("string".into()),
-                    default_value: None,
-                    description: Some("Model used for new conversations.".into()),
-                    options: Vec::new(),
-                    group: Some("Model & Provider".into()),
-                    group_description: None,
-                    editable: true,
-                }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
-            let mut owned = view.cli_config_settings.as_deref().unwrap().clone();
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                        path: "agent.default_model".into(),
+                        value: json!("model-a"),
+                        origin: Some("workspace".into()),
+                        label: Some("Default model".into()),
+                        type_name: Some("string".into()),
+                        default_value: None,
+                        description: Some("Model used for new conversations.".into()),
+                        options: Vec::new(),
+                        group: Some("Model & Provider".into()),
+                        group_description: None,
+                        editable: true,
+                    }],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
+            let mut owned = view.config_page.cli_config_settings.as_deref().unwrap().clone();
             let mut reference = owned.settings[0].clone();
             reference.path = "tools.example".into();
             reference.group = Some("Tools".into());
             reference.label = Some("Tool reference".into());
             reference.editable = false;
             owned.settings.push(reference);
-            view.cli_config_settings = Some(std::rc::Rc::new(owned));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(owned));
             view.composer_panel.slash_commands = vec![vtcode_desktop_protocol::SlashCommandInfo {
                 name: "config".into(),
                 description: "Open CLI configuration".into(),
@@ -278,7 +280,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert!(view.read(cx).config_page_open);
+        assert!(view.read(cx).config_page.config_page_open);
         assert!(window.try_find("cli-config-page").is_some());
         assert!(window.try_find("config-category-curated").is_some());
         window.click("config-category-Model & Provider", cx);
@@ -288,7 +290,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
         assert!(view.read(cx).palette.is_none(), "/config opens the configuration page first");
         window.click("config-category-Tools", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_page_group.as_deref(), Some("Tools"));
+        assert_eq!(view.read(cx).config_page.config_page_group.as_deref(), Some("Tools"));
         assert!(window.try_find("config-edit-agent.default_model").is_none());
         assert!(window.try_find("config-edit-tools.example").is_none());
         window.click("config-category-Model & Provider", cx);
@@ -336,14 +338,15 @@ fn cli_config_page_keeps_header_fixed_while_catalog_scrolls_in_short_windows(cx:
                     )
                 })
                 .collect();
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings,
-                target_versions: Vec::new(),
-                omitted_sensitive: 1,
-                omitted_large: 1,
-                omitted_limit: 0,
-            }));
-            view.config_page_open = true;
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings,
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 1,
+                    omitted_large: 1,
+                    omitted_limit: 0,
+                }));
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -401,14 +404,15 @@ fn config_rail_sits_beside_content_when_wide_and_above_when_narrow(cx: &mut Test
                     )
                 })
                 .collect();
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings,
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
-            view.config_page_open = true;
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings,
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -446,18 +450,19 @@ fn config_boolean_switch_writes_the_toggled_value_in_both_directions(cx: &mut Te
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![
-                    config_page_setting("agent.verbose", json!(true), "Model & Provider"),
-                    config_page_setting("agent.quiet", json!(false), "Model & Provider"),
-                ],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
-            view.config_page_group = Some("Model & Provider".into());
-            view.config_page_open = true;
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![
+                        config_page_setting("agent.verbose", json!(true), "Model & Provider"),
+                        config_page_setting("agent.quiet", json!(false), "Model & Provider"),
+                    ],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
+            view.config_page.config_page_group = Some("Model & Provider".into());
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -475,7 +480,7 @@ fn config_boolean_switch_writes_the_toggled_value_in_both_directions(cx: &mut Te
     assert_eq!(params["value"], false);
 
     cx.update_window(window, |_, window, cx| {
-        assert!(view.read(cx).config_write_pending);
+        assert!(view.read(cx).config_page.config_write_pending);
         assert_eq!(
             window.find("config-toggle-agent.quiet").disabled(),
             Some(true),
@@ -483,7 +488,7 @@ fn config_boolean_switch_writes_the_toggled_value_in_both_directions(cx: &mut Te
         );
         view.update(cx, |view, cx| {
             // Simulate the completed write; the reload cycle it triggers is covered elsewhere.
-            view.config_write_pending = false;
+            view.config_page.config_write_pending = false;
             view.session_request = None;
             cx.notify();
         });
@@ -505,19 +510,20 @@ fn config_page_footer_shows_reset_hint_and_write_notice(cx: &mut TestAppContext)
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![config_page_setting(
-                    "agent.default_model",
-                    json!("model-a"),
-                    "Model & Provider",
-                )],
-                target_versions: Vec::new(),
-                omitted_sensitive: 1,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
-            view.config_write_notice = Some("Saved agent.default_model to workspace configuration.".into());
-            view.config_page_open = true;
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![config_page_setting(
+                        "agent.default_model",
+                        json!("model-a"),
+                        "Model & Provider",
+                    )],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 1,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
+            view.config_page.config_write_notice = Some("Saved agent.default_model to workspace configuration.".into());
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -565,18 +571,19 @@ fn config_target_switch_flips_selected_accessibility_state(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![config_page_setting(
-                    "agent.default_model",
-                    json!("model-a"),
-                    "Model & Provider",
-                )],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
-            view.config_page_open = true;
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![config_page_setting(
+                        "agent.default_model",
+                        json!("model-a"),
+                        "Model & Provider",
+                    )],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -585,7 +592,7 @@ fn config_target_switch_flips_selected_accessibility_state(cx: &mut TestAppConte
         assert_eq!(window.find("config-target-user").label(), Some("Write CLI settings to User configuration"));
         window.click("config-target-user", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_target, vtcode_desktop_protocol::ConfigTarget::User);
+        assert_eq!(view.read(cx).config_page.config_target, vtcode_desktop_protocol::ConfigTarget::User);
         assert_eq!(window.find("config-target-user").checked(), Some(true));
         assert_eq!(
             window.find("config-target-user").label(),

@@ -314,8 +314,8 @@ impl DesktopView {
                     return;
                 };
                 if accepted.queued {
-                    self.queue_has_dispatch_ids |= accepted.entry_id.is_some();
-                    self.queue_depth = accepted.queue_depth;
+                    self.prompt_queue.queue_has_dispatch_ids |= accepted.entry_id.is_some();
+                    self.prompt_queue.queue_depth = accepted.queue_depth;
                     self.discard_queued_entries(&accepted.discarded_entry_ids);
                     if !self.confirm_oldest_queued_submission(accepted.entry_id.clone()) {
                         // No unconfirmed entry: the ack belongs to an
@@ -326,7 +326,7 @@ impl DesktopView {
                             self.transcript.remove(&draft.echo_id);
                             let mut entry = QueuedSubmission::from_draft(draft, true);
                             entry.entry_id = accepted.entry_id;
-                            self.queued_submissions.push(entry);
+                            self.prompt_queue.queued_submissions.push(entry);
                             self.prune_attachment_thumbnails();
                         }
                     }
@@ -361,7 +361,7 @@ impl DesktopView {
                 self.try_send_pending_cancel(false);
             }
             protocol::method::TURN_QUEUE_TAKE_LATEST => {
-                self.take_latest_pending = false;
+                self.prompt_queue.take_latest_pending = false;
                 let taken = serde_json::from_value::<protocol::TurnQueueTakeLatestResult>(result)
                     .ok()
                     .filter(|taken| self.selected_session_id.as_deref() == Some(taken.session_id.as_str()));
@@ -378,14 +378,18 @@ impl DesktopView {
                     return;
                 };
                 let index = if let Some(entry_id) = taken.entry_id {
-                    self.queued_submissions
+                    self.prompt_queue
+                        .queued_submissions
                         .iter()
                         .position(|entry| entry.entry_id.as_ref() == Some(&entry_id))
                 } else {
-                    self.queued_submissions.iter().rposition(|entry| entry.acknowledged)
+                    self.prompt_queue
+                        .queued_submissions
+                        .iter()
+                        .rposition(|entry| entry.acknowledged)
                 };
                 if let Some(index) = index {
-                    let entry = self.queued_submissions.remove(index);
+                    let entry = self.prompt_queue.queued_submissions.remove(index);
                     self.transcript.remove(&entry.echo_id);
                 }
                 // A concurrent dispatch may have drained more than the
@@ -420,7 +424,7 @@ impl DesktopView {
                 }
             }
             protocol::method::TURN_QUEUE_EDIT => {
-                let pending = self.queue_edit_pending.take();
+                let pending = self.prompt_queue.queue_edit_pending.take();
                 let edited = serde_json::from_value::<protocol::TurnQueueEditResult>(result)
                     .ok()
                     .filter(|edited| self.selected_session_id.as_deref() == Some(edited.session_id.as_str()));
@@ -432,8 +436,11 @@ impl DesktopView {
                         // Stale id or rejected edit: restore the prompt
                         // the service still holds for this row.
                         if let Some((echo_id, original)) = pending
-                            && let Some(entry) =
-                                self.queued_submissions.iter_mut().find(|entry| entry.echo_id == echo_id)
+                            && let Some(entry) = self
+                                .prompt_queue
+                                .queued_submissions
+                                .iter_mut()
+                                .find(|entry| entry.echo_id == echo_id)
                         {
                             entry.prompt = original;
                         }
@@ -450,15 +457,15 @@ impl DesktopView {
                         // The row stays visible until the runtime's
                         // terminal acknowledgment arrives. Bind the
                         // receipt id to the oldest in-flight row.
-                        if let Some(echo_id) = self.steer_pending.keys().next().cloned() {
-                            let _ = self.steer_pending.insert(echo_id, steered.receipt_id);
+                        if let Some(echo_id) = self.prompt_queue.steer_pending.keys().next().cloned() {
+                            let _ = self.prompt_queue.steer_pending.insert(echo_id, steered.receipt_id);
                         }
                     }
                     _ => {
                         // Immediate refusal: no receipt is coming, so
                         // release the oldest in-flight row and keep it queued.
-                        if let Some(echo_id) = self.steer_pending.keys().next().cloned() {
-                            let _ = self.steer_pending.remove(&echo_id);
+                        if let Some(echo_id) = self.prompt_queue.steer_pending.keys().next().cloned() {
+                            let _ = self.prompt_queue.steer_pending.remove(&echo_id);
                         }
                         self.error = Some(
                                     "Could not steer the prompt (no live turn, or the turn did not reach a steering point in time). It stays queued and will run after this turn."

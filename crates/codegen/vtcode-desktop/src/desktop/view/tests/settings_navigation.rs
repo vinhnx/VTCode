@@ -22,20 +22,20 @@ fn settings_navigation_selects_tabs_and_config_with_wrapping(cx: &mut TestAppCon
         window.press("home", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert!(!view.read(cx).config_page_open);
+        assert!(!view.read(cx).config_page.config_page_open);
         assert!(window.try_find("vtcode-settings").is_some());
 
         // Backward wrap: VT Code (first) -> About (last).
         window.press("left", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).config_page_open);
+        assert!(!view.read(cx).config_page.config_page_open);
         assert!(window.try_find("about-settings").is_some());
         assert!(window.try_find("vtcode-settings").is_none());
 
         // Forward wrap: About (last) -> VT Code (first).
         window.press("right", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).config_page_open);
+        assert!(!view.read(cx).config_page.config_page_open);
         assert!(window.try_find("vtcode-settings").is_some());
 
         // Up and Down alias the movement and wrap at both ends.
@@ -51,7 +51,7 @@ fn settings_navigation_selects_tabs_and_config_with_wrapping(cx: &mut TestAppCon
             window.press("down", cx);
             window.render_frame(cx);
         }
-        assert!(!view.read(cx).config_page_open);
+        assert!(!view.read(cx).config_page.config_page_open);
         assert!(window.try_find("storage-settings").is_some());
 
         // Kit-internal clicks navigate Kit only (pinned gap until upstream
@@ -59,16 +59,16 @@ fn settings_navigation_selects_tabs_and_config_with_wrapping(cx: &mut TestAppCon
         window.click("0-8", cx);
         window.render_frame(cx);
         assert!(window.try_find("cli-config-page").is_some());
-        assert!(!view.read(cx).config_page_open);
+        assert!(!view.read(cx).config_page.config_page_open);
         // The next view-driven push remounts Kit and wins: storage → computer-use → config → About.
         window.press("right", cx);
         window.press("right", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_page_open);
+        assert!(view.read(cx).config_page.config_page_open);
         assert!(window.try_find("cli-config-page").is_some());
         window.press("right", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).config_page_open);
+        assert!(!view.read(cx).config_page.config_page_open);
         assert!(window.try_find("about-settings").is_some());
     })
     .unwrap();

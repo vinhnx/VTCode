@@ -8,17 +8,18 @@ fn open_config_panes(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Deskto
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![
-                    config_page_setting("agent.default_model", json!("model-a"), "Model & Provider"),
-                    config_page_setting("tools.auto_approve", json!(true), "Tools"),
-                ],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
-            view.config_page_open = true;
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![
+                        config_page_setting("agent.default_model", json!("model-a"), "Model & Provider"),
+                        config_page_setting("tools.auto_approve", json!(true), "Tools"),
+                    ],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -342,24 +343,25 @@ fn computer_use_tab_reflects_snapshot_and_writes_on_toggle(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(PathBuf::from("/work/demo"));
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![
-                    config_page_setting("computer_use.enabled", json!(false), "Computer Use"),
-                    config_page_setting("computer_use.decisions_review", json!(true), "Computer Use"),
-                    config_page_setting("computer_use.browser_build", json!("/tmp/fixture-build"), "Computer Use"),
-                    config_page_setting(
-                        "computer_use.image",
-                        json!("vtcode-computer-use-browser:1.64.1"),
-                        "Computer Use",
-                    ),
-                    config_page_setting("computer_use.max_actions_per_turn", json!(50), "Computer Use"),
-                    config_page_setting("computer_use.turn_timeout_secs", json!(300), "Computer Use"),
-                ],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![
+                        config_page_setting("computer_use.enabled", json!(false), "Computer Use"),
+                        config_page_setting("computer_use.decisions_review", json!(true), "Computer Use"),
+                        config_page_setting("computer_use.browser_build", json!("/tmp/fixture-build"), "Computer Use"),
+                        config_page_setting(
+                            "computer_use.image",
+                            json!("vtcode-computer-use-browser:1.64.1"),
+                            "Computer Use",
+                        ),
+                        config_page_setting("computer_use.max_actions_per_turn", json!(50), "Computer Use"),
+                        config_page_setting("computer_use.turn_timeout_secs", json!(300), "Computer Use"),
+                    ],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -385,7 +387,7 @@ fn computer_use_tab_reflects_snapshot_and_writes_on_toggle(cx: &mut TestAppConte
         window.render_frame(cx);
         window.click("computer-use-enabled", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_write_pending);
+        assert!(view.read(cx).config_page.config_write_pending);
         assert_eq!(window.find("computer-use-enabled").checked(), Some(false));
     })
     .unwrap();
@@ -400,16 +402,17 @@ fn computer_use_configure_lands_on_the_browser_target_setting(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(PathBuf::from("/work/demo"));
-            view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: vec![
-                    config_page_setting("computer_use.enabled", json!(false), "Computer Use"),
-                    config_page_setting("computer_use.browser_build", json!("/tmp/fixture-build"), "Computer Use"),
-                ],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            view.config_page.cli_config_settings =
+                Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                    settings: vec![
+                        config_page_setting("computer_use.enabled", json!(false), "Computer Use"),
+                        config_page_setting("computer_use.browser_build", json!("/tmp/fixture-build"), "Computer Use"),
+                    ],
+                    target_versions: Vec::new(),
+                    omitted_sensitive: 0,
+                    omitted_large: 0,
+                    omitted_limit: 0,
+                }));
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -426,9 +429,9 @@ fn computer_use_configure_lands_on_the_browser_target_setting(cx: &mut TestAppCo
         window.render_frame(cx);
         window.click("computer-use-open-config", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_page_open, "Configure target opens the config page");
+        assert!(view.read(cx).config_page.config_page_open, "Configure target opens the config page");
         assert_eq!(
-            view.read(cx).config_search_input.read(cx).value().as_str(),
+            view.read(cx).config_page.config_search_input.read(cx).value().as_str(),
             "computer_use.browser_build",
             "the deep link narrows to the target setting, not the master switch"
         );
@@ -465,7 +468,7 @@ fn computer_use_composer_badge_follows_the_master_switch(cx: &mut TestAppContext
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.cli_config_settings = Some(computer_use_snapshot(false));
+            view.config_page.cli_config_settings = Some(computer_use_snapshot(false));
         });
         window.render_frame(cx);
         assert!(window.try_find("computer-use-composer-badge").is_none());
@@ -473,7 +476,7 @@ fn computer_use_composer_badge_follows_the_master_switch(cx: &mut TestAppContext
         assert!(!view.read(cx).computer_use_enabled());
 
         view.update(cx, |view, _| {
-            view.cli_config_settings = Some(computer_use_snapshot(true));
+            view.config_page.cli_config_settings = Some(computer_use_snapshot(true));
         });
         window.render_frame(cx);
         assert!(window.try_find("computer-use-composer-badge").is_some());
@@ -488,7 +491,7 @@ fn computer_use_composer_badge_follows_the_master_switch(cx: &mut TestAppContext
         });
 
         view.update(cx, |view, _| {
-            view.cli_config_settings = Some(computer_use_snapshot(false));
+            view.config_page.cli_config_settings = Some(computer_use_snapshot(false));
         });
         window.render_frame(cx);
         assert!(window.try_find("computer-use-composer-badge").is_none());
@@ -508,7 +511,7 @@ fn computer_use_decisions_badge_needs_both_switches_and_opens_settings(cx: &mut 
             (true, true, true, true),
         ] {
             view.update(cx, |view, _| {
-                view.cli_config_settings = Some(computer_use_snapshot_with_review(enabled, decisions));
+                view.config_page.cli_config_settings = Some(computer_use_snapshot_with_review(enabled, decisions));
             });
             window.render_frame(cx);
             assert_eq!(

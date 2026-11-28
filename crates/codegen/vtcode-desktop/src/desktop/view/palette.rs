@@ -418,7 +418,7 @@ impl DesktopView {
                 };
                 family.as_deref() == selected
             }
-            PaletteAction::SelectSettingsTab(tab) => !self.config_page_open && self.settings_tab == *tab,
+            PaletteAction::SelectSettingsTab(tab) => !self.config_page.config_page_open && self.settings_tab == *tab,
             PaletteAction::OpenDeepLink(link) => {
                 matches!(link.as_ref(), deeplinks::DeepLink::Route(route) if self.current_route() == *route)
             }
@@ -788,6 +788,7 @@ impl DesktopView {
             PaletteAction::EditConfigSetting(path) => {
                 self.can_edit_cli_settings()
                     && self
+                        .config_page
                         .cli_config_settings
                         .as_ref()
                         .is_some_and(|snapshot| snapshot.settings.iter().any(|setting| setting.path == *path))

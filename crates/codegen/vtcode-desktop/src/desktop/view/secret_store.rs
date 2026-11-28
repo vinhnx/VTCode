@@ -24,10 +24,10 @@ impl SecretStoreProps {
     /// shell wrapper and the Kit adapter build props here.
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            input: view.secret_input.clone(),
-            pending: view.secret_save_pending,
+            input: view.config_page.secret_input.clone(),
+            pending: view.config_page.secret_save_pending,
             backend_available: view.backend.is_some(),
-            error: view.secret_editor_error.clone(),
+            error: view.config_page.secret_editor_error.clone(),
         }
     }
 }
@@ -102,12 +102,12 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.secret_save_pending || self.backend.is_none() {
+        if self.config_page.secret_save_pending || self.backend.is_none() {
             return;
         }
         let key = api_key.trim().to_string();
         if key.is_empty() {
-            self.secret_editor_error = Some(rust_i18n::t!("app.secrets.empty_key").to_string());
+            self.config_page.secret_editor_error = Some(rust_i18n::t!("app.secrets.empty_key").to_string());
             cx.notify();
             return;
         }
@@ -119,22 +119,24 @@ impl DesktopView {
         }
         let params = protocol::SecretStoreParams { provider, api_key: key };
         if self.request(protocol::method::CONFIG_SECRET_STORE, serde_json::json!(params)) {
-            self.secret_save_pending = true;
-            self.secret_editor_error = None;
-            self.secret_input.update(cx, |state, cx| state.set_value("", window, cx));
+            self.config_page.secret_save_pending = true;
+            self.config_page.secret_editor_error = None;
+            self.config_page
+                .secret_input
+                .update(cx, |state, cx| state.set_value("", window, cx));
             self.status = rust_i18n::t!("app.secrets.saving_status").to_string();
         } else {
-            self.secret_editor_error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
+            self.config_page.secret_editor_error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
         }
         cx.notify();
     }
 
     pub(super) fn handle_secret_store_response(&mut self, result: Value, cx: &mut Context<Self>) {
-        self.secret_save_pending = false;
+        self.config_page.secret_save_pending = false;
         let stored = match serde_json::from_value::<protocol::SecretStoreResult>(result) {
             Ok(stored) => stored,
             Err(_) => {
-                self.secret_editor_error = Some(rust_i18n::t!("app.secrets.invalid_response").to_string());
+                self.config_page.secret_editor_error = Some(rust_i18n::t!("app.secrets.invalid_response").to_string());
                 cx.notify();
                 return;
             }
@@ -149,13 +151,13 @@ impl DesktopView {
             .as_ref()
             .is_some_and(|configuration| configuration.provider == stored.configuration.provider);
         if !provider_matches {
-            self.secret_editor_error = None;
+            self.config_page.secret_editor_error = None;
             self.status = rust_i18n::t!("app.secrets.saved").to_string();
             cx.notify();
             return;
         }
         self.configuration = Some(stored.configuration);
-        self.secret_editor_error = None;
+        self.config_page.secret_editor_error = None;
         // Clear a stale auth banner only when it shows the credential
         // guidance; unrelated errors stay put.
         if self
@@ -179,16 +181,17 @@ impl DesktopView {
     }
 
     pub(super) fn handle_secret_store_error(&mut self, error: String, cx: &mut Context<Self>) {
-        self.secret_save_pending = false;
-        self.secret_editor_error = Some(error);
+        self.config_page.secret_save_pending = false;
+        self.config_page.secret_editor_error = Some(error);
         self.status = rust_i18n::t!("app.secrets.not_saved").to_string();
         cx.notify();
     }
 
     pub(super) fn interrupt_secret_save(&mut self) {
-        if self.secret_save_pending {
-            self.secret_save_pending = false;
-            self.secret_editor_error = Some(rust_i18n::t!("app.secrets.disconnected_while_saving").to_string());
+        if self.config_page.secret_save_pending {
+            self.config_page.secret_save_pending = false;
+            self.config_page.secret_editor_error =
+                Some(rust_i18n::t!("app.secrets.disconnected_while_saving").to_string());
         }
     }
 }

@@ -2,8 +2,10 @@
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::composer_panel_state::ComposerPanelState;
+use super::config_page_state::ConfigPageState;
 use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
+use super::prompt_queue_state::PromptQueueState;
 use super::session_list_state::SessionListState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
@@ -315,6 +317,12 @@ impl DesktopView {
                 cx.notify();
             }
         });
+        let config_value_input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 12));
+        let secret_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(rust_i18n::t!("app.secrets.paste_key").to_string())
+        });
         // The tag map is derived from the recent-workspace list: drop tags
         // for evicted projects, then drop active tags that no longer exist.
         // Do this before `preferences` moves below.
@@ -496,8 +504,13 @@ impl DesktopView {
             recent_prompts_scope: None,
             recent_prompts_loading: false,
             palette_groups: Vec::new(),
-            config_page_open: false,
-            config_page_group: None,
+            config_page: ConfigPageState::new(
+                cx,
+                config_search_input,
+                config_search_subscription,
+                config_value_input,
+                secret_input,
+            ),
             theme_scroll_light,
             theme_scroll_dark,
             theme_grid_light,
@@ -505,7 +518,6 @@ impl DesktopView {
             theme_editor: appearance_themes::CustomThemeState::new(window, cx),
             settings_scroll: ScrollHandle::default(),
             settings_nav_scroll: ScrollHandle::default(),
-            config_rail_scroll: ScrollHandle::default(),
             utilities_scroll: ScrollHandle::default(),
             review_scroll: ScrollHandle::default(),
             settings_focus: cx.focus_handle().tab_stop(true),
@@ -526,28 +538,6 @@ impl DesktopView {
             update_request_pending: false,
             update_backfill_in_flight: false,
             update_install_state: protocol::UpdateInstallState::Idle,
-            cli_config_settings: None,
-            config_catalog_cache: None,
-            config_catalog_epoch: 0,
-            config_search_corpus: None,
-            config_visible_row_limit: configuration::CONFIG_GROUP_PAGE_SIZE,
-            config_target: protocol::ConfigTarget::Workspace,
-            config_search_input,
-            _config_search_subscription: config_search_subscription,
-            config_value_input: cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 12)),
-            config_editor: None,
-            config_editor_focus: cx.focus_handle().tab_stop(true),
-            config_editor_return_focus: None,
-            config_editor_error: None,
-            config_write_pending: false,
-            config_write_notice: None,
-            secret_input: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .masked(true)
-                    .placeholder(rust_i18n::t!("app.secrets.paste_key").to_string())
-            }),
-            secret_editor_error: None,
-            secret_save_pending: false,
             models: Vec::new(),
             attachments: Vec::new(),
             attachment_thumbnails: HashMap::new(),
@@ -565,17 +555,7 @@ impl DesktopView {
             pending_submission: None,
             pending_first_submission: false,
             first_submission: None,
-            queued_submissions: Vec::new(),
-            queue_depth: 0,
-            queue_has_dispatch_ids: false,
-            queue_previews: Vec::new(),
-            queue_dropped_total: 0,
-            take_latest_pending: false,
-            steer_pending: std::collections::BTreeMap::new(),
-            editing_queue_echo_id: None,
-            queue_edit_pending: None,
-            queue_edit_input,
-            _queue_edit_subscription: queue_edit_subscription,
+            prompt_queue: PromptQueueState::new(queue_edit_input, queue_edit_subscription),
             session_request: None,
             pending_new_thread: false,
             session_load_task: None,

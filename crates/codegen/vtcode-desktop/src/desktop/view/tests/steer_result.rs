@@ -9,7 +9,7 @@ fn a_second_steer_is_suppressed_while_a_receipt_is_pending(cx: &mut TestAppConte
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session".to_string());
         for (echo, entry, prompt) in [("echo-a", "qe-1", "first"), ("echo-b", "qe-2", "second")] {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: echo.into(),
                 entry_id: Some(entry.into()),
                 prompt: prompt.into(),
@@ -19,7 +19,7 @@ fn a_second_steer_is_suppressed_while_a_receipt_is_pending(cx: &mut TestAppConte
         }
         view.steer_queued_submission("echo-a", cx);
         view.steer_queued_submission("echo-b", cx);
-        assert_eq!(view.steer_pending.len(), 1, "only one steer may be in flight");
+        assert_eq!(view.prompt_queue.steer_pending.len(), 1, "only one steer may be in flight");
     });
     assert!(requests.try_recv().is_ok(), "the first steer request is sent");
     assert!(requests.try_recv().is_err(), "the second steer must be suppressed while pending");
@@ -30,21 +30,21 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-steer".into(),
             entry_id: Some("qe-1".into()),
             prompt: "ship it".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
         });
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-other".into(),
             entry_id: Some("qe-2".into()),
             prompt: "stay queued".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
         });
-        let _ = view.steer_pending.insert("echo-steer".into(), "receipt-1".into());
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-1".into());
         view.handle_backend_event(
             BackendEvent::TurnSteerResult(serde_json::json!({
                 "sessionId": "session",
@@ -57,13 +57,13 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
             })),
             cx,
         );
-        assert_eq!(view.queued_submissions.len(), 1, "only the accepted row is removed");
-        assert_eq!(view.queued_submissions[0].echo_id, "echo-other");
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "only the accepted row is removed");
+        assert_eq!(view.prompt_queue.queued_submissions[0].echo_id, "echo-other");
         let ids: Vec<_> = view.transcript.items().map(|item| item.id.as_str()).collect();
         assert_eq!(ids.iter().filter(|id| **id == "echo-steer").count(), 1);
         assert!(!ids.contains(&"echo-other"));
-        assert!(view.steer_pending.is_empty());
-        assert_eq!(view.queue_depth, 1);
+        assert!(view.prompt_queue.steer_pending.is_empty());
+        assert_eq!(view.prompt_queue.queue_depth, 1);
     });
 }
 
@@ -72,7 +72,7 @@ fn steer_result_that_overshoots_its_response_still_claims_the_pending_row(cx: &m
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-fast".into(),
             entry_id: Some("qe-1".into()),
             prompt: "ship it".into(),
@@ -80,7 +80,7 @@ fn steer_result_that_overshoots_its_response_still_claims_the_pending_row(cx: &m
             acknowledged: true,
         });
         // The response has not arrived yet, so no receipt id is bound.
-        let _ = view.steer_pending.insert("echo-fast".into(), String::new());
+        let _ = view.prompt_queue.steer_pending.insert("echo-fast".into(), String::new());
         view.handle_backend_event(
             BackendEvent::TurnSteerResult(serde_json::json!({
                 "sessionId": "session",
@@ -93,8 +93,8 @@ fn steer_result_that_overshoots_its_response_still_claims_the_pending_row(cx: &m
             })),
             cx,
         );
-        assert!(view.queued_submissions.is_empty(), "the accepted row must leave the queue mirror");
-        assert!(view.steer_pending.is_empty(), "the pending steer must be released");
+        assert!(view.prompt_queue.queued_submissions.is_empty(), "the accepted row must leave the queue mirror");
+        assert!(view.prompt_queue.steer_pending.is_empty(), "the pending steer must be released");
     });
 }
 
@@ -113,7 +113,7 @@ fn steering_a_middle_row_then_the_snapshot_keeps_the_other_rows(cx: &mut TestApp
             ("echo-middle", "qe-2", "middle"),
             ("echo-newer", "qe-3", "newer"),
         ] {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: echo.into(),
                 entry_id: Some(entry.into()),
                 prompt: prompt.into(),
@@ -121,7 +121,10 @@ fn steering_a_middle_row_then_the_snapshot_keeps_the_other_rows(cx: &mut TestApp
                 acknowledged: true,
             });
         }
-        let _ = view.steer_pending.insert("echo-middle".into(), "receipt-middle".into());
+        let _ = view
+            .prompt_queue
+            .steer_pending
+            .insert("echo-middle".into(), "receipt-middle".into());
 
         // Result first: the addressed middle row is removed by echo id.
         view.handle_backend_event(
@@ -147,16 +150,22 @@ fn steering_a_middle_row_then_the_snapshot_keeps_the_other_rows(cx: &mut TestApp
             cx,
         );
 
-        let prompts: Vec<&str> = view.queued_submissions.iter().map(|entry| entry.prompt.as_str()).collect();
+        let prompts: Vec<&str> = view
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .map(|entry| entry.prompt.as_str())
+            .collect();
         assert_eq!(prompts, vec!["older", "newer"], "the steered middle row leaves, both others stay");
         let ids: Vec<&str> = view
+            .prompt_queue
             .queued_submissions
             .iter()
             .map(|entry| entry.entry_id.as_deref().unwrap_or(""))
             .collect();
         assert_eq!(ids, vec!["qe-1", "qe-3"], "ids are rebound to the authoritative snapshot");
-        assert_eq!(view.queue_depth, 2);
-        assert!(view.steer_pending.is_empty());
+        assert_eq!(view.prompt_queue.queue_depth, 2);
+        assert!(view.prompt_queue.steer_pending.is_empty());
     });
 }
 
@@ -165,14 +174,14 @@ fn steer_result_rejection_keeps_the_row_and_reports_reason(cx: &mut TestAppConte
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-steer".into(),
             entry_id: Some("qe-1".into()),
             prompt: "ship it".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
         });
-        let _ = view.steer_pending.insert("echo-steer".into(), "receipt-2".into());
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-2".into());
         view.handle_backend_event(
             BackendEvent::TurnSteerResult(serde_json::json!({
                 "sessionId": "session",
@@ -185,8 +194,8 @@ fn steer_result_rejection_keeps_the_row_and_reports_reason(cx: &mut TestAppConte
             })),
             cx,
         );
-        assert_eq!(view.queued_submissions.len(), 1, "a rejected steer leaves the row available");
-        assert!(view.steer_pending.is_empty());
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "a rejected steer leaves the row available");
+        assert!(view.prompt_queue.steer_pending.is_empty());
         assert!(view.error.as_deref().is_some_and(|error| error.contains("QueueFull")));
     });
 }

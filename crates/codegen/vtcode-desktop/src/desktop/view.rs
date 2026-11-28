@@ -188,6 +188,10 @@ mod session_list_state;
 use session_list_state::SessionListState;
 mod interaction_panel_state;
 use interaction_panel_state::InteractionPanelState;
+mod config_page_state;
+use config_page_state::ConfigPageState;
+mod prompt_queue_state;
+use prompt_queue_state::PromptQueueState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -352,6 +356,10 @@ struct DesktopView {
     pub(super) session_list: SessionListState,
     /// Interaction panel state: the pending service request, choice/answer staging, wizard step, and panel focus/scroll geometry.
     pub(super) interaction_panel: InteractionPanelState,
+    /// CLI configuration page state: catalog snapshot and search, group paging, value and secret editors, and write flight state.
+    pub(super) config_page: ConfigPageState,
+    /// Prompt queue state: optimistic queued submissions, the service queue snapshot, steer receipts, and the inline queue editor.
+    pub(super) prompt_queue: PromptQueueState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -578,8 +586,6 @@ struct DesktopView {
     /// keypress while the palette stays open.
     recent_prompts_loading: bool,
     palette_groups: PaletteGroups,
-    config_page_open: bool,
-    config_page_group: Option<String>,
     theme_scroll_light: VirtualListScrollHandle,
     theme_scroll_dark: VirtualListScrollHandle,
     /// Virtualized theme rows live in child views (`ThemeGrid`), each with a
@@ -591,7 +597,6 @@ struct DesktopView {
     theme_editor: appearance_themes::CustomThemeState,
     settings_scroll: ScrollHandle,
     settings_nav_scroll: ScrollHandle,
-    config_rail_scroll: ScrollHandle,
     utilities_scroll: ScrollHandle,
     review_scroll: ScrollHandle,
     settings_focus: FocusHandle,
@@ -614,30 +619,6 @@ struct DesktopView {
     /// the cached snapshot rather than inside it: progress is ephemeral and
     /// must survive a status refresh that carries no install field.
     update_install_state: protocol::UpdateInstallState,
-    cli_config_settings: Option<Rc<protocol::ConfigSettingsSnapshot>>,
-    /// Memoized catalog grouping; refreshed on every snapshot/query change.
-    /// `refresh_config_catalog` is the only writer besides tests.
-    config_catalog_cache: Option<configuration::ConfigCatalogCache>,
-    /// Bumped on each catalog snapshot so the cache cannot go stale.
-    config_catalog_epoch: u64,
-    /// Precomputed search haystacks, rebuilt only when the snapshot epoch
-    /// changes so per-keystroke filtering allocates nothing.
-    config_search_corpus: Option<config_search::ConfigSearchCorpus>,
-    /// Rows rendered for the selected group; the "Show more" control grows it.
-    config_visible_row_limit: usize,
-    config_target: protocol::ConfigTarget,
-    config_search_input: Entity<InputState>,
-    _config_search_subscription: Subscription,
-    config_value_input: Entity<TextareaState>,
-    config_editor: Option<configuration::ConfigEditor>,
-    config_editor_focus: FocusHandle,
-    config_editor_return_focus: Option<FocusHandle>,
-    config_editor_error: Option<String>,
-    config_write_pending: bool,
-    config_write_notice: Option<String>,
-    secret_input: Entity<InputState>,
-    secret_editor_error: Option<String>,
-    secret_save_pending: bool,
     models: Vec<protocol::ModelInfo>,
     attachments: Vec<protocol::TurnAttachment>,
     /// Decoded-ready thumbnails for image attachments, keyed by attach path.
@@ -660,33 +641,6 @@ struct DesktopView {
     pending_submission: Option<SubmissionDraft>,
     pending_first_submission: bool,
     first_submission: Option<SubmissionDraft>,
-    /// Optimistic queued prompts, oldest first.
-    queued_submissions: Vec<QueuedSubmission>,
-    /// Authoritative queue depth from the latest status snapshot.
-    queue_depth: usize,
-    /// Modern services identify dispatch and discard by entry id.
-    queue_has_dispatch_ids: bool,
-    /// Display previews from the latest status snapshot (backstop when local
-    /// entries are missing; normally the panel renders `queued_submissions`).
-    queue_previews: Vec<String>,
-    /// Total oldest queued prompts the service discarded via the soft cap.
-    queue_dropped_total: usize,
-    /// Whether a take-latest request is in flight.
-    take_latest_pending: bool,
-    /// Queued-row echo id to receipt id for steers whose runtime outcome is
-    /// still pending. An empty receipt id means the request is in flight.
-    /// Rows stay visible until their receipt resolves.
-    steer_pending: std::collections::BTreeMap<String, String>,
-    /// Echo id of the queued row currently being edited inline, if any. Only
-    /// one row carries the shared edit input at a time.
-    editing_queue_echo_id: Option<String>,
-    /// Echo id and pre-edit prompt of an in-flight edit, so a rejected request
-    /// can restore the mirror to the text the service still holds.
-    queue_edit_pending: Option<(String, String)>,
-    /// Shared single-line input for the inline queue-prompt editor.
-    queue_edit_input: Entity<InputState>,
-    /// Enter-to-commit subscription for the shared queue edit input.
-    _queue_edit_subscription: Subscription,
     session_request: Option<&'static str>,
     pending_new_thread: bool,
     session_load_task: Option<Task<()>>,

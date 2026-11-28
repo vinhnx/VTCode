@@ -59,8 +59,12 @@ fn secret_form_saves_through_the_protocol_and_repairs_the_banner(cx: &mut TestAp
             cx,
         );
         view.update(cx, |view, cx| {
-            assert!(view.secret_input.read(cx).presentation().is_masked(), "the key input must mask its value");
-            view.secret_input
+            assert!(
+                view.config_page.secret_input.read(cx).presentation().is_masked(),
+                "the key input must mask its value"
+            );
+            view.config_page
+                .secret_input
                 .update(cx, |input, cx| input.set_value("  pasted-key-123  ", window, cx));
         });
         open_provider_settings(&view, window, cx);
@@ -70,8 +74,12 @@ fn secret_form_saves_through_the_protocol_and_repairs_the_banner(cx: &mut TestAp
         while requests.try_recv().is_ok() {}
         window.click("save-secret", cx);
         view.update(cx, |view, cx| {
-            assert!(view.secret_save_pending);
-            assert_eq!(view.secret_input.read(cx).value().to_string(), "", "sent keys are wiped from UI state");
+            assert!(view.config_page.secret_save_pending);
+            assert_eq!(
+                view.config_page.secret_input.read(cx).value().to_string(),
+                "",
+                "sent keys are wiped from UI state"
+            );
             assert_eq!(view.status, "Saving API key…");
         });
     })
@@ -103,8 +111,8 @@ fn secret_form_saves_through_the_protocol_and_repairs_the_banner(cx: &mut TestAp
                 },
                 cx,
             );
-            assert!(!view.secret_save_pending);
-            assert!(view.secret_editor_error.is_none());
+            assert!(!view.config_page.secret_save_pending);
+            assert!(view.config_page.secret_editor_error.is_none());
             assert!(
                 view.configuration
                     .as_ref()
@@ -179,8 +187,8 @@ fn empty_secret_input_sends_nothing(cx: &mut TestAppContext) {
             // The button is disabled while the input is empty, so the click
             // must not send; the direct call below pins the empty guard.
             view.save_secret_store("meta".into(), "   ".into(), window, cx);
-            assert_eq!(view.secret_editor_error.as_deref(), Some("API key must not be empty."));
-            assert!(!view.secret_save_pending);
+            assert_eq!(view.config_page.secret_editor_error.as_deref(), Some("API key must not be empty."));
+            assert!(!view.config_page.secret_save_pending);
         });
     })
     .unwrap();
@@ -192,11 +200,12 @@ fn secret_save_interrupted_by_service_exit_clears_pending(cx: &mut TestAppContex
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, cx| {
-            view.secret_save_pending = true;
+            view.config_page.secret_save_pending = true;
             view.handle_backend_event(BackendEvent::Exited { status: None, authentication_required: false }, cx);
-            assert!(!view.secret_save_pending);
+            assert!(!view.config_page.secret_save_pending);
             assert!(
-                view.secret_editor_error
+                view.config_page
+                    .secret_editor_error
                     .as_deref()
                     .is_some_and(|error| error.contains("disconnected while saving")),
                 "inline error reports the interrupted save",
@@ -228,7 +237,9 @@ fn secret_save_error_stays_inline_without_touching_the_banner(cx: &mut TestAppCo
             cx,
         );
         view.update(cx, |view, cx| {
-            view.secret_input.update(cx, |input, cx| input.set_value("bogus", window, cx));
+            view.config_page
+                .secret_input
+                .update(cx, |input, cx| input.set_value("bogus", window, cx));
         });
         open_provider_settings(&view, window, cx);
         while requests.try_recv().is_ok() {}
@@ -252,8 +263,8 @@ fn secret_save_error_stays_inline_without_touching_the_banner(cx: &mut TestAppCo
                 },
                 cx,
             );
-            assert!(!view.secret_save_pending);
-            assert_eq!(view.secret_editor_error.as_deref(), Some("Unknown provider: bogus."));
+            assert!(!view.config_page.secret_save_pending);
+            assert_eq!(view.config_page.secret_editor_error.as_deref(), Some("Unknown provider: bogus."));
             assert!(view.backend.is_some(), "a rejected save must not disconnect the service");
             assert_eq!(view.error.as_deref(), Some("Some unrelated failure."));
             assert_eq!(view.status, "API key was not saved.");
@@ -269,7 +280,7 @@ fn secret_response_for_a_stale_provider_skips_adoption_but_honors_reset(cx: &mut
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, cx| {
-            view.secret_save_pending = true;
+            view.config_page.secret_save_pending = true;
             view.selected_session_id = Some("live-session".into());
             view.configuration = serde_json::from_value(json!({
                 "provider": "openai",
@@ -296,7 +307,7 @@ fn secret_response_for_a_stale_provider_skips_adoption_but_honors_reset(cx: &mut
                 },
                 cx,
             );
-            assert!(!view.secret_save_pending);
+            assert!(!view.config_page.secret_save_pending);
             assert_eq!(
                 view.configuration.as_ref().map(|configuration| configuration.provider.as_str()),
                 Some("openai")
@@ -305,7 +316,7 @@ fn secret_response_for_a_stale_provider_skips_adoption_but_honors_reset(cx: &mut
             assert_eq!(view.status, "API key saved.");
 
             // Without a reset, a stale response leaves the live session alone too.
-            view.secret_save_pending = true;
+            view.config_page.secret_save_pending = true;
             view.selected_session_id = Some("live-session".into());
             view.handle_backend_event(
                 BackendEvent::Response {
@@ -324,7 +335,7 @@ fn secret_response_for_a_stale_provider_skips_adoption_but_honors_reset(cx: &mut
                 },
                 cx,
             );
-            assert!(!view.secret_save_pending);
+            assert!(!view.config_page.secret_save_pending);
             assert_eq!(
                 view.configuration.as_ref().map(|configuration| configuration.provider.as_str()),
                 Some("openai")

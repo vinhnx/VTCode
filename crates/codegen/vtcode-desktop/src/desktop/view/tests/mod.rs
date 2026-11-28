@@ -763,6 +763,7 @@ mod startup_interactions;
 mod steer_result;
 mod storage_settings;
 mod tab_queue;
+mod take_latest;
 mod tasks_viewer;
 mod terminal_chrome;
 mod terminal_font;

@@ -110,7 +110,7 @@ fn preview_ids_survive_a_slot_change(cx: &mut TestAppContext) {
     let app_id = preview_id("mcp-app-preview", app_uri);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
         });
         window.render_frame(cx);
@@ -147,16 +147,16 @@ fn mcp_app_cards_render_only_under_the_static_tier(cx: &mut TestAppContext) {
         assert!(window.try_find(preview_id("mcp-app-preview", "ui://demo/app.html")).is_none());
 
         view.update(cx, |view, _| {
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("off")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("off")));
             assert!(!view.mcp_apps_preview_enabled());
         });
         window.render_frame(cx);
         assert!(window.try_find(preview_id("mcp-app-preview", "ui://demo/app.html")).is_none());
 
         view.update(cx, |view, _| {
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("interactive")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("interactive")));
             assert!(!view.mcp_apps_preview_enabled(), "no engine renders interactive yet");
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             assert!(view.mcp_apps_preview_enabled());
             assert_eq!(
                 view.mcp_app_bodies.insert(
@@ -183,7 +183,7 @@ fn mcp_app_expand_fetches_once_and_skips_settled_uris(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
             view.request_mcp_app_previews("app-1", cx);
             assert_eq!(view.mcp_app_pending.len(), 1);
@@ -226,7 +226,7 @@ fn multiple_failed_previews_get_distinct_alert_ids(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             let mut item = preview_item();
             let mut second = item.app_previews[0].clone();
             second.uri = "ui://demo/second.html".into();
@@ -256,7 +256,7 @@ fn mcp_app_error_row_retries_through_the_button(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
             assert_eq!(
                 view.mcp_app_errors.insert(
@@ -300,7 +300,7 @@ fn mcp_app_loading_row_shows_while_read_pending(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
             view.request_mcp_app_previews("app-1", cx);
             assert_eq!(view.mcp_app_pending.len(), 1);

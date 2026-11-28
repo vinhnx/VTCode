@@ -16,7 +16,7 @@ fn take_latest_empty_result_clears_confirmed_rows_to_depth(cx: &mut TestAppConte
         view.selected_session_id = Some("session".to_string());
         view.running = true;
         for (echo, acknowledged) in [("echo-acked", true), ("echo-flight", false)] {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: echo.to_string(),
                 entry_id: None,
                 prompt: echo.to_string(),
@@ -34,9 +34,14 @@ fn take_latest_empty_result_clears_confirmed_rows_to_depth(cx: &mut TestAppConte
         // The service queue is empty and no snapshot follows an empty
         // take: confirmed rows clear now, while the unconfirmed entry
         // keeps awaiting its own ack.
-        let prompts: Vec<&str> = view.queued_submissions.iter().map(|entry| entry.prompt.as_str()).collect();
+        let prompts: Vec<&str> = view
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .map(|entry| entry.prompt.as_str())
+            .collect();
         assert_eq!(prompts, vec!["echo-flight"]);
-        assert_eq!(view.queue_depth, 0);
+        assert_eq!(view.prompt_queue.queue_depth, 0);
         assert_eq!(view.queue_panel_state(), QueuePanelState::Entries, "in-flight row keeps the panel");
     });
 }
@@ -48,7 +53,7 @@ fn take_latest_result_truncates_concurrently_dispatched_rows(cx: &mut TestAppCon
         view.selected_session_id = Some("session".to_string());
         view.running = true;
         for echo in ["echo-older", "echo-newer"] {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: echo.to_string(),
                 entry_id: None,
                 prompt: echo.to_string(),
@@ -65,8 +70,8 @@ fn take_latest_result_truncates_concurrently_dispatched_rows(cx: &mut TestAppCon
             ),
             cx,
         );
-        assert!(view.queued_submissions.is_empty());
-        assert_eq!(view.queue_depth, 0);
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+        assert_eq!(view.prompt_queue.queue_depth, 0);
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
         assert_eq!(view.composer_panel.pending_composer_restore.as_deref(), Some("echo-newer"));
     });
@@ -97,7 +102,7 @@ fn take_latest_waits_for_pending_acks(cx: &mut TestAppContext) {
             .expect("queue");
             // Ack still in flight: the service pop cannot map to a row.
             view.take_latest_queued(cx);
-            assert!(!view.take_latest_pending, "unacked entries block the pop");
+            assert!(!view.prompt_queue.take_latest_pending, "unacked entries block the pop");
         });
         assert!(requests.try_recv().is_ok(), "queued submit sent");
         assert!(requests.try_recv().is_err(), "no take-latest while unacked");
@@ -106,10 +111,10 @@ fn take_latest_waits_for_pending_acks(cx: &mut TestAppContext) {
             // Editing is now inline per row: the unacked (unbound) row has no
             // wire id, so it cannot open an editor until a snapshot binds it.
             view.start_queue_edit("echo-flight", window, cx);
-            assert!(view.editing_queue_echo_id.is_none(), "unbound row has no inline editor");
+            assert!(view.prompt_queue.editing_queue_echo_id.is_none(), "unbound row has no inline editor");
             assert!(view.confirm_oldest_queued_submission(None));
             view.take_latest_queued(cx);
-            assert!(view.take_latest_pending, "acked entries pop");
+            assert!(view.prompt_queue.take_latest_pending, "acked entries pop");
         });
         assert!(requests.try_recv().is_ok(), "take-latest sent after the ack");
     })
@@ -125,7 +130,7 @@ fn remove_response_converges_depth_and_clears_panel(cx: &mut TestAppContext) {
         view.selected_session_id = Some("session".to_string());
         view.running = true;
         for (echo, entry_id) in [("echo-older", "qe-1"), ("echo-newer", "qe-2")] {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: echo.to_string(),
                 entry_id: Some(entry_id.to_string()),
                 prompt: echo.to_string(),
@@ -133,8 +138,8 @@ fn remove_response_converges_depth_and_clears_panel(cx: &mut TestAppContext) {
                 acknowledged: true,
             });
         }
-        view.queue_depth = 2;
-        view.queue_previews = vec!["echo-older".to_string(), "echo-newer".to_string()];
+        view.prompt_queue.queue_depth = 2;
+        view.prompt_queue.queue_previews = vec!["echo-older".to_string(), "echo-newer".to_string()];
         // Remove the newest: the response converges depth without a snapshot.
         view.remove_queued_submission("echo-newer", cx);
         view.handle_backend_event(
@@ -144,7 +149,7 @@ fn remove_response_converges_depth_and_clears_panel(cx: &mut TestAppContext) {
             ),
             cx,
         );
-        assert_eq!(view.queue_depth, 1);
+        assert_eq!(view.prompt_queue.queue_depth, 1);
         assert_eq!(view.queue_panel_state(), QueuePanelState::Entries);
         // Remove the last entry (lost here to a dispatch race): the panel
         // still clears on the response alone.
@@ -156,7 +161,7 @@ fn remove_response_converges_depth_and_clears_panel(cx: &mut TestAppContext) {
             ),
             cx,
         );
-        assert_eq!(view.queue_depth, 0);
+        assert_eq!(view.prompt_queue.queue_depth, 0);
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden, "empty queue clears without a snapshot");
     });
     for _ in 0..2 {
@@ -173,7 +178,7 @@ fn explicit_queue_outcomes_only_echo_the_dispatched_entry(cx: &mut TestAppContex
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".into());
         for entry_id in ["discarded", "sent", "waiting"] {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: entry_id.into(),
                 entry_id: None,
                 prompt: "identical text".into(),
@@ -201,7 +206,7 @@ fn explicit_queue_outcomes_only_echo_the_dispatched_entry(cx: &mut TestAppContex
             ),
             cx,
         );
-        assert_eq!(view.queued_submissions.len(), 3);
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 3);
         view.handle_backend_event(
             BackendEvent::TurnQueueStatus(serde_json::json!({
                 "sessionId": "session", "queueDepth": 1, "entryIds": ["waiting"],
@@ -210,8 +215,8 @@ fn explicit_queue_outcomes_only_echo_the_dispatched_entry(cx: &mut TestAppContex
             cx,
         );
 
-        assert_eq!(view.queued_submissions.len(), 1);
-        assert_eq!(view.queued_submissions[0].entry_id.as_deref(), Some("waiting"));
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
+        assert_eq!(view.prompt_queue.queued_submissions[0].entry_id.as_deref(), Some("waiting"));
         let ids: Vec<_> = view.transcript.items().map(|item| item.id.as_str()).collect();
         assert_eq!(ids.iter().filter(|id| **id == "sent").count(), 1);
         assert!(!ids.contains(&"discarded"));

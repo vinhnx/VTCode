@@ -57,7 +57,6 @@ crates/codegen/vtcode-core/src/utils/dot_config.rs=930
 crates/codegen/vtcode-desktop/src/desktop/preferences.rs=990
 crates/codegen/vtcode-desktop/src/desktop/view/appearance.rs=973
 crates/codegen/vtcode-desktop/src/desktop/view/components.rs=996
-crates/codegen/vtcode-desktop/src/desktop/view/configuration.rs=976
 crates/codegen/vtcode-desktop/src/desktop/view/configuration_render.rs=981
 crates/codegen/vtcode-desktop/src/desktop/view/inspector_changes.rs=881
 crates/codegen/vtcode-desktop/src/desktop/view/palette.rs=953

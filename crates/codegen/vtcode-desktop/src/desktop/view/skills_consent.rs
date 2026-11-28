@@ -69,7 +69,7 @@ impl DesktopView {
         if self.request(protocol::method::CONFIG_SETTINGS_WRITE, json!(params)) {
             self.disarm_double_escape();
             self.skills_consent_open = false;
-            self.config_write_pending = true;
+            self.config_page.config_write_pending = true;
             self.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
             self.status = rust_i18n::t!("app.configuration.saving_settings").to_string();
             self.error = None;

@@ -82,7 +82,7 @@ fn go_slash_opens_destinations_config_and_reports_unknown(cx: &mut TestAppContex
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert!(view.read(cx).config_page_open, "/go config opens the config page");
+        assert!(view.read(cx).config_page.config_page_open, "/go config opens the config page");
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {

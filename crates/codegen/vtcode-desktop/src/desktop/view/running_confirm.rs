@@ -226,7 +226,7 @@ impl DesktopView {
                             .text_color(colors.muted_foreground)
                             .child(body),
                     )
-                    .when(!self.queued_submissions.is_empty(), |card| {
+                    .when(!self.prompt_queue.queued_submissions.is_empty(), |card| {
                         card.child(
                             div()
                                 .id("running-confirm-queue-warning")

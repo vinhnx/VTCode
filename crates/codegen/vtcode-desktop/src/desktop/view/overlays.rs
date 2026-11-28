@@ -96,7 +96,7 @@ impl DesktopView {
             self.clear_palette_state();
             self.palette_return_focus = None;
         }
-        self.config_page_open = false;
+        self.config_page.config_page_open = false;
         // Capture never survives the page, staged edits or not, so reopening never shows an
         // armed pill without focus.
         self.shortcut_capture = None;
@@ -167,10 +167,10 @@ impl DesktopView {
         if route == Route::Workspace {
             return;
         }
-        if self.config_write_pending {
+        if self.config_page.config_write_pending {
             return;
         }
-        if self.config_editor.is_some() {
+        if self.config_page.config_editor.is_some() {
             self.request_config_editor_dismiss(window, cx);
             return;
         }
@@ -292,11 +292,11 @@ impl DesktopView {
     /// or session history can move.
     pub(super) fn route_back_available(&self) -> bool {
         self.current_route() != Route::Workspace
-            && (self.config_editor.is_some()
+            && (self.config_page.config_editor.is_some()
                 || self.shortcut_capture.is_some()
                 || self.palette.is_some()
                 || self.license_viewer.is_some()
-                || self.config_page_open
+                || self.config_page.config_page_open
                 || self.route_history.can_back())
     }
 
@@ -312,8 +312,8 @@ impl DesktopView {
             self.close_license_viewer(window, cx);
             return true;
         }
-        if self.config_editor.is_some() {
-            if self.config_write_pending {
+        if self.config_page.config_editor.is_some() {
+            if self.config_page.config_write_pending {
                 return true;
             }
             self.close_cli_config_editor(window, cx);
@@ -323,8 +323,8 @@ impl DesktopView {
             self.cancel_custom_theme_editor(cx);
         } else if self.palette.is_some() {
             self.close_palette(window, cx);
-        } else if self.config_page_open {
-            self.config_page_open = false;
+        } else if self.config_page.config_page_open {
+            self.config_page.config_page_open = false;
             let _changed =
                 self.settings_motion
                     .update(self.settings_page_index(), true, false, cx.background_executor().now());

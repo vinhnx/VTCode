@@ -31,9 +31,9 @@ fn open_paged_config(
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands: tokio::sync::mpsc::channel(2).0 });
-            view.cli_config_settings = Some(std::rc::Rc::new(snapshot));
-            view.config_page_group = Some(group);
-            view.config_page_open = true;
+            view.config_page.cli_config_settings = Some(std::rc::Rc::new(snapshot));
+            view.config_page.config_page_group = Some(group);
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -121,7 +121,7 @@ fn config_group_pages_rows_and_grows_on_show_more(cx: &mut TestAppContext) {
         scroll_config_show_more_into_view(window, &view, cx);
         window.click("config-show-more", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE * 2);
+        assert_eq!(view.read(cx).config_page.config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE * 2);
         assert_eq!(
             built_config_rows(window, "config-edit-tools.row_", total),
             total,
@@ -140,11 +140,11 @@ fn config_group_paging_resets_on_search_and_group_change(cx: &mut TestAppContext
         scroll_config_show_more_into_view(window, &view, cx);
         window.click("config-show-more", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE * 2);
+        assert_eq!(view.read(cx).config_page.config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE * 2);
 
         view.update(cx, |view, cx| view.set_config_search_query("row_001", window, cx));
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE);
+        assert_eq!(view.read(cx).config_page.config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE);
         assert_eq!(built_config_rows(window, "config-edit-tools.row_", total), 1);
         assert_eq!(
             built_config_rows(window, "config-edit-agent.row_", total),
@@ -157,7 +157,7 @@ fn config_group_paging_resets_on_search_and_group_change(cx: &mut TestAppContext
         window.render_frame(cx);
         window.click("config-category-Model & Provider", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE);
+        assert_eq!(view.read(cx).config_page.config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE);
         assert_eq!(
             built_config_rows(window, "config-edit-agent.row_", total),
             CONFIG_GROUP_PAGE_SIZE,
@@ -185,7 +185,7 @@ fn config_reload_preserves_paging_position(cx: &mut TestAppContext) {
             );
         });
         window.render_frame(cx);
-        assert_eq!(view.read(cx).config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE * 2);
+        assert_eq!(view.read(cx).config_page.config_visible_row_limit, CONFIG_GROUP_PAGE_SIZE * 2);
         assert_eq!(
             built_config_rows(window, "config-edit-tools.row_", total),
             total,
@@ -200,14 +200,19 @@ fn config_catalog_cache_refreshes_on_snapshot_and_query(cx: &mut TestAppContext)
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.config_catalog_cache.is_none());
+            assert!(view.config_page.config_catalog_cache.is_none());
             view.handle_cli_config_read_response(
                 serde_json::to_value(paged_snapshot("agent", "Model & Provider", 3)).unwrap(),
                 cx,
             );
         });
-        let cache = view.read(cx).config_catalog_cache.clone().expect("read populates the cache");
-        assert_eq!(view.read(cx).config_catalog_epoch, 1);
+        let cache = view
+            .read(cx)
+            .config_page
+            .config_catalog_cache
+            .clone()
+            .expect("read populates the cache");
+        assert_eq!(view.read(cx).config_page.config_catalog_epoch, 1);
         assert!(cache.is_fresh("", 1));
         assert_eq!(cache.total, 3);
         assert_eq!(cache.visible_count, 3);
@@ -216,6 +221,7 @@ fn config_catalog_cache_refreshes_on_snapshot_and_query(cx: &mut TestAppContext)
         view.update(cx, |view, cx| view.set_config_search_query("row_002", window, cx));
         let cache = view
             .read(cx)
+            .config_page
             .config_catalog_cache
             .clone()
             .expect("query change refreshes the cache");
@@ -371,8 +377,8 @@ fn workspaceless_config_empty_offers_the_workspace_chooser(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands: tokio::sync::mpsc::channel(2).0 });
             view.workspace = None;
-            view.cli_config_settings = None;
-            view.config_page_open = true;
+            view.config_page.cli_config_settings = None;
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -395,7 +401,7 @@ fn workspaceless_config_empty_offers_the_workspace_chooser(cx: &mut TestAppConte
         assert!(view.read(cx).workspace.is_none(), "canceling keeps the workspaceless state");
         view.update(cx, |view, cx| {
             view.workspace = Some(PathBuf::from("/projects/demo"));
-            view.config_page_open = true;
+            view.config_page.config_page_open = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -411,11 +417,11 @@ fn workspaceless_config_empty_offers_the_workspace_chooser(cx: &mut TestAppConte
 fn config_capture_shares_the_snapshot_pointer(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.cli_config_settings = Some(std::rc::Rc::new(paged_snapshot("tools", "Tools", 3)));
+        view.config_page.cli_config_settings = Some(std::rc::Rc::new(paged_snapshot("tools", "Tools", 3)));
     });
     view.update(cx, |view, _| {
         let captured = super::super::configuration_render::ConfigPageProps::capture(view);
-        let live = view.cli_config_settings.as_ref().expect("snapshot");
+        let live = view.config_page.cli_config_settings.as_ref().expect("snapshot");
         assert!(
             std::rc::Rc::ptr_eq(live, captured.snapshot.as_ref().expect("captured snapshot")),
             "capture must share the snapshot allocation, not deep-clone 730 settings per frame"

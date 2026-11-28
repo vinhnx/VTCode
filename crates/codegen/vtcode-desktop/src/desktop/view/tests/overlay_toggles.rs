@@ -267,13 +267,13 @@ fn route_back_walks_settings_interior_before_the_history(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.open_settings(window, cx);
-            view.config_page_open = true;
+            view.config_page.config_page_open = true;
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_page_open);
+        assert!(view.read(cx).config_page.config_page_open);
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         window.render_frame(cx);
-        assert!(!view.read(cx).config_page_open, "back returns to the parent tab");
+        assert!(!view.read(cx).config_page.config_page_open, "back returns to the parent tab");
         assert!(view.read(cx).settings_motion.returning);
         assert!(view.read(cx).current_route() == Route::Settings);
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
@@ -290,25 +290,26 @@ fn route_back_peels_settings_layers_in_order(cx: &mut TestAppContext) {
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
-        view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-            settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                path: "agent.default_model".into(),
-                value: serde_json::json!("model-a"),
-                origin: Some("workspace".into()),
-                label: Some("Default model".into()),
-                type_name: Some("string".into()),
-                default_value: None,
-                description: None,
-                options: Vec::new(),
-                group: None,
-                group_description: None,
-                editable: true,
-            }],
-            target_versions: Vec::new(),
-            omitted_sensitive: 0,
-            omitted_large: 0,
-            omitted_limit: 0,
-        }));
+        view.config_page.cli_config_settings =
+            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                    path: "agent.default_model".into(),
+                    value: serde_json::json!("model-a"),
+                    origin: Some("workspace".into()),
+                    label: Some("Default model".into()),
+                    type_name: Some("string".into()),
+                    default_value: None,
+                    description: None,
+                    options: Vec::new(),
+                    group: None,
+                    group_description: None,
+                    editable: true,
+                }],
+                target_versions: Vec::new(),
+                omitted_sensitive: 0,
+                omitted_large: 0,
+                omitted_limit: 0,
+            }));
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
@@ -318,26 +319,26 @@ fn route_back_peels_settings_layers_in_order(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
             view.open_settings_search_palette(window, cx);
-            view.config_page_open = true;
+            view.config_page.config_page_open = true;
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some());
+        assert!(view.read(cx).config_page.config_editor.is_some());
         assert!(view.read(cx).shortcut_capture.is_some());
         assert!(view.read(cx).palette.is_some());
-        assert!(view.read(cx).config_page_open);
+        assert!(view.read(cx).config_page.config_page_open);
 
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
-        assert!(view.read(cx).config_editor.is_none(), "back closes the editor first");
+        assert!(view.read(cx).config_page.config_editor.is_none(), "back closes the editor first");
         assert!(view.read(cx).shortcut_capture.is_some());
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         assert!(view.read(cx).shortcut_capture.is_none(), "back cancels capture second");
         assert!(view.read(cx).palette.is_some());
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         assert!(view.read(cx).palette.is_none(), "back closes the palette third");
-        assert!(view.read(cx).config_page_open);
+        assert!(view.read(cx).config_page.config_page_open);
         assert!(view.read(cx).current_route() == Route::Settings);
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
-        assert!(!view.read(cx).config_page_open, "back returns to the parent tab");
+        assert!(!view.read(cx).config_page.config_page_open, "back returns to the parent tab");
         assert!(view.read(cx).current_route() == Route::Settings);
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         assert!(view.read(cx).current_route() == Route::Workspace, "back pops the panel last");
@@ -783,25 +784,26 @@ fn scrim_press_dismisses_clean_editors_and_holds_edited_ones(cx: &mut TestAppCon
     view.update(cx, |view, _| {
         let (commands, _) = tokio::sync::mpsc::channel(2);
         view.backend = Some(BackendHandle { commands });
-        view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-            settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                path: "agent.default_model".into(),
-                value: serde_json::json!("model-a"),
-                origin: Some("workspace".into()),
-                label: Some("Default model".into()),
-                type_name: Some("string".into()),
-                default_value: None,
-                description: None,
-                options: Vec::new(),
-                group: None,
-                group_description: None,
-                editable: true,
-            }],
-            target_versions: Vec::new(),
-            omitted_sensitive: 0,
-            omitted_large: 0,
-            omitted_limit: 0,
-        }));
+        view.config_page.cli_config_settings =
+            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                    path: "agent.default_model".into(),
+                    value: serde_json::json!("model-a"),
+                    origin: Some("workspace".into()),
+                    label: Some("Default model".into()),
+                    type_name: Some("string".into()),
+                    default_value: None,
+                    description: None,
+                    options: Vec::new(),
+                    group: None,
+                    group_description: None,
+                    editable: true,
+                }],
+                target_versions: Vec::new(),
+                omitted_sensitive: 0,
+                omitted_large: 0,
+                omitted_limit: 0,
+            }));
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
@@ -815,28 +817,29 @@ fn scrim_press_dismisses_clean_editors_and_holds_edited_ones(cx: &mut TestAppCon
         // Untouched editor: the scrim press closes it, staying on Settings.
         click_editor_scrim(window, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none(), "clean editor dismisses on scrim press");
+        assert!(view.read(cx).config_page.config_editor.is_none(), "clean editor dismisses on scrim press");
         assert!(view.read(cx).current_route() == Route::Settings);
         // Edited editor: holds for the prompt.
         view.update(cx, |view, cx| {
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
-            view.config_value_input
+            view.config_page
+                .config_value_input
                 .update(cx, |input, cx| input.set_value("model-b", window, cx));
         });
         window.render_frame(cx);
         click_editor_scrim(window, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some(), "edited editor waits for the prompt");
+        assert!(view.read(cx).config_page.config_editor.is_some(), "edited editor waits for the prompt");
         view.update(cx, |view, cx| {
             view.discard_after_confirm(DiscardIntent::CloseConfigEditor("other.path".into()), window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some(), "stale confirm is a no-op");
+        assert!(view.read(cx).config_page.config_editor.is_some(), "stale confirm is a no-op");
         view.update(cx, |view, cx| {
             view.discard_after_confirm(DiscardIntent::CloseConfigEditor("agent.default_model".into()), window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none(), "confirmed discard closes the editor");
+        assert!(view.read(cx).config_page.config_editor.is_none(), "confirmed discard closes the editor");
         assert!(view.read(cx).current_route() == Route::Settings);
     })
     .unwrap();

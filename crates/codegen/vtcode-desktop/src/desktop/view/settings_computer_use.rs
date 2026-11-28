@@ -25,7 +25,7 @@ pub(super) struct ComputerUseSettingsProps {
 
 impl ComputerUseSettingsProps {
     pub(super) fn capture(view: &DesktopView) -> Self {
-        let snapshot = view.cli_config_settings.as_deref();
+        let snapshot = view.config_page.cli_config_settings.as_deref();
         Self {
             available: snapshot.is_some(),
             can_edit: view.can_edit_cli_settings(),
@@ -127,13 +127,13 @@ fn computer_use_guide(colors: &gpui_kit::component::theme::ThemeColor) -> impl I
 impl DesktopView {
     /// Whether the shared config enables the computer-use runtime.
     pub(super) fn computer_use_enabled(&self) -> bool {
-        snapshot_bool(self.cli_config_settings.as_deref(), COMPUTER_USE_ENABLED_PATH)
+        snapshot_bool(self.config_page.cli_config_settings.as_deref(), COMPUTER_USE_ENABLED_PATH)
     }
 
     /// Whether the Decisions review switch is on. The review can only screen
     /// batches while the master switch is on too, so the badge pairs both.
     pub(super) fn computer_use_decisions_review(&self) -> bool {
-        snapshot_bool(self.cli_config_settings.as_deref(), COMPUTER_USE_DECISIONS_PATH)
+        snapshot_bool(self.config_page.cli_config_settings.as_deref(), COMPUTER_USE_DECISIONS_PATH)
     }
 
     /// Whether a computer-use turn is streaming right now: any running tool

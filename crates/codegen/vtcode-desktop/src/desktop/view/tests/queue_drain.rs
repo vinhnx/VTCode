@@ -39,8 +39,8 @@ fn busy_submit_steers_first_and_keeps_the_fifo_row(cx: &mut TestAppContext) {
             delivery_uncertain: false,
         };
         assert!(view.enqueue_queued_submission(draft, false, cx).is_ok());
-        assert_eq!(view.queued_submissions.len(), 1, "the FIFO row survives until the steer result");
-        assert!(view.steer_pending.contains_key("echo-new"));
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "the FIFO row survives until the steer result");
+        assert!(view.prompt_queue.steer_pending.contains_key("echo-new"));
     });
     let BackendCommand::Request { method, .. } = requests.try_recv().expect("submission request") else {
         panic!("expected a backend request");

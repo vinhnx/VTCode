@@ -602,9 +602,9 @@ fn history_cmd_enter_submits_presearch_draft_not_filter(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_none(), "submit abandons the search");
         let view = view.read(cx);
-        assert_eq!(view.queued_submissions.len(), 1);
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
         assert_eq!(
-            view.queued_submissions[0].prompt, "original request",
+            view.prompt_queue.queued_submissions[0].prompt, "original request",
             "submit reads the restored draft, not the filter text"
         );
     })

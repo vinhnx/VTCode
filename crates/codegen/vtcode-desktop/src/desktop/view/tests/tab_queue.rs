@@ -18,8 +18,8 @@ fn tab_keypress_queues_batchable_turn_while_running(cx: &mut TestAppContext) {
         window.press("tab", cx);
         let view = view.read(cx);
         assert_eq!(view.composer_panel.composer.read(cx).value(), "");
-        assert_eq!(view.queued_submissions.len(), 1);
-        assert_eq!(view.queued_submissions[0].prompt, "tabbed follow-up");
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
+        assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "tabbed follow-up");
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
@@ -49,7 +49,7 @@ fn tab_keypress_submits_immediately_while_idle(cx: &mut TestAppContext) {
         assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         assert!(view.running, "idle tab submits the draft");
         assert!(view.pending_submission.is_some());
-        assert!(view.queued_submissions.is_empty());
+        assert!(view.prompt_queue.queued_submissions.is_empty());
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
@@ -114,7 +114,7 @@ fn tab_with_empty_draft_keeps_focus_navigation(cx: &mut TestAppContext) {
                 .is_focused(window),
             "whitespace-only tab moves focus too"
         );
-        assert!(view.read(cx).queued_submissions.is_empty());
+        assert!(view.read(cx).prompt_queue.queued_submissions.is_empty());
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "navigation tabs send nothing");
@@ -154,7 +154,7 @@ fn running_draft_swaps_stop_for_queue_button_and_back(cx: &mut TestAppContext) {
         assert_ne!(queue.disabled(), Some(true), "queue stays actionable");
         window.click("queue-prompt", cx);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
-        assert_eq!(view.read(cx).queued_submissions.len(), 1);
+        assert_eq!(view.read(cx).prompt_queue.queued_submissions.len(), 1);
         window.render_frame(cx);
         assert!(window.try_find("cancel-turn").is_some(), "sending restores stop");
         assert!(window.try_find("queue-prompt").is_none());

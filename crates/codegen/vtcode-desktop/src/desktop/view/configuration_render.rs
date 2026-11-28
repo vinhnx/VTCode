@@ -48,17 +48,17 @@ impl ConfigPageProps {
     /// shell wrapper and the Kit adapter build props here.
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            search_input: view.config_search_input.clone(),
-            catalog_cache: view.config_catalog_cache.clone().map(Rc::new),
-            epoch: view.config_catalog_epoch,
-            snapshot: view.cli_config_settings.clone(),
-            page_group: view.config_page_group.clone(),
+            search_input: view.config_page.config_search_input.clone(),
+            catalog_cache: view.config_page.config_catalog_cache.clone().map(Rc::new),
+            epoch: view.config_page.config_catalog_epoch,
+            snapshot: view.config_page.cli_config_settings.clone(),
+            page_group: view.config_page.config_page_group.clone(),
             cli: CliConfigurationProps::capture(view),
             server_version: view.service_info.as_ref().map(|info| info.server_version.clone()),
-            write_notice: view.config_write_notice.clone(),
-            row_limit: view.config_visible_row_limit,
+            write_notice: view.config_page.config_write_notice.clone(),
+            row_limit: view.config_page.config_visible_row_limit,
             can_reload: view.can_reload_cli_settings(),
-            rail_scroll: view.config_rail_scroll.clone(),
+            rail_scroll: view.config_page.config_rail_scroll.clone(),
             settings_scroll: view.settings_scroll.clone(),
             focus_handle: view.focus_handle.clone(),
             curated: curated_overview::CuratedProps::capture(view),
@@ -366,7 +366,8 @@ impl DesktopView {
                                         let view = view.clone();
                                         move |_, _: &mut Window, cx: &mut App| {
                                             view.update(cx, |view, cx| {
-                                                view.config_visible_row_limit = view
+                                                view.config_page.config_visible_row_limit = view
+                                                    .config_page
                                                     .config_visible_row_limit
                                                     .saturating_add(CONFIG_GROUP_PAGE_SIZE);
                                                 cx.notify();
@@ -488,8 +489,8 @@ impl DesktopView {
                         let view = view.clone();
                         move |_, _: &mut Window, cx: &mut App| {
                             view.update(cx, |view, cx| {
-                                view.config_page_group = Some(curated::CURATED_GROUP_NAME.to_string());
-                                view.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
+                                view.config_page.config_page_group = Some(curated::CURATED_GROUP_NAME.to_string());
+                                view.config_page.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
                                 cx.notify();
                             });
                         }
@@ -524,8 +525,8 @@ impl DesktopView {
                         let view = view.clone();
                         move |_, _: &mut Window, cx: &mut App| {
                             view.update(cx, |view, cx| {
-                                view.config_page_group = Some(name.clone());
-                                view.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
+                                view.config_page.config_page_group = Some(name.clone());
+                                view.config_page.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
                                 cx.notify();
                             });
                         }
@@ -801,7 +802,7 @@ impl DesktopView {
     }
 
     pub(super) fn render_cli_config_editor(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(editor) = self.config_editor.as_ref() else {
+        let Some(editor) = self.config_page.config_editor.as_ref() else {
             return div().into_any_element();
         };
         let colors = cx.theme().colors;
@@ -853,7 +854,7 @@ impl DesktopView {
                     .rounded_xl()
                     .bg(colors.secondary)
                     .shadow_lg()
-                    .track_focus(&self.config_editor_focus)
+                    .track_focus(&self.config_page.config_editor_focus)
                     .child(
                         DialogHeader::new()
                             .child(DialogTitle::new().child(rust_i18n::t!("app.configuration.edit_title").to_string()))
@@ -881,7 +882,7 @@ impl DesktopView {
                     })
                     .when(editor.option_select.is_none(), |dialog| {
                         dialog.child(
-                            Textarea::new(&self.config_value_input)
+                            Textarea::new(&self.config_page.config_value_input)
                                 .aria_label(
                                     rust_i18n::t!("app.configuration.value_for", target = editor.path.as_str())
                                         .to_string(),
@@ -894,7 +895,7 @@ impl DesktopView {
                                 .w_full(),
                         )
                     })
-                    .when_some(self.config_editor_error.as_ref(), |dialog, error| {
+                    .when_some(self.config_page.config_editor_error.as_ref(), |dialog, error| {
                         dialog.child(
                             div()
                                 .id("cli-config-save-error")
@@ -926,9 +927,9 @@ impl DesktopView {
                                     .child(
                                         desktop_primary_button("save-cli-config-edit")
                                             .desktop_disabled(
-                                                self.config_write_pending || !self.can_edit_cli_settings(),
+                                                self.config_page.config_write_pending || !self.can_edit_cli_settings(),
                                             )
-                                            .label(if self.config_write_pending {
+                                            .label(if self.config_page.config_write_pending {
                                                 rust_i18n::t!("app.configuration.saving").to_string()
                                             } else {
                                                 rust_i18n::t!("app.configuration.save_reload").to_string()
@@ -939,7 +940,7 @@ impl DesktopView {
                                     ),
                             ),
                     )
-                    .focus_trap("cli-config-editor-trap", &self.config_editor_focus),
+                    .focus_trap("cli-config-editor-trap", &self.config_page.config_editor_focus),
             )
             .navigation_fade("cli-config-editor-fade", true, false, cx.theme())
             .into_any_element()

@@ -1,0 +1,54 @@
+//! Prompt queue state: optimistic queued submissions, the service queue snapshot, steer receipts, and the inline queue editor.
+//! Extracted from `DesktopView` as an embedded sub-state cluster.
+
+use super::*;
+
+/// Retained per-view state owned by `DesktopView` as `prompt_queue`; field
+/// doc comments carry the invariants.
+pub(crate) struct PromptQueueState {
+    /// Optimistic queued prompts, oldest first.
+    pub(super) queued_submissions: Vec<QueuedSubmission>,
+    /// Authoritative queue depth from the latest status snapshot.
+    pub(super) queue_depth: usize,
+    /// Modern services identify dispatch and discard by entry id.
+    pub(super) queue_has_dispatch_ids: bool,
+    /// Display previews from the latest status snapshot (backstop when local
+    /// entries are missing; normally the panel renders `queued_submissions`).
+    pub(super) queue_previews: Vec<String>,
+    /// Total oldest queued prompts the service discarded via the soft cap.
+    pub(super) queue_dropped_total: usize,
+    /// Whether a take-latest request is in flight.
+    pub(super) take_latest_pending: bool,
+    /// Queued-row echo id to receipt id for steers whose runtime outcome is
+    /// still pending. An empty receipt id means the request is in flight.
+    /// Rows stay visible until their receipt resolves.
+    pub(super) steer_pending: std::collections::BTreeMap<String, String>,
+    /// Echo id of the queued row currently being edited inline, if any. Only
+    /// one row carries the shared edit input at a time.
+    pub(super) editing_queue_echo_id: Option<String>,
+    /// Echo id and pre-edit prompt of an in-flight edit, so a rejected request
+    /// can restore the mirror to the text the service still holds.
+    pub(super) queue_edit_pending: Option<(String, String)>,
+    /// Shared single-line input for the inline queue-prompt editor.
+    pub(super) queue_edit_input: Entity<InputState>,
+    /// Enter-to-commit subscription for the shared queue edit input.
+    pub(super) _queue_edit_subscription: Subscription,
+}
+
+impl PromptQueueState {
+    pub(super) fn new(queue_edit_input: Entity<InputState>, queue_edit_subscription: Subscription) -> Self {
+        Self {
+            queued_submissions: Vec::new(),
+            queue_depth: 0,
+            queue_has_dispatch_ids: false,
+            queue_previews: Vec::new(),
+            queue_dropped_total: 0,
+            take_latest_pending: false,
+            steer_pending: std::collections::BTreeMap::new(),
+            editing_queue_echo_id: None,
+            queue_edit_pending: None,
+            queue_edit_input,
+            _queue_edit_subscription: queue_edit_subscription,
+        }
+    }
+}

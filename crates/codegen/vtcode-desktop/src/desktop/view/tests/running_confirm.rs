@@ -181,7 +181,7 @@ fn declining_running_confirm_sends_nothing_and_keeps_state(cx: &mut TestAppConte
 fn running_confirm_warns_about_queued_prompts_only_when_queued(cx: &mut TestAppContext) {
     let (window, view, _) = open_running_desktop(cx);
     view.update(cx, |view, _| {
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-queued".into(),
             entry_id: None,
             prompt: "queued behind the turn".into(),
@@ -197,7 +197,7 @@ fn running_confirm_warns_about_queued_prompts_only_when_queued(cx: &mut TestAppC
         window.click("running-confirm-cancel", cx);
         window.render_frame(cx);
 
-        view.update(cx, |view, _| view.queued_submissions.clear());
+        view.update(cx, |view, _| view.prompt_queue.queued_submissions.clear());
         window.click("thread-tab-new", cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());

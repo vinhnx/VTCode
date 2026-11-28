@@ -60,7 +60,7 @@ impl DesktopView {
             })
             .collect();
         let mut groups = vec![(rust_i18n::t!("app.settings.search.group_settings").to_string(), settings)];
-        if let Some(snapshot) = self.cli_config_settings.as_ref() {
+        if let Some(snapshot) = self.config_page.cli_config_settings.as_ref() {
             let config_group = rust_i18n::t!("app.settings.search.group_cli_config").to_string();
             groups.extend(
                 configuration::config_palette_groups(snapshot)
@@ -204,7 +204,7 @@ impl DesktopView {
                         .child(content)
                         .into_any_element()
                 })
-                .when(self.config_editor.is_some(), |panel| panel.child(self.render_cli_config_editor(cx))),
+                .when(self.config_page.config_editor.is_some(), |panel| panel.child(self.render_cli_config_editor(cx))),
             cx,
             RoutePageLayout::FullWidth,
         )
@@ -359,7 +359,7 @@ impl DesktopView {
         if !Self::settings_use_legacy_layout(window) {
             return self.render_settings_kit(cx);
         }
-        if self.config_page_open {
+        if self.config_page.config_page_open {
             // Side-by-side rail and rows need room for both navigations plus
             // readable rows (settings nav 240 + chrome + config rail 240 +
             // ~320 row minimum); narrower windows stack the rail above.
@@ -490,7 +490,7 @@ impl DesktopView {
     /// config page wins while open (the view keeps a tab selected behind it),
     /// and About resolves to the trailing slot past the config entry.
     pub(super) fn settings_page_index(&self) -> usize {
-        let current = if self.config_page_open {
+        let current = if self.config_page.config_page_open {
             SettingsPage::Configuration
         } else {
             SettingsPage::Tab(self.settings_tab)
@@ -511,7 +511,7 @@ impl DesktopView {
             return;
         };
         if page == SettingsPage::Configuration {
-            self.config_page_open = true;
+            self.config_page.config_page_open = true;
             if reveal {
                 self.settings_nav_scroll.scroll_to_item(index);
             }

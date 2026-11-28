@@ -119,8 +119,8 @@ impl DesktopView {
     pub(super) fn mouse_navigation_allowed(&self) -> bool {
         self.current_route() == Route::Workspace
             && self.palette.is_none()
-            && !self.config_page_open
-            && self.config_editor.is_none()
+            && !self.config_page.config_page_open
+            && self.config_page.config_editor.is_none()
             && self.workspace_files.file_preview.is_none()
     }
 
@@ -509,15 +509,15 @@ impl DesktopView {
             self.attachments = sources;
         }
         self.configuration = None;
-        self.cli_config_settings = None;
-        self.config_catalog_cache = None;
-        self.config_search_corpus = None;
-        self.config_editor = None;
-        self.config_editor_error = None;
-        self.config_write_pending = false;
+        self.config_page.cli_config_settings = None;
+        self.config_page.config_catalog_cache = None;
+        self.config_page.config_search_corpus = None;
+        self.config_page.config_editor = None;
+        self.config_page.config_editor_error = None;
+        self.config_page.config_write_pending = false;
         if !same_workspace {
-            self.config_target = protocol::ConfigTarget::Workspace;
-            self.config_write_notice = None;
+            self.config_page.config_target = protocol::ConfigTarget::Workspace;
+            self.config_page.config_write_notice = None;
             // A new workspace starts paged; same-workspace restarts keep the
             // expanded depth so refreshes never prune tabs past the first page.
             self.session_list.session_list_limit = SESSION_LIST_PAGE_SIZE;

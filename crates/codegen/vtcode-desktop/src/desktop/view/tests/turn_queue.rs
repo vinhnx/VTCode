@@ -1,7 +1,7 @@
 use super::super::{QueuePanelState, QueuedSubmission, SubmissionDraft};
 use super::*;
 
-fn queued_draft(prompt: &str) -> SubmissionDraft {
+pub(super) fn queued_draft(prompt: &str) -> SubmissionDraft {
     SubmissionDraft {
         prompt: prompt.to_string(),
         attachments: Vec::new(),
@@ -10,7 +10,7 @@ fn queued_draft(prompt: &str) -> SubmissionDraft {
     }
 }
 
-fn submit_response(method: &str, result: serde_json::Value) -> BackendEvent {
+pub(super) fn submit_response(method: &str, result: serde_json::Value) -> BackendEvent {
     BackendEvent::Response {
         method: method.to_string(),
         result: Some(result),
@@ -37,9 +37,9 @@ fn submit_while_running_queues_with_batchable_flag(cx: &mut TestAppContext) {
         });
         let view = view.read(cx);
         assert_eq!(view.composer_panel.composer.read(cx).value(), "");
-        assert_eq!(view.queued_submissions.len(), 1);
-        assert_eq!(view.queued_submissions[0].prompt, "queued prompt");
-        assert!(!view.queued_submissions[0].acknowledged);
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
+        assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "queued prompt");
+        assert!(!view.prompt_queue.queued_submissions[0].acknowledged);
         assert!(view.pending_submission.is_none(), "queue path leaves the immediate slot alone");
         assert!(!view.transcript.items().any(|item| item.text == "queued prompt"));
     })
@@ -96,12 +96,12 @@ fn queued_ack_confirms_oldest_first_and_ignores_stale_acks(cx: &mut TestAppConte
             )
         };
         view.handle_backend_event(ack(), cx);
-        assert!(view.queued_submissions[0].acknowledged);
-        assert!(!view.queued_submissions[1].acknowledged, "FIFO confirmation");
+        assert!(view.prompt_queue.queued_submissions[0].acknowledged);
+        assert!(!view.prompt_queue.queued_submissions[1].acknowledged, "FIFO confirmation");
         view.handle_backend_event(ack(), cx);
-        assert!(view.queued_submissions.iter().all(|entry| entry.acknowledged));
+        assert!(view.prompt_queue.queued_submissions.iter().all(|entry| entry.acknowledged));
         view.handle_backend_event(ack(), cx);
-        assert_eq!(view.queued_submissions.len(), 2, "stale ack changes nothing");
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 2, "stale ack changes nothing");
         assert!(view.pending_submission.is_none());
     });
 }
@@ -121,9 +121,9 @@ fn queued_ack_demotes_an_in_flight_immediate_submit(cx: &mut TestAppContext) {
             cx,
         );
         assert!(view.pending_submission.is_none());
-        assert_eq!(view.queued_submissions.len(), 1);
-        assert_eq!(view.queued_submissions[0].prompt, "gap submit");
-        assert!(view.queued_submissions[0].acknowledged);
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
+        assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "gap submit");
+        assert!(view.prompt_queue.queued_submissions[0].acknowledged);
         assert!(view.running, "demotion keeps the running state");
     });
 }
@@ -133,7 +133,7 @@ fn immediate_ack_promotes_a_queued_entry_when_idle_first(cx: &mut TestAppContext
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-promoted".to_string(),
             entry_id: None,
             prompt: "promoted".to_string(),
@@ -151,7 +151,7 @@ fn immediate_ack_promotes_a_queued_entry_when_idle_first(cx: &mut TestAppContext
         // list (the service publishes no queue snapshot on immediate
         // dispatch, so keeping it would strand the row), while its
         // transcript echo stays as the running turn's user row.
-        assert!(view.queued_submissions.is_empty(), "promoted entry leaves the pending list");
+        assert!(view.prompt_queue.queued_submissions.is_empty(), "promoted entry leaves the pending list");
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
         assert!(view.transcript.items().any(|item| item.text == "promoted"), "echo stays as history");
         assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
@@ -168,7 +168,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
         // the queued entry arrived after and awaits its own ack.
         view.active_turn_id = Some("turn-1".to_string());
         view.running = true;
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-newer".to_string(),
             entry_id: None,
             prompt: "newer".to_string(),
@@ -182,7 +182,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
             ),
             cx,
         );
-        assert!(!view.queued_submissions[0].acknowledged, "newer entry keeps awaiting its own ack");
+        assert!(!view.prompt_queue.queued_submissions[0].acknowledged, "newer entry keeps awaiting its own ack");
         assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
         assert!(view.running);
         view.handle_backend_event(
@@ -192,7 +192,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
             ),
             cx,
         );
-        assert!(view.queued_submissions[0].acknowledged, "its own ack confirms it");
+        assert!(view.prompt_queue.queued_submissions[0].acknowledged, "its own ack confirms it");
     });
 }
 
@@ -237,8 +237,8 @@ fn queue_status_reconciles_dispatched_and_ignores_foreign_sessions(cx: &mut Test
             })),
             cx,
         );
-        assert_eq!(view.queued_submissions.len(), 3, "foreign session ignored");
-        assert_eq!(view.queue_dropped_total, 0);
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 3, "foreign session ignored");
+        assert_eq!(view.prompt_queue.queue_dropped_total, 0);
 
         view.handle_backend_event(
             BackendEvent::TurnQueueStatus(serde_json::json!({
@@ -249,18 +249,23 @@ fn queue_status_reconciles_dispatched_and_ignores_foreign_sessions(cx: &mut Test
             })),
             cx,
         );
-        assert_eq!(view.queue_depth, 1);
-        assert_eq!(view.queue_previews, vec!["waiting".to_string()]);
-        assert_eq!(view.queue_dropped_total, 0);
-        let prompts: Vec<&str> = view.queued_submissions.iter().map(|entry| entry.prompt.as_str()).collect();
+        assert_eq!(view.prompt_queue.queue_depth, 1);
+        assert_eq!(view.prompt_queue.queue_previews, vec!["waiting".to_string()]);
+        assert_eq!(view.prompt_queue.queue_dropped_total, 0);
+        let prompts: Vec<&str> = view
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .map(|entry| entry.prompt.as_str())
+            .collect();
         assert_eq!(prompts, vec!["waiting", "in-flight"], "dispatched confirmed entry leaves from the front");
-        assert!(!view.queued_submissions[1].acknowledged, "unconfirmed entry is never truncated");
+        assert!(!view.prompt_queue.queued_submissions[1].acknowledged, "unconfirmed entry is never truncated");
         assert_eq!(view.transcript.len(), rows_before + 1, "dispatch adds the transcript echo");
         assert!(view.transcript.items().any(|item| item.text == "dispatched"));
         assert!(!view.transcript.items().any(|item| item.text == "waiting"));
 
         view.handle_backend_event(BackendEvent::TurnQueueStatus(serde_json::json!({"bogus": true})), cx);
-        assert_eq!(view.queue_depth, 1, "malformed status ignored");
+        assert_eq!(view.prompt_queue.queue_depth, 1, "malformed status ignored");
     });
 }
 
@@ -288,218 +293,18 @@ fn submit_error_drops_oldest_unconfirmed_and_keeps_the_turn(cx: &mut TestAppCont
             },
             cx,
         );
-        let prompts: Vec<&str> = view.queued_submissions.iter().map(|entry| entry.prompt.as_str()).collect();
+        let prompts: Vec<&str> = view
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .map(|entry| entry.prompt.as_str())
+            .collect();
         assert_eq!(prompts, vec!["doomed"], "only the oldest unconfirmed entry is dropped");
         assert_eq!(view.transcript.len(), rows_before, "rejected draft never enters the transcript");
         assert!(view.running, "running turn is untouched");
         assert_eq!(view.active_turn_id.as_deref(), Some("turn-1"));
         assert!(view.error.is_some());
     });
-}
-
-#[gpui_kit::test]
-fn take_latest_restores_newest_text_into_composer(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("session".to_string());
-            view.running = true;
-            view.enqueue_queued_submission(queued_draft("older"), false, cx)
-                .expect("queue older");
-            view.enqueue_queued_submission(queued_draft("newer"), false, cx)
-                .expect("queue newer");
-            assert!(view.confirm_oldest_queued_submission(None));
-            assert!(view.confirm_oldest_queued_submission(None));
-            view.take_latest_queued(cx);
-            assert!(view.take_latest_pending);
-            view.take_latest_queued(cx);
-        });
-        // Two queued submits first, then exactly one take-latest (the duplicate
-        // take is suppressed).
-        for _ in 0..2 {
-            let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
-                panic!("expected queued submit");
-            };
-            assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
-        }
-        let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-            panic!("expected take-latest request");
-        };
-        assert_eq!(method, vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST);
-        assert_eq!(params, serde_json::json!({ "sessionId": "session" }));
-        assert!(requests.try_recv().is_err());
-        view.update(cx, |view, cx| {
-            view.event_tx
-                .try_send(submit_response(
-                    vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST,
-                    serde_json::json!({ "sessionId": "session", "text": "newer", "queueDepth": 1 }),
-                ))
-                .unwrap();
-            let _batch_full = view.drain_events(window, cx);
-            assert!(!view.take_latest_pending);
-            assert_eq!(view.queue_depth, 1);
-            let prompts: Vec<&str> = view.queued_submissions.iter().map(|entry| entry.prompt.as_str()).collect();
-            assert_eq!(prompts, vec!["older"]);
-            assert_eq!(
-                view.composer_panel.composer.read(cx).value(),
-                "newer",
-                "popped text restores into the composer"
-            );
-            assert!(!view.transcript.items().any(|item| item.text == "newer"), "popped echo row is removed");
-            assert!(!view.transcript.items().any(|item| item.text == "older"));
-        });
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn alt_up_keypress_pops_newest_queued_into_composer(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("session".to_string());
-            view.running = true;
-            view.enqueue_queued_submission(queued_draft("older"), false, cx)
-                .expect("queue older");
-            view.enqueue_queued_submission(queued_draft("newer"), false, cx)
-                .expect("queue newer");
-            assert!(view.confirm_oldest_queued_submission(None));
-            assert!(view.confirm_oldest_queued_submission(None));
-            view.composer_panel.composer.update(cx, |state, cx| {
-                state.set_value("wip", window, cx);
-                state.focus(window, cx);
-            });
-        });
-        window.render_frame(cx);
-        window.press("alt-up", cx);
-        assert!(!view.read(cx).take_latest_pending, "non-empty draft blocks the pop");
-        view.update(cx, |view, cx| {
-            view.composer_panel
-                .composer
-                .update(cx, |state, cx| state.set_value("", window, cx));
-        });
-        window.press("alt-up", cx);
-        assert!(view.read(cx).take_latest_pending);
-    })
-    .unwrap();
-    for _ in 0..2 {
-        let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
-            panic!("expected queued submit");
-        };
-        assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
-    }
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("expected take-latest request");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST);
-    assert_eq!(params, serde_json::json!({ "sessionId": "session" }));
-    assert!(requests.try_recv().is_err(), "one keypress sends exactly one take-latest");
-}
-
-#[gpui_kit::test]
-fn take_latest_keeps_draft_and_retains_popped_text(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("session".to_string());
-            view.running = true;
-            view.enqueue_queued_submission(queued_draft("queued"), false, cx)
-                .expect("queue");
-            assert!(view.confirm_oldest_queued_submission(None));
-            view.composer_panel
-                .composer
-                .update(cx, |state, cx| state.set_value("fresh draft", window, cx));
-            view.take_latest_queued(cx);
-            assert!(!view.take_latest_pending, "non-empty composer blocks take-latest");
-        });
-        assert!(requests.try_recv().is_ok(), "queued submit");
-        assert!(requests.try_recv().is_err(), "no take-latest request sent");
-        view.update(cx, |view, cx| {
-            // A draft typed during the round trip retains the popped text instead.
-            view.composer_panel
-                .composer
-                .update(cx, |state, cx| state.set_value("", window, cx));
-            view.take_latest_queued(cx);
-            assert!(view.take_latest_pending);
-            view.composer_panel
-                .composer
-                .update(cx, |state, cx| state.set_value("typed meanwhile", window, cx));
-            view.handle_backend_event(
-                submit_response(
-                    vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST,
-                    serde_json::json!({ "sessionId": "session", "text": "queued", "queueDepth": 0 }),
-                ),
-                cx,
-            );
-            assert!(!view.take_latest_pending);
-            assert!(view.queued_submissions.is_empty());
-            assert_eq!(
-                view.composer_panel.composer.read(cx).value(),
-                "typed meanwhile",
-                "live draft is never clobbered"
-            );
-            assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("queued"));
-        });
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn take_latest_empty_and_error_responses_clear_pending(cx: &mut TestAppContext) {
-    let (_window, view) = open_desktop(cx);
-    let (commands, _requests) = tokio::sync::mpsc::channel(2);
-    view.update(cx, |view, cx| {
-        view.backend = Some(BackendHandle { commands });
-        view.selected_session_id = Some("session".to_string());
-        view.queue_depth = 1;
-        view.take_latest_queued(cx);
-        assert!(view.take_latest_pending);
-        view.handle_backend_event(
-            submit_response(
-                vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST,
-                serde_json::json!({ "sessionId": "session", "text": null, "queueDepth": 0 }),
-            ),
-            cx,
-        );
-        assert!(!view.take_latest_pending);
-        assert_eq!(view.queue_depth, 0);
-        assert!(view.composer_panel.pending_composer_restore.is_none());
-
-        view.take_latest_pending = true;
-        view.handle_backend_event(
-            BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST.to_string(),
-                result: None,
-                error: Some("gone".to_string()),
-            },
-            cx,
-        );
-        assert!(!view.take_latest_pending, "error releases the in-flight guard");
-    });
-}
-
-#[gpui_kit::test]
-fn take_latest_skips_empty_queue_without_a_request(cx: &mut TestAppContext) {
-    let (_window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(2);
-    view.update(cx, |view, cx| {
-        view.backend = Some(BackendHandle { commands });
-        view.selected_session_id = Some("session".to_string());
-        view.take_latest_queued(cx);
-        assert!(!view.take_latest_pending);
-        view.queue_depth = 1;
-        view.backend = None;
-        view.take_latest_queued(cx);
-        assert!(!view.take_latest_pending, "no backend sends nothing and reports no error");
-        assert!(view.error.is_none());
-    });
-    assert!(requests.try_recv().is_err());
 }
 
 #[gpui_kit::test]
@@ -511,14 +316,14 @@ fn remove_button_sends_remove_request_and_drops_the_row(cx: &mut TestAppContext)
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: "echo-older".into(),
                 entry_id: None,
                 prompt: "older".into(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
             });
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: "echo-newer".into(),
                 entry_id: Some("qe-2".into()),
                 prompt: "newer".into(),
@@ -542,7 +347,13 @@ fn remove_button_sends_remove_request_and_drops_the_row(cx: &mut TestAppContext)
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.remove_queued_submission("echo-newer", cx);
-            assert!(view.queued_submissions.iter().all(|entry| entry.echo_id != "echo-newer"), "optimistic row hides");
+            assert!(
+                view.prompt_queue
+                    .queued_submissions
+                    .iter()
+                    .all(|entry| entry.echo_id != "echo-newer"),
+                "optimistic row hides"
+            );
         });
     })
     .unwrap();
@@ -562,7 +373,7 @@ fn steer_keeps_the_row_until_the_service_confirms(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
             view.running = true;
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: "echo-steer".into(),
                 entry_id: Some("qe-1".into()),
                 prompt: "ship it".into(),
@@ -574,8 +385,8 @@ fn steer_keeps_the_row_until_the_service_confirms(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click(super::super::queue::queued_steer_element_id(0, Some("echo-steer")), cx);
         let view = view.read(cx);
-        assert_eq!(view.queued_submissions.len(), 1, "the row waits for confirmation");
-        assert!(view.steer_pending.contains_key("echo-steer"));
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "the row waits for confirmation");
+        assert!(view.prompt_queue.steer_pending.contains_key("echo-steer"));
         assert!(!view.transcript.items().any(|item| item.text == "ship it"));
     })
     .unwrap();
@@ -600,7 +411,7 @@ fn remove_without_a_bound_entry_id_is_suppressed(cx: &mut TestAppContext) {
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session".to_string());
         view.running = true;
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-optimistic".into(),
             entry_id: None,
             prompt: "optimistic".into(),
@@ -608,7 +419,7 @@ fn remove_without_a_bound_entry_id_is_suppressed(cx: &mut TestAppContext) {
             acknowledged: false,
         });
         view.remove_queued_submission("echo-optimistic", cx);
-        assert_eq!(view.queued_submissions.len(), 1, "unaddressed entry cannot be optimistically removed");
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "unaddressed entry cannot be optimistically removed");
     });
     assert!(requests.try_recv().is_err(), "no remove request without a service id");
 }
@@ -627,7 +438,7 @@ fn queue_panel_state_tracks_entries_and_depth(cx: &mut TestAppContext) {
         view.retained_submission = Some(queued_draft("retained"));
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden, "running with nothing queued shows nothing");
         view.retained_submission = None;
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-1".to_string(),
             entry_id: None,
             prompt: "queued".to_string(),
@@ -635,10 +446,10 @@ fn queue_panel_state_tracks_entries_and_depth(cx: &mut TestAppContext) {
             acknowledged: false,
         });
         assert_eq!(view.queue_panel_state(), QueuePanelState::Entries);
-        view.queued_submissions.clear();
+        view.prompt_queue.queued_submissions.clear();
         view.running = false;
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
-        view.queue_depth = 2;
+        view.prompt_queue.queue_depth = 2;
         assert_eq!(view.queue_panel_state(), QueuePanelState::Entries, "authoritative depth shows previews");
     });
 }
@@ -662,13 +473,14 @@ fn inline_edit_commits_a_queued_prompt_in_place(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.queued_submissions.push(bound_queued_entry("old"));
+            view.prompt_queue.queued_submissions.push(bound_queued_entry("old"));
             view.start_queue_edit("echo-old", window, cx);
-            assert_eq!(view.editing_queue_echo_id.as_deref(), Some("echo-old"));
+            assert_eq!(view.prompt_queue.editing_queue_echo_id.as_deref(), Some("echo-old"));
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.queue_edit_input
+            view.prompt_queue
+                .queue_edit_input
                 .update(cx, |input, cx| input.set_value("revised", window, cx));
         });
         view.update(cx, |view, cx| view.commit_queue_edit(window, cx));
@@ -683,9 +495,9 @@ fn inline_edit_commits_a_queued_prompt_in_place(cx: &mut TestAppContext) {
         serde_json::from_value(params.clone()).expect("edit params must decode into the protocol DTO");
     assert_eq!(decoded.text, "revised");
     view.update(cx, |view, _| {
-        assert_eq!(view.queued_submissions[0].prompt, "revised", "mirror updates optimistically");
-        assert!(view.editing_queue_echo_id.is_none(), "editor closes after commit");
-        assert!(view.queue_edit_pending.is_some(), "pre-edit text retained for error rollback");
+        assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "revised", "mirror updates optimistically");
+        assert!(view.prompt_queue.editing_queue_echo_id.is_none(), "editor closes after commit");
+        assert!(view.prompt_queue.queue_edit_pending.is_some(), "pre-edit text retained for error rollback");
         assert!(requests.try_recv().is_err());
     });
 }
@@ -699,21 +511,22 @@ fn inline_edit_cancel_leaves_the_prompt_untouched(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.queued_submissions.push(bound_queued_entry("old"));
+            view.prompt_queue.queued_submissions.push(bound_queued_entry("old"));
             view.start_queue_edit("echo-old", window, cx);
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.queue_edit_input
+            view.prompt_queue
+                .queue_edit_input
                 .update(cx, |input, cx| input.set_value("discarded", window, cx));
         });
         view.update(cx, |view, cx| view.cancel_queue_edit(window, cx));
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert_eq!(view.queued_submissions[0].prompt, "old");
-        assert!(view.editing_queue_echo_id.is_none());
-        assert!(view.queue_edit_pending.is_none());
+        assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "old");
+        assert!(view.prompt_queue.editing_queue_echo_id.is_none());
+        assert!(view.prompt_queue.queue_edit_pending.is_none());
     });
     assert!(requests.try_recv().is_err(), "cancel sends no request");
 }
@@ -723,7 +536,7 @@ fn inline_edit_is_unavailable_for_unbound_rows(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.queued_submissions.push(QueuedSubmission {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: "echo-optimistic".into(),
                 entry_id: None,
                 prompt: "new".into(),
@@ -731,7 +544,7 @@ fn inline_edit_is_unavailable_for_unbound_rows(cx: &mut TestAppContext) {
                 acknowledged: false,
             });
             view.start_queue_edit("echo-optimistic", window, cx);
-            assert!(view.editing_queue_echo_id.is_none(), "no wire id means no service address");
+            assert!(view.prompt_queue.editing_queue_echo_id.is_none(), "no wire id means no service address");
         });
     })
     .unwrap();
@@ -753,7 +566,7 @@ fn queue_drops_surface_a_cumulative_error_once_per_increase(cx: &mut TestAppCont
         );
         let error = view.error.clone().expect("drop error");
         assert!(error.contains('3'), "{error}");
-        assert_eq!(view.queue_dropped_total, 3);
+        assert_eq!(view.prompt_queue.queue_dropped_total, 3);
         view.handle_backend_event(
             BackendEvent::TurnQueueStatus(serde_json::json!({
                 "sessionId": "session",
@@ -795,7 +608,7 @@ fn batched_submit_marks_queued_but_never_immediate(cx: &mut TestAppContext) {
                 .composer
                 .update(cx, |state, cx| state.set_value("batched prompt", window, cx));
             view.submit_batched_prompt(window, cx);
-            assert_eq!(view.queued_submissions.len(), 1);
+            assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
         });
     })
     .unwrap();
@@ -831,8 +644,8 @@ fn busy_tab_and_enter_submit_queue_intents_without_a_transcript_echo(cx: &mut Te
             window.press(key, cx);
             let view = view.read(cx);
             assert_eq!(view.composer_panel.composer.read(cx).value(), "");
-            assert_eq!(view.queued_submissions.len(), index + 1);
-            assert_eq!(view.queued_submissions[index].prompt, prompt);
+            assert_eq!(view.prompt_queue.queued_submissions.len(), index + 1);
+            assert_eq!(view.prompt_queue.queued_submissions[index].prompt, prompt);
             assert!(!view.transcript.items().any(|item| item.text == prompt));
         })
         .unwrap();
@@ -861,37 +674,37 @@ fn queue_state_clears_on_session_reset_and_service_exit(cx: &mut TestAppContext)
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-1".to_string(),
             entry_id: None,
             prompt: "queued".to_string(),
             user_attachments: Vec::new(),
             acknowledged: true,
         });
-        view.queue_depth = 1;
-        view.queue_previews = vec!["queued".to_string()];
-        view.queue_dropped_total = 3;
-        view.take_latest_pending = true;
+        view.prompt_queue.queue_depth = 1;
+        view.prompt_queue.queue_previews = vec!["queued".to_string()];
+        view.prompt_queue.queue_dropped_total = 3;
+        view.prompt_queue.take_latest_pending = true;
         view.composer_panel.pending_composer_restore = Some("restoring".to_string());
         view.reset_session_state();
-        assert!(view.queued_submissions.is_empty());
-        assert_eq!(view.queue_depth, 0);
-        assert!(view.queue_previews.is_empty());
-        assert_eq!(view.queue_dropped_total, 0);
-        assert!(!view.take_latest_pending);
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+        assert_eq!(view.prompt_queue.queue_depth, 0);
+        assert!(view.prompt_queue.queue_previews.is_empty());
+        assert_eq!(view.prompt_queue.queue_dropped_total, 0);
+        assert!(!view.prompt_queue.take_latest_pending);
         assert!(view.composer_panel.pending_composer_restore.is_none());
 
-        view.queued_submissions.push(QueuedSubmission {
+        view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-2".to_string(),
             entry_id: None,
             prompt: "queued".to_string(),
             user_attachments: Vec::new(),
             acknowledged: false,
         });
-        view.take_latest_pending = true;
+        view.prompt_queue.take_latest_pending = true;
         view.handle_backend_event(BackendEvent::Exited { status: None, authentication_required: false }, cx);
-        assert!(view.queued_submissions.is_empty());
-        assert!(!view.take_latest_pending);
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+        assert!(!view.prompt_queue.take_latest_pending);
     });
 }
 
@@ -950,7 +763,7 @@ fn demoted_submit_releases_thumbnails_with_its_attachments(cx: &mut TestAppConte
             cx,
         );
         assert!(view.pending_submission.is_none());
-        assert_eq!(view.queued_submissions.len(), 1, "the ack demotes the in-flight submit");
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "the ack demotes the in-flight submit");
         assert!(
             view.attachment_thumbnails.is_empty(),
             "queue entries keep no attachments, so demotion must release the thumbnails"

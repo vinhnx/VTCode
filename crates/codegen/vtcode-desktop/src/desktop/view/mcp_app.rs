@@ -78,7 +78,7 @@ impl DesktopView {
     /// engine yet and the service rejects it at MCP startup, so previews never
     /// arrive under it either.
     pub(super) fn mcp_apps_preview_enabled(&self) -> bool {
-        self.cli_config_settings.as_ref().is_some_and(|snapshot| {
+        self.config_page.cli_config_settings.as_ref().is_some_and(|snapshot| {
             snapshot.settings.iter().any(|setting| {
                 setting.path == MCP_APPS_TIER_PATH && setting.value.as_str() == Some(MCP_APPS_TIER_STATIC)
             })

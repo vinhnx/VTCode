@@ -26,13 +26,14 @@ fn disconnected_config_catalog_cannot_be_edited(cx: &mut TestAppContext) {
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
     view.update(cx, |view, _| {
         view.workspace = Some("/workspace".into());
-        view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-            settings: Vec::new(),
-            target_versions: Vec::new(),
-            omitted_sensitive: 0,
-            omitted_large: 0,
-            omitted_limit: 0,
-        }));
+        view.config_page.cli_config_settings =
+            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                settings: Vec::new(),
+                target_versions: Vec::new(),
+                omitted_sensitive: 0,
+                omitted_large: 0,
+                omitted_limit: 0,
+            }));
         assert!(!view.can_edit_cli_settings());
         view.backend = Some(BackendHandle { commands });
         assert!(view.can_edit_cli_settings());
@@ -50,12 +51,13 @@ fn interrupted_config_write_unlocks_editor_and_reports_uncertain_outcome(cx: &mu
         BackendEvent::LaunchFailed("service failed".into()),
     ] {
         view.update(cx, |view, cx| {
-            view.config_write_pending = true;
-            view.config_editor_error = None;
+            view.config_page.config_write_pending = true;
+            view.config_page.config_editor_error = None;
             view.handle_backend_event(event, cx);
-            assert!(!view.config_write_pending);
+            assert!(!view.config_page.config_write_pending);
             assert!(
-                view.config_editor_error
+                view.config_page
+                    .config_editor_error
                     .as_deref()
                     .is_some_and(|error| error.contains("outcome is unknown"))
             );

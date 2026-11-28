@@ -48,8 +48,8 @@ impl DesktopView {
             self.composer_panel.resources_loading = false;
         }
         if method == protocol::method::CONFIG_SETTINGS_WRITE {
-            self.config_write_pending = false;
-            self.config_editor_error = Some(error.clone());
+            self.config_page.config_write_pending = false;
+            self.config_page.config_editor_error = Some(error.clone());
         }
         if method == protocol::method::WORKSPACE_TRUST_UPDATE {
             self.fail_workspace_trust(error, cx);
@@ -131,11 +131,16 @@ impl DesktopView {
                 self.cancel_requested = false;
                 self.cancel_request_sent = false;
                 self.drop_armed_running_switch();
-            } else if let Some(index) = self.queued_submissions.iter().position(|entry| !entry.acknowledged) {
+            } else if let Some(index) = self
+                .prompt_queue
+                .queued_submissions
+                .iter()
+                .position(|entry| !entry.acknowledged)
+            {
                 // The failed submit is the oldest unconfirmed
                 // queued entry (FIFO); the running turn it waited
                 // on is untouched.
-                let entry = self.queued_submissions.remove(index);
+                let entry = self.prompt_queue.queued_submissions.remove(index);
                 self.transcript.remove(&entry.echo_id);
             }
         } else if method == protocol::method::TURN_CANCEL {
@@ -158,16 +163,20 @@ impl DesktopView {
                 }
             }
         } else if method == protocol::method::TURN_QUEUE_TAKE_LATEST {
-            self.take_latest_pending = false;
+            self.prompt_queue.take_latest_pending = false;
         } else if method == protocol::method::TURN_STEER {
             // Leave the row queued: a rejected steer must not lose the prompt.
-            if let Some(echo_id) = self.steer_pending.keys().next().cloned() {
-                let _ = self.steer_pending.remove(&echo_id);
+            if let Some(echo_id) = self.prompt_queue.steer_pending.keys().next().cloned() {
+                let _ = self.prompt_queue.steer_pending.remove(&echo_id);
             }
         } else if method == protocol::method::TURN_QUEUE_EDIT {
             // Restore the pre-edit prompt the service still holds.
-            if let Some((echo_id, original)) = self.queue_edit_pending.take()
-                && let Some(entry) = self.queued_submissions.iter_mut().find(|entry| entry.echo_id == echo_id)
+            if let Some((echo_id, original)) = self.prompt_queue.queue_edit_pending.take()
+                && let Some(entry) = self
+                    .prompt_queue
+                    .queued_submissions
+                    .iter_mut()
+                    .find(|entry| entry.echo_id == echo_id)
             {
                 entry.prompt = original;
             }

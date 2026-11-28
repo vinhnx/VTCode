@@ -94,43 +94,44 @@ fn gutter_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut 
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
-        view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-            settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                path: "agent.default_model".into(),
-                value: serde_json::json!("model-a"),
-                origin: Some("workspace".into()),
-                label: Some("Default model".into()),
-                type_name: Some("string".into()),
-                default_value: None,
-                description: None,
-                options: Vec::new(),
-                group: None,
-                group_description: None,
-                editable: true,
-            }],
-            target_versions: Vec::new(),
-            omitted_sensitive: 0,
-            omitted_large: 0,
-            omitted_limit: 0,
-        }));
+        view.config_page.cli_config_settings =
+            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                    path: "agent.default_model".into(),
+                    value: serde_json::json!("model-a"),
+                    origin: Some("workspace".into()),
+                    label: Some("Default model".into()),
+                    type_name: Some("string".into()),
+                    default_value: None,
+                    description: None,
+                    options: Vec::new(),
+                    group: None,
+                    group_description: None,
+                    editable: true,
+                }],
+                target_versions: Vec::new(),
+                omitted_sensitive: 0,
+                omitted_large: 0,
+                omitted_limit: 0,
+            }));
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
-            view.config_write_pending = true;
+            view.config_page.config_write_pending = true;
         });
         window.render_frame(cx);
         // A write in flight pins everything, like the Back path.
         click_editor_scrim(window, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some(), "write pins the editor");
+        assert!(view.read(cx).config_page.config_editor.is_some(), "write pins the editor");
         assert!(view.read(cx).current_route() == Route::Settings);
         // Idle editor closes first as one interior step, staying on Settings.
-        view.update(cx, |view, _| view.config_write_pending = false);
+        view.update(cx, |view, _| view.config_page.config_write_pending = false);
         click_editor_scrim(window, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none());
+        assert!(view.read(cx).config_page.config_editor.is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
         // An armed capture cancels the same way, without asking.
         view.update(cx, |view, _| {
@@ -171,25 +172,26 @@ fn enum_editor_selection_dirt_holds_for_the_prompt(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
         view.backend = Some(BackendHandle { commands });
-        view.cli_config_settings = Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-            settings: vec![vtcode_desktop_protocol::ConfigSetting {
-                path: "provider.openai.service_tier".into(),
-                value: serde_json::json!("auto"),
-                origin: Some("user".into()),
-                label: Some("Service tier".into()),
-                type_name: Some("string".into()),
-                default_value: None,
-                description: None,
-                options: vec!["auto".into(), "fast".into()],
-                group: None,
-                group_description: None,
-                editable: true,
-            }],
-            target_versions: Vec::new(),
-            omitted_sensitive: 0,
-            omitted_large: 0,
-            omitted_limit: 0,
-        }));
+        view.config_page.cli_config_settings =
+            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
+                settings: vec![vtcode_desktop_protocol::ConfigSetting {
+                    path: "provider.openai.service_tier".into(),
+                    value: serde_json::json!("auto"),
+                    origin: Some("user".into()),
+                    label: Some("Service tier".into()),
+                    type_name: Some("string".into()),
+                    default_value: None,
+                    description: None,
+                    options: vec!["auto".into(), "fast".into()],
+                    group: None,
+                    group_description: None,
+                    editable: true,
+                }],
+                target_versions: Vec::new(),
+                omitted_sensitive: 0,
+                omitted_large: 0,
+                omitted_limit: 0,
+            }));
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
@@ -201,7 +203,7 @@ fn enum_editor_selection_dirt_holds_for_the_prompt(cx: &mut TestAppContext) {
         // Untouched selection: the scrim press closes the editor.
         click_editor_scrim(window, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none(), "clean selection dismisses");
+        assert!(view.read(cx).config_page.config_editor.is_none(), "clean selection dismisses");
         // Changed selection: holds for the prompt.
         view.update(cx, |view, cx| {
             view.open_cli_config_editor("provider.openai.service_tier".into(), window, cx);
@@ -214,7 +216,7 @@ fn enum_editor_selection_dirt_holds_for_the_prompt(cx: &mut TestAppContext) {
         window.render_frame(cx);
         click_editor_scrim(window, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_some(), "changed selection waits for the prompt");
+        assert!(view.read(cx).config_page.config_editor.is_some(), "changed selection waits for the prompt");
         view.update(cx, |view, cx| {
             view.discard_after_confirm(
                 DiscardIntent::CloseConfigEditor("provider.openai.service_tier".into()),
@@ -223,7 +225,7 @@ fn enum_editor_selection_dirt_holds_for_the_prompt(cx: &mut TestAppContext) {
             );
         });
         window.render_frame(cx);
-        assert!(view.read(cx).config_editor.is_none(), "confirmed discard closes the editor");
+        assert!(view.read(cx).config_page.config_editor.is_none(), "confirmed discard closes the editor");
     })
     .unwrap();
 }
