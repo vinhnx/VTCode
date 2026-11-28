@@ -101,4 +101,61 @@ pub(super) fn benchmarks(c: &mut Criterion) {
             })
         })
     });
+
+    spawn_cost_by_parent_memory(c, &runtime, &workspace_root);
+}
+
+/// Launch latency as the parent's heap grows. `fork` + `exec` (forced here by
+/// changing the child's PATH with a bare program name, a real std fallback
+/// trigger) copies address-space bookkeeping, so it scales with parent memory;
+/// `posix_spawn` and the native pipe launcher should stay flat.
+fn spawn_cost_by_parent_memory(c: &mut Criterion, runtime: &Runtime, workspace_root: &std::path::Path) {
+    let mut group = c.benchmark_group("runner_spawn_parent_memory");
+    let _ = group.sample_size(20);
+    let mut heap: Vec<Vec<u8>> = Vec::new();
+    for gib in [0_usize, 1] {
+        grow_fragmented_heap(&mut heap, gib << 30);
+        let _ = group.bench_function(BenchmarkId::new("std_posix_spawn", gib), |b| {
+            b.iter(|| black_box(std::process::Command::new("/usr/bin/true").status().expect("posix_spawn")))
+        });
+        let _ = group.bench_function(BenchmarkId::new("std_fork_exec", gib), |b| {
+            b.iter(|| {
+                black_box(
+                    std::process::Command::new("true")
+                        .env("PATH", "/usr/bin:/bin")
+                        .status()
+                        .expect("fork+exec"),
+                )
+            })
+        });
+        let _ = group.bench_function(BenchmarkId::new("pipe_session", gib), |b| {
+            b.iter(|| {
+                runtime.block_on(async {
+                    let process = spawn_process_with_options(PipeSpawnOptions::new("/usr/bin/true", workspace_root))
+                        .await
+                        .expect("spawn pipe");
+                    black_box(process.exit_rx.await.expect("exit"))
+                })
+            })
+        });
+    }
+    group.finish();
+    drop(black_box(heap));
+}
+
+/// Touch `target` bytes spread over many mid-sized allocations, like a long
+/// agent session, rather than one region that is cheap to duplicate.
+fn grow_fragmented_heap(heap: &mut Vec<Vec<u8>>, target: usize) {
+    let mut total: usize = heap.iter().map(Vec::len).sum();
+    let mut size_class = 0_u32;
+    while total < target {
+        let len = (64 << 10) << (size_class % 5);
+        let mut block = vec![0_u8; len];
+        for byte in block.iter_mut().step_by(4_096) {
+            *byte = 1;
+        }
+        total += len;
+        size_class += 1;
+        heap.push(block);
+    }
 }
