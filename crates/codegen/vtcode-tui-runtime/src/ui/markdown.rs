@@ -1,6 +1,6 @@
 use crate::ui::theme::{self, ThemeStyles};
 use anstyle::Style;
-use vtcode_core::config::loader::SyntaxHighlightingConfig;
+use vtcode_config::loader::SyntaxHighlightingConfig;
 
 pub use vtcode_commons::ui_protocol::CodeBlockWeight;
 

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use unicode_width::UnicodeWidthStr;
 use vtcode_commons::diff_paths::looks_like_diff_content;
 use vtcode_commons::ui_protocol::ToolOutputId;
-use vtcode_core::config::loader::SyntaxHighlightingConfig;
+use vtcode_config::loader::SyntaxHighlightingConfig;
 
 pub(super) fn contains_markdown_fence(text: &str) -> bool {
     text.contains("```") || text.contains("~~~")
@@ -658,7 +658,7 @@ impl InlineSink {
     ) -> Result<()> {
         let text_storage;
         let text = if kind == InlineMessageKind::Agent {
-            text_storage = vtcode_core::utils::ansi_parser::strip_ansi(text);
+            text_storage = vtcode_commons::ansi::strip_ansi(text);
             &text_storage
         } else {
             text

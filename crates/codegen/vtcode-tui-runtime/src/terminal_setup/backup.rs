@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use chrono::Local;
 use std::fs;
 use std::path::{Path, PathBuf};
-use vtcode_core::utils::file_utils::ensure_dir_exists_sync;
+use vtcode_commons::fs::ensure_dir_exists_sync;
 
 use super::detector::TerminalType;
 

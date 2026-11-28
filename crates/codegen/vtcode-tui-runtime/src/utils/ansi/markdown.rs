@@ -42,7 +42,7 @@ impl AnsiRenderer {
         // Strip ANSI codes from agent response to prevent interference with markdown rendering
         let text_storage;
         let text = if matches!(style, MessageStyle::Response) {
-            text_storage = vtcode_core::utils::ansi_parser::strip_ansi(text);
+            text_storage = vtcode_commons::ansi::strip_ansi(text);
             &text_storage
         } else {
             text
@@ -51,7 +51,7 @@ impl AnsiRenderer {
         if let Some(sink) = &mut self.sink {
             // Read terminal width fresh so tables adapt to resizes.
             if sink.table_max_width_override.is_none()
-                && let Some((w, _)) = vtcode_core::utils::tty::terminal_size()
+                && let Some((w, _)) = crate::utils::terminal_size()
             {
                 sink.table_max_width = Some(w as usize);
             }

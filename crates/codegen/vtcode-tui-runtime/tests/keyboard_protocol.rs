@@ -1,6 +1,6 @@
 //! Keyboard-protocol flag mapping tests (moved with the TUI runtime).
 
-use vtcode_core::config::{KeyboardProtocolConfig, KeyboardProtocolMode};
+use vtcode_config::types::{KeyboardProtocolConfig, KeyboardProtocolMode};
 
 fn keyboard_protocol_to_flags_for_terminal(
     config: &KeyboardProtocolConfig,

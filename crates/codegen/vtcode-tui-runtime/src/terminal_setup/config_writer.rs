@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use std::io::Write;
 use std::path::Path;
 use tempfile::NamedTempFile;
-use vtcode_core::utils::file_utils::ensure_dir_exists_sync;
+use vtcode_commons::fs::ensure_dir_exists_sync;
 
 /// Configuration file format
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -13,8 +13,8 @@ use ratatui::crossterm::terminal::{
 };
 use tempfile::NamedTempFile;
 use tracing::debug;
+use vtcode_commons::fs::read_file_with_context_sync;
 use vtcode_commons::{EditorTarget, MultiErrors};
-use vtcode_core::utils::file_utils::read_file_with_context_sync;
 
 const TERMINAL_EVENT_DRAIN_WAIT: Duration = Duration::from_millis(10);
 

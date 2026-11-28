@@ -8,9 +8,9 @@ use crate::ui::tui::{
     InlineTheme, KeyboardProtocolSettings, LayoutModeOverride, ReasoningDisplayMode, SessionSurface, SlashCommandItem,
     UiMode,
 };
-use vtcode_core::config::KeyboardProtocolConfig;
-use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::config::types::ReasoningEffortLevel;
+use vtcode_config::loader::VTCodeConfig;
+use vtcode_config::types::KeyboardProtocolConfig;
+use vtcode_config::types::ReasoningEffortLevel;
 use vtcode_skills::command_slash::SlashCommandInfo;
 use vtcode_ui::tui::ui::theme::ThemeStyles as TuiThemeStyles;
 
@@ -31,7 +31,7 @@ pub fn reasoning_from_selection_string(s: &str) -> ReasoningEffortLevel {
 ///
 /// The `From` impl is owned by `vtcode-config` alongside the config type, so
 /// the conversion has a single definition shared by every surface.
-pub fn to_tui_surface(preference: vtcode_core::config::types::UiSurfacePreference) -> SessionSurface {
+pub fn to_tui_surface(preference: vtcode_config::types::UiSurfacePreference) -> SessionSurface {
     preference.into()
 }
 
@@ -104,11 +104,9 @@ pub fn to_tui_appearance(config: &VTCodeConfig) -> SessionAppearanceConfig {
     SessionAppearanceConfig {
         theme: config.agent.theme.clone(),
         ui_mode: match config.ui.display_mode {
-            vtcode_core::config::UiDisplayMode::Full => UiMode::Full,
-            vtcode_core::config::UiDisplayMode::Minimal | vtcode_core::config::UiDisplayMode::Unknown => {
-                UiMode::Minimal
-            }
-            vtcode_core::config::UiDisplayMode::Focused => UiMode::Focused,
+            vtcode_config::UiDisplayMode::Full => UiMode::Full,
+            vtcode_config::UiDisplayMode::Minimal | vtcode_config::UiDisplayMode::Unknown => UiMode::Minimal,
+            vtcode_config::UiDisplayMode::Focused => UiMode::Focused,
         },
         show_sidebar: config.ui.show_sidebar,
         min_content_width: 40,
@@ -119,19 +117,19 @@ pub fn to_tui_appearance(config: &VTCodeConfig) -> SessionAppearanceConfig {
         show_task_panel: config.ui.show_task_panel,
         message_block_spacing: if config.ui.message_block_spacing { 1 } else { 0 },
         layout_mode: match config.ui.layout_mode {
-            vtcode_core::config::LayoutModeOverride::Auto | vtcode_core::config::LayoutModeOverride::Unknown => {
+            vtcode_config::LayoutModeOverride::Auto | vtcode_config::LayoutModeOverride::Unknown => {
                 LayoutModeOverride::Auto
             }
-            vtcode_core::config::LayoutModeOverride::Compact => LayoutModeOverride::Compact,
-            vtcode_core::config::LayoutModeOverride::Standard => LayoutModeOverride::Standard,
-            vtcode_core::config::LayoutModeOverride::Wide => LayoutModeOverride::Wide,
+            vtcode_config::LayoutModeOverride::Compact => LayoutModeOverride::Compact,
+            vtcode_config::LayoutModeOverride::Standard => LayoutModeOverride::Standard,
+            vtcode_config::LayoutModeOverride::Wide => LayoutModeOverride::Wide,
         },
         reasoning_display_mode: match config.ui.reasoning_display_mode {
-            vtcode_core::config::ReasoningDisplayMode::Always => ReasoningDisplayMode::Always,
-            vtcode_core::config::ReasoningDisplayMode::Toggle | vtcode_core::config::ReasoningDisplayMode::Unknown => {
+            vtcode_config::ReasoningDisplayMode::Always => ReasoningDisplayMode::Always,
+            vtcode_config::ReasoningDisplayMode::Toggle | vtcode_config::ReasoningDisplayMode::Unknown => {
                 ReasoningDisplayMode::Toggle
             }
-            vtcode_core::config::ReasoningDisplayMode::Hidden => ReasoningDisplayMode::Hidden,
+            vtcode_config::ReasoningDisplayMode::Hidden => ReasoningDisplayMode::Hidden,
         },
         reasoning_visible_default: config.ui.reasoning_visible_default,
         thinking_display: config.ui.thinking_display,

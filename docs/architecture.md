@@ -262,6 +262,8 @@ The terminal UI now has a dedicated crate boundary:
 
 This separation lets external code import TUI types and session APIs from `vtcode-ui`, keeps host-specific
 integrations in `vtcode-tui-runtime`, and leaves `vtcode-core` free of the TUI stack for headless consumers.
+The edge runs one way: `vtcode-tui-runtime` depends on `vtcode-commons`, `vtcode-config`, `vtcode-ui`, and
+`vtcode-skills`, never on `vtcode-core` (guarded by `tests/dependency_boundary.rs`), so it builds without the hub.
 
 `vtcode-ui` now exposes standalone launch primitives (`SessionOptions`, `SessionSurface`, `KeyboardProtocolSettings`)
 plus host adapters (`host::HostAdapter`) so downstream projects can start sessions without importing

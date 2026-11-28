@@ -59,8 +59,7 @@ fn is_remote_link_target(target: &str) -> bool {
 }
 
 pub(super) fn terminal_table_content_width(indent: &str) -> Option<usize> {
-    vtcode_core::utils::tty::terminal_size()
-        .map(|(width, _)| usize::from(width).saturating_sub(UnicodeWidthStr::width(indent)))
+    crate::utils::terminal_size().map(|(width, _)| usize::from(width).saturating_sub(UnicodeWidthStr::width(indent)))
 }
 
 pub(super) fn transcript_table_frame_width(kind: InlineMessageKind, agent_label_frame_width: usize) -> usize {

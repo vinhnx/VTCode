@@ -12217,6 +12217,8 @@ version = "0.185.3"
 dependencies = [
  "anstream",
  "anstyle",
+ "anstyle-git",
+ "anstyle-ls",
  "anstyle-parse",
  "anyhow",
  "arc-swap",
@@ -12309,8 +12311,6 @@ version = "0.185.3"
 dependencies = [
  "anstream",
  "anstyle",
- "anstyle-git",
- "anstyle-ls",
  "anyhow",
  "arc-swap",
  "assert_fs",
@@ -12726,7 +12726,6 @@ dependencies = [
  "url",
  "vtcode-commons",
  "vtcode-config",
- "vtcode-core",
  "vtcode-diff",
  "vtcode-skills",
  "vtcode-ui",
@@ -12738,8 +12737,6 @@ name = "vtcode-ui"
 version = "0.185.3"
 dependencies = [
  "anstyle",
- "anstyle-git",
- "anstyle-ls",
  "anyhow",
  "arboard",
  "arc-swap",

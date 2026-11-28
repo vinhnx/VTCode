@@ -75,8 +75,6 @@ tracing-subscriber = { workspace = true }
 # ANSI styling
 anstyle = { workspace = true }
 anstream = { workspace = true }
-anstyle-git = { workspace = true }
-anstyle-ls = "1.0"
 colorchoice-clap = "1.0"
 quick_cache = "0.7"
 roff = "1.1"

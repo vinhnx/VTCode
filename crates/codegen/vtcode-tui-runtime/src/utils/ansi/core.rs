@@ -5,11 +5,11 @@ use super::*;
 use crate::ui::tui::{InlineHandle, InlineMessageKind};
 use anstream::{AutoStream, ColorChoice};
 use std::io;
+use vtcode_commons::ansi_capabilities::AnsiCapabilities;
 use vtcode_commons::color_policy::{self, ColorOutputPolicySource};
 use vtcode_commons::ui_protocol::ToolOutputId;
-use vtcode_core::config::ToolDisplayMode;
-use vtcode_core::config::loader::SyntaxHighlightingConfig;
-use vtcode_core::utils::ansi_capabilities::AnsiCapabilities;
+use vtcode_config::ToolDisplayMode;
+use vtcode_config::loader::SyntaxHighlightingConfig;
 
 impl AnsiRenderer {
     /// Create a new renderer for stdout

@@ -2,10 +2,10 @@ use std::io;
 
 use anstream::AutoStream;
 
+use vtcode_commons::ansi_capabilities::AnsiCapabilities;
 use vtcode_commons::ui_protocol::{CompactActivityMetadata, ToolOutputId};
-use vtcode_core::config::ToolDisplayMode;
-use vtcode_core::config::loader::SyntaxHighlightingConfig;
-use vtcode_core::utils::ansi_capabilities::AnsiCapabilities;
+use vtcode_config::ToolDisplayMode;
+use vtcode_config::loader::SyntaxHighlightingConfig;
 
 pub use crate::utils::message_style::MessageStyle;
 

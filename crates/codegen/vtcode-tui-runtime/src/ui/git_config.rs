@@ -15,7 +15,7 @@ use anstyle::Style;
 use anyhow::Result;
 use std::path::Path;
 use std::sync::LazyLock;
-use vtcode_core::utils::file_utils::read_file_with_context_sync;
+use vtcode_commons::fs::read_file_with_context_sync;
 
 /// Parsed Git configuration colors for diff, status, and branch visualization
 #[derive(Debug, Clone)]
@@ -63,16 +63,16 @@ impl GitColorConfig {
     /// to reduce eye strain during long development sessions
     pub fn with_defaults() -> Self {
         Self {
-            diff_new: vtcode_core::utils::style_helpers::style_from_color_name("green"),
-            diff_old: vtcode_core::utils::style_helpers::style_from_color_name("red"),
+            diff_new: vtcode_commons::styling::style_from_color_name("green"),
+            diff_old: vtcode_commons::styling::style_from_color_name("red"),
             diff_context: Style::new(),
             diff_header: Style::new(),
             diff_meta: Style::new(),
-            diff_frag: vtcode_core::utils::style_helpers::style_from_color_name("cyan"),
+            diff_frag: vtcode_commons::styling::style_from_color_name("cyan"),
             // Use dimmed green and red for git status to reduce brightness (50% ANSI)
-            status_added: vtcode_core::utils::style_helpers::style_from_color_name("green:dimmed"),
-            status_modified: vtcode_core::utils::style_helpers::style_from_color_name("red:dimmed"),
-            status_deleted: vtcode_core::utils::style_helpers::style_from_color_name("red:dimmed"),
+            status_added: vtcode_commons::styling::style_from_color_name("green:dimmed"),
+            status_modified: vtcode_commons::styling::style_from_color_name("red:dimmed"),
+            status_deleted: vtcode_commons::styling::style_from_color_name("red:dimmed"),
             status_untracked: Style::new(),
             branch_current: Style::new(),
             branch_local: Style::new(),
@@ -183,7 +183,7 @@ impl GitColorConfig {
             )
         })?;
 
-        Some(vtcode_core::utils::style_helpers::style_from_color_name(color_name))
+        Some(vtcode_commons::styling::style_from_color_name(color_name))
     }
 }
 

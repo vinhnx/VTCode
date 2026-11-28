@@ -54,7 +54,6 @@ ansi-to-tui = "8.0.1"
 
 vtcode-commons = { workspace = true }
 vtcode-config = { workspace = true }
-vtcode-core = { workspace = true }
 vtcode-diff = { workspace = true, features = ["serde"] }
 vtcode-skills = { workspace = true }
 vtcode-ui = { workspace = true }

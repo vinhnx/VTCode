@@ -445,7 +445,7 @@ fn diagnostic_severity_is_labeled_only_in_screen_reader_mode() {
 #[test]
 fn line_function_no_trailing_empty_line() {
     use anstream::{AutoStream, ColorChoice};
-    use vtcode_core::utils::ansi_capabilities::AnsiCapabilities;
+    use vtcode_commons::ansi_capabilities::AnsiCapabilities;
 
     // Create a renderer that doesn't output to stdout
     let choice = ColorChoice::Never;

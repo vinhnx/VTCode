@@ -11,7 +11,7 @@ use anstyle::{Reset, Style};
 use anyhow::{Result, anyhow};
 use std::io::Write;
 use unicode_width::UnicodeWidthStr;
-use vtcode_core::utils::ansi_capabilities::AnsiCapabilities;
+use vtcode_commons::ansi_capabilities::AnsiCapabilities;
 
 const RECENT_DIAGNOSTIC_LIMIT: usize = 128;
 
@@ -202,10 +202,10 @@ impl AnsiRenderer {
             .as_ref()
             .and_then(|sink| {
                 sink.table_max_width_override
-                    .or_else(|| vtcode_core::utils::tty::terminal_size().map(|(width, _)| usize::from(width)))
+                    .or_else(|| crate::utils::terminal_size().map(|(width, _)| usize::from(width)))
                     .or(sink.table_max_width)
             })
-            .or_else(|| vtcode_core::utils::tty::terminal_size().map(|(width, _)| usize::from(width)));
+            .or_else(|| crate::utils::terminal_size().map(|(width, _)| usize::from(width)));
 
         terminal_width.map(|width| width.saturating_sub(indent_width).saturating_sub(frame_width))
     }
@@ -335,7 +335,7 @@ impl AnsiRenderer {
             return self.render_markdown(style, text);
         }
         if matches!(style, MessageStyle::Output | MessageStyle::ToolOutput) {
-            let stripped = vtcode_core::utils::ansi_parser::strip_ansi(text);
+            let stripped = vtcode_commons::ansi::strip_ansi(text);
             self.buffer.clear();
             if looks_like_diff(&stripped) {
                 self.buffer.push_str("```diff\n");
@@ -349,11 +349,11 @@ impl AnsiRenderer {
         }
         if matches!(style, MessageStyle::ToolDetail) {
             if contains_markdown_fence(text) {
-                let stripped = vtcode_core::utils::ansi_parser::strip_ansi(text);
+                let stripped = vtcode_commons::ansi::strip_ansi(text);
                 return self.render_markdown(style, &stripped);
             }
             if looks_like_diff(text) {
-                let stripped = vtcode_core::utils::ansi_parser::strip_ansi(text);
+                let stripped = vtcode_commons::ansi::strip_ansi(text);
                 self.buffer.clear();
                 self.buffer.push_str("```diff\n");
                 self.buffer.push_str(&stripped);
@@ -560,7 +560,7 @@ impl AnsiRenderer {
 
     pub fn stream_markdown_response(&mut self, text: &str, previous_line_count: usize) -> Result<usize> {
         // Strip ANSI codes from agent response to prevent interference with markdown rendering
-        let text = vtcode_core::utils::ansi_parser::strip_ansi(text);
+        let text = vtcode_commons::ansi::strip_ansi(text);
         let text = &text;
 
         let styles = theme::active_styles();
@@ -570,7 +570,7 @@ impl AnsiRenderer {
         if let Some(sink) = &mut self.sink {
             // Read terminal width fresh so tables adapt to resizes.
             if sink.table_max_width_override.is_none()
-                && let Some((w, _)) = vtcode_core::utils::tty::terminal_size()
+                && let Some((w, _)) = crate::utils::terminal_size()
             {
                 sink.table_max_width = Some(w as usize);
             }

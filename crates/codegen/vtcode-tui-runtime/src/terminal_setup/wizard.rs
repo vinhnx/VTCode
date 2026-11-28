@@ -4,8 +4,8 @@
 
 use crate::utils::ansi::{AnsiRenderer, MessageStyle};
 use anyhow::Result;
-use vtcode_core::VTCodeConfig;
-use vtcode_core::utils::file_utils::read_file_with_context_sync;
+use vtcode_commons::fs::read_file_with_context_sync;
+use vtcode_config::VTCodeConfig;
 
 use super::backup::ConfigBackupManager;
 use super::detector::{TerminalFeature, TerminalSetupAvailability, TerminalType};

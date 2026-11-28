@@ -7,8 +7,8 @@ use anstyle::Style as AnsiStyle;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use vtcode_core::utils::CachedStyleParser;
-use vtcode_core::utils::file_utils::read_file_with_context_sync;
+use vtcode_commons::cached_style_parser::CachedStyleParser;
+use vtcode_commons::fs::read_file_with_context_sync;
 
 /// Theme configuration that can be loaded from a .vtcode/theme.toml file
 #[derive(Debug, Clone, Serialize, Deserialize)]

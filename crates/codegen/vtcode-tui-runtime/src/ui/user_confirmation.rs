@@ -5,7 +5,7 @@
 
 use anyhow::Result;
 use dialoguer::{Confirm, Input, Select};
-use vtcode_core::utils::colors::style;
+use vtcode_commons::colors::style;
 
 /// User confirmation utilities for safety-critical operations
 pub struct UserConfirmation;

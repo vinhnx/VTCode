@@ -19,8 +19,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 anstyle          = { workspace = true }
-anstyle-git      = { workspace = true }
-anstyle-ls       = "1.0"
 anyhow           = { workspace = true }
 base64           = { workspace = true }
 better-panic     = "0.3"

@@ -8,8 +8,8 @@ use anstyle::{Reset, Style};
 use std::fmt::Write as _;
 use std::path::Path;
 use vtcode_commons::styling::DiffColorPalette;
-use vtcode_core::config::constants::diff as diff_constants;
-use vtcode_core::utils::style_helpers::style_from_color_name;
+use vtcode_commons::styling::style_from_color_name;
+use vtcode_config::constants::diff as diff_constants;
 use vtcode_diff::{
     DiffDocument, DiffLineKind as SharedDiffLineKind, DiffOptions as SharedDiffOptions, format_unified_diff,
 };
