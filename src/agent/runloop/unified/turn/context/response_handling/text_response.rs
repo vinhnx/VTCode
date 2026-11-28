@@ -254,10 +254,19 @@ impl<'a> TurnProcessingContext<'a> {
             && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(self.vt_cfg)
             && tracker_incomplete
         {
-            apply_tracker_continuation_override(continuation_decision, true, self.is_planning_active(), &text)
+            apply_tracker_continuation_override(
+                continuation_decision,
+                true,
+                self.is_planning_active(),
+                &text,
+                self.harness_state.ended_on_safety_block(),
+            )
         } else {
             continuation_decision
         };
+        // The outer tracker/goal auto-queue reads this after the turn ends.
+        self.session_stats
+            .set_last_turn_ended_on_safety_block(self.harness_state.ended_on_safety_block());
 
         if navigation_resume_allowed && continuation_decision.should_continue {
             self.session_stats.navigation_recovery.consume();

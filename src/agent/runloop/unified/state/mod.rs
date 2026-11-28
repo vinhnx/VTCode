@@ -94,6 +94,8 @@ pub(crate) struct SessionStats {
     /// Cached incomplete tracker items used when the live probe fails so a
     /// transient tracker read error does not drop auto-queue.
     last_incomplete_tracker_items: Option<Vec<String>>,
+    /// Set when the latest finished turn ended on an uncleared safety refusal.
+    last_turn_ended_on_safety_block: bool,
     /// Bounded plan-mode auto-continue turns (recoverable blocked planning
     /// ends when no plan is approval-ready). Independent of tracker budget.
     plan_continuation_turns: u8,

@@ -75,14 +75,14 @@ fn tracker_incomplete_override_continues_status_recaps() {
     let recap = "## Status\nBlocked by wall-clock budget. Next step on resume: read design/diff.rs.";
     let base = evaluate_interim_text_continuation(true, false, &history, recap, 0);
     assert!(!base.should_continue);
-    let overridden = apply_tracker_continuation_override(base, true, false, recap);
+    let overridden = apply_tracker_continuation_override(base, true, false, recap, false);
     assert!(overridden.should_continue);
     assert_eq!(overridden.reason, "tracker_incomplete_continuation");
     assert!(!overridden.is_relaxed_continuation);
 
     let question = "Should I proceed with the remaining steps?";
     let q_base = evaluate_interim_text_continuation(true, false, &history, question, 0);
-    let q_over = apply_tracker_continuation_override(q_base, true, false, question);
+    let q_over = apply_tracker_continuation_override(q_base, true, false, question, false);
     assert!(!q_over.should_continue);
 
     let plan_over = apply_tracker_continuation_override(
@@ -90,10 +90,11 @@ fn tracker_incomplete_override_continues_status_recaps() {
         true,
         true,
         recap,
+        false,
     );
     assert!(!plan_over.should_continue);
 
-    let complete_tracker = apply_tracker_continuation_override(base, false, false, recap);
+    let complete_tracker = apply_tracker_continuation_override(base, false, false, recap, false);
     assert!(!complete_tracker.should_continue);
 
     // Permission/safety handoffs stay terminal for the user.
@@ -105,7 +106,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         "Missing credentials for the provider route.",
     ] {
         let b_base = evaluate_interim_text_continuation(true, false, &history, blocker, 0);
-        let b_over = apply_tracker_continuation_override(b_base, true, false, blocker);
+        let b_over = apply_tracker_continuation_override(b_base, true, false, blocker, false);
         assert!(!b_over.should_continue, "must not continue on blocker: {blocker}");
     }
 
@@ -116,6 +117,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         true,
         false,
         budget,
+        false,
     );
     assert!(budget_over.should_continue);
     assert_eq!(budget_over.reason, "tracker_incomplete_continuation");
@@ -131,6 +133,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
             true,
             false,
             recap,
+            false,
         );
         assert!(over.should_continue, "must continue on recoverable recap: {recap}");
     }
@@ -142,6 +145,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         true,
         false,
         status_question,
+        false,
     );
     assert!(s_over.should_continue, "mid-text question in status recap must continue");
 
@@ -153,6 +157,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         true,
         false,
         status_prose,
+        false,
     );
     assert!(prose_over.should_continue, "status prose mentioning need-your/can-you must continue");
 
@@ -163,6 +168,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         true,
         false,
         clause_ask,
+        false,
     );
     assert!(!c_over.should_continue);
 
@@ -173,6 +179,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         true,
         false,
         trailing_q,
+        false,
     );
     assert!(!t_over.should_continue);
 
@@ -185,7 +192,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         "Anti-blind checkpoint: verification is still pending before further edits.",
     ] {
         let base = evaluate_interim_text_continuation(true, false, &history, recap, 0);
-        let over = apply_tracker_continuation_override(base, true, false, recap);
+        let over = apply_tracker_continuation_override(base, true, false, recap, false);
         assert!(!over.should_continue, "must not continue past verification gate: {recap}");
     }
 
@@ -200,7 +207,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         "Fix 1 partially applied, needs verification; continuing with the remaining checks now.",
     ] {
         let base = evaluate_interim_text_continuation(true, false, &history, recap, 0);
-        let over = apply_tracker_continuation_override(base, true, false, recap);
+        let over = apply_tracker_continuation_override(base, true, false, recap, false);
         assert!(over.should_continue, "must continue on session budget recap: {recap}");
         if !base.should_continue {
             assert_eq!(over.reason, "tracker_incomplete_continuation");
@@ -213,7 +220,7 @@ fn tracker_incomplete_override_continues_status_recaps() {
         "## Status\nBlocked by the turn's preview budget. Next step on resume: read docs/development/README.md.";
     let s_base = evaluate_interim_text_continuation(false, false, &history, status_only, 0);
     assert!(!s_base.should_continue, "interactive status recap must not auto-continue without tracker");
-    let s_over = apply_tracker_continuation_override(s_base, true, false, status_only);
+    let s_over = apply_tracker_continuation_override(s_base, true, false, status_only, false);
     assert!(s_over.should_continue);
     assert_eq!(s_over.reason, "tracker_incomplete_continuation");
     assert!(!s_over.is_relaxed_continuation);
@@ -251,4 +258,32 @@ fn recoverable_status_recap_vocabulary_matches_outer_classifier() {
             "outer classifier must deny {phrase}"
         );
     }
+}
+
+/// Session 20261127T042623Z: recaps worded "rejected by command security
+/// policy (3 preflight failures, circuit breaker tripped)" and "Code Mode
+/// research blocked" matched no handoff phrase, so the tracker override kept
+/// re-running refused work. The structured safety-block fact decides first.
+#[test]
+fn tracker_override_stops_on_structured_safety_block_regardless_of_wording() {
+    use super::apply_tracker_continuation_override;
+    let history: Vec<uni::Message> = Vec::new();
+    for recap in [
+        "`curl` was rejected by command security policy (3 preflight failures, circuit breaker tripped).",
+        "Code Mode research blocked, no sources fetched.",
+    ] {
+        let base = evaluate_interim_text_continuation(true, false, &history, recap, 0);
+        let unblocked = apply_tracker_continuation_override(base, true, false, recap, false);
+        assert!(unblocked.should_continue, "control: prose alone does not stop: {recap}");
+
+        let base = evaluate_interim_text_continuation(true, false, &history, recap, 0);
+        let blocked = apply_tracker_continuation_override(base, true, false, recap, true);
+        assert!(!blocked.should_continue, "{recap}");
+        assert_eq!(blocked.reason, "tracker_safety_handoff");
+    }
+    // A complete tracker is unaffected by the flag.
+    let recap = "Done.";
+    let base = evaluate_interim_text_continuation(true, false, &history, recap, 0);
+    let complete = apply_tracker_continuation_override(base, false, false, recap, true);
+    assert_eq!(complete.should_continue, base.should_continue);
 }

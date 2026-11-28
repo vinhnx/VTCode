@@ -152,9 +152,10 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
         // request through successful tracker use or explicit
         // continuation. Blocked recoverable ends keep their own
         // classifier; restored sessions use the same adoption gate.
-        let final_text_is_safety_handoff = vtcode_core::core::agent::completion::tracker_final_text_is_safety_handoff(
-            final_text.as_deref().unwrap_or(""),
-        );
+        let final_text_is_safety_handoff = session_stats.last_turn_ended_on_safety_block()
+            || vtcode_core::core::agent::completion::tracker_final_text_is_safety_handoff(
+                final_text.as_deref().unwrap_or(""),
+            );
         let final_text_requires_user_input =
             vtcode_core::core::agent::completion::tracker_final_text_requires_user_input(
                 final_text.as_deref().unwrap_or(""),
@@ -476,6 +477,7 @@ async fn run_goal_gate_tail(tail: GoalGateTail<'_>) -> Result<CorrectiveFlow> {
         && matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. })
         && !vtcode_core::core::agent::completion::tracker_final_text_requires_user_input(final_text)
         && !vtcode_core::core::agent::completion::tracker_final_text_is_safety_handoff(final_text)
+        && !session_stats.last_turn_ended_on_safety_block()
         && !turn_refused
         // Already-queued input runs first; the gate re-runs after that
         // turn, so idling here only defers the follow-up by one turn.

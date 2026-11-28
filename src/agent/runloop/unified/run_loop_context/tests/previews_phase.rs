@@ -231,3 +231,17 @@ fn harness_state_counts_tool_calls_without_warning_thresholds() {
 
     assert_eq!(state.tool_calls, 10);
 }
+
+#[test]
+fn safety_block_stays_until_a_tool_call_is_admitted() {
+    let mut state = HarnessTurnState::new(TurnRunId("run-1".into()), TurnId("turn-1".into()), 10, 1);
+    assert!(!state.ended_on_safety_block());
+    state.record_safety_block();
+    assert!(state.ended_on_safety_block());
+    // Non-admission bookkeeping does not clear the refusal.
+    state.record_denied_tool_call();
+    state.record_preflight_failure();
+    assert!(state.ended_on_safety_block());
+    state.record_admitted_tool_call();
+    assert!(!state.ended_on_safety_block(), "an admitted call proves the turn moved past the refusal");
+}

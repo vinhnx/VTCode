@@ -159,6 +159,9 @@ pub(crate) fn handle_preflight_failure(
     // LLM mistakes never trip the circuit, even if a prior policy streak is
     // already at the cap: one prose blob must not skip valid sibling calls.
     let policy_correction = vtcode_core::tools::error_messages::agent_execution::preflight_policy_correction(error);
+    if policy_correction.is_some() {
+        ctx.harness_state.record_safety_block();
+    }
     let recoverable_validation = !is_llm_mistake && policy_correction.is_none();
     let repeated = recoverable_validation
         && ctx.session_stats.preflight_recovery.reject(

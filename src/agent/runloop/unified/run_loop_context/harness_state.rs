@@ -24,6 +24,7 @@ impl HarnessTurnState {
             failed_tool_calls: 0,
             denied_tool_calls: 0,
             preflight_failures: 0,
+            safety_block_since_admission: false,
             reused_results: 0,
             spooled_results: 0,
             raw_spooled_bytes: 0,
@@ -147,6 +148,19 @@ impl HarnessTurnState {
 
     pub(crate) fn record_admitted_tool_call(&mut self) {
         self.admitted_tool_calls = self.admitted_tool_calls.saturating_add(1);
+        self.safety_block_since_admission = false;
+    }
+
+    /// Record a safety refusal: a policy preflight rejection or a permission
+    /// denial. Cleared by the next admitted tool call.
+    pub(crate) fn record_safety_block(&mut self) {
+        self.safety_block_since_admission = true;
+    }
+
+    /// True when the turn's latest tool outcome is an uncleared safety refusal,
+    /// so autonomous continuation would only repeat the refused action.
+    pub(crate) fn ended_on_safety_block(&self) -> bool {
+        self.safety_block_since_admission
     }
 
     pub(crate) fn admitted_tool_call_count(&self) -> u32 {

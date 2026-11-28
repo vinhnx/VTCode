@@ -235,6 +235,16 @@ impl SessionStats {
         )
     }
 
+    /// Publish whether the finishing turn ended on an uncleared safety refusal.
+    pub(crate) fn set_last_turn_ended_on_safety_block(&mut self, blocked: bool) {
+        self.last_turn_ended_on_safety_block = blocked;
+    }
+
+    /// Structured safety-handoff evidence for tracker auto-continue gates.
+    pub(crate) fn last_turn_ended_on_safety_block(&self) -> bool {
+        self.last_turn_ended_on_safety_block
+    }
+
     /// Only new completion progress restores the auto-continue episode.
     /// Recreating a checklist or toggling statuses must not refresh retries.
     pub(crate) fn note_tracker_completed_count(&mut self, completed: u32) -> bool {

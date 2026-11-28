@@ -160,6 +160,10 @@ pub(crate) struct HarnessTurnState {
     failed_tool_calls: u32,
     denied_tool_calls: u32,
     preflight_failures: u32,
+    /// A safety refusal (policy preflight rejection or permission denial)
+    /// occurred and no tool call has been admitted since. Structured evidence
+    /// that a final answer is a safety handoff, independent of its wording.
+    safety_block_since_admission: bool,
     reused_results: u32,
     spooled_results: u32,
     raw_spooled_bytes: u64,

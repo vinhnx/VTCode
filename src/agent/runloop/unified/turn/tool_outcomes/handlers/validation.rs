@@ -387,6 +387,7 @@ pub(crate) async fn validate_tool_call<'a>(
         }
         Ok(ToolPermissionFlow::Denied) => {
             ctx.harness_state.record_denied_tool_call();
+            ctx.harness_state.record_safety_block();
             // A permanent `request_user_input` denial (non-interactive runtime,
             // inline UI unavailable, etc.) must be recorded so the planning
             // workflow stops re-forcing the interview AND the tool is suppressed
@@ -432,6 +433,7 @@ pub(crate) async fn validate_tool_call<'a>(
             Ok(ValidationResult::Blocked)
         }
         Ok(ToolPermissionFlow::Blocked { reason }) => {
+            ctx.harness_state.record_safety_block();
             // A terminal permission flow is still a blocked tool call. Record
             // its exact denial before the dispatch guard runs: if the fuse
             // trips, the escalation preserves this reason instead of

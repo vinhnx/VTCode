@@ -265,8 +265,18 @@ pub(super) fn apply_tracker_continuation_override(
     tracker_incomplete: bool,
     planning_active: bool,
     text: &str,
+    ended_on_safety_block: bool,
 ) -> InterimTextContinuationDecision {
     if !tracker_incomplete || planning_active {
+        return decision;
+    }
+    // Structured evidence first: the turn's latest tool outcome was a policy
+    // rejection or permission denial with no admitted call since. Continuing
+    // would only replay the refused action, whatever the recap's wording.
+    if ended_on_safety_block {
+        decision.should_continue = false;
+        decision.reason = "tracker_safety_handoff";
+        decision.is_relaxed_continuation = false;
         return decision;
     }
     // True safety/permission/credential/verification-gate handoffs always end
