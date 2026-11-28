@@ -236,6 +236,8 @@ mod workspace_selection_state;
 use workspace_selection_state::WorkspaceSelectionState;
 mod confirm_dialogs_state;
 use confirm_dialogs_state::ConfirmDialogsState;
+mod route_navigation_state;
+use route_navigation_state::RouteNavigationState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -448,6 +450,8 @@ struct DesktopView {
     pub(super) workspace_selection: WorkspaceSelectionState,
     /// Full-access, skills consent, and running-switch confirmations.
     pub(super) confirm_dialogs: ConfirmDialogsState,
+    /// Panel route history and the route, chat, and inspector fades.
+    pub(super) routes: RouteNavigationState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -509,10 +513,6 @@ struct DesktopView {
     service_info: Option<protocol::InitializeResult>,
     question_answer: Entity<TextareaState>,
     theme_mode: ThemeMode,
-    route_history: RouteHistory,
-    route_motion: NavigationMotion<Route>,
-    chat_motion: NavigationMotion<(Option<String>, bool)>,
-    inspector_motion: NavigationMotion<InspectorTab>,
     workspace_review: Option<WorkspaceReviewState>,
     review_focus: FocusHandle,
     /// Disclosure state for the Workspace Pinned section. Pin data itself is

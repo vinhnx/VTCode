@@ -781,7 +781,7 @@ fn cross_workspace_back_waits_for_session_discovery_before_loading(cx: &mut Test
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).chat_motion.started_at, None, "the intermediate workspace does not fade");
+        assert_eq!(view.read(cx).routes.chat_motion.started_at, None, "the intermediate workspace does not fade");
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
@@ -809,8 +809,8 @@ fn cross_workspace_back_waits_for_session_discovery_before_loading(cx: &mut Test
         assert!(view.pending_navigation.is_none());
         assert_eq!(view.navigation_history.back_index(), None);
         assert_eq!(view.navigation_history.forward_index(), Some(1));
-        assert!(view.chat_motion.started_at.is_some());
-        assert!(view.chat_motion.returning, "only the committed Back destination eases out");
+        assert!(view.routes.chat_motion.started_at.is_some());
+        assert!(view.routes.chat_motion.returning, "only the committed Back destination eases out");
     })
     .unwrap();
 }

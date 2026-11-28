@@ -251,14 +251,14 @@ fn close_truncates_the_panel_while_back_preserves_forward(cx: &mut TestAppContex
         );
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace);
-        assert!(!view.read(cx).route_history.can_forward(), "close truncates forward entries");
+        assert!(!view.read(cx).routes.route_history.can_forward(), "close truncates forward entries");
         assert_eq!(window.find("navigate-forward").disabled(), Some(true));
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         window.click("navigate-back", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace);
-        assert!(view.read(cx).route_history.can_forward(), "back preserves forward entries");
+        assert!(view.read(cx).routes.route_history.can_forward(), "back preserves forward entries");
         assert_ne!(window.find("navigate-forward").disabled(), Some(true));
     })
     .unwrap();
@@ -282,7 +282,7 @@ fn route_back_walks_settings_interior_before_the_history(cx: &mut TestAppContext
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "next back pops the panel");
-        assert!(view.read(cx).chat_motion.returning);
+        assert!(view.read(cx).routes.chat_motion.returning);
     })
     .unwrap();
 }

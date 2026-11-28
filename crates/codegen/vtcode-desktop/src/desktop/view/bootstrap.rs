@@ -17,6 +17,7 @@ use super::pane_layout_state::PaneLayoutState;
 use super::prompt_queue_state::PromptQueueState;
 use super::resource_preview_state::ResourcePreviewState;
 use super::restored_history_state::RestoredHistoryState;
+use super::route_navigation_state::RouteNavigationState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
 use super::settings_page_state::SettingsPageState;
@@ -452,11 +453,8 @@ impl DesktopView {
             palette_panel: PalettePanelState::new(cx),
             pane_layout: PaneLayoutState::new(cx, zen_mode),
             inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
-            route_history: RouteHistory::new(),
-            route_motion: NavigationMotion::default(),
-            chat_motion: NavigationMotion::default(),
+            routes: RouteNavigationState::default(),
             settings_page: SettingsPageState::new(cx),
-            inspector_motion: NavigationMotion::default(),
             workspace_review: None,
             review_focus: cx.focus_handle().tab_stop(true),
             pinned_section_expanded: true,

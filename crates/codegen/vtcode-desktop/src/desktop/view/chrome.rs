@@ -502,7 +502,7 @@ impl DesktopView {
                         Some(key_context::DESKTOP),
                     )
                     .desktop_disabled(
-                        !self.route_history.can_forward() && !self.can_navigate_forward() && !pending_forward,
+                        !self.routes.route_history.can_forward() && !self.can_navigate_forward() && !pending_forward,
                     )
                     .dispatches_desktop_action(NavigateForward, self.focus_handle.clone()),
             )

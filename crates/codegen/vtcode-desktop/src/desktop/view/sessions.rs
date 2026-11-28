@@ -808,7 +808,7 @@ impl DesktopView {
         self.inspector.change_viewer_dirty = false;
         if self.current_route() == Route::Review {
             self.teardown_current_route();
-            self.route_history.dismiss_to_workspace();
+            self.routes.route_history.dismiss_to_workspace();
         }
         self.workspace_review = None;
         self.last_usage = None;

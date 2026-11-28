@@ -167,10 +167,13 @@ impl DesktopView {
             InspectorTab::Utilities => self.render_utilities(cx),
             InspectorTab::Plan => self.render_plan_tab(cx),
         };
-        let _changed =
-            self.inspector_motion
-                .update(self.inspector.inspector_tab, false, false, cx.background_executor().now());
-        let content = self.inspector_motion.fade(
+        let _changed = self.routes.inspector_motion.update(
+            self.inspector.inspector_tab,
+            false,
+            false,
+            cx.background_executor().now(),
+        );
+        let content = self.routes.inspector_motion.fade(
             div().flex_1().min_h_0().min_w_0().flex().flex_col().child(content),
             true,
             window,

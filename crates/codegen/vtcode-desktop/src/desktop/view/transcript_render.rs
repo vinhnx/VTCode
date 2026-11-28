@@ -226,16 +226,17 @@ impl DesktopView {
             // A fast Browser load can commit before the first Workspace frame.
             // Only a return to the same conversation inherits the route's easing.
             let returning = direction.map_or(
-                empty_conversation || (route_changed && self.chat_motion.is_current(&destination)),
+                empty_conversation || (route_changed && self.routes.chat_motion.is_current(&destination)),
                 |direction| direction == NavigationDirection::Back,
             );
-            let _changed = self.chat_motion.update(
+            let _changed = self.routes.chat_motion.update(
                 destination,
                 returning,
                 route_changed || direction.is_some(),
                 cx.background_executor().now(),
             );
-            self.chat_motion
+            self.routes
+                .chat_motion
                 .fade(div().size_full().flex().flex_col().child(content), false, window, cx)
                 .into_any_element()
         } else {

@@ -77,7 +77,7 @@ impl DesktopView {
 
     /// Currently visible route: the entry under the history cursor.
     pub(super) fn current_route(&self) -> Route {
-        self.route_history.current()
+        self.routes.route_history.current()
     }
 
     /// State cleanup for the top route without navigating: opening a
@@ -144,7 +144,7 @@ impl DesktopView {
             return;
         }
         self.teardown_current_route();
-        self.route_history.dismiss_to_workspace();
+        self.routes.route_history.dismiss_to_workspace();
         // See close_browser: route close always lands in the composer.
         self.focus_composer(window, cx);
         cx.notify();
@@ -259,7 +259,7 @@ impl DesktopView {
         // Entries can reach Settings while the viewer is open (deeplinks, the
         // slash command); the viewer would layer over the page it came from.
         self.discard_license_viewer();
-        self.route_history.open(Route::Settings);
+        self.routes.route_history.open(Route::Settings);
         // One native read per open; render and scroll use the cache.
         self.refresh_login_item_status(cx);
         if self.settings_page.settings_tab == settings::SettingsTab::Storage {
@@ -297,7 +297,7 @@ impl DesktopView {
                 || self.palette_panel.palette.is_some()
                 || self.about_panel.license_viewer.is_some()
                 || self.config_page.config_page_open
-                || self.route_history.can_back())
+                || self.routes.route_history.can_back())
     }
 
     /// Back one route step, walking panel-interior layers before the history
@@ -333,9 +333,9 @@ impl DesktopView {
             );
             self.focus_route(Route::Settings, window, cx);
             cx.notify();
-        } else if self.route_history.can_back() {
+        } else if self.routes.route_history.can_back() {
             self.teardown_current_route();
-            let route = self.route_history.back();
+            let route = self.routes.route_history.back();
             self.focus_route(route, window, cx);
             cx.notify();
         } else {
@@ -348,10 +348,10 @@ impl DesktopView {
     /// pages are not history: Forward restores the panel, not its layers.
     /// Returns whether the cursor moved.
     pub(super) fn go_route_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.route_history.can_forward() {
+        if !self.routes.route_history.can_forward() {
             return false;
         }
-        let route = self.route_history.forward();
+        let route = self.routes.route_history.forward();
         self.focus_route(route, window, cx);
         cx.notify();
         true
@@ -363,7 +363,7 @@ impl DesktopView {
         }
         self.discard_license_viewer();
         self.teardown_settings();
-        self.route_history.dismiss_to_workspace();
+        self.routes.route_history.dismiss_to_workspace();
         // See close_browser: route close always lands in the composer.
         self.focus_composer(window, cx);
         cx.notify();
@@ -614,14 +614,14 @@ impl DesktopView {
             self.close_file_preview(window, cx);
         }
         self.close_attachment_picker(window, cx);
-        self.route_history.open(Route::Review);
+        self.routes.route_history.open(Route::Review);
         self.focus_route(Route::Review, window, cx);
         cx.notify();
     }
 
     pub(super) fn close_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.teardown_current_route();
-        self.route_history.dismiss_to_workspace();
+        self.routes.route_history.dismiss_to_workspace();
         // See close_browser: route close always lands in the composer.
         self.focus_composer(window, cx);
         cx.notify();
@@ -640,14 +640,14 @@ impl DesktopView {
             self.close_file_preview(window, cx);
         }
         self.close_attachment_picker(window, cx);
-        self.route_history.open(Route::Browser);
+        self.routes.route_history.open(Route::Browser);
         self.focus_route(Route::Browser, window, cx);
         cx.notify();
     }
 
     pub(super) fn close_browser(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.teardown_current_route();
-        self.route_history.dismiss_to_workspace();
+        self.routes.route_history.dismiss_to_workspace();
         // Routes unmount the workspace, so Kit keyed focus handles captured
         // at open time go stale; like closing an editor tab, Back always
         // lands focus deterministically in the composer.

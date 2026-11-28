@@ -605,7 +605,7 @@ impl DesktopView {
             self.inspector.change_viewer = None;
             if self.workspace_review.is_none() && self.current_route() == Route::Review {
                 self.teardown_current_route();
-                self.route_history.dismiss_to_workspace();
+                self.routes.route_history.dismiss_to_workspace();
             }
         }
     }

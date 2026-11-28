@@ -280,13 +280,14 @@ impl Render for DesktopView {
             }
         }
         let route_changed =
-            self.route_motion
+            self.routes
+                .route_motion
                 .update(route, route == Route::Workspace, false, cx.background_executor().now());
         if route_changed && route == Route::Settings {
             self.settings_page.settings_motion = NavigationMotion::default();
         }
         if !inspector_visible || route != Route::Workspace || route_changed {
-            self.inspector_motion = NavigationMotion::default();
+            self.routes.inspector_motion = NavigationMotion::default();
         }
         // Route panels embed in the content slot beneath the persistent
         // toolbar: chrome stays mounted and the panel inherits the pane
@@ -300,7 +301,8 @@ impl Render for DesktopView {
         let center = if route == Route::Workspace {
             center
         } else {
-            self.route_motion
+            self.routes
+                .route_motion
                 .fade(div().flex_1().min_w_0().min_h_0().h_full().flex().child(center), false, window, cx)
                 .into_any_element()
         };
