@@ -206,6 +206,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 executing_approved_plan,
                 next_checkpoint_turn,
                 max_tool_wall_clock_secs: harness_config.max_tool_wall_clock_secs,
+                agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs),
             })
             .await?
             {
@@ -489,6 +490,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                         next_checkpoint_turn,
                         max_tool_wall_clock_secs: harness_config.max_tool_wall_clock_secs,
                         target,
+                        agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs),
                     })
                     .await?
                     {
@@ -740,6 +742,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 tool_result_cache: &tool_result_cache,
                 safety_validator: &safety_validator,
                 cross_turn_tracker: &mut cross_turn_tracker,
+                agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs),
             })
             .await?
             {

@@ -79,6 +79,32 @@ pub(crate) fn push_capped(queue: &mut VecDeque<QueuedInput>, item: QueuedInput) 
     dropped
 }
 
+/// Move pending entries captured under `previous` onto `agent` after a
+/// harness-driven primary-agent switch, so a tag recorded before the switch
+/// cannot revert it on dispatch. Untagged entries and entries the user tagged
+/// with some other agent keep their meaning. Tags compare case-insensitively.
+/// Returns whether any entry changed, letting the caller skip a redundant
+/// overlay refresh.
+pub(crate) fn retag_pending_primary_agent(queue: &mut VecDeque<QueuedInput>, previous: &str, agent: &str) -> bool {
+    let previous = previous.trim();
+    let agent = agent.trim();
+    if previous.is_empty() || agent.is_empty() || previous == agent {
+        return false;
+    }
+    let mut changed = false;
+    for entry in queue.iter_mut() {
+        if entry
+            .primary_agent
+            .as_deref()
+            .is_some_and(|tag| tag.trim().eq_ignore_ascii_case(previous))
+        {
+            entry.primary_agent = Some(agent.to_owned());
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Pop the next submission plus every following batchable text-only
 /// submission for the same agent, joined into ONE combined prompt so several
 /// queued Ctrl+Enter messages reach the model in a single turn instead of one
@@ -503,6 +529,38 @@ mod tests {
         let latest = queue.take_batched_submission().expect("second queued input");
         assert_eq!(latest.input.text, "second");
         assert_eq!(latest.primary_agent.as_deref(), Some("builder"));
+    }
+
+    #[test]
+    fn retag_pending_primary_agent_moves_only_previous_agent_tags() {
+        let mut queued_inputs = VecDeque::from([
+            QueuedInput::new(SubmittedInput::new("first", Vec::new()).batchable(), Some("Plan".to_string())),
+            QueuedInput::new(SubmittedInput::new("second", Vec::new()).batchable(), Some("plan".to_string())),
+            QueuedInput::new("duck".into(), Some("Duck".to_string())),
+            QueuedInput::new("untagged".into(), None),
+        ]);
+
+        assert!(retag_pending_primary_agent(&mut queued_inputs, "Plan", " Build "));
+        let tags: Vec<_> = queued_inputs.iter().map(|entry| entry.primary_agent.as_deref()).collect();
+        assert_eq!(tags, vec![Some("Build"), Some("Build"), Some("Duck"), None]);
+        // Nothing is left under the previous agent, so a repeat is a no-op.
+        assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "Build"));
+
+        // Uniform tags let the formerly split entries batch as one turn.
+        let mut prefer_latest_once = false;
+        let batch = pop_batched_submission(&mut queued_inputs, &mut prefer_latest_once).expect("batch");
+        assert_eq!(batch.input.text, "first\n\nsecond");
+        assert_eq!(batch.primary_agent.as_deref(), Some("Build"));
+    }
+
+    #[test]
+    fn retag_pending_primary_agent_ignores_blank_or_unchanged_agents() {
+        let mut queued_inputs = VecDeque::from([QueuedInput::new("first".into(), Some("Plan".to_string()))]);
+
+        assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "  "));
+        assert!(!retag_pending_primary_agent(&mut queued_inputs, "  ", "Build"));
+        assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "Plan"));
+        assert_eq!(queued_inputs[0].primary_agent.as_deref(), Some("Plan"));
     }
 
     #[test]

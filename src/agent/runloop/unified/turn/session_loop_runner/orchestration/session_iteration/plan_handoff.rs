@@ -33,6 +33,7 @@ use crate::agent::runloop::unified::planning_workflow::PlanExecutionTarget;
 use crate::agent::runloop::unified::run_loop_context::TurnRunId;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
+use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
 use crate::agent::runloop::unified::turn::primary_agent_runtime::apply_primary_agent_tool_policy_overrides;
 use crate::agent::runloop::unified::turn::primary_agent_runtime::{
     PrimaryAgentRuntimeSyncContext, sync_primary_agent_permissions, sync_primary_agent_runtime,
@@ -69,6 +70,7 @@ pub(super) struct PlanHandoff<'a> {
     pub turn_elapsed: Duration,
     pub next_checkpoint_turn: usize,
     pub plan_skip_confirmations: bool,
+    pub agent_display: PrimaryAgentDisplay<'a>,
 }
 
 /// Run the plan-approval agent handoff. Returns whether to restart the loop.
@@ -103,6 +105,7 @@ pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
         turn_elapsed,
         next_checkpoint_turn,
         plan_skip_confirmations,
+        mut agent_display,
     } = gate;
     let requested_agent_for_handoff = plan_execution_target
         .map(|target| target.agent_name().to_owned())
@@ -121,8 +124,7 @@ pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
             };
             match active_primary_agent.select_from_specs(&specs, PLAN_PRIMARY_AGENT_NAME) {
                 Ok(active) => {
-                    let agent_display = active.display_name.clone();
-                    let color = active.color.clone().filter(|c| !c.trim().is_empty());
+                    let resolved_display = active.display_name.clone();
                     apply_primary_agent_tool_policy_overrides(tool_registry, active_primary_agent.active()).await;
                     sync_primary_agent_permissions(&mut *vt_cfg, active_primary_agent.active());
                     let mut runtime_sync = PrimaryAgentRuntimeSyncContext {
@@ -144,7 +146,7 @@ pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
                             target: "vtcode.planning_workflow",
                             switch_path = "plan_entry",
                             requested_agent = %requested_agent,
-                            resolved_agent = %agent_display,
+                            resolved_agent = %resolved_display,
                             error = %err,
                             "Plan-entry runtime sync failed; header will still show Plan and planning stays active"
                         );
@@ -157,7 +159,7 @@ pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
                         )
                         .await?;
                     }
-                    handle.set_primary_agent(Some(agent_display), color);
+                    agent_display.publish_harness_switch(handle, active_primary_agent.active());
                     tracing::info!(
                         target: "vtcode.planning_workflow",
                         switch_path = "plan_entry",
@@ -285,9 +287,7 @@ pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
                 )
                 .await?;
             }
-            let agent_display = active_primary_agent.active().display_name.clone();
-            let color = active_primary_agent.active().color.clone().filter(|c| !c.trim().is_empty());
-            handle.set_primary_agent(Some(agent_display), color);
+            agent_display.publish_harness_switch(handle, active_primary_agent.active());
             tracing::info!(
                 target: "vtcode.planning_workflow",
                 switch_path = "plan_approval",

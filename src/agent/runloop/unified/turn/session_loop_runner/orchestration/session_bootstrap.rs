@@ -202,8 +202,10 @@ pub(super) async fn apply_startup_plan_agent_selection(
     tool_registry: &vtcode_core::tools::registry::ToolRegistry,
     config: &vtcode_core::config::types::AgentConfig,
     handle: &vtcode_ui::tui::app::InlineHandle,
+    header_context: &mut vtcode_ui::tui::app::InlineHeaderContext,
 ) {
     use crate::agent::runloop::unified::planning_workflow_state::{PLAN_PRIMARY_AGENT_NAME, apply_plan_agent_header};
+    use crate::agent::runloop::unified::turn::primary_agent_display::publish_primary_agent_header;
     use crate::agent::runloop::unified::turn::primary_agent_runtime::{
         apply_primary_agent_tool_policy_overrides, builtin_primary_agent_specs, load_primary_agent_specs,
     };
@@ -214,7 +216,7 @@ pub(super) async fn apply_startup_plan_agent_selection(
         .name
         .eq_ignore_ascii_case(PLAN_PRIMARY_AGENT_NAME)
     {
-        apply_plan_agent_header(handle);
+        publish_primary_agent_header(header_context, handle, active_primary_agent.active());
         return;
     }
     let specs = match load_primary_agent_specs(tool_registry, &config.workspace).await {
@@ -223,12 +225,12 @@ pub(super) async fn apply_startup_plan_agent_selection(
     };
     match active_primary_agent.select_from_specs(&specs, PLAN_PRIMARY_AGENT_NAME) {
         Ok(active) => {
-            let display = active.display_name.clone();
-            let color = active.color.clone().filter(|c| !c.trim().is_empty());
             // Session setup already applied the previous agent's overrides;
             // re-apply so plan mode clears them (plan carries no overrides).
             apply_primary_agent_tool_policy_overrides(tool_registry, active).await;
-            handle.set_primary_agent(Some(display), color);
+            // Keep the header copy that queued inputs are tagged from in step
+            // with the badge, so the first queued input cannot leave Plan.
+            publish_primary_agent_header(header_context, handle, active_primary_agent.active());
             tracing::info!(
                 target: "vtcode.planning_workflow",
                 switch_path = "startup_plan_entry",

@@ -263,8 +263,21 @@ pub(super) async fn resolve_inline_loop_action(
         InlineLoopAction::Submit(text) => InlineLoopActionResolution::Submit(text),
         InlineLoopAction::SubmitPrompt(text) => InlineLoopActionResolution::SubmitPrompt(text),
         InlineLoopAction::SubmitQueued(queued) => {
-            if let Some(primary_agent) = queued.primary_agent {
-                handle_select_primary_agent(ctx, state, Some(primary_agent)).await?;
+            // Re-select only when the tag names a different agent: a matching
+            // tag ("Plan" vs identity "plan") must not re-run selection, which
+            // re-enters planning for the plan agent and re-syncs the runtime.
+            // A matching non-plan tag still closes a half-switched planning
+            // state (planning active under an execution agent, e.g. after a
+            // cancelled mid-turn `start_planning`), as re-selection did.
+            use crate::agent::runloop::unified::turn::primary_agent_display::queued_agent_differs;
+            match queued.primary_agent {
+                Some(tag) if queued_agent_differs(ctx.active_primary_agent.active(), Some(&tag)) => {
+                    handle_select_primary_agent(ctx, state, Some(tag)).await?;
+                }
+                Some(_) if !ctx.active_primary_agent.active().name().eq_ignore_ascii_case("plan") => {
+                    leave_planning_for_execution(ctx).await?;
+                }
+                _ => {}
             }
             InlineLoopActionResolution::Submit(queued.input)
         }
@@ -390,17 +403,13 @@ pub(crate) async fn handle_select_primary_agent(
         let Some(specs) = load_primary_agent_specs_or_report(ctx).await? else {
             return Ok(());
         };
-        let display_name = ctx
-            .active_primary_agent
-            .reset_to_default_from_specs(&specs)
-            .display_name
-            .clone();
+        ctx.active_primary_agent.reset_to_default_from_specs(&specs);
         let is_plan_agent = ctx.active_primary_agent.active().name().eq_ignore_ascii_case("plan");
         if !is_plan_agent {
             leave_planning_for_execution(ctx).await?;
         }
         sync_primary_agent_runtime(ctx, state).await?;
-        set_primary_agent_display(ctx, display_name);
+        set_primary_agent_display(ctx);
         return Ok(());
     };
 
@@ -425,7 +434,6 @@ pub(crate) async fn handle_select_primary_agent(
     let previous_primary_agent = ctx.active_primary_agent.active().name().to_string();
     match ctx.active_primary_agent.select_from_specs(&specs, &name) {
         Ok(active) => {
-            let display_name = active.display_name.clone();
             let is_plan_agent = active.identity.name.eq_ignore_ascii_case("plan");
             // Apply per-agent tool policy overrides before refreshing the tool snapshot.
             // The overlay is infallible and memory-only, so it runs ahead of the
@@ -440,7 +448,7 @@ pub(crate) async fn handle_select_primary_agent(
                 leave_planning_for_execution(ctx).await?;
             }
             sync_primary_agent_runtime(ctx, state).await?;
-            set_primary_agent_display(ctx, display_name);
+            set_primary_agent_display(ctx);
             // Activating the plan agent also enters the planning workflow so
             // both "plan" concepts stay unified. No researching indicator
             // here: no request exists yet; the turn start renders it.
@@ -536,11 +544,12 @@ async fn load_primary_agent_specs(ctx: &InteractionLoopContext<'_>) -> Result<Ve
     load_primary_agent_specs_for_runtime(ctx.tool_registry, &ctx.config.workspace).await
 }
 
-fn set_primary_agent_display(ctx: &mut InteractionLoopContext<'_>, name: String) {
-    let color = ctx.active_primary_agent.active().color.clone().filter(|c| !c.trim().is_empty());
-    ctx.header_context.primary_agent = Some(name.clone());
-    ctx.header_context.primary_agent_color = color.clone();
-    ctx.handle.set_primary_agent(Some(name), color);
+fn set_primary_agent_display(ctx: &mut InteractionLoopContext<'_>) {
+    crate::agent::runloop::unified::turn::primary_agent_display::publish_primary_agent_header(
+        ctx.header_context,
+        ctx.handle,
+        ctx.active_primary_agent.active(),
+    );
 }
 
 fn next_primary_agent_name(

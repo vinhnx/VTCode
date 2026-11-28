@@ -32,6 +32,7 @@ use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSes
 use crate::agent::runloop::unified::run_loop_context::TurnRunId;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
+use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
 use crate::agent::runloop::unified::turn::primary_agent_runtime::apply_primary_agent_tool_policy_overrides;
 use crate::agent::runloop::unified::turn::primary_agent_runtime::{
     PrimaryAgentRuntimeSyncContext, sync_primary_agent_permissions, sync_primary_agent_runtime,
@@ -64,6 +65,7 @@ pub(super) struct Preamble<'a> {
     pub executing_approved_plan: bool,
     pub next_checkpoint_turn: usize,
     pub max_tool_wall_clock_secs: u64,
+    pub agent_display: PrimaryAgentDisplay<'a>,
 }
 
 /// Repair the plan-execution boundary. Returns whether to restart the loop.
@@ -94,6 +96,7 @@ pub(super) async fn run_approved_plan_preamble(gate: Preamble<'_>) -> Result<boo
         executing_approved_plan,
         next_checkpoint_turn,
         max_tool_wall_clock_secs,
+        mut agent_display,
     } = gate;
     // The approval turn may have ended before the handoff state
     // was fully applied (for example after recovery or a stale
@@ -219,9 +222,7 @@ pub(super) async fn run_approved_plan_preamble(gate: Preamble<'_>) -> Result<boo
             provider_client,
         };
         finalize_harness_on_err(harness_emitter.as_ref(), sync_primary_agent_runtime(&mut runtime_sync).await).await?;
-        let display = active_primary_agent.active().display_name.clone();
-        let color = active_primary_agent.active().color.clone().filter(|c| !c.trim().is_empty());
-        handle.set_primary_agent(Some(display), color);
+        agent_display.publish_harness_switch(handle, active_primary_agent.active());
     }
     Ok(false)
 }

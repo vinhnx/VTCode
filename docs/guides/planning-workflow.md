@@ -299,6 +299,13 @@ Creating the `task_tracker` checklist is part of the approval gate. If the track
 not persist its tracker file, the planning workflow remains active and no write-capable execution turn is started. All
 approval routes share the same typed handoff, including direct, queued, automatic, and fresh-context execution.
 
+Queued inputs remember the agent that was active when they were queued, and dispatching one re-selects that agent. A
+harness-driven agent switch (plan approval, plan entry, or approved-plan boundary repair) supersedes the tag of every
+input queued under the agent it replaces: those inputs are retagged to the new agent, so a message queued while planning
+runs under the execution agent after approval instead of silently re-entering Plan mode. Untagged inputs and inputs
+tagged with another agent keep their tags. An explicit agent change (Shift+Tab, `/agent`, the palette, or `/plan`)
+leaves existing tags alone, and a tag that already names the active agent never re-runs selection.
+
 ### Mid-Execution Replans
 
 Execution agents may emit one `<proposed_plan>` block while implementing when the plan they are executing no longer

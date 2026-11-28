@@ -45,6 +45,7 @@ use crate::agent::runloop::unified::status_line::InputStatusState;
 use crate::agent::runloop::unified::turn::background_completion::PendingBackgroundCompletions;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
 use crate::agent::runloop::unified::turn::finalization::finalize_session;
+use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
 
 use crate::agent::runloop::unified::workspace_links::LinkedDirectory;
 use crate::updater::{InlineUpdateOutcome, display_update_notice, run_inline_update_prompt};

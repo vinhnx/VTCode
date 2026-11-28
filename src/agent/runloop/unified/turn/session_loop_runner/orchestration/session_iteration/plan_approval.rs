@@ -42,6 +42,7 @@ use crate::agent::runloop::unified::run_loop_context::TurnRunId;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
+use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
 use crate::agent::runloop::unified::turn::primary_agent_runtime::apply_primary_agent_tool_policy_overrides;
 use crate::agent::runloop::unified::turn::primary_agent_runtime::{
     PrimaryAgentRuntimeSyncContext, sync_primary_agent_permissions, sync_primary_agent_runtime,
@@ -78,6 +79,7 @@ pub(super) struct PlanApprovalGate<'a> {
     pub next_checkpoint_turn: usize,
     pub max_tool_wall_clock_secs: u64,
     pub target: PlanExecutionTarget,
+    pub agent_display: PrimaryAgentDisplay<'a>,
 }
 
 /// How the interaction loop proceeds after the plan-approval handoff.
@@ -124,6 +126,7 @@ pub(super) async fn handle_plan_approval(gate: PlanApprovalGate<'_>) -> Result<P
         next_checkpoint_turn,
         max_tool_wall_clock_secs,
         target,
+        mut agent_display,
     } = gate;
 
     // This approval path starts the implementation turn in
@@ -405,9 +408,7 @@ pub(super) async fn handle_plan_approval(gate: PlanApprovalGate<'_>) -> Result<P
             previous_context_usage_percent,
         );
     }
-    let execution_display = active_primary_agent.active().display_name.clone();
-    let execution_color = active_primary_agent.active().color.clone().filter(|c| !c.trim().is_empty());
-    handle.set_primary_agent(Some(execution_display), execution_color);
+    agent_display.publish_harness_switch(handle, active_primary_agent.active());
     *session_skip_confirmations = skip_confirmations;
     handle.set_skip_confirmations(skip_confirmations);
     if fresh_context {

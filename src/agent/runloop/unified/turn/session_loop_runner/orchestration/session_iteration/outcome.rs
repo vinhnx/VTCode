@@ -50,6 +50,7 @@ use crate::agent::runloop::unified::status_line::InputStatusState;
 use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
+use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
 use crate::agent::runloop::unified::turn::turn_loop::TurnLoopOutcome;
 
 /// Mutable outcome-gate state threaded through post-turn finalization.
@@ -111,6 +112,7 @@ pub(super) struct OutcomeGate<'a> {
     pub tool_result_cache: &'a Arc<RwLock<ToolResultCache>>,
     pub safety_validator: &'a Arc<ToolCallSafetyValidator>,
     pub cross_turn_tracker: &'a mut CrossTurnTracker,
+    pub agent_display: PrimaryAgentDisplay<'a>,
 }
 
 /// How the interaction loop proceeds after the outcome gate.
@@ -180,6 +182,7 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
         tool_result_cache,
         safety_validator,
         cross_turn_tracker,
+        agent_display,
     } = gate;
     // Turn prep hands history through runtime; re-derive it here so
     // the gate owns a single sequential borrow of runtime state.
@@ -364,6 +367,7 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
         turn_elapsed,
         next_checkpoint_turn: *next_checkpoint_turn,
         plan_skip_confirmations,
+        agent_display,
     })
     .await?
     {

@@ -497,3 +497,79 @@ async fn settings_secret_wizard_restores_palette_and_removes_shadowed_key() {
     env.restore_var(ENV_KEY, previous_key);
     env.restore_var("VTCODE_CONFIG", previous_config);
 }
+
+/// Regression (session-vtcode-20261127T101930Z): plan approval switched to
+/// Build but only refreshed the TUI badge, so inputs queued afterward were
+/// tagged from the stale "Plan" header copy and re-entered planning on
+/// dispatch. A harness switch must leave the header copy, and therefore every
+/// newly queued tag, on the execution agent.
+#[tokio::test]
+async fn input_queued_after_plan_approval_switch_is_tagged_with_execution_agent() {
+    use crate::agent::runloop::unified::turn::primary_agent_display::{PrimaryAgentDisplay, queued_agent_differs};
+    use vtcode_core::primary_agent::ActivePrimaryAgent;
+
+    let plan = ActivePrimaryAgent::from_spec(&vtcode_config::builtin_plan_agent());
+    let build = ActivePrimaryAgent::from_spec(&vtcode_config::builtin_primary_build_agent());
+    let (handle, mut renderer) = renderer_with_handle();
+    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
+    let mut ctrl_c_notice_displayed = false;
+    let mut model_picker_state: Option<ModelPickerState> = None;
+    let mut palette_state: Option<ActivePalette> = None;
+    let mut config = runtime_config();
+    let mut vt_cfg = None;
+    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
+    let session_bootstrap = SessionBootstrap::default();
+    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext {
+        primary_agent: Some(plan.display_name.clone()),
+        ..Default::default()
+    };
+    let mut history = Vec::<uni::Message>::new();
+    let mut session_stats = SessionStats::default();
+    let mut context_manager = ContextManager::default_for_test();
+    // Queued while still planning, before the approval.
+    let mut queued_inputs = VecDeque::from([QueuedInput::new("review".into(), Some(plan.display_name.clone()))]);
+
+    PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs).publish_harness_switch(&handle, &build);
+
+    let mut context = InlineEventContext::new(
+        &mut renderer,
+        &handle,
+        interrupts,
+        &mut ctrl_c_notice_displayed,
+        &mut header_context,
+        &mut model_picker_state,
+        &mut palette_state,
+        &mut config,
+        &mut vt_cfg,
+        &mut provider_client,
+        &ctrl_c_state,
+        &ctrl_c_notify,
+        &session_bootstrap,
+        false,
+        &mut history,
+        &mut session_stats,
+        &mut context_manager,
+        "test-session",
+        "test-thread",
+        None,
+        None,
+    );
+    let mut prefer_latest_once = false;
+    {
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        context
+            .process_event(InlineEvent::QueueSubmit("commit".into()), &mut queue)
+            .await
+            .expect("queue submit");
+    }
+
+    assert_eq!(queued_inputs.len(), 2);
+    for entry in &queued_inputs {
+        assert_eq!(entry.primary_agent.as_deref(), Some(build.display_name.as_str()), "{entry:?}");
+        assert!(
+            !queued_agent_differs(&build, entry.primary_agent.as_deref()),
+            "dispatching {entry:?} must not re-select another agent"
+        );
+    }
+}

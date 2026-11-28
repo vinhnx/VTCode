@@ -84,7 +84,6 @@ pub(super) enum SetupFlow<'a> {
 }
 
 /// Run critical session setup: thread, shell, UI, registry, runtime, and loop state.
-#[expect(clippy::cognitive_complexity, reason = "session setup; split per stage")]
 pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result<SetupFlow<'a>> {
     let SessionLoopState {
         config,
@@ -464,7 +463,20 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     );
     session_stats.vim_mode_enabled = vt_cfg.as_ref().is_some_and(|cfg| cfg.ui.vim_mode);
     let mut plan_session = PlanningWorkflowSessionState::default();
-    if planning_entry_source.should_auto_enter() {
+    // CLI-flag entry is automatic; config-default entry asks first on fresh
+    // sessions. Both then share one entry sequence.
+    let enter_startup_planning = if planning_entry_source.should_auto_enter() {
+        true
+    } else if planning_entry_source.requires_startup_prompt() && resume_ref.is_none() {
+        finalize_harness_on_err(
+            harness_emitter.as_ref(),
+            prompt_startup_planning_workflow(&handle, &mut session, &ctrl_c_state, &ctrl_c_notify).await,
+        )
+        .await?
+    } else {
+        false
+    };
+    if enter_startup_planning {
         transition_to_planning_workflow(
             &tool_registry,
             &mut session_stats,
@@ -477,34 +489,11 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
             true,
         )
         .await;
-        apply_startup_plan_agent_selection(&mut active_primary_agent, &tool_registry, config, &handle).await;
+        let header = &mut header_context;
+        apply_startup_plan_agent_selection(&mut active_primary_agent, &tool_registry, config, &handle, header).await;
         finalize_harness_on_err(harness_emitter.as_ref(), render_planning_workflow_next_step_hint(&mut renderer))
             .await?;
         // No researching indicator here: startup entry has no request yet.
-    } else if planning_entry_source.requires_startup_prompt() && resume_ref.is_none() {
-        let should_enter = finalize_harness_on_err(
-            harness_emitter.as_ref(),
-            prompt_startup_planning_workflow(&handle, &mut session, &ctrl_c_state, &ctrl_c_notify).await,
-        )
-        .await?;
-        if should_enter {
-            transition_to_planning_workflow(
-                &tool_registry,
-                &mut session_stats,
-                &mut plan_session,
-                &handle,
-                planning_entry_source,
-                Some(active_primary_agent.active().name().to_string()),
-                vt_cfg.as_ref().map(|cfg| cfg.default_primary_agent.clone()),
-                true,
-                true,
-            )
-            .await;
-            apply_startup_plan_agent_selection(&mut active_primary_agent, &tool_registry, config, &handle).await;
-            finalize_harness_on_err(harness_emitter.as_ref(), render_planning_workflow_next_step_hint(&mut renderer))
-                .await?;
-            // No researching indicator here: no request exists yet.
-        }
     }
     let linked_directories: Vec<LinkedDirectory> = Vec::with_capacity(4);
     let model_picker_state: Option<ModelPickerState> = None;

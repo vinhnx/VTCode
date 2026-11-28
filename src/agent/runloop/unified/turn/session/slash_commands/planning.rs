@@ -57,7 +57,18 @@ pub(crate) async fn handle_toggle_planning_workflow(
             true,
         )
         .await;
-        apply_plan_agent_header(ctx.handle);
+        // A successful selection already published the plan agent's own
+        // name and color to the badge and the header copy; only the
+        // selection-failure fallback needs the canonical Plan badge.
+        if !ctx
+            .active_primary_agent
+            .active()
+            .identity
+            .name
+            .eq_ignore_ascii_case(PLAN_PRIMARY_AGENT_NAME)
+        {
+            apply_plan_agent_header(ctx.handle);
+        }
         sync_workspace_trust_prompt_policy(&mut ctx, false).await?;
         ctx.renderer.line(MessageStyle::Info, "Planning workflow started")?;
         // No researching indicator here: no planning request exists yet. The
@@ -141,7 +152,7 @@ async fn select_plan_primary_agent(ctx: &mut SlashCommandContext<'_>) -> Result<
         .name
         .eq_ignore_ascii_case(PLAN_PRIMARY_AGENT_NAME)
     {
-        apply_plan_agent_header(ctx.handle);
+        refresh_header_from_active_agent(ctx);
         return Ok(());
     }
 
@@ -149,11 +160,8 @@ async fn select_plan_primary_agent(ctx: &mut SlashCommandContext<'_>) -> Result<
     match ctx.active_primary_agent.select_from_specs(&specs, PLAN_PRIMARY_AGENT_NAME) {
         Ok(active) => {
             let display_name = active.display_name.clone();
-            let color = active.color.clone().filter(|c| !c.trim().is_empty());
             apply_primary_agent_tool_policy_overrides(ctx.tool_registry, active).await;
-            ctx.header_context.primary_agent = Some(display_name.clone());
-            ctx.header_context.primary_agent_color = color.clone();
-            apply_agent_header(ctx.handle, &display_name, color);
+            refresh_header_from_active_agent(ctx);
             tracing::info!(
                 target: "vtcode.planning_workflow",
                 switch_path = "plan_entry",
@@ -187,11 +195,8 @@ async fn restore_execution_primary_agent(ctx: &mut SlashCommandContext<'_>, name
     match ctx.active_primary_agent.select_from_specs(&specs, name) {
         Ok(active) => {
             let display_name = active.display_name.clone();
-            let color = active.color.clone().filter(|c| !c.trim().is_empty());
             apply_primary_agent_tool_policy_overrides(ctx.tool_registry, active).await;
-            ctx.header_context.primary_agent = Some(display_name.clone());
-            ctx.header_context.primary_agent_color = color.clone();
-            apply_agent_header(ctx.handle, &display_name, color);
+            refresh_header_from_active_agent(ctx);
             tracing::info!(
                 target: "vtcode.planning_workflow",
                 switch_path = "plan_exit",
@@ -219,11 +224,13 @@ async fn restore_execution_primary_agent(ctx: &mut SlashCommandContext<'_>, name
 }
 
 fn refresh_header_from_active_agent(ctx: &mut SlashCommandContext<'_>) {
-    let display_name = ctx.active_primary_agent.active().display_name.clone();
-    let color = ctx.active_primary_agent.active().color.clone().filter(|c| !c.trim().is_empty());
-    ctx.header_context.primary_agent = Some(display_name.clone());
-    ctx.header_context.primary_agent_color = color.clone();
-    apply_agent_header(ctx.handle, &display_name, color);
+    // `/plan` is an explicit user choice: sync the header copy that queued
+    // inputs are tagged from, but leave already-queued tags alone.
+    crate::agent::runloop::unified::turn::primary_agent_display::publish_primary_agent_header(
+        ctx.header_context,
+        ctx.handle,
+        ctx.active_primary_agent.active(),
+    );
 }
 
 async fn load_primary_agent_specs_or_builtin(ctx: &SlashCommandContext<'_>) -> Vec<vtcode_config::SubagentSpec> {
