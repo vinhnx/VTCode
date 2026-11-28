@@ -731,7 +731,7 @@ impl DesktopView {
             }
             PaletteAction::SelectSessionOptions(_) => self.can_select_session_options(),
             PaletteAction::AttachFiles | PaletteAction::AttachFile(_) => {
-                self.workspace.is_some() && !self.attachments_picker_open && self.session_request.is_none()
+                self.workspace.is_some() && !self.attachments_picker_open && self.session_load.session_request.is_none()
             }
             PaletteAction::InsertDraft(_)
             | PaletteAction::InsertFileMention(_)

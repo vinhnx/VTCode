@@ -61,7 +61,7 @@ fn full_access_modal_requires_acknowledge_before_confirm(cx: &mut TestAppContext
     // Cancel path: reopen, cancel, nothing sent.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.session_request = None;
+            view.session_load.session_request = None;
             view.run_palette_action(
                 super::super::PaletteAction::SelectSessionOptions(full_access_options()),
                 window,

@@ -7,6 +7,7 @@ use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
 use super::prompt_queue_state::PromptQueueState;
 use super::session_list_state::SessionListState;
+use super::session_load_state::SessionLoadState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
@@ -556,23 +557,7 @@ impl DesktopView {
             pending_first_submission: false,
             first_submission: None,
             prompt_queue: PromptQueueState::new(queue_edit_input, queue_edit_subscription),
-            session_request: None,
-            pending_new_thread: false,
-            session_load_task: None,
-            session_load_generation: 0,
-            history_start_index: 0,
-            history_has_earlier: false,
-            history_page_request_id: None,
-            history_page_limit: 0,
-            history_page_task: None,
-            history_page_generation: 0,
-            history_page_loading: false,
-            history_page_error: None,
-            restored_output_cursors: HashMap::new(),
-            restored_output_pages: HashMap::new(),
-            output_page_pending: None,
-            output_page_task: None,
-            output_page_error: None,
+            session_load: SessionLoadState::default(),
             mcp_app_pending: HashMap::new(),
             mcp_app_bodies: HashMap::new(),
             mcp_app_errors: HashMap::new(),

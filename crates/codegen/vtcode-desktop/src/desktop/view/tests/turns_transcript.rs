@@ -912,8 +912,8 @@ fn history_loading_shimmer_shows_while_page_loads(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     running_turn_without_content(cx, &view);
     view.update(cx, |view, _| {
-        view.history_has_earlier = true;
-        view.history_page_loading = true;
+        view.session_load.history_has_earlier = true;
+        view.session_load.history_page_loading = true;
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -922,8 +922,8 @@ fn history_loading_shimmer_shows_while_page_loads(cx: &mut TestAppContext) {
         assert!(window.find("history-loading-label").bounds().size.height > px(0.));
 
         view.update(cx, |view, _| {
-            view.history_page_loading = false;
-            view.history_has_earlier = false;
+            view.session_load.history_page_loading = false;
+            view.session_load.history_has_earlier = false;
         });
         window.render_frame(cx);
         assert!(window.try_find("history-loading-label").is_none());

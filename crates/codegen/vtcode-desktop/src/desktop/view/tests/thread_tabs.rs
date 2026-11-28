@@ -102,7 +102,7 @@ fn closing_tabs_untabs_without_closing_sessions(cx: &mut TestAppContext) {
 fn refused_load_keeps_the_selected_tab(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_threaded_desktop(cx);
     view.update(cx, |view, _| {
-        view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+        view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -466,7 +466,7 @@ fn tabs_home_end_jump_and_enter_switches_exactly_once(cx: &mut TestAppContext) {
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("end", cx);
         window.press("enter", cx);
-        assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.read(cx).session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         assert_eq!(load_request_for(&mut requests), "thread-c");
         assert!(requests.try_recv().is_err(), "enter must not double-dispatch the load");
         assert_eq!(

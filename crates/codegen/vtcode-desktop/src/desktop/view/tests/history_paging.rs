@@ -136,8 +136,8 @@ fn earlier_history_page_uses_bounded_request_and_preserves_reader_anchor(cx: &mu
     let scroller = view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("archive-session".into());
-        view.history_start_index = 160;
-        view.history_has_earlier = true;
+        view.session_load.history_start_index = 160;
+        view.session_load.history_has_earlier = true;
         let messages = (160..170)
             .map(|index| SessionHistoryMessage {
                 event_item_id: None,
@@ -199,9 +199,9 @@ fn earlier_history_page_uses_bounded_request_and_preserves_reader_anchor(cx: &mu
         assert_eq!(after.item_ix, before.item_ix + 3);
         assert!((after.offset_in_item - before.offset_in_item).abs() <= px(1.));
         view.update(cx, |view, _| {
-            assert_eq!(view.history_start_index, 157);
-            assert!(view.history_has_earlier);
-            assert!(!view.history_page_loading);
+            assert_eq!(view.session_load.history_start_index, 157);
+            assert!(view.session_load.history_has_earlier);
+            assert!(!view.session_load.history_page_loading);
             assert_eq!(view.transcript.len(), 13);
             assert_eq!(view.transcript.get(3).unwrap().text.as_ref().lines().next(), Some("Message 160"));
         });
@@ -214,10 +214,10 @@ fn hidden_history_page_advances_without_showing_runtime_context(cx: &mut TestApp
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("archive-session".into());
-        view.history_start_index = 2;
-        view.history_page_request_id = Some("page".into());
-        view.history_page_limit = 2;
-        view.history_page_loading = true;
+        view.session_load.history_start_index = 2;
+        view.session_load.history_page_request_id = Some("page".into());
+        view.session_load.history_page_limit = 2;
+        view.session_load.history_page_loading = true;
         view.begin_session_history_page(
             json!({
                 "sessionId": "archive-session", "requestId": "page", "startIndex": 1,
@@ -229,10 +229,10 @@ fn hidden_history_page_advances_without_showing_runtime_context(cx: &mut TestApp
     });
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert_eq!(view.history_start_index, 1);
-        assert!(view.history_has_earlier);
-        assert!(!view.history_page_loading);
-        assert!(view.history_page_error.is_none());
+        assert_eq!(view.session_load.history_start_index, 1);
+        assert!(view.session_load.history_has_earlier);
+        assert!(!view.session_load.history_page_loading);
+        assert!(view.session_load.history_page_error.is_none());
         assert!(view.transcript.is_empty());
     });
     cx.update_window(window, |_, window, cx| {
@@ -247,10 +247,10 @@ fn earlier_history_rejects_a_page_that_skips_messages(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("archive-session".into());
-        view.history_start_index = 160;
-        view.history_page_request_id = Some("page".into());
-        view.history_page_limit = 80;
-        view.history_page_loading = true;
+        view.session_load.history_start_index = 160;
+        view.session_load.history_page_request_id = Some("page".into());
+        view.session_load.history_page_limit = 80;
+        view.session_load.history_page_loading = true;
         view.begin_session_history_page(
             json!({
                 "sessionId": "archive-session", "requestId": "page", "startIndex": 157,
@@ -262,9 +262,9 @@ fn earlier_history_rejects_a_page_that_skips_messages(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert_eq!(view.history_start_index, 160);
-        assert!(!view.history_page_loading);
-        assert!(view.history_page_error.is_some());
+        assert_eq!(view.session_load.history_start_index, 160);
+        assert!(!view.session_load.history_page_loading);
+        assert!(view.session_load.history_page_error.is_some());
         assert!(view.transcript.is_empty());
     });
 }
@@ -273,9 +273,9 @@ fn earlier_history_rejects_a_page_that_skips_messages(cx: &mut TestAppContext) {
 fn stale_history_page_error_does_not_clear_the_current_request(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.history_page_request_id = Some("current-page".into());
-        view.history_page_limit = 80;
-        view.history_page_loading = true;
+        view.session_load.history_page_request_id = Some("current-page".into());
+        view.session_load.history_page_limit = 80;
+        view.session_load.history_page_loading = true;
         view.handle_backend_event(
             BackendEvent::SessionHistoryResponse {
                 request_id: "stale-page".into(),
@@ -284,9 +284,9 @@ fn stale_history_page_error_does_not_clear_the_current_request(cx: &mut TestAppC
             },
             cx,
         );
-        assert_eq!(view.history_page_request_id.as_deref(), Some("current-page"));
-        assert_eq!(view.history_page_limit, 80);
-        assert!(view.history_page_loading);
-        assert!(view.history_page_error.is_none());
+        assert_eq!(view.session_load.history_page_request_id.as_deref(), Some("current-page"));
+        assert_eq!(view.session_load.history_page_limit, 80);
+        assert!(view.session_load.history_page_loading);
+        assert!(view.session_load.history_page_error.is_none());
     });
 }

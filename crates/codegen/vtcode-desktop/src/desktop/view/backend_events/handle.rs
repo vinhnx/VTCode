@@ -86,7 +86,7 @@ impl DesktopView {
                     };
                     if identity.turn_id == protocol::SESSION_START_TURN_ID
                         && self.selected_session_id.as_deref() == Some(identity.session_id.as_str())
-                        && self.session_request.is_none()
+                        && self.session_load.session_request.is_none()
                         && let Some(draft) = self.first_submission.take()
                     {
                         match self.enqueue_submission(draft, cx) {
@@ -127,7 +127,7 @@ impl DesktopView {
                 }
             }
             BackendEvent::SessionHistoryResponse { request_id, result, error } => {
-                if self.history_page_request_id.as_deref() != Some(request_id.as_str()) {
+                if self.session_load.history_page_request_id.as_deref() != Some(request_id.as_str()) {
                     return false;
                 }
                 if let Some(error) = error {
@@ -139,7 +139,11 @@ impl DesktopView {
                 }
             }
             BackendEvent::SessionOutputResponse { request_id, result, error } => {
-                if self.output_page_pending.as_ref().map(|pending| pending.request_id.as_str())
+                if self
+                    .session_load
+                    .output_page_pending
+                    .as_ref()
+                    .map(|pending| pending.request_id.as_str())
                     != Some(request_id.as_str())
                 {
                     return false;
@@ -274,8 +278,8 @@ impl DesktopView {
                 self.reset_update_state_on_disconnect();
                 self.fail_workspace_review(rust_i18n::t!("app.service.review_exited").to_string());
                 self.clear_pending_interaction();
-                self.session_request = None;
-                self.pending_new_thread = false;
+                self.session_load.session_request = None;
+                self.session_load.pending_new_thread = false;
                 if let Some(draft) = self.first_submission.take() {
                     self.retained_submission = Some(draft);
                 }
@@ -331,8 +335,8 @@ impl DesktopView {
                 self.reset_update_state_on_disconnect();
                 self.fail_workspace_review(rust_i18n::t!("app.service.review_no_start").to_string());
                 self.clear_pending_interaction();
-                self.session_request = None;
-                self.pending_new_thread = false;
+                self.session_load.session_request = None;
+                self.session_load.pending_new_thread = false;
                 if let Some(draft) = self.first_submission.take() {
                     self.retained_submission = Some(draft);
                 }

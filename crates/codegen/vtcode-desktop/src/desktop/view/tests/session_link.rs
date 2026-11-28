@@ -99,7 +99,7 @@ fn session_link_arms_navigation_and_loads_on_discovery(cx: &mut TestAppContext) 
             },
             cx,
         );
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
         panic!("session discovery should be followed by the linked load");
@@ -128,7 +128,7 @@ fn handoff_link_in_current_workspace_loads_directly(cx: &mut TestAppContext) {
                 window,
                 cx,
             );
-            assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+            assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
             assert!(view.pending_navigation.is_none(), "no list wait on the fast path");
         });
     })
@@ -160,7 +160,7 @@ fn contended_handoff_load_surfaces_the_close_and_reload_error(cx: &mut TestAppCo
                 window,
                 cx,
             );
-            assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+            assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         });
     })
     .unwrap();
@@ -189,7 +189,7 @@ fn contended_handoff_load_surfaces_the_close_and_reload_error(cx: &mut TestAppCo
                 .as_deref()
                 .is_some_and(|message| message.contains("vtcode --fork-session live-session"))
         );
-        assert!(view.session_request.is_none(), "a failed load must not block retry");
+        assert!(view.session_load.session_request.is_none(), "a failed load must not block retry");
         assert!(view.backend.is_some(), "the service connection survives a rejected load");
     });
 }
@@ -221,7 +221,7 @@ fn handoff_link_in_other_workspace_arms_pending_navigation(cx: &mut TestAppConte
                 .location(pending.target_index)
                 .expect("handoff records its target");
             assert_eq!(target.workspace, other_canonical);
-            assert_eq!(view.session_request, None, "load waits for discovery after the switch");
+            assert_eq!(view.session_load.session_request, None, "load waits for discovery after the switch");
         });
     })
     .unwrap();
@@ -249,7 +249,7 @@ fn handoff_waits_out_transient_gate_contention_then_loads(cx: &mut TestAppContex
         view.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.backend = Some(BackendHandle { commands });
-        view.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+        view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
         view.handle_backend_event(
             BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_LIST.into(),
@@ -274,7 +274,7 @@ fn handoff_waits_out_transient_gate_contention_then_loads(cx: &mut TestAppContex
             },
             cx,
         );
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
         panic!("freed gate should retry the linked load");
@@ -303,7 +303,7 @@ fn handoff_survives_a_failed_restore_without_a_stale_banner(cx: &mut TestAppCont
         view.workspace_selection_pending = false;
         view.workspace = Some(canonical);
         view.backend = Some(BackendHandle { commands });
-        view.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+        view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
         view.handle_backend_event(
             BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_LIST.into(),
@@ -323,7 +323,7 @@ fn handoff_survives_a_failed_restore_without_a_stale_banner(cx: &mut TestAppCont
             },
             cx,
         );
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         assert!(view.error.is_none(), "retried load must clear the restore failure banner");
     });
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
@@ -409,7 +409,7 @@ fn handoff_waits_for_the_switch_and_the_list(cx: &mut TestAppContext) {
             },
             cx,
         );
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
         panic!("landed list should complete the waiting handoff");

@@ -180,7 +180,7 @@ fn compact_model_panel_disables_effort_rows_with_the_effort_button(cx: &mut Test
         // panel must darken with it instead of leaving lit, clickable-looking
         // effort rows behind a disabled effort button.
         view.update(cx, |view, _| {
-            view.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
         });
         window.render_frame(cx);
         assert_eq!(window.find("composer-effort").disabled(), Some(true));

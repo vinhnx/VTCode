@@ -23,7 +23,7 @@ impl DesktopView {
     }
 
     pub(super) fn drain_events(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.session_load_task.is_some() {
+        if self.session_load.session_load_task.is_some() {
             return false;
         }
         let mut changed = false;
@@ -53,7 +53,7 @@ impl DesktopView {
                     } else {
                         changed |= self.process_drained_event(event, window, cx);
                     }
-                    if self.session_load_task.is_some() {
+                    if self.session_load.session_load_task.is_some() {
                         break;
                     }
                 }
@@ -89,7 +89,7 @@ impl DesktopView {
         if changed {
             cx.notify();
         }
-        self.session_load_task.is_none() && processed == MAX_UI_EVENTS_PER_TICK
+        self.session_load.session_load_task.is_none() && processed == MAX_UI_EVENTS_PER_TICK
     }
 
     /// Returns whether processing this event changed view state, so the drain

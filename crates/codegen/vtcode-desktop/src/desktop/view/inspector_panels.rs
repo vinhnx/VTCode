@@ -494,12 +494,14 @@ impl DesktopView {
             .selected_output_id
             .as_deref()
             .is_some_and(|selected| selected == output.id || selected == output.row_id);
-        let has_more_output = self.restored_output_cursors.contains_key(&output.id);
+        let has_more_output = self.session_load.restored_output_cursors.contains_key(&output.id);
         let output_page_loading = self
+            .session_load
             .output_page_pending
             .as_ref()
             .is_some_and(|pending| pending.item_id == output.id);
         let output_page_error = self
+            .session_load
             .output_page_error
             .as_ref()
             .and_then(|(item_id, error)| (item_id == &output.id).then(|| error.clone()));
@@ -565,7 +567,7 @@ impl DesktopView {
                         let text = restored_output_for_copy(
                             &copy_output_id,
                             &copy_output_preview,
-                            &view.restored_output_pages,
+                            &view.session_load.restored_output_pages,
                             has_more_output,
                         );
                         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
@@ -590,7 +592,7 @@ impl DesktopView {
                         } else {
                             rust_i18n::t!("app.inspector.load_more_output").to_string()
                         })
-                        .desktop_disabled(self.output_page_pending.is_some())
+                        .desktop_disabled(self.session_load.output_page_pending.is_some())
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.request_more_captured_output(&output_id, cx);
                         })),

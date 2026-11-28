@@ -92,7 +92,7 @@ impl DesktopView {
     pub(super) fn workspace_transition_idle(&self) -> bool {
         self.pending_workspace.is_none()
             && !self.workspace_selection_pending
-            && self.session_request.is_none()
+            && self.session_load.session_request.is_none()
             && self.first_submission.is_none()
     }
 
@@ -350,7 +350,7 @@ impl DesktopView {
         }
         let load_sent =
             self.request_session_change(protocol::method::SESSION_LOAD, json!({ keys::SESSION_ID: session_id }), cx);
-        if !load_sent && self.session_request.is_none() {
+        if !load_sent && self.session_load.session_request.is_none() {
             // Durable block (running turn, retained draft, open
             // interaction): fail fast like before. A held gate means a
             // response is coming that will retry the load.
@@ -576,7 +576,7 @@ impl DesktopView {
         if send_request(&backend.commands, protocol::method::INITIALIZE, json!(initialize)) {
             self.backend = Some(backend);
             // Reuse the session transition gate until the handshake is validated.
-            self.session_request = Some(protocol::method::INITIALIZE);
+            self.session_load.session_request = Some(protocol::method::INITIALIZE);
         } else {
             self.report_service_launch_failure(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
         }

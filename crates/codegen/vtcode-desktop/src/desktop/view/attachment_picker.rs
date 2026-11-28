@@ -17,7 +17,7 @@ pub(super) struct AttachmentPickerState {
 
 impl DesktopView {
     pub(super) fn open_attachment_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.workspace.is_none() || self.session_request.is_some() {
+        if self.workspace.is_none() || self.session_load.session_request.is_some() {
             return;
         }
         // Same-kind openers toggle: a second trigger closes the picker

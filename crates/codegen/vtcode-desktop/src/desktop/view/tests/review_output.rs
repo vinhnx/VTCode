@@ -276,7 +276,7 @@ fn merged_restored_row_pages_by_its_capture_identity(cx: &mut TestAppContext) {
             view.selected_session_id = Some("archive-session".into());
             view.selected_output_id = Some("merged-capture".into());
             view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
-            let _previous = view.restored_output_cursors.insert(
+            let _previous = view.session_load.restored_output_cursors.insert(
                 "merged-capture".into(),
                 vtcode_desktop_protocol::SessionOutputCursor {
                     item_id: "merged-capture".into(),
@@ -323,9 +323,9 @@ fn merged_restored_row_pages_by_its_capture_identity(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             assert_eq!(view.restored_activity[0].id, "merged-call");
             assert_eq!(view.restored_activity[0].output.as_deref(), Some("merged prefix tail"));
-            assert!(!view.restored_output_cursors.contains_key("merged-capture"));
-            assert!(view.output_page_pending.is_none());
-            assert!(view.output_page_error.is_none());
+            assert!(!view.session_load.restored_output_cursors.contains_key("merged-capture"));
+            assert!(view.session_load.output_page_pending.is_none());
+            assert!(view.session_load.output_page_error.is_none());
         });
         window.click("copy-output", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("merged prefix tail"));
@@ -344,7 +344,7 @@ fn live_output_supersedes_a_restored_merged_row(cx: &mut TestAppContext) {
             true,
         );
         assert_eq!(view.restored_activity.len(), 1);
-        let _previous = view.restored_output_cursors.insert(
+        let _previous = view.session_load.restored_output_cursors.insert(
             "resume-capture".into(),
             vtcode_desktop_protocol::SessionOutputCursor {
                 item_id: "resume-capture".into(),
@@ -352,7 +352,7 @@ fn live_output_supersedes_a_restored_merged_row(cx: &mut TestAppContext) {
                 total_bytes: 24,
             },
         );
-        view.output_page_pending = Some(super::super::PendingOutputPage {
+        view.session_load.output_page_pending = Some(super::super::PendingOutputPage {
             request_id: "stale-page".into(),
             session_id: "archive-session".into(),
             item_id: "resume-capture".into(),
@@ -367,8 +367,8 @@ fn live_output_supersedes_a_restored_merged_row(cx: &mut TestAppContext) {
         ));
         // The restored merged row, its cursor, and its pending page are gone.
         assert!(view.restored_activity.is_empty());
-        assert!(view.restored_output_cursors.is_empty());
-        assert!(view.output_page_pending.is_none());
+        assert!(view.session_load.restored_output_cursors.is_empty());
+        assert!(view.session_load.output_page_pending.is_none());
         // The invocation never went live, so the output keeps a standalone row.
         let rows: Vec<_> = view.transcript.items().filter(|row| row.role == "tool").collect();
         assert_eq!(rows.len(), 1);
@@ -406,7 +406,7 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
     };
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, cx| {
-            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_LOAD.into(), error: None,
                 result: Some(json!({
@@ -418,7 +418,7 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
             assert!(!view.running);
             assert!(view.active_turn_id.is_none());
             assert_eq!(view.selected_session_id, None);
-            assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+            assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         });
     }).unwrap();
     cx.run_until_parked();
@@ -613,7 +613,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
             );
             item.output = Some(format!("{prefix}{suffix}").into());
             view.push_restored_activity(item);
-            let _previous = view.restored_output_cursors.insert(
+            let _previous = view.session_load.restored_output_cursors.insert(
                 "historical-output".into(),
                 vtcode_desktop_protocol::SessionOutputCursor {
                     item_id: "historical-output".into(),
@@ -621,7 +621,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
                     total_bytes,
                 },
             );
-            assert!(view.restored_output_cursors.contains_key("historical-output"));
+            assert!(view.session_load.restored_output_cursors.contains_key("historical-output"));
             let output = crate::desktop::inspector::output_for(
                 &view.transcript,
                 &view.restored_activity,
@@ -632,10 +632,15 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
             cx.notify();
         });
         window.render_frame(cx);
-        assert!(view.read(cx).restored_output_cursors.contains_key("historical-output"));
+        assert!(
+            view.read(cx)
+                .session_load
+                .restored_output_cursors
+                .contains_key("historical-output")
+        );
         assert_eq!(view.read(cx).selected_output_id.as_deref(), Some("historical-output"));
-        assert!(view.read(cx).output_page_pending.is_none());
-        assert!(view.read(cx).output_page_error.is_none());
+        assert!(view.read(cx).session_load.output_page_pending.is_none());
+        assert!(view.read(cx).session_load.output_page_error.is_none());
         assert_eq!(window.find("copy-output").role(), Some(gpui_kit::Role::Button));
         assert_eq!(window.find("copy-output").label(), Some("Copy loaded output"));
         assert_eq!(window.find("load-more-output").role(), Some(gpui_kit::Role::Button));
@@ -676,9 +681,9 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
         window.render_frame(cx);
         view.update(cx, |view, _| {
             assert_eq!(view.restored_activity[0].output.as_deref(), Some(format!("{prefix}{middle}{suffix}").as_str()));
-            assert_eq!(view.restored_output_cursors["historical-output"].next_offset, middle_end);
-            assert!(view.output_page_pending.is_none());
-            assert!(view.output_page_error.is_none());
+            assert_eq!(view.session_load.restored_output_cursors["historical-output"].next_offset, middle_end);
+            assert!(view.session_load.output_page_pending.is_none());
+            assert!(view.session_load.output_page_error.is_none());
         });
         window.click("copy-output", cx);
         assert_eq!(
@@ -722,9 +727,9 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
         assert!(window.try_find("load-more-output").is_none());
         view.update(cx, |view, _| {
             assert_eq!(view.restored_activity[0].output.as_deref(), Some("old page tail界 complete"));
-            assert!(!view.restored_output_cursors.contains_key("historical-output"));
-            assert!(view.output_page_pending.is_none());
-            assert!(view.output_page_error.is_none());
+            assert!(!view.session_load.restored_output_cursors.contains_key("historical-output"));
+            assert!(view.session_load.output_page_pending.is_none());
+            assert!(view.session_load.output_page_error.is_none());
         });
         window.click("copy-output", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("old page tail界 complete"));
@@ -813,7 +818,7 @@ fn stale_output_page_error_does_not_clear_the_current_request(cx: &mut TestAppCo
             item_id: "historical-output".into(),
             offset: 32_768,
         };
-        view.output_page_pending = Some(pending.clone());
+        view.session_load.output_page_pending = Some(pending.clone());
         view.handle_backend_event(
             BackendEvent::SessionOutputResponse {
                 request_id: "output-stale".into(),
@@ -822,8 +827,8 @@ fn stale_output_page_error_does_not_clear_the_current_request(cx: &mut TestAppCo
             },
             cx,
         );
-        assert_eq!(view.output_page_pending.as_ref(), Some(&pending));
-        assert!(view.output_page_error.is_none());
+        assert_eq!(view.session_load.output_page_pending.as_ref(), Some(&pending));
+        assert!(view.session_load.output_page_error.is_none());
     });
 }
 
@@ -844,7 +849,7 @@ fn failed_historical_output_page_keeps_the_incomplete_marker_and_retry_control(c
         );
         item.output = Some(format!("valid prefix{suffix}").into());
         view.push_restored_activity(item);
-        let _previous = view.restored_output_cursors.insert(
+        let _previous = view.session_load.restored_output_cursors.insert(
             "historical-output".into(),
             vtcode_desktop_protocol::SessionOutputCursor {
                 item_id: "historical-output".into(),
@@ -852,7 +857,7 @@ fn failed_historical_output_page_keeps_the_incomplete_marker_and_retry_control(c
                 total_bytes: 20,
             },
         );
-        view.output_page_pending = Some(super::super::PendingOutputPage {
+        view.session_load.output_page_pending = Some(super::super::PendingOutputPage {
             request_id: "output-page-1".into(),
             session_id: "archive-session".into(),
             item_id: "historical-output".into(),
@@ -874,9 +879,9 @@ fn failed_historical_output_page_keeps_the_incomplete_marker_and_retry_control(c
         assert!(window.try_find("output-page-error").is_some());
         assert!(window.try_find("load-more-output").is_some());
         let state = view.read(cx);
-        assert!(state.restored_output_cursors.contains_key("historical-output"));
-        assert!(state.output_page_pending.is_none());
-        assert!(state.output_page_error.is_some());
+        assert!(state.session_load.restored_output_cursors.contains_key("historical-output"));
+        assert!(state.session_load.output_page_pending.is_none());
+        assert!(state.session_load.output_page_error.is_some());
     })
     .unwrap();
 }

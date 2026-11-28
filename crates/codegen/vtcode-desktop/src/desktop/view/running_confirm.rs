@@ -125,7 +125,7 @@ impl DesktopView {
                     true
                 } else {
                     self.close_session(cx);
-                    self.session_request == Some(protocol::method::SESSION_CLOSE)
+                    self.session_load.session_request == Some(protocol::method::SESSION_CLOSE)
                 }
             }
         };

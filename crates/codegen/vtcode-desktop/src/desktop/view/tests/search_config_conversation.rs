@@ -276,8 +276,8 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some(session_id.clone());
-        view.history_start_index = 2;
-        view.history_has_earlier = true;
+        view.session_load.history_start_index = 2;
+        view.session_load.history_has_earlier = true;
         view.transcript.push(TranscriptItem::new(
             "current-message".into(),
             "assistant".into(),
@@ -294,7 +294,7 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
         window.click("conversation-search-load-earlier", cx);
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_some(), "loading older messages keeps search open");
-        assert!(view.read(cx).history_page_loading);
+        assert!(view.read(cx).session_load.history_page_loading);
     })
     .unwrap();
     cx.run_until_parked();
@@ -327,7 +327,7 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_some(), "loading an archive page keeps the search palette open");
-        assert_eq!(view.read(cx).history_start_index, 1);
+        assert_eq!(view.read(cx).session_load.history_start_index, 1);
         assert!(window.try_find("conversation-search-load-earlier").is_some());
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);

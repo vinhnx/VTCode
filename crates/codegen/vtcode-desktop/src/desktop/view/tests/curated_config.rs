@@ -119,7 +119,7 @@ fn curated_network_toggle_writes_the_mapped_policy_in_both_directions(cx: &mut T
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.config_page.config_write_pending = false;
-            view.session_request = None;
+            view.session_load.session_request = None;
             let mut owned = view.config_page.cli_config_settings.as_deref().expect("snapshot").clone();
             let policy = owned
                 .settings

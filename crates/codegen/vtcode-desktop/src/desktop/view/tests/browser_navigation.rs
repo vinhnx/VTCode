@@ -124,7 +124,7 @@ fn browser_enter_loads_highlighted_thread_exactly_once(cx: &mut TestAppContext) 
         window.press("down", cx);
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-new"));
         window.press("enter", cx);
-        assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.read(cx).session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "enter dismisses the browser");
         assert!(

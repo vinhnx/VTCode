@@ -99,7 +99,7 @@ fn shift_tab_cycles_primary_agent_and_defers_to_open_suggestions(cx: &mut TestAp
         view.update(cx, |view, cx| {
             // Release the first request: without this the mode-switch lock
             // would mask a spurious cycle on the channel below.
-            view.session_request = None;
+            view.session_load.session_request = None;
             for (id, text) in [
                 ("history-user-1", "Earlier prompt"),
                 ("history-user-2", "Latest prompt"),

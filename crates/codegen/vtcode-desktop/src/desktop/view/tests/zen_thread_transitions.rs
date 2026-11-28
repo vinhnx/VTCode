@@ -3,7 +3,7 @@ use super::*;
 fn load_thread(cx: &mut TestAppContext, window: AnyWindowHandle, view: &Entity<DesktopView>, session_id: &str) {
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
-            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::SESSION_LOAD.into(),

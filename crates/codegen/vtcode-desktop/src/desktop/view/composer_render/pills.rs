@@ -188,7 +188,7 @@ impl DesktopView {
             .tooltip(rust_i18n::t!("app.composer.attach_files").to_string())
             .small()
             .desktop_disabled(
-                self.workspace.is_none() || self.attachments_picker_open || self.session_request.is_some(),
+                self.workspace.is_none() || self.attachments_picker_open || self.session_load.session_request.is_some(),
             )
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_attachment_picker(window, cx);

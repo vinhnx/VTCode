@@ -181,7 +181,7 @@ impl DesktopView {
         if !self.composer_panel.composer.read(cx).value().is_empty()
             || !self.attachments.is_empty()
             || self.attachments_picker_open
-            || self.session_request.is_some()
+            || self.session_load.session_request.is_some()
         {
             return;
         }

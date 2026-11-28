@@ -280,7 +280,7 @@ impl DesktopView {
         if self.toggle_palette_kind(PaletteKind::AddContext, window, cx) {
             return;
         }
-        if self.workspace.is_none() || self.attachments_picker_open || self.session_request.is_some() {
+        if self.workspace.is_none() || self.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }
         self.show_palette(PaletteKind::AddContext, Vec::new(), window, cx);

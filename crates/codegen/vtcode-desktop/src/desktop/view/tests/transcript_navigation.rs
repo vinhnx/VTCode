@@ -746,7 +746,7 @@ fn history_limit_boundary_renders_a_labeled_separator(cx: &mut TestAppContext) {
                 format!("Message {index}"),
             ));
         }
-        view.history_has_earlier = true;
+        view.session_load.history_has_earlier = true;
         cx.notify();
     });
     cx.update_window(window, |_, window, cx| {
@@ -761,7 +761,7 @@ fn history_limit_boundary_renders_a_labeled_separator(cx: &mut TestAppContext) {
         );
 
         view.update(cx, |view, _| {
-            view.history_has_earlier = false;
+            view.session_load.history_has_earlier = false;
         });
         window.render_frame(cx);
         assert!(window.try_find("history-page-limit").is_none());

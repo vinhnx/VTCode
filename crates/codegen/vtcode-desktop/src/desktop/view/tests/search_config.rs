@@ -489,7 +489,7 @@ fn config_boolean_switch_writes_the_toggled_value_in_both_directions(cx: &mut Te
         view.update(cx, |view, cx| {
             // Simulate the completed write; the reload cycle it triggers is covered elsewhere.
             view.config_page.config_write_pending = false;
-            view.session_request = None;
+            view.session_load.session_request = None;
             cx.notify();
         });
         window.render_frame(cx);

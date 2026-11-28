@@ -507,7 +507,7 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
                 view.interaction_panel.interaction_step_index = 2;
                 view.attachments_picker_open = true;
                 if method == vtcode_desktop_protocol::method::SESSION_LOAD {
-                    view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+                    view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
                 }
                 view.handle_backend_event(
                     BackendEvent::Response {
@@ -563,7 +563,7 @@ fn session_transitions_clear_runtime_projections_and_model_switch_preserves_the_
             assert!(!view.attachments_picker_open, "{method}");
             if method == vtcode_desktop_protocol::method::SESSION_LOAD {
                 assert_eq!(view.transcript.get(0).unwrap().text, "Restored answer");
-                assert!(view.session_request.is_none());
+                assert!(view.session_load.session_request.is_none());
             } else {
                 assert!(view.transcript.is_empty(), "{method}");
             }

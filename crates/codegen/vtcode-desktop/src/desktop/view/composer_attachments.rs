@@ -76,7 +76,7 @@ impl DesktopView {
     }
 
     pub(super) fn attach_context_file(&mut self, path: String, cx: &mut Context<Self>) {
-        if self.attachments_picker_open || self.session_request.is_some() {
+        if self.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }
         if self.attachments.len() >= 5 {
@@ -107,7 +107,7 @@ impl DesktopView {
     /// never reach the app. Reads run on the background executor like the
     /// picker flow.
     pub(super) fn attach_dropped_files(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        if paths.is_empty() || self.attachments_picker_open || self.session_request.is_some() {
+        if paths.is_empty() || self.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }
         let Some(workspace) = self.workspace.clone() else {

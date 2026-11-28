@@ -174,7 +174,7 @@ impl DesktopView {
                                     .desktop_disabled(
                                         self.workspace.is_none()
                                             || self.attachments_picker_open
-                                            || self.session_request.is_some(),
+                                            || self.session_load.session_request.is_some(),
                                     )
                                     .on_click(cx.listener(|view, _, window, cx| view.attach_files(window, cx))),
                             ),

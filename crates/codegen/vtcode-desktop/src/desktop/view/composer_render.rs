@@ -138,7 +138,7 @@ impl DesktopView {
                 },
             )));
         }
-        if self.first_submission.is_some() && self.session_request.is_none() {
+        if self.first_submission.is_some() && self.session_load.session_request.is_none() {
             let waiting_label = rust_i18n::t!("app.session.waiting_to_send").to_string();
             panel = panel.child(
                 div()
@@ -279,7 +279,7 @@ impl DesktopView {
                                         !self.composer_panel.composer.read(cx).value().is_empty()
                                             || !self.attachments.is_empty()
                                             || self.attachments_picker_open
-                                            || self.session_request.is_some(),
+                                            || self.session_load.session_request.is_some(),
                                     )
                                     .on_click(cx.listener(|view, _, window, cx| view.restore_submission(window, cx))),
                             )

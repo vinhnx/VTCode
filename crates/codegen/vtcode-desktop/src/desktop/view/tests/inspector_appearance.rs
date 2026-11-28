@@ -197,7 +197,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
             view.select_model("other-provider".into(), "other-model".into(), cx);
             view.select_workspace(other_workspace.path().to_path_buf(), cx);
             assert_eq!(view.workspace, workspace_before);
-            assert!(view.session_request.is_none());
+            assert!(view.session_load.session_request.is_none());
             assert!(view.retained_submission.is_some());
         });
         assert!(requests.try_recv().is_err(), "guards protect keyboard and palette paths too");
@@ -260,7 +260,7 @@ fn initialization_gates_commands_until_the_negotiated_protocol_is_validated(cx: 
             view.composer_panel.composer.update(cx, |state, cx| state.set_value("Wait for connection", window, cx));
             view.submit_prompt(window, cx);
             let _ = view.begin_new_thread(cx);
-            assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::INITIALIZE));
+            assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::INITIALIZE));
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Wait for connection");
             assert!(!view.running);
             assert!(view.service_info.is_none());
@@ -274,7 +274,7 @@ fn initialization_gates_commands_until_the_negotiated_protocol_is_validated(cx: 
                 error: None,
             }, cx);
             assert!(view.service_info.is_some());
-            assert!(view.session_request.is_none());
+            assert!(view.session_load.session_request.is_none());
             assert!(view.session_change_idle());
             for expected in [
                 vtcode_desktop_protocol::method::CONFIG_DISCOVER,
@@ -322,7 +322,7 @@ fn rejected_or_malformed_initialization_disconnects_without_discovery(cx: &mut T
                     cx,
                 );
                 assert!(view.backend.is_none());
-                assert!(view.session_request.is_none());
+                assert!(view.session_load.session_request.is_none());
                 assert!(view.service_info.is_none());
                 assert!(view.error.as_deref().unwrap().contains(expected_error));
                 assert!(requests.try_recv().is_err(), "failed initialization must not enqueue discovery");
@@ -481,7 +481,7 @@ fn model_picker_revalidates_a_deferred_selection_against_the_current_catalog(cx:
     cx.update_window(window, |_, _, cx| {
         assert!(view.read(cx).palette.is_some());
         assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("original-session"));
-        assert!(view.read(cx).session_request.is_none());
+        assert!(view.read(cx).session_load.session_request.is_none());
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "a removed model cannot be selected by a stale callback");

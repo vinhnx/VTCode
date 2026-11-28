@@ -49,9 +49,9 @@ impl DesktopView {
         let prompt_history = self.palette_kind == PaletteKind::PromptHistory;
         let modes = self.palette_kind == PaletteKind::Modes;
         let conversation_search = self.palette_kind == PaletteKind::ConversationSearch;
-        let older_history_available = self.history_has_earlier;
-        let history_page_loading = self.history_page_loading;
-        let history_page_failed = self.history_page_error.is_some();
+        let older_history_available = self.session_load.history_has_earlier;
+        let history_page_loading = self.session_load.history_page_loading;
+        let history_page_failed = self.session_load.history_page_error.is_some();
         let transcript_has_capacity = self.transcript.remaining_capacity() > 0;
         let composer_popup = self.palette_kind.is_composer_popup();
         let inline_completion = matches!(self.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands);

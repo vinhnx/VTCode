@@ -70,7 +70,7 @@ impl DesktopView {
             self.disarm_double_escape();
             self.skills_consent_open = false;
             self.config_page.config_write_pending = true;
-            self.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
+            self.session_load.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
             self.status = rust_i18n::t!("app.configuration.saving_settings").to_string();
             self.error = None;
             self.focus_composer(window, cx);

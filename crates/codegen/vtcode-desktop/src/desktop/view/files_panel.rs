@@ -159,7 +159,7 @@ impl DesktopView {
     pub(super) fn attach_files(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         const MAX_ATTACHMENTS: usize = 5;
 
-        if self.attachments_picker_open || self.workspace.is_none() || self.session_request.is_some() {
+        if self.attachments_picker_open || self.workspace.is_none() || self.session_load.session_request.is_some() {
             return;
         }
         self.attachments_picker_open = true;

@@ -260,20 +260,21 @@ impl DesktopView {
         self.retain_restored_activity(|restored| {
             restored.id.as_str() != item_id && restored.output_item_id.as_deref() != Some(item_id)
         });
-        let _cursor = self.restored_output_cursors.remove(item_id);
-        let _pages = self.restored_output_pages.remove(item_id);
+        let _cursor = self.session_load.restored_output_cursors.remove(item_id);
+        let _pages = self.session_load.restored_output_pages.remove(item_id);
         for capture_id in &capture_ids {
-            let _cursor = self.restored_output_cursors.remove(capture_id);
-            let _pages = self.restored_output_pages.remove(capture_id);
+            let _cursor = self.session_load.restored_output_cursors.remove(capture_id);
+            let _pages = self.session_load.restored_output_pages.remove(capture_id);
         }
         if self
+            .session_load
             .output_page_pending
             .as_ref()
             .is_some_and(|pending| pending.item_id == item_id || capture_ids.contains(&pending.item_id))
         {
-            self.output_page_pending = None;
-            self.output_page_task = None;
-            self.output_page_error = None;
+            self.session_load.output_page_pending = None;
+            self.session_load.output_page_task = None;
+            self.session_load.output_page_error = None;
         }
     }
 

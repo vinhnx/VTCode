@@ -215,7 +215,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
         window.click("send-prompt", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).chat_motion.started_at, welcome_motion);
-        assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_CREATE));
+        assert_eq!(view.read(cx).session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_CREATE));
         assert!(view.read(cx).first_submission.is_some());
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         view.update(cx, |view, cx| {
@@ -234,7 +234,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
             result: Some(json!({ "sessionId": "created", "title": null, "workspace": "/workspace", "completed": false, "resumable": true })), error: None,
         }, cx));
         assert!(view.read(cx).first_submission.is_none());
-        assert!(view.read(cx).session_request.is_none());
+        assert!(view.read(cx).session_load.session_request.is_none());
         assert!(view.read(cx).running);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Newer unsent draft");
         assert_eq!(view.read(cx).transcript.len(), 1);
@@ -345,7 +345,7 @@ fn failed_new_thread_close_restores_the_previous_conversation(cx: &mut TestAppCo
             assert_eq!(view.selected_session_id.as_deref(), Some("old"));
             assert_eq!(view.transcript.len(), 1);
             assert_eq!(view.error.as_deref(), Some("Close failed"));
-            assert!(!view.pending_new_thread);
+            assert!(!view.session_load.pending_new_thread);
         });
         window.render_frame(cx);
         assert!(window.try_find("new-thread-pending").is_none());
@@ -378,7 +378,7 @@ fn session_creation_failure_retains_first_message_and_unlocks_transitions(cx: &m
                 cx,
             );
             assert!(view.first_submission.is_none());
-            assert!(view.session_request.is_none());
+            assert!(view.session_load.session_request.is_none());
             assert!(!view.running);
             assert!(view.selected_session_id.is_none());
             assert!(view.transcript.is_empty());
@@ -420,14 +420,14 @@ fn session_load_blocks_submission_until_the_new_session_is_selected(cx: &mut Tes
             }, cx);
             view.submit_prompt(window, cx);
             assert_eq!(view.selected_session_id.as_deref(), Some("old-session"));
-            assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+            assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         });
     }).unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             assert_eq!(view.selected_session_id.as_deref(), Some("new-session"));
-            assert!(view.session_request.is_none());
+            assert!(view.session_load.session_request.is_none());
             view.submit_prompt(window, cx);
         });
     })
@@ -465,7 +465,7 @@ fn first_message_survives_failed_handoff_after_session_creation(cx: &mut TestApp
                     result: Some(if malformed { json!({}) } else { json!({ "sessionId": "created", "title": null, "workspace": "/workspace", "completed": false, "resumable": true }) }), error: None,
                 }, cx);
                 assert!(view.first_submission.is_none());
-                assert!(view.session_request.is_none());
+                assert!(view.session_load.session_request.is_none());
                 assert!(view.pending_submission.is_none());
                 assert!(!view.running);
                 assert!(view.transcript.is_empty());
@@ -497,7 +497,7 @@ fn blank_first_prompt_and_full_creation_queue_keep_the_composer_intact(cx: &mut 
             view.attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "notes".into() });
             view.submit_prompt(window, cx);
-            assert!(view.session_request.is_none());
+            assert!(view.session_load.session_request.is_none());
             assert!(view.first_submission.is_none());
             assert!(view.retained_submission.is_none());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Keep unsent message");
@@ -520,7 +520,7 @@ fn disconnect_during_creation_retains_a_message_that_was_never_submitted(cx: &mu
                 .update(cx, |state, cx| state.set_value("Never submitted", window, cx));
             view.submit_prompt(window, cx);
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
-            assert!(view.session_request.is_none());
+            assert!(view.session_load.session_request.is_none());
             assert!(view.first_submission.is_none());
             let retained = view.retained_submission.as_ref().unwrap();
             assert_eq!(retained.prompt, "Never submitted");

@@ -445,7 +445,7 @@ fn session_load_keeps_the_retained_draft_and_its_thumbnails(cx: &mut TestAppCont
             });
             // A retained draft only survives reloading its selected session.
             view.selected_session_id = Some("restored".to_string());
-            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::SESSION_LOAD.into(),
@@ -469,7 +469,7 @@ fn session_load_keeps_the_retained_draft_and_its_thumbnails(cx: &mut TestAppCont
             "status={} error={:?} request={:?}",
             state.status,
             state.error,
-            state.session_request
+            state.session_load.session_request
         );
         assert!(state.retained_submission.is_some(), "the unsent draft survives reloading its session");
         assert!(

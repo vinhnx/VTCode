@@ -475,7 +475,7 @@ fn thread_browser_new_thread_requests_close_and_marks_pending(cx: &mut TestAppCo
         window.render_frame(cx);
         window.click("browser-new-session", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).pending_new_thread);
+        assert!(view.read(cx).session_load.pending_new_thread);
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
@@ -844,7 +844,9 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
             view.open_model_options(window, cx);
         });
         window.render_frame(cx);
-        view.update(cx, |view, _| view.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS));
+        view.update(cx, |view, _| {
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS)
+        });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.effort_focus.focus(window, cx));
         window.press("left", cx);
@@ -887,7 +889,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
 
     // The speed toggle is not an effort choice: it still keeps the panel open.
     cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| view.session_request = None);
+        view.update(cx, |view, _| view.session_load.session_request = None);
         window.render_frame(cx);
         window.click("fast-mode-toggle", cx);
         window.render_frame(cx);

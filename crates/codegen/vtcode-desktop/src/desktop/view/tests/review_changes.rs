@@ -175,7 +175,7 @@ fn loaded_session_restores_review_without_replaying_live_run_state(cx: &mut Test
     };
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, cx| {
-            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
             view.handle_backend_event(BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_LOAD.into(),
                 error: None,
@@ -188,7 +188,7 @@ fn loaded_session_restores_review_without_replaying_live_run_state(cx: &mut Test
             assert!(!view.running);
             assert!(view.active_turn_id.is_none());
             assert_eq!(view.selected_session_id, None);
-            assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+            assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         });
     }).unwrap();
     cx.run_until_parked();

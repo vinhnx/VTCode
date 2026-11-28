@@ -198,7 +198,7 @@ impl DesktopView {
         self.clear_error();
         let sent = self.request(method, params);
         if sent {
-            self.session_request = Some(method);
+            self.session_load.session_request = Some(method);
             self.status = rust_i18n::t!("app.session.updating_session").to_string();
         } else {
             self.error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
@@ -223,13 +223,13 @@ impl DesktopView {
             ) {
                 return false;
             }
-            self.pending_new_thread = true;
+            self.session_load.pending_new_thread = true;
         } else {
             self.reset_preserving_composer_attachments();
             self.clear_error();
             self.record_current_navigation();
         }
-        self.status = if self.pending_new_thread {
+        self.status = if self.session_load.pending_new_thread {
             rust_i18n::t!(i18n::SESSION_PREPARING_NEW_THREAD).to_string()
         } else {
             rust_i18n::t!(i18n::SESSION_THREAD_READY).to_string()
@@ -306,7 +306,7 @@ impl DesktopView {
         let Some(session_id) = self.selected_session_id.clone() else {
             return;
         };
-        if !self.history_has_earlier || self.running || self.history_page_loading {
+        if !self.session_load.history_has_earlier || self.running || self.session_load.history_page_loading {
             return;
         }
         let limit = self
@@ -322,39 +322,39 @@ impl DesktopView {
             json!({
                 keys::SESSION_ID: session_id,
                 keys::REQUEST_ID: request_id,
-                keys::BEFORE_INDEX: self.history_start_index,
+                keys::BEFORE_INDEX: self.session_load.history_start_index,
                 keys::LIMIT: limit,
             }),
         ) {
-            self.history_page_generation = self.history_page_generation.wrapping_add(1);
-            self.history_page_request_id = Some(request_id);
-            self.history_page_limit = limit;
-            self.history_page_loading = true;
-            self.history_page_error = None;
+            self.session_load.history_page_generation = self.session_load.history_page_generation.wrapping_add(1);
+            self.session_load.history_page_request_id = Some(request_id);
+            self.session_load.history_page_limit = limit;
+            self.session_load.history_page_loading = true;
+            self.session_load.history_page_error = None;
         } else {
-            self.history_page_error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
+            self.session_load.history_page_error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
         }
         cx.notify();
     }
 
     pub(super) fn fail_history_page(&mut self, error: String, cx: &mut Context<Self>) {
-        self.history_page_generation = self.history_page_generation.wrapping_add(1);
-        self.history_page_request_id = None;
-        self.history_page_limit = 0;
-        self.history_page_task = None;
-        self.history_page_loading = false;
-        self.history_page_error = Some(error);
+        self.session_load.history_page_generation = self.session_load.history_page_generation.wrapping_add(1);
+        self.session_load.history_page_request_id = None;
+        self.session_load.history_page_limit = 0;
+        self.session_load.history_page_task = None;
+        self.session_load.history_page_loading = false;
+        self.session_load.history_page_error = Some(error);
         cx.notify();
     }
 
     pub(super) fn request_more_captured_output(&mut self, item_id: &str, cx: &mut Context<Self>) {
-        if self.output_page_pending.is_some() {
+        if self.session_load.output_page_pending.is_some() {
             return;
         }
         let Some(session_id) = self.selected_session_id.clone() else {
             return;
         };
-        let Some(cursor) = self.restored_output_cursors.get(item_id) else {
+        let Some(cursor) = self.session_load.restored_output_cursors.get(item_id) else {
             return;
         };
         let pending = PendingOutputPage {
@@ -372,40 +372,41 @@ impl DesktopView {
                 keys::OFFSET: pending.offset,
             }),
         ) {
-            self.output_page_pending = Some(pending);
-            self.output_page_error = None;
+            self.session_load.output_page_pending = Some(pending);
+            self.session_load.output_page_error = None;
         } else {
-            self.output_page_error = Some((item_id.to_string(), rust_i18n::t!(i18n::QUEUE_FULL).to_string()));
+            self.session_load.output_page_error =
+                Some((item_id.to_string(), rust_i18n::t!(i18n::QUEUE_FULL).to_string()));
         }
         cx.notify();
     }
 
     pub(super) fn fail_output_page(&mut self, cx: &mut Context<Self>) {
-        let item_id = self.output_page_pending.take().map(|pending| pending.item_id);
-        self.output_page_task = None;
-        self.output_page_error =
+        let item_id = self.session_load.output_page_pending.take().map(|pending| pending.item_id);
+        self.session_load.output_page_task = None;
+        self.session_load.output_page_error =
             item_id.map(|item_id| (item_id, rust_i18n::t!("app.session.load_more_failed").to_string()));
         cx.notify();
     }
 
     pub(super) fn begin_session_output_page(&mut self, result: Value, cx: &mut Context<Self>) {
-        let Some(pending) = self.output_page_pending.clone() else {
+        let Some(pending) = self.session_load.output_page_pending.clone() else {
             return;
         };
-        self.output_page_task = Some(cx.spawn(async move |view, cx| {
+        self.session_load.output_page_task = Some(cx.spawn(async move |view, cx| {
             let page = cx
                 .background_spawn(async move { serde_json::from_value::<SessionOutputPage>(result) })
                 .await;
             let _updated = view.update(cx, |view, cx| {
-                if view.output_page_pending.as_ref() != Some(&pending) {
+                if view.session_load.output_page_pending.as_ref() != Some(&pending) {
                     return;
                 }
-                detach_task_slot(&mut view.output_page_task);
+                detach_task_slot(&mut view.session_load.output_page_task);
                 let Ok(mut page) = page else {
                     view.fail_output_page(cx);
                     return;
                 };
-                let Some(cursor) = view.restored_output_cursors.get(&pending.item_id).cloned() else {
+                let Some(cursor) = view.session_load.restored_output_cursors.get(&pending.item_id).cloned() else {
                     view.fail_output_page(cx);
                     return;
                 };
@@ -422,17 +423,18 @@ impl DesktopView {
                     view.fail_output_page(cx);
                     return;
                 };
-                let updated_output = append_restored_output_page(item, &mut view.restored_output_pages, &mut page);
+                let updated_output =
+                    append_restored_output_page(item, &mut view.session_load.restored_output_pages, &mut page);
                 if !updated_output {
                     view.fail_output_page(cx);
                     return;
                 }
                 view.bump_restored_activity_revision();
 
-                view.output_page_pending = None;
-                view.output_page_error = None;
+                view.session_load.output_page_pending = None;
+                view.session_load.output_page_error = None;
                 if page.has_more {
-                    let _previous = view.restored_output_cursors.insert(
+                    let _previous = view.session_load.restored_output_cursors.insert(
                         pending.item_id,
                         SessionOutputCursor {
                             item_id: page.item_id,
@@ -441,7 +443,7 @@ impl DesktopView {
                         },
                     );
                 } else {
-                    let _previous = view.restored_output_cursors.remove(&pending.item_id);
+                    let _previous = view.session_load.restored_output_cursors.remove(&pending.item_id);
                 }
                 view.refresh_conversation_search(&pending.session_id);
                 cx.notify();
@@ -473,14 +475,14 @@ impl DesktopView {
 
     /// Decode and prepare bounded historical content away from the UI thread.
     pub(super) fn begin_session_load(&mut self, result: Value, cx: &mut Context<Self>) {
-        if self.session_request != Some(protocol::method::SESSION_LOAD) {
+        if self.session_load.session_request != Some(protocol::method::SESSION_LOAD) {
             return;
         }
-        self.session_load_generation = self.session_load_generation.wrapping_add(1);
-        let generation = self.session_load_generation;
+        self.session_load.session_load_generation = self.session_load.session_load_generation.wrapping_add(1);
+        let generation = self.session_load.session_load_generation;
         self.status = rust_i18n::t!("app.session.restoring").to_string();
         let decode_phase = vtcode_commons::startup_trace::phase_started();
-        self.session_load_task = Some(cx.spawn(async move |view, cx| {
+        self.session_load.session_load_task = Some(cx.spawn(async move |view, cx| {
             let loaded = cx
                 .background_spawn(async move {
                     serde_json::from_value::<SessionLoadResult>(result).map(|mut loaded| {
@@ -492,13 +494,13 @@ impl DesktopView {
                 .await;
             vtcode_commons::startup_trace::record_phase("desktop_session_decode", decode_phase);
             let _updated = view.update(cx, |view, cx| {
-                if view.session_load_generation != generation
-                    || view.session_request != Some(protocol::method::SESSION_LOAD)
+                if view.session_load.session_load_generation != generation
+                    || view.session_load.session_request != Some(protocol::method::SESSION_LOAD)
                 {
                     return;
                 }
-                detach_task_slot(&mut view.session_load_task);
-                view.session_request = None;
+                detach_task_slot(&mut view.session_load.session_load_task);
+                view.session_load.session_request = None;
                 match loaded {
                     Ok((loaded, history)) => view.accept_loaded_session(loaded, history, cx),
                     Err(_) => {
@@ -516,16 +518,16 @@ impl DesktopView {
 
     /// Decode and prepare one bounded archive-history page off the UI thread.
     pub(super) fn begin_session_history_page(&mut self, result: Value, cx: &mut Context<Self>) {
-        let Some(request_id) = self.history_page_request_id.clone() else {
+        let Some(request_id) = self.session_load.history_page_request_id.clone() else {
             return;
         };
         let Some(session_id) = self.selected_session_id.clone() else {
             return;
         };
-        let generation = self.history_page_generation;
-        let before_index = self.history_start_index;
-        let limit = self.history_page_limit;
-        self.history_page_task = Some(cx.spawn(async move |view, cx| {
+        let generation = self.session_load.history_page_generation;
+        let before_index = self.session_load.history_start_index;
+        let limit = self.session_load.history_page_limit;
+        self.session_load.history_page_task = Some(cx.spawn(async move |view, cx| {
             let page = cx
                 .background_spawn(async move {
                     serde_json::from_value::<SessionHistoryPage>(result).map(|mut page| {
@@ -548,15 +550,15 @@ impl DesktopView {
                 })
                 .await;
             let _updated = view.update(cx, |view, cx| {
-                if view.history_page_generation != generation
-                    || view.history_page_request_id.as_deref() != Some(request_id.as_str())
+                if view.session_load.history_page_generation != generation
+                    || view.session_load.history_page_request_id.as_deref() != Some(request_id.as_str())
                 {
                     return;
                 }
-                detach_task_slot(&mut view.history_page_task);
-                view.history_page_request_id = None;
-                view.history_page_limit = 0;
-                view.history_page_loading = false;
+                detach_task_slot(&mut view.session_load.history_page_task);
+                view.session_load.history_page_request_id = None;
+                view.session_load.history_page_limit = 0;
+                view.session_load.history_page_loading = false;
                 match page {
                     Ok(Some((page, history)))
                         if page.request_id == request_id
@@ -573,18 +575,21 @@ impl DesktopView {
                             view.restore_review_summaries(&timeline);
                         }
                         if visible_count > 0 && inserted == 0 {
-                            view.history_page_error = Some(rust_i18n::t!("app.session.transcript_limit").to_string());
+                            view.session_load.history_page_error =
+                                Some(rust_i18n::t!("app.session.transcript_limit").to_string());
                         } else {
-                            view.history_start_index = page.start_index;
-                            view.history_has_earlier = page.has_earlier;
-                            view.history_page_error = None;
+                            view.session_load.history_start_index = page.start_index;
+                            view.session_load.history_has_earlier = page.has_earlier;
+                            view.session_load.history_page_error = None;
                         }
                     }
                     Ok(_) => {
-                        view.history_page_error = Some(rust_i18n::t!("app.session.invalid_history_page").to_string());
+                        view.session_load.history_page_error =
+                            Some(rust_i18n::t!("app.session.invalid_history_page").to_string());
                     }
                     Err(_) => {
-                        view.history_page_error = Some(rust_i18n::t!("app.session.invalid_history_page").to_string());
+                        view.session_load.history_page_error =
+                            Some(rust_i18n::t!("app.session.invalid_history_page").to_string());
                     }
                 }
                 view.refresh_conversation_search(&session_id);
@@ -631,8 +636,8 @@ impl DesktopView {
         self.restored_timeline = Arc::new(loaded.timeline_events);
         let timeline = Arc::clone(&self.restored_timeline);
         self.restore_completion_times(&timeline);
-        self.history_start_index = loaded.history_start_index;
-        self.history_has_earlier = loaded.history_has_earlier && loaded.history_start_index > 0;
+        self.session_load.history_start_index = loaded.history_start_index;
+        self.session_load.history_has_earlier = loaded.history_has_earlier && loaded.history_start_index > 0;
         self.restored_review_history_incomplete = loaded.review_history_incomplete;
         self.restored_activity_history_incomplete = loaded.activity_history_incomplete;
         let output_item_ids = loaded
@@ -641,8 +646,8 @@ impl DesktopView {
             .filter(|item| matches!(&item.details, vtcode_exec_events::ThreadItemDetails::ToolOutput(_)))
             .map(|item| item.id.as_str())
             .collect::<HashSet<_>>();
-        self.restored_output_cursors.clear();
-        self.restored_output_pages.clear();
+        self.session_load.restored_output_cursors.clear();
+        self.session_load.restored_output_pages.clear();
         for cursor in loaded.activity_output_cursors {
             if !cursor.item_id.is_empty()
                 && cursor.item_id.len() <= 512
@@ -651,12 +656,12 @@ impl DesktopView {
                 && cursor.next_offset < cursor.total_bytes
                 && output_item_ids.contains(cursor.item_id.as_str())
             {
-                let _previous = self.restored_output_cursors.insert(cursor.item_id.clone(), cursor);
+                let _previous = self.session_load.restored_output_cursors.insert(cursor.item_id.clone(), cursor);
             }
         }
-        self.output_page_pending = None;
-        self.output_page_task = None;
-        self.output_page_error = None;
+        self.session_load.output_page_pending = None;
+        self.session_load.output_page_task = None;
+        self.session_load.output_page_error = None;
         self.project_restored_review(&loaded.review_items);
         let timeline = Arc::clone(&self.restored_timeline);
         self.restore_review_summaries(&timeline);
@@ -714,9 +719,9 @@ impl DesktopView {
             self.open_running_confirm(RunningSwitchIntent::CloseSession, window, cx);
             true
         } else {
-            let already_closing = self.session_request == Some(protocol::method::SESSION_CLOSE);
+            let already_closing = self.session_load.session_request == Some(protocol::method::SESSION_CLOSE);
             self.close_session(cx);
-            !already_closing && self.session_request == Some(protocol::method::SESSION_CLOSE)
+            !already_closing && self.session_load.session_request == Some(protocol::method::SESSION_CLOSE)
         }
     }
 
@@ -739,16 +744,16 @@ impl DesktopView {
     /// Drain one bounded event batch. A full batch asks the async waiter to schedule
     /// another foreground update without returning to a periodic polling loop.
     pub(super) fn cancel_session_load_task(&mut self) {
-        self.session_load_generation = self.session_load_generation.wrapping_add(1);
-        if self.session_load_task.take().is_some() {
+        self.session_load.session_load_generation = self.session_load.session_load_generation.wrapping_add(1);
+        if self.session_load.session_load_task.take().is_some() {
             self.event_tx.wake();
         }
-        self.history_page_generation = self.history_page_generation.wrapping_add(1);
-        self.history_page_request_id = None;
-        self.history_page_limit = 0;
-        self.history_page_task = None;
-        self.history_page_loading = false;
-        self.history_page_error = None;
+        self.session_load.history_page_generation = self.session_load.history_page_generation.wrapping_add(1);
+        self.session_load.history_page_request_id = None;
+        self.session_load.history_page_limit = 0;
+        self.session_load.history_page_task = None;
+        self.session_load.history_page_loading = false;
+        self.session_load.history_page_error = None;
     }
 
     /// Clear session-owned projections together so another conversation cannot inherit them.
@@ -773,13 +778,13 @@ impl DesktopView {
         self.terminal_panel.terminal_monitor = None;
         self.terminal_panel.terminal_monitor_row = None;
         self.clear_restored_activity();
-        self.history_start_index = 0;
-        self.history_has_earlier = false;
-        self.restored_output_cursors.clear();
-        self.restored_output_pages.clear();
-        self.output_page_pending = None;
-        self.output_page_task = None;
-        self.output_page_error = None;
+        self.session_load.history_start_index = 0;
+        self.session_load.history_has_earlier = false;
+        self.session_load.restored_output_cursors.clear();
+        self.session_load.restored_output_pages.clear();
+        self.session_load.output_page_pending = None;
+        self.session_load.output_page_task = None;
+        self.session_load.output_page_error = None;
         self.selected_output_id = None;
         self.inspector.activity_scroll = VirtualListScrollHandle::new();
         self.inspector.activity_filter = None;
@@ -821,8 +826,8 @@ impl DesktopView {
         self.pending_first_submission = false;
         self.first_submission = None;
         self.clear_queue_state();
-        self.session_request = None;
-        self.pending_new_thread = false;
+        self.session_load.session_request = None;
+        self.session_load.pending_new_thread = false;
         self.interrupt_armed_running_switch();
         self.retained_submission = None;
         self.prune_attachment_thumbnails();

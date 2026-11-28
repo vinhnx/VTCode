@@ -543,13 +543,13 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
             cx,
         );
         assert_eq!(view.selected_session_id.as_deref(), Some("current-session"));
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     cx.run_until_parked();
     cx.update(|cx| {
         let view = view.read(cx);
         assert_eq!(view.selected_session_id.as_deref(), Some("previous-session"));
-        assert_eq!(view.session_request, None);
+        assert_eq!(view.session_load.session_request, None);
         assert_eq!(view.navigation_history.back_index(), None);
         assert_eq!(view.navigation_history.forward_index(), Some(1));
     });
@@ -764,7 +764,7 @@ fn cross_workspace_back_waits_for_session_discovery_before_loading(cx: &mut Test
             cx,
         );
         assert_eq!(view.pending_navigation.map(|pending| pending.target_index), Some(0));
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -786,7 +786,7 @@ fn cross_workspace_back_waits_for_session_discovery_before_loading(cx: &mut Test
             },
             cx,
         );
-        assert_eq!(view.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {

@@ -176,16 +176,16 @@ fn a_new_thread_transition_retires_the_welcome_picker(cx: &mut TestAppContext) {
 
         // The pending new-thread page replaces the welcome chip with a shimmer.
         view.update(cx, |view, cx| {
-            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_CLOSE);
-            view.pending_new_thread = true;
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_CLOSE);
+            view.session_load.pending_new_thread = true;
             cx.notify();
         });
         window.render_frame(cx);
         assert_eq!(view.read(cx).workspace_picker_popover, None);
 
         view.update(cx, |view, cx| {
-            view.session_request = None;
-            view.pending_new_thread = false;
+            view.session_load.session_request = None;
+            view.session_load.pending_new_thread = false;
             cx.notify();
         });
         window.render_frame(cx);

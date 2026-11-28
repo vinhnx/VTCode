@@ -425,7 +425,7 @@ impl DesktopView {
         let params = protocol::ConfigSettingsWriteParams { target, path, value, expected_layer_version };
         if self.request(protocol::method::CONFIG_SETTINGS_WRITE, json!(params)) {
             self.config_page.config_write_pending = true;
-            self.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
+            self.session_load.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
             self.config_page.config_editor_error = None;
             self.status = rust_i18n::t!("app.configuration.saving_settings").to_string();
             self.error = None;

@@ -147,7 +147,7 @@ fn new_thread_while_running_confirms_then_stops_and_proceeds(cx: &mut TestAppCon
         assert!(requests.try_recv().is_err(), "one finish drains one intent");
         view.update(cx, |view, _| {
             assert!(view.armed_running_switch.is_none(), "the drain consumes the armed intent");
-            assert!(view.pending_new_thread, "the deferred close chains into a new thread");
+            assert!(view.session_load.pending_new_thread, "the deferred close chains into a new thread");
         });
     })
     .unwrap();
@@ -598,7 +598,7 @@ fn close_thread_while_running_confirms_then_closes_on_drain(cx: &mut TestAppCont
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
         assert_eq!(params["sessionId"].as_str(), Some("thread-b"));
         view.update(cx, |view, _| {
-            assert!(!view.pending_new_thread, "Close drains without chaining a new thread");
+            assert!(!view.session_load.pending_new_thread, "Close drains without chaining a new thread");
         });
     })
     .unwrap();

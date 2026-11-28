@@ -192,6 +192,8 @@ mod config_page_state;
 use config_page_state::ConfigPageState;
 mod prompt_queue_state;
 use prompt_queue_state::PromptQueueState;
+mod session_load_state;
+use session_load_state::SessionLoadState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -360,6 +362,8 @@ struct DesktopView {
     pub(super) config_page: ConfigPageState,
     /// Prompt queue state: optimistic queued submissions, the service queue snapshot, steer receipts, and the inline queue editor.
     pub(super) prompt_queue: PromptQueueState,
+    /// Session load and paging state: the in-flight session request, load task and generation, earlier-history paging, and restored output paging.
+    pub(super) session_load: SessionLoadState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -641,23 +645,6 @@ struct DesktopView {
     pending_submission: Option<SubmissionDraft>,
     pending_first_submission: bool,
     first_submission: Option<SubmissionDraft>,
-    session_request: Option<&'static str>,
-    pending_new_thread: bool,
-    session_load_task: Option<Task<()>>,
-    session_load_generation: u64,
-    history_start_index: usize,
-    history_has_earlier: bool,
-    history_page_request_id: Option<String>,
-    history_page_limit: usize,
-    history_page_task: Option<Task<()>>,
-    history_page_generation: u64,
-    history_page_loading: bool,
-    history_page_error: Option<String>,
-    restored_output_cursors: HashMap<String, SessionOutputCursor>,
-    restored_output_pages: HashMap<String, Vec<gpui_kit::SharedString>>,
-    output_page_pending: Option<PendingOutputPage>,
-    output_page_task: Option<Task<()>>,
-    output_page_error: Option<(String, String)>,
     mcp_app_pending: HashMap<String, PendingMcpAppRead>,
     mcp_app_bodies: HashMap<McpAppBodyKey, McpAppReadResult>,
     mcp_app_errors: HashMap<McpAppBodyKey, gpui_kit::SharedString>,

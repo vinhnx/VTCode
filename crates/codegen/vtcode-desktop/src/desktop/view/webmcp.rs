@@ -579,7 +579,7 @@ impl WebmcpSettingsProps {
             status: view.webmcp_status.clone(),
             busy: view.webmcp_request_pending.is_some(),
             pairing: view.webmcp_pairing.clone(),
-            session_busy: view.session_request.is_some()
+            session_busy: view.session_load.session_request.is_some()
                 || view.running
                 || view.interaction_panel.interaction.is_some(),
             status_dirty: view.webmcp_status_dirty,

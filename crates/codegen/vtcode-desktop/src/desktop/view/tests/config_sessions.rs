@@ -8,7 +8,7 @@ fn session_load_defers_startup_interaction_until_history_is_ready(cx: &mut TestA
         view.update(cx, |view, cx| {
             view.start_event_drain(cx);
             view.selected_session_id = Some("old".into());
-            view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
             view.event_tx.send(BackendEvent::Response { method: vtcode_desktop_protocol::method::SESSION_LOAD.into(),
                 result: Some(json!({ "session": { "sessionId": "restored", "title": null, "workspace": "/workspace", "completed": false, "resumable": true }, "messages": [] })), error: None }).unwrap();
             view.event_tx.send(BackendEvent::Interaction(InteractionRequest {
@@ -18,7 +18,7 @@ fn session_load_defers_startup_interaction_until_history_is_ready(cx: &mut TestA
                 plan_markdown: None,
             })).unwrap();
             assert!(!view.drain_events(window, cx));
-            assert!(view.session_load_task.is_some());
+            assert!(view.session_load.session_load_task.is_some());
             assert!(view.interaction_panel.interaction.is_none());
             assert!(!view.drain_events(window, cx), "the pending load must not consume later events");
         });
@@ -27,7 +27,7 @@ fn session_load_defers_startup_interaction_until_history_is_ready(cx: &mut TestA
     cx.update_window(window, |_, _window, cx| {
         view.update(cx, |view, _cx| {
             assert_eq!(view.selected_session_id.as_deref(), Some("restored"));
-            assert!(view.session_load_task.is_none());
+            assert!(view.session_load.session_load_task.is_none());
             assert_eq!(
                 view.interaction_panel
                     .interaction
@@ -46,7 +46,7 @@ fn malformed_session_load_preserves_the_current_conversation(cx: &mut TestAppCon
     view.update(cx, |view, _| {
         view.selected_session_id = Some("current-session".to_string());
         view.workspace = Some(PathBuf::from("/current-workspace"));
-        view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+        view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
         view.transcript.push(TranscriptItem::new(
             "current-message".into(),
             "assistant".into(),
@@ -90,7 +90,7 @@ fn malformed_session_load_preserves_the_current_conversation(cx: &mut TestAppCon
 fn disconnected_session_load_cannot_restore_stale_history(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        view.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+        view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
         view.handle_backend_event(
             BackendEvent::Response {
                 method: vtcode_desktop_protocol::method::SESSION_LOAD.into(),
@@ -112,7 +112,7 @@ fn disconnected_session_load_cannot_restore_stale_history(cx: &mut TestAppContex
         let view = view.read(cx);
         assert!(view.transcript.is_empty());
         assert!(view.selected_session_id.is_none());
-        assert!(view.session_request.is_none());
+        assert!(view.session_load.session_request.is_none());
     });
 }
 
@@ -495,7 +495,7 @@ fn sync_cli_theme_maps_system_sentinels_to_builtin_defaults(cx: &mut TestAppCont
                 };
                 assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_THEME);
                 assert_eq!(params, json!({ "theme": expected }));
-                view.session_request = None;
+                view.session_load.session_request = None;
             }
             view.theme_id = themes::SYSTEM_DARK_ID.into();
             view.configuration = configuration(themes::default_id(ThemeMode::Dark));
@@ -692,7 +692,7 @@ fn submit_without_credentials_keeps_draft_and_points_to_reload(cx: &mut TestAppC
                 .update(cx, |state, cx| state.set_value("Drafted while logged out", window, cx));
             view.submit_prompt(window, cx);
             assert!(!view.running);
-            assert!(view.session_request.is_none(), "no session is created for a doomed turn");
+            assert!(view.session_load.session_request.is_none(), "no session is created for a doomed turn");
             assert!(view.first_submission.is_none());
             assert!(view.transcript.is_empty());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Drafted while logged out");

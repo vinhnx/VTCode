@@ -19,7 +19,7 @@ fn pending_historical_output_page_names_its_loading_status(cx: &mut TestAppConte
         );
         item.output = Some(format!("valid prefix{suffix}").into());
         view.push_restored_activity(item);
-        let _previous = view.restored_output_cursors.insert(
+        let _previous = view.session_load.restored_output_cursors.insert(
             "historical-output".into(),
             vtcode_desktop_protocol::SessionOutputCursor {
                 item_id: "historical-output".into(),
@@ -27,7 +27,7 @@ fn pending_historical_output_page_names_its_loading_status(cx: &mut TestAppConte
                 total_bytes: 20,
             },
         );
-        view.output_page_pending = Some(super::super::PendingOutputPage {
+        view.session_load.output_page_pending = Some(super::super::PendingOutputPage {
             request_id: "output-page-1".into(),
             session_id: "archive-session".into(),
             item_id: "historical-output".into(),

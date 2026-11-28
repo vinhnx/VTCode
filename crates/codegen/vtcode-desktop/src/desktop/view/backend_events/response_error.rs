@@ -22,8 +22,8 @@ impl DesktopView {
             self.fail_history_page(error, cx);
             return;
         }
-        if self.session_request == Some(method) {
-            self.session_request = None;
+        if self.session_load.session_request == Some(method) {
+            self.session_load.session_request = None;
         }
         if matches!(
             method,
@@ -35,7 +35,7 @@ impl DesktopView {
             self.fail_pending_navigation();
         }
         if method == protocol::method::SESSION_CLOSE {
-            self.pending_new_thread = false;
+            self.session_load.pending_new_thread = false;
         }
         if method == protocol::method::CONFIG_OPTIONS {
             self.pending_permission_choice = None;

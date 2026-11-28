@@ -14,9 +14,10 @@ impl DesktopView {
         error: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let gate_freed = self.session_request == Some(method.as_str()) && method != protocol::method::SESSION_LOAD;
+        let gate_freed =
+            self.session_load.session_request == Some(method.as_str()) && method != protocol::method::SESSION_LOAD;
         if gate_freed {
-            self.session_request = None;
+            self.session_load.session_request = None;
         }
         if let Some(error) = error {
             self.handle_response_error(&method, error, gate_freed, cx);
@@ -260,7 +261,7 @@ impl DesktopView {
             protocol::method::SESSION_CLOSE => {
                 self.refresh_session_options_after_full_access();
                 let pending_navigation = self.pending_navigation.take();
-                let new_thread = self.pending_new_thread;
+                let new_thread = self.session_load.pending_new_thread;
                 let closing = self.selected_session_id.clone();
                 let preserved = (new_thread || pending_navigation.is_some())
                     .then(|| (std::mem::take(&mut self.attachments), std::mem::take(&mut self.attachment_thumbnails)));

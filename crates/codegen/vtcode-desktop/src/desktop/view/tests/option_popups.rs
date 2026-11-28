@@ -366,7 +366,7 @@ fn workspace_permission_choices_persist_after_acknowledgement_and_restore_on_rec
     assert_eq!(params["permissionMode"], "autoApproveCommands");
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
-            view.session_request = None;
+            view.session_load.session_request = None;
             view.workspace = Some(workspace.path().join("other-workspace"));
             view.pending_permission_choice = None;
             view.handle_backend_event(
@@ -466,7 +466,7 @@ fn permission_picker_emits_typed_selection_and_preserves_draft_sources(cx: &mut 
             Some("old-session"),
             "runtime option change preserves the thread"
         );
-        assert!(view.read(cx).session_request.is_none());
+        assert!(view.read(cx).session_load.session_request.is_none());
     })
     .unwrap();
 }
@@ -565,7 +565,7 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
     assert_eq!(params["reasoningEffort"], "high");
     settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| view.session_request = None);
+        view.update(cx, |view, _| view.session_load.session_request = None);
         window.click("composer-effort", cx);
         window.render_frame(cx);
         let search_all = window.find("model-search-all");

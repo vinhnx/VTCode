@@ -67,7 +67,7 @@ fn submit_stays_blocked_without_backend_or_during_transitions(cx: &mut TestAppCo
         });
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.session_request = Some("session/load");
+            view.session_load.session_request = Some("session/load");
             view.submit_prompt(window, cx);
             assert_eq!(view.composer_panel.composer.read(cx).value(), "held draft", "transition drops the submit");
         });
@@ -432,9 +432,9 @@ fn queue_panel_state_tracks_entries_and_depth(cx: &mut TestAppContext) {
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
         view.running = true;
         view.backend = Some(BackendHandle { commands });
-        view.session_request = Some("session/load");
+        view.session_load.session_request = Some("session/load");
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
-        view.session_request = None;
+        view.session_load.session_request = None;
         view.retained_submission = Some(queued_draft("retained"));
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden, "running with nothing queued shows nothing");
         view.retained_submission = None;

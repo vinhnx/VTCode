@@ -145,7 +145,7 @@ fn session_enter_loads_highlighted_thread_exactly_once(cx: &mut TestAppContext) 
         window.press("down", cx);
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("load-second"));
         window.press("enter", cx);
-        assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
+        assert_eq!(view.read(cx).session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     })
     .unwrap();
     let first = requests.try_recv().expect("enter sends one session/load");

@@ -11,14 +11,14 @@ impl DesktopView {
     /// history states that replace the welcome surface while they settle.
     pub(in crate::desktop::view) fn empty_conversation(&self) -> bool {
         self.transcript.is_empty()
-            && !self.history_has_earlier
-            && !self.history_page_loading
-            && self.history_page_error.is_none()
+            && !self.session_load.history_has_earlier
+            && !self.session_load.history_page_loading
+            && self.session_load.history_page_error.is_none()
     }
 
     /// The handshake replaces the welcome chip with a connecting shimmer.
     pub(in crate::desktop::view) fn connecting(&self) -> bool {
-        self.backend.is_some() && self.session_request == Some(protocol::method::INITIALIZE)
+        self.backend.is_some() && self.session_load.session_request == Some(protocol::method::INITIALIZE)
     }
 
     pub(super) fn append_or_update_item(&mut self, id: String, role: &str, title: &str, text: &str, expandable: bool) {
@@ -113,12 +113,15 @@ impl DesktopView {
             let remaining_history_capacity = self.transcript.remaining_capacity();
             let colors = cx.theme().colors;
             let mut transcript_content = div().size_full().min_h_0().flex().flex_col();
-            if self.history_has_earlier || self.history_page_loading || self.history_page_error.is_some() {
+            if self.session_load.history_has_earlier
+                || self.session_load.history_page_loading
+                || self.session_load.history_page_error.is_some()
+            {
                 let mut history_bar = div().w_full().flex().flex_col().items_center().gap_1().px_3().py_1();
-                if let Some(error) = &self.history_page_error {
+                if let Some(error) = &self.session_load.history_page_error {
                     history_bar = history_bar.child(warning_alert("history-page-error", error.clone(), &colors));
                 }
-                if self.history_has_earlier && remaining_history_capacity == 0 {
+                if self.session_load.history_has_earlier && remaining_history_capacity == 0 {
                     let limit_label = rust_i18n::t!("app.transcript.history_limit_reached").to_string();
                     history_bar = history_bar.child(
                         div()
@@ -135,21 +138,21 @@ impl DesktopView {
                                     .content(MarkerContent::new().text(limit_label)),
                             ),
                     );
-                } else if self.history_has_earlier {
+                } else if self.session_load.history_has_earlier {
                     history_bar = history_bar.child(
                         desktop_ghost_button("load-earlier-history")
-                            .label(if self.history_page_loading {
+                            .label(if self.session_load.history_page_loading {
                                 rust_i18n::t!(i18n::PALETTE_HISTORY_LOADING).to_string()
                             } else {
                                 rust_i18n::t!(i18n::PALETTE_HISTORY_LOAD).to_string()
                             })
                             .small()
                             .tooltip(rust_i18n::t!("app.transcript.load_earlier_tooltip").to_string())
-                            .desktop_disabled(self.history_page_loading || self.running)
+                            .desktop_disabled(self.session_load.history_page_loading || self.running)
                             .on_click(cx.listener(|view, _, _, cx| view.request_earlier_history(cx))),
                     );
                 }
-                if self.history_page_loading {
+                if self.session_load.history_page_loading {
                     // The old label inherited the 16px root foreground (no
                     // ancestor sets a size); the marker normalizes it to
                     // text_sm muted like every sibling loading row.
@@ -209,7 +212,7 @@ impl DesktopView {
         }
         let destination_pending = self.pending_blank_transition()
             || self.pending_navigation.is_some()
-            || self.session_request == Some(protocol::method::SESSION_LOAD);
+            || self.session_load.session_request == Some(protocol::method::SESSION_LOAD);
         let content = if !destination_pending {
             let direction = self.navigation_history.take_committed_direction();
             // Session creation can select a blank session before its first
@@ -258,8 +261,8 @@ impl DesktopView {
     }
 
     pub(super) fn pending_blank_transition(&self) -> bool {
-        self.session_request == Some(protocol::method::SESSION_CLOSE)
-            && (self.pending_new_thread || self.pending_navigation.is_some())
+        self.session_load.session_request == Some(protocol::method::SESSION_CLOSE)
+            && (self.session_load.pending_new_thread || self.pending_navigation.is_some())
     }
 
     /// Whether the active turn is still waiting for its first content.

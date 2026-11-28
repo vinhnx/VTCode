@@ -66,7 +66,7 @@ impl DesktopView {
         };
         let params = protocol::ThemePreferenceSelectParams { theme: cli_id.to_string() };
         if self.request(protocol::method::CONFIG_THEME, serde_json::json!(params)) {
-            self.session_request = Some(protocol::method::CONFIG_THEME);
+            self.session_load.session_request = Some(protocol::method::CONFIG_THEME);
             self.status = rust_i18n::t!("app.settings.cli_sync.saving_theme").to_string();
             self.error = None;
         } else {
