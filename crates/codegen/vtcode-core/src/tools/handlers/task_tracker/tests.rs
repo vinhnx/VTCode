@@ -734,3 +734,43 @@ async fn test_planning_workflow_prefers_plan_sidecar_even_if_global_is_newer() {
     assert_eq!(listed["checklist"]["pending"], 1);
     assert_eq!(listed["checklist"]["completed"], 0);
 }
+
+/// Enable planning with a plan file inside `temp`, mirroring the planning
+/// tracker's own test setup.
+fn enable_planning(temp: &TempDir, state: &PlanningWorkflowState) {
+    let plans_dir = state.plans_dir();
+    std::fs::create_dir_all(&plans_dir).expect("create plans dir");
+    let plan_file = plans_dir.join("test-plan.md");
+    std::fs::write(&plan_file, "# Test Plan\n").expect("write plan");
+    state.set_plan_file(Some(plan_file));
+    state.enable();
+    assert!(temp.path().join(".vtcode").exists());
+}
+
+#[tokio::test]
+async fn planning_delegation_matches_the_planning_tool_response_for_response() {
+    // task_tracker hands parsed args straight to the planning tracker while
+    // planning is active; the result must be byte-for-byte what the planning
+    // tool returns for the same JSON input, across every action.
+    let delegated_dir = TempDir::new().unwrap();
+    let (delegated_state, delegated) = setup_tool(&delegated_dir);
+    enable_planning(&delegated_dir, &delegated_state);
+
+    let direct_dir = TempDir::new().unwrap();
+    let direct_state = PlanningWorkflowState::new(direct_dir.path().to_path_buf());
+    enable_planning(&direct_dir, &direct_state);
+    let direct = PlanningTaskTrackerTool::new(direct_state);
+
+    let calls = [
+        json!({"action": "create", "title": "Plan", "items": ["Root", "  Child", "[~] Second"], "notes": "n"}),
+        json!({"action": "update", "index_path": "1.1", "status": "completed", "outcome": "done"}),
+        json!({"action": "add", "description": "Nested", "parent_index_path": "2"}),
+        json!({"action": "list"}),
+        json!({"action": "archive"}),
+    ];
+    for call in calls {
+        let via_task_tracker = delegated.execute(call.clone()).await.expect("delegated call");
+        let via_planning = direct.execute(call.clone()).await.expect("direct call");
+        assert_eq!(via_task_tracker, via_planning, "responses diverged for {call}");
+    }
+}

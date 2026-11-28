@@ -44,58 +44,9 @@ struct PlanTaskDocument {
     notes: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PlanningTaskTrackerArgs {
-    /// Action to perform: create, update, list, add
-    pub action: String,
-
-    /// Title for the checklist (used with create)
-    #[serde(default)]
-    pub title: Option<String>,
-
-    /// Initial tasks for create
-    #[serde(default)]
-    pub items: Option<Vec<TaskItemInput>>,
-
-    /// Hierarchical index path (example: "2.1")
-    #[serde(default)]
-    pub index_path: Option<String>,
-
-    /// Flat index fallback for compatibility with task_tracker calls
-    #[serde(default)]
-    pub index: Option<usize>,
-
-    /// New status for update
-    #[serde(default)]
-    pub status: Option<String>,
-
-    /// Description for add
-    #[serde(default)]
-    pub description: Option<String>,
-
-    /// Optional file paths associated with a single add/update step
-    #[serde(default)]
-    pub files: Option<Vec<String>>,
-
-    /// Optional expected outcome associated with a single add/update step
-    #[serde(default)]
-    pub outcome: Option<String>,
-
-    /// Optional verification command or commands associated with a single add/update step
-    #[serde(
-        default,
-        deserialize_with = "crate::tools::handlers::task_tracking::deserialize_optional_string_list"
-    )]
-    pub verify: Option<Vec<String>>,
-
-    /// Parent path for add (example: "2")
-    #[serde(default)]
-    pub parent_index_path: Option<String>,
-
-    /// Optional notes to append
-    #[serde(default)]
-    pub notes: Option<String>,
-}
+/// Planning-mode arguments share the `task_tracker` wire contract exactly;
+/// the alias keeps the published `PlanningTaskTrackerArgs` path compiling.
+pub type PlanningTaskTrackerArgs = super::task_tracker::TaskTrackerArgs;
 
 #[derive(Debug, Clone)]
 struct FlatTaskLine {
@@ -117,17 +68,7 @@ impl PlanTaskDocument {
         let mut counts = TaskCounts::default();
         count_nodes(&self.items, &mut counts);
 
-        json!({
-            "title": self.title,
-            "total": counts.total,
-            "completed": counts.completed,
-            "in_progress": counts.in_progress,
-            "pending": counts.pending,
-            "blocked": counts.blocked,
-            "progress_percent": counts.progress_percent(),
-            "items": flatten_items_json(&self.items),
-            "notes": self.notes.clone(),
-        })
+        counts.checklist_summary(&self.title, flatten_items_json(&self.items), self.notes.as_deref())
     }
 
     fn view_json(&self) -> Value {
@@ -717,22 +658,30 @@ impl PlanningTaskTrackerTool {
     }
 }
 
-#[async_trait]
-impl Tool for PlanningTaskTrackerTool {
-    async fn execute(&self, args: Value) -> Result<Value> {
-        let args: PlanningTaskTrackerArgs = deserialize_tool_args(&args, "task_tracker")?;
-        validate_action_index_fields(&args.action, args.index, args.index_path.as_deref())?;
-
+impl PlanningTaskTrackerTool {
+    /// Dispatch already-parsed, already-validated arguments. `TaskTrackerTool`
+    /// delegates here while planning is active, so arguments are parsed and
+    /// validated once rather than re-serialized through JSON.
+    pub(crate) async fn execute_validated(&self, args: &PlanningTaskTrackerArgs) -> Result<Value> {
         match args.action.as_str() {
-            "create" => self.handle_create(&args).await,
-            "update" => self.handle_update(&args).await,
+            "create" => self.handle_create(args).await,
+            "update" => self.handle_update(args).await,
             "list" => self.handle_list().await,
-            "add" => self.handle_add(&args).await,
+            "add" => self.handle_add(args).await,
             other => Ok(json!({
                 "status": "error",
                 "message": format!("Unknown action '{}'. Use: create, update, list, add", other),
             })),
         }
+    }
+}
+
+#[async_trait]
+impl Tool for PlanningTaskTrackerTool {
+    async fn execute(&self, args: Value) -> Result<Value> {
+        let args: PlanningTaskTrackerArgs = deserialize_tool_args(&args, "task_tracker")?;
+        validate_action_index_fields(&args.action, args.index, args.index_path.as_deref())?;
+        self.execute_validated(&args).await
     }
 
     fn name(&self) -> &str {

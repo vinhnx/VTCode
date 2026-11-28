@@ -12,7 +12,7 @@
 //! - `list`: Show the current task checklist and its status
 //! - `add`: Add a new item to an existing checklist
 
-use super::planning_task_tracker::{PlanningTaskTrackerArgs, PlanningTaskTrackerTool};
+use super::planning_task_tracker::PlanningTaskTrackerTool;
 use super::planning_workflow::{PlanningWorkflowState, plan_file_for_tracker_file, tracker_file_for_plan_file};
 use std::str::FromStr;
 
@@ -87,15 +87,10 @@ impl TaskChecklist {
             counts.add(&item.status);
         }
 
-        json!({
-            "title": self.title,
-            "total": counts.total,
-            "completed": counts.completed,
-            "in_progress": counts.in_progress,
-            "pending": counts.pending,
-            "blocked": counts.blocked,
-            "progress_percent": counts.progress_percent(),
-            "items": self.items.iter().map(|item| {
+        let items = self
+            .items
+            .iter()
+            .map(|item| {
                 json!({
                     "index": item.index,
                     "description": item.description,
@@ -105,10 +100,9 @@ impl TaskChecklist {
                     "verify": item.metadata.verify.clone(),
                     "scope_review": item.metadata.scope_review.clone(),
                 })
-            }).collect::<Vec<_>>()
-            ,
-            "notes": self.notes.clone(),
-        })
+            })
+            .collect();
+        counts.checklist_summary(&self.title, items, self.notes.as_deref())
     }
 
     fn view(&self) -> Value {
@@ -330,27 +324,10 @@ impl TaskTrackerTool {
         Self { workspace_root, planning_workflow_state }
     }
 
-    fn to_plan_args(args: &TaskTrackerArgs) -> PlanningTaskTrackerArgs {
-        PlanningTaskTrackerArgs {
-            action: args.action.clone(),
-            title: args.title.clone(),
-            items: args.items.clone(),
-            index: args.index,
-            index_path: args.index_path.clone(),
-            status: args.status.clone(),
-            description: args.description.clone(),
-            files: args.files.clone(),
-            outcome: args.outcome.clone(),
-            verify: args.verify.clone(),
-            parent_index_path: args.parent_index_path.clone(),
-            notes: args.notes.clone(),
-        }
-    }
-
     async fn execute_in_planning_workflow(&self, args: &TaskTrackerArgs) -> Result<Value> {
-        let plan_tool = PlanningTaskTrackerTool::new(self.planning_workflow_state.clone());
-        let mapped = Self::to_plan_args(args);
-        plan_tool.execute(serde_json::to_value(mapped)?).await
+        PlanningTaskTrackerTool::new(self.planning_workflow_state.clone())
+            .execute_validated(args)
+            .await
     }
 
     /// Check if a `create` call is idempotent (same checklist already active).

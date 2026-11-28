@@ -792,6 +792,23 @@ impl TaskCounts {
             0
         }
     }
+
+    /// The `checklist` object both tracker tools return. Callers supply their
+    /// own `items` projection (flat `index` vs hierarchical `index_path` and
+    /// `level`); every other key is owned here so the two shapes cannot drift.
+    pub fn checklist_summary(&self, title: &str, items: Vec<Value>, notes: Option<&str>) -> Value {
+        json!({
+            "title": title,
+            "total": self.total,
+            "completed": self.completed,
+            "in_progress": self.in_progress,
+            "pending": self.pending,
+            "blocked": self.blocked,
+            "progress_percent": self.progress_percent(),
+            "items": items,
+            "notes": notes,
+        })
+    }
 }
 
 #[cfg(test)]
