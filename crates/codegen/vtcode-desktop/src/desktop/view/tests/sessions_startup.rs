@@ -202,14 +202,14 @@ fn native_edit_and_settings_menus_operate_on_the_focused_composer(cx: &mut TestA
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("Menu editing keeps this exact text"));
         window.dispatch_action(menu_action(cx, "Edit", "Undo"), cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Menu editing keeps this exact text");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Menu editing keeps this exact text");
         window.dispatch_action(menu_action(cx, "VT Code", "Settings…"), cx);
     })
     .unwrap();
@@ -281,7 +281,8 @@ fn reopening_preserves_the_existing_window_and_draft(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Keep this unsent draft", window, cx));
             view.selected_session_id = Some("existing-session".into());
         });
@@ -291,7 +292,7 @@ fn reopening_preserves_the_existing_window_and_draft(cx: &mut TestAppContext) {
         let reopened = super::super::open_or_activate_main_window(cx, None, None).unwrap();
         assert_eq!(reopened, window);
         assert_eq!(cx.windows().len(), 1);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Keep this unsent draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Keep this unsent draft");
         assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("existing-session"));
     });
 }
@@ -478,7 +479,8 @@ fn send_button_keeps_draft_and_transcript_when_queue_is_full(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session-a".to_string());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Keep this draft", window, cx));
         });
         window.render_frame(cx);
@@ -486,7 +488,7 @@ fn send_button_keeps_draft_and_transcript_when_queue_is_full(cx: &mut TestAppCon
         let view = view.read(cx);
         assert!(view.transcript.is_empty());
         assert!(!view.running);
-        assert_eq!(view.composer.read(cx).value(), "Keep this draft");
+        assert_eq!(view.composer_panel.composer.read(cx).value(), "Keep this draft");
         assert!(view.error.as_deref().unwrap().contains("queue is full"));
     })
     .unwrap();
@@ -500,14 +502,15 @@ fn send_button_submits_exact_draft_and_clears_it_after_enqueue(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session-b".to_string());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Review **these** changes", window, cx));
         });
         window.render_frame(cx);
         window.click("send-prompt", cx);
         let view = view.read(cx);
         assert!(view.running);
-        assert_eq!(view.composer.read(cx).value(), "");
+        assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         assert_eq!(view.transcript.get(0).unwrap().text, "Review **these** changes");
     })
     .unwrap();
@@ -539,7 +542,8 @@ fn attachments_ride_the_turn_request_as_removable_chips(cx: &mut TestAppContext)
                 text: "drop me".to_string(),
             });
             view.attachments.reverse();
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Summarize the attachment", window, cx));
         });
         window.render_frame(cx);
@@ -707,7 +711,7 @@ fn enter_submits_the_draft_and_shift_enter_keeps_editing(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session-c".to_string());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
             });
@@ -721,7 +725,7 @@ fn enter_submits_the_draft_and_shift_enter_keeps_editing(cx: &mut TestAppContext
         {
             let view = view.read(cx);
             assert!(!view.running, "shift-enter must not submit the draft");
-            assert_eq!(view.composer.read(cx).value(), "Keyboard first\n");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Keyboard first\n");
         }
 
         // Plain Enter submits through the propagated action.
@@ -729,7 +733,7 @@ fn enter_submits_the_draft_and_shift_enter_keeps_editing(cx: &mut TestAppContext
         {
             let view = view.read(cx);
             assert!(view.running, "enter must submit the draft");
-            assert_eq!(view.composer.read(cx).value(), "");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "");
             assert_eq!(view.transcript.get(0).unwrap().text, "Keyboard first\n");
         }
     })
@@ -761,7 +765,7 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
                 },
             );
             view.selected_session_id = Some("session-e".to_string());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("Fix the login timeout\n\nand add a regression test", window, cx);
             });
         });

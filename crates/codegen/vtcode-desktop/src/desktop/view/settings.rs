@@ -407,7 +407,8 @@ impl DesktopView {
         super::super::localization::set_language(language);
         menu_bar::set_native_menus(cx, self.menus_show_exit_full_screen);
         let placeholder = rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER).to_string();
-        self.composer
+        self.composer_panel
+            .composer
             .update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
         // Command rows cache their rendered labels. Drop that projection so a
         // subsequently opened palette reads the newly selected locale.

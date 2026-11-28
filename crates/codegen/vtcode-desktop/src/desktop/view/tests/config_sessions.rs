@@ -394,7 +394,8 @@ fn sync_cli_theme_persists_through_the_protocol_and_preserves_composer_draft(cx:
                 "sharedUi": { "theme": "ciapre", "shortcuts": {}, "shortcutWarnings": [] }
             }))
             .ok();
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Keep this draft", window, cx));
             assert!(view.can_sync_theme_to_cli(), "ordinary composer text remains safe during theme sync");
             let submission = || super::super::SubmissionDraft {
@@ -440,7 +441,7 @@ fn sync_cli_theme_persists_through_the_protocol_and_preserves_composer_draft(cx:
             );
             assert_eq!(view.theme_id, themes::ThemeId::ciapre::BLUE);
             assert_eq!(view.preferences.follow_cli_theme, Some(true));
-            assert_eq!(view.composer.read(cx).value().as_str(), "Keep this draft");
+            assert_eq!(view.composer_panel.composer.read(cx).value().as_str(), "Keep this draft");
             assert_eq!(view.selected_session_id.as_deref(), Some("session-live"), "theme sync preserves the thread");
             assert_eq!(view.status, "CLI theme saved.");
         });
@@ -673,14 +674,15 @@ fn submit_without_credentials_keeps_draft_and_points_to_reload(cx: &mut TestAppC
                 }))
                 .unwrap(),
             );
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Drafted while logged out", window, cx));
             view.submit_prompt(window, cx);
             assert!(!view.running);
             assert!(view.session_request.is_none(), "no session is created for a doomed turn");
             assert!(view.first_submission.is_none());
             assert!(view.transcript.is_empty());
-            assert_eq!(view.composer.read(cx).value(), "Drafted while logged out");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Drafted while logged out");
             let error = view.error.as_deref().expect("auth guidance");
             assert!(error.contains("vtcode secret add meta"));
             assert!(error.contains("Reload CLI settings"));

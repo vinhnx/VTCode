@@ -300,7 +300,7 @@ impl DesktopView {
     /// conversation, draft, attachment, or retained submission blocks it.
     fn new_thread_page_untouched(&self, cx: &Context<Self>) -> bool {
         self.selected_session_id.is_none()
-            && self.composer.read(cx).value().trim().is_empty()
+            && self.composer_panel.composer.read(cx).value().trim().is_empty()
             && self.attachments.is_empty()
             && self.retained_submission.is_none()
             && self.workspace_switch_idle()

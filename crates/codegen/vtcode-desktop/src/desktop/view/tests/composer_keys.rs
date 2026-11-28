@@ -6,7 +6,7 @@ use gpui_kit::Entity;
 fn focus_empty_composer(window: &AnyWindowHandle, view: &Entity<DesktopView>, cx: &mut TestAppContext) {
     cx.update_window(*window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
             });
@@ -23,14 +23,14 @@ fn ctrl_w_deletes_word_backward_and_undo_restores(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.input("hello world", cx);
         window.press("ctrl-w", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "hello ");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "hello ");
         // Headless `press` does not deliver the ctrl-z chord; cmd-z drives the same Undo action.
         window.press("cmd-z", cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "hello world");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "hello world");
     })
     .unwrap();
 }
@@ -42,11 +42,11 @@ fn ctrl_u_and_ctrl_k_delete_to_line_edges(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.input("hello world", cx);
         window.press("ctrl-u", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         window.input("hello world", cx);
         window.press("cmd-left", cx);
         window.press("ctrl-k", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
     })
     .unwrap();
 }
@@ -59,7 +59,7 @@ fn alt_d_deletes_word_forward(cx: &mut TestAppContext) {
         window.input("hello world", cx);
         window.press("cmd-left", cx);
         window.press("alt-d", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), " world");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), " world");
     })
     .unwrap();
 }
@@ -72,24 +72,28 @@ fn ctrl_f_b_move_by_char_and_ctrl_j_alt_enter_insert_newlines(cx: &mut TestAppCo
         window.input("ab", cx);
         window.press("ctrl-b", cx);
         window.input("X", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "aXb");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "aXb");
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("cd", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("cd", window, cx));
         });
         // Programmatic writes leave the caret at the start; ctrl-f steps over 'c'.
         window.press("ctrl-f", cx);
         window.input("Y", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "cYd");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "cYd");
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
         });
         window.input("a", cx);
         window.press("ctrl-j", cx);
         window.input("b", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "a\nb");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "a\nb");
         window.press("alt-enter", cx);
         window.input("d", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "a\nb\nd");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "a\nb\nd");
     })
     .unwrap();
 }
@@ -125,7 +129,7 @@ fn history_recall_traverses_newest_first_restores_stash_and_resets_on_submit(cx:
                 view.transcript
                     .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("wip", window, cx);
                 state.focus(window, cx);
             });
@@ -147,7 +151,7 @@ fn history_recall_traverses_newest_first_restores_stash_and_resets_on_submit(cx:
     ] {
         cx.update_window(window, |_, window, cx| {
             window.press(key, cx);
-            assert_eq!(view.read(cx).composer.read(cx).value(), expected, "{message}");
+            assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), expected, "{message}");
         })
         .unwrap();
     }
@@ -163,9 +167,9 @@ fn history_recall_traverses_newest_first_restores_stash_and_resets_on_submit(cx:
     assert_eq!(params["prompt"], "second prompt");
     // Submit reset the cursor: recall starts from the newest again, not one past it.
     cx.update_window(window, |_, window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         window.press("up", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "second prompt");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "second prompt");
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "recall never submits");
@@ -180,7 +184,7 @@ fn up_past_oldest_pushes_no_phantom_undo(cx: &mut TestAppContext) {
                 view.transcript
                     .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("wip", window, cx);
                 state.focus(window, cx);
             });
@@ -191,7 +195,7 @@ fn up_past_oldest_pushes_no_phantom_undo(cx: &mut TestAppContext) {
     for (key, expected) in [("up", "second prompt"), ("up", "first prompt"), ("up", "first prompt")] {
         cx.update_window(window, |_, window, cx| {
             window.press(key, cx);
-            assert_eq!(view.read(cx).composer.read(cx).value(), expected);
+            assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), expected);
         })
         .unwrap();
     }
@@ -201,7 +205,7 @@ fn up_past_oldest_pushes_no_phantom_undo(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "second prompt");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "second prompt");
     })
     .unwrap();
 }
@@ -214,7 +218,7 @@ fn enter_with_empty_history_picker_submits_the_draft(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("fresh-session".into());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("hello", window, cx);
                 state.focus(window, cx);
             });
@@ -254,7 +258,7 @@ fn ctrl_p_recalls_from_multiline_while_arrows_move_caret(cx: &mut TestAppContext
                 "You".into(),
                 "only prompt".into(),
             ));
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("line one\nline two", window, cx);
                 state.focus(window, cx);
             });
@@ -262,15 +266,15 @@ fn ctrl_p_recalls_from_multiline_while_arrows_move_caret(cx: &mut TestAppContext
         window.render_frame(cx);
         window.press("up", cx);
         assert_eq!(
-            view.read(cx).composer.read(cx).value(),
+            view.read(cx).composer_panel.composer.read(cx).value(),
             "line one\nline two",
             "arrows keep native caret moves on multiline drafts"
         );
         window.press("ctrl-p", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "only prompt");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "only prompt");
         window.press("ctrl-n", cx);
         assert_eq!(
-            view.read(cx).composer.read(cx).value(),
+            view.read(cx).composer_panel.composer.read(cx).value(),
             "line one\nline two",
             "ctrl-n restores the stashed multiline draft"
         );
@@ -287,14 +291,14 @@ fn typing_after_recall_and_escape_clear_abandon_the_recall_cursor(cx: &mut TestA
                 view.transcript
                     .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("wip", window, cx);
                 state.focus(window, cx);
             });
         });
         window.render_frame(cx);
         window.press("up", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "second prompt");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "second prompt");
     })
     .unwrap();
     // Separate updates: emitted `Change` effects flush at update boundaries,
@@ -302,23 +306,27 @@ fn typing_after_recall_and_escape_clear_abandon_the_recall_cursor(cx: &mut TestA
     cx.update_window(window, |_, window, cx| {
         // Typing abandons recall: Down moves the caret instead of restoring the stash.
         window.input(" xyz", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "second prompt xyz", "typing lands in the composer");
+        assert_eq!(
+            view.read(cx).composer_panel.composer.read(cx).value(),
+            "second prompt xyz",
+            "typing lands in the composer"
+        );
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
         window.press("down", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "second prompt xyz");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "second prompt xyz");
         // Clearing abandons recall: Down cannot resurrect the stash.
         window.press("up", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "second prompt");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "second prompt");
         window.press("escape", cx);
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
         window.press("down", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "", "cleared draft stays cleared");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "", "cleared draft stays cleared");
     })
     .unwrap();
 }
@@ -328,7 +336,7 @@ fn double_escape_clear_is_undoable(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
             });
@@ -337,14 +345,14 @@ fn double_escape_clear_is_undoable(cx: &mut TestAppContext) {
         window.input("hello", cx);
         window.press("escape", cx);
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         // Headless `press` does not deliver the ctrl-z chord; cmd-z drives the same Undo action.
         window.press("cmd-z", cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "hello");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "hello");
     })
     .unwrap();
 }
@@ -361,7 +369,7 @@ fn ctrl_p_n_navigate_open_suggestions_before_history(cx: &mut TestAppContext) {
                 view.transcript
                     .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("prompt", window, cx);
                 state.focus(window, cx);
             });
@@ -375,12 +383,12 @@ fn ctrl_p_n_navigate_open_suggestions_before_history(cx: &mut TestAppContext) {
         let after = view.read(cx).palette.as_ref().and_then(|state| state.read(cx).selected_index());
         assert_ne!(before, after, "ctrl-p moves the suggestion highlight");
         assert_eq!(
-            view.read(cx).composer.read(cx).value(),
+            view.read(cx).composer_panel.composer.read(cx).value(),
             "prompt",
             "history must not clobber the draft under an open picker"
         );
         window.press("ctrl-n", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "prompt");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "prompt");
     })
     .unwrap();
 }
@@ -397,7 +405,7 @@ fn suggestion_nav_steps_within_filtered_matches(cx: &mut TestAppContext) {
                 view.transcript
                     .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("stale", window, cx);
                 state.focus(window, cx);
             });
@@ -424,7 +432,7 @@ fn suggestion_nav_steps_within_filtered_matches(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Review stale diffs");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Review stale diffs");
         assert!(view.read(cx).palette.is_none());
     })
     .unwrap();
@@ -441,14 +449,14 @@ fn recall_refreshes_trigger_suggestions(cx: &mut TestAppContext) {
                 "You".into(),
                 "Inspect @src/main.rs".into(),
             ));
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("wip", window, cx);
                 state.focus(window, cx);
             });
         });
         window.render_frame(cx);
         window.press("up", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Inspect @src/main.rs");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Inspect @src/main.rs");
         window.render_frame(cx);
     })
     .unwrap();
@@ -491,12 +499,27 @@ fn composer_stays_true_borderless_in_both_focus_states(cx: &mut TestAppContext) 
         let root_focus = view.read(cx).focus_handle.clone();
         window.focus(&root_focus, cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            !view
+                .read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         assert_composer_geometry(window);
         // Focused side: geometry must not move.
         view.update(cx, |view, cx| view.activate_composer(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         assert_composer_geometry(window);
     })
     .unwrap();
@@ -515,7 +538,15 @@ fn focus_composer_shortcut_lands_from_every_route(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("cmd-l", cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "cmd-l leaves settings");
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "cmd-l lands in the chat input");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "cmd-l lands in the chat input"
+        );
     })
     .unwrap();
     // Thread browser route.
@@ -525,7 +556,14 @@ fn focus_composer_shortcut_lands_from_every_route(cx: &mut TestAppContext) {
         assert!(view.read(cx).current_route() == Route::Browser);
         window.press("cmd-l", cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "cmd-l leaves the browser");
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
     })
     .unwrap();
     // Working-tree review route.
@@ -535,7 +573,14 @@ fn focus_composer_shortcut_lands_from_every_route(cx: &mut TestAppContext) {
         assert!(view.read(cx).current_route() == Route::Review);
         window.press("cmd-l", cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "cmd-l leaves review");
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
     })
     .unwrap();
 }
@@ -580,7 +625,7 @@ fn enter_with_draft_while_scrolled_jumps_to_latest_before_submitting(cx: &mut Te
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("enter-jump".into());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("keep this draft", window, cx);
                 state.focus(window, cx);
             });
@@ -595,8 +640,16 @@ fn enter_with_draft_while_scrolled_jumps_to_latest_before_submitting(cx: &mut Te
         window.render_frame(cx);
         let scroller = view.read(cx).message_scroller.clone();
         assert!(scroller.read(cx).is_following_tail(), "first Enter jumps to latest");
-        assert_eq!(view.read(cx).composer.read(cx).value(), "keep this draft");
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "jump keeps composer focus");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "keep this draft");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "jump keeps composer focus"
+        );
         assert!(!view.read(cx).running);
     })
     .unwrap();
@@ -610,7 +663,7 @@ fn enter_with_draft_while_scrolled_jumps_to_latest_before_submitting(cx: &mut Te
     cx.run_until_parked();
     assert!(requests.try_recv().is_ok(), "second Enter submits");
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
     })
     .unwrap();
 }
@@ -623,7 +676,7 @@ fn enter_on_empty_transcript_submits_first_message_immediately(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("enter-empty".into());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("first message", window, cx);
                 state.focus(window, cx);
             });
@@ -635,7 +688,7 @@ fn enter_on_empty_transcript_submits_first_message_immediately(cx: &mut TestAppC
     cx.run_until_parked();
     assert!(requests.try_recv().is_ok(), "empty-transcript Enter submits immediately");
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
     })
     .unwrap();
 }
@@ -649,7 +702,7 @@ fn enter_at_tail_submits_and_empty_enter_stays_put(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("enter-tail".into());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("send me", window, cx);
                 state.focus(window, cx);
             });
@@ -666,7 +719,9 @@ fn enter_at_tail_submits_and_empty_enter_stays_put(cx: &mut TestAppContext) {
     // Scrolled up with an empty draft: Enter neither jumps nor submits.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
         });
         window.render_frame(cx);
     })
@@ -684,7 +739,9 @@ fn enter_at_tail_submits_and_empty_enter_stays_put(cx: &mut TestAppContext) {
     // Whitespace-only counts as empty, matching the submit guard.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("   ", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("   ", window, cx));
         });
         window.press("enter", cx);
         window.render_frame(cx);
@@ -701,7 +758,14 @@ fn new_thread_focuses_composer_only_when_started(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         view.update(cx, |view, cx| {
             view.focus_handle.focus(window, cx);
             assert!(!view.create_session_from_ui(window, cx));
@@ -709,7 +773,7 @@ fn new_thread_focuses_composer_only_when_started(cx: &mut TestAppContext) {
             let (commands, _requests) = tokio::sync::mpsc::channel(4);
             view.backend = Some(BackendHandle { commands });
             assert!(view.create_session_from_ui(window, cx));
-            assert!(view.composer.read(cx).focus_handle(cx).is_focused(window));
+            assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });
     })
     .unwrap();

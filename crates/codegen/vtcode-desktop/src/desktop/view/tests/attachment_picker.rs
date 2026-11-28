@@ -196,7 +196,12 @@ fn escape_dismisses_the_attachment_picker_and_restores_focus(cx: &mut TestAppCon
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "dismissal restores composer focus"
         );
     })

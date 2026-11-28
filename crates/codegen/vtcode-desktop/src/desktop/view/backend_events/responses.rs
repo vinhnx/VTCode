@@ -35,9 +35,9 @@ impl DesktopView {
                 match initialized {
                     Ok(info) if info.protocol == protocol::PROTOCOL_VERSION => {
                         if valid_slash_command_catalog(&info.slash_commands) {
-                            self.slash_commands = info.slash_commands.clone();
+                            self.composer_panel.slash_commands = info.slash_commands.clone();
                         } else {
-                            self.slash_commands.clear();
+                            self.composer_panel.slash_commands.clear();
                             self.error = Some(rust_i18n::t!("app.service.invalid_slash_catalog").to_string());
                         }
                         self.localize_slash_catalog();
@@ -141,7 +141,7 @@ impl DesktopView {
                 Err(_) => self.error = Some(rust_i18n::t!("app.service.invalid_catalog").to_string()),
             },
             protocol::method::COMPOSER_RESOURCES => {
-                self.resources_loading = false;
+                self.composer_panel.resources_loading = false;
                 match serde_json::from_value::<Vec<protocol::ComposerResource>>(result) {
                     Ok(resources)
                         if resources.len() <= 192
@@ -150,8 +150,8 @@ impl DesktopView {
                                     && resource.description.chars().count() <= 400
                             }) =>
                     {
-                        self.composer_resources = resources;
-                        self.resources_loaded = true;
+                        self.composer_panel.composer_resources = resources;
+                        self.composer_panel.resources_loaded = true;
                     }
                     _ => self.error = Some(rust_i18n::t!("app.service.invalid_resource_catalog").to_string()),
                 }
@@ -391,8 +391,8 @@ impl DesktopView {
                 // A concurrent dispatch may have drained more than the
                 // pop; converge to the authoritative depth.
                 self.truncate_dispatched_to_depth(depth);
-                if self.composer.read(cx).value().is_empty() {
-                    self.pending_composer_restore = Some(text);
+                if self.composer_panel.composer.read(cx).value().is_empty() {
+                    self.composer_panel.pending_composer_restore = Some(text);
                 } else {
                     // A draft arrived during the round trip: retain the
                     // popped text instead of clobbering it.

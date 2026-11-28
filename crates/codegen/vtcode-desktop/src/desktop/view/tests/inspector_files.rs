@@ -384,12 +384,19 @@ fn inspector_changes_list_files_and_open_a_diff_viewer(cx: &mut TestAppContext) 
             view.restore_focus_after_review_close(window, cx);
             assert!(view.current_route() != Route::Review);
             assert!(!view.review_focus.contains_focused(window, cx));
-            assert!(view.composer.read(cx).focus_handle(cx).is_focused(window));
+            assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Review);
         assert!(view.read(cx).change_viewer.is_none());
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
     })
     .unwrap();
 }

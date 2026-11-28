@@ -204,10 +204,24 @@ fn vim_keys_are_inert_when_the_toggle_is_off(cx: &mut TestAppContext) {
             window.press(key, cx);
             assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), None, "{key} must not move transcript");
         }
-        assert!(!view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            !view
+                .read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         window.press("i", cx);
         assert!(
-            !view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            !view
+                .read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "i must not focus the composer"
         );
         window.press("/", cx);
@@ -315,7 +329,15 @@ fn vim_i_focuses_composer_and_slash_opens_search(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.session_focus.focus(window, cx));
         assert!(view.read(cx).session_focus.is_focused(window));
         window.press("i", cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "i focuses the composer");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "i focuses the composer"
+        );
         view.update(cx, |view, cx| view.session_focus.focus(window, cx));
         window.press("/", cx);
         window.render_frame(cx);
@@ -332,20 +354,37 @@ fn vim_keys_typed_in_composer_never_drive_navigation(cx: &mut TestAppContext) {
         seed_threads(&view, cx, &["composer-first", "composer-second"]);
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_composer(window, cx));
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         for key in ["j", "k", "g", "shift-g", "h", "l", "i", "/"] {
             window.press(key, cx);
         }
         assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), None, "threads must not move");
         assert_eq!(view.read(cx).keyboard_focused_message.as_deref(), None, "transcript must not move");
         assert!(view.read(cx).palette.is_none(), "search must not open");
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "focus stays in the composer");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "focus stays in the composer"
+        );
         // Typing integrity with vim on: vim letters land as text, nothing hijacks them.
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
         });
         window.input("vim jkl gh i/", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "vim jkl gh i/");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "vim jkl gh i/");
         assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), None);
         assert!(view.read(cx).palette.is_none());
     })
@@ -365,7 +404,12 @@ fn session_escape_returns_to_composer_and_keeps_highlight(cx: &mut TestAppContex
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "escape returns to the composer"
         );
         assert_eq!(

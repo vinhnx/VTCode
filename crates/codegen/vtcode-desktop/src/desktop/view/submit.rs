@@ -32,7 +32,7 @@ impl DesktopView {
         if self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory {
             self.close_palette(window, cx);
         }
-        let prompt = self.composer.read(cx).value().to_string();
+        let prompt = self.composer_panel.composer.read(cx).value().to_string();
         // Reset before every early return: webmcp and slash handlers consume
         // the draft without reaching the send block below.
         self.reset_history_recall();
@@ -115,9 +115,11 @@ impl DesktopView {
             }
         };
         if sent {
-            self.composer.update(cx, |state, cx| state.set_value("", window, cx));
-            self.composer_expanded = false;
-            self.composer_collapse_override.set(false);
+            self.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            self.composer_panel.composer_expanded = false;
+            self.composer_panel.composer_collapse_override.set(false);
         }
         cx.notify();
     }
@@ -176,7 +178,7 @@ impl DesktopView {
     }
 
     pub(super) fn restore_submission(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.composer.read(cx).value().is_empty()
+        if !self.composer_panel.composer.read(cx).value().is_empty()
             || !self.attachments.is_empty()
             || self.attachments_picker_open
             || self.session_request.is_some()

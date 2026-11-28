@@ -9,7 +9,7 @@ use super::*;
 impl DesktopView {
     /// True when the draft needs more than the compact row budget.
     pub(super) fn composer_over_row_limit(&self, cx: &App) -> bool {
-        self.composer.read(cx).display_map().wrap_row_count() > COMPOSER_MIN_LINES
+        self.composer_panel.composer.read(cx).display_map().wrap_row_count() > COMPOSER_MIN_LINES
     }
 
     /// Resolve the composer surface each render: `(expanded, auto_expanded)`.
@@ -19,10 +19,11 @@ impl DesktopView {
     pub(super) fn composer_expansion(&self, cx: &App) -> (bool, bool) {
         let over = self.composer_over_row_limit(cx);
         if !over {
-            self.composer_collapse_override.set(false);
+            self.composer_panel.composer_collapse_override.set(false);
         }
-        let auto = over && !self.composer_expanded && !self.composer_collapse_override.get();
-        (self.composer_expanded || auto, auto)
+        let auto =
+            over && !self.composer_panel.composer_expanded && !self.composer_panel.composer_collapse_override.get();
+        (self.composer_panel.composer_expanded || auto, auto)
     }
 
     /// Toggle the tall composer surface used to edit long prompts. The same
@@ -32,11 +33,13 @@ impl DesktopView {
     pub(super) fn toggle_composer_expanded(&mut self, cx: &mut Context<Self>) {
         let (expanded, _) = self.composer_expansion(cx);
         if expanded {
-            self.composer_collapse_override.set(self.composer_over_row_limit(cx));
-            self.composer_expanded = false;
+            self.composer_panel
+                .composer_collapse_override
+                .set(self.composer_over_row_limit(cx));
+            self.composer_panel.composer_expanded = false;
         } else {
-            self.composer_expanded = true;
-            self.composer_collapse_override.set(false);
+            self.composer_panel.composer_expanded = true;
+            self.composer_panel.composer_collapse_override.set(false);
         }
         cx.notify();
     }
@@ -50,7 +53,9 @@ impl DesktopView {
     }
 
     fn clear_submitted_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.composer.update(cx, |input, cx| input.set_value("", window, cx));
+        self.composer_panel
+            .composer
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.reset_history_recall();
     }
 
@@ -145,7 +150,8 @@ impl DesktopView {
                     cx.notify();
                     return true;
                 }
-                self.composer
+                self.composer_panel
+                    .composer
                     .update(cx, |input, cx| input.set_value(format!("@{filter}"), window, cx));
                 if self.files.is_empty() {
                     self.refresh_files(cx);
@@ -278,9 +284,10 @@ impl DesktopView {
             return;
         }
         self.show_palette(PaletteKind::AddContext, Vec::new(), window, cx);
-        if !self.resources_loaded && !self.resources_loading && self.session_change_idle() {
-            self.resources_loading = self.request(protocol::method::COMPOSER_RESOURCES, json!({}));
-            if !self.resources_loading {
+        if !self.composer_panel.resources_loaded && !self.composer_panel.resources_loading && self.session_change_idle()
+        {
+            self.composer_panel.resources_loading = self.request(protocol::method::COMPOSER_RESOURCES, json!({}));
+            if !self.composer_panel.resources_loading {
                 self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
                 cx.notify();
             }
@@ -309,6 +316,7 @@ impl DesktopView {
             (protocol::ComposerResourceKind::Plugin, rust_i18n::t!("app.palette.sections.plugins").to_string()),
         ] {
             let entries = self
+                .composer_panel
                 .composer_resources
                 .iter()
                 .filter(|resource| resource.kind == kind)
@@ -342,6 +350,7 @@ impl DesktopView {
             ],
         ));
         let slash_commands = self
+            .composer_panel
             .slash_commands
             .iter()
             .map(|entry| {
@@ -362,7 +371,7 @@ impl DesktopView {
             // draft change re-ranks from the composer text. History owns the
             // session until accept/cancel — triggers must not hijack a search
             // just because the filter contains `@` or `/`.
-            let draft = self.composer.read(cx).value();
+            let draft = self.composer_panel.composer.read(cx).value();
             if draft == self.palette_query {
                 // Cursor moves and clicks re-enter here with identical text:
                 // skip the re-rank so arrow-key navigation keeps its row.
@@ -371,8 +380,8 @@ impl DesktopView {
             self.refresh_prompt_history(&draft, window, cx);
             return;
         }
-        let value = self.composer.read(cx).value();
-        let cursor = self.composer.read(cx).cursor();
+        let value = self.composer_panel.composer.read(cx).value();
+        let cursor = self.composer_panel.composer.read(cx).cursor();
         let Some(trigger) = composer_trigger(&value, cursor) else {
             if matches!(self.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands) {
                 self.close_palette(window, cx);
@@ -411,6 +420,7 @@ impl DesktopView {
             ComposerTriggerKind::SlashCommand => {
                 let needle = query.to_lowercase();
                 let matching = self
+                    .composer_panel
                     .slash_commands
                     .iter()
                     .filter(|entry| {
@@ -554,7 +564,7 @@ impl DesktopView {
             && !self.attachments_picker_open
             && self.retained_submission.is_none()
             && self.submit_allowed()
-            && !self.composer.read(cx).value().trim().is_empty()
+            && !self.composer_panel.composer.read(cx).value().trim().is_empty()
     }
 
     pub(super) fn handle_composer_enter(&mut self, action: &Enter, window: &mut Window, cx: &mut Context<Self>) {
@@ -591,7 +601,7 @@ impl DesktopView {
     /// (draft and focus preserved) instead of submitting; the next Enter
     /// submits. The Send button keeps immediate submit; only Enter detours.
     fn submit_or_jump_to_latest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let draft = self.composer.read(cx).value().to_string();
+        let draft = self.composer_panel.composer.read(cx).value().to_string();
         if !draft.trim().is_empty() && !self.message_scroller.read(cx).is_following_tail() {
             self.transcript.follow_latest();
             cx.notify();
@@ -607,8 +617,8 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let current = self.composer.read(cx).value().to_string();
-        let cursor = self.composer.read(cx).cursor();
+        let current = self.composer_panel.composer.read(cx).value().to_string();
+        let cursor = self.composer_panel.composer.read(cx).cursor();
         let active = composer_trigger(&current, cursor).filter(|trigger| trigger.kind == kind);
         if let Some(trigger) = active {
             let Some(suffix) = current.get(trigger.range.end..) else {
@@ -629,7 +639,7 @@ impl DesktopView {
             updated.push_str(suffix);
             let cursor = trigger.range.start + insertion.len();
             let position = position_at(&updated, cursor);
-            self.composer.update(cx, |input, cx| {
+            self.composer_panel.composer.update(cx, |input, cx| {
                 input.replace_all(updated, window, cx);
                 input.set_cursor_position(position, window, cx);
             });
@@ -647,7 +657,9 @@ impl DesktopView {
                     ""
                 }
             );
-            self.composer.update(cx, |input, cx| input.replace(insertion, window, cx));
+            self.composer_panel
+                .composer
+                .update(cx, |input, cx| input.replace(insertion, window, cx));
         }
         self.focus_composer(window, cx);
     }
@@ -657,7 +669,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.composer.read(cx).focus_handle(cx).is_focused(window) {
+        if self.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window) {
             cx.on_next_frame(window, |view, window, cx| view.update_composer_suggestions(window, cx));
         }
     }

@@ -117,7 +117,8 @@ fn composer_input_text_scales_with_the_ui_font_size(cx: &mut TestAppContext) {
         });
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| {
-                view.composer
+                view.composer_panel
+                    .composer
                     .update(cx, |input, cx| input.set_value("line one\nline two\nline three", window, cx));
             });
             window.render_frame(cx);

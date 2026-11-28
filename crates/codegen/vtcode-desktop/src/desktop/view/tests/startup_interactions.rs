@@ -7,7 +7,14 @@ fn palette_cancel_restores_focus_and_composer_shortcut_dismisses_overlay(cx: &mu
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.press("cmd-l", cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         window.press("cmd-k", cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
@@ -18,16 +25,30 @@ fn palette_cancel_restores_focus_and_composer_shortcut_dismisses_overlay(cx: &mu
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         assert!(view.read(cx).palette.is_none());
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         window.press("cmd-k", cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
         window.press("cmd-l", cx);
         assert!(view.read(cx).palette.is_none());
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         window.input("A focused draft", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "A focused draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "A focused draft");
     })
     .unwrap();
 }
@@ -41,7 +62,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer.update(cx, |input, cx| input.set_value("First prompt", window, cx));
+            view.composer_panel.composer.update(cx, |input, cx| input.set_value("First prompt", window, cx));
             view.attachments.push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "original".into() });
             view.submit_prompt(window, cx);
         });
@@ -52,7 +73,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
         let BackendCommand::Request { method, params: original } = requests.try_recv().unwrap() else { panic!("first turn") };
         assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value("Newer draft", window, cx));
+            view.composer_panel.composer.update(cx, |input, cx| input.set_value("Newer draft", window, cx));
             view.handle_backend_event(BackendEvent::TurnBlockedByStartupInteraction { session_id: "old".into() }, cx);
             assert!(view.pending_submission.is_some());
             assert!(view.running);
@@ -85,7 +106,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
             view.handle_backend_event(BackendEvent::InteractionResponded { identity: InteractionResponseIdentity {
                 session_id: "new".into(), turn_id: "session-start".into(), interaction_id: "question".into(), cancelled: true,
             }, error: None }, cx);
-            assert_eq!(view.composer.read(cx).value(), "Newer draft");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Newer draft");
             assert!(view.first_submission.is_none());
             assert!(view.running);
         });
@@ -108,7 +129,7 @@ fn disconnect_while_waiting_for_startup_decision_retains_unsent_prompt(cx: &mut 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer.update(cx, |input, cx| input.set_value("Preserve this", window, cx));
+            view.composer_panel.composer.update(cx, |input, cx| input.set_value("Preserve this", window, cx));
             view.submit_prompt(window, cx);
             assert!(matches!(requests.try_recv(), Ok(BackendCommand::Request { method, .. }) if method == vtcode_desktop_protocol::method::SESSION_CREATE));
             view.handle_backend_event(BackendEvent::Response { method: vtcode_desktop_protocol::method::SESSION_CREATE.into(), result: Some(json!({ "sessionId": "new", "title": null, "workspace": "/workspace", "completed": false, "resumable": true })), error: None }, cx);
@@ -186,7 +207,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer.update(cx, |state, cx| state.set_value("First request", window, cx));
+            view.composer_panel.composer.update(cx, |state, cx| state.set_value("First request", window, cx));
             view.attachments.push(vtcode_desktop_protocol::TurnAttachment { path: "first.rs".into(), text: "first content".into() });
         });
         window.render_frame(cx);
@@ -196,9 +217,9 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
         assert_eq!(view.read(cx).chat_motion.started_at, welcome_motion);
         assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_CREATE));
         assert!(view.read(cx).first_submission.is_some());
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("Newer unsent draft", window, cx));
+            view.composer_panel.composer.update(cx, |state, cx| state.set_value("Newer unsent draft", window, cx));
             view.submit_prompt(window, cx);
             let _ = view.begin_new_thread(cx);
             let _ = view.load_session("other-session".into(), cx);
@@ -215,7 +236,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
         assert!(view.read(cx).first_submission.is_none());
         assert!(view.read(cx).session_request.is_none());
         assert!(view.read(cx).running);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Newer unsent draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Newer unsent draft");
         assert_eq!(view.read(cx).transcript.len(), 1);
         window.render_frame(cx);
         let thread_motion = view.read(cx).chat_motion.started_at;
@@ -247,7 +268,9 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
             ));
             view.attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "source".into() });
-            view.composer.update(cx, |input, cx| input.set_value("New draft", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("New draft", window, cx));
             let _ = view.begin_new_thread(cx);
         });
         window.render_frame(cx);
@@ -261,7 +284,8 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
             "old session remains recoverable until close succeeds"
         );
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("Edited while closing", window, cx));
             view.handle_backend_event(
                 BackendEvent::Response {
@@ -274,7 +298,7 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
             assert!(view.selected_session_id.is_none());
             assert!(view.transcript.is_empty());
             assert_eq!(view.attachments[0].path, "notes.txt");
-            assert_eq!(view.composer.read(cx).value(), "Edited while closing");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Edited while closing");
         });
         window.render_frame(cx);
         assert!(window.try_find("new-thread-pending").is_none());
@@ -337,7 +361,8 @@ fn session_creation_failure_retains_first_message_and_unlocks_transitions(cx: &m
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Keep first message", window, cx));
             view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "keep.txt".into(),
@@ -362,7 +387,7 @@ fn session_creation_failure_retains_first_message_and_unlocks_transitions(cx: &m
         });
         window.render_frame(cx);
         window.click("restore-submission", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Keep first message");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Keep first message");
         assert_eq!(view.read(cx).attachments[0].text, "keep attachment");
         window.render_frame(cx);
         window.click("send-prompt", cx);
@@ -385,7 +410,7 @@ fn session_load_blocks_submission_until_the_new_session_is_selected(cx: &mut Tes
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("old-session".into());
-            view.composer.update(cx, |state, cx| state.set_value("Send to loaded session", window, cx));
+            view.composer_panel.composer.update(cx, |state, cx| state.set_value("Send to loaded session", window, cx));
             let _ = view.load_session("new-session".into(), cx);
             view.submit_prompt(window, cx);
             view.close_session(cx);
@@ -428,13 +453,13 @@ fn first_message_survives_failed_handoff_after_session_creation(cx: &mut TestApp
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| {
                 view.backend = Some(BackendHandle { commands: commands.clone() });
-                view.composer.update(cx, |state, cx| state.set_value("Captured first message", window, cx));
+                view.composer_panel.composer.update(cx, |state, cx| state.set_value("Captured first message", window, cx));
                 view.submit_prompt(window, cx);
                 assert!(requests.try_recv().is_ok());
                 if !malformed {
                     commands.try_send(BackendCommand::Stop).unwrap();
                 }
-                view.composer.update(cx, |state, cx| state.set_value("New draft stays", window, cx));
+                view.composer_panel.composer.update(cx, |state, cx| state.set_value("New draft stays", window, cx));
                 view.handle_backend_event(BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::SESSION_CREATE.into(),
                     result: Some(if malformed { json!({}) } else { json!({ "sessionId": "created", "title": null, "workspace": "/workspace", "completed": false, "resumable": true }) }), error: None,
@@ -445,7 +470,7 @@ fn first_message_survives_failed_handoff_after_session_creation(cx: &mut TestApp
                 assert!(!view.running);
                 assert!(view.transcript.is_empty());
                 assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "Captured first message");
-                assert_eq!(view.composer.read(cx).value(), "New draft stays");
+                assert_eq!(view.composer_panel.composer.read(cx).value(), "New draft stays");
                 assert_eq!(view.selected_session_id.as_deref(), if malformed { None } else { Some("created") });
                 assert!(view.error.is_some());
             });
@@ -460,11 +485,14 @@ fn blank_first_prompt_and_full_creation_queue_keep_the_composer_intact(cx: &mut 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands: commands.clone() });
-            view.composer.update(cx, |state, cx| state.set_value("   ", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("   ", window, cx));
             view.submit_prompt(window, cx);
             assert!(requests.try_recv().is_err(), "blank Enter must not create empty sessions");
             commands.try_send(BackendCommand::Stop).unwrap();
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Keep unsent message", window, cx));
             view.attachments
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "notes".into() });
@@ -472,7 +500,7 @@ fn blank_first_prompt_and_full_creation_queue_keep_the_composer_intact(cx: &mut 
             assert!(view.session_request.is_none());
             assert!(view.first_submission.is_none());
             assert!(view.retained_submission.is_none());
-            assert_eq!(view.composer.read(cx).value(), "Keep unsent message");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Keep unsent message");
             assert_eq!(view.attachments[0].text, "notes");
             assert!(view.error.as_deref().unwrap().contains("queue is full"));
         });
@@ -487,7 +515,8 @@ fn disconnect_during_creation_retains_a_message_that_was_never_submitted(cx: &mu
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Never submitted", window, cx));
             view.submit_prompt(window, cx);
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
@@ -516,7 +545,8 @@ fn stale_runtime_notifications_cannot_finish_a_new_submission_or_reopen_a_closed
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("First request", window, cx));
             view.submit_prompt(window, cx);
             let failure = || {
@@ -533,7 +563,8 @@ fn stale_runtime_notifications_cannot_finish_a_new_submission_or_reopen_a_closed
             view.handle_backend_event(failure(), cx);
             assert!(!view.running);
             assert_eq!(view.finished_turn_id.as_deref(), Some("old-turn"));
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Second request", window, cx));
             view.submit_prompt(window, cx);
             view.handle_backend_event(failure(), cx);

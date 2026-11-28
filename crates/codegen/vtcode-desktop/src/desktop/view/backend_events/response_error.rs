@@ -45,7 +45,7 @@ impl DesktopView {
             return;
         }
         if method == protocol::method::COMPOSER_RESOURCES {
-            self.resources_loading = false;
+            self.composer_panel.resources_loading = false;
         }
         if method == protocol::method::CONFIG_SETTINGS_WRITE {
             self.config_write_pending = false;

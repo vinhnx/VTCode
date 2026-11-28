@@ -1,13 +1,11 @@
 //! App startup: menus, window reopen, construction, and preference persistence
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
+use super::composer_panel_state::ComposerPanelState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::*;
 use gpui_kit::WindowBounds;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 /// Documentation and issue tracker opened by the Help menu and About dialog.
 pub(super) const HELP_URL: &str = "https://github.com/vinhnx/vtcode";
@@ -336,6 +334,7 @@ impl DesktopView {
             welcome_period: welcome_copy::WelcomePeriod::current(),
             workspace: None,
             terminal_panel: TerminalPanelState::new(cx, cx.theme().mono_font_family.clone()),
+            composer_panel: ComposerPanelState::new(composer, composer_highlight_styles, composer_subscription),
             pending_workspace: None,
             navigation_history: NavigationHistory::default(),
             pending_navigation: None,
@@ -379,10 +378,6 @@ impl DesktopView {
             cancel_requested: false,
             cancel_request_sent: false,
             cancel_sent_turn_id: None,
-            last_escape_press: None,
-            composer_history_index: None,
-            composer_history_stash: gpui_kit::SharedString::from(""),
-            history_filter_stash: gpui_kit::SharedString::from(""),
             transcript_focus: cx.focus_handle().tab_stop(true),
             session_focus: cx.focus_handle().tab_stop(true),
             keyboard_focused_session: None,
@@ -446,12 +441,6 @@ impl DesktopView {
             interaction_step_index: 0,
             interaction_immediate_choice_id: None,
             interaction_plan_expanded: false,
-            composer,
-            composer_expanded: false,
-            composer_collapse_override: Cell::new(false),
-            composer_height_motion: ComposerHeightMotion::default(),
-            composer_highlight_styles,
-            _composer_subscription: composer_subscription,
             ui_language_select,
             _ui_language_subscription: ui_language_subscription,
             terminal_position_select,
@@ -536,7 +525,6 @@ impl DesktopView {
             git_branch: None,
             palette: None,
             palette_kind: PaletteKind::Commands,
-            composer_pill_bounds: ComposerPillBounds::default(),
             history_scope_focus: cx.focus_handle().tab_stop(true),
             palette_query: gpui_kit::SharedString::default(),
             effort_slider: None,
@@ -549,10 +537,6 @@ impl DesktopView {
             contrast_drag_active: false,
             effort_focus: cx.focus_handle().tab_stop(true),
             _effort_slider_subscriptions: Vec::new(),
-            composer_resources: Vec::new(),
-            slash_commands: Vec::new(),
-            resources_loading: false,
-            resources_loaded: false,
             history_scope: HistoryScope::default(),
             recent_prompts: Vec::new(),
             recent_prompts_scope: None,
@@ -658,7 +642,6 @@ impl DesktopView {
             queue_edit_pending: None,
             queue_edit_input,
             _queue_edit_subscription: queue_edit_subscription,
-            pending_composer_restore: None,
             session_request: None,
             pending_new_thread: false,
             session_load_task: None,

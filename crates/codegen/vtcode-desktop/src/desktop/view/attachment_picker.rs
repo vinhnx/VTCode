@@ -245,6 +245,7 @@ impl DesktopView {
                                 // by the CTA's click re-opening the picker,
                                 // so a second click would never dismiss it.
                                 if view
+                                    .composer_panel
                                     .composer_pill_bounds
                                     .attach()
                                     .is_some_and(|bounds| bounds.contains(&event.position))

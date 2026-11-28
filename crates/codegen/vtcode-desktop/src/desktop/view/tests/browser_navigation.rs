@@ -124,7 +124,12 @@ fn browser_enter_loads_highlighted_thread_exactly_once(cx: &mut TestAppContext) 
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "enter dismisses the browser");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "enter lands focus in the composer"
         );
         assert_eq!(

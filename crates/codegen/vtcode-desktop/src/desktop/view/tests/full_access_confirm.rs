@@ -127,7 +127,12 @@ fn escape_cancels_full_access_without_sending(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).full_access_confirm.is_none(), "Escape cancels the modal");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "cancellation restores composer focus"
         );
     })

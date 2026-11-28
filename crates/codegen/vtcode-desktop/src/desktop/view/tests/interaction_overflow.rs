@@ -37,7 +37,7 @@ fn escape_cancels_the_interaction_without_panel_focus(cx: &mut TestAppContext) {
     // approval instead of arming the draft clear.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.focus(window, cx));
+            view.composer_panel.composer.update(cx, |state, cx| state.focus(window, cx));
         });
         window.press("escape", cx);
     })

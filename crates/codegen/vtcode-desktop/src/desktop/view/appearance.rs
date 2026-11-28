@@ -501,9 +501,9 @@ impl DesktopView {
     /// reads its colors through the shared cell, so resetting the language is
     /// enough to force a retokenize with the new theme.
     pub(super) fn refresh_composer_highlight(&mut self, cx: &mut Context<Self>) {
-        *self.composer_highlight_styles.borrow_mut() =
+        *self.composer_panel.composer_highlight_styles.borrow_mut() =
             composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
-        self.composer.update(cx, |composer, cx| {
+        self.composer_panel.composer.update(cx, |composer, cx| {
             composer.set_highlighter(composer_highlight::PROMPT_LANGUAGE, cx);
         });
     }

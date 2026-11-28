@@ -6,7 +6,7 @@ fn composer_installs_the_prompt_token_highlighter(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let language = view.read(cx).composer.read(cx).language_name().to_string();
+        let language = view.read(cx).composer_panel.composer.read(cx).language_name().to_string();
         assert_eq!(language, super::super::composer_highlight::PROMPT_LANGUAGE);
     })
     .unwrap();
@@ -14,7 +14,7 @@ fn composer_installs_the_prompt_token_highlighter(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.apply_theme(themes::ThemeId::solarized::LIGHT.into(), window, cx));
         window.render_frame(cx);
-        let language = view.read(cx).composer.read(cx).language_name().to_string();
+        let language = view.read(cx).composer_panel.composer.read(cx).language_name().to_string();
         assert_eq!(language, super::super::composer_highlight::PROMPT_LANGUAGE);
     })
     .unwrap();
@@ -26,9 +26,9 @@ fn composer_slash_color_follows_contrast_changes(cx: &mut TestAppContext) {
     // contrast pass; the other token colors come from stable semantic slots.
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
-        let before = *view.read(cx).composer_highlight_styles.borrow();
+        let before = *view.read(cx).composer_panel.composer_highlight_styles.borrow();
         view.update(cx, |view, cx| view.set_contrast(100.0, window, cx));
-        let after = *view.read(cx).composer_highlight_styles.borrow();
+        let after = *view.read(cx).composer_panel.composer_highlight_styles.borrow();
         let expected = super::super::composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
         assert_ne!(before, after, "contrast must re-derive the slash-command color");
         assert_eq!(after, expected);
@@ -44,7 +44,7 @@ fn composer_token_colors_follow_saved_theme_on_startup(cx: &mut TestAppContext) 
             view.preferences.contrast = 100;
             view.load_preferences(window, cx);
         });
-        let after = *view.read(cx).composer_highlight_styles.borrow();
+        let after = *view.read(cx).composer_panel.composer_highlight_styles.borrow();
         let expected = super::super::composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
         assert_eq!(after, expected, "startup restore must seed token colors from the saved palette");
     })
@@ -58,7 +58,7 @@ fn composer_holds_a_five_row_minimum_with_a_tight_bottom_inset(cx: &mut TestAppC
         window.render_frame(cx);
         let frame = window.find("message-composer-frame").bounds();
         let send = window.find("send-prompt").bounds();
-        let line_height = view.read(cx).composer.read(cx).line_height().unwrap_or(px(20.));
+        let line_height = view.read(cx).composer_panel.composer.read(cx).line_height().unwrap_or(px(20.));
         assert!(
             frame.size.height >= px(line_height.as_f32() * 5.),
             "the draft area must reserve five rows even when empty: {frame:?}"
@@ -71,7 +71,8 @@ fn composer_holds_a_five_row_minimum_with_a_tight_bottom_inset(cx: &mut TestAppC
 
         // Three painted rows must not clip inside the five-row surface.
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("one\ntwo\nthree", window, cx));
         });
         window.render_frame(cx);
@@ -89,7 +90,9 @@ fn composer_expand_toggles_a_tall_edit_surface_without_losing_the_draft(cx: &mut
     cx.update_window(window, |_, window, cx| {
         let draft = "one\ntwo\nthree";
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(draft, window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value(draft, window, cx));
         });
         window.render_frame(cx);
         let compact = window.find("message-composer-frame").bounds().size.height;
@@ -104,14 +107,14 @@ fn composer_expand_toggles_a_tall_edit_surface_without_losing_the_draft(cx: &mut
             expanded > compact + px(100.),
             "expanded composer must be visibly taller: {compact:?} -> {expanded:?}"
         );
-        assert!(view.read(cx).composer_expanded);
+        assert!(view.read(cx).composer_panel.composer_expanded);
         assert_eq!(window.find("composer-expand").label(), Some("Collapse composer"));
-        assert_eq!(view.read(cx).composer.read(cx).value(), draft);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), draft);
 
         window.click("composer-expand", cx);
         window.render_frame(cx);
         assert_eq!(window.find("message-composer-frame").bounds().size.height, compact);
-        assert!(!view.read(cx).composer_expanded);
+        assert!(!view.read(cx).composer_panel.composer_expanded);
     })
     .unwrap();
 }
@@ -123,7 +126,7 @@ fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
     let compact = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            view.read(cx).composer_height_motion.sampled()
+            view.read(cx).composer_panel.composer_height_motion.sampled()
         })
         .unwrap();
 
@@ -133,7 +136,7 @@ fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
     let mid = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            view.read(cx).composer_height_motion.sampled()
+            view.read(cx).composer_panel.composer_height_motion.sampled()
         })
         .unwrap();
     assert!(mid > compact && mid < expanded_rows, "the toggle must ease, not jump: {compact} -> {mid}");
@@ -142,7 +145,7 @@ fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
     let settled = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            view.read(cx).composer_height_motion.sampled()
+            view.read(cx).composer_panel.composer_height_motion.sampled()
         })
         .unwrap();
     assert_eq!(settled, expanded_rows);
@@ -154,7 +157,7 @@ fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
     let reversing = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            view.read(cx).composer_height_motion.sampled()
+            view.read(cx).composer_panel.composer_height_motion.sampled()
         })
         .unwrap();
     assert!(reversing < expanded_rows && reversing > 5.0, "reversal must resume mid-surface: {reversing}");
@@ -167,7 +170,9 @@ fn composer_auto_expands_long_drafts_with_an_accent_ring(cx: &mut TestAppContext
     let long = (1..=8).map(|line| format!("line {line}")).collect::<Vec<_>>().join("\n");
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
         });
     })
     .unwrap();
@@ -177,7 +182,7 @@ fn composer_auto_expands_long_drafts_with_an_accent_ring(cx: &mut TestAppContext
         assert!(expanded, "long drafts engage the tall surface");
         assert!(auto, "auto mode owns the accent ring");
         assert_eq!(window.find("composer-expand").label(), Some("Collapse composer"));
-        assert_eq!(view.read(cx).composer.read(cx).value(), long);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), long);
     })
     .unwrap();
 
@@ -186,16 +191,24 @@ fn composer_auto_expands_long_drafts_with_an_accent_ring(cx: &mut TestAppContext
         window.render_frame(cx);
         let (expanded, auto) = view.read(cx).composer_expansion(cx);
         assert!(!expanded && !auto);
-        assert!(view.read(cx).composer_collapse_override.get(), "manual collapse suppresses auto-expansion");
+        assert!(
+            view.read(cx).composer_panel.composer_collapse_override.get(),
+            "manual collapse suppresses auto-expansion"
+        );
     })
     .unwrap();
 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value("one\ntwo", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("one\ntwo", window, cx));
         });
         window.render_frame(cx);
-        assert!(!view.read(cx).composer_collapse_override.get(), "shrinking clears the manual override");
+        assert!(
+            !view.read(cx).composer_panel.composer_collapse_override.get(),
+            "shrinking clears the manual override"
+        );
         let (expanded, _) = view.read(cx).composer_expansion(cx);
         assert!(!expanded);
     })
@@ -203,7 +216,9 @@ fn composer_auto_expands_long_drafts_with_an_accent_ring(cx: &mut TestAppContext
 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
         });
         window.render_frame(cx);
         let (expanded, auto) = view.read(cx).composer_expansion(cx);

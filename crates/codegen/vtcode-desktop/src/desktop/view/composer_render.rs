@@ -191,8 +191,12 @@ impl DesktopView {
         } else {
             COMPOSER_MIN_LINES
         } as f32;
-        let lines = self.composer_height_motion.sample(target_lines, cx.theme(), window, cx);
+        let lines = self
+            .composer_panel
+            .composer_height_motion
+            .sample(target_lines, cx.theme(), window, cx);
         let line_height = self
+            .composer_panel
             .composer
             .read(cx)
             .line_height()
@@ -203,7 +207,7 @@ impl DesktopView {
         let composer_height = px(line_height.as_f32() * lines);
         // Strip the editor's code-editor chrome (border, background, mono font,
         // taller leading) so it renders like the Textarea it replaced.
-        let input = Editor::new(&self.composer)
+        let input = Editor::new(&self.composer_panel.composer)
             .bordered(false)
             .appearance(false)
             .h(composer_height)
@@ -272,7 +276,7 @@ impl DesktopView {
                                 desktop_primary_button("restore-submission")
                                     .label(rust_i18n::t!("app.composer.restore_draft").to_string())
                                     .desktop_disabled(
-                                        !self.composer.read(cx).value().is_empty()
+                                        !self.composer_panel.composer.read(cx).value().is_empty()
                                             || !self.attachments.is_empty()
                                             || self.attachments_picker_open
                                             || self.session_request.is_some(),
@@ -317,7 +321,7 @@ impl DesktopView {
             panel = panel.child(self.render_interaction(&interaction, window, cx));
         }
 
-        let draft_ready = !self.composer.read(cx).value().trim().is_empty();
+        let draft_ready = !self.composer_panel.composer.read(cx).value().trim().is_empty();
         let composer_gates_open =
             self.workspace_permission_ready() && !self.attachments_picker_open && self.retained_submission.is_none();
         let can_submit = self.session_change_idle() && composer_gates_open && draft_ready;
@@ -610,7 +614,7 @@ impl DesktopView {
                     .capture_action(cx.listener(|view, _: &OutdentInline, window, cx| {
                         if view.move_composer_suggestion(false, window, cx) {
                             cx.stop_propagation();
-                        } else if view.composer.read(cx).value().contains('\n') {
+                        } else if view.composer_panel.composer.read(cx).value().contains('\n') {
                             // Multiline drafts keep Kit's native outdent; agent
                             // cycling is a single-line affordance (CLI parity).
                             cx.propagate();

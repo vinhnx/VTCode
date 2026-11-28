@@ -7,7 +7,8 @@ fn menu_bar_setting_keeps_the_window_and_draft_when_closed(cx: &mut TestAppConte
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("keep this draft", window, cx));
             view.settings_tab = super::super::settings::SettingsTab::VtCode;
             view.open_settings(window, cx);
@@ -28,7 +29,7 @@ fn menu_bar_setting_keeps_the_window_and_draft_when_closed(cx: &mut TestAppConte
     cx.run_until_parked();
     cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "keep this draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "keep this draft");
         assert!(super::super::menu_bar::enabled(cx));
     });
 }
@@ -522,13 +523,14 @@ fn working_tree_queue_failure_preserves_agent_and_draft_and_allows_retry(cx: &mu
                 slash_commands: Vec::new(),
             });
             view.running = true;
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("Keep this draft", window, cx));
             view.open_workspace_review(window, cx);
             view.refresh_workspace_review(cx);
             assert!(!view.workspace_review.as_ref().unwrap().pending);
             assert!(view.running);
-            assert_eq!(view.composer.read(cx).value().to_string(), "Keep this draft");
+            assert_eq!(view.composer_panel.composer.read(cx).value().to_string(), "Keep this draft");
         });
         window.render_frame(cx);
         assert_eq!(window.find("workspace-review-unavailable").label(), Some("Git review unavailable"));

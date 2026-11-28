@@ -49,7 +49,7 @@ impl DesktopView {
         div()
             .min_w_0()
             .on_prepaint(move |bounds, _, cx| {
-                let _updated = view.update(cx, |view, _| view.composer_pill_bounds.set(pill, bounds));
+                let _updated = view.update(cx, |view, _| view.composer_panel.composer_pill_bounds.set(pill, bounds));
             })
             .child(element)
             .into_any_element()

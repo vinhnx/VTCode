@@ -280,7 +280,7 @@ fn pasting_copied_files_attaches_them(cx: &mut TestAppContext) {
     });
     // Files never land inside the text input.
     cx.update_window(window, |_, _window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value().as_str(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "");
     })
     .unwrap();
 }
@@ -299,7 +299,7 @@ fn pasting_text_still_inserts_into_the_composer(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value().as_str(), "plain text");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "plain text");
     })
     .unwrap();
     cx.update(|cx| {
@@ -335,7 +335,7 @@ fn copied_file_from_the_tree_pastes_as_an_attachment(cx: &mut TestAppContext) {
         assert_eq!(state.attachments[0].path, "notes.md");
     });
     cx.update_window(window, |_, _window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value().as_str(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "");
     })
     .unwrap();
 }

@@ -118,7 +118,15 @@ fn activity_vim_motions_follow_visible_order(cx: &mut TestAppContext) {
         window.press("g", cx);
         assert_eq!(view.read(cx).keyboard_focused_activity.as_deref(), Some("retry"));
         window.press("i", cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "i focuses the composer");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "i focuses the composer"
+        );
     })
     .unwrap();
 }

@@ -280,7 +280,7 @@ impl DesktopView {
         if self.visible_queue_depth() == 0 {
             return;
         }
-        if !self.composer.read(cx).value().is_empty() {
+        if !self.composer_panel.composer.read(cx).value().is_empty() {
             return;
         }
         if !self.request(protocol::method::TURN_QUEUE_TAKE_LATEST, json!({ keys::SESSION_ID: session_id })) {
@@ -729,7 +729,7 @@ impl DesktopView {
         self.steer_pending.clear();
         self.editing_queue_echo_id = None;
         self.queue_edit_pending = None;
-        self.pending_composer_restore = None;
+        self.composer_panel.pending_composer_restore = None;
     }
 
     /// The newest acknowledged queue entry's wire identity, when the service

@@ -130,13 +130,20 @@ fn selected_diff_tracks_runtime_updates_and_keeps_unrelated_review_state(cx: &mu
             assert!(view.change_viewer.is_none());
             assert!(view.current_route() != Route::Review);
             assert!(!view.review_focus.contains_focused(window, cx));
-            assert!(view.composer.read(cx).focus_handle(cx).is_focused(window));
+            assert!(view.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window));
         });
         assert!(view.read(cx).selected_change.is_none());
         assert!(view.read(cx).change_viewer.is_none());
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Review);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
     })
     .unwrap();
 }

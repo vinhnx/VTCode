@@ -240,7 +240,12 @@ fn escape_closes_the_viewer_and_restores_the_composer(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).license_viewer.is_none(), "Escape closes the viewer");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "closing restores composer focus"
         );
     })

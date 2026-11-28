@@ -27,7 +27,8 @@ fn submit_while_running_queues_with_batchable_flag(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("queued prompt", window, cx));
         });
         window.render_frame(cx);
@@ -35,7 +36,7 @@ fn submit_while_running_queues_with_batchable_flag(cx: &mut TestAppContext) {
             view.submit_prompt(window, cx);
         });
         let view = view.read(cx);
-        assert_eq!(view.composer.read(cx).value(), "");
+        assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         assert_eq!(view.queued_submissions.len(), 1);
         assert_eq!(view.queued_submissions[0].prompt, "queued prompt");
         assert!(!view.queued_submissions[0].acknowledged);
@@ -58,15 +59,17 @@ fn submit_stays_blocked_without_backend_or_during_transitions(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.composer.update(cx, |state, cx| state.set_value("held draft", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("held draft", window, cx));
             view.submit_prompt(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "held draft", "no backend drops the submit");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "held draft", "no backend drops the submit");
         });
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.session_request = Some("session/load");
             view.submit_prompt(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "held draft", "transition drops the submit");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "held draft", "transition drops the submit");
         });
     })
     .unwrap();
@@ -339,7 +342,11 @@ fn take_latest_restores_newest_text_into_composer(cx: &mut TestAppContext) {
             assert_eq!(view.queue_depth, 1);
             let prompts: Vec<&str> = view.queued_submissions.iter().map(|entry| entry.prompt.as_str()).collect();
             assert_eq!(prompts, vec!["older"]);
-            assert_eq!(view.composer.read(cx).value(), "newer", "popped text restores into the composer");
+            assert_eq!(
+                view.composer_panel.composer.read(cx).value(),
+                "newer",
+                "popped text restores into the composer"
+            );
             assert!(!view.transcript.items().any(|item| item.text == "newer"), "popped echo row is removed");
             assert!(!view.transcript.items().any(|item| item.text == "older"));
         });
@@ -362,7 +369,7 @@ fn alt_up_keypress_pops_newest_queued_into_composer(cx: &mut TestAppContext) {
                 .expect("queue newer");
             assert!(view.confirm_oldest_queued_submission(None));
             assert!(view.confirm_oldest_queued_submission(None));
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("wip", window, cx);
                 state.focus(window, cx);
             });
@@ -371,7 +378,9 @@ fn alt_up_keypress_pops_newest_queued_into_composer(cx: &mut TestAppContext) {
         window.press("alt-up", cx);
         assert!(!view.read(cx).take_latest_pending, "non-empty draft blocks the pop");
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
         });
         window.press("alt-up", cx);
         assert!(view.read(cx).take_latest_pending);
@@ -403,7 +412,9 @@ fn take_latest_keeps_draft_and_retains_popped_text(cx: &mut TestAppContext) {
             view.enqueue_queued_submission(queued_draft("queued"), false, cx)
                 .expect("queue");
             assert!(view.confirm_oldest_queued_submission(None));
-            view.composer.update(cx, |state, cx| state.set_value("fresh draft", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("fresh draft", window, cx));
             view.take_latest_queued(cx);
             assert!(!view.take_latest_pending, "non-empty composer blocks take-latest");
         });
@@ -411,10 +422,13 @@ fn take_latest_keeps_draft_and_retains_popped_text(cx: &mut TestAppContext) {
         assert!(requests.try_recv().is_err(), "no take-latest request sent");
         view.update(cx, |view, cx| {
             // A draft typed during the round trip retains the popped text instead.
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
             view.take_latest_queued(cx);
             assert!(view.take_latest_pending);
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("typed meanwhile", window, cx));
             view.handle_backend_event(
                 submit_response(
@@ -425,7 +439,11 @@ fn take_latest_keeps_draft_and_retains_popped_text(cx: &mut TestAppContext) {
             );
             assert!(!view.take_latest_pending);
             assert!(view.queued_submissions.is_empty());
-            assert_eq!(view.composer.read(cx).value(), "typed meanwhile", "live draft is never clobbered");
+            assert_eq!(
+                view.composer_panel.composer.read(cx).value(),
+                "typed meanwhile",
+                "live draft is never clobbered"
+            );
             assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("queued"));
         });
     })
@@ -451,7 +469,7 @@ fn take_latest_empty_and_error_responses_clear_pending(cx: &mut TestAppContext) 
         );
         assert!(!view.take_latest_pending);
         assert_eq!(view.queue_depth, 0);
-        assert!(view.pending_composer_restore.is_none());
+        assert!(view.composer_panel.pending_composer_restore.is_none());
 
         view.take_latest_pending = true;
         view.handle_backend_event(
@@ -757,7 +775,9 @@ fn batched_submit_marks_queued_but_never_immediate(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
-            view.composer.update(cx, |state, cx| state.set_value("idle prompt", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("idle prompt", window, cx));
             view.submit_batched_prompt(window, cx);
         });
     })
@@ -771,7 +791,8 @@ fn batched_submit_marks_queued_but_never_immediate(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.running = true;
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("batched prompt", window, cx));
             view.submit_batched_prompt(window, cx);
             assert_eq!(view.queued_submissions.len(), 1);
@@ -801,7 +822,7 @@ fn busy_tab_and_enter_submit_queue_intents_without_a_transcript_echo(cx: &mut Te
                 view.backend = Some(BackendHandle { commands: commands.clone() });
                 view.selected_session_id = Some("session".into());
                 view.running = true;
-                view.composer.update(cx, |state, cx| {
+                view.composer_panel.composer.update(cx, |state, cx| {
                     state.set_value(prompt, window, cx);
                     state.focus(window, cx);
                 });
@@ -809,7 +830,7 @@ fn busy_tab_and_enter_submit_queue_intents_without_a_transcript_echo(cx: &mut Te
             window.render_frame(cx);
             window.press(key, cx);
             let view = view.read(cx);
-            assert_eq!(view.composer.read(cx).value(), "");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "");
             assert_eq!(view.queued_submissions.len(), index + 1);
             assert_eq!(view.queued_submissions[index].prompt, prompt);
             assert!(!view.transcript.items().any(|item| item.text == prompt));
@@ -851,14 +872,14 @@ fn queue_state_clears_on_session_reset_and_service_exit(cx: &mut TestAppContext)
         view.queue_previews = vec!["queued".to_string()];
         view.queue_dropped_total = 3;
         view.take_latest_pending = true;
-        view.pending_composer_restore = Some("restoring".to_string());
+        view.composer_panel.pending_composer_restore = Some("restoring".to_string());
         view.reset_session_state();
         assert!(view.queued_submissions.is_empty());
         assert_eq!(view.queue_depth, 0);
         assert!(view.queue_previews.is_empty());
         assert_eq!(view.queue_dropped_total, 0);
         assert!(!view.take_latest_pending);
-        assert!(view.pending_composer_restore.is_none());
+        assert!(view.composer_panel.pending_composer_restore.is_none());
 
         view.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-2".to_string(),
@@ -950,7 +971,8 @@ fn take_latest_overwrite_releases_the_replaced_draft_thumbnails(cx: &mut TestApp
                     .is_none(),
                 "fixture thumbnail seeded"
             );
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("typed during round trip", window, cx));
             view.handle_backend_event(
                 submit_response(

@@ -29,7 +29,7 @@ fn open_history_with_draft(
                     (*prompt).into(),
                 ));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value(draft, window, cx);
                 state.focus(window, cx);
             });
@@ -61,7 +61,9 @@ fn set_history_query(window: &AnyWindowHandle, view: &Entity<DesktopView>, query
         // Inline design: the composer text is the filter, so write the draft
         // and drive the refresh the Change subscription runs in production.
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(query, window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value(query, window, cx));
             view.update_composer_suggestions(window, cx);
         });
         window.render_frame(cx);
@@ -91,7 +93,7 @@ fn history_search_matches_second_line_of_multiline_prompt(cx: &mut TestAppContex
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), target);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), target);
         assert!(view.read(cx).palette.is_none());
     })
     .unwrap();
@@ -115,7 +117,7 @@ fn history_search_matches_text_beyond_truncated_title(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), target.as_str());
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), target.as_str());
     })
     .unwrap();
 }
@@ -138,7 +140,7 @@ fn open_history_with_backend(
                     (*prompt).into(),
                 ));
             }
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
             });
@@ -239,7 +241,7 @@ fn empty_thread_shows_recents_after_fetch_and_accepts_full_text(cx: &mut TestApp
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), target);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), target);
         assert!(view.read(cx).palette.is_none());
     })
     .unwrap();
@@ -472,7 +474,7 @@ fn history_palette_filters_from_composer_text(cx: &mut TestAppContext) {
     type_history_filter(&window, &view, "beta", cx);
     cx.update_window(window, |_, _, cx| {
         assert_eq!(
-            view.read(cx).composer.read(cx).value().to_string(),
+            view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "beta",
             "the composer keeps focus and holds the typed filter"
         );
@@ -491,12 +493,12 @@ fn history_cancel_after_typing_restores_presearch_draft(cx: &mut TestAppContext)
     // bring back exactly what was there before.
     type_history_filter(&window, &view, "zzz", cx);
     cx.update_window(window, |_, window, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value().to_string(), "original requestzzz");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().to_string(), "original requestzzz");
         window.press("ctrl-g", cx);
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_none(), "ctrl-g dismisses the history palette");
         assert_eq!(
-            view.read(cx).composer.read(cx).value().to_string(),
+            view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "original request",
             "cancel restores the pre-search draft verbatim"
         );
@@ -537,7 +539,7 @@ fn history_escape_after_typing_restores_presearch_draft(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_none(), "escape dismisses the history palette");
         assert_eq!(
-            view.read(cx).composer.read(cx).value().to_string(),
+            view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "original request",
             "every dismissal restores the pre-search draft, not just ctrl-g"
         );
@@ -555,7 +557,9 @@ fn history_empty_then_nonempty_restores_highlight_and_accepts(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         assert!(section_contents(&view.read(cx).palette_groups)[0].1.is_empty());
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value("beta", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("beta", window, cx));
             view.update_composer_suggestions(window, cx);
         });
         let palette = view.read(cx).palette.clone().expect("history palette must be open");
@@ -573,7 +577,7 @@ fn history_empty_then_nonempty_restores_highlight_and_accepts(cx: &mut TestAppCo
         window.press("enter", cx);
         window.render_frame(cx);
         assert_eq!(
-            view.read(cx).composer.read(cx).value().to_string(),
+            view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "beta prompt",
             "enter after empty-then-match accepts the row"
         );
@@ -623,7 +627,7 @@ fn history_enter_on_empty_match_submits_presearch_draft(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_none());
         assert_eq!(
-            view.read(cx).composer.read(cx).value().to_string(),
+            view.read(cx).composer_panel.composer.read(cx).value().to_string(),
             "original request",
             "enter on empty match must not submit filter text"
         );

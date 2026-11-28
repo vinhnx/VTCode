@@ -22,7 +22,7 @@ impl DesktopView {
     }
 
     pub(super) fn focus_composer(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.composer.read(cx).focus_handle(cx).focus(window, cx);
+        self.composer_panel.composer.read(cx).focus_handle(cx).focus(window, cx);
     }
 
     pub(super) fn activate_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -448,8 +448,10 @@ impl DesktopView {
         let restore_history_draft = self.palette.is_some() && self.palette_kind == PaletteKind::PromptHistory;
         self.clear_palette_state();
         if restore_history_draft {
-            let stash = std::mem::take(&mut self.history_filter_stash);
-            self.composer.update(cx, |input, cx| input.replace_all(stash, window, cx));
+            let stash = std::mem::take(&mut self.composer_panel.history_filter_stash);
+            self.composer_panel
+                .composer
+                .update(cx, |input, cx| input.replace_all(stash, window, cx));
             self.move_composer_caret_to_end(window, cx);
         }
         if let Some(focus) = self.palette_return_focus.take() {
@@ -484,7 +486,7 @@ impl DesktopView {
     /// requires two consecutive bare presses with nothing opening or
     /// dismissing in between.
     pub(super) fn disarm_double_escape(&mut self) {
-        self.last_escape_press = None;
+        self.composer_panel.last_escape_press = None;
     }
 
     pub(super) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -543,8 +545,8 @@ impl DesktopView {
             // already ignores a repeat press while a response is in flight.
             self.disarm_double_escape();
             self.submit_interaction(Vec::new(), true, window, cx);
-        } else if self.composer.read(cx).focus_handle(cx).is_focused(window)
-            && !self.composer.read(cx).value().is_empty()
+        } else if self.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window)
+            && !self.composer_panel.composer.read(cx).value().is_empty()
         {
             // CLI `Esc Esc` parity: consecutive presses with nothing to
             // dismiss clear the draft text (attachments keep their own
@@ -552,21 +554,22 @@ impl DesktopView {
             // disarm a pending one, and a changed draft re-arms instead
             // of clearing.
             const DOUBLE_ESCAPE_WINDOW: Duration = Duration::from_millis(800);
-            let draft = self.composer.read(cx).value();
+            let draft = self.composer_panel.composer.read(cx).value();
             let now = Instant::now();
             let consecutive = self
+                .composer_panel
                 .last_escape_press
                 .as_ref()
                 .is_some_and(|(at, snapshot)| *snapshot == draft && now.duration_since(*at) < DOUBLE_ESCAPE_WINDOW);
             if consecutive {
-                self.last_escape_press = None;
+                self.composer_panel.last_escape_press = None;
                 // Undoable clear: `replace_all` keeps the draft on the undo
                 // stack where `set_value` would erase it.
                 self.replace_composer_text("", window, cx);
                 self.reset_history_recall();
                 cx.notify();
             } else {
-                self.last_escape_press = Some((now, draft));
+                self.composer_panel.last_escape_press = Some((now, draft));
                 cx.propagate();
             }
         } else if self.transcript_focus.is_focused(window) || self.session_focus.is_focused(window) {

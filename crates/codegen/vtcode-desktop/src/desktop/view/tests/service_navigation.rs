@@ -8,7 +8,8 @@ fn disconnect_before_acceptance_retains_draft_with_uncertain_delivery(cx: &mut T
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Unconfirmed request", window, cx));
             view.submit_prompt(window, cx);
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
@@ -27,7 +28,7 @@ fn disconnect_before_acceptance_retains_draft_with_uncertain_delivery(cx: &mut T
         window.render_frame(cx);
         window.click("restore-submission", cx);
         let view = view.read(cx);
-        assert_eq!(view.composer.read(cx).value(), "Unconfirmed request");
+        assert_eq!(view.composer_panel.composer.read(cx).value(), "Unconfirmed request");
         assert!(view.transcript.is_empty());
     })
     .unwrap();
@@ -43,7 +44,8 @@ fn acknowledged_submission_is_not_recovered_after_disconnect(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Accepted request", window, cx));
             view.submit_prompt(window, cx);
             view.handle_backend_event(
@@ -273,7 +275,8 @@ fn delayed_acknowledgement_cannot_restart_a_completed_turn(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Quick request", window, cx));
             view.submit_prompt(window, cx);
             assert!(view.pending_submission.is_some());
@@ -319,7 +322,9 @@ fn malformed_acknowledgement_retains_unconfirmed_submission(cx: &mut TestAppCont
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer.update(cx, |state, cx| state.set_value("Retain this", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("Retain this", window, cx));
             view.submit_prompt(window, cx);
             view.handle_backend_event(
                 BackendEvent::Response {
@@ -818,9 +823,16 @@ fn escape_closes_preview_and_returns_keyboard_input_to_composer(cx: &mut TestApp
         assert!(view.read(cx).preview_focus.is_focused(window));
         window.press("escape", cx);
         assert!(view.read(cx).file_preview.is_none());
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         window.input("Continue editing", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Continue editing");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Continue editing");
     })
     .unwrap();
 }

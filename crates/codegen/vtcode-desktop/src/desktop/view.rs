@@ -123,7 +123,6 @@ mod composer_controls;
 mod composer_highlight;
 mod composer_history;
 mod composer_render;
-use composer_render::ComposerPillBounds;
 mod computer_preview;
 mod config_editor_copy;
 mod config_search;
@@ -151,7 +150,7 @@ mod menu_bar;
 mod motion;
 mod navigation;
 mod navigation_history;
-use motion::{ComposerHeightMotion, NavigationFadeExt as _, NavigationMotion};
+use motion::{NavigationFadeExt as _, NavigationMotion};
 mod overlays;
 mod palette;
 mod palette_render;
@@ -186,6 +185,8 @@ mod tabs;
 mod terminal_panel;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
+mod composer_panel_state;
+use composer_panel_state::ComposerPanelState;
 mod transcript_activity;
 mod transcript_changes_card;
 mod transcript_command;
@@ -334,6 +335,8 @@ struct DesktopView {
     workspace: Option<PathBuf>,
     /// Terminal bottom-panel state (grids, pump, geometry, selection).
     pub(super) terminal_panel: TerminalPanelState,
+    /// Composer state (editor, history recall, pill bounds, suggestion catalogs).
+    pub(super) composer_panel: ComposerPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -421,17 +424,6 @@ struct DesktopView {
     /// reconcile a newer turn that started since. Overwritten on every send;
     /// self-invalidating as `active_turn_id` moves on.
     cancel_sent_turn_id: Option<String>,
-    /// Last Escape with nothing to dismiss (CLI `Esc Esc` parity): a second
-    /// press clears the composer draft only when the draft is unchanged since
-    /// arming, so typing between the presses disarms the clear.
-    last_escape_press: Option<(Instant, gpui_kit::SharedString)>,
-    /// Inline history-recall cursor (CLI Up/Down/Ctrl+P/N parity): index into
-    /// [`DesktopView::prompt_history_entries`], `None` while editing live.
-    composer_history_index: Option<usize>,
-    /// Live draft stashed when recall starts; restored when traversing back.
-    composer_history_stash: gpui_kit::SharedString,
-    /// Pre-search draft stashed when reverse search opens; restored on cancel.
-    history_filter_stash: gpui_kit::SharedString,
     transcript_focus: FocusHandle,
     /// Keyboard highlight for Up/Down transcript navigation (message id).
     /// Reveals the same row actions as hover; Esc leaves it as position memory.
@@ -538,16 +530,6 @@ struct DesktopView {
     interaction_immediate_choice_id: Option<String>,
     /// Approval panel's full-plan visibility; reset on every interaction.
     interaction_plan_expanded: bool,
-    /// `EditorState` hosts the token highlighter and matches the other inputs.
-    composer: Entity<EditorState>,
-    composer_expanded: bool,
-    /// Manual collapse override, retired in render once the draft fits again.
-    composer_collapse_override: Cell<bool>,
-    /// Sampled rows easing the composer between its two surfaces.
-    composer_height_motion: ComposerHeightMotion,
-    /// Theme-derived highlighter colors.
-    composer_highlight_styles: composer_highlight::SharedComposerHighlightStyles,
-    _composer_subscription: Subscription,
     ui_language_select: Entity<UiLanguageSelectState>,
     _ui_language_subscription: Subscription,
     terminal_position_select: Entity<preferences::TerminalPositionSelectState>,
@@ -651,12 +633,6 @@ struct DesktopView {
     git_branch: Option<String>,
     palette: Option<Entity<CommandState>>,
     palette_kind: PaletteKind,
-    /// Window-space bounds of each composer trigger pill, captured at
-    /// prepaint every frame so composer popups can anchor to the CTA that
-    /// opened them (`anchored().attach`) while mounting at the composer
-    /// panel level — mounting inside the pill subtree detaches the popup's
-    /// focus trap and breaks keyboard navigation.
-    composer_pill_bounds: ComposerPillBounds,
     /// Tab stop for the prompt-history scope switcher; the Kit tabs inside it
     /// are not focusable on their own.
     history_scope_focus: FocusHandle,
@@ -680,10 +656,6 @@ struct DesktopView {
     contrast_drag_active: bool,
     effort_focus: FocusHandle,
     _effort_slider_subscriptions: Vec<Subscription>,
-    composer_resources: Vec<protocol::ComposerResource>,
-    slash_commands: Vec<protocol::SlashCommandInfo>,
-    resources_loading: bool,
-    resources_loaded: bool,
     /// History-palette search scope; kept across opens like the CLI picker.
     history_scope: HistoryScope,
     /// Last cross-thread recent prompts from `session/recent-prompts`, merged
@@ -842,9 +814,6 @@ struct DesktopView {
     queue_edit_input: Entity<InputState>,
     /// Enter-to-commit subscription for the shared queue edit input.
     _queue_edit_subscription: Subscription,
-    /// Take-latest text awaiting composer restore (applied with a window by
-    /// `process_drained_event`).
-    pending_composer_restore: Option<String>,
     session_request: Option<&'static str>,
     pending_new_thread: bool,
     session_load_task: Option<Task<()>>,

@@ -570,6 +570,7 @@ impl DesktopView {
                     // leave the dismissal to the trigger's own action (the
                     // same-kind openers already call `toggle_palette_kind`).
                     if view
+                        .composer_panel
                         .composer_pill_bounds
                         .for_kind(&view.palette_kind)
                         .is_some_and(|bounds| bounds.contains(&event.position))
@@ -593,7 +594,7 @@ impl DesktopView {
             let mut anchor = anchored()
                 .offset(point(px(0.), ui_font_size * -0.5))
                 .snap_to_window_with_margin(popup_margin);
-            anchor = if let Some(pill_bounds) = self.composer_pill_bounds.for_kind(&self.palette_kind) {
+            anchor = if let Some(pill_bounds) = self.composer_panel.composer_pill_bounds.for_kind(&self.palette_kind) {
                 anchor.attach(pill_bounds, Anchor::TopLeft).anchor(Anchor::BottomLeft)
             } else {
                 anchor.anchor(Anchor::BottomLeft)

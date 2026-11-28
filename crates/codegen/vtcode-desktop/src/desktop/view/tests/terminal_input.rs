@@ -194,7 +194,7 @@ fn terminal_focused_history_chords_yield_to_shell(cx: &mut TestAppContext) {
     // Control: the same chords keep opening history from the composer, so the
     // gate is focus-dependent rather than a blanket disable.
     cx.update_window(window, |_, window, cx| {
-        let composer_focus = view.read(cx).composer.read(cx).focus_handle(cx);
+        let composer_focus = view.read(cx).composer_panel.composer.read(cx).focus_handle(cx);
         window.focus(&composer_focus, cx);
         window.press("ctrl-s", cx);
     })

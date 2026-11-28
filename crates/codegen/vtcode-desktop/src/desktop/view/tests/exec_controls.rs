@@ -261,7 +261,8 @@ fn run_control_tracks_send_actionable_state(cx: &mut TestAppContext) {
         assert_eq!(window.find("send-prompt").disabled(), Some(true));
 
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Send this draft", window, cx));
         });
         window.render_frame(cx);
@@ -271,7 +272,7 @@ fn run_control_tracks_send_actionable_state(cx: &mut TestAppContext) {
 
         view.update(cx, |view, _| view.running = false);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         assert_eq!(window.find("send-prompt").disabled(), Some(true));
     })
     .unwrap();

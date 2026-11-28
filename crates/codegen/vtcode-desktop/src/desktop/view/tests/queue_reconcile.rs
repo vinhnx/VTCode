@@ -68,7 +68,7 @@ fn take_latest_result_truncates_concurrently_dispatched_rows(cx: &mut TestAppCon
         assert!(view.queued_submissions.is_empty());
         assert_eq!(view.queue_depth, 0);
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
-        assert_eq!(view.pending_composer_restore.as_deref(), Some("echo-newer"));
+        assert_eq!(view.composer_panel.pending_composer_restore.as_deref(), Some("echo-newer"));
     });
 }
 
@@ -81,7 +81,9 @@ fn take_latest_waits_for_pending_acks(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
             view.enqueue_queued_submission(
                 SubmissionDraft {
                     prompt: "awaiting ack".to_string(),

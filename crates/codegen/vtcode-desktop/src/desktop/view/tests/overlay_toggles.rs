@@ -88,7 +88,12 @@ fn route_back_key_returns_to_workspace_and_focuses_composer(cx: &mut TestAppCont
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "cmd-[ must go back to the workspace");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "route back lands focus in the composer"
         );
         // On the workspace route cmd-[ propagates instead of acting.
@@ -166,7 +171,12 @@ fn toolbar_back_pops_the_panel_and_forward_reopens_it(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "toolbar back pops the panel");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "pop lands focus in the composer"
         );
         // A second synthetic titlebar click trips Kit's unimplemented test
@@ -362,7 +372,7 @@ fn double_escape_clears_the_composer_draft_and_typing_disarms_it(cx: &mut TestAp
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
             });
@@ -370,13 +380,17 @@ fn double_escape_clears_the_composer_draft_and_typing_disarms_it(cx: &mut TestAp
         window.render_frame(cx);
         window.input("hello", cx);
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "hello", "single escape only arms");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "hello", "single escape only arms");
         window.input("x", cx);
         window.render_frame(cx);
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "hellox", "typing disarms the pending clear");
+        assert_eq!(
+            view.read(cx).composer_panel.composer.read(cx).value(),
+            "hellox",
+            "typing disarms the pending clear"
+        );
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "", "consecutive presses clear the draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "", "consecutive presses clear the draft");
     })
     .unwrap();
 }
@@ -392,7 +406,7 @@ fn escape_closes_prompt_history_then_double_escape_clears_the_draft(cx: &mut Tes
                 "You".into(),
                 "Review stale diffs".into(),
             ));
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("stale", window, cx);
                 state.focus(window, cx);
             });
@@ -404,11 +418,11 @@ fn escape_closes_prompt_history_then_double_escape_clears_the_draft(cx: &mut Tes
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_none(), "escape dismisses the picker");
-        assert_eq!(view.read(cx).composer.read(cx).value(), "stale", "dismissal keeps the draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "stale", "dismissal keeps the draft");
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "stale", "dismissal does not arm the clear");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "stale", "dismissal does not arm the clear");
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "", "consecutive presses clear the draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "", "consecutive presses clear the draft");
     })
     .unwrap();
 }
@@ -424,7 +438,7 @@ fn overlay_open_and_dismiss_disarm_pending_double_escape(cx: &mut TestAppContext
                 "You".into(),
                 "Review stale diffs".into(),
             ));
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("stale", window, cx);
                 state.focus(window, cx);
             });
@@ -440,9 +454,13 @@ fn overlay_open_and_dismiss_disarm_pending_double_escape(cx: &mut TestAppContext
         // The intervening open/dismiss disarmed the first press: this Esc
         // re-arms instead of clearing.
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "stale", "dismissal disarms the pending clear");
+        assert_eq!(
+            view.read(cx).composer_panel.composer.read(cx).value(),
+            "stale",
+            "dismissal disarms the pending clear"
+        );
         window.press("escape", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "", "consecutive presses clear the draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "", "consecutive presses clear the draft");
     })
     .unwrap();
 }
@@ -550,7 +568,12 @@ fn clicking_away_closes_the_attachment_picker(cx: &mut TestAppContext) {
         assert!(view.read(cx).attachment_picker.is_none(), "clicking away closes the picker");
         assert!(window.try_find("attachment-picker-tabs").is_none());
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "click-away lands focus in the composer"
         );
     })

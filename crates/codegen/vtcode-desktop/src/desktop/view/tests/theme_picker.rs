@@ -19,7 +19,8 @@ fn theme_switches_refresh_both_directions_and_preserve_typography_and_draft(cx: 
             view.preferences.ui_font_size = Some(19);
             view.preferences.code_font_size = Some(14);
             view.apply_theme(ThemeId::solarized::LIGHT.into(), window, cx);
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("keep this draft", window, cx));
             view.transcript.push(TranscriptItem::new(
                 "theme-content".into(),
@@ -40,7 +41,7 @@ fn theme_switches_refresh_both_directions_and_preserve_typography_and_draft(cx: 
             assert_eq!(cx.theme().font_size, px(19.));
             assert_eq!(cx.theme().mono_font_size, px(14.));
             assert_eq!(gpui_kit::base::Theme::global(cx).tokens.colors.foreground, cx.theme().colors.foreground);
-            assert_eq!(view.read(cx).composer.read(cx).value().as_str(), "keep this draft");
+            assert_eq!(view.read(cx).composer_panel.composer.read(cx).value().as_str(), "keep this draft");
             assert_eq!(view.read(cx).transcript.get(0).unwrap().id, "theme-content");
         }
     })

@@ -287,6 +287,7 @@ impl DesktopView {
             ));
         }
         let slash_commands = self
+            .composer_panel
             .slash_commands
             .iter()
             .map(|entry| {
@@ -655,7 +656,7 @@ impl DesktopView {
             PaletteAction::AttachFiles => self.attach_files(window, cx),
             PaletteAction::AttachFile(path) => self.attach_context_file(path, cx),
             PaletteAction::InsertDraft(text) => {
-                let current = self.composer.read(cx).value().to_string();
+                let current = self.composer_panel.composer.read(cx).value().to_string();
                 let separator = if current.is_empty() || current.ends_with(char::is_whitespace) {
                     ""
                 } else {

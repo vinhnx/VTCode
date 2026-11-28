@@ -75,9 +75,9 @@ impl DesktopView {
     pub(super) fn localize_slash_catalog(&mut self) {
         let cli = composer_controls::SlashCommandName::Cli.as_str();
         let desktop = composer_controls::SlashCommandName::Desktop.as_str();
-        self.slash_commands.retain(|command| command.name != desktop);
-        if !self.slash_commands.iter().any(|command| command.name == cli) {
-            self.slash_commands.push(protocol::SlashCommandInfo {
+        self.composer_panel.slash_commands.retain(|command| command.name != desktop);
+        if !self.composer_panel.slash_commands.iter().any(|command| command.name == cli) {
+            self.composer_panel.slash_commands.push(protocol::SlashCommandInfo {
                 name: cli.to_string(),
                 description: "Continue the selected thread in the CLI".to_string(),
             });

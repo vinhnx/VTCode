@@ -139,7 +139,9 @@ impl DesktopView {
             cx.notify();
             return true;
         }
-        self.composer.update(cx, |input, cx| input.set_value("", window, cx));
+        self.composer_panel
+            .composer
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.error = None;
         self.open_cli_settings(window, cx);
         match command {

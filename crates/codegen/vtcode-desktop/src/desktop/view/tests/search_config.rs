@@ -263,11 +263,11 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
             reference.editable = false;
             owned.settings.push(reference);
             view.cli_config_settings = Some(std::rc::Rc::new(owned));
-            view.slash_commands = vec![vtcode_desktop_protocol::SlashCommandInfo {
+            view.composer_panel.slash_commands = vec![vtcode_desktop_protocol::SlashCommandInfo {
                 name: "config".into(),
                 description: "Open CLI configuration".into(),
             }];
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("/config", window, cx);
                 input.set_cursor_position(gpui_kit::component::input::Position::new(0, 7), window, cx);
             });

@@ -378,7 +378,7 @@ fn desktop_slash_action_reports_already_here(cx: &mut TestAppContext) {
 fn slash_catalog_gains_cli_and_loses_desktop(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.slash_commands = vec![
+        view.composer_panel.slash_commands = vec![
             vtcode_desktop_protocol::SlashCommandInfo {
                 name: "desktop".to_string(),
                 description: "Open the VT Code desktop app".to_string(),
@@ -389,13 +389,30 @@ fn slash_catalog_gains_cli_and_loses_desktop(cx: &mut TestAppContext) {
             },
         ];
         view.localize_slash_catalog();
-        let names: Vec<&str> = view.slash_commands.iter().map(|entry| entry.name.as_str()).collect();
+        let names: Vec<&str> = view
+            .composer_panel
+            .slash_commands
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
         assert_eq!(names, vec!["model", "cli"]);
-        let cli = view.slash_commands.iter().find(|entry| entry.name == "cli").expect("cli entry");
+        let cli = view
+            .composer_panel
+            .slash_commands
+            .iter()
+            .find(|entry| entry.name == "cli")
+            .expect("cli entry");
         assert_eq!(cli.description, "Continue the selected thread in the CLI");
 
         view.localize_slash_catalog();
-        assert_eq!(view.slash_commands.iter().filter(|entry| entry.name == "cli").count(), 1);
+        assert_eq!(
+            view.composer_panel
+                .slash_commands
+                .iter()
+                .filter(|entry| entry.name == "cli")
+                .count(),
+            1
+        );
     });
 }
 

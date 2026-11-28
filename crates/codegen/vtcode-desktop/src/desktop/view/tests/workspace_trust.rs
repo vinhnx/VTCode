@@ -134,7 +134,14 @@ fn escaping_the_trust_consent_modal_restores_the_composer(cx: &mut TestAppContex
             !view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed,
             "a manual cancel is not a Stay restricted decision"
         );
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
     })
     .unwrap();
     cx.run_until_parked();

@@ -122,7 +122,8 @@ fn cli_settings_reload_waits_for_shutdown_and_preserves_draft_sources(cx: &mut T
                 path: "notes.md".into(),
                 text: "local draft source".into(),
             });
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Keep this unsent draft", window, cx));
             view.reload_cli_settings(cx);
             assert!(matches!(requests.try_recv(), Ok(BackendCommand::Stop)));
@@ -133,7 +134,7 @@ fn cli_settings_reload_waits_for_shutdown_and_preserves_draft_sources(cx: &mut T
             let workspace = view.workspace.clone().unwrap();
             view.prepare_workspace(&workspace, cx);
             assert_eq!(view.attachments[0].text, "local draft source");
-            assert_eq!(view.composer.read(cx).value().as_str(), "Keep this unsent draft");
+            assert_eq!(view.composer_panel.composer.read(cx).value().as_str(), "Keep this unsent draft");
             assert!(view.configuration.is_none());
             assert!(view.selected_session_id.is_none());
             view.prepare_workspace(&workspace.join("different-workspace"), cx);
@@ -421,7 +422,12 @@ fn thread_browser_dismiss_button_closes_and_focuses_composer(cx: &mut TestAppCon
         window.render_frame(cx);
         assert!(window.try_find("thread-browser").is_none());
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "closing the route lands focus deterministically in the composer"
         );
     })
@@ -442,7 +448,12 @@ fn thread_browser_escape_focuses_composer(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find("thread-browser").is_none());
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "escape from the route lands focus deterministically in the composer"
         );
     })
@@ -593,7 +604,12 @@ fn thread_browser_from_palette_focuses_composer_on_escape(cx: &mut TestAppContex
         window.render_frame(cx);
         assert!(window.try_find("thread-browser").is_none());
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "escape from the palette-opened route lands focus deterministically in the composer"
         );
     })
@@ -612,7 +628,12 @@ fn composer_activation_dismisses_browser_and_focuses_input(cx: &mut TestAppConte
         window.render_frame(cx);
         assert!(window.try_find("thread-browser").is_none(), "activating the composer dismisses the browser");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "activating the composer focuses its input"
         );
     })
@@ -938,7 +959,12 @@ fn borderless_composer_keeps_input_and_layout(cx: &mut TestAppContext) {
         let frame = window.find("message-composer-frame").bounds();
         assert!(frame.size.height > px(0.));
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "activating the composer focuses its input"
         );
     })

@@ -36,7 +36,7 @@ fn inspector_tabs_expose_selection_and_keyboard_navigation(cx: &mut TestAppConte
         window.input("composer text", cx);
         window.press("left", cx);
         assert_eq!(view.read(cx).inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "composer text");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "composer text");
     })
     .unwrap();
 }
@@ -81,7 +81,14 @@ fn hiding_a_focused_inspector_restores_the_desktop_focus_path(cx: &mut TestAppCo
         assert!(view.read(cx).focus_handle.is_focused(window));
         window.press("cmd-l", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
     })
     .unwrap();
 }

@@ -162,7 +162,12 @@ fn add_popup_filters_cli_resources_and_inserts_a_skill_without_submitting(cx: &m
         window.render_frame(cx);
         window.within("command-palette").input("rust-skills", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer_resources.len(), 2, "resource response: {:?}", view.read(cx).error);
+        assert_eq!(
+            view.read(cx).composer_panel.composer_resources.len(),
+            2,
+            "resource response: {:?}",
+            view.read(cx).error
+        );
         assert!(
             window
                 .try_find(palette_action_id(&super::super::PaletteAction::InsertDraft("$rust-skills".into())))
@@ -180,7 +185,7 @@ fn add_popup_filters_cli_resources_and_inserts_a_skill_without_submitting(cx: &m
     };
     assert_eq!(method, vtcode_desktop_protocol::method::COMPOSER_RESOURCES);
     assert!(requests.try_recv().is_err(), "choosing a mention cannot submit a turn");
-    cx.update(|cx| assert_eq!(view.read(cx).composer.read(cx).value(), "$rust-skills "));
+    cx.update(|cx| assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "$rust-skills "));
 }
 
 #[gpui_kit::test]
@@ -209,7 +214,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
                 },
                 FileEntry { rel_path: "src".into(), depth: 1, is_dir: true },
             ];
-            view.slash_commands = vec![
+            view.composer_panel.slash_commands = vec![
                 vtcode_desktop_protocol::SlashCommandInfo {
                     name: "review".into(),
                     description: "Review current changes".into(),
@@ -220,7 +225,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
                 },
             ];
             view.focus_composer(window, cx);
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("Inspect @src/", window, cx);
                 input.set_cursor_position(gpui_kit::component::input::Position::new(0, 13), window, cx);
             });
@@ -240,12 +245,12 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         );
         window.press("enter", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Inspect @src/main.rs ");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Inspect @src/main.rs ");
         assert!(view.read(cx).palette.is_none(), "selecting a file reference only completes the draft");
         assert!(requests.try_recv().is_err(), "mention completion never submits a turn");
 
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("context\n@notes", window, cx);
                 input.set_cursor_position(gpui_kit::component::input::Position::new(1, 6), window, cx);
             });
@@ -261,12 +266,12 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         );
         window.press("enter", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "context\n@\"docs/guide notes.md\" ");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "context\n@\"docs/guide notes.md\" ");
         assert!(requests.try_recv().is_err(), "a quoted mention remains a draft edit");
 
         // Moving vertically to an existing mention updates autocomplete without changing the text.
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("context\n@src/", window, cx);
                 input.set_cursor_position(gpui_kit::component::input::Position::new(0, 7), window, cx);
             });
@@ -279,7 +284,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
 
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("/", window, cx);
                 input.set_cursor_position(gpui_kit::component::input::Position::new(0, 1), window, cx);
             });
@@ -303,13 +308,13 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         window.render_frame(cx);
         window.press("tab", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "/redo ");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "/redo ");
         assert!(view.read(cx).palette.is_none());
         assert!(requests.try_recv().is_err(), "Tab completion is an edit, not a submission");
 
         // Plain Enter follows CLI behavior: complete the selected slash command and submit it.
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("/rev", window, cx);
                 input.set_cursor_position(gpui_kit::component::input::Position::new(0, 4), window, cx);
             });
@@ -321,7 +326,7 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         });
         window.press("enter", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         assert!(view.read(cx).running);
     })
     .unwrap();
@@ -342,7 +347,8 @@ fn unavailable_theme_slash_command_is_reported_without_submitting_prompt(cx: &mu
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("theme-session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("/theme not-a-real-theme", window, cx));
             view.submit_prompt(window, cx);
         });
@@ -352,7 +358,7 @@ fn unavailable_theme_slash_command_is_reported_without_submitting_prompt(cx: &mu
 
     assert!(requests.try_recv().is_err(), "invalid theme identifiers stay out of the model prompt");
     cx.update(|cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         assert!(
             view.read(cx)
                 .error
@@ -379,7 +385,8 @@ fn system_theme_sentinels_apply_without_submitting_prompt(cx: &mut TestAppContex
             view.update(cx, |view, cx| {
                 view.backend = Some(BackendHandle { commands: commands.clone() });
                 view.selected_session_id = Some("theme-session".into());
-                view.composer
+                view.composer_panel
+                    .composer
                     .update(cx, |input_field, cx| input_field.set_value(input, window, cx));
                 view.submit_prompt(window, cx);
             });
@@ -389,7 +396,7 @@ fn system_theme_sentinels_apply_without_submitting_prompt(cx: &mut TestAppContex
 
         assert!(requests.try_recv().is_err(), "{input} is a local theme switch");
         cx.update(|cx| {
-            assert_eq!(view.read(cx).composer.read(cx).value(), "");
+            assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
             assert!(view.read(cx).error.is_none(), "{input} must be accepted");
             assert_eq!(view.read(cx).theme_id.as_str(), expected_id);
             assert_eq!(view.read(cx).theme_mode, expected_mode);
@@ -409,11 +416,13 @@ fn slash_files_opens_native_file_mentions_without_submitting_a_turn(cx: &mut Tes
                 depth: 1,
                 is_dir: false,
             }];
-            view.composer.update(cx, |input, cx| input.set_value("/files src/", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("/files src/", window, cx));
             view.submit_prompt(window, cx);
         });
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "@src/");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "@src/");
         assert!(matches!(view.read(cx).palette_kind, super::super::PaletteKind::FileMentions));
         assert!(
             window
@@ -437,10 +446,12 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(workspace.path().to_path_buf());
-            view.composer.update(cx, |input, cx| input.set_value("/files src/", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("/files src/", window, cx));
             view.submit_prompt(window, cx);
             assert!(view.files.is_empty(), "workspace scan stays off the UI callback");
-            assert_eq!(view.composer.read(cx).value(), "@src/");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "@src/");
         });
         window.render_frame(cx);
     })
@@ -496,7 +507,9 @@ fn slash_history_opens_recent_thread_prompts_without_submitting(cx: &mut TestApp
                 "Implement current changes".into(),
             ));
             view.focus_composer(window, cx);
-            view.composer.update(cx, |input, cx| input.set_value("/history", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("/history", window, cx));
             view.submit_prompt(window, cx);
         });
         window.render_frame(cx);
@@ -525,7 +538,7 @@ fn slash_history_opens_recent_thread_prompts_without_submitting(cx: &mut TestApp
 
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), previous_prompt);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), previous_prompt);
         assert!(view.read(cx).palette.is_none());
         expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
         assert!(requests.try_recv().is_err(), "choosing history only restores a draft");
@@ -548,7 +561,7 @@ fn ctrl_r_opens_prefiltered_prompt_history_with_toggle_and_restore(cx: &mut Test
                 view.transcript
                     .push(TranscriptItem::new(id.into(), "user".into(), "You".into(), text.into()));
             }
-            view.composer.update(cx, |input, cx| {
+            view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("stale", window, cx);
                 input.focus(window, cx);
             });
@@ -563,7 +576,7 @@ fn ctrl_r_opens_prefiltered_prompt_history_with_toggle_and_restore(cx: &mut Test
         window.press("ctrl-r", cx);
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_some(), "ctrl-r must not dismiss the palette");
-        assert_eq!(view.read(cx).composer.read(cx).value(), "stale", "draft stays untouched");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "stale", "draft stays untouched");
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
         window.press("enter", cx);
@@ -573,7 +586,7 @@ fn ctrl_r_opens_prefiltered_prompt_history_with_toggle_and_restore(cx: &mut Test
 
     cx.run_until_parked();
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Review stale diffs");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Review stale diffs");
         assert!(view.read(cx).palette.is_none());
         expect_recent_prompts_request(&mut requests, super::super::HistoryScope::Everywhere);
         assert!(requests.try_recv().is_err(), "choosing history only restores a draft");
@@ -589,9 +602,11 @@ fn slash_new_and_stop_use_desktop_session_lifecycle(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("existing-session".into());
-            view.composer.update(cx, |input, cx| input.set_value("/new", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("/new", window, cx));
             view.submit_prompt(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         });
         window.render_frame(cx);
     })
@@ -610,9 +625,11 @@ fn slash_new_and_stop_use_desktop_session_lifecycle(cx: &mut TestAppContext) {
             view.selected_session_id = Some("existing-session".into());
             view.active_turn_id = Some("active-turn".into());
             view.running = true;
-            view.composer.update(cx, |input, cx| input.set_value("/stop", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("/stop", window, cx));
             view.submit_prompt(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         });
         window.render_frame(cx);
     })
@@ -680,7 +697,7 @@ fn composer_option_changes_are_blocked_during_runs_and_reject_malformed_catalogs
                 },
                 cx,
             );
-            assert!(view.composer_resources.is_empty());
+            assert!(view.composer_panel.composer_resources.is_empty());
             assert!(view.error.as_ref().unwrap().contains("Invalid CLI resource catalog"));
         });
     })
@@ -737,7 +754,7 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
     cx.run_until_parked();
     cx.update(|cx| {
         assert!(!view.read(cx).inspector_open);
-        assert!(view.read(cx).composer.read(cx).value().is_empty());
+        assert!(view.read(cx).composer_panel.composer.read(cx).value().is_empty());
     });
 }
 
@@ -790,7 +807,8 @@ fn model_switch_keeps_attached_draft_and_waits_for_pending_file_loading(cx: &mut
                 path: "context.rs".into(),
                 text: "complete source".into(),
             });
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("Review this source", window, cx));
             view.attachments_picker_open = true;
             view.open_model_options(window, cx);
@@ -805,7 +823,7 @@ fn model_switch_keeps_attached_draft_and_waits_for_pending_file_loading(cx: &mut
                 cx,
             );
             assert_eq!(view.attachments[0].path, "context.rs");
-            assert_eq!(view.composer.read(cx).value(), "Review this source");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Review this source");
         });
     })
     .unwrap();

@@ -132,7 +132,7 @@ impl DesktopView {
             self.maybe_open_skills_consent(window, cx);
             changed = true;
         }
-        if let Some(text) = self.pending_composer_restore.take() {
+        if let Some(text) = self.composer_panel.pending_composer_restore.take() {
             self.replace_composer_text(text, window, cx);
             self.reset_history_recall();
             self.status = rust_i18n::t!("app.composer.draft_restored").to_string();
@@ -160,7 +160,7 @@ impl DesktopView {
                     && interaction.steps.first().is_some_and(|step| step.allow_freeform)
             }) {
                 self.question_answer.read(cx).focus_handle(cx).focus(window, cx);
-            } else if self.composer.read(cx).value().trim().is_empty() {
+            } else if self.composer_panel.composer.read(cx).value().trim().is_empty() {
                 // Digit shortcuts commit approval choices, so a pending draft
                 // keeps focus: keystrokes mid-sentence must not become grants.
                 self.interaction_focus.focus(window, cx);

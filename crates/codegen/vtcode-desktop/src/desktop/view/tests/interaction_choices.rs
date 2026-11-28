@@ -174,7 +174,7 @@ fn digit_shortcut_commits_the_numbered_choice(cx: &mut TestAppContext) {
     assert_eq!(params["cancelled"], json!(false));
     assert!(requests.try_recv().is_err(), "one digit sends exactly one response");
     cx.update_window(window, |_, _, cx| {
-        assert_eq!(view.read(cx).composer.read(cx).value(), "", "digits never leak into the composer");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "", "digits never leak into the composer");
     })
     .unwrap();
 }
@@ -302,22 +302,31 @@ fn arriving_approval_preserves_composer_draft_focus(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.focus_composer(window, cx);
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("mid-sentence draft", window, cx));
-            view.composer
-                .read(cx)
-                .focus_handle(cx)
-                .dispatch_action(&gpui_kit::component::input::MoveToEnd, window, cx);
+            view.composer_panel.composer.read(cx).focus_handle(cx).dispatch_action(
+                &gpui_kit::component::input::MoveToEnd,
+                window,
+                cx,
+            );
             view.event_tx
                 .send(BackendEvent::Interaction(tool_loop_interaction(None)))
                 .unwrap();
             let _ = view.drain_events(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        );
         assert!(!view.read(cx).interaction_focus.contains_focused(window, cx));
         window.press("2", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "mid-sentence draft2");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "mid-sentence draft2");
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "digits mid-draft must not commit an approval choice");

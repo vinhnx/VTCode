@@ -360,18 +360,22 @@ fn slash_new_and_exit_route_through_running_confirm_mid_turn(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("/new", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/new", window, cx));
             assert!(view.handle_desktop_slash_action(DesktopSlashAction::NewSession, window, cx));
         });
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some(), "/new opens the modal mid-turn");
         assert!(requests.try_recv().is_err());
-        assert!(view.read(cx).composer.read(cx).value().is_empty(), "the modal captures the command");
+        assert!(view.read(cx).composer_panel.composer.read(cx).value().is_empty(), "the modal captures the command");
         window.press("escape", cx);
         window.render_frame(cx);
 
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("/exit", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/exit", window, cx));
             assert!(view.handle_desktop_slash_action(DesktopSlashAction::CloseSession, window, cx));
         });
         window.render_frame(cx);
@@ -396,7 +400,9 @@ fn slash_new_and_exit_route_through_running_confirm_mid_turn(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("/new", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/new", window, cx));
             assert!(view.handle_desktop_slash_action(DesktopSlashAction::NewSession, window, cx));
         });
         window.render_frame(cx);

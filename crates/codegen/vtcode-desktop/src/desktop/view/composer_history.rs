@@ -19,8 +19,8 @@ impl DesktopView {
         }
         // Stash the exact pre-search draft (untrimmed): the filter is typed
         // into the composer, so cancel must restore this verbatim.
-        let draft = self.composer.read(cx).value();
-        self.history_filter_stash = draft.clone();
+        let draft = self.composer_panel.composer.read(cx).value();
+        self.composer_panel.history_filter_stash = draft.clone();
         let seed = draft.trim().to_string();
         self.show_palette(PaletteKind::PromptHistory, self.history_palette_groups(&seed), window, cx);
         // `show_palette` clears the query: mirror the untrimmed draft (the
@@ -278,10 +278,10 @@ impl DesktopView {
         if arrows && !self.composer_is_single_visual_row(cx) {
             return false;
         }
-        let draft = self.composer.read(cx).value();
+        let draft = self.composer_panel.composer.read(cx).value();
         // A session switch can shrink the history under a live cursor.
-        if self.composer_history_index.is_some_and(|ix| ix >= entries.len()) {
-            self.composer_history_index = None;
+        if self.composer_panel.composer_history_index.is_some_and(|ix| ix >= entries.len()) {
+            self.composer_panel.composer_history_index = None;
         }
         // Genuine input abandons recall: when the draft no longer matches the
         // entry this cursor wrote, restart traversal instead of clobbering
@@ -289,15 +289,16 @@ impl DesktopView {
         // `Change` effects flush after the update, too late to gate the next
         // keypress, and recall's own undo-preserving writes emit `Change`.
         if self
+            .composer_panel
             .composer_history_index
             .is_some_and(|ix| entries.get(ix).map(String::as_str) != Some(draft.as_ref()))
         {
             self.reset_history_recall();
         }
-        let entry = match self.composer_history_index {
+        let entry = match self.composer_panel.composer_history_index {
             None if older => {
-                self.composer_history_stash = draft;
-                self.composer_history_index = Some(0);
+                self.composer_panel.composer_history_stash = draft;
+                self.composer_panel.composer_history_index = Some(0);
                 entries.first().cloned()
             }
             None => return false,
@@ -308,13 +309,15 @@ impl DesktopView {
                     // pushing a phantom undo step.
                     return true;
                 }
-                self.composer_history_index = Some(ix + 1);
+                self.composer_panel.composer_history_index = Some(ix + 1);
                 entries.get(ix + 1).cloned()
             }
             Some(0) => {
-                self.composer_history_index = None;
-                let stash = std::mem::take(&mut self.composer_history_stash);
-                self.composer.update(cx, |input, cx| input.replace_all(stash, window, cx));
+                self.composer_panel.composer_history_index = None;
+                let stash = std::mem::take(&mut self.composer_panel.composer_history_stash);
+                self.composer_panel
+                    .composer
+                    .update(cx, |input, cx| input.replace_all(stash, window, cx));
                 self.move_composer_caret_to_end(window, cx);
                 // Programmatic writes emit no synchronous signal, so refresh
                 // suggestions explicitly for a recalled `@…` trigger.
@@ -323,15 +326,17 @@ impl DesktopView {
                 return true;
             }
             Some(ix) => {
-                self.composer_history_index = Some(ix - 1);
+                self.composer_panel.composer_history_index = Some(ix - 1);
                 entries.get(ix - 1).cloned()
             }
         };
         let Some(entry) = entry else {
-            self.composer_history_index = None;
+            self.composer_panel.composer_history_index = None;
             return false;
         };
-        self.composer.update(cx, |input, cx| input.replace_all(entry, window, cx));
+        self.composer_panel
+            .composer
+            .update(cx, |input, cx| input.replace_all(entry, window, cx));
         self.move_composer_caret_to_end(window, cx);
         // Programmatic writes emit no synchronous signal, so refresh
         // suggestions explicitly for a recalled `@…` trigger.
@@ -341,7 +346,11 @@ impl DesktopView {
     }
 
     pub(super) fn move_composer_caret_to_end(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.composer.read(cx).focus_handle(cx).dispatch_action(&MoveToEnd, window, cx);
+        self.composer_panel
+            .composer
+            .read(cx)
+            .focus_handle(cx)
+            .dispatch_action(&MoveToEnd, window, cx);
     }
 
     /// Wholesale programmatic composer write that preserves Kit undo history
@@ -353,14 +362,16 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.composer.update(cx, |input, cx| input.replace_all(text, window, cx));
+        self.composer_panel
+            .composer
+            .update(cx, |input, cx| input.replace_all(text, window, cx));
         self.move_composer_caret_to_end(window, cx);
         cx.notify();
     }
 
     pub(super) fn reset_history_recall(&mut self) {
-        self.composer_history_index = None;
-        self.composer_history_stash = gpui_kit::SharedString::from("");
+        self.composer_panel.composer_history_index = None;
+        self.composer_panel.composer_history_stash = gpui_kit::SharedString::from("");
     }
 
     /// Arrow recall fires only when the composer spans a single *visual* row
@@ -369,7 +380,7 @@ impl DesktopView {
     /// traverse history. Without layout the newline check preserves the
     /// previous behavior exactly.
     fn composer_is_single_visual_row(&self, cx: &App) -> bool {
-        let input = self.composer.read(cx);
+        let input = self.composer_panel.composer.read(cx);
         if input.display_map().display_row_count() > 1 {
             return false;
         }

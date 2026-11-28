@@ -991,9 +991,9 @@ fn zen_composer_accepts_keyboard_input_without_focus_ring(cx: &mut TestAppContex
         window.input("Zen draft without ring", cx);
         window.render_frame(cx);
 
-        let composer_focus = view.read(cx).composer.read(cx).focus_handle(cx).clone();
+        let composer_focus = view.read(cx).composer_panel.composer.read(cx).focus_handle(cx).clone();
         assert!(composer_focus.contains_focused(window, cx));
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Zen draft without ring");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Zen draft without ring");
         assert!(window.find("message-composer-frame").bounds().size.height > px(0.));
     })
     .unwrap();

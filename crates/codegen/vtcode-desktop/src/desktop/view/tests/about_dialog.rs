@@ -74,7 +74,12 @@ fn escape_dismisses_the_about_dialog_and_restores_focus(cx: &mut TestAppContext)
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "dismissal must restore composer focus"
         );
     })
@@ -154,7 +159,12 @@ fn clicking_outside_closes_the_about_dialog(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find("about-dialog").is_none(), "clicking away closes About");
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "click-away restores composer focus"
         );
     })

@@ -9,7 +9,7 @@ fn tab_keypress_queues_batchable_turn_while_running(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("tabbed follow-up", window, cx);
                 state.focus(window, cx);
             });
@@ -17,7 +17,7 @@ fn tab_keypress_queues_batchable_turn_while_running(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("tab", cx);
         let view = view.read(cx);
-        assert_eq!(view.composer.read(cx).value(), "");
+        assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         assert_eq!(view.queued_submissions.len(), 1);
         assert_eq!(view.queued_submissions[0].prompt, "tabbed follow-up");
     })
@@ -38,7 +38,7 @@ fn tab_keypress_submits_immediately_while_idle(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("idle tab submit", window, cx);
                 state.focus(window, cx);
             });
@@ -46,7 +46,7 @@ fn tab_keypress_submits_immediately_while_idle(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("tab", cx);
         let view = view.read(cx);
-        assert_eq!(view.composer.read(cx).value(), "");
+        assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         assert!(view.running, "idle tab submits the draft");
         assert!(view.pending_submission.is_some());
         assert!(view.queued_submissions.is_empty());
@@ -68,21 +68,35 @@ fn tab_with_empty_draft_keeps_focus_navigation(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
             });
         });
         window.render_frame(cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "fixture focuses the composer");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "fixture focuses the composer"
+        );
         window.press("tab", cx);
         window.render_frame(cx);
         assert!(
-            !view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            !view
+                .read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "empty tab moves focus instead of queueing"
         );
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("   ", window, cx);
                 state.focus(window, cx);
             });
@@ -91,7 +105,13 @@ fn tab_with_empty_draft_keeps_focus_navigation(cx: &mut TestAppContext) {
         window.press("tab", cx);
         window.render_frame(cx);
         assert!(
-            !view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            !view
+                .read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "whitespace-only tab moves focus too"
         );
         assert!(view.read(cx).queued_submissions.is_empty());
@@ -115,13 +135,17 @@ fn running_draft_swaps_stop_for_queue_button_and_back(cx: &mut TestAppContext) {
         assert!(window.try_find("queue-prompt").is_none());
 
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("   ", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("   ", window, cx));
         });
         window.render_frame(cx);
         assert!(window.try_find("cancel-turn").is_some(), "whitespace keeps stop");
 
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |state, cx| state.set_value("queue me", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("queue me", window, cx));
         });
         window.render_frame(cx);
         assert!(window.try_find("cancel-turn").is_none(), "draft swaps stop out");
@@ -129,7 +153,7 @@ fn running_draft_swaps_stop_for_queue_button_and_back(cx: &mut TestAppContext) {
         assert_eq!(queue.label(), Some("Queue message"));
         assert_ne!(queue.disabled(), Some(true), "queue stays actionable");
         window.click("queue-prompt", cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         assert_eq!(view.read(cx).queued_submissions.len(), 1);
         window.render_frame(cx);
         assert!(window.try_find("cancel-turn").is_some(), "sending restores stop");

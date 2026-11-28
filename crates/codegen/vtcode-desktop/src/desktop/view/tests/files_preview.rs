@@ -150,7 +150,12 @@ fn escape_dismisses_the_preview_and_restores_focus(cx: &mut TestAppContext) {
         assert!(view.read(cx).file_preview.is_none(), "Escape closes the preview");
         assert!(window.try_find("file-preview").is_none());
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "dismissal restores the captured focus"
         );
     })

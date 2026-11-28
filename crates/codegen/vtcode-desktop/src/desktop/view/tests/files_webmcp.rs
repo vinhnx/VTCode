@@ -577,11 +577,12 @@ fn pending_attachments_prevent_submitting_an_incomplete_prompt(cx: &mut TestAppC
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
             view.attachments_picker_open = true;
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Review attached file", window, cx));
             view.submit_prompt(window, cx);
             assert!(!view.running);
-            assert_eq!(view.composer.read(cx).value(), "Review attached file");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Review attached file");
             assert!(view.transcript.is_empty());
         });
         window.render_frame(cx);
@@ -598,13 +599,13 @@ fn webmcp_connect_command_issues_a_pair_request_without_starting_an_agent_turn(c
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer.update(cx, |state, cx| {
+            view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("/webmcp connect https://vtcode.vinhnx.chatgpt.site", window, cx)
             });
             view.submit_prompt(window, cx);
             assert!(view.current_route() == Route::Settings);
             assert!(!view.running);
-            assert!(view.composer.read(cx).value().is_empty());
+            assert!(view.composer_panel.composer.read(cx).value().is_empty());
         });
         window.render_frame(cx);
         assert!(window.try_find("connections-settings").is_some());
@@ -628,17 +629,21 @@ fn unavailable_native_slash_commands_stay_in_the_composer(cx: &mut TestAppContex
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer.update(cx, |state, cx| state.set_value("/mode", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/mode", window, cx));
             view.submit_prompt(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "/mode");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "/mode");
             assert!(view.error.as_deref().is_some_and(|error| error.contains("Runtime options")));
 
             let mut configuration = runtime_options_config();
             configuration.session_options.as_mut().unwrap().fast_mode_supported = false;
             view.configuration = Some(configuration);
-            view.composer.update(cx, |state, cx| state.set_value("/fast", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/fast", window, cx));
             view.submit_prompt(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "/fast");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "/fast");
             assert_eq!(view.error.as_deref(), Some("Fast processing is unavailable for the selected model."));
             assert!(!view.running);
         });
@@ -662,7 +667,9 @@ fn unavailable_fast_mode_alert_uses_the_selected_language(cx: &mut TestAppContex
             let mut configuration = runtime_options_config();
             configuration.session_options.as_mut().unwrap().fast_mode_supported = false;
             view.configuration = Some(configuration);
-            view.composer.update(cx, |state, cx| state.set_value("/fast", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/fast", window, cx));
             view.submit_prompt(window, cx);
         });
         window.render_frame(cx);
@@ -745,7 +752,9 @@ fn splash_command_opens_connection_status_and_refreshes_webmcp(cx: &mut TestAppC
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer.update(cx, |state, cx| state.set_value("/splash", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("/splash", window, cx));
             view.submit_prompt(window, cx);
             assert!(view.current_route() == Route::Settings);
             assert_eq!(view.settings_tab, super::super::settings::SettingsTab::Connections);
@@ -795,7 +804,8 @@ fn webmcp_tools_and_roots_commands_show_shared_guidance_without_backend_requests
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("/webmcp tools", window, cx));
             view.submit_prompt(window, cx);
             assert!(view.current_route() == Route::Settings);
@@ -805,7 +815,8 @@ fn webmcp_tools_and_roots_commands_show_shared_guidance_without_backend_requests
                 vtcode_desktop_protocol::slash_command::WEBMCP_TOOLS_HELP
             );
 
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("/webmcp roots", window, cx));
             view.submit_prompt(window, cx);
             assert_eq!(
@@ -827,7 +838,8 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Original request", window, cx));
             view.attachments.push(vtcode_desktop_protocol::TurnAttachment {
                 path: "source.rs".into(),
@@ -835,7 +847,9 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
             });
             view.submit_prompt(window, cx);
             assert!(view.pending_submission.is_some());
-            view.composer.update(cx, |state, cx| state.set_value("New draft", window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("New draft", window, cx));
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::TURN_SUBMIT.into(),
@@ -847,7 +861,7 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
             assert!(view.pending_submission.is_none());
             assert!(view.retained_submission.is_some());
             assert!(view.transcript.is_empty(), "rejected content was never sent to the agent");
-            assert_eq!(view.composer.read(cx).value(), "New draft");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "New draft");
         });
         window.render_frame(cx);
         assert_eq!(window.find("restore-submission").disabled(), Some(true));
@@ -856,15 +870,21 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("Original request"));
         view.update(cx, |view, cx| {
             view.restore_submission(window, cx);
-            assert_eq!(view.composer.read(cx).value(), "New draft", "handler also guards against overwrite");
-            view.composer.update(cx, |state, cx| state.set_value("", window, cx));
+            assert_eq!(
+                view.composer_panel.composer.read(cx).value(),
+                "New draft",
+                "handler also guards against overwrite"
+            );
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("", window, cx));
         });
         window.render_frame(cx);
         window.click("restore-submission", cx);
         {
             let view = view.read(cx);
             assert!(view.retained_submission.is_none());
-            assert_eq!(view.composer.read(cx).value(), "Original request");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Original request");
             assert_eq!(view.attachments[0].path, "source.rs");
             assert_eq!(view.attachments[0].text, "original file");
         }
@@ -890,7 +910,8 @@ fn oversized_encoded_submission_keeps_composer_attachments_and_connection(cx: &m
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |state, cx| state.set_value("Review files", window, cx));
             view.attachments = (0..5)
                 .map(|index| vtcode_desktop_protocol::TurnAttachment {
@@ -903,7 +924,7 @@ fn oversized_encoded_submission_keeps_composer_attachments_and_connection(cx: &m
             assert!(view.backend.is_some());
             assert!(view.pending_submission.is_none());
             assert!(view.transcript.is_empty());
-            assert_eq!(view.composer.read(cx).value(), "Review files");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "Review files");
             assert_eq!(view.attachments.len(), 5);
             assert!(view.error.as_deref().unwrap().contains("1 MiB"));
         });

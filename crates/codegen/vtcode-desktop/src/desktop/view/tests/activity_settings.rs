@@ -776,7 +776,7 @@ fn header_overflow_menu_is_accessible_and_preserves_the_draft(cx: &mut TestAppCo
         );
         window.press("escape", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Keep this draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Keep this draft");
     })
     .unwrap();
 }
@@ -802,32 +802,37 @@ fn compact_composer_holds_five_rows_and_auto_expands_long_drafts(cx: &mut TestAp
         // A draft that fits the five-row surface does not change its height.
         let five_lines = "first\nsecond\nthird\nfourth\nfifth";
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(five_lines, window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value(five_lines, window, cx));
         });
         window.render_frame(cx);
         assert_eq!(window.find("message-composer").bounds().size.height, compact.size.height);
-        assert_eq!(view.read(cx).composer.read(cx).value(), five_lines);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), five_lines);
 
         // Beyond the row budget the draft switches surfaces instead of
         // clipping; the tall surface is capped at sixteen rows.
         let long_draft = (1..=30).map(|line| format!("Draft line {line}")).collect::<Vec<_>>().join("\n");
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value(long_draft.clone(), window, cx));
         });
         window.render_frame(cx);
         let tall = window.find("message-composer").bounds();
         assert!(tall.size.height > compact.size.height, "long drafts must engage the tall surface");
         assert!(tall.size.height <= px(420.), "the tall surface is capped at sixteen rows: {tall:?}");
-        assert_eq!(view.read(cx).composer.read(cx).value(), long_draft);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), long_draft);
 
         view.update(cx, |view, cx| {
-            view.composer.update(cx, |input, cx| input.set_value(five_lines, window, cx));
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value(five_lines, window, cx));
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.toggle_settings(window, cx));
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).composer.read(cx).value(), five_lines);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), five_lines);
     })
     .unwrap();
 }
@@ -844,9 +849,9 @@ fn composer_accepts_keyboard_input_with_accent_focus_ring_disabled(cx: &mut Test
         window.input("Focused draft", cx);
         window.render_frame(cx);
 
-        let composer_focus = view.read(cx).composer.read(cx).focus_handle(cx).clone();
+        let composer_focus = view.read(cx).composer_panel.composer.read(cx).focus_handle(cx).clone();
         assert!(composer_focus.contains_focused(window, cx));
-        assert_eq!(view.read(cx).composer.read(cx).value(), "Focused draft");
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Focused draft");
         assert!(window.find("message-composer-frame").bounds().size.height > px(0.));
     })
     .unwrap();

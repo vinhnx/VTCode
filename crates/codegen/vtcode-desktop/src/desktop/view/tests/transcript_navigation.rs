@@ -58,7 +58,12 @@ fn transcript_arrows_navigate_messages_reveal_actions_and_escape_returns_to_comp
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(
-            view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "escape returns to the composer"
         );
         assert_eq!(

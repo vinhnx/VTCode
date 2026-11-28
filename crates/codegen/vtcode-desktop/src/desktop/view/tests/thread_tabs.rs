@@ -650,7 +650,15 @@ fn tabs_vim_hl_move_and_i_focuses_composer(cx: &mut TestAppContext) {
         window.press("h", cx);
         assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("i", cx);
-        assert!(view.read(cx).composer.read(cx).focus_handle(cx).is_focused(window), "i focuses the composer");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "i focuses the composer"
+        );
     })
     .unwrap();
 }

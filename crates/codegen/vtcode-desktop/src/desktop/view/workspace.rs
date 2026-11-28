@@ -514,10 +514,10 @@ impl DesktopView {
         }
         self.service_info = None;
         self.pending_permission_choice = None;
-        self.composer_resources.clear();
-        self.slash_commands.clear();
-        self.resources_loading = false;
-        self.resources_loaded = false;
+        self.composer_panel.composer_resources.clear();
+        self.composer_panel.slash_commands.clear();
+        self.composer_panel.resources_loading = false;
+        self.composer_panel.resources_loaded = false;
         self.active_turn_id = None;
         self.cancel_requested = false;
         self.cancel_request_sent = false;

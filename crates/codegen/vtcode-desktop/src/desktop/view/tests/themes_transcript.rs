@@ -695,7 +695,8 @@ fn slash_theme_accepts_capitalized_ids_like_the_cli(cx: &mut TestAppContext) {
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("/theme CIAPRE-DARK", window, cx));
             view.submit_prompt(window, cx);
         });
@@ -704,7 +705,8 @@ fn slash_theme_accepts_capitalized_ids_like_the_cli(cx: &mut TestAppContext) {
         assert!(view.read(cx).error.is_none());
 
         view.update(cx, |view, cx| {
-            view.composer
+            view.composer_panel
+                .composer
                 .update(cx, |input, cx| input.set_value("/theme NoSuchTheme", window, cx));
             view.submit_prompt(window, cx);
         });
