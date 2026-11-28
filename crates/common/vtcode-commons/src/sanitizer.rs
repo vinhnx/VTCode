@@ -3,6 +3,7 @@
 //! Provides regex-based secret redaction for:
 //! - OpenAI API keys (`sk-...`)
 //! - AWS Access Key IDs (`AKIA...`)
+//! - Google API keys (`AIza...`, Gemini/Maps/Firebase)
 //! - GitHub App installation tokens (`ghs_...`, including ~520-char stateless JWTs)
 //! - Other GitHub token prefixes (`ghp_`/`gho_`/`ghu_`/`ghr_`/`github_pat_...`)
 //! - Bearer tokens (`Bearer ...`)
@@ -25,6 +26,9 @@ static OPENAI_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_regex(r"sk-[
 
 /// AWS Access Key ID pattern: AKIA followed by 16 alphanumeric characters
 static AWS_ACCESS_KEY_ID_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_regex(r"\bAKIA[0-9A-Z]{16}\b"));
+
+/// Google API key pattern (Gemini, Maps, Firebase): `AIza` + 35 URL-safe chars.
+static GOOGLE_API_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_regex(r"\bAIza[0-9A-Za-z_-]{35}"));
 
 /// GitHub App installation token pattern (recommended by GitHub):
 /// `ghs_[A-Za-z0-9\.\-_]{36,}` matches both legacy opaque tokens (~40 chars)
@@ -127,6 +131,7 @@ pub fn join_sanitized_truncated(items: &[String], max_items: usize, max_item_cha
 pub fn redact_secrets(input: String) -> String {
     let r1 = OPENAI_KEY_REGEX.replace_all(&input, "[REDACTED_SECRET]");
     let r2 = AWS_ACCESS_KEY_ID_REGEX.replace_all(&r1, "[REDACTED_SECRET]");
+    let r2 = GOOGLE_API_KEY_REGEX.replace_all(&r2, "[REDACTED_SECRET]");
     let r3 = GITHUB_APP_TOKEN_REGEX.replace_all(&r2, "[REDACTED_SECRET]");
     let r4 = GITHUB_TOKEN_REGEX.replace_all(&r3, "[REDACTED_SECRET]");
     let r5 = BEARER_TOKEN_REGEX.replace_all(&r4, "Bearer [REDACTED_SECRET]");
@@ -229,6 +234,18 @@ mod tests {
         let input = format!(" creds: {aws_key} ");
         let output = redact_secrets(input);
         assert_eq!(output, " creds: [REDACTED_SECRET] ");
+    }
+
+    #[test]
+    fn redacts_google_api_key_but_not_short_lookalikes() {
+        // Runtime-assembled fixture: `AIza` + 35 URL-safe chars.
+        let key = concat!("AIza", "SyD3mo_k3y-0123456789abcdefghijklmn");
+        assert_eq!(key.len(), 39);
+        assert_eq!(redact_secrets(key.to_string()), "[REDACTED_SECRET]");
+        assert_eq!(redact_secrets(format!("key {key} end")), "key [REDACTED_SECRET] end");
+        // Shorter strings that merely start with the prefix stay intact.
+        let short = "AIzaShortValue";
+        assert_eq!(redact_secrets(short.to_string()), short);
     }
 
     #[test]

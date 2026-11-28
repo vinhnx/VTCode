@@ -24,6 +24,42 @@ use crate::updater::{StartupUpdateNotice, display_update_notice};
 
 use super::{InlineEventContext, InlineInterruptCoordinator, InlineLoopAction, InlineQueueState, QueuedInput};
 
+/// Which buffered events are recorded as conversation interjections.
+///
+/// While the model picker is open, a submitted line is a picker answer (model
+/// id, effort, API key), not conversation input: the interaction loop routes
+/// it to `ModelPickerState::handle_input`. Recording it would persist
+/// credentials into the durable event log and archived recent prompts.
+pub(super) fn interjection_for_event(
+    event: &InlineEvent,
+    picker_consumes_input: bool,
+) -> Option<(InterjectionSource, u32)> {
+    if picker_consumes_input {
+        return None;
+    }
+    let (source, input) = match event {
+        InlineEvent::Submit(input) => (InterjectionSource::Direct, input),
+        InlineEvent::WebmcpSubmit(input) => (InterjectionSource::Queue, input),
+        _ => return None,
+    };
+    (!input.is_empty()).then(|| (source, count_image_attachments(input)))
+}
+
+/// Build the durable interjection record. Interjections reach the event log
+/// and archived recent prompts, so pasted credentials are redacted first.
+pub(super) fn interjected_event(source: InterjectionSource, image_count: u32, text: Option<&str>) -> ThreadEvent {
+    ThreadEvent::Interjected(InterjectedEvent {
+        text: text.map(|s| Box::new(vtcode_commons::sanitizer::redact_secrets(s.to_owned()))),
+        source,
+        image_count,
+        redirect_kind: RedirectKind::Interjection,
+    })
+}
+
+fn count_image_attachments(input: &SubmittedInput) -> u32 {
+    input.attachments.iter().filter(|part| part.is_image()).count() as u32
+}
+
 struct InlineEventLoop<'a> {
     renderer: &'a mut AnsiRenderer,
     handle: &'a InlineHandle,
@@ -239,15 +275,7 @@ impl<'a> InlineEventLoop<'a> {
     }
 
     async fn process_buffered_event(&mut self, event: InlineEvent) -> Result<InlineLoopAction> {
-        let interjection = match &event {
-            InlineEvent::Submit(input) if !input.is_empty() => {
-                Some((InterjectionSource::Direct, Self::count_images(input)))
-            }
-            InlineEvent::WebmcpSubmit(input) if !input.is_empty() => {
-                Some((InterjectionSource::Queue, Self::count_images(input)))
-            }
-            _ => None,
-        };
+        let interjection = interjection_for_event(&event, self.model_picker_state.is_some());
 
         let interrupts = self.interrupts;
         let handle = self.handle;
@@ -329,18 +357,9 @@ impl<'a> InlineEventLoop<'a> {
         Ok(None)
     }
 
-    fn count_images(input: &SubmittedInput) -> u32 {
-        input.attachments.iter().filter(|part| part.is_image()).count() as u32
-    }
-
     fn emit_interjected(&self, source: InterjectionSource, image_count: u32, text: Option<&str>) {
         let Some(emitter) = self.harness_emitter else { return };
-        let _ = emitter.emit(ThreadEvent::Interjected(InterjectedEvent {
-            text: text.map(|s| Box::new(s.to_owned())),
-            source,
-            image_count,
-            redirect_kind: RedirectKind::Interjection,
-        }));
+        let _ = emitter.emit(interjected_event(source, image_count, text));
     }
 
     fn take_queued_submission(&mut self) -> Option<InlineLoopAction> {
@@ -355,7 +374,11 @@ impl<'a> InlineEventLoop<'a> {
         if queued.input.is_empty() {
             return Some(InlineLoopAction::Continue);
         }
-        self.emit_interjected(InterjectionSource::Queue, Self::count_images(&queued.input), Some(&queued.input.text));
+        self.emit_interjected(
+            InterjectionSource::Queue,
+            count_image_attachments(&queued.input),
+            Some(&queued.input.text),
+        );
         Some(InlineLoopAction::SubmitQueued(queued))
     }
 
