@@ -99,3 +99,9 @@ impl TaskCounts {
         })
     }
 }
+
+/// Message reported when a single `update` changes one item's status, shared
+/// by both tracker modes (`item` is a flat index or a planning index path).
+pub fn status_change_message(item: impl std::fmt::Display, old_status: &str, new_status: &str) -> String {
+    format!("Item {item} status changed: {old_status} -> {new_status}")
+}

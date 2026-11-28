@@ -11,8 +11,8 @@ use crate::tools::handlers::task_tracking::{
     TaskTrackingStatus, TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata,
     apply_metadata_input, apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input,
     parse_marked_status_prefix, parse_status_prefix, parse_task_items, persist_tracker_artifacts,
-    task_files_property_schema, task_items_array_schema, task_status_property_schema, task_verify_property_schema,
-    tracker_schema_allof, validate_action_index_fields, validate_update_shape,
+    status_change_message, task_files_property_schema, task_items_array_schema, task_status_property_schema,
+    task_verify_property_schema, tracker_schema_allof, validate_action_index_fields, validate_update_shape,
 };
 use crate::tools::traits::Tool;
 use crate::utils::file_utils::read_file_with_context;
@@ -658,7 +658,7 @@ impl PlanningTaskTrackerTool {
         self.persist_update(
             previous.as_ref(),
             &document,
-            format!("Item {index_path} status changed: {old_status} -> {new_status_str}"),
+            status_change_message(&index_path, &old_status, &new_status_str),
         )
         .await
     }

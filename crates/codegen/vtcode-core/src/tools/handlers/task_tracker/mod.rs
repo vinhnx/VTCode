@@ -23,9 +23,9 @@ use crate::tools::handlers::task_tracking::{
     TaskTrackingStatus, TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata,
     apply_metadata_input, apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input,
     normalize_optional_text, parse_marked_status_prefix, parse_status_prefix, parse_task_items,
-    persist_tracker_artifacts, task_files_property_schema, task_items_array_schema, task_status_property_schema,
-    task_verify_property_schema, tracker_schema_allof, validate_action_index_fields, validate_update_shape,
-    write_tracker_artifact,
+    persist_tracker_artifacts, status_change_message, task_files_property_schema, task_items_array_schema,
+    task_status_property_schema, task_verify_property_schema, tracker_schema_allof, validate_action_index_fields,
+    validate_update_shape, write_tracker_artifact,
 };
 use crate::utils::file_utils::{ensure_dir_exists, read_file_with_context};
 use anyhow::{Context, Result, bail};
@@ -485,12 +485,8 @@ impl TaskTrackerTool {
         checklist.notes = append_notes(checklist.notes.take(), args.notes.as_deref());
 
         let snapshot = checklist.clone();
-        self.persist_update(
-            previous.as_ref(),
-            &snapshot,
-            format!("Item {} status changed: {} → {}", index, old_status, new_status_str),
-        )
-        .await
+        self.persist_update(previous.as_ref(), &snapshot, status_change_message(index, &old_status, &new_status_str))
+            .await
     }
 
     async fn handle_list(&self) -> Result<Value> {

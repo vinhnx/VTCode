@@ -22,7 +22,7 @@ pub(crate) use schema::{
 pub(crate) use schema::{TASK_STATUS_VALUES, task_status_schema};
 
 mod summary;
-pub use summary::{CreateOutcome, TaskCounts};
+pub use summary::{CreateOutcome, TaskCounts, status_change_message};
 
 mod tree_view;
 pub use tree_view::compact_task_tree_view_from_items;
