@@ -212,6 +212,10 @@ mod trust_panel_state;
 use trust_panel_state::TrustPanelState;
 mod about_panel_state;
 use about_panel_state::AboutPanelState;
+mod diagnostics_panel_state;
+use diagnostics_panel_state::DiagnosticsPanelState;
+mod settings_selects_state;
+use settings_selects_state::SettingsSelectsState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -400,6 +404,10 @@ struct DesktopView {
     pub(super) trust_panel: TrustPanelState,
     /// About panel state: the About dialog, the bundled license viewer, and the changelog sheet, each with its focus and return-focus handles.
     pub(super) about_panel: AboutPanelState,
+    /// Diagnostics panel state: offered repairs, the in-flight probe, the expanded repair row, and the last repair notice.
+    pub(super) diagnostics_panel: DiagnosticsPanelState,
+    /// Settings dropdowns: the select entities behind language, terminal position, chat width, file destination, CLI terminal, and turn-completion preferences, their event subscriptions, and the destination discovery task.
+    pub(super) settings_selects: SettingsSelectsState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -492,10 +500,6 @@ struct DesktopView {
     pending_permission_choice: Option<protocol::PermissionMode>,
     full_access_confirm: Option<FullAccessConfirmState>,
     full_access_focus: FocusHandle,
-    diagnostics_repairs: Option<Vec<protocol::DiagnosticsRepair>>,
-    diagnostics_pending: bool,
-    diagnostics_expanded: Option<String>,
-    diagnostics_notice: Option<String>,
     skills_consent_open: bool,
     skills_consent_seen: bool,
     skills_consent_focus: FocusHandle,
@@ -503,19 +507,6 @@ struct DesktopView {
     running_confirm_focus: FocusHandle,
     armed_running_switch: Option<RunningSwitch>,
     service_info: Option<protocol::InitializeResult>,
-    ui_language_select: Entity<UiLanguageSelectState>,
-    _ui_language_subscription: Subscription,
-    terminal_position_select: Entity<preferences::TerminalPositionSelectState>,
-    _terminal_position_subscription: Subscription,
-    chat_width_select: Entity<preferences::ChatWidthSelectState>,
-    _chat_width_subscription: Subscription,
-    file_destination_select: Entity<preferences::FileDestinationSelectState>,
-    _file_destination_subscription: Subscription,
-    cli_terminal_select: Entity<preferences::CliTerminalSelectState>,
-    destination_discovery_task: Option<Task<()>>,
-    _cli_terminal_subscription: Subscription,
-    turn_completion_select: Entity<preferences::TurnCompletionModeSelectState>,
-    _turn_completion_subscription: Subscription,
     question_answer: Entity<TextareaState>,
     theme_mode: ThemeMode,
     palette_return_focus: Option<FocusHandle>,

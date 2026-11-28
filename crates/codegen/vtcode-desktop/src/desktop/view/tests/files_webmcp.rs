@@ -384,7 +384,7 @@ fn file_destination_setting_renders_persists_and_routes_selection(cx: &mut TestA
 
     // Drive the production subscription path: a dropdown confirmation reaches the setter.
     cx.update_window(window, |_, _, cx| {
-        let select = view.read(cx).file_destination_select.clone();
+        let select = view.read(cx).settings_selects.file_destination_select.clone();
         select.update(cx, |_, cx| cx.emit(SelectEvent::Confirm(Some(FileOpenDestination::Xcode))));
     })
     .unwrap();
@@ -418,7 +418,7 @@ fn file_destination_setting_renders_persists_and_routes_selection(cx: &mut TestA
 
     // A repeat confirmation re-saves the same choice.
     cx.update_window(window, |_, _, cx| {
-        let select = view.read(cx).file_destination_select.clone();
+        let select = view.read(cx).settings_selects.file_destination_select.clone();
         select.update(cx, |_, cx| cx.emit(SelectEvent::Confirm(Some(FileOpenDestination::Xcode))));
     })
     .unwrap();

@@ -17,7 +17,7 @@ impl ConnectionsSettingsProps {
         Self {
             webmcp: webmcp::WebmcpSettingsProps::capture(view),
             terminal_command: DesktopView::terminal_command_for_session(view.selected_session_id.as_deref()),
-            cli_terminal_select: view.cli_terminal_select.clone(),
+            cli_terminal_select: view.settings_selects.cli_terminal_select.clone(),
             service_info: view.service_info.clone().filter(|_| view.backend.is_some()),
         }
     }

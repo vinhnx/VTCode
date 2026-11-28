@@ -17,20 +17,20 @@ impl DesktopView {
     /// Both Settings pickers share one scan. Their saved and built-in choices
     /// are available immediately, including a saved app that has been removed.
     pub(in crate::desktop::view) fn discover_launch_destinations(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.destination_discovery_task.is_some() {
+        if self.settings_selects.destination_discovery_task.is_some() {
             return;
         }
         let roots = files::app_roots();
-        self.destination_discovery_task = Some(cx.spawn_in(window, async move |view, cx| {
+        self.settings_selects.destination_discovery_task = Some(cx.spawn_in(window, async move |view, cx| {
             let detected = cx.background_spawn(async move { files::scan_app_roots(&roots) }).await;
             let _updated = view.update_in(cx, |view, window, cx| {
                 let destinations =
                     preferences::FileOpenDestination::offered(view.preferences.file_open_destination(), &detected);
-                view.file_destination_select.update(cx, |state, cx| {
+                view.settings_selects.file_destination_select.update(cx, |state, cx| {
                     state.set_items(preferences::FileDestinationOption::for_destinations(&destinations), window, cx);
                 });
                 let terminals = preferences::CliTerminal::offered(view.preferences.cli_terminal(), &detected);
-                view.cli_terminal_select.update(cx, |state, cx| {
+                view.settings_selects.cli_terminal_select.update(cx, |state, cx| {
                     state.set_items(preferences::CliTerminalOption::for_terminals(&terminals), window, cx);
                 });
             });

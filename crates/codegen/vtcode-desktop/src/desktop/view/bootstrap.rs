@@ -6,6 +6,7 @@ use super::app_update_state::AppUpdateState;
 use super::attachment_panel_state::AttachmentPanelState;
 use super::composer_panel_state::ComposerPanelState;
 use super::config_page_state::ConfigPageState;
+use super::diagnostics_panel_state::DiagnosticsPanelState;
 use super::goal_bar_state::GoalBarState;
 use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
@@ -13,6 +14,7 @@ use super::prompt_queue_state::PromptQueueState;
 use super::resource_preview_state::ResourcePreviewState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
+use super::settings_selects_state::SettingsSelectsState;
 use super::shortcut_editor_state::ShortcutEditorState;
 use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
@@ -415,10 +417,7 @@ impl DesktopView {
             full_access_confirm: None,
             full_access_focus: cx.focus_handle(),
             trust_panel: TrustPanelState::new(cx),
-            diagnostics_repairs: None,
-            diagnostics_pending: false,
-            diagnostics_expanded: None,
-            diagnostics_notice: None,
+            diagnostics_panel: DiagnosticsPanelState::default(),
             skills_consent_open: false,
             skills_consent_seen: false,
             skills_consent_focus: cx.focus_handle(),
@@ -429,19 +428,21 @@ impl DesktopView {
             app_update: AppUpdateState::default(),
             service_info: None,
             interaction_panel: InteractionPanelState::new(cx),
-            ui_language_select,
-            _ui_language_subscription: ui_language_subscription,
-            terminal_position_select,
-            _terminal_position_subscription: terminal_position_subscription,
-            chat_width_select,
-            _chat_width_subscription: chat_width_subscription,
-            file_destination_select,
-            _file_destination_subscription: file_destination_subscription,
-            cli_terminal_select,
-            destination_discovery_task: None,
-            _cli_terminal_subscription: cli_terminal_subscription,
-            turn_completion_select,
-            _turn_completion_subscription: turn_completion_subscription,
+            settings_selects: SettingsSelectsState {
+                ui_language_select,
+                _ui_language_subscription: ui_language_subscription,
+                terminal_position_select,
+                _terminal_position_subscription: terminal_position_subscription,
+                chat_width_select,
+                _chat_width_subscription: chat_width_subscription,
+                file_destination_select,
+                _file_destination_subscription: file_destination_subscription,
+                cli_terminal_select,
+                destination_discovery_task: None,
+                _cli_terminal_subscription: cli_terminal_subscription,
+                turn_completion_select,
+                _turn_completion_subscription: turn_completion_subscription,
+            },
             question_answer: cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4)),
             theme_mode,
             attachment_panel: AttachmentPanelState::new(

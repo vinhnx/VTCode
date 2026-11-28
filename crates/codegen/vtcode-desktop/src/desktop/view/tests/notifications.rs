@@ -266,7 +266,7 @@ fn turn_completion_dropdown_persists_the_selected_mode(cx: &mut TestAppContext) 
     let (window, view) = open_desktop(cx);
     // Drive the production subscription path: a dropdown confirmation reaches the setter.
     cx.update_window(window, |_, _, cx| {
-        let select = view.read(cx).turn_completion_select.clone();
+        let select = view.read(cx).settings_selects.turn_completion_select.clone();
         assert_eq!(select.read(cx).selected_value().copied(), Some(TurnCompletionMode::Unfocused));
         select.update(cx, |_, cx| cx.emit(SelectEvent::Confirm(Some(TurnCompletionMode::Never))));
     })
@@ -283,7 +283,7 @@ fn turn_completion_dropdown_persists_the_selected_mode(cx: &mut TestAppContext) 
 
     // A repeat confirmation is a no-op that keeps the saved choice.
     cx.update_window(window, |_, _, cx| {
-        let select = view.read(cx).turn_completion_select.clone();
+        let select = view.read(cx).settings_selects.turn_completion_select.clone();
         select.update(cx, |_, cx| cx.emit(SelectEvent::Confirm(Some(TurnCompletionMode::Never))));
     })
     .unwrap();

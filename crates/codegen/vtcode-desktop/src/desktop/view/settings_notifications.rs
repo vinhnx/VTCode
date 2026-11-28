@@ -17,7 +17,7 @@ impl NotificationSettingsProps {
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
             notifications: view.preferences.notifications.clone(),
-            turn_completion_select: view.turn_completion_select.clone(),
+            turn_completion_select: view.settings_selects.turn_completion_select.clone(),
         }
     }
 }

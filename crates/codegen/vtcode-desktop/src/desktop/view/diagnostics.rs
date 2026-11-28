@@ -37,10 +37,10 @@ pub(super) struct DiagnosticsSettingsProps {
 impl DiagnosticsSettingsProps {
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            repairs: view.diagnostics_repairs.clone(),
-            pending: view.diagnostics_pending,
-            expanded: view.diagnostics_expanded.clone(),
-            notice: view.diagnostics_notice.clone(),
+            repairs: view.diagnostics_panel.diagnostics_repairs.clone(),
+            pending: view.diagnostics_panel.diagnostics_pending,
+            expanded: view.diagnostics_panel.diagnostics_expanded.clone(),
+            notice: view.diagnostics_panel.diagnostics_notice.clone(),
             connected: view.backend.is_some(),
             focus_handle: view.focus_handle.clone(),
         }
@@ -53,9 +53,9 @@ impl DesktopView {
             self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
             return false;
         }
-        self.diagnostics_pending = true;
-        self.diagnostics_expanded = None;
-        self.diagnostics_notice = None;
+        self.diagnostics_panel.diagnostics_pending = true;
+        self.diagnostics_panel.diagnostics_expanded = None;
+        self.diagnostics_panel.diagnostics_notice = None;
         true
     }
 
@@ -65,25 +65,25 @@ impl DesktopView {
             self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
             return;
         }
-        self.diagnostics_pending = true;
-        self.diagnostics_expanded = None;
-        self.diagnostics_notice = None;
+        self.diagnostics_panel.diagnostics_pending = true;
+        self.diagnostics_panel.diagnostics_expanded = None;
+        self.diagnostics_panel.diagnostics_notice = None;
     }
 
     pub(super) fn handle_diagnostics_checkup_response(&mut self, result: Value) {
-        self.diagnostics_pending = false;
+        self.diagnostics_panel.diagnostics_pending = false;
         match serde_json::from_value::<DiagnosticsCheckupResult>(result) {
             Ok(snapshot) => {
-                self.diagnostics_repairs = Some(snapshot.repairs);
+                self.diagnostics_panel.diagnostics_repairs = Some(snapshot.repairs);
             }
             Err(_) => {
-                self.diagnostics_notice = Some(DIAGNOSTICS_UNREADABLE_TEXT.to_string());
+                self.diagnostics_panel.diagnostics_notice = Some(DIAGNOSTICS_UNREADABLE_TEXT.to_string());
             }
         }
     }
 
     pub(super) fn handle_diagnostics_apply_response(&mut self, result: Value) {
-        self.diagnostics_pending = false;
+        self.diagnostics_panel.diagnostics_pending = false;
         match serde_json::from_value::<DiagnosticsApplyResult>(result) {
             Ok(applied) => {
                 if applied.applied {
@@ -91,18 +91,18 @@ impl DesktopView {
                     // The notice is set after: the refresh request clears it.
                     let _ = self.request_diagnostics_checkup();
                 }
-                self.diagnostics_notice = Some(applied.message);
+                self.diagnostics_panel.diagnostics_notice = Some(applied.message);
             }
             Err(_) => {
-                self.diagnostics_notice = Some(DIAGNOSTICS_UNREADABLE_TEXT.to_string());
+                self.diagnostics_panel.diagnostics_notice = Some(DIAGNOSTICS_UNREADABLE_TEXT.to_string());
             }
         }
     }
 
     pub(super) fn interrupt_diagnostics(&mut self) {
-        if self.diagnostics_pending || self.diagnostics_expanded.is_some() {
-            self.diagnostics_pending = false;
-            self.diagnostics_expanded = None;
+        if self.diagnostics_panel.diagnostics_pending || self.diagnostics_panel.diagnostics_expanded.is_some() {
+            self.diagnostics_panel.diagnostics_pending = false;
+            self.diagnostics_panel.diagnostics_expanded = None;
             let message = rust_i18n::t!("app.configuration.save_disconnected").to_string();
             self.error = Some(match self.error.take() {
                 Some(error) => format!("{error}\n\n{message}"),
@@ -113,10 +113,10 @@ impl DesktopView {
 
     /// Expand a repair row to show its preview, or collapse it again.
     pub(super) fn toggle_diagnostics_repair(&mut self, repair_id: String) {
-        if self.diagnostics_expanded.as_deref() == Some(repair_id.as_str()) {
-            self.diagnostics_expanded = None;
+        if self.diagnostics_panel.diagnostics_expanded.as_deref() == Some(repair_id.as_str()) {
+            self.diagnostics_panel.diagnostics_expanded = None;
         } else {
-            self.diagnostics_expanded = Some(repair_id);
+            self.diagnostics_panel.diagnostics_expanded = Some(repair_id);
         }
     }
 

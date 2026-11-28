@@ -171,7 +171,7 @@ fn cli_terminal_dropdown_renders_persists_and_routes_selection(cx: &mut TestAppC
 
     // Drive the production subscription path: a dropdown confirmation reaches the setter.
     cx.update_window(window, |_, _, cx| {
-        let select = view.read(cx).cli_terminal_select.clone();
+        let select = view.read(cx).settings_selects.cli_terminal_select.clone();
         select.update(cx, |_, cx| cx.emit(SelectEvent::Confirm(Some(CliTerminal::Ghostty))));
     })
     .unwrap();
@@ -198,13 +198,13 @@ fn cli_terminal_dropdown_offers_detected_and_retains_saved(cx: &mut TestAppConte
 
     let (window, view) = open_desktop_with_preferences_path(cx, prefs_path);
     cx.update_window(window, |_, window, cx| {
-        assert!(view.read(cx).destination_discovery_task.is_none(), "startup skips the app scan");
+        assert!(view.read(cx).settings_selects.destination_discovery_task.is_none(), "startup skips the app scan");
         view.update(cx, |view, cx| view.open_settings(window, cx));
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        let select = view.read(cx).cli_terminal_select.clone();
+        let select = view.read(cx).settings_selects.cli_terminal_select.clone();
         // The saved choice stays selected even though its app is missing.
         assert_eq!(select.read(cx).selected_value().copied(), Some(CliTerminal::Ghostty));
         // Probe the offered set through selection: Terminal always,
@@ -229,7 +229,7 @@ fn cli_terminal_dropdown_offers_detected_and_retains_saved(cx: &mut TestAppConte
     let _empty_roots = crate::desktop::files::set_test_app_roots(vec![]);
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
-        let select = view.read(cx).cli_terminal_select.clone();
+        let select = view.read(cx).settings_selects.cli_terminal_select.clone();
         assert_eq!(select.read(cx).selected_value().copied(), Some(CliTerminal::Terminal));
         for (terminal, offered) in [
             (CliTerminal::Terminal, true),

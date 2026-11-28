@@ -85,7 +85,7 @@ fn diagnose_button_requests_checkup_and_renders_repairs(cx: &mut TestAppContext)
         assert!(window.try_find("diagnostics-settings-group").is_some());
         window.click("diagnostics-run", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).diagnostics_pending);
+        assert!(view.read(cx).diagnostics_panel.diagnostics_pending);
     })
     .unwrap();
     cx.run_until_parked();
@@ -111,8 +111,8 @@ fn diagnose_button_requests_checkup_and_renders_repairs(cx: &mut TestAppContext)
     );
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).diagnostics_pending);
-        assert_eq!(view.read(cx).diagnostics_repairs.as_ref().map(Vec::len), Some(4));
+        assert!(!view.read(cx).diagnostics_panel.diagnostics_pending);
+        assert_eq!(view.read(cx).diagnostics_panel.diagnostics_repairs.as_ref().map(Vec::len), Some(4));
         assert!(window.try_find("diagnostics-review-allow_bundled_skills").is_some());
         assert!(window.try_find("diagnostics-review-reset_invalid_config").is_some());
         assert!(window.try_find("diagnostics-fix-pick_provider_model").is_some());
@@ -147,7 +147,7 @@ fn review_expands_preview_and_apply_sends_and_refreshes(cx: &mut TestAppContext)
         window.render_frame(cx);
         window.click("diagnostics-review-allow_bundled_skills", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).diagnostics_expanded.as_deref(), Some("allow_bundled_skills"));
+        assert_eq!(view.read(cx).diagnostics_panel.diagnostics_expanded.as_deref(), Some("allow_bundled_skills"));
         assert!(window.try_find("diagnostics-apply-allow_bundled_skills").is_some());
         assert!(window.try_find("diagnostics-cancel-allow_bundled_skills").is_some());
         window.click("diagnostics-apply-allow_bundled_skills", cx);
@@ -173,12 +173,13 @@ fn review_expands_preview_and_apply_sends_and_refreshes(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert!(
             view.read(cx)
+                .diagnostics_panel
                 .diagnostics_notice
                 .as_deref()
                 .unwrap_or_default()
                 .contains("Applied")
         );
-        assert!(view.read(cx).diagnostics_expanded.is_none(), "apply collapses the preview");
+        assert!(view.read(cx).diagnostics_panel.diagnostics_expanded.is_none(), "apply collapses the preview");
     })
     .unwrap();
     cx.run_until_parked();
@@ -210,11 +211,11 @@ fn cancel_collapses_without_sending(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("diagnostics-review-reset_invalid_config", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).diagnostics_expanded.as_deref(), Some("reset_invalid_config"));
+        assert_eq!(view.read(cx).diagnostics_panel.diagnostics_expanded.as_deref(), Some("reset_invalid_config"));
         assert!(window.try_find("diagnostics-apply-reset_invalid_config").is_some());
         window.click("diagnostics-cancel-reset_invalid_config", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).diagnostics_expanded.is_none());
+        assert!(view.read(cx).diagnostics_panel.diagnostics_expanded.is_none());
         assert!(window.try_find("diagnostics-apply-reset_invalid_config").is_none());
     })
     .unwrap();
@@ -232,7 +233,7 @@ fn failed_checkup_clears_pending_and_surfaces_notice(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.click("diagnostics-run", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).diagnostics_pending);
+        assert!(view.read(cx).diagnostics_panel.diagnostics_pending);
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
@@ -252,8 +253,8 @@ fn failed_checkup_clears_pending_and_surfaces_notice(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).diagnostics_pending, "error must re-enable the buttons");
-        assert_eq!(view.read(cx).diagnostics_notice.as_deref(), Some("boom"));
+        assert!(!view.read(cx).diagnostics_panel.diagnostics_pending, "error must re-enable the buttons");
+        assert_eq!(view.read(cx).diagnostics_panel.diagnostics_notice.as_deref(), Some("boom"));
     })
     .unwrap();
 }
