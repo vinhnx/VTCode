@@ -59,7 +59,7 @@ impl DesktopView {
                         // The page resets on workspace change in
                         // `prepare_workspace`; discovery re-requests the
                         // current depth either way.
-                        let limit = self.session_list_limit;
+                        let limit = self.session_list.session_list_limit;
                         if discovery_queued && !self.request_session_list(limit) {
                             self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
                             discovery_queued = false;
@@ -232,7 +232,7 @@ impl DesktopView {
                 {
                     self.selected_session_id = Some(session.session_id.clone());
                     self.ensure_tab(session.session_id.clone());
-                    self.sessions.insert(0, session);
+                    self.session_list.sessions.insert(0, session);
                     // The first draft rides out the reset in a local:
                     // restore its thumbnails, then prune once it lands
                     // in the pending or retained slot.

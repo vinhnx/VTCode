@@ -34,7 +34,7 @@ impl DesktopView {
         let next = {
             let sessions = self.context_sessions();
             let order: Vec<&str> = sessions.iter().map(|session| session.session_id.as_str()).collect();
-            step_highlight_order(&order, self.keyboard_focused_session.as_deref(), down)
+            step_highlight_order(&order, self.session_list.keyboard_focused_session.as_deref(), down)
         };
         let Some(next) = next else {
             return;
@@ -54,7 +54,7 @@ impl DesktopView {
     /// Load the highlighted thread (Enter). Reuses the row-click path, so
     /// guards (running-confirm, retained drafts) behave identically.
     pub(super) fn activate_focused_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session_id) = self.keyboard_focused_session.clone() else {
+        let Some(session_id) = self.session_list.keyboard_focused_session.clone() else {
             return;
         };
         if self.session_known(&session_id) && self.load_session_from_ui(session_id, window, cx) {
@@ -66,10 +66,12 @@ impl DesktopView {
         let Some(session_id) = self.context_sessions().get(index).map(|session| session.session_id.clone()) else {
             return;
         };
-        self.keyboard_focused_session = Some(session_id);
+        self.session_list.keyboard_focused_session = Some(session_id);
         // Same Kit limitation as the transcript: `scroll_to_item` pins to the
         // viewport top, so every step re-pins instead of revealing minimally.
-        self.session_scroll.scroll_to_item(index, gpui_kit::ScrollStrategy::Top);
+        self.session_list
+            .session_scroll
+            .scroll_to_item(index, gpui_kit::ScrollStrategy::Top);
         cx.notify();
     }
 
@@ -78,7 +80,7 @@ impl DesktopView {
     /// right-click menu, including its selected-thread and busy-state
     /// refusals; a missing or vanished highlight is a no-op.
     pub(super) fn delete_highlighted_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session_id) = self.keyboard_focused_session.clone() else {
+        let Some(session_id) = self.session_list.keyboard_focused_session.clone() else {
             return;
         };
         if !self.session_known(&session_id) {
@@ -90,7 +92,10 @@ impl DesktopView {
     /// Whether a session id still names a cached thread. Enter/Delete consult
     /// this so a highlight left on a vanished thread never acts on a ghost.
     fn session_known(&self, session_id: &str) -> bool {
-        self.sessions.iter().any(|session| session.session_id == session_id)
+        self.session_list
+            .sessions
+            .iter()
+            .any(|session| session.session_id == session_id)
     }
 }
 

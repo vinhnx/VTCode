@@ -184,6 +184,8 @@ mod submit;
 mod tabs;
 mod terminal_panel;
 use inspector_state::InspectorState;
+mod session_list_state;
+use session_list_state::SessionListState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -344,6 +346,8 @@ struct DesktopView {
     pub(super) workspace_files: WorkspaceFilesState,
     /// Inspector pane state: open/tab/focus, Changes, Output, Activity, and Tasks list state.
     pub(super) inspector: InspectorState,
+    /// Thread list state: loaded sessions and paging, open tabs, keyboard highlight, and threads-panel/browser list focus and scroll.
+    pub(super) session_list: SessionListState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -358,30 +362,7 @@ struct DesktopView {
     event_rx: Receiver<BackendEvent>,
     event_tx: BackendEventSender,
     event_drain_task: Option<Task<()>>,
-    sessions: Vec<SessionSummary>,
-    /// Limit of the last `session/list` request.
-    session_list_limit: usize,
-    /// Whether the last page filled exactly below the maximum, so older
-    /// threads may exist beyond it. Set only where a page lands
-    /// (`apply_session_list`, `prepare_workspace`); local creates/deletes
-    /// shift loaded and total counts equally, so they preserve it.
-    session_list_has_older: bool,
-    /// Whether any `session/list` page has landed for the current backend.
-    /// Pending navigation must not judge session membership before this is
-    /// set; reset beside `sessions` in `prepare_workspace`.
-    session_list_received: bool,
     selected_session_id: Option<String>,
-    /// Open-thread tabs in first-open order; selection stays in
-    /// `selected_session_id`. Tabs are window-local shortcuts — closing one
-    /// never touches server-side session state.
-    open_tabs: Vec<String>,
-    /// Tracked focus for the tab strip. Left/Right move the shared
-    /// [`Self::keyboard_focused_session`] highlight in first-open order
-    /// while this handle is focused.
-    tab_strip_focus: FocusHandle,
-    /// Scroll handle for the tab strip. Folder tabs keep their natural
-    /// width, so keyboard moves reveal the highlighted tab explicitly.
-    tab_strip_scroll: ScrollHandle,
     active_primary_agent_display: Option<ActivePrimaryAgentDisplay>,
     transcript: Transcript,
     message_scroller: Entity<MessageScrollerState>,
@@ -438,10 +419,6 @@ struct DesktopView {
     /// Transient search/deeplink tint; the generation guards stale expiry (see `TranscriptFlash`).
     transcript_flash: Option<TranscriptFlash>,
     transcript_flash_generation: u64,
-    session_focus: FocusHandle,
-    /// Keyboard highlight for Up/Down threads-panel navigation (session id).
-    /// Distinct from the loaded selection; Enter loads it, clicks anchor it.
-    keyboard_focused_session: Option<String>,
     running: bool,
     /// Whether the active turn has produced transcript content. Meaningful
     /// only while `running`: reset when a turn begins (submit, `TurnStarted`),
@@ -563,11 +540,6 @@ struct DesktopView {
     inspector_motion: NavigationMotion<InspectorTab>,
     workspace_review: Option<WorkspaceReviewState>,
     review_focus: FocusHandle,
-    browser_focus: FocusHandle,
-    /// Tracked focus for the thread-browser session list. Arrows move the
-    /// shared [`Self::keyboard_focused_session`] highlight in browser-row
-    /// order while this handle is focused; `browser_focus` keeps the panel.
-    browser_list_focus: FocusHandle,
     /// Disclosure state for the Workspace Pinned section. Pin data itself is
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
@@ -645,10 +617,6 @@ struct DesktopView {
     config_rail_scroll: ScrollHandle,
     utilities_scroll: ScrollHandle,
     review_scroll: ScrollHandle,
-    session_scroll: VirtualListScrollHandle,
-    browser_scroll: VirtualListScrollHandle,
-    session_row_sizes: FixedRowSizeCache,
-    browser_row_sizes: FixedRowSizeCache,
     settings_focus: FocusHandle,
     settings_navigation_focus: FocusHandle,
     settings_tab: settings::SettingsTab,

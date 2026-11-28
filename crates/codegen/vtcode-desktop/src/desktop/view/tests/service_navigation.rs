@@ -507,7 +507,7 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.workspace = Some(workspace.clone());
-        view.sessions = vec![current.clone(), previous.clone()];
+        view.session_list.sessions = vec![current.clone(), previous.clone()];
         view.selected_session_id = Some(current.session_id.clone());
         view.navigation_history.record(NavigationLocation {
             workspace: workspace.clone(),
@@ -594,7 +594,7 @@ fn mouse_history_fixture(
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.workspace = Some(workspace.clone());
-        view.sessions = vec![current.clone(), previous.clone()];
+        view.session_list.sessions = vec![current.clone(), previous.clone()];
         view.selected_session_id = Some(current.session_id.clone());
         for session in [&previous, &current] {
             view.navigation_history.record(NavigationLocation {

@@ -160,7 +160,8 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            view.sessions = vec![serde_json::from_value(summary.clone()).unwrap(), serde_json::from_value(json!({
+            view.session_list.sessions =
+                vec![serde_json::from_value(summary.clone()).unwrap(), serde_json::from_value(json!({
                 "sessionId": "other", "title": "Other", "workspace": "/workspace", "completed": true, "resumable": true,
             })).unwrap()];
             view.composer_panel

@@ -91,23 +91,24 @@ impl DesktopView {
     /// reveals the tab: Kit only reveals on clicks, and `scroll_to_item`
     /// scrolls minimally, making this a no-op for fully visible tabs.
     pub(super) fn ensure_tab(&mut self, session_id: String) {
-        if !self.open_tabs.iter().any(|tab| tab == &session_id) {
-            self.open_tabs.push(session_id.clone());
+        if !self.session_list.open_tabs.iter().any(|tab| tab == &session_id) {
+            self.session_list.open_tabs.push(session_id.clone());
         }
-        if let Some(position) = self.open_tabs.iter().position(|tab| tab == &session_id) {
-            self.tab_strip_scroll.scroll_to_item(position);
+        if let Some(position) = self.session_list.open_tabs.iter().position(|tab| tab == &session_id) {
+            self.session_list.tab_strip_scroll.scroll_to_item(position);
         }
     }
 
     /// Forget one tab without touching the session itself.
     pub(super) fn remove_tab(&mut self, session_id: &str) {
-        self.open_tabs.retain(|tab| tab != session_id);
+        self.session_list.open_tabs.retain(|tab| tab != session_id);
     }
 
     /// Drop sessions that no longer exist from the strip.
     pub(super) fn prune_tabs(&mut self) {
-        self.open_tabs
-            .retain(|tab| self.sessions.iter().any(|session| session.session_id == *tab));
+        self.session_list
+            .open_tabs
+            .retain(|tab| self.session_list.sessions.iter().any(|session| session.session_id == *tab));
     }
 
     /// Close one tab. Closing the selected tab loads the nearest remaining
@@ -115,13 +116,13 @@ impl DesktopView {
     /// stays so the selection remains reachable. Mid-turn the neighbor switch
     /// confirms first and the tab untabs once the deferred load is sent.
     pub(super) fn close_tab(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let position = self.open_tabs.iter().position(|tab| tab == session_id);
+        let position = self.session_list.open_tabs.iter().position(|tab| tab == session_id);
         if self.selected_session_id.as_deref() == Some(session_id)
             && let Some(index) = position
         {
             let mut next: Option<String> = None;
             let mut previous: Option<String> = None;
-            for (candidate_index, tab) in self.open_tabs.iter().enumerate() {
+            for (candidate_index, tab) in self.session_list.open_tabs.iter().enumerate() {
                 if tab == session_id {
                     continue;
                 }
@@ -156,12 +157,13 @@ impl DesktopView {
     /// Mid-turn the selection switch confirms first and the other tabs untab
     /// once the deferred load is sent.
     pub(super) fn close_other_tabs(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.open_tabs.iter().any(|tab| tab == session_id) {
+        if !self.session_list.open_tabs.iter().any(|tab| tab == session_id) {
             return;
         }
         if self.selected_session_id.as_deref() != Some(session_id) {
             if !self.session_change_allowed(Some(session_id)) && self.running_switch_available() {
                 let untab = self
+                    .session_list
                     .open_tabs
                     .iter()
                     .filter(|tab| tab.as_str() != session_id)
@@ -178,7 +180,7 @@ impl DesktopView {
                 return;
             }
         }
-        self.open_tabs.retain(|tab| tab == session_id);
+        self.session_list.open_tabs.retain(|tab| tab == session_id);
         cx.notify();
     }
 
@@ -190,6 +192,7 @@ impl DesktopView {
 
     fn tab_title(&self, session_id: &str) -> String {
         let title = self
+            .session_list
             .sessions
             .iter()
             .find(|session| session.session_id == session_id)
@@ -203,31 +206,31 @@ impl DesktopView {
     /// would sit outside the visible tabs.
     pub(super) fn move_tab_focus(&mut self, next: bool, cx: &mut Context<Self>) {
         let target = {
-            let order: Vec<&str> = self.open_tabs.iter().map(String::as_str).collect();
-            step_highlight_order(&order, self.keyboard_focused_session.as_deref(), next)
+            let order: Vec<&str> = self.session_list.open_tabs.iter().map(String::as_str).collect();
+            step_highlight_order(&order, self.session_list.keyboard_focused_session.as_deref(), next)
                 .and_then(|position| order.get(position).map(|id| (position, id.to_string())))
         };
         let Some((position, session_id)) = target else {
             return;
         };
-        self.keyboard_focused_session = Some(session_id);
-        self.tab_strip_scroll.scroll_to_item(position);
+        self.session_list.keyboard_focused_session = Some(session_id);
+        self.session_list.tab_strip_scroll.scroll_to_item(position);
         cx.notify();
     }
 
     /// Jump the tab highlight to the first/last open tab (Home/End).
     pub(super) fn move_tab_focus_edge(&mut self, first: bool, cx: &mut Context<Self>) {
         let target = if first {
-            self.open_tabs.first().map(|id| (0, id.clone()))
+            self.session_list.open_tabs.first().map(|id| (0, id.clone()))
         } else {
-            let last = self.open_tabs.len().saturating_sub(1);
-            self.open_tabs.last().map(|id| (last, id.clone()))
+            let last = self.session_list.open_tabs.len().saturating_sub(1);
+            self.session_list.open_tabs.last().map(|id| (last, id.clone()))
         };
         let Some((position, session_id)) = target else {
             return;
         };
-        self.keyboard_focused_session = Some(session_id);
-        self.tab_strip_scroll.scroll_to_item(position);
+        self.session_list.keyboard_focused_session = Some(session_id);
+        self.session_list.tab_strip_scroll.scroll_to_item(position);
         cx.notify();
     }
 
@@ -237,9 +240,10 @@ impl DesktopView {
     /// the highlight names an open tab.
     pub(super) fn activate_focused_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let visible = self
+            .session_list
             .keyboard_focused_session
             .as_deref()
-            .is_some_and(|id| self.open_tabs.iter().any(|tab| tab == id));
+            .is_some_and(|id| self.session_list.open_tabs.iter().any(|tab| tab == id));
         if visible {
             self.activate_focused_session(window, cx);
         }
@@ -258,12 +262,13 @@ impl DesktopView {
         let selected_position = self
             .selected_session_id
             .as_deref()
-            .and_then(|id| self.open_tabs.iter().position(|tab| tab == id));
+            .and_then(|id| self.session_list.open_tabs.iter().position(|tab| tab == id));
         // No width cap (Kit default): tabs keep their natural width and the
         // strip scrolls with an overflow menu. Clipped close buttons stay
         // clickable through explicit reveal — keyboard moves reveal the
         // highlight, and tests scroll via click_thread_tab_close.
         let entries = self
+            .session_list
             .open_tabs
             .iter()
             .map(|id| (id.clone(), self.tab_title(id)))
@@ -286,10 +291,12 @@ impl DesktopView {
                             .on_click(move |_, window, cx| {
                                 if let Some(view) = view.upgrade() {
                                     view.update(cx, |view, cx| {
-                                        if let Some(index) = view.open_tabs.iter().position(|tab| tab == &id) {
+                                        if let Some(index) =
+                                            view.session_list.open_tabs.iter().position(|tab| tab == &id)
+                                        {
                                             // Immediate feedback; ensure_tab re-reveals once the load lands.
-                                            view.tab_strip_scroll.scroll_to_item(index);
-                                            view.keyboard_focused_session = Some(id.clone());
+                                            view.session_list.tab_strip_scroll.scroll_to_item(index);
+                                            view.session_list.keyboard_focused_session = Some(id.clone());
                                             let _ = view.load_session_from_ui(id.clone(), window, cx);
                                         }
                                     });
@@ -303,7 +310,7 @@ impl DesktopView {
             // used so the popup opens leftward instead of past the window.
             .anchor(Anchor::TopRight);
         let mut bar = desktop_folder_tab_bar("thread-tabs-bar")
-            .track_scroll(&self.tab_strip_scroll)
+            .track_scroll(&self.session_list.tab_strip_scroll)
             .suffix(
                 div().flex().items_center().child(overflow).child(
                     desktop_ghost_button("thread-tab-new")
@@ -318,27 +325,28 @@ impl DesktopView {
                 ),
             )
             .on_click(cx.listener(|view, index: &usize, window, cx| {
-                let Some(session_id) = view.open_tabs.get(*index).cloned() else {
+                let Some(session_id) = view.session_list.open_tabs.get(*index).cloned() else {
                     return;
                 };
                 // Clicking anchors the keyboard highlight as position memory,
                 // like thread-list rows.
-                view.keyboard_focused_session = Some(session_id.clone());
+                view.session_list.keyboard_focused_session = Some(session_id.clone());
                 let _ = view.load_session_from_ui(session_id, window, cx);
             }));
         if let Some(index) = selected_position {
             bar = bar.selected_index(index);
         }
-        for session_id in &self.open_tabs {
+        for session_id in &self.session_list.open_tabs {
             let id = session_id.clone();
             let title = self.tab_title(&id);
             let selected = self.selected_session_id.as_deref() == Some(id.as_str());
             let running = self.is_session_running(&id);
-            let keyboard_focused = self.keyboard_focused_session.as_deref() == Some(id.as_str());
+            let keyboard_focused = self.session_list.keyboard_focused_session.as_deref() == Some(id.as_str());
             let close_id = id.clone();
             let menu_id = id.clone();
             let trigger_menu_id = id.clone();
             let workspace = self
+                .session_list
                 .sessions
                 .iter()
                 .find(|session| session.session_id == id)
@@ -422,7 +430,7 @@ impl DesktopView {
         div()
             .id("thread-tabs")
             .test_support()
-            .track_focus(&self.tab_strip_focus)
+            .track_focus(&self.session_list.tab_strip_focus)
             .key_context(key_context::THREAD_TABS)
             .on_action(cx.listener(|view, _: &PreviousThreadTab, _, cx| view.move_tab_focus(false, cx)))
             .on_action(cx.listener(|view, _: &NextThreadTab, _, cx| view.move_tab_focus(true, cx)))

@@ -275,7 +275,12 @@ impl DesktopView {
         }
 
         if let Some(session_id) = target.session_id {
-            if !self.sessions.iter().any(|session| session.session_id == session_id) {
+            if !self
+                .session_list
+                .sessions
+                .iter()
+                .any(|session| session.session_id == session_id)
+            {
                 self.error = Some(rust_i18n::t!("app.workspace.thread_unavailable").to_string());
                 cx.notify();
                 return false;
@@ -322,7 +327,7 @@ impl DesktopView {
             self.fail_pending_navigation();
             return;
         };
-        if !self.session_list_received {
+        if !self.session_list.session_list_received {
             // The list is still in flight; its arrival retries. Judging
             // membership now would fail a handoff the list would satisfy.
             return;
@@ -333,7 +338,12 @@ impl DesktopView {
             self.status = rust_i18n::t!("app.workspace.workspace_ready").to_string();
             return;
         };
-        if !self.sessions.iter().any(|session| session.session_id == session_id) {
+        if !self
+            .session_list
+            .sessions
+            .iter()
+            .any(|session| session.session_id == session_id)
+        {
             self.error = Some(rust_i18n::t!("app.workspace.thread_unavailable").to_string());
             self.fail_pending_navigation();
             return;
@@ -487,9 +497,9 @@ impl DesktopView {
         self.workspace = Some(workspace.to_path_buf());
         self.remember_workspace(workspace);
         self.pending_workspace = None;
-        self.sessions.clear();
-        self.session_list_received = false;
-        self.session_list_has_older = false;
+        self.session_list.sessions.clear();
+        self.session_list.session_list_received = false;
+        self.session_list.session_list_has_older = false;
         self.selected_session_id = None;
         self.reset_session_state();
         if self.pending_navigation.is_none() {
@@ -510,7 +520,7 @@ impl DesktopView {
             self.config_write_notice = None;
             // A new workspace starts paged; same-workspace restarts keep the
             // expanded depth so refreshes never prune tabs past the first page.
-            self.session_list_limit = SESSION_LIST_PAGE_SIZE;
+            self.session_list.session_list_limit = SESSION_LIST_PAGE_SIZE;
         }
         self.service_info = None;
         self.pending_permission_choice = None;

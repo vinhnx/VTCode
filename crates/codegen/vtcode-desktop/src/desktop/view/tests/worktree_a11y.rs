@@ -694,7 +694,7 @@ fn navigation_accessibility_distinguishes_current_workspace_and_thread(cx: &mut 
         view.update(cx, |view, _| {
             view.workspace = Some(PathBuf::from("/project/alpha"));
             view.preferences.recent_workspaces = vec!["/project/alpha".into(), "/project/beta".into()];
-            view.sessions = ["First", "Second"]
+            view.session_list.sessions = ["First", "Second"]
                 .into_iter()
                 .map(|title| vtcode_desktop_protocol::SessionSummary {
                     session_id: title.into(),
@@ -720,7 +720,7 @@ fn navigation_accessibility_distinguishes_current_workspace_and_thread(cx: &mut 
         assert_eq!(window.find("session-Second").label(), Some("Second (current thread)"));
         view.update(cx, |view, _| {
             view.selected_session_id = Some("First".into());
-            view.sessions.reverse();
+            view.session_list.sessions.reverse();
             view.preferences.recent_workspaces.reverse();
         });
         window.render_frame(cx);
@@ -842,7 +842,7 @@ fn long_thread_titles_truncate_within_the_header_in_narrow_windows(cx: &mut Test
     let (window, view) = open_desktop_sized(cx, 700., 800.);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.sessions = vec![vtcode_desktop_protocol::SessionSummary {
+        view.session_list.sessions = vec![vtcode_desktop_protocol::SessionSummary {
             session_id: "narrow-thread".into(),
             title: Some("A very long thread title that must truncate within the header row".into()),
             workspace: workspace.path().display().to_string(),
@@ -880,7 +880,7 @@ fn zen_toggle_floats_above_the_edge_to_edge_surface_and_redocks_on_exit(cx: &mut
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = Some(workspace.path().to_path_buf());
-        view.sessions = vec![vtcode_desktop_protocol::SessionSummary {
+        view.session_list.sessions = vec![vtcode_desktop_protocol::SessionSummary {
             session_id: "collapsed-thread".into(),
             title: Some("Collapsed panels thread".into()),
             workspace: workspace.path().display().to_string(),

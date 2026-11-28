@@ -248,12 +248,13 @@ impl DesktopView {
         let active = state.effective_active();
         let pinned = &self.preferences.pinned;
         if active.is_empty() && pinned.threads.is_empty() {
-            return Cow::Borrowed(&self.sessions);
+            return Cow::Borrowed(&self.session_list.sessions);
         }
         let mut sessions = if active.is_empty() {
-            self.sessions.clone()
+            self.session_list.sessions.clone()
         } else {
-            self.sessions
+            self.session_list
+                .sessions
                 .iter()
                 .filter(|session| state.matches_active(&session.workspace, &active))
                 .cloned()

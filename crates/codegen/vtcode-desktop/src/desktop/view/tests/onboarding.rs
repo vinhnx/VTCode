@@ -13,8 +13,8 @@ fn prepared_workspace(cx: &mut gpui_kit::App, view: &Entity<DesktopView>) {
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.workspace = Some(PathBuf::from("/work/first-project"));
-        view.session_list_received = true;
-        view.sessions = Vec::new();
+        view.session_list.session_list_received = true;
+        view.session_list.sessions = Vec::new();
         view.configuration = Some(trusted_config());
         view.backend = Some(BackendHandle { commands });
     });
@@ -122,7 +122,7 @@ fn onboarding_panel_shows_for_new_workspace_with_existing_sessions(cx: &mut Test
         prepared_workspace(cx, &view);
         view.update(cx, |view, _| {
             view.workspace = Some(PathBuf::from("/work/new-folder"));
-            view.sessions = vec![session_fixture("thread-a")];
+            view.session_list.sessions = vec![session_fixture("thread-a")];
         });
         window.render_frame(cx);
         assert!(
@@ -169,8 +169,8 @@ fn onboarding_panel_hidden_until_session_list_loads(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.workspace = Some(PathBuf::from("/work/first-project"));
-            view.session_list_received = false;
-            view.sessions = Vec::new();
+            view.session_list.session_list_received = false;
+            view.session_list.sessions = Vec::new();
         });
         window.render_frame(cx);
         assert!(window.try_find("onboarding-panel").is_none());

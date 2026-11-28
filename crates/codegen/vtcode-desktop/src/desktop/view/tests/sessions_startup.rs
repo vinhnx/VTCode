@@ -581,7 +581,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(std::env::temp_dir());
             view.selected_session_id = Some("session-old".to_string());
-            view.open_tabs = vec!["session-old".to_string()];
+            view.session_list.open_tabs = vec!["session-old".to_string()];
             view.transcript.push(TranscriptItem::new(
                 "kept-message".into(),
                 "assistant".into(),
@@ -686,7 +686,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
                 cx,
             );
             assert_eq!(view.selected_session_id.as_deref(), Some("session-old"), "model switch preserves the thread");
-            assert_eq!(view.open_tabs, vec!["session-old".to_string()], "tabs survive a model switch");
+            assert_eq!(view.session_list.open_tabs, vec!["session-old".to_string()], "tabs survive a model switch");
             assert_eq!(view.transcript.get(0).unwrap().text, "Conversation remains visible.");
             assert!(view.transcript.get(1).is_none(), "no transcript row is added or dropped");
             assert_eq!(
@@ -752,7 +752,7 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.sessions.insert(
+            view.session_list.sessions.insert(
                 0,
                 vtcode_desktop_protocol::SessionSummary {
                     session_id: "session-e".to_string(),
@@ -774,7 +774,7 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
         {
             let view = view.read(cx);
             assert_eq!(
-                view.sessions[0].title.as_deref(),
+                view.session_list.sessions[0].title.as_deref(),
                 Some("Fix the login timeout"),
                 "sidebar entry is named from the first prompt"
             );
@@ -796,7 +796,7 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
                 },
                 cx,
             );
-            assert_eq!(view.sessions[0].title.as_deref(), Some("Fix the login timeout"));
+            assert_eq!(view.session_list.sessions[0].title.as_deref(), Some("Fix the login timeout"));
         });
 
         // Close is gated on the turn ending, like the button state.
@@ -819,7 +819,7 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
                 )),
             });
             assert!(!view.running, "turn completion re-enables session controls");
-            assert!(view.sessions[0].completed, "the selected session row reflects completion locally");
+            assert!(view.session_list.sessions[0].completed, "the selected session row reflects completion locally");
         });
 
         window.click("close-session", cx);
@@ -859,7 +859,7 @@ fn malformed_catalog_responses_preserve_the_last_valid_sessions_and_models(cx: &
     };
 
     view.update(cx, |view, _| {
-        view.sessions = vec![session.clone()];
+        view.session_list.sessions = vec![session.clone()];
         view.models = vec![model.clone()];
     });
 
@@ -882,7 +882,7 @@ fn malformed_catalog_responses_preserve_the_last_valid_sessions_and_models(cx: &
                 },
                 cx,
             );
-            assert_eq!(view.sessions.as_slice(), std::slice::from_ref(&session));
+            assert_eq!(view.session_list.sessions.as_slice(), std::slice::from_ref(&session));
             assert_eq!(view.error.as_deref(), Some("The local service returned an invalid session list."));
         });
     }
@@ -916,7 +916,7 @@ fn window_title_follows_the_selected_thread_title(cx: &mut TestAppContext) {
     };
     view.update(cx, |view, _| {
         assert_eq!(view.window_title(), "VT Code");
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             summary("titled", Some("Fix the login timeout")),
             summary("untitled", None),
         ];
@@ -924,7 +924,7 @@ fn window_title_follows_the_selected_thread_title(cx: &mut TestAppContext) {
         assert_eq!(view.window_title(), "Fix the login timeout");
         view.selected_session_id = Some("untitled".into());
         assert_eq!(view.window_title(), "VT Code");
-        view.sessions[1].title = Some("   ".into());
+        view.session_list.sessions[1].title = Some("   ".into());
         assert_eq!(view.window_title(), "VT Code", "blank titles fall back to the app name");
         view.selected_session_id = Some("missing".into());
         assert_eq!(view.window_title(), "VT Code");

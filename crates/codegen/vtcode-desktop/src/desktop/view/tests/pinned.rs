@@ -19,7 +19,7 @@ fn seed_sessions(
     sessions: Vec<vtcode_desktop_protocol::SessionSummary>,
 ) {
     view.update(cx, |view, cx| {
-        view.sessions = sessions;
+        view.session_list.sessions = sessions;
         view.preferences.pinned = Default::default();
         cx.notify();
     });
@@ -37,7 +37,7 @@ fn pinned_thread_leads_the_session_list_and_renders_in_the_pinned_section(cx: &m
         let ordered = view.read(cx).context_sessions();
         assert_eq!(ordered[0].session_id, "older");
         assert_eq!(ordered[1].session_id, "newest");
-        assert_eq!(view.read(cx).sessions[0].session_id, "newest", "raw history is untouched");
+        assert_eq!(view.read(cx).session_list.sessions[0].session_id, "newest", "raw history is untouched");
         assert!(window.try_find("pinned-section").is_some());
         assert!(window.try_find("pinned-thread-older").is_some());
         assert!(window.try_find("pinned-thread-newest").is_none());
@@ -231,7 +231,7 @@ fn pinned_thread_row_honors_the_session_switch_gate(cx: &mut TestAppContext) {
         window.click("pinned-thread-thread-a", cx);
         window.render_frame(cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             None,
             "a gated pinned row must neither anchor the highlight nor load"
         );

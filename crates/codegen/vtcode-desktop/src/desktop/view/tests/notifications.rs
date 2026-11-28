@@ -622,7 +622,7 @@ fn system_notification_click_reselects_the_notified_thread(cx: &mut TestAppConte
         assert!(!window.is_window_active());
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.sessions = vec![deeplink_thread_fixture("thread-a"), deeplink_thread_fixture("thread-b")];
+            view.session_list.sessions = vec![deeplink_thread_fixture("thread-a"), deeplink_thread_fixture("thread-b")];
             view.selected_session_id = Some("thread-a".into());
             view.active_turn_id = Some("turn-1".into());
             view.running = true;
@@ -870,7 +870,7 @@ fn turn_undo_success_toast_returns_to_the_undone_thread(cx: &mut TestAppContext)
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.sessions = vec![deeplink_thread_fixture("thread-a"), deeplink_thread_fixture("thread-b")];
+            view.session_list.sessions = vec![deeplink_thread_fixture("thread-a"), deeplink_thread_fixture("thread-b")];
             view.selected_session_id = Some("thread-a".into());
             let _previous = view.turn_undos.insert("turn-9".into(), TurnUndoState::Pending);
             let result = serde_json::to_value(vtcode_desktop_protocol::TurnUndoResult {

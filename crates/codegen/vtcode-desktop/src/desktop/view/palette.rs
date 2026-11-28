@@ -606,7 +606,7 @@ impl DesktopView {
             PaletteAction::RefreshSessions => {
                 // Refresh keeps the expanded depth: collapsing an explicit
                 // "show more" would discard rows the user asked to see.
-                let limit = self.session_list_limit;
+                let limit = self.session_list.session_list_limit;
                 let _queued = self.request_session_list(limit);
             }
             PaletteAction::RefreshFiles => self.refresh_files(cx),
@@ -743,8 +743,8 @@ impl DesktopView {
             PaletteAction::CloseOtherTabs => {
                 self.selected_session_id
                     .as_deref()
-                    .is_some_and(|id| self.open_tabs.iter().any(|tab| tab == id))
-                    && self.open_tabs.len() > 1
+                    .is_some_and(|id| self.session_list.open_tabs.iter().any(|tab| tab == id))
+                    && self.session_list.open_tabs.len() > 1
             }
             PaletteAction::OpenInCli => self.selected_session_id.is_some(),
             PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),

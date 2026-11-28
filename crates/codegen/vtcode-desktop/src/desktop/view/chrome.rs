@@ -183,14 +183,14 @@ impl DesktopView {
                 ),
         );
         let session_row_height = scale_row_height_for_ui_font(SESSION_ROW_HEIGHT, cx.theme().font_size);
-        let session_sizes = self.session_row_sizes.get(session_count, session_row_height);
+        let session_sizes = self.session_list.session_row_sizes.get(session_count, session_row_height);
         let session_primary = theme.colors.primary;
         sidebar = sidebar
             .child(
                 div()
                     .id("session-list")
                     .test_support()
-                    .track_focus(&self.session_focus)
+                    .track_focus(&self.session_list.session_focus)
                     .when(session_rows.is_empty(), |el| el.tab_stop(false))
                     .key_context(key_context::SESSIONS)
                     .on_action(cx.listener(|view, _: &SessionPrevious, _, cx| view.move_session_focus(false, cx)))
@@ -224,13 +224,13 @@ impl DesktopView {
                                         let workspace = session.workspace.clone();
                                         let menu_workspace = workspace.clone();
                                         let pinned = view.preferences.pinned.is_thread_pinned(&workspace, &session_id);
-                                        let tabbed = view.open_tabs.iter().any(|tab| tab == &session_id);
+                                        let tabbed = view.session_list.open_tabs.iter().any(|tab| tab == &session_id);
                                         let selected = view.selected_session_id.as_deref() == Some(&session_id);
                                         let label = session_display_title(&session_id, session.title.as_deref());
                                         let running = view.is_session_running(&session_id);
                                         let enabled = view.load_session_available(&session_id);
-                                        let keyboard_focused =
-                                            view.keyboard_focused_session.as_deref() == Some(session_id.as_str());
+                                        let keyboard_focused = view.session_list.keyboard_focused_session.as_deref()
+                                            == Some(session_id.as_str());
                                         Some(
                                             div()
                                                 .id(format!("session-row-{session_id}"))
@@ -319,11 +319,13 @@ impl DesktopView {
                                     .collect()
                             },
                         )
-                        .track_scroll(&self.session_scroll),
+                        .track_scroll(&self.session_list.session_scroll),
                     )
-                    .child(Scrollbar::vertical(&self.session_scroll)),
+                    .child(Scrollbar::vertical(&self.session_list.session_scroll)),
             )
-            .when(self.session_list_has_older, |bar| bar.child(self.render_session_list_more("session-list-more", cx)));
+            .when(self.session_list.session_list_has_older, |bar| {
+                bar.child(self.render_session_list_more("session-list-more", cx))
+            });
 
         let status = if self.ui_progress_active && !self.running && self.interaction.is_none() {
             rust_i18n::t!("app.service.running").to_string()
@@ -353,6 +355,7 @@ impl DesktopView {
     pub(super) fn render_thread_header(&self, theme: &Theme) -> impl IntoElement {
         let title_fallback = rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
         let title = self
+            .session_list
             .sessions
             .iter()
             .find(|session| Some(session.session_id.as_str()) == self.selected_session_id.as_deref())
@@ -363,6 +366,7 @@ impl DesktopView {
             .as_deref()
             .is_some_and(|session_id| self.is_session_running(session_id));
         let pin_target = self
+            .session_list
             .sessions
             .iter()
             .find(|session| Some(session.session_id.as_str()) == self.selected_session_id.as_deref());

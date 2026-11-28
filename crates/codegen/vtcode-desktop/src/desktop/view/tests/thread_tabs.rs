@@ -21,13 +21,13 @@ fn open_threaded_desktop(
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.workspace = Some(std::env::temp_dir());
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             summary("thread-a", "First thread"),
             summary("thread-b", "Second thread"),
             summary("thread-c", "Third thread"),
         ];
         view.selected_session_id = Some("thread-b".into());
-        view.open_tabs = vec!["thread-a".into(), "thread-b".into(), "thread-c".into()];
+        view.session_list.open_tabs = vec!["thread-a".into(), "thread-b".into(), "thread-c".into()];
     });
     (window, view, requests)
 }
@@ -60,7 +60,7 @@ fn thread_tabs_render_and_switch_on_click(cx: &mut TestAppContext) {
         window.click("thread-tab-thread-a", cx);
         assert_eq!(load_request_for(&mut requests), "thread-a");
         assert!(requests.try_recv().is_err(), "one click sends one load");
-        assert_eq!(view.read(cx).open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
+        assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
     })
     .unwrap();
 }
@@ -73,13 +73,13 @@ fn closing_tabs_untabs_without_closing_sessions(cx: &mut TestAppContext) {
         // Closing the selected tab loads the next neighbor first.
         click_thread_tab_close(window, &view, "thread-b", cx);
         assert_eq!(load_request_for(&mut requests), "thread-c");
-        assert_eq!(view.read(cx).open_tabs.as_slice(), ["thread-a", "thread-c"]);
-        assert_eq!(view.read(cx).sessions.len(), 3, "untabbing keeps the session");
+        assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-a", "thread-c"]);
+        assert_eq!(view.read(cx).session_list.sessions.len(), 3, "untabbing keeps the session");
 
         // Non-selected tabs close without a load (the first load is still in flight).
         click_thread_tab_close(window, &view, "thread-c", cx);
         assert!(requests.try_recv().is_err(), "closing an unselected tab sends no load");
-        assert_eq!(view.read(cx).open_tabs.as_slice(), ["thread-a"]);
+        assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-a"]);
         window.render_frame(cx);
         assert!(window.try_find("thread-tabs").is_none(), "a lone tab hides the strip");
 
@@ -91,7 +91,7 @@ fn closing_tabs_untabs_without_closing_sessions(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).open_tabs.is_empty());
+        assert!(view.read(cx).session_list.open_tabs.is_empty());
         assert!(window.try_find("thread-tabs").is_none(), "empty tabs hide the strip");
         assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("thread-b"));
     })
@@ -109,7 +109,7 @@ fn refused_load_keeps_the_selected_tab(cx: &mut TestAppContext) {
         click_thread_tab_close(window, &view, "thread-b", cx);
         assert!(requests.try_recv().is_err(), "a busy session refuses the neighbor load");
         assert_eq!(
-            view.read(cx).open_tabs.as_slice(),
+            view.read(cx).session_list.open_tabs.as_slice(),
             ["thread-a", "thread-b", "thread-c"],
             "the selected tab stays reachable when its load is refused"
         );
@@ -125,7 +125,7 @@ fn selecting_a_tab_reveals_its_close_button(cx: &mut TestAppContext) {
     })
     .unwrap();
     view.update(cx, |view, _| {
-        if let Some(session) = view.sessions.iter_mut().find(|s| s.session_id == "thread-c") {
+        if let Some(session) = view.session_list.sessions.iter_mut().find(|s| s.session_id == "thread-c") {
             session.title = Some("Third thread, longer title".into());
         }
         // Mirror the loaded-session path: selection plus tab tracking. Loads
@@ -139,7 +139,7 @@ fn selecting_a_tab_reveals_its_close_button(cx: &mut TestAppContext) {
         window.render_frame(cx);
         // Child bounds are laid out unscrolled; the strip offset maps them to
         // painted positions.
-        let offset = view.read(cx).tab_strip_scroll.offset().x;
+        let offset = view.read(cx).session_list.tab_strip_scroll.offset().x;
         let close = window.find("thread-tab-close-thread-c").bounds();
         let trigger = window.find("thread-tabs-menu").bounds();
         let painted_right = close.origin.x + close.size.width + offset;
@@ -209,7 +209,7 @@ fn tab_context_menu_offers_close_and_copy(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.close_other_tabs("thread-b", window, cx);
-            assert_eq!(view.open_tabs.as_slice(), ["thread-b"]);
+            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-b"]);
             assert_eq!(view.selected_session_id.as_deref(), Some("thread-b"));
         });
     })
@@ -222,7 +222,7 @@ fn tab_context_menu_offers_close_and_copy(cx: &mut TestAppContext) {
     assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("Second thread"));
 
     view.update(cx, |view, _| {
-        view.open_tabs = vec!["thread-a".into(), "thread-b".into()];
+        view.session_list.open_tabs = vec!["thread-a".into(), "thread-b".into()];
     });
     cx.update_window(window, |_, window, cx| {
         window.dispatch_action(Box::new(CloseThreadTab { session_id: "thread-a".into() }), cx);
@@ -231,7 +231,7 @@ fn tab_context_menu_offers_close_and_copy(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert_eq!(view.open_tabs.as_slice(), ["thread-b"]);
+        assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-b"]);
     });
 }
 
@@ -265,7 +265,7 @@ fn session_row_menu_offers_copy_close_and_confirm_gated_delete(cx: &mut TestAppC
     cx.run_until_parked();
     assert!(requests.try_recv().is_err(), "delete waits for the warning prompt answer");
     cx.update(|cx| {
-        assert_eq!(view.read(cx).sessions.len(), 3);
+        assert_eq!(view.read(cx).session_list.sessions.len(), 3);
     });
 }
 
@@ -273,7 +273,7 @@ fn session_row_menu_offers_copy_close_and_confirm_gated_delete(cx: &mut TestAppC
 fn single_tab_hides_the_strip_and_keeps_a_compact_header(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_threaded_desktop(cx);
     view.update(cx, |view, _| {
-        view.open_tabs = vec!["thread-b".into()];
+        view.session_list.open_tabs = vec!["thread-b".into()];
         view.transcript.push(TranscriptItem::new(
             "header-message".into(),
             "assistant".into(),
@@ -318,7 +318,7 @@ fn single_tab_hides_the_strip_and_keeps_a_compact_header(cx: &mut TestAppContext
 fn single_tab_empty_thread_shows_header_for_its_selection(cx: &mut TestAppContext) {
     let (window, view, _) = open_threaded_desktop(cx);
     view.update(cx, |view, _| {
-        view.open_tabs = vec!["thread-b".into()];
+        view.session_list.open_tabs = vec!["thread-b".into()];
         assert!(view.transcript.is_empty(), "no transcript pushed: the empty case");
     });
     cx.update_window(window, |_, window, cx| {
@@ -366,7 +366,7 @@ fn multi_tab_strip_replaces_the_header_and_zero_tabs_restore_it(cx: &mut TestApp
         assert!(window.try_find("thread-header-new").is_none());
 
         // Zero tabs: the header returns for the still-selected thread.
-        view.update(cx, |view, _| view.open_tabs.clear());
+        view.update(cx, |view, _| view.session_list.open_tabs.clear());
         window.render_frame(cx);
         assert!(window.try_find("thread-tabs").is_none());
         assert!(window.try_find("thread-header").is_some(), "zero tabs restore the header");
@@ -410,14 +410,14 @@ fn tabs_left_right_rove_paint_rail_clamp_and_heal(cx: &mut TestAppContext) {
     let (window, view, _) = open_threaded_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.tab_strip_focus.focus(window, cx));
-        assert!(view.read(cx).tab_strip_focus.is_focused(window));
+        view.update(cx, |view, cx| view.session_list.tab_strip_focus.focus(window, cx));
+        assert!(view.read(cx).session_list.tab_strip_focus.is_focused(window));
         // First-open order, independent of the selected tab (thread-b).
         let tab = window.find("thread-tab-thread-b").bounds();
         window.press("right", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("right", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-b"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-b"));
         window.render_frame(cx);
         assert!(window.try_find("thread-tab-focus-rail-thread-b").is_some(), "highlight paints a rail");
         assert!(
@@ -428,25 +428,25 @@ fn tabs_left_right_rove_paint_rail_clamp_and_heal(cx: &mut TestAppContext) {
         // scroll under it — the rail itself must not change the tab's size.
         assert_eq!(window.find("thread-tab-thread-b").bounds().size, tab.size, "highlight must not reflow the tab");
         window.press("right", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-c"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-c"));
         window.press("right", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("thread-c"),
             "navigation clamps at the last tab"
         );
         window.press("left", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-b"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-b"));
         window.render_frame(cx);
         assert!(window.try_find("thread-tab-focus-rail-thread-c").is_none(), "rail follows the highlight");
         // A stale id (tab closed underneath) restarts from the edge.
-        view.update(cx, |view, _| view.keyboard_focused_session = Some("thread-gone".into()));
+        view.update(cx, |view, _| view.session_list.keyboard_focused_session = Some("thread-gone".into()));
         window.press("right", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
-        view.update(cx, |view, _| view.keyboard_focused_session = None);
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
+        view.update(cx, |view, _| view.session_list.keyboard_focused_session = None);
         window.press("left", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("thread-c"),
             "left from nothing starts at the last tab"
         );
@@ -459,18 +459,18 @@ fn tabs_home_end_jump_and_enter_switches_exactly_once(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_threaded_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.tab_strip_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.session_list.tab_strip_focus.focus(window, cx));
         window.press("end", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-c"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-c"));
         window.press("home", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("end", cx);
         window.press("enter", cx);
         assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         assert_eq!(load_request_for(&mut requests), "thread-c");
         assert!(requests.try_recv().is_err(), "enter must not double-dispatch the load");
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("thread-c"),
             "the highlight survives as position memory"
         );
@@ -485,7 +485,7 @@ fn tabs_click_anchors_highlight_as_position_memory(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("thread-tab-thread-a", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         assert!(window.try_find("thread-tab-focus-rail-thread-a").is_some(), "click paints the rail");
         assert!(window.try_find("thread-tab-focus-rail-thread-b").is_none());
     })
@@ -497,15 +497,15 @@ fn tabs_enter_with_untabbed_highlight_is_inert(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_threaded_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.sessions.push(summary("thread-d", "Fourth thread"));
-            view.keyboard_focused_session = Some("thread-d".into());
+            view.session_list.sessions.push(summary("thread-d", "Fourth thread"));
+            view.session_list.keyboard_focused_session = Some("thread-d".into());
         });
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.tab_strip_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.session_list.tab_strip_focus.focus(window, cx));
         window.press("enter", cx);
         assert!(requests.try_recv().is_err(), "an untabbed highlight loads nothing");
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("thread-d"),
             "the position memory survives for the thread lists"
         );
@@ -519,7 +519,7 @@ fn tabs_strip_is_one_tab_stop_rows_are_skipped(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         focus_element_by_tab(window, "thread-tabs", cx);
-        assert!(view.read(cx).tab_strip_focus.is_focused(window));
+        assert!(view.read(cx).session_list.tab_strip_focus.is_focused(window));
         // Folder tabs own no focus handles (Kit contract), so Tab order can
         // only move through the strip stop and the close buttons: if any tab
         // body were a stop, the next tabs would land on one.
@@ -569,7 +569,7 @@ fn palette_close_other_tabs_keeps_selected_and_gates_on_tabs(cx: &mut TestAppCon
         assert_eq!(window.find(palette_action_id(&PaletteAction::CloseOtherTabs)).label(), Some("Close other tabs"));
         assert!(view.read(cx).palette_action_available(&PaletteAction::CloseOtherTabs, cx));
         view.update(cx, |view, cx| view.run_palette_action(PaletteAction::CloseOtherTabs, window, cx));
-        assert_eq!(view.read(cx).open_tabs, vec!["thread-b".to_string()]);
+        assert_eq!(view.read(cx).session_list.open_tabs, vec!["thread-b".to_string()]);
         assert!(!view.read(cx).palette_action_available(&PaletteAction::CloseOtherTabs, cx));
     })
     .unwrap();
@@ -584,14 +584,14 @@ fn session_backspace_routes_highlight_to_confirm_gated_delete(cx: &mut TestAppCo
         window.render_frame(cx);
         focus_element_by_tab(window, "session-list", cx);
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("backspace", cx);
         window.render_frame(cx);
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "delete waits for the warning prompt answer");
     cx.update(|cx| {
-        assert_eq!(view.read(cx).sessions.len(), 3);
+        assert_eq!(view.read(cx).session_list.sessions.len(), 3);
         // Both physical delete keys resolve to the highlight action.
         assert_chord_resolves_to(cx, "backspace", key_context::SESSIONS, &DeleteHighlightedSession);
         assert_chord_resolves_to(cx, "delete", key_context::SESSIONS, &DeleteHighlightedSession);
@@ -599,11 +599,11 @@ fn session_backspace_routes_highlight_to_confirm_gated_delete(cx: &mut TestAppCo
     // Deleting the selected thread is refused outright, like the menu flow.
     cx.update_window(window, |_, window, cx| {
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-b"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-b"));
         window.press("backspace", cx);
         window.render_frame(cx);
         assert!(view.read(cx).error.is_some(), "selected-thread delete is refused");
-        assert_eq!(view.read(cx).sessions.len(), 3);
+        assert_eq!(view.read(cx).session_list.sessions.len(), 3);
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "refused deletes send nothing");
@@ -611,12 +611,12 @@ fn session_backspace_routes_highlight_to_confirm_gated_delete(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.error = None;
-            view.keyboard_focused_session = None;
+            view.session_list.keyboard_focused_session = None;
         });
         window.press("backspace", cx);
         window.render_frame(cx);
         assert!(view.read(cx).error.is_none());
-        assert_eq!(view.read(cx).sessions.len(), 3);
+        assert_eq!(view.read(cx).session_list.sessions.len(), 3);
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "highlight-free deletes send nothing");
@@ -625,12 +625,12 @@ fn session_backspace_routes_highlight_to_confirm_gated_delete(cx: &mut TestAppCo
     // observable in a native run.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.keyboard_focused_session = Some("thread-gone".into());
+            view.session_list.keyboard_focused_session = Some("thread-gone".into());
         });
         window.press("backspace", cx);
         window.render_frame(cx);
         assert!(view.read(cx).error.is_none());
-        assert_eq!(view.read(cx).sessions.len(), 3);
+        assert_eq!(view.read(cx).session_list.sessions.len(), 3);
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "stale deletes send nothing");
@@ -642,13 +642,13 @@ fn tabs_vim_hl_move_and_i_focuses_composer(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.toggle_vim_navigation(cx));
         window.render_frame(cx);
-        view.update(cx, |view, cx| view.tab_strip_focus.focus(window, cx));
+        view.update(cx, |view, cx| view.session_list.tab_strip_focus.focus(window, cx));
         window.press("l", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("l", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-b"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-b"));
         window.press("h", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("thread-a"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("i", cx);
         assert!(
             view.read(cx)

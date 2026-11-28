@@ -153,6 +153,7 @@ impl DesktopView {
 
     fn display_title_for(&self, session_id: &str) -> String {
         let title = self
+            .session_list
             .sessions
             .iter()
             .find(|session| session.session_id == session_id)

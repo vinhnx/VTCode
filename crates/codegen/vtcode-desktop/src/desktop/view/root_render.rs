@@ -20,7 +20,8 @@ impl DesktopView {
     /// Display title for a session id: the stored title when present and
     /// non-blank. Shared by the native window title and thread rows.
     pub(super) fn session_title(&self, session_id: &str) -> Option<&str> {
-        self.sessions
+        self.session_list
+            .sessions
             .iter()
             .find(|session| session.session_id.as_str() == session_id)
             .and_then(|session| session.title.as_deref())
@@ -106,7 +107,7 @@ impl DesktopView {
         // the conversation-column new-thread action the hidden strip would
         // otherwise take with it. Threads with neither stay on the welcome or
         // pending states, which own their own calls to action.
-        let multi_tab = self.open_tabs.len() > 1;
+        let multi_tab = self.session_list.open_tabs.len() > 1;
         let conversation = div()
             .id("conversation-column")
             .test_support()
@@ -542,6 +543,7 @@ impl Render for DesktopView {
             }))
             .on_action(cx.listener(|view, _: &TogglePinnedThread, _, cx| {
                 let Some(session) = view
+                    .session_list
                     .sessions
                     .iter()
                     .find(|session| Some(session.session_id.as_str()) == view.selected_session_id.as_deref())

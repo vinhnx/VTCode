@@ -947,7 +947,7 @@ fn runtime_option_change_preserves_the_thread_and_applies_the_snapshot(cx: &mut 
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
             view.selected_session_id = Some("session-live".to_string());
-            view.open_tabs = vec!["session-live".to_string()];
+            view.session_list.open_tabs = vec!["session-live".to_string()];
             view.transcript.push(TranscriptItem::new(
                 "kept-message".into(),
                 "assistant".into(),
@@ -971,7 +971,7 @@ fn runtime_option_change_preserves_the_thread_and_applies_the_snapshot(cx: &mut 
                 Some("session-live"),
                 "runtime option change preserves the thread"
             );
-            assert_eq!(view.open_tabs, vec!["session-live".to_string()], "tabs survive the change");
+            assert_eq!(view.session_list.open_tabs, vec!["session-live".to_string()], "tabs survive the change");
             assert_eq!(view.transcript.get(0).unwrap().text, "Conversation remains visible.");
             assert!(view.transcript.get(1).is_none(), "no transcript row is added or dropped");
             let applied = view.configuration.as_ref().unwrap().session_options.as_ref().unwrap();

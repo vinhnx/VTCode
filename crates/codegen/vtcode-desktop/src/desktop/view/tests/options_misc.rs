@@ -300,7 +300,7 @@ fn thread_browser_groups_current_workspace_first_at_full_window_size(cx: &mut Te
     let current = std::env::temp_dir().display().to_string();
     view.update(cx, |view, _| {
         // Newest-first globally would put other-new on top; grouping must win.
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             browser_session("other-new", "/work/other", Some(50), 2048),
             browser_session("cur-old", current.as_str(), Some(10), 100),
             browser_session("cur-new", current.as_str(), Some(30), 0),
@@ -349,7 +349,7 @@ fn thread_browser_row_load_selects_thread_and_closes(cx: &mut TestAppContext) {
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
-        view.sessions = vec![browser_session("load-me", "/work/other", Some(9), 0)];
+        view.session_list.sessions = vec![browser_session("load-me", "/work/other", Some(9), 0)];
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -378,7 +378,7 @@ fn thread_browser_fast_load_reveals_the_new_thread_forward(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.sessions = vec![session.clone()];
+            view.session_list.sessions = vec![session.clone()];
             view.open_thread_browser(window, cx);
         });
         window.render_frame(cx);
@@ -466,7 +466,7 @@ fn thread_browser_new_thread_requests_close_and_marks_pending(cx: &mut TestAppCo
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
-        view.sessions = vec![browser_session("current", "/work/main", Some(9), 0)];
+        view.session_list.sessions = vec![browser_session("current", "/work/main", Some(9), 0)];
         view.selected_session_id = Some("current".into());
     });
 
@@ -491,7 +491,7 @@ fn thread_browser_close_thread_closes_selected_session(cx: &mut TestAppContext) 
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
-        view.sessions = vec![browser_session("stale", "/work/main", Some(9), 0)];
+        view.session_list.sessions = vec![browser_session("stale", "/work/main", Some(9), 0)];
         view.selected_session_id = Some("stale".into());
     });
 
@@ -513,7 +513,7 @@ fn thread_browser_close_thread_closes_selected_session(cx: &mut TestAppContext) 
 fn thread_browser_shows_empty_state_without_sessions(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.sessions = Vec::new();
+        view.session_list.sessions = Vec::new();
     });
 
     cx.update_window(window, |_, window, cx| {

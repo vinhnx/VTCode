@@ -98,7 +98,7 @@ fn tag_filter_hides_listed_threads_without_dropping_history(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         seed_projects(&view, cx, &[("/work/alpha", &["work"]), ("/work/beta", &["infra"])]);
         view.update(cx, |view, _| {
-            view.sessions = vec![
+            view.session_list.sessions = vec![
                 session("alpha-thread", "/work/alpha"),
                 session("beta-thread", "/work/beta"),
             ];
@@ -109,7 +109,7 @@ fn tag_filter_hides_listed_threads_without_dropping_history(cx: &mut TestAppCont
         let filtered = view.read(cx).context_sessions();
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].session_id, "alpha-thread");
-        assert_eq!(view.read(cx).sessions.len(), 2, "raw history stays intact");
+        assert_eq!(view.read(cx).session_list.sessions.len(), 2, "raw history stays intact");
         assert!(window.try_find("session-row-beta-thread").is_none());
         assert!(window.try_find("session-row-alpha-thread").is_some());
     })

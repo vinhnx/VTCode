@@ -256,7 +256,7 @@ fn storage_review_lists_oldest_first_and_marks_the_current_session(cx: &mut Test
     let (window, view, mut requests) = open_storage_tab(cx);
     drain_summary_request(&mut requests);
     view.update(cx, |view, _| {
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             review_session_fixture("new", 20, Some(200)),
             review_session_fixture("current", 10, Some(150)),
             review_session_fixture("old", 30, Some(100)),
@@ -295,7 +295,7 @@ fn storage_delete_response_removes_the_row_and_refreshes_usage(cx: &mut TestAppC
     let (window, view, mut requests) = open_storage_tab(cx);
     drain_summary_request(&mut requests);
     view.update(cx, |view, _| {
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             review_session_fixture("gone", 30, Some(100)),
             review_session_fixture("kept", 20, Some(200)),
         ];
@@ -314,6 +314,7 @@ fn storage_delete_response_removes_the_row_and_refreshes_usage(cx: &mut TestAppC
     cx.update(|cx| {
         let ids: Vec<_> = view
             .read(cx)
+            .session_list
             .sessions
             .iter()
             .map(|session| session.session_id.as_str())
@@ -545,7 +546,7 @@ fn storage_back_returns_to_the_summary(cx: &mut TestAppContext) {
 fn storage_capture_only_clones_sessions_for_the_review_view(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        view.sessions = vec![review_session_fixture("old", 30, Some(100))];
+        view.session_list.sessions = vec![review_session_fixture("old", 30, Some(100))];
     });
     // Summary view (the default): no session clone.
     view.update(cx, |view, _| {

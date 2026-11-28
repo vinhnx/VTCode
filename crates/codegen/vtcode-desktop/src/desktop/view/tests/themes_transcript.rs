@@ -6,7 +6,7 @@ fn command_palette_searches_all_loaded_sessions_and_workspace_files(cx: &mut Tes
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
-        view.sessions = (0..16)
+        view.session_list.sessions = (0..16)
             .map(|index| vtcode_desktop_protocol::SessionSummary {
                 session_id: format!("archived-{index}"),
                 title: Some(format!("Archived thread {index}")),

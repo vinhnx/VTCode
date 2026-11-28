@@ -29,7 +29,7 @@ fn seed_trust(
             slash_commands: Vec::new(),
         });
         view.configuration = Some(trust_config(vec![entry("/trusted/project")]));
-        view.session_list_received = true;
+        view.session_list.session_list_received = true;
         cx.notify();
     });
 }

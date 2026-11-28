@@ -294,7 +294,7 @@ impl DesktopView {
     /// row the user just clicked, and only dismisses panels when a load was
     /// actually sent — a running-confirm must keep its backdrop.
     pub(super) fn open_session_row(&mut self, session_id: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.keyboard_focused_session = Some(session_id.clone());
+        self.session_list.keyboard_focused_session = Some(session_id.clone());
         if !self.load_session_from_ui(session_id, window, cx) {
             return false;
         }
@@ -877,7 +877,7 @@ impl DesktopView {
     /// send never desynchronizes the "show more" affordance.
     pub(super) fn request_session_list(&mut self, limit: usize) -> bool {
         if self.request(protocol::method::SESSION_LIST, json!({ keys::LIMIT: limit })) {
-            self.session_list_limit = limit;
+            self.session_list.session_list_limit = limit;
             true
         } else {
             false
@@ -889,6 +889,7 @@ impl DesktopView {
     /// the list.
     pub(super) fn show_more_sessions(&mut self, cx: &mut Context<Self>) {
         let limit = self
+            .session_list
             .session_list_limit
             .saturating_add(SESSION_LIST_PAGE_SIZE)
             .min(protocol::MAX_SESSION_LIST_LIMIT);
@@ -901,7 +902,7 @@ impl DesktopView {
     pub(super) fn apply_session_list(&mut self, result: Value, cx: &mut Context<Self>) {
         match serde_json::from_value::<Vec<SessionSummary>>(result) {
             Ok(mut refreshed) => {
-                self.session_list_received = true;
+                self.session_list.session_list_received = true;
                 let mut session_ids = HashSet::with_capacity(refreshed.len());
                 let has_invalid_session_id = refreshed.iter().any(|session| {
                     session.session_id.trim().is_empty() || !session_ids.insert(session.session_id.as_str())
@@ -915,19 +916,21 @@ impl DesktopView {
                     for session in &mut refreshed {
                         if session.title.as_deref().is_none_or(str::is_empty) {
                             session.title = self
+                                .session_list
                                 .sessions
                                 .iter()
                                 .find(|existing| existing.session_id == session.session_id)
                                 .and_then(|existing| existing.title.clone());
                         }
                     }
-                    self.sessions = refreshed;
+                    self.session_list.sessions = refreshed;
                     // An exact-limit hit below the maximum may hide older
                     // threads. An exact multiple costs one empty refetch;
                     // over-limit answers (older servers ignore the limit)
                     // read as complete.
-                    self.session_list_has_older = self.sessions.len() == self.session_list_limit
-                        && self.session_list_limit < protocol::MAX_SESSION_LIST_LIMIT;
+                    self.session_list.session_list_has_older = self.session_list.sessions.len()
+                        == self.session_list.session_list_limit
+                        && self.session_list.session_list_limit < protocol::MAX_SESSION_LIST_LIMIT;
                     self.prune_tabs();
                     self.continue_pending_workspace_navigation(cx);
                 }

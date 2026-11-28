@@ -115,10 +115,10 @@ impl DesktopView {
     /// browser shows no list, so focus keeps the panel instead of a handle
     /// with no element.
     fn focus_browser_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sessions.is_empty() {
-            self.browser_focus.focus(window, cx);
+        if self.session_list.sessions.is_empty() {
+            self.session_list.browser_focus.focus(window, cx);
         } else {
-            self.browser_list_focus.focus(window, cx);
+            self.session_list.browser_list_focus.focus(window, cx);
         }
     }
 
@@ -572,7 +572,7 @@ impl DesktopView {
                 self.composer_panel.last_escape_press = Some((now, draft));
                 cx.propagate();
             }
-        } else if self.transcript_focus.is_focused(window) || self.session_focus.is_focused(window) {
+        } else if self.transcript_focus.is_focused(window) || self.session_list.session_focus.is_focused(window) {
             // Leave list navigation where it is and return to the composer.
             self.focus_composer(window, cx);
         } else {

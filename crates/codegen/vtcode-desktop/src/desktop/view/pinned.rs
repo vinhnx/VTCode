@@ -77,6 +77,7 @@ impl DesktopView {
             .take(MAX_PINNED_PROJECT_ROWS)
             .collect::<Vec<_>>();
         let mut pinned_threads = self
+            .session_list
             .sessions
             .iter()
             .filter(|session| {
@@ -143,7 +144,7 @@ impl DesktopView {
                 let menu_workspace = workspace.clone();
                 let label = session_display_title(&session_id, session.title.as_deref());
                 let selected = self.selected_session_id.as_deref() == Some(session_id.as_str());
-                let tabbed = self.open_tabs.iter().any(|tab| tab == &session_id);
+                let tabbed = self.session_list.open_tabs.iter().any(|tab| tab == &session_id);
                 // Same gate as the sidebar and browser rows: a disconnected
                 // service or a pending switch must not leave a live shortcut.
                 let enabled = self.load_session_available(&session_id);

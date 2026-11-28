@@ -373,8 +373,8 @@ pub(super) fn click_thread_tab_close(
     session_id: &str,
     cx: &mut gpui_kit::App,
 ) {
-    if let Some(index) = view.read(cx).open_tabs.iter().position(|tab| tab == session_id) {
-        view.update(cx, |view, _| view.tab_strip_scroll.scroll_to_item(index));
+    if let Some(index) = view.read(cx).session_list.open_tabs.iter().position(|tab| tab == session_id) {
+        view.update(cx, |view, _| view.session_list.tab_strip_scroll.scroll_to_item(index));
         window.render_frame(cx);
         window.render_frame(cx);
     }
@@ -703,6 +703,7 @@ mod go_home;
 mod goal_bar;
 mod handoff_notification;
 mod heading_tiers;
+mod history_paging;
 mod inspector_appearance;
 mod inspector_chrome;
 mod inspector_file_tree;

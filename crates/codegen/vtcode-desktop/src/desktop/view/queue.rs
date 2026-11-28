@@ -152,6 +152,7 @@ impl DesktopView {
     /// and queued submits (idempotent: only empty titles are touched).
     pub(super) fn ensure_session_title(&mut self, session_id: &str, prompt: &str) {
         if let Some(entry) = self
+            .session_list
             .sessions
             .iter_mut()
             .find(|session| session.session_id == session_id && session.title.as_deref().is_none_or(str::is_empty))

@@ -195,7 +195,12 @@ impl DesktopView {
         let Some(session_id) = self.selected_session_id.as_deref() else {
             return;
         };
-        if let Some(session) = self.sessions.iter_mut().find(|session| session.session_id == session_id) {
+        if let Some(session) = self
+            .session_list
+            .sessions
+            .iter_mut()
+            .find(|session| session.session_id == session_id)
+        {
             session.completed = completed;
         }
     }

@@ -47,7 +47,7 @@ impl StorageSettingsProps {
         // Only the review view reads the session list; the summary and
         // worktree views skip the clone on every settings render.
         let sessions = if view.storage.view == StorageView::ReviewSessions {
-            view.sessions.clone()
+            view.session_list.sessions.clone()
         } else {
             Vec::new()
         };
@@ -202,7 +202,9 @@ impl DesktopView {
     pub(super) fn apply_session_delete(&mut self, result: Value, cx: &mut Context<Self>) {
         match serde_json::from_value::<protocol::SessionDeleteResult>(result) {
             Ok(outcome) => {
-                self.sessions.retain(|session| session.session_id != outcome.session_id);
+                self.session_list
+                    .sessions
+                    .retain(|session| session.session_id != outcome.session_id);
                 self.remove_tab(&outcome.session_id);
                 self.unpin_deleted_thread(&outcome.session_id, cx);
                 self.request_storage_summary(cx);
@@ -272,6 +274,7 @@ impl DesktopView {
             return;
         }
         let title = self
+            .session_list
             .sessions
             .iter()
             .find(|session| session.session_id == session_id)

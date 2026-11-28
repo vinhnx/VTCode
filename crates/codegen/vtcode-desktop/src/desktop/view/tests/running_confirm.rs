@@ -22,13 +22,13 @@ fn open_running_desktop(
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.workspace = Some(std::env::temp_dir());
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             summary("thread-a", "First thread"),
             summary("thread-b", "Second thread"),
             summary("thread-c", "Third thread"),
         ];
         view.selected_session_id = Some("thread-b".into());
-        view.open_tabs = vec!["thread-a".into(), "thread-b".into(), "thread-c".into()];
+        view.session_list.open_tabs = vec!["thread-a".into(), "thread-b".into(), "thread-c".into()];
         view.running = true;
         view.active_turn_id = Some("turn-1".into());
     });
@@ -104,7 +104,7 @@ fn running_thread_marks_every_surface_and_keeps_new_thread_enabled(cx: &mut Test
         assert_eq!(window.find("browser-session-thread-b").label(), Some("Second thread (running)"));
 
         // The lone-tab header keeps its own marker and new-thread action.
-        view.update(cx, |view, _| view.open_tabs = vec!["thread-b".into()]);
+        view.update(cx, |view, _| view.session_list.open_tabs = vec!["thread-b".into()]);
         window.click("nav-browse-threads", cx);
         window.render_frame(cx);
         assert!(window.try_find("thread-tabs").is_none(), "a lone tab hides the strip");
@@ -171,7 +171,7 @@ fn declining_running_confirm_sends_nothing_and_keeps_state(cx: &mut TestAppConte
             assert_eq!(view.selected_session_id.as_deref(), Some("thread-b"));
             assert!(view.running, "declining never touches the turn");
             assert!(view.armed_running_switch.is_none());
-            assert_eq!(view.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
+            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
         });
     })
     .unwrap();
@@ -519,7 +519,9 @@ fn tab_close_mid_turn_confirms_then_untabs_on_drain(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some(), "closing the running tab confirms");
         assert!(requests.try_recv().is_err());
-        view.update(cx, |view, _| assert_eq!(view.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]));
+        view.update(cx, |view, _| {
+            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"])
+        });
         window.click("running-confirm-stop", cx);
         let _ = take_cancel_pair(&mut requests, "thread-b");
         view.update(cx, |view, cx| {
@@ -529,7 +531,7 @@ fn tab_close_mid_turn_confirms_then_untabs_on_drain(cx: &mut TestAppContext) {
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
         assert_eq!(params["sessionId"].as_str(), Some("thread-c"), "next-first neighbor wins");
         view.update(cx, |view, _| {
-            assert_eq!(view.open_tabs.as_slice(), ["thread-a", "thread-c"], "closed tab untabs at drain");
+            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-c"], "closed tab untabs at drain");
         });
     })
     .unwrap();
@@ -543,11 +545,13 @@ fn tab_close_mid_turn_confirms_then_untabs_on_drain(cx: &mut TestAppContext) {
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(requests.try_recv().is_err(), "declining sends nothing");
-        view.update(cx, |view, _| assert_eq!(view.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]));
+        view.update(cx, |view, _| {
+            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"])
+        });
         click_thread_tab_close(window, &view, "thread-a", cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_none(), "idle tabs untab freely mid-turn");
-        view.update(cx, |view, _| assert_eq!(view.open_tabs.as_slice(), ["thread-b", "thread-c"]));
+        view.update(cx, |view, _| assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-b", "thread-c"]));
     })
     .unwrap();
 
@@ -566,7 +570,7 @@ fn tab_close_mid_turn_confirms_then_untabs_on_drain(cx: &mut TestAppContext) {
         let (method, params) = take_request(&mut requests);
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
         assert_eq!(params["sessionId"].as_str(), Some("thread-a"));
-        view.update(cx, |view, _| assert_eq!(view.open_tabs.as_slice(), ["thread-a"]));
+        view.update(cx, |view, _| assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a"]));
     })
     .unwrap();
 }
@@ -673,7 +677,7 @@ fn browser_row_cancel_returns_focus_to_browser(cx: &mut TestAppContext) {
         assert!(requests.try_recv().is_err());
         assert!(window.try_find("thread-browser").is_some(), "the browser stays open behind the modal");
         assert!(
-            view.read(cx).browser_list_focus.is_focused(window),
+            view.read(cx).session_list.browser_list_focus.is_focused(window),
             "cancel returns focus to the visible route's list"
         );
     })
@@ -761,7 +765,7 @@ fn delete_selected_thread_refused_in_every_state_but_idle_other_still_prompts(cx
         cx.run_until_parked();
         assert!(requests.try_recv().is_err(), "the selected delete sends nothing");
         view.update(cx, |view, _| {
-            assert_eq!(view.sessions.len(), 3);
+            assert_eq!(view.session_list.sessions.len(), 3);
             assert_eq!(
                 view.error.as_deref(),
                 Some("Switch to another thread before deleting this one."),
@@ -779,7 +783,7 @@ fn delete_selected_thread_refused_in_every_state_but_idle_other_still_prompts(cx
     cx.run_until_parked();
     assert!(requests.try_recv().is_err(), "delete waits for the warning prompt answer");
     view.update(cx, |view, _| {
-        assert_eq!(view.sessions.len(), 3);
+        assert_eq!(view.session_list.sessions.len(), 3);
         assert!(view.error.is_none(), "the non-selected delete raises no refusal");
     });
 }
@@ -928,7 +932,7 @@ fn clicking_outside_cancels_the_running_confirm(cx: &mut TestAppContext) {
             assert_eq!(view.selected_session_id.as_deref(), Some("thread-b"));
             assert!(view.running, "clicking away never touches the turn");
             assert!(view.armed_running_switch.is_none());
-            assert_eq!(view.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
+            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
         });
     })
     .unwrap();

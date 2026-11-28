@@ -43,7 +43,7 @@ fn handoff_link_announces_the_thread_and_the_click_lands_on_it(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(canonical.clone());
-            view.sessions = vec![handoff_thread_fixture("thread-a")];
+            view.session_list.sessions = vec![handoff_thread_fixture("thread-a")];
             view.handle_handoff_link(
                 HandoffLink {
                     session_id: "thread-a".into(),
@@ -90,7 +90,7 @@ fn handoff_notice_names_no_session_id(cx: &mut TestAppContext) {
             view.workspace = Some(canonical.clone());
             // The fork is not in the sidebar list yet, exactly as it is on
             // arrival.
-            view.sessions = Vec::new();
+            view.session_list.sessions = Vec::new();
             view.handle_handoff_link(HandoffLink { session_id: fork_id.into(), workspace: canonical }, window, cx);
         });
     })
@@ -116,7 +116,7 @@ fn handoff_link_toasts_in_app_when_the_window_is_focused(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.workspace = Some(canonical.clone());
-            view.sessions = vec![handoff_thread_fixture("thread-a")];
+            view.session_list.sessions = vec![handoff_thread_fixture("thread-a")];
             view.handle_handoff_link(
                 HandoffLink {
                     session_id: "thread-a".into(),
@@ -242,7 +242,7 @@ fn handoff_link_stays_silent_when_notifications_are_disabled(cx: &mut TestAppCon
             view.preferences.notifications.enabled = Some(false);
             view.backend = Some(BackendHandle { commands: tokio::sync::mpsc::channel(4).0 });
             view.workspace = Some(canonical.clone());
-            view.sessions = vec![handoff_thread_fixture("thread-a")];
+            view.session_list.sessions = vec![handoff_thread_fixture("thread-a")];
             view.handle_handoff_link(
                 HandoffLink {
                     session_id: "thread-a".into(),

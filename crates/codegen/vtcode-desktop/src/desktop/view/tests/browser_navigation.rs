@@ -18,7 +18,7 @@ fn browser_fixture(id: &str, workspace: &str, updated_at: Option<u64>) -> vtcode
 fn seed_browser_threads(view: &Entity<DesktopView>, cx: &mut gpui_kit::App) {
     view.update(cx, |view, _| {
         view.workspace = Some(PathBuf::from("/work/beta"));
-        view.sessions = vec![
+        view.session_list.sessions = vec![
             browser_fixture("b-only", "/work/beta", Some(20)),
             browser_fixture("a-old", "/work/alpha", Some(10)),
             browser_fixture("a-new", "/work/alpha", Some(30)),
@@ -33,13 +33,13 @@ fn browser_arrows_follow_visual_order_paint_rail_and_clamp(cx: &mut TestAppConte
         seed_browser_threads(&view, cx);
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).browser_list_focus.is_focused(window), "opening lands in the list");
+        assert!(view.read(cx).session_list.browser_list_focus.is_focused(window), "opening lands in the list");
         // Visual order: current workspace (/work/beta) first, then alpha newest-first.
         let row = window.find("browser-session-row-a-new").bounds();
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-new"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-new"));
         window.render_frame(cx);
         assert!(window.try_find("browser-focus-rail-a-new").is_some(), "highlight paints a rail");
         assert_eq!(window.find("browser-session-row-a-new").bounds(), row, "highlight must not reflow the row");
@@ -47,28 +47,28 @@ fn browser_arrows_follow_visual_order_paint_rail_and_clamp(cx: &mut TestAppConte
         assert_eq!(rail.origin, row.origin, "rail starts at the row's top-left");
         assert_eq!(rail.size.height, row.size.height, "rail spans exactly the row");
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-old"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-old"));
         window.press("down", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("a-old"),
             "navigation clamps at the last thread"
         );
         window.press("up", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-new"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-new"));
         window.render_frame(cx);
         assert!(window.try_find("browser-focus-rail-a-old").is_none(), "rail follows the highlight");
         window.press("up", cx);
         window.press("up", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
         // A stale id (list refreshed underneath) restarts from the edge.
-        view.update(cx, |view, _| view.keyboard_focused_session = Some("thread-gone".into()));
+        view.update(cx, |view, _| view.session_list.keyboard_focused_session = Some("thread-gone".into()));
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
-        view.update(cx, |view, _| view.keyboard_focused_session = None);
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
+        view.update(cx, |view, _| view.session_list.keyboard_focused_session = None);
         window.press("up", cx);
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("a-old"),
             "up from nothing starts at the last thread"
         );
@@ -84,21 +84,25 @@ fn browser_home_end_jump_to_edges_and_empty_browser_is_inert(cx: &mut TestAppCon
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
         window.press("end", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-old"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-old"));
         window.press("home", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
         // Empty browser: no list renders, focus keeps the panel, keys no-op.
         view.update(cx, |view, _| {
-            view.sessions.clear();
-            view.keyboard_focused_session = None;
+            view.session_list.sessions.clear();
+            view.session_list.keyboard_focused_session = None;
         });
         window.render_frame(cx);
         assert!(window.try_find("thread-browser-list").is_none());
         view.update(cx, |view, cx| view.focus_route(Route::Browser, window, cx));
-        assert!(view.read(cx).browser_focus.is_focused(window));
+        assert!(view.read(cx).session_list.browser_focus.is_focused(window));
         for key in ["down", "up", "home", "end", "enter", "backspace"] {
             window.press(key, cx);
-            assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), None, "{key} on an empty browser");
+            assert_eq!(
+                view.read(cx).session_list.keyboard_focused_session.as_deref(),
+                None,
+                "{key} on an empty browser"
+            );
         }
         assert!(view.read(cx).current_route() == Route::Browser, "enter must not dismiss");
     })
@@ -118,7 +122,7 @@ fn browser_enter_loads_highlighted_thread_exactly_once(cx: &mut TestAppContext) 
         window.render_frame(cx);
         window.press("down", cx);
         window.press("down", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-new"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-new"));
         window.press("enter", cx);
         assert_eq!(view.read(cx).session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
         window.render_frame(cx);
@@ -133,7 +137,7 @@ fn browser_enter_loads_highlighted_thread_exactly_once(cx: &mut TestAppContext) 
             "enter lands focus in the composer"
         );
         assert_eq!(
-            view.read(cx).keyboard_focused_session.as_deref(),
+            view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("a-new"),
             "the highlight survives as position memory"
         );
@@ -162,7 +166,7 @@ fn browser_click_anchors_highlight_as_position_memory(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
         window.click("browser-session-a-old", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-old"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-old"));
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "click loads and dismisses");
         // Reopening paints the rail from the anchored position memory.
@@ -190,7 +194,7 @@ fn browser_list_is_one_tab_stop_rows_are_skipped(cx: &mut TestAppContext) {
         seed_browser_threads(&view, cx);
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).browser_list_focus.is_focused(window));
+        assert!(view.read(cx).session_list.browser_list_focus.is_focused(window));
         for _ in 0..6 {
             window.press("tab", cx);
             window.render_frame(cx);
@@ -222,15 +226,15 @@ fn browser_vim_motions_follow_visual_order(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
         window.press("j", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
         window.press("j", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-new"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-new"));
         window.press("k", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
         window.press("shift-g", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("a-old"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("a-old"));
         window.press("g", cx);
-        assert_eq!(view.read(cx).keyboard_focused_session.as_deref(), Some("b-only"));
+        assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("b-only"));
     })
     .unwrap();
 }

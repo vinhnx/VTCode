@@ -3,6 +3,7 @@
 use super::super::{SharedUrlInbox, UrlInbox};
 use super::composer_panel_state::ComposerPanelState;
 use super::inspector_state::InspectorState;
+use super::session_list_state::SessionListState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
@@ -349,14 +350,8 @@ impl DesktopView {
             event_rx,
             event_tx,
             event_drain_task: None,
-            sessions: Vec::new(),
-            session_list_limit: SESSION_LIST_PAGE_SIZE,
-            session_list_has_older: false,
-            session_list_received: false,
+            session_list: SessionListState::new(cx),
             selected_session_id: None,
-            open_tabs: Vec::new(),
-            tab_strip_focus: cx.focus_handle().tab_stop(true),
-            tab_strip_scroll: ScrollHandle::default(),
             active_primary_agent_display: None,
             transcript: Transcript::default(),
             message_scroller,
@@ -381,8 +376,6 @@ impl DesktopView {
             cancel_request_sent: false,
             cancel_sent_turn_id: None,
             transcript_focus: cx.focus_handle().tab_stop(true),
-            session_focus: cx.focus_handle().tab_stop(true),
-            keyboard_focused_session: None,
             keyboard_focused_message: None,
             transcript_flash: None,
             transcript_flash_generation: 0,
@@ -477,8 +470,6 @@ impl DesktopView {
             inspector_motion: NavigationMotion::default(),
             workspace_review: None,
             review_focus: cx.focus_handle().tab_stop(true),
-            browser_focus: cx.focus_handle().tab_stop(true),
-            browser_list_focus: cx.focus_handle().tab_stop(true),
             pinned_section_expanded: true,
             tag_filter_open: false,
             tag_all_open: false,
@@ -527,10 +518,6 @@ impl DesktopView {
             config_rail_scroll: ScrollHandle::default(),
             utilities_scroll: ScrollHandle::default(),
             review_scroll: ScrollHandle::default(),
-            session_scroll: VirtualListScrollHandle::new(),
-            browser_scroll: VirtualListScrollHandle::new(),
-            session_row_sizes: FixedRowSizeCache::default(),
-            browser_row_sizes: FixedRowSizeCache::default(),
             settings_focus: cx.focus_handle().tab_stop(true),
             settings_navigation_focus: cx.focus_handle().tab_stop(true),
             settings_tab: settings::SettingsTab::Appearance,

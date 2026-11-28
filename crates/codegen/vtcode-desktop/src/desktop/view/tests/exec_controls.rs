@@ -23,9 +23,9 @@ fn open_running_desktop(
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.workspace = Some(std::env::temp_dir());
-        view.sessions = vec![summary("thread-a", "First thread")];
+        view.session_list.sessions = vec![summary("thread-a", "First thread")];
         view.selected_session_id = Some("thread-a".into());
-        view.open_tabs = vec!["thread-a".into()];
+        view.session_list.open_tabs = vec!["thread-a".into()];
         view.running = true;
         view.active_turn_id = Some("turn-1".into());
     });

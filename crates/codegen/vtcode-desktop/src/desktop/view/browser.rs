@@ -118,7 +118,7 @@ impl DesktopView {
             let filtered = self.context_sessions();
             let sessions = browser_session_order(&filtered, current.as_deref());
             let order: Vec<&str> = sessions.iter().map(|(_, id)| *id).collect();
-            step_highlight_order(&order, self.keyboard_focused_session.as_deref(), down)
+            step_highlight_order(&order, self.session_list.keyboard_focused_session.as_deref(), down)
                 .and_then(|position| sessions.get(position).map(|(row, id)| (*row, id.to_string())))
         };
         let Some((row, session_id)) = next else {
@@ -142,10 +142,12 @@ impl DesktopView {
     }
 
     fn focus_browser_session_at(&mut self, row: usize, session_id: String, cx: &mut Context<Self>) {
-        self.keyboard_focused_session = Some(session_id);
+        self.session_list.keyboard_focused_session = Some(session_id);
         // Same Kit limitation as the sidebar: `scroll_to_item` pins to the
         // viewport top, so every step re-pins instead of revealing minimally.
-        self.browser_scroll.scroll_to_item(row, gpui_kit::ScrollStrategy::Top);
+        self.session_list
+            .browser_scroll
+            .scroll_to_item(row, gpui_kit::ScrollStrategy::Top);
         cx.notify();
     }
 
@@ -163,7 +165,7 @@ impl DesktopView {
         // projection per visible row would allocate on every frame.
         let sessions = Rc::new(self.context_sessions().into_owned());
         let rows = browser_rows(&sessions, current.as_deref());
-        let sizes = self.browser_row_sizes.get(rows.len(), row_height);
+        let sizes = self.session_list.browser_row_sizes.get(rows.len(), row_height);
         let (primary, foreground, muted, popover) =
             (colors.primary, colors.foreground, colors.muted_foreground, colors.popover);
         let row_colors = colors;
@@ -180,7 +182,7 @@ impl DesktopView {
             div()
                 .id("thread-browser-list")
                 .test_support()
-                .track_focus(&self.browser_list_focus)
+                .track_focus(&self.session_list.browser_list_focus)
                 .key_context(key_context::SESSIONS)
                 .on_action(cx.listener(|view, _: &SessionPrevious, _, cx| view.move_browser_session_focus(false, cx)))
                 .on_action(cx.listener(|view, _: &SessionNext, _, cx| view.move_browser_session_focus(true, cx)))
@@ -247,9 +249,9 @@ impl DesktopView {
                                         let workspace = session.workspace.clone();
                                         let menu_workspace = workspace.clone();
                                         let pinned = view.preferences.pinned.is_thread_pinned(&workspace, &session_id);
-                                        let tabbed = view.open_tabs.iter().any(|tab| tab == &session_id);
-                                        let keyboard_focused =
-                                            view.keyboard_focused_session.as_deref() == Some(session_id.as_str());
+                                        let tabbed = view.session_list.open_tabs.iter().any(|tab| tab == &session_id);
+                                        let keyboard_focused = view.session_list.keyboard_focused_session.as_deref()
+                                            == Some(session_id.as_str());
                                         let accessible_label = if running {
                                             rust_i18n::t!(i18n::SESSION_RUNNING_THREAD_LABEL, thread = label.as_str())
                                                 .to_string()
@@ -348,7 +350,8 @@ impl DesktopView {
                                                         .on_click(cx.listener(move |this, _, window, cx| {
                                                             // Clicking anchors the keyboard highlight as
                                                             // position memory, like sidebar rows.
-                                                            this.keyboard_focused_session = Some(session_id.clone());
+                                                            this.session_list.keyboard_focused_session =
+                                                                Some(session_id.clone());
                                                             if this.load_session_from_ui(session_id.clone(), window, cx)
                                                             {
                                                                 this.close_browser(window, cx);
@@ -371,16 +374,16 @@ impl DesktopView {
                                 .collect::<Vec<_>>()
                         },
                     )
-                    .track_scroll(&self.browser_scroll),
+                    .track_scroll(&self.session_list.browser_scroll),
                 )
-                .child(Scrollbar::vertical(&self.browser_scroll))
+                .child(Scrollbar::vertical(&self.session_list.browser_scroll))
                 .into_any_element()
         };
         dismissable_route_page(
             div()
                 .id("thread-browser")
                 .test_support()
-                .track_focus(&self.browser_focus)
+                .track_focus(&self.session_list.browser_focus)
                 .role(gpui_kit::Role::Dialog)
                 .aria_label(title.clone())
                 .size_full()
@@ -443,7 +446,7 @@ impl DesktopView {
                         .px_3()
                         .pb_3()
                         .child(content)
-                        .when(self.session_list_has_older, |panel| {
+                        .when(self.session_list.session_list_has_older, |panel| {
                             panel.child(self.render_session_list_more("browser-list-more", cx))
                         }),
                 ),
