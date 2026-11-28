@@ -738,7 +738,7 @@ fn settings_search_palette_to_connections_refreshes_webmcp_status(cx: &mut TestA
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Connections);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Connections);
         assert!(window.try_find("connections-settings").is_some());
     })
     .unwrap();
@@ -762,7 +762,7 @@ fn splash_command_opens_connection_status_and_refreshes_webmcp(cx: &mut TestAppC
                 .update(cx, |state, cx| state.set_value("/splash", window, cx));
             view.submit_prompt(window, cx);
             assert!(view.current_route() == Route::Settings);
-            assert_eq!(view.settings_tab, super::super::settings::SettingsTab::Connections);
+            assert_eq!(view.settings_page.settings_tab, super::super::settings::SettingsTab::Connections);
             assert!(!view.running, "a diagnostics command must not start an agent turn");
         });
         window.render_frame(cx);
@@ -785,7 +785,7 @@ fn local_service_settings_expose_the_negotiated_connection(cx: &mut TestAppConte
     let (commands, _requests) = tokio::sync::mpsc::channel(1);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = super::super::settings::SettingsTab::Connections;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::Connections;
             view.backend = Some(BackendHandle { commands });
             view.service_info = Some(vtcode_desktop_protocol::InitializeResult {
                 protocol: vtcode_desktop_protocol::PROTOCOL_VERSION,

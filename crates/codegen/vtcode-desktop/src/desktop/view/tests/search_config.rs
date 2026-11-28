@@ -52,7 +52,7 @@ fn license_settings_are_discoverable_and_have_an_accessible_action(cx: &mut Test
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::About);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::About);
         assert_eq!(window.find("about-settings-license").role(), Some(gpui_kit::Role::Button));
         assert_eq!(window.find("about-settings-license").label(), Some("VT Code license"));
         assert_eq!(window.find("about-settings-acknowledgments").label(), Some("Acknowledgments"));
@@ -121,7 +121,7 @@ fn settings_search_matches_singular_and_plural_theme_queries(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Appearance);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Appearance);
     })
     .unwrap();
     reopen_settings_search(window, &view, cx);
@@ -199,7 +199,7 @@ fn settings_search_filters_categories_and_cli_config_paths(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Appearance);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Appearance);
 
         view.update(cx, |view, cx| view.open_settings_search_palette(window, cx));
         window.render_frame(cx);
@@ -376,10 +376,10 @@ fn cli_config_page_keeps_header_fixed_while_catalog_scrolls_in_short_windows(cx:
             footer.origin.y >= content.origin.y,
             "the notes trail inside the catalog scroll region: {content:?} {footer:?}"
         );
-        let before = view.read(cx).settings_scroll.offset().y;
+        let before = view.read(cx).settings_page.settings_scroll.offset().y;
         window.scroll("cli-config-page-content", gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-300.))), cx);
         window.render_frame(cx);
-        assert!(view.read(cx).settings_scroll.offset().y < before, "the catalog scrolls");
+        assert!(view.read(cx).settings_page.settings_scroll.offset().y < before, "the catalog scrolls");
         assert_eq!(
             window.find("cli-config-header").bounds(),
             header,

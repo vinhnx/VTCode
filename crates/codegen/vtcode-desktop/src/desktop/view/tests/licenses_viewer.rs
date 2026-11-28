@@ -8,7 +8,7 @@ fn open_via_settings(window: AnyWindowHandle, view: &Entity<DesktopView>, cx: &m
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::VtCode;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::VtCode;
         });
         window.render_frame(cx);
     })
@@ -54,9 +54,9 @@ fn scroll_settings_into_view(
         cx.update_window(window, |_, window, cx| {
             if legacy {
                 view.update(cx, |view, cx| {
-                    let mut offset = view.settings_scroll.offset();
+                    let mut offset = view.settings_page.settings_scroll.offset();
                     offset.y += step;
-                    view.settings_scroll.set_offset(offset);
+                    view.settings_page.settings_scroll.set_offset(offset);
                     cx.notify();
                 });
             } else {
@@ -137,7 +137,7 @@ fn about_page_rows_open_the_viewer_at_their_document(cx: &mut TestAppContext) {
     open_via_settings(window, &view, cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
     })

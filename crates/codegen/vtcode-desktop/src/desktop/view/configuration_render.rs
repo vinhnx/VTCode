@@ -59,7 +59,7 @@ impl ConfigPageProps {
             row_limit: view.config_page.config_visible_row_limit,
             can_reload: view.can_reload_cli_settings(),
             rail_scroll: view.config_page.config_rail_scroll.clone(),
-            settings_scroll: view.settings_scroll.clone(),
+            settings_scroll: view.settings_page.settings_scroll.clone(),
             focus_handle: view.focus_handle.clone(),
             curated: curated_overview::CuratedProps::capture(view),
         }

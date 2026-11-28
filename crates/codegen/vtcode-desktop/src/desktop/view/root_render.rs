@@ -283,7 +283,7 @@ impl Render for DesktopView {
             self.route_motion
                 .update(route, route == Route::Workspace, false, cx.background_executor().now());
         if route_changed && route == Route::Settings {
-            self.settings_motion = NavigationMotion::default();
+            self.settings_page.settings_motion = NavigationMotion::default();
         }
         if !inspector_visible || route != Route::Workspace || route_changed {
             self.inspector_motion = NavigationMotion::default();

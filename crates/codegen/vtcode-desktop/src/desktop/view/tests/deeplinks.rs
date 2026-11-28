@@ -69,7 +69,7 @@ fn go_slash_opens_destinations_config_and_reports_unknown(cx: &mut TestAppContex
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Shortcuts);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Shortcuts);
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {

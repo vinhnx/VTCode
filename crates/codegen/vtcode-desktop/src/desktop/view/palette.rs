@@ -418,7 +418,9 @@ impl DesktopView {
                 };
                 family.as_deref() == selected
             }
-            PaletteAction::SelectSettingsTab(tab) => !self.config_page.config_page_open && self.settings_tab == *tab,
+            PaletteAction::SelectSettingsTab(tab) => {
+                !self.config_page.config_page_open && self.settings_page.settings_tab == *tab
+            }
             PaletteAction::OpenDeepLink(link) => {
                 matches!(link.as_ref(), deeplinks::DeepLink::Route(route) if self.current_route() == *route)
             }

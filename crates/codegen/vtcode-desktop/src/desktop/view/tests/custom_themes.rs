@@ -6,7 +6,7 @@ use super::*;
 fn open_appearance(window: &mut gpui_kit::Window, view: &Entity<DesktopView>, cx: &mut gpui_kit::App) {
     view.update(cx, |view, cx| view.open_settings(window, cx));
     window.render_frame(cx);
-    assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Appearance);
+    assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Appearance);
 }
 
 fn set_name(view: &Entity<DesktopView>, name: &str, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {

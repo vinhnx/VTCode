@@ -18,6 +18,7 @@ use super::resource_preview_state::ResourcePreviewState;
 use super::restored_history_state::RestoredHistoryState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
+use super::settings_page_state::SettingsPageState;
 use super::settings_selects_state::SettingsSelectsState;
 use super::shortcut_editor_state::ShortcutEditorState;
 use super::submission_drafts_state::SubmissionDraftsState;
@@ -462,7 +463,7 @@ impl DesktopView {
             route_history: RouteHistory::new(),
             route_motion: NavigationMotion::default(),
             chat_motion: NavigationMotion::default(),
-            settings_motion: NavigationMotion::default(),
+            settings_page: SettingsPageState::new(cx),
             inspector_motion: NavigationMotion::default(),
             workspace_review: None,
             review_focus: cx.focus_handle().tab_stop(true),
@@ -497,13 +498,8 @@ impl DesktopView {
                 theme_grid_dark,
                 theme_editor,
             },
-            settings_scroll: ScrollHandle::default(),
-            settings_nav_scroll: ScrollHandle::default(),
             utilities_scroll: ScrollHandle::default(),
             review_scroll: ScrollHandle::default(),
-            settings_focus: cx.focus_handle().tab_stop(true),
-            settings_navigation_focus: cx.focus_handle().tab_stop(true),
-            settings_tab: settings::SettingsTab::Appearance,
             storage: storage::StorageState::default(),
             webmcp_panel: WebmcpPanelState::new(webmcp_origin_input),
             models: Vec::new(),

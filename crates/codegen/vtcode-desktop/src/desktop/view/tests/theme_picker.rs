@@ -437,7 +437,7 @@ fn theme_slash_action_notifies_when_settings_already_open(cx: &mut TestAppContex
     // so the arm itself must notify for the tab switch.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -464,7 +464,7 @@ fn theme_slash_action_notifies_when_settings_already_open(cx: &mut TestAppContex
     .unwrap();
     cx.update(|_| {});
     cx.update(|cx| {
-        assert_eq!(view.read(cx).settings_tab, SettingsTab::Appearance);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Appearance);
     });
     // At-least-once: fire counts multiply once the view has rendered (live
     // window invalidators), so only the delta is meaningful — and without

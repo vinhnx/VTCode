@@ -68,9 +68,11 @@ impl DesktopView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let _changed = self
+            .settings_page
             .settings_motion
             .update(page_ix, false, false, cx.background_executor().now());
-        self.settings_motion
+        self.settings_page
+            .settings_motion
             .fade(div().flex_1().min_h_0().min_w_0().flex().flex_col().child(content), true, window, cx)
             .into_any_element()
     }

@@ -49,7 +49,7 @@ fn about_surfaces_use_the_monochrome_brand_mark(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.close_about(window, cx);
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
     })

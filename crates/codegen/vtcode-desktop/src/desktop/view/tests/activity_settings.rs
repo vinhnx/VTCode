@@ -727,7 +727,7 @@ fn settings_navigation_stays_fixed_while_settings_content_scrolls(cx: &mut TestA
         window.scroll("settings-content", gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-240.))), cx);
         window.render_frame(cx);
 
-        let offset = view.read(cx).settings_scroll.offset().y;
+        let offset = view.read(cx).settings_page.settings_scroll.offset().y;
         assert!(offset != px(0.), "settings content should scroll independently");
         assert_eq!(window.find("settings-navigation").bounds(), navigation_before);
     })

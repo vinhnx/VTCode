@@ -487,7 +487,7 @@ fn computer_use_composer_badge_follows_the_master_switch(cx: &mut TestAppContext
         window.render_frame(cx);
         view.update(cx, |view, _| {
             assert_eq!(view.current_route(), Route::Settings);
-            assert_eq!(view.settings_tab, SettingsTab::ComputerUse);
+            assert_eq!(view.settings_page.settings_tab, SettingsTab::ComputerUse);
         });
 
         view.update(cx, |view, _| {
@@ -530,7 +530,7 @@ fn computer_use_decisions_badge_needs_both_switches_and_opens_settings(cx: &mut 
         window.render_frame(cx);
         view.update(cx, |view, _| {
             assert_eq!(view.current_route(), Route::Settings);
-            assert_eq!(view.settings_tab, SettingsTab::ComputerUse);
+            assert_eq!(view.settings_page.settings_tab, SettingsTab::ComputerUse);
         });
     })
     .unwrap();

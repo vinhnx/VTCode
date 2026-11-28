@@ -93,7 +93,7 @@ fn storage_keyboard_navigation_requests_summary_once(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Storage);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Storage);
     });
     // Cycling to Storage passes through Connections, which refreshes live
     // status like the storage summary.
@@ -107,7 +107,7 @@ fn storage_reopened_page_settles_fully_on_screen(cx: &mut TestAppContext) {
     let (window, view, _requests) = open_storage_tab(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Storage);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Storage);
         let viewport = window.viewport_size();
         let review = window.find("storage-review").bounds();
         assert!(
@@ -205,11 +205,14 @@ fn kit_sidebar_click_fetches_the_storage_summary(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         assert!(requests.try_recv().is_err(), "no fetch before Storage displays");
-        assert_eq!(view.read(cx).settings_motion.started_at, None);
+        assert_eq!(view.read(cx).settings_page.settings_motion.started_at, None);
         window.click("0-6", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).settings_motion.started_at.is_some(), "the visible Kit page starts a reveal");
-        assert!(!view.read(cx).settings_motion.returning);
+        assert!(
+            view.read(cx).settings_page.settings_motion.started_at.is_some(),
+            "the visible Kit page starts a reveal"
+        );
+        assert!(!view.read(cx).settings_page.settings_motion.returning);
     })
     .unwrap();
     drain_summary_request(&mut requests);

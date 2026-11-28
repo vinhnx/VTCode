@@ -206,7 +206,7 @@ fn update_notification_click_lands_on_about_update_status(cx: &mut TestAppContex
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings, "an offer lands on Settings");
-        assert_eq!(view.read(cx).settings_tab, SettingsTab::About, "on the About page");
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::About, "on the About page");
         assert!(!view.read(cx).about_panel.changelog_open, "never opens notes for an uninstalled release");
         assert!(window.try_find("about-settings-check-for-updates").is_some(), "Update status actions are visible");
     })
@@ -734,7 +734,7 @@ fn open_about_settings(window: AnyWindowHandle, view: &Entity<DesktopView>, cx: 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.open_settings(window, cx);
-            view.settings_tab = SettingsTab::About;
+            view.settings_page.settings_tab = SettingsTab::About;
         });
         window.render_frame(cx);
     })
@@ -890,7 +890,7 @@ fn about_pane_never_requests_a_status_while_rendering(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.open_settings(window, cx);
-            view.settings_tab = SettingsTab::About;
+            view.settings_page.settings_tab = SettingsTab::About;
         });
         window.render_frame(cx);
     })

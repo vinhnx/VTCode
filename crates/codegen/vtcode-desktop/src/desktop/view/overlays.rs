@@ -262,7 +262,7 @@ impl DesktopView {
         self.route_history.open(Route::Settings);
         // One native read per open; render and scroll use the cache.
         self.refresh_login_item_status(cx);
-        if self.settings_tab == settings::SettingsTab::Storage {
+        if self.settings_page.settings_tab == settings::SettingsTab::Storage {
             self.maybe_request_storage_summary(cx);
         }
         // The page embeds in the content slot (see root_render), so opening
@@ -325,9 +325,12 @@ impl DesktopView {
             self.close_palette(window, cx);
         } else if self.config_page.config_page_open {
             self.config_page.config_page_open = false;
-            let _changed =
-                self.settings_motion
-                    .update(self.settings_page_index(), true, false, cx.background_executor().now());
+            let _changed = self.settings_page.settings_motion.update(
+                self.settings_page_index(),
+                true,
+                false,
+                cx.background_executor().now(),
+            );
             self.focus_route(Route::Settings, window, cx);
             cx.notify();
         } else if self.route_history.can_back() {

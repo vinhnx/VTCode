@@ -348,7 +348,7 @@ impl DesktopView {
             option_select,
             initial: text,
         });
-        self.config_page.config_editor_return_focus = Some(self.settings_focus.clone());
+        self.config_page.config_editor_return_focus = Some(self.settings_page.settings_focus.clone());
         cx.on_next_frame(window, |view, window, cx| {
             let option_select = view
                 .config_page

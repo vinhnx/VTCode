@@ -197,7 +197,7 @@ impl DesktopView {
     /// so leaving Appearance discards it and folds the section back to its
     /// default.
     pub(super) fn select_settings_tab(&mut self, tab: settings::SettingsTab) {
-        self.settings_tab = tab;
+        self.settings_page.settings_tab = tab;
         self.config_page.config_page_open = false;
         if tab != settings::SettingsTab::Appearance {
             self.theme_picker.theme_editor.draft = None;

@@ -10,7 +10,7 @@ fn menu_bar_setting_keeps_the_window_and_draft_when_closed(cx: &mut TestAppConte
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("keep this draft", window, cx));
-            view.settings_tab = super::super::settings::SettingsTab::VtCode;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -39,7 +39,7 @@ fn contrast_slider_keyboard_changes_persist_and_reset(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = super::super::settings::SettingsTab::Accessibility;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::Accessibility;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);

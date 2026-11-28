@@ -90,9 +90,9 @@ fn scroll_config_show_more_into_view(
             return;
         }
         view.update(cx, |view, cx| {
-            let mut offset = view.settings_scroll.offset();
+            let mut offset = view.settings_page.settings_scroll.offset();
             offset.y -= px(600.);
-            view.settings_scroll.set_offset(offset);
+            view.settings_page.settings_scroll.set_offset(offset);
             cx.notify();
         });
         window.render_frame(cx);

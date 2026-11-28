@@ -11,7 +11,7 @@ fn launch_at_login_toggle_applies_and_persists_intent(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -92,7 +92,7 @@ fn approval_pending_shows_the_settings_shortcut(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -121,7 +121,7 @@ fn vtcode_page_renders_cached_login_status_not_live_status(cx: &mut TestAppConte
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -153,7 +153,7 @@ fn palette_jump_to_vtcode_refreshes_login_status(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::Appearance;
+            view.settings_page.settings_tab = SettingsTab::Appearance;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -185,7 +185,7 @@ fn settings_open_refreshes_login_status(cx: &mut TestAppContext) {
     cx.update(|cx| login_items::test_override(Some(LoginItemStatus::RequiresApproval), cx));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -203,7 +203,7 @@ fn sidebar_select_to_vtcode_refreshes_login_status(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 600., 700.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::Appearance;
+            view.settings_page.settings_tab = SettingsTab::Appearance;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -227,7 +227,7 @@ fn slash_settings_to_vtcode_refreshes_login_status(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::Appearance;
+            view.settings_page.settings_tab = SettingsTab::Appearance;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -303,7 +303,7 @@ fn settings_slash_action_notifies_when_settings_already_open(cx: &mut TestAppCon
     // so the arm itself must notify for the tab switch and refresh.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::Appearance;
+            view.settings_page.settings_tab = SettingsTab::Appearance;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -333,7 +333,7 @@ fn settings_slash_action_notifies_when_settings_already_open(cx: &mut TestAppCon
     .unwrap();
     cx.update(|_| {});
     cx.update(|cx| {
-        assert_eq!(view.read(cx).settings_tab, SettingsTab::VtCode);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::VtCode);
         assert_eq!(view.read(cx).login_item_status, Some(LoginItemStatus::RequiresApproval));
     });
     // At-least-once: fire counts multiply once the view has rendered (live

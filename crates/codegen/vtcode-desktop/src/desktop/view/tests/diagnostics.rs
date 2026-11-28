@@ -6,7 +6,7 @@ fn open_vtcode_settings(view: &Entity<DesktopView>, window: AnyWindowHandle, cx:
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);

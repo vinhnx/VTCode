@@ -116,10 +116,10 @@ impl DesktopView {
                 if self.palette_panel.palette.is_some() {
                     self.close_palette(window, cx);
                 }
-                self.settings_tab = tab.unwrap_or(settings::SettingsTab::Appearance);
+                self.settings_page.settings_tab = tab.unwrap_or(settings::SettingsTab::Appearance);
                 self.clear_submitted_command(window, cx);
                 self.open_settings(window, cx);
-                if self.settings_tab == settings::SettingsTab::VtCode {
+                if self.settings_page.settings_tab == settings::SettingsTab::VtCode {
                     self.refresh_login_item_status(cx);
                 }
                 // open_settings early-returns (without notifying) when
@@ -192,7 +192,7 @@ impl DesktopView {
                     self.apply_theme(canonical, window, cx);
                     self.sync_theme_to_cli(cx);
                 } else {
-                    self.settings_tab = settings::SettingsTab::Appearance;
+                    self.settings_page.settings_tab = settings::SettingsTab::Appearance;
                     self.clear_submitted_command(window, cx);
                     self.open_settings(window, cx);
                     // Already-open settings early-return above without

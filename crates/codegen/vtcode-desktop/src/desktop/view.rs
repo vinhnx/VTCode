@@ -230,6 +230,8 @@ mod restored_history_state;
 use restored_history_state::RestoredHistoryState;
 mod submission_drafts_state;
 use submission_drafts_state::SubmissionDraftsState;
+mod settings_page_state;
+use settings_page_state::SettingsPageState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -436,6 +438,8 @@ struct DesktopView {
     pub(super) restored_history: RestoredHistoryState,
     /// In-flight, first-session, and retained submission drafts.
     pub(super) submissions: SubmissionDraftsState,
+    /// Settings tab, section fade, scroll positions, and focus stops.
+    pub(super) settings_page: SettingsPageState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -514,7 +518,6 @@ struct DesktopView {
     route_history: RouteHistory,
     route_motion: NavigationMotion<Route>,
     chat_motion: NavigationMotion<(Option<String>, bool)>,
-    settings_motion: NavigationMotion<usize>,
     inspector_motion: NavigationMotion<InspectorTab>,
     workspace_review: Option<WorkspaceReviewState>,
     review_focus: FocusHandle,
@@ -522,13 +525,8 @@ struct DesktopView {
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
     git_branch: Option<String>,
-    settings_scroll: ScrollHandle,
-    settings_nav_scroll: ScrollHandle,
     utilities_scroll: ScrollHandle,
     review_scroll: ScrollHandle,
-    settings_focus: FocusHandle,
-    settings_navigation_focus: FocusHandle,
-    settings_tab: settings::SettingsTab,
     storage: storage::StorageState,
     models: Vec<protocol::ModelInfo>,
     /// Mirrors `window.is_fullscreen()` for the native menu labels.

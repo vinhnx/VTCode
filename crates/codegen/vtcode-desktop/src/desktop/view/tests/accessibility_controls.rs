@@ -9,7 +9,7 @@ fn high_contrast_switch_drives_the_slider_and_restores_a_custom_value(cx: &mut T
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.set_contrast(60.0, window, cx);
-            view.settings_tab = SettingsTab::Accessibility;
+            view.settings_page.settings_tab = SettingsTab::Accessibility;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -139,7 +139,7 @@ fn contrast_slider_is_a_single_keyboard_stop(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_tab = SettingsTab::Accessibility;
+            view.settings_page.settings_tab = SettingsTab::Accessibility;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);

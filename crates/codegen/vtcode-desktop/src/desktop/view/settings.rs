@@ -94,7 +94,7 @@ impl DesktopView {
             div()
                 .id("settings-panel")
                 .test_support()
-                .track_focus(&self.settings_focus)
+                .track_focus(&self.settings_page.settings_focus)
                 .role(gpui_kit::Role::Dialog)
                 .aria_label(title.clone())
                 .relative()
@@ -295,7 +295,7 @@ impl DesktopView {
         div()
             .id("settings-navigation")
             .test_support()
-            .track_focus(&self.settings_navigation_focus)
+            .track_focus(&self.settings_page.settings_navigation_focus)
             .when(!self.capture_suppresses_bindings(window), |nav| nav.key_context(key_context::SETTINGS))
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.settings.categories").to_string())
@@ -347,7 +347,7 @@ impl DesktopView {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .dispatches_desktop_action(OpenSettingsSearch, self.focus_handle.clone()),
             )
-            .child(scroll_column("settings-nav-list", &self.settings_nav_scroll, entries))
+            .child(scroll_column("settings-nav-list", &self.settings_page.settings_nav_scroll, entries))
             .into_any_element()
     }
 
@@ -370,8 +370,8 @@ impl DesktopView {
             let wide = window.viewport_size().width >= px(configuration_render::CONFIG_WIDE_VIEWPORT);
             return self.render_cli_config_page(wide, cx);
         }
-        let title = self.settings_tab.label();
-        let page = match self.settings_tab {
+        let title = self.settings_page.settings_tab.label();
+        let page = match self.settings_page.settings_tab {
             SettingsTab::VtCode => self.render_vtcode_settings(cx),
             SettingsTab::Appearance => self.render_appearance_settings(cx),
             SettingsTab::Accessibility => self.render_accessibility_settings(cx),
@@ -399,7 +399,7 @@ impl DesktopView {
                     .child(content_page_title(title, &cx.theme().colors)),
             )
             .child(page);
-        scroll_column("settings-content", &self.settings_scroll, content).into_any_element()
+        scroll_column("settings-content", &self.settings_page.settings_scroll, content).into_any_element()
     }
 
     pub(super) fn set_ui_language(&mut self, language: UiLanguage, window: &mut Window, cx: &mut Context<Self>) {
@@ -465,9 +465,9 @@ impl DesktopView {
     /// sidebar is click-only until upstream keyboard navigation lands).
     pub(super) fn focus_settings_selection(&self, window: &mut Window, cx: &mut App) {
         if Self::settings_use_legacy_layout(window) {
-            self.settings_navigation_focus.focus(window, cx);
+            self.settings_page.settings_navigation_focus.focus(window, cx);
         } else {
-            self.settings_focus.focus(window, cx);
+            self.settings_page.settings_focus.focus(window, cx);
         }
     }
 
@@ -483,7 +483,7 @@ impl DesktopView {
         cx: &mut Context<Self>,
         act: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>),
     ) {
-        if self.settings_focus.is_focused(window) {
+        if self.settings_page.settings_focus.is_focused(window) {
             act(self, window, cx);
         } else {
             cx.propagate();
@@ -497,7 +497,7 @@ impl DesktopView {
         let current = if self.config_page.config_page_open {
             SettingsPage::Configuration
         } else {
-            SettingsPage::Tab(self.settings_tab)
+            SettingsPage::Tab(self.settings_page.settings_tab)
         };
         SettingsPage::ALL.iter().position(|page| *page == current).unwrap_or_default()
     }
@@ -517,7 +517,7 @@ impl DesktopView {
         if page == SettingsPage::Configuration {
             self.config_page.config_page_open = true;
             if reveal {
-                self.settings_nav_scroll.scroll_to_item(index);
+                self.settings_page.settings_nav_scroll.scroll_to_item(index);
             }
             self.focus_settings_selection(window, cx);
             cx.notify();
@@ -548,7 +548,7 @@ impl DesktopView {
             self.request_webmcp_status();
         }
         if reveal {
-            self.settings_nav_scroll.scroll_to_item(index);
+            self.settings_page.settings_nav_scroll.scroll_to_item(index);
         }
         self.focus_settings_selection(window, cx);
         cx.notify();

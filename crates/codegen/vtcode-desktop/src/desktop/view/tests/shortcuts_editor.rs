@@ -372,7 +372,7 @@ fn command_palette_badges_shortcuts_and_deeplinks_to_shortcut_settings(cx: &mut 
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).settings_tab, super::super::settings::SettingsTab::Shortcuts);
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Shortcuts);
     })
     .unwrap();
 }

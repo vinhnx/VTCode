@@ -238,7 +238,7 @@ fn escape_closes_cli_config_editor_before_the_settings_page(cx: &mut TestAppCont
         window.render_frame(cx);
         assert!(view.read(cx).config_page.config_editor.is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert!(view.read(cx).settings_focus.contains_focused(window, cx));
+        assert!(view.read(cx).settings_page.settings_focus.contains_focused(window, cx));
         window.press("escape", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() != Route::Settings);

@@ -104,7 +104,7 @@ impl DesktopView {
     }
 
     pub(super) fn open_cli_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings_tab = super::settings::SettingsTab::Connections;
+        self.settings_page.settings_tab = super::settings::SettingsTab::Connections;
         self.open_settings(window, cx);
         cx.notify();
     }

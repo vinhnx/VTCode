@@ -371,7 +371,7 @@ fn check_for_updates_button_requests_a_live_check(cx: &mut TestAppContext) {
             view.apply_theme(crate::desktop::themes::ThemeId::ciapre::BLUE.into(), window, cx);
             view.backend = Some(BackendHandle { commands });
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
         assert!(window.try_find("about-settings-check-for-updates").is_some(), "the update check lives on About");
@@ -403,7 +403,7 @@ fn offered_update_gains_an_install_action_that_requests_install(cx: &mut TestApp
             view.backend = Some(BackendHandle { commands });
             view.apply_update_status(update_status_json("0.181.7", Some("0.181.8"), true));
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
 
@@ -434,7 +434,7 @@ fn an_up_to_date_build_offers_no_install_action(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.apply_update_status(update_status_json("0.181.8", None, false));
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
 
@@ -455,7 +455,7 @@ fn install_progress_drives_the_row_description_and_retires_the_action(cx: &mut T
         view.update(cx, |view, cx| {
             view.apply_update_status(update_status_json("0.181.7", Some("0.181.8"), true));
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
         assert!(window.try_find("about-settings-install-update").is_some());
@@ -498,7 +498,7 @@ fn a_failed_install_re_arms_the_action(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.apply_update_status(update_status_json("0.181.7", Some("0.181.8"), true));
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
         });
         window.render_frame(cx);
 
@@ -777,7 +777,7 @@ fn system_notification_click_opens_update_settings(cx: &mut TestAppContext) {
     cx.update_window(window, |_, _, cx| {
         let view = view.read(cx);
         assert!(view.current_route() == Route::Settings, "click opens settings");
-        assert_eq!(view.settings_tab, super::super::settings::SettingsTab::About);
+        assert_eq!(view.settings_page.settings_tab, super::super::settings::SettingsTab::About);
     })
     .unwrap();
 }
@@ -972,7 +972,7 @@ fn completed_install_with_gatekeeper_names_the_approval_step(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.apply_update_status(update_status_json("0.181.7", Some("0.181.8"), true));
             view.open_settings(window, cx);
-            view.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
             view.handle_update_install_progress(vtcode_desktop_protocol::UpdateInstallState::Completed {
                 version: "0.181.8".into(),
                 needs_gatekeeper_approval: true,
