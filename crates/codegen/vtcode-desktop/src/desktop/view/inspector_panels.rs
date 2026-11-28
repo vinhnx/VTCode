@@ -169,6 +169,7 @@ impl DesktopView {
         let activity_revision = self.transcript.activity_revision();
         let restored_revision = self.restored_history.restored_activity_revision;
         if let Some(hit) = self
+            .inspector
             .activity_projection_cache
             .as_ref()
             .and_then(|cache| cache.get(activity_revision, restored_revision))
@@ -181,7 +182,7 @@ impl DesktopView {
             inspector::activity_rows(&self.transcript, &self.restored_history.restored_activity),
         );
         let shared = cache.shared();
-        self.activity_projection_cache = Some(cache);
+        self.inspector.activity_projection_cache = Some(cache);
         shared
     }
 
@@ -190,25 +191,23 @@ impl DesktopView {
     pub(super) fn cached_output_view(&mut self) -> (Option<Rc<inspector::OutputView>>, gpui_kit::SharedString) {
         let transcript_revision = self.transcript.revision();
         let restored_revision = self.restored_history.restored_activity_revision;
-        if let Some(hit) = self
-            .output_view_cache
-            .as_ref()
-            .and_then(|cache| cache.get(transcript_revision, restored_revision, self.selected_output_id.as_deref()))
-        {
+        if let Some(hit) = self.inspector.output_view_cache.as_ref().and_then(|cache| {
+            cache.get(transcript_revision, restored_revision, self.inspector.selected_output_id.as_deref())
+        }) {
             return hit;
         }
         let cache = inspector::OutputViewCache::fresh(
             transcript_revision,
             restored_revision,
-            self.selected_output_id.clone(),
+            self.inspector.selected_output_id.clone(),
             inspector::output_for(
                 &self.transcript,
                 &self.restored_history.restored_activity,
-                self.selected_output_id.as_deref(),
+                self.inspector.selected_output_id.as_deref(),
             ),
         );
         let shared = cache.shared();
-        self.output_view_cache = Some(cache);
+        self.inspector.output_view_cache = Some(cache);
         shared
     }
 
@@ -495,9 +494,9 @@ impl DesktopView {
         // the bounded tail can change even when its length stays constant.
         // A reader who scrolled up keeps
         // their offset; the jump button below resumes following.
-        if self.inspector.output_follow_selection != self.selected_output_id {
+        if self.inspector.output_follow_selection != self.inspector.selected_output_id {
             self.inspector.output_scroll.set_offset(point(px(0.), px(0.)));
-            self.inspector.output_follow_selection = self.selected_output_id.clone();
+            self.inspector.output_follow_selection = self.inspector.selected_output_id.clone();
         }
         let changed = self.inspector.output_tail_seen.as_ref() != Some(&tail);
         self.inspector.output_tail_seen = Some(tail.clone());
@@ -506,6 +505,7 @@ impl DesktopView {
         }
         let pinned = output_pinned_to_bottom(&self.inspector.output_scroll);
         let is_selected_output = self
+            .inspector
             .selected_output_id
             .as_deref()
             .is_some_and(|selected| selected == output.id || selected == output.row_id);
@@ -552,7 +552,7 @@ impl DesktopView {
                             .accessibility_label(rust_i18n::t!("app.inspector.follow_latest").to_string())
                             .tooltip(rust_i18n::t!("app.inspector.follow_latest_tooltip").to_string())
                             .on_click(cx.listener(|view, _, _, cx| {
-                                view.selected_output_id = None;
+                                view.inspector.selected_output_id = None;
                                 cx.notify();
                             })),
                     )

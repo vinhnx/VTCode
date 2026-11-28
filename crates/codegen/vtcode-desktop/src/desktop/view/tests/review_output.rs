@@ -165,7 +165,7 @@ fn merged_shell_row_opens_its_canonical_capture(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("tool-open-output-call", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).selected_output_id.as_deref(), Some("capture"));
+        assert_eq!(view.read(cx).inspector.selected_output_id.as_deref(), Some("capture"));
         assert_eq!(window.find("output-body").label(), Some("compiler output"));
         assert!(window.try_find("tool-capture").is_none());
     })
@@ -280,7 +280,7 @@ fn merged_restored_row_pages_by_its_capture_identity(cx: &mut TestAppContext) {
             }
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("archive-session".into());
-            view.selected_output_id = Some("merged-capture".into());
+            view.inspector.selected_output_id = Some("merged-capture".into());
             view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
             let _previous = view.session_load.restored_output_cursors.insert(
                 "merged-capture".into(),
@@ -482,13 +482,13 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
         assert_eq!(warning.role(), Some(gpui_kit::Role::Alert));
         assert_eq!(warning.label(), Some("Saved tool history is partial. Some output may be missing or shortened."));
         assert_eq!(window.find("output-body").label(), Some("previous output"));
-        assert_eq!(view.read(cx).selected_output_id.as_deref(), Some("finished-command"));
+        assert_eq!(view.read(cx).inspector.selected_output_id.as_deref(), Some("finished-command"));
         window.click("copy-output", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("previous output"));
         assert_eq!(window.find("output-follow-latest").label(), Some("Follow latest output"));
         window.click("output-follow-latest", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).selected_output_id.is_none());
+        assert!(view.read(cx).inspector.selected_output_id.is_none());
         assert_eq!(window.find("output-body").label(), Some(output));
         window.click("copy-output", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some(output));
@@ -523,7 +523,7 @@ fn loaded_activity_restores_output_and_interrupts_unfinished_history(cx: &mut Te
             );
             view.reset_session_state();
             assert!(view.restored_history.restored_activity.is_empty());
-            assert!(view.selected_output_id.is_none());
+            assert!(view.inspector.selected_output_id.is_none());
             assert!(!view.restored_history.restored_review_history_incomplete);
             assert!(!view.restored_history.restored_activity_history_incomplete);
             assert!(
@@ -619,7 +619,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("archive-session".into());
-            view.selected_output_id = Some("historical-output".into());
+            view.inspector.selected_output_id = Some("historical-output".into());
             view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
             let mut item = TranscriptItem::new(
                 "historical-output".into(),
@@ -641,7 +641,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
             let output = crate::desktop::inspector::output_for(
                 &view.transcript,
                 &view.restored_history.restored_activity,
-                view.selected_output_id.as_deref(),
+                view.inspector.selected_output_id.as_deref(),
             )
             .unwrap();
             assert_eq!(output.id, "historical-output");
@@ -654,7 +654,7 @@ fn restored_output_loads_a_bounded_page_and_removes_the_truncation_marker(cx: &m
                 .restored_output_cursors
                 .contains_key("historical-output")
         );
-        assert_eq!(view.read(cx).selected_output_id.as_deref(), Some("historical-output"));
+        assert_eq!(view.read(cx).inspector.selected_output_id.as_deref(), Some("historical-output"));
         assert!(view.read(cx).session_load.output_page_pending.is_none());
         assert!(view.read(cx).session_load.output_page_error.is_none());
         assert_eq!(window.find("copy-output").role(), Some(gpui_kit::Role::Button));
@@ -857,7 +857,7 @@ fn failed_historical_output_page_keeps_the_incomplete_marker_and_retry_control(c
     let suffix = vtcode_desktop_protocol::RESTORED_OUTPUT_TRUNCATION_SUFFIX;
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("archive-session".into());
-        view.selected_output_id = Some("historical-output".into());
+        view.inspector.selected_output_id = Some("historical-output".into());
         view.inspector.inspector_open = true;
         view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         let mut item = TranscriptItem::new(

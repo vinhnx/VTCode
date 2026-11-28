@@ -8,7 +8,7 @@ fn pending_historical_output_page_names_its_loading_status(cx: &mut TestAppConte
     let suffix = vtcode_desktop_protocol::RESTORED_OUTPUT_TRUNCATION_SUFFIX;
     view.update(cx, |view, _| {
         view.selected_session_id = Some("archive-session".into());
-        view.selected_output_id = Some("historical-output".into());
+        view.inspector.selected_output_id = Some("historical-output".into());
         view.inspector.inspector_open = true;
         view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         let mut item = TranscriptItem::new(

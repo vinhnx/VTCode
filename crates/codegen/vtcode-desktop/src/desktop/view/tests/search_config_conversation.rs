@@ -188,11 +188,11 @@ fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(
         assert!(view_state.palette_panel.palette.is_none());
         assert!(view_state.inspector.inspector_open);
         assert_eq!(view_state.inspector.inspector_tab, super::super::inspector::InspectorTab::Output);
-        assert_eq!(view_state.selected_output_id.as_deref(), Some("archived-command"));
+        assert_eq!(view_state.inspector.selected_output_id.as_deref(), Some("archived-command"));
         let output = super::super::inspector::output_for(
             &view_state.transcript,
             &view_state.restored_history.restored_activity,
-            view_state.selected_output_id.as_deref(),
+            view_state.inspector.selected_output_id.as_deref(),
         )
         .unwrap();
         assert!(output.text.contains("archived-only-output-marker"));

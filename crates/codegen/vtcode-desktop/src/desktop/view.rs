@@ -467,14 +467,11 @@ struct DesktopView {
     active_primary_agent_display: Option<ActivePrimaryAgentDisplay>,
     transcript: Transcript,
     message_scroller: Entity<MessageScrollerState>,
-    activity_projection_cache: Option<inspector::ActivityProjectionCache>,
-    output_view_cache: Option<inspector::OutputViewCache>,
     /// Bounded tails for expanded transcript tool rows, keyed by row id and
     /// valid only at the stored transcript revision. `output_tail` scans up
     /// to 128 KB, so expanded rows resolve through `resolve_tool_tail`
     /// instead of recomputing per frame.
     tool_tail_cache: HashMap<String, inspector::ToolTailCacheEntry>,
-    selected_output_id: Option<String>,
     running: bool,
     /// Whether the active turn has produced transcript content. Meaningful
     /// only while `running`: reset when a turn begins (submit, `TurnStarted`),

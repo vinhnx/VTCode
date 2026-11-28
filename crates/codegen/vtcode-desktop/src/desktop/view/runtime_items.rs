@@ -702,7 +702,7 @@ impl DesktopView {
             .filter(|row| row.session_poll.is_none())
             .and_then(|row| row.output_item_id.clone())
             .unwrap_or(id);
-        self.selected_output_id = Some(capture_id);
+        self.inspector.selected_output_id = Some(capture_id);
         self.open_inspector_tab(InspectorTab::Output, cx);
         self.inspector.inspector_focus.focus(window, cx);
     }

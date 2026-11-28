@@ -786,7 +786,7 @@ impl DesktopView {
         self.session_load.output_page_pending = None;
         self.session_load.output_page_task = None;
         self.session_load.output_page_error = None;
-        self.selected_output_id = None;
+        self.inspector.selected_output_id = None;
         self.inspector.activity_scroll = VirtualListScrollHandle::new();
         self.inspector.activity_filter = None;
         self.inspector.activity_follow_filter = None;

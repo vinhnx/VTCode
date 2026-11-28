@@ -1,4 +1,5 @@
-//! Inspector pane state: open/tab/focus, Changes, Output, Activity, and Tasks list state.
+//! Inspector pane state: open/tab/focus, Changes, Output, Activity, and Tasks
+//! list state, plus the memoized Activity and Output projections.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;
@@ -50,6 +51,14 @@ pub(crate) struct InspectorState {
     /// it survives re-renders and can be reset on session switch.
     pub(super) tasks_scroll: VirtualListScrollHandle,
     pub(super) tasks_row_sizes: FixedRowSizeCache,
+    /// Memoized Activity projection, keyed by transcript and restored-activity
+    /// revisions.
+    pub(super) activity_projection_cache: Option<inspector::ActivityProjectionCache>,
+    /// Memoized Output tab view for the current selection.
+    pub(super) output_view_cache: Option<inspector::OutputViewCache>,
+    /// Historical capture pinned in the Output tab; `None` follows the newest
+    /// command or tool output.
+    pub(super) selected_output_id: Option<String>,
 }
 
 impl InspectorState {
@@ -86,6 +95,9 @@ impl InspectorState {
             activity_row_sizes: FixedRowSizeCache::default(),
             tasks_scroll: VirtualListScrollHandle::new(),
             tasks_row_sizes: FixedRowSizeCache::default(),
+            activity_projection_cache: None,
+            output_view_cache: None,
+            selected_output_id: None,
         }
     }
 }

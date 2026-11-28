@@ -201,7 +201,7 @@ fn tool_output_cta_selects_that_tool_output_and_hides_without_output(cx: &mut Te
         window.render_frame(cx);
         assert!(view.read(cx).inspector.inspector_open);
         assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Output);
-        assert_eq!(view.read(cx).selected_output_id.as_deref(), Some("second"));
+        assert_eq!(view.read(cx).inspector.selected_output_id.as_deref(), Some("second"));
         let output = window.find("output-body");
         let body = output.label().unwrap();
         assert!(body.contains("second-output-marker"), "selected output renders: {body}");

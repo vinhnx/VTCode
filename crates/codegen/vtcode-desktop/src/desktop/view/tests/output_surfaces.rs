@@ -456,7 +456,7 @@ fn output_tab_resets_scroll_when_switching_captures(cx: &mut TestAppContext) {
                 TranscriptItem::new("done-output".into(), "tool".into(), "Done command".into(), "completed".into());
             done.output = Some(numbered_output_lines(350).into());
             view.transcript.push(done);
-            view.selected_output_id = Some("running-output".into());
+            view.inspector.selected_output_id = Some("running-output".into());
             view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
         });
         window.render_frame(cx);
@@ -465,7 +465,7 @@ fn output_tab_resets_scroll_when_switching_captures(cx: &mut TestAppContext) {
         assert!(state.inspector.output_scroll.offset().y < px(0.), "running output must have followed away from top");
 
         view.update(cx, |view, _| {
-            view.selected_output_id = Some("done-output".into());
+            view.inspector.selected_output_id = Some("done-output".into());
         });
         window.render_frame(cx);
 
