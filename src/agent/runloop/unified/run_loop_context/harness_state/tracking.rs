@@ -147,6 +147,19 @@ impl HarnessTurnState {
         *count
     }
 
+    /// Remember which workspace files (normalized) a spooled output was read
+    /// from. Empty source lists are not stored.
+    pub(crate) fn record_spool_sources(&mut self, spool_path: String, sources: Vec<String>) {
+        if !sources.is_empty() {
+            self.spool_source_paths.insert(spool_path, sources);
+        }
+    }
+
+    /// Workspace files a spool recorded this turn was read from.
+    pub(crate) fn spool_sources(&self, spool_path: &str) -> Vec<String> {
+        self.spool_source_paths.get(spool_path).cloned().unwrap_or_default()
+    }
+
     #[cfg(test)]
     pub(crate) fn reset_file_read_path_counts(&mut self) {
         self.file_read_path_counts.clear();

@@ -56,6 +56,56 @@ pub fn parse_exec_read_target(args: &Value) -> Option<ExecReadTarget> {
         })
 }
 
+/// Every bounded file read in a shell command, including each read in a
+/// `;`/`&&`/`||`/newline compound.
+///
+/// [`parse_exec_read_target`] deliberately leaves compounds untracked for the
+/// per-call loop identity. This is for provenance instead: which workspace
+/// files a command's output (and therefore its spooled copy) was taken from.
+/// Each segment uses the same simple-shape parsers, so unknown shapes are
+/// skipped rather than guessed. Duplicate paths are kept once.
+pub fn parse_exec_read_targets(args: &Value) -> Vec<ExecReadTarget> {
+    let Some(command) = crate::tools::command_args::raw_command_text(args) else {
+        return Vec::new();
+    };
+    let mut targets: Vec<ExecReadTarget> = Vec::new();
+    for line in command.lines() {
+        let Ok(words) = shell_words::split(line) else {
+            continue;
+        };
+        for segment in compound_segments(&words) {
+            let leading = leading_shell_segment(&segment);
+            let Some(target) = parse_sed_read_target(leading).or_else(|| parse_awk_read_target(leading)) else {
+                continue;
+            };
+            if !targets.iter().any(|existing| existing.path == target.path) {
+                targets.push(target);
+            }
+        }
+    }
+    targets
+}
+
+/// Split one shell line's words at `;`, `&&`, and `||` list operators,
+/// including a `;` glued to the end of a word (`file.rs;`).
+fn compound_segments(words: &[String]) -> Vec<Vec<String>> {
+    let mut segments = Vec::new();
+    let mut current: Vec<String> = Vec::new();
+    for word in words {
+        match word.as_str() {
+            ";" | "&&" | "||" => segments.push(std::mem::take(&mut current)),
+            glued if glued.len() > 1 && glued.ends_with(';') => {
+                current.push(glued.trim_end_matches(';').to_string());
+                segments.push(std::mem::take(&mut current));
+            }
+            _ => current.push(word.clone()),
+        }
+    }
+    segments.push(current);
+    segments.retain(|segment| !segment.is_empty());
+    segments
+}
+
 /// Leading pipeline stage before the first `|` token. `command_words` splits
 /// via `shell_words`, so a `|` inside a quoted awk program stays embedded in
 /// the program word and never splits; only a standalone pipe operator cuts.
@@ -245,5 +295,33 @@ mod tests {
         assert!(escape.path.starts_with(".."), "{}", escape.path);
         // Wrong arity (`sed` with extra operands) is not a simple read.
         assert!(target("sed -n '1,2p' README.md LICENSE.md").is_none());
+    }
+
+    fn target_paths(command: &str) -> Vec<String> {
+        parse_exec_read_targets(&json!({"cmd": command}))
+            .into_iter()
+            .map(|target| target.path)
+            .collect()
+    }
+
+    #[test]
+    fn compound_reads_report_every_read_path_once() {
+        // Session 20261126T034753Z: the spooled output of this compound was
+        // later re-read after the per-path cap blocked `transcript_render.rs`.
+        let incident = "sed -n '474,635p' crates/view/transcript_render.rs | cat\necho \"===LOCALES===\"\nsed -n '1,40p' locales/en.ftl";
+        assert_eq!(target_paths(incident), vec!["crates/view/transcript_render.rs", "locales/en.ftl"]);
+        assert_eq!(
+            target_paths("sed -n '1,9p' a.rs; sed -n '10,20p' a.rs && awk 'NR>=1 && NR<=5' b.rs || true"),
+            vec!["a.rs", "b.rs"]
+        );
+        assert_eq!(target_paths("sed -n '1,9p' a.rs; echo done"), vec!["a.rs"]);
+    }
+
+    #[test]
+    fn compound_reads_skip_non_read_and_unparseable_segments() {
+        assert!(target_paths("cargo check; echo ok").is_empty());
+        assert!(target_paths("sed -i 's/a/b/' a.rs && git diff").is_empty());
+        assert!(target_paths("echo 'unterminated").is_empty());
+        assert!(parse_exec_read_targets(&json!({})).is_empty());
     }
 }

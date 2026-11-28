@@ -48,6 +48,7 @@ pub(crate) use guards::BlockedToolCallLimits;
 #[cfg(test)]
 pub(crate) use guards::blocked_tool_guard::BlockedToolCallFuseTrip;
 
+pub(crate) use guards::read_guard::record_spool_provenance;
 pub(crate) use guards::{
     blocked_tool_call_fuse_trip, blocked_tool_call_limits, blocked_tool_call_limits_for_tool,
     blocked_tool_call_messages_detailed, max_consecutive_blocked_tool_calls_per_turn,

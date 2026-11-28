@@ -241,6 +241,83 @@ fn repeated_read_path(canonical_tool_name: &str, effective_args: &Value) -> Opti
     None
 }
 
+fn normalized_path_key(workspace: &std::path::Path, path: &str) -> String {
+    normalize_workspace_path(workspace, std::path::Path::new(path))
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Record which workspace files a successful read-only call's spooled output
+/// was taken from, so later reads of the spool charge those files' per-path
+/// counters (see [`enforce_spool_source_path_cap`]).
+pub(crate) fn record_spool_provenance(
+    harness_state: &mut crate::agent::runloop::unified::run_loop_context::HarnessTurnState,
+    workspace: &std::path::Path,
+    canonical_tool_name: &str,
+    args: &Value,
+    output: &Value,
+) {
+    let Some(spool_path) = output.get("spool_path").and_then(Value::as_str) else {
+        return;
+    };
+    let sources: Vec<String> = if is_read_action(canonical_tool_name, args) {
+        extract_read_path(args).into_iter().collect()
+    } else if is_command_launch_tool_name(canonical_tool_name) {
+        vtcode_core::tools::parse_exec_read_targets(args)
+            .into_iter()
+            .map(|target| target.path)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let sources = sources.iter().map(|source| normalized_path_key(workspace, source)).collect();
+    harness_state.record_spool_sources(normalized_path_key(workspace, spool_path), sources);
+}
+
+/// Per-path cap for spool reads: a spooled output is a saved copy of the
+/// files it was read from, so reading it counts as reading each of them.
+/// Without this, a path blocked by the cap stays readable through its spool
+/// (session 20261126T034753Z re-read one such copy six times after the block).
+fn enforce_spool_source_path_cap(
+    ctx: &mut TurnProcessingContext<'_>,
+    tool_call_id: &str,
+    canonical_tool_name: &str,
+    effective_args: &Value,
+    path_cap: usize,
+) -> Option<ValidationResult> {
+    let spool_path =
+        crate::agent::runloop::unified::tool_reads::spool_page_source_path(canonical_tool_name, effective_args)?;
+    let sources = ctx
+        .harness_state
+        .spool_sources(&normalized_path_key(&ctx.config.workspace, &spool_path));
+    let mut capped_source = None;
+    for source in sources {
+        let count = ctx.harness_state.record_file_read_path_call(source.clone());
+        if count > path_cap && capped_source.is_none() {
+            capped_source = Some(source);
+        }
+    }
+    let source = capped_source?;
+    // Counter keys are workspace-normalized (often absolute); show the model
+    // the workspace-relative spelling it reads with.
+    let source = std::path::Path::new(&source)
+        .strip_prefix(&ctx.config.workspace)
+        .map(|relative| relative.to_string_lossy().into_owned())
+        .unwrap_or(source);
+    let block_reason = format!(
+        "'{spool_path}' is a saved copy of '{source}', which hit the per-file-path cap ({path_cap}), so reading the copy is blocked for the rest of this turn too. Reuse the evidence already gathered; reads of other paths, edits, and other useful actions remain available."
+    );
+    let error_content = super::super::super::execution_result::build_error_content(
+        block_reason.clone(),
+        None,
+        None,
+        "repeated_read_path",
+    )
+    .to_string();
+    push_guard_failure_messages(ctx, tool_call_id, canonical_tool_name, error_content, &block_reason);
+    Some(ValidationResult::ReadCapBlocked)
+}
+
 fn normalised_code_search_path(effective_args: &Value) -> Option<String> {
     let path = effective_args
         .get("path")
@@ -487,6 +564,12 @@ pub(crate) fn enforce_repeated_read_only_call_guard(
             push_guard_failure_messages(ctx, tool_call_id, canonical_tool_name, error_content, &block_reason);
             return Some(ValidationResult::ReadCapBlocked);
         }
+    }
+    if !recovery_allowed
+        && let Some(blocked) =
+            enforce_spool_source_path_cap(ctx, tool_call_id, canonical_tool_name, effective_args, path_cap)
+    {
+        return Some(blocked);
     }
 
     // Recovery still advances family/path counters and grants only one exception.

@@ -313,6 +313,14 @@ async fn handle_success<'a>(
         if !is_mutating {
             let signature = signature_key_for(tool_name, args_val);
             t_ctx.ctx.harness_state.record_successful_readonly_signature(signature);
+            let canonical_tool_name = t_ctx.ctx.tool_registry.resolve_tool_name_with_display(tool_name).canonical;
+            super::handlers::record_spool_provenance(
+                t_ctx.ctx.harness_state,
+                &t_ctx.ctx.config.workspace,
+                &canonical_tool_name,
+                args_val,
+                output,
+            );
         } else {
             // Arm the read-after-write guard for every file this mutation
             // touched (`mutation_target_paths` parses apply_patch payloads for

@@ -53,6 +53,7 @@ impl HarnessTurnState {
             consecutive_same_file_read_family_calls: 0,
             last_file_read_family_signature: None,
             file_read_path_counts: HashMap::new(),
+            spool_source_paths: HashMap::new(),
             claimed_patch_recovery_paths: HashSet::new(),
             seen_successful_readonly_signatures: HashSet::new(),
             streamed_tool_call_item_ids: HashMap::new(),

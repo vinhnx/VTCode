@@ -228,6 +228,10 @@ pub(crate) struct HarnessTurnState {
     /// Catches paginated reads of the same file that the slice-aware family
     /// key lets through. Reset every turn.
     file_read_path_counts: HashMap<String, usize>,
+    /// Workspace files each spooled output this turn was read from, keyed by
+    /// the normalized spool path. Reading a spool re-reads its sources, so
+    /// those reads charge the sources' per-path counters. Reset every turn.
+    spool_source_paths: HashMap<String, Vec<String>>,
     /// Batch validation reserves the one path-cap exception before execution.
     claimed_patch_recovery_paths: HashSet<std::path::PathBuf>,
     pub(crate) seen_successful_readonly_signatures: HashSet<String>,
