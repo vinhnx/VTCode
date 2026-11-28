@@ -37,7 +37,9 @@ impl NavMenuAction {
                 rust_i18n::t!("app.navigation.workspace_utilities_selected").to_string()
             }
             Self::Utilities => rust_i18n::t!(i18n::NAVIGATION_WORKSPACE_UTILITIES).to_string(),
-            Self::Terminal if view.terminal_visible => rust_i18n::t!("app.navigation.terminal_hide").to_string(),
+            Self::Terminal if view.terminal_panel.terminal_visible => {
+                rust_i18n::t!("app.navigation.terminal_hide").to_string()
+            }
             Self::Terminal => rust_i18n::t!("app.navigation.terminal").to_string(),
         }
     }

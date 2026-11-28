@@ -10,7 +10,8 @@ fn press_keys(window: AnyWindowHandle, keys: &[&str], cx: &mut TestAppContext) {
 }
 
 fn grid_text(view: &DesktopView) -> String {
-    view.terminal
+    view.terminal_panel
+        .terminal
         .as_ref()
         .unwrap()
         .screen
@@ -33,7 +34,7 @@ fn pump_until_grid_count(
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let (found, text) = view.update(cx, |view, cx| {
-            assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
+            assert!(view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
             let text = grid_text(view);
             (text.match_indices(marker).count() >= count, text)
         });
@@ -125,7 +126,7 @@ fn terminal_select_all_and_copy_round_trips_viewport_text(cx: &mut TestAppContex
         assert!(copied.contains("copyme"), "{copied:?}");
     });
     view.update(cx, |view, _| {
-        assert!(view.terminal.as_ref().unwrap().selected_text().is_some(), "copy keeps the selection");
+        assert!(view.terminal_panel.terminal.as_ref().unwrap().selected_text().is_some(), "copy keeps the selection");
     });
 }
 
@@ -139,14 +140,14 @@ fn terminal_escape_clears_selection(cx: &mut TestAppContext) {
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert!(view.terminal.as_ref().unwrap().selected_text().is_some());
+        assert!(view.terminal_panel.terminal.as_ref().unwrap().selected_text().is_some());
     });
     cx.update_window(window, |_, window, cx| {
         window.press("escape", cx);
     })
     .unwrap();
     view.update(cx, |view, _| {
-        assert!(view.terminal.as_ref().unwrap().selected_text().is_none());
+        assert!(view.terminal_panel.terminal.as_ref().unwrap().selected_text().is_none());
     });
 }
 
@@ -180,7 +181,7 @@ fn terminal_focused_history_chords_yield_to_shell(cx: &mut TestAppContext) {
     // dispatch path production uses.
     let (window, view, _dir) = open_workspace_terminal(cx);
     cx.update_window(window, |_, window, cx| {
-        let terminal_focus = view.read(cx).terminal_focus.clone();
+        let terminal_focus = view.read(cx).terminal_panel.terminal_focus.clone();
         window.focus(&terminal_focus, cx);
         assert!(terminal_focus.is_focused(window));
         window.press("ctrl-s", cx);

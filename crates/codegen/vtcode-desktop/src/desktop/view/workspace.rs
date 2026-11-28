@@ -476,11 +476,11 @@ impl DesktopView {
         // workspace after a workspaceless terminal keeps the running shell:
         // killing a command on an unrelated navigation would be data loss.
         if !same_workspace && self.workspace.is_some() {
-            self.terminal = None;
-            self.terminal_visible = false;
-            self.terminal_monitor_row = None;
-            self.terminal_pump_task = None;
-            self.terminal_pump_wake = None;
+            self.terminal_panel.terminal = None;
+            self.terminal_panel.terminal_visible = false;
+            self.terminal_panel.terminal_monitor_row = None;
+            self.terminal_panel.terminal_pump_task = None;
+            self.terminal_panel.terminal_pump_wake = None;
         }
         self.reset_webmcp_state(None);
         let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachments));

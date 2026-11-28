@@ -14,7 +14,7 @@ fn terminal_shift_navigation_scrolls_history(cx: &mut TestAppContext) {
     cx.run_until_parked();
     // Fill scrollback directly: deterministic, no shell timing.
     view.update(cx, |view, _| {
-        let tab = view.terminal.as_mut().unwrap();
+        let tab = view.terminal_panel.terminal.as_mut().unwrap();
         for line in 0..30 {
             let _events = tab.screen.process(format!("history line {line:02}\n").as_bytes());
         }
@@ -25,14 +25,34 @@ fn terminal_shift_navigation_scrolls_history(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).terminal.as_ref().unwrap().screen.grid().display_offset() > 0);
+        assert!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .screen
+                .grid()
+                .display_offset()
+                > 0
+        );
     });
     cx.update_window(window, |_, window, cx| {
         window.press("shift-end", cx);
     })
     .unwrap();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).terminal.as_ref().unwrap().screen.grid().display_offset(), 0);
+        assert_eq!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .screen
+                .grid()
+                .display_offset(),
+            0
+        );
     });
 }
 
@@ -49,7 +69,7 @@ fn terminal_wheel_scrolls_history_both_directions(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        let tab = view.terminal.as_mut().unwrap();
+        let tab = view.terminal_panel.terminal.as_mut().unwrap();
         for line in 0..30 {
             let _events = tab.screen.process(format!("history line {line:02}\n").as_bytes());
         }
@@ -61,7 +81,17 @@ fn terminal_wheel_scrolls_history_both_directions(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).terminal.as_ref().unwrap().screen.grid().display_offset() > 0);
+        assert!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .screen
+                .grid()
+                .display_offset()
+                > 0
+        );
     });
     // Symmetric wheel-down returns exactly to live.
     cx.update_window(window, |_, window, cx| {
@@ -69,7 +99,17 @@ fn terminal_wheel_scrolls_history_both_directions(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).terminal.as_ref().unwrap().screen.grid().display_offset(), 0);
+        assert_eq!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .screen
+                .grid()
+                .display_offset(),
+            0
+        );
     });
 }
 
@@ -86,7 +126,7 @@ fn terminal_typing_snaps_scrolled_viewport_home(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        let tab = view.terminal.as_mut().unwrap();
+        let tab = view.terminal_panel.terminal.as_mut().unwrap();
         for line in 0..30 {
             let _events = tab.screen.process(format!("history line {line:02}\n").as_bytes());
         }
@@ -96,13 +136,33 @@ fn terminal_typing_snaps_scrolled_viewport_home(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).terminal.as_ref().unwrap().screen.grid().display_offset() > 0);
+        assert!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .screen
+                .grid()
+                .display_offset()
+                > 0
+        );
     });
     cx.update_window(window, |_, window, cx| {
         window.press("a", cx);
     })
     .unwrap();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).terminal.as_ref().unwrap().screen.grid().display_offset(), 0);
+        assert_eq!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .screen
+                .grid()
+                .display_offset(),
+            0
+        );
     });
 }

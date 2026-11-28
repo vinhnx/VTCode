@@ -311,7 +311,7 @@ fn terminal_footer_button_toggles_builtin_panel(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).terminal_visible, "terminal CTA must show the panel");
+        assert!(view.read(cx).terminal_panel.terminal_visible, "terminal CTA must show the panel");
         assert!(window.try_find("terminal-panel").is_some(), "dock must mount beside Settings");
         window.click("diagnostics-terminal", cx);
         window.render_frame(cx);
@@ -320,7 +320,7 @@ fn terminal_footer_button_toggles_builtin_panel(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(!view.read(cx).terminal_visible, "second click must hide the panel");
+        assert!(!view.read(cx).terminal_panel.terminal_visible, "second click must hide the panel");
         assert!(window.try_find("terminal-panel").is_none());
     })
     .unwrap();

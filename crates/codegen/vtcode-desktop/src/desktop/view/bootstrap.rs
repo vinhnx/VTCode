@@ -1,6 +1,7 @@
 //! App startup: menus, window reopen, construction, and preference persistence
 //! (keybindings live in `bootstrap/keybindings.rs`).
 use super::super::{SharedUrlInbox, UrlInbox};
+use super::terminal_panel_state::TerminalPanelState;
 use super::*;
 use gpui_kit::WindowBounds;
 use std::{
@@ -334,10 +335,7 @@ impl DesktopView {
             _welcome_activation_subscription: welcome_activation_subscription,
             welcome_period: welcome_copy::WelcomePeriod::current(),
             workspace: None,
-            terminal: None,
-            terminal_visible: false,
-            terminal_monitor: None,
-            terminal_monitor_row: None,
+            terminal_panel: TerminalPanelState::new(cx, cx.theme().mono_font_family.clone()),
             pending_workspace: None,
             navigation_history: NavigationHistory::default(),
             pending_navigation: None,
@@ -500,22 +498,6 @@ impl DesktopView {
             palette_focus: cx.focus_handle(),
             sidebar_resize_focus: cx.focus_handle().tab_stop(true),
             inspector_resize_focus: cx.focus_handle().tab_stop(true),
-            terminal_focus: cx.focus_handle().tab_stop(true),
-            terminal_pump_generation: 0,
-            terminal_pump_idle_ticks: 0,
-            terminal_pump_wake: None,
-            terminal_pump_task: None,
-            terminal_panel_height: 240.0,
-            terminal_panel_width: 360.0,
-            terminal_resize_focus: cx.focus_handle().tab_stop(true),
-            terminal_scroll: ScrollHandle::default(),
-            terminal_wheel_remainder: 0.0,
-            terminal_grid_bounds: Rc::new(Cell::new(None)),
-            terminal_grid_sync_key: None,
-            terminal_font_family: cx.theme().mono_font_family.clone(),
-            terminal_font_size: px(f32::from(preferences::DEFAULT_TERMINAL_FONT_SIZE)),
-            terminal_select_drag: None,
-            terminal_select_anchor: None,
             inspector_open: false,
             inspector_tab: InspectorTab::default(),
             inspector_focus: cx.focus_handle().tab_stop(true),

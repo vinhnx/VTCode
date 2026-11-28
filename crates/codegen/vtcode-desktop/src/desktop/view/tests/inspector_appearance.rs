@@ -606,12 +606,12 @@ fn terminal_font_controls_apply_live_and_persist_without_touching_code_font(cx: 
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
-        assert_eq!(view.read(cx).terminal_font_size, px(16.));
+        assert_eq!(view.read(cx).terminal_panel.terminal_font_size, px(16.));
         scroll_settings_into_view(window, "font-terminal-1", cx);
         window.within("settings-panel").click("font-terminal-1", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).preferences.terminal_font_size(), 17);
-        assert_eq!(view.read(cx).terminal_font_size, px(17.));
+        assert_eq!(view.read(cx).terminal_panel.terminal_font_size, px(17.));
         // The Code font is deliberately left alone.
         assert_eq!(cx.theme().mono_font_size, px(14.));
         assert_eq!(Preferences::load().terminal_font_size(), 17);
@@ -626,7 +626,7 @@ fn terminal_font_controls_apply_live_and_persist_without_touching_code_font(cx: 
         scroll_settings_into_view(window, "reset-appearance", cx);
         window.within("settings-panel").click("reset-appearance", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).terminal_font_size, px(16.));
+        assert_eq!(view.read(cx).terminal_panel.terminal_font_size, px(16.));
         assert_eq!(view.read(cx).preferences.font_smoothing(), None);
     })
     .unwrap();

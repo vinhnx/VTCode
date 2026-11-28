@@ -154,7 +154,7 @@ impl DesktopView {
             || self.running_confirm.is_some()
             || self.file_rename.is_some()
             || self.about_open;
-        if interaction_replaced && !overlay_open && !self.terminal_focus.contains_focused(window, cx) {
+        if interaction_replaced && !overlay_open && !self.terminal_panel.terminal_focus.contains_focused(window, cx) {
             if self.interaction.as_ref().is_some_and(|interaction| {
                 interaction.kind == protocol::InteractionKind::Question
                     && interaction.steps.first().is_some_and(|step| step.allow_freeform)

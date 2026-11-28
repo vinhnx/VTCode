@@ -48,7 +48,7 @@ const TERMINAL_GRID_COLUMNS: u16 = 80;
 
 impl DesktopView {
     pub(super) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.terminal_visible {
+        if self.terminal_panel.terminal_visible {
             self.hide_terminal(window, cx);
         } else {
             self.show_terminal(window, cx);
@@ -58,7 +58,8 @@ impl DesktopView {
     /// Grid size from the current panel height and terminal font size.
     fn terminal_grid_size(&self) -> portable_pty::PtySize {
         let rows =
-            terminal_content_rows(self.terminal_panel_height, self.terminal_font_size).unwrap_or(DEFAULT_TERMINAL_ROWS);
+            terminal_content_rows(self.terminal_panel.terminal_panel_height, self.terminal_panel.terminal_font_size)
+                .unwrap_or(DEFAULT_TERMINAL_ROWS);
         portable_pty::PtySize {
             rows,
             cols: TERMINAL_GRID_COLUMNS,
@@ -72,10 +73,10 @@ impl DesktopView {
     fn start_terminal_pump(&mut self, cx: &mut Context<Self>) {
         // Drop any waker left behind by the previous task; the new loop will
         // install its own on the first tick.
-        self.terminal_pump_wake = None;
-        self.terminal_pump_generation = self.terminal_pump_generation.wrapping_add(1);
-        let generation = self.terminal_pump_generation;
-        self.terminal_pump_task = Some(cx.spawn(async move |view, cx| {
+        self.terminal_panel.terminal_pump_wake = None;
+        self.terminal_panel.terminal_pump_generation = self.terminal_panel.terminal_pump_generation.wrapping_add(1);
+        let generation = self.terminal_panel.terminal_pump_generation;
+        self.terminal_panel.terminal_pump_task = Some(cx.spawn(async move |view, cx| {
             loop {
                 // The pump pays for itself only while bytes are arriving.
                 // Install a fresh one-shot waker in the same update that
@@ -85,8 +86,8 @@ impl DesktopView {
                     .update(cx, |view, cx| {
                         let keep_going = view.pump_terminal_once(generation, cx);
                         let (wake, sleep) = futures::channel::oneshot::channel();
-                        view.terminal_pump_wake = Some(wake);
-                        (keep_going, terminal_pump_interval(view.terminal_pump_idle_ticks), sleep)
+                        view.terminal_panel.terminal_pump_wake = Some(wake);
+                        (keep_going, terminal_pump_interval(view.terminal_panel.terminal_pump_idle_ticks), sleep)
                     })
                     .ok();
                 let Some((keep_going, interval, sleep)) = tick else {
@@ -108,13 +109,13 @@ impl DesktopView {
         if !self.ensure_terminal(cx) {
             return;
         }
-        self.terminal_monitor = None;
-        self.terminal_monitor_row = None;
-        self.terminal_visible = true;
+        self.terminal_panel.terminal_monitor = None;
+        self.terminal_panel.terminal_monitor_row = None;
+        self.terminal_panel.terminal_visible = true;
         // A newly spawned tab may not be sized to the measured grid yet.
-        self.terminal_grid_sync_key = None;
+        self.terminal_panel.terminal_grid_sync_key = None;
         self.note_terminal_activity();
-        self.terminal_focus.focus(window, cx);
+        self.terminal_panel.terminal_focus.focus(window, cx);
         self.start_terminal_pump(cx);
         cx.notify();
     }
@@ -125,14 +126,14 @@ impl DesktopView {
         let palette =
             terminal_palette_for_setting(self.preferences.terminal_ansi_theme(), self.theme_mode, &cx.theme().colors);
         let size = self.terminal_grid_size();
-        self.terminal_monitor = Some(super::super::terminal_tab::TerminalTab::monitor(size, palette));
-        self.terminal_monitor_row = Some(row_id);
-        self.terminal_visible = true;
+        self.terminal_panel.terminal_monitor = Some(super::super::terminal_tab::TerminalTab::monitor(size, palette));
+        self.terminal_panel.terminal_monitor_row = Some(row_id);
+        self.terminal_panel.terminal_visible = true;
         // The monitor is a fresh grid; re-measure it even if the dock bounds
         // have not changed since the shell tab was last synced.
-        self.terminal_grid_sync_key = None;
+        self.terminal_panel.terminal_grid_sync_key = None;
         self.note_terminal_activity();
-        self.terminal_focus.focus(window, cx);
+        self.terminal_panel.terminal_focus.focus(window, cx);
         self.start_terminal_pump(cx);
         cx.notify();
     }
@@ -141,14 +142,14 @@ impl DesktopView {
     /// line in the live shell. Powers the "continue in the built-in
     /// terminal" CTA; callers pass generated commands, never raw user text.
     pub(super) fn run_command_in_terminal(&mut self, command: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.terminal_visible {
+        if !self.terminal_panel.terminal_visible {
             self.show_terminal(window, cx);
-            if !self.terminal_visible {
+            if !self.terminal_panel.terminal_visible {
                 return;
             }
         }
-        self.terminal_focus.focus(window, cx);
-        if let Some(tab) = self.terminal.as_mut() {
+        self.terminal_panel.terminal_focus.focus(window, cx);
+        if let Some(tab) = self.terminal_panel.terminal.as_mut() {
             let mut bytes = command.as_bytes().to_vec();
             bytes.push(b'\r');
             let _sent = tab.input(bytes);
@@ -158,11 +159,11 @@ impl DesktopView {
     }
 
     fn hide_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.terminal_visible = false;
-        self.terminal_monitor = None;
-        self.terminal_monitor_row = None;
-        self.terminal_pump_task = None;
-        self.terminal_pump_wake = None;
+        self.terminal_panel.terminal_visible = false;
+        self.terminal_panel.terminal_monitor = None;
+        self.terminal_panel.terminal_monitor_row = None;
+        self.terminal_panel.terminal_pump_task = None;
+        self.terminal_panel.terminal_pump_wake = None;
         self.focus_handle.focus(window, cx);
         cx.notify();
     }
@@ -171,7 +172,7 @@ impl DesktopView {
     /// directory when no workspace is open. Returns whether a session is
     /// live afterwards; failures surface through the shared error banner.
     fn ensure_terminal(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.terminal.is_some() {
+        if self.terminal_panel.terminal.is_some() {
             return true;
         }
         let Some(workspace) = terminal_shell_dir(self.workspace.as_ref()) else {
@@ -187,7 +188,7 @@ impl DesktopView {
             palette,
         ) {
             Ok(tab) => {
-                self.terminal = Some(tab);
+                self.terminal_panel.terminal = Some(tab);
                 true
             }
             Err(error) => {
@@ -201,16 +202,17 @@ impl DesktopView {
     /// Drain one batch and redraw on change. False stops the pump: stale
     /// generation, hidden panel, or released session.
     pub(super) fn pump_terminal_once(&mut self, generation: u64, cx: &mut Context<Self>) -> bool {
-        if self.terminal_pump_generation != generation || !self.terminal_visible {
+        if self.terminal_panel.terminal_pump_generation != generation || !self.terminal_panel.terminal_visible {
             return false;
         }
         // View events (bell/title) have no v1a surface yet. The monitor has no
         // shell to drain; its grid is fed directly from output deltas.
-        if self.terminal.as_mut().is_some_and(|tab| tab.drain().changed) {
+        if self.terminal_panel.terminal.as_mut().is_some_and(|tab| tab.drain().changed) {
             self.note_terminal_activity();
             cx.notify();
         } else {
-            self.terminal_pump_idle_ticks = self.terminal_pump_idle_ticks.saturating_add(1);
+            self.terminal_panel.terminal_pump_idle_ticks =
+                self.terminal_panel.terminal_pump_idle_ticks.saturating_add(1);
         }
         self.sync_terminal_grid(cx);
         true
@@ -220,8 +222,8 @@ impl DesktopView {
     /// next tick runs at frame rate instead of waiting out the idle interval.
     /// Firing the pending waker also interrupts a sleep already in progress.
     pub(super) fn note_terminal_activity(&mut self) {
-        self.terminal_pump_idle_ticks = 0;
-        if let Some(wake) = self.terminal_pump_wake.take() {
+        self.terminal_panel.terminal_pump_idle_ticks = 0;
+        if let Some(wake) = self.terminal_panel.terminal_pump_wake.take() {
             let _sent = wake.send(());
         }
     }
@@ -230,16 +232,16 @@ impl DesktopView {
     /// no-op until the first paint measures them. Either dimension resizes
     /// the PTY only when it actually changed.
     fn sync_terminal_grid(&mut self, cx: &mut Context<Self>) {
-        let Some(grid) = self.terminal_grid_bounds.get() else {
+        let Some(grid) = self.terminal_panel.terminal_grid_bounds.get() else {
             return;
         };
-        let mono_size = self.terminal_font_size;
+        let mono_size = self.terminal_panel.terminal_font_size;
         let key = (grid, mono_size);
-        if self.terminal_grid_sync_key.as_ref() == Some(&key) {
+        if self.terminal_panel.terminal_grid_sync_key.as_ref() == Some(&key) {
             return;
         }
         let row_height = terminal_row_height(mono_size);
-        let char_width = terminal_column_width(cx.text_system(), &self.terminal_font_family, mono_size);
+        let char_width = terminal_column_width(cx.text_system(), &self.terminal_panel.terminal_font_family, mono_size);
         let rows = terminal_rows_for_height(grid.size.height.as_f32(), row_height);
         let columns = terminal_cols_for_width(grid.size.width.as_f32(), char_width);
         let resize = |tab: &mut super::super::terminal_tab::TerminalTab| {
@@ -252,16 +254,16 @@ impl DesktopView {
             tab.resize(portable_pty::PtySize { rows, cols: columns, ..size }).is_ok()
         };
         let mut applied = true;
-        if let Some(tab) = self.terminal.as_mut() {
+        if let Some(tab) = self.terminal_panel.terminal.as_mut() {
             applied &= resize(tab);
         }
-        if let Some(tab) = self.terminal_monitor.as_mut() {
+        if let Some(tab) = self.terminal_panel.terminal_monitor.as_mut() {
             applied &= resize(tab);
         }
         // Cache only geometry that was actually applied. A transient PTY
         // resize failure must be retried on the next pump tick instead of
         // being hidden behind a stale key.
-        self.terminal_grid_sync_key = applied.then_some(key);
+        self.terminal_panel.terminal_grid_sync_key = applied.then_some(key);
     }
 
     /// Rebuild the ANSI palette from the current theme and ANSI setting.
@@ -270,7 +272,7 @@ impl DesktopView {
     pub(super) fn sync_terminal_palette(&mut self, cx: &mut Context<Self>) {
         let palette =
             terminal_palette_for_setting(self.preferences.terminal_ansi_theme(), self.theme_mode, &cx.theme().colors);
-        if let Some(tab) = &mut self.terminal {
+        if let Some(tab) = &mut self.terminal_panel.terminal {
             tab.set_palette(palette);
         }
     }
@@ -282,14 +284,14 @@ impl DesktopView {
     /// chords propagate here instead of consuming them — the same idle
     /// propagation `dismiss_overlay` uses so Escape reaches the shell.
     pub(super) fn terminal_owns_control_keys(&self, window: &Window) -> bool {
-        self.terminal_focus.is_focused(window)
+        self.terminal_panel.terminal_focus.is_focused(window)
     }
 
     fn handle_terminal_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         // A keystroke means the user is on this pane: wake a sleeping pump so
         // the shell's echo is not delayed by an idle backoff.
         self.note_terminal_activity();
-        let Some(tab) = self.terminal.as_mut() else {
+        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
             return;
         };
         let keystroke = &event.keystroke;
@@ -303,14 +305,14 @@ impl DesktopView {
         }
         if is_select_all(keystroke) {
             tab.select_all();
-            self.terminal_select_anchor = Some((0, 0));
+            self.terminal_panel.terminal_select_anchor = Some((0, 0));
             cx.notify();
             cx.stop_propagation();
             return;
         }
         // Clearing never swallows the key: the shell still receives Escape below.
         if is_bare_escape(keystroke) && tab.clear_selection() {
-            self.terminal_select_anchor = None;
+            self.terminal_panel.terminal_select_anchor = None;
             cx.notify();
         }
         if is_copy(keystroke) {
@@ -335,17 +337,20 @@ impl DesktopView {
 
     pub(super) fn render_terminal_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let mono = self.terminal_font_family.clone();
-        let mono_size = self.terminal_font_size;
+        let mono = self.terminal_panel.terminal_font_family.clone();
+        let mono_size = self.terminal_panel.terminal_font_size;
         // flex_1 (not shrink-wrap) so the absolutely-positioned probe
         // measures available space rather than rendered rows.
         let mut rows = div().flex().flex_col().w_full().flex_1().min_h_0();
-        rows = rows.child(TerminalOriginProbe { sink: self.terminal_grid_bounds.clone() });
+        rows = rows.child(TerminalOriginProbe {
+            sink: self.terminal_panel.terminal_grid_bounds.clone(),
+        });
         let display_rows = self
+            .terminal_panel
             .terminal_monitor
             .as_ref()
-            .filter(|_| self.terminal_monitor_row.is_some())
-            .or(self.terminal.as_ref())
+            .filter(|_| self.terminal_panel.terminal_monitor_row.is_some())
+            .or(self.terminal_panel.terminal.as_ref())
             .map(|tab| tab.display_rows());
         if let Some(display_rows) = display_rows {
             for (index, runs) in display_rows.iter().enumerate() {
@@ -368,13 +373,18 @@ impl DesktopView {
         }
         let hide_label = rust_i18n::t!("app.navigation.terminal_hide").to_string();
         let cwd_label = self
+            .terminal_panel
             .terminal
             .as_ref()
             .and_then(|tab| tab.current_directory())
             .or_else(|| terminal_shell_dir(self.workspace.as_ref()))
             .map(|dir| terminal_short_dir(&dir))
             .unwrap_or_default();
-        let program_status = self.terminal.as_ref().and_then(|tab| tab.program_status_summary());
+        let program_status = self
+            .terminal_panel
+            .terminal
+            .as_ref()
+            .and_then(|tab| tab.program_status_summary());
         let position = self.preferences.terminal_position();
         let collapse_icon = match position {
             preferences::TerminalPosition::Bottom => IconName::ChevronDown,
@@ -384,7 +394,7 @@ impl DesktopView {
         div()
             .id("terminal-panel")
             .test_support()
-            .track_focus(&self.terminal_focus)
+            .track_focus(&self.terminal_panel.terminal_focus)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, cx| {
@@ -407,11 +417,11 @@ impl DesktopView {
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.navigation.terminal").to_string())
             .when(position == preferences::TerminalPosition::Bottom, |panel| {
-                panel.w_full().h(px(self.terminal_panel_height))
+                panel.w_full().h(px(self.terminal_panel.terminal_panel_height))
             })
             .when(position != preferences::TerminalPosition::Bottom, |panel| {
                 panel
-                    .w(px(self.terminal_panel_width))
+                    .w(px(self.terminal_panel.terminal_panel_width))
                     .min_w(px(MIN_TERMINAL_PANEL_WIDTH))
                     .h_full()
             })
@@ -503,7 +513,7 @@ impl DesktopView {
                     .flex()
                     .flex_col()
                     .overflow_y_scroll()
-                    .track_scroll(&self.terminal_scroll)
+                    .track_scroll(&self.terminal_panel.terminal_scroll)
                     .px(px(TERMINAL_GRID_PAD_X))
                     .pt(px(TERMINAL_GRID_PAD_Y))
                     .pb(px(TERMINAL_GRID_PAD_Y))

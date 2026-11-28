@@ -14,7 +14,7 @@ fn terminal_font_picker_follow_code_clears_a_stale_override(cx: &mut TestAppCont
         // Persist the stale value so the post-picker load proves the clear was
         // saved, not merely applied in memory.
         view.save_preferences();
-        assert_eq!(view.terminal_font_family, cx.theme().mono_font_family);
+        assert_eq!(view.terminal_panel.terminal_font_family, cx.theme().mono_font_family);
     });
     assert_eq!(crate::desktop::preferences::Preferences::load().terminal_font_family(), Some("Removed Font"));
     cx.update_window(window, |_, window, cx| {
@@ -65,7 +65,7 @@ fn terminal_font_size_stepper_disables_at_both_bounds(cx: &mut TestAppContext) {
             view.update(cx, |view, cx| {
                 view.preferences.set_terminal_font_size(size);
                 view.apply_typography(cx);
-                assert_eq!(view.terminal_font_size, px(f32::from(size)));
+                assert_eq!(view.terminal_panel.terminal_font_size, px(f32::from(size)));
             });
             window.render_frame(cx);
             scroll_settings_into_view(window, "font-terminal-0", cx);

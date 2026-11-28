@@ -156,7 +156,7 @@ fn terminal_header_tab_close_hides_panel(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).terminal_visible, "tab close must hide the panel");
+        assert!(!view.read(cx).terminal_panel.terminal_visible, "tab close must hide the panel");
     });
 }
 
@@ -168,7 +168,7 @@ fn terminal_header_collapse_hides_panel(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).terminal_visible, "collapse must hide the panel");
+        assert!(!view.read(cx).terminal_panel.terminal_visible, "collapse must hide the panel");
     });
 }
 
@@ -189,7 +189,7 @@ fn terminal_grid_has_reference_padding(cx: &mut TestAppContext) {
 fn terminal_tab_tracks_live_osc7_directory(cx: &mut TestAppContext) {
     let (_window, view, _dir) = open_workspace_terminal(cx);
     view.update(cx, |view, _| {
-        let tab = view.terminal.as_mut().unwrap();
+        let tab = view.terminal_panel.terminal.as_mut().unwrap();
         assert_eq!(tab.current_directory(), None);
         let _events = tab.screen.process(b"\x1b]7;file://localhost/tmp/osc7-live\x07");
         assert_eq!(tab.current_directory().as_deref(), Some(Path::new("/tmp/osc7-live")));
@@ -204,7 +204,7 @@ fn utilities_terminal_cta_opens_panel(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).terminal_visible, "setup must start hidden");
+        assert!(!view.read(cx).terminal_panel.terminal_visible, "setup must start hidden");
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_utilities(cx));
@@ -214,8 +214,8 @@ fn utilities_terminal_cta_opens_panel(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_visible, "CTA must show the panel");
-        assert!(state.terminal.is_some(), "CTA must spawn the shell");
+        assert!(state.terminal_panel.terminal_visible, "CTA must show the panel");
+        assert!(state.terminal_panel.terminal.is_some(), "CTA must spawn the shell");
     });
 }
 
@@ -233,7 +233,8 @@ fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppC
     // Drive the real shell: the report travels PTY -> drain -> store, and the
     // pump-independent drain loop below is all the header needs to repaint.
     view.update(cx, |view, _| {
-        view.terminal
+        view.terminal_panel
+            .terminal
             .as_mut()
             .unwrap()
             .input(b"printf '\\033]7501;state=blocked:kind=permission:msg=V2FpdGluZw==\\007'\n".to_vec())
@@ -242,7 +243,7 @@ fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppC
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let landed = view.update(cx, |view, cx| {
-            let tab = view.terminal.as_mut().unwrap();
+            let tab = view.terminal_panel.terminal.as_mut().unwrap();
             let _drained = tab.drain();
             let landed = tab.program_status_summary().is_some();
             cx.notify();
@@ -261,7 +262,8 @@ fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppC
     .unwrap();
 
     view.update(cx, |view, _| {
-        view.terminal
+        view.terminal_panel
+            .terminal
             .as_mut()
             .unwrap()
             .input(b"printf '\\033]7501;state=clear\\007'\n".to_vec())
@@ -270,7 +272,7 @@ fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppC
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let cleared = view.update(cx, |view, cx| {
-            let tab = view.terminal.as_mut().unwrap();
+            let tab = view.terminal_panel.terminal.as_mut().unwrap();
             let _drained = tab.drain();
             let cleared = tab.program_status_summary().is_none();
             cx.notify();

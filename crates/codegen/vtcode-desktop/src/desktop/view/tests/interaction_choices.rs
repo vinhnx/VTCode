@@ -278,14 +278,14 @@ fn arriving_approval_preserves_terminal_focus(cx: &mut TestAppContext) {
     view.update(cx, |view, _| view.selected_session_id = Some("session".into()));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.terminal_focus.focus(window, cx);
+            view.terminal_panel.terminal_focus.focus(window, cx);
             view.event_tx
                 .send(BackendEvent::Interaction(tool_loop_interaction(None)))
                 .unwrap();
             let _ = view.drain_events(window, cx);
         });
         window.render_frame(cx);
-        assert!(view.read(cx).terminal_focus.contains_focused(window, cx));
+        assert!(view.read(cx).terminal_panel.terminal_focus.contains_focused(window, cx));
         assert!(!view.read(cx).interaction_focus.contains_focused(window, cx));
     })
     .unwrap();

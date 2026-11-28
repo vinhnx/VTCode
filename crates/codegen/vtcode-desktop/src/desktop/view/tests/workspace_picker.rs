@@ -204,7 +204,7 @@ fn welcome_chip_cap_accounts_for_a_side_terminal(cx: &mut TestAppContext) {
             .set_chat_width(crate::desktop::preferences::ChatWidth::FullExtend);
         view.preferences
             .set_terminal_position(crate::desktop::preferences::TerminalPosition::Left);
-        view.terminal_visible = true;
+        view.terminal_panel.terminal_visible = true;
         cx.notify();
     });
 

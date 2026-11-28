@@ -8,22 +8,23 @@ fn terminal_pump_backs_off_when_quiet_and_wakes_on_activity(cx: &mut TestAppCont
         // A monitor has no shell to emit output, so the pump sees a quiet pane.
         let palette = super::super::super::terminal_tab::palette_for_theme(&cx.theme().colors, true);
         let size = portable_pty::PtySize { rows: 4, cols: 40, pixel_width: 0, pixel_height: 0 };
-        view.terminal_monitor = Some(super::super::super::terminal_tab::TerminalTab::monitor(size, palette));
-        view.terminal_monitor_row = Some("monitor-row".into());
-        view.terminal_visible = true;
-        view.terminal_pump_idle_ticks = 0;
+        view.terminal_panel.terminal_monitor =
+            Some(super::super::super::terminal_tab::TerminalTab::monitor(size, palette));
+        view.terminal_panel.terminal_monitor_row = Some("monitor-row".into());
+        view.terminal_panel.terminal_visible = true;
+        view.terminal_panel.terminal_pump_idle_ticks = 0;
 
-        assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
-        assert_eq!(view.terminal_pump_idle_ticks, 1);
+        assert!(view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
+        assert_eq!(view.terminal_panel.terminal_pump_idle_ticks, 1);
         for expected in 2..=TERMINAL_PUMP_IDLE_BACKOFF_TICKS {
-            assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
-            assert_eq!(view.terminal_pump_idle_ticks, expected);
+            assert!(view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
+            assert_eq!(view.terminal_panel.terminal_pump_idle_ticks, expected);
         }
-        assert_eq!(terminal_pump_interval(view.terminal_pump_idle_ticks), Duration::from_millis(100));
+        assert_eq!(terminal_pump_interval(view.terminal_panel.terminal_pump_idle_ticks), Duration::from_millis(100));
 
         view.note_terminal_activity();
-        assert_eq!(view.terminal_pump_idle_ticks, 0);
-        assert_eq!(terminal_pump_interval(view.terminal_pump_idle_ticks), Duration::from_millis(16));
+        assert_eq!(view.terminal_panel.terminal_pump_idle_ticks, 0);
+        assert_eq!(terminal_pump_interval(view.terminal_panel.terminal_pump_idle_ticks), Duration::from_millis(16));
     });
 }
 
@@ -33,13 +34,13 @@ fn terminal_activity_fires_the_pending_pump_waker(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         let (wake, sleep) = futures::channel::oneshot::channel();
-        view.terminal_pump_wake = Some(wake);
+        view.terminal_panel.terminal_pump_wake = Some(wake);
         view.note_terminal_activity();
-        assert!(view.terminal_pump_wake.is_none(), "a fired waker is consumed once");
+        assert!(view.terminal_panel.terminal_pump_wake.is_none(), "a fired waker is consumed once");
         assert!(matches!(sleep.now_or_never(), Some(Ok(()))), "activity must interrupt an idle sleep");
         // No pending waker: still idempotent for repeated activity.
         view.note_terminal_activity();
-        assert_eq!(view.terminal_pump_idle_ticks, 0);
+        assert_eq!(view.terminal_panel.terminal_pump_idle_ticks, 0);
     });
 }
 
@@ -55,7 +56,7 @@ fn terminal_wake_interrupts_an_idle_pump_sleep(cx: &mut TestAppContext) {
     let background = cx.update(|cx| cx.background_executor().clone());
     background.advance_clock(Duration::from_millis(100));
     cx.run_until_parked();
-    let idled = cx.update(|cx| view.read(cx).terminal_pump_idle_ticks);
+    let idled = cx.update(|cx| view.read(cx).terminal_panel.terminal_pump_idle_ticks);
     assert!(idled >= TERMINAL_PUMP_IDLE_BACKOFF_TICKS, "pump must be sleeping at idle cadence: {idled}");
 
     view.update(cx, |view, _| view.note_terminal_activity());
@@ -63,7 +64,7 @@ fn terminal_wake_interrupts_an_idle_pump_sleep(cx: &mut TestAppContext) {
     background.advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
     assert_eq!(
-        cx.update(|cx| view.read(cx).terminal_pump_idle_ticks),
+        cx.update(|cx| view.read(cx).terminal_panel.terminal_pump_idle_ticks),
         1,
         "activity must wake the pump before the idle timer expires"
     );
@@ -74,7 +75,7 @@ fn terminal_pump_renders_drained_output_rows(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     // No session: the pump exits immediately.
     view.update(cx, |view, cx| {
-        assert!(!view.pump_terminal_once(view.terminal_pump_generation, cx));
+        assert!(!view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
     });
     let dir = tempfile::tempdir().unwrap();
     view.update(cx, |view, cx| {
@@ -87,9 +88,10 @@ fn terminal_pump_renders_drained_output_rows(cx: &mut TestAppContext) {
     cx.run_until_parked();
     // Stale generations exit instead of double-pumping.
     view.update(cx, |view, cx| {
-        assert!(!view.pump_terminal_once(view.terminal_pump_generation.wrapping_add(1), cx));
-        assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
-        view.terminal
+        assert!(!view.pump_terminal_once(view.terminal_panel.terminal_pump_generation.wrapping_add(1), cx));
+        assert!(view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
+        view.terminal_panel
+            .terminal
             .as_ref()
             .unwrap()
             .input(b"echo ROW_$(echo MARKER)\n".to_vec())
@@ -101,8 +103,9 @@ fn terminal_pump_renders_drained_output_rows(cx: &mut TestAppContext) {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let rendered = view.update(cx, |view, cx| {
-            assert!(view.pump_terminal_once(view.terminal_pump_generation, cx));
-            view.terminal
+            assert!(view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
+            view.terminal_panel
+                .terminal
                 .as_ref()
                 .unwrap()
                 .screen
@@ -124,12 +127,13 @@ fn terminal_pump_renders_drained_output_rows(cx: &mut TestAppContext) {
     .unwrap();
     let expected = cx.update(|cx| {
         let view = view.read(cx);
-        terminal_content_rows(view.terminal_panel_height, view.terminal_font_size).unwrap()
+        terminal_content_rows(view.terminal_panel.terminal_panel_height, view.terminal_panel.terminal_font_size)
+            .unwrap()
     });
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("terminal-panel").is_some(), "panel must render");
         assert_eq!(
-            view.read(cx).terminal.as_ref().unwrap().display_rows().len(),
+            view.read(cx).terminal_panel.terminal.as_ref().unwrap().display_rows().len(),
             usize::from(expected),
             "model must project computed rows"
         );

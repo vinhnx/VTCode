@@ -380,8 +380,8 @@ fn credential_run_button_executes_setup_in_builtin_terminal(cx: &mut TestAppCont
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_visible, "Run must show the panel");
-        assert!(state.terminal.is_some(), "Run must spawn the shell");
+        assert!(state.terminal_panel.terminal_visible, "Run must show the panel");
+        assert!(state.terminal_panel.terminal.is_some(), "Run must spawn the shell");
     });
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
@@ -398,6 +398,7 @@ fn credential_run_button_executes_setup_in_builtin_terminal(cx: &mut TestAppCont
 
 fn credential_grid_text(view: &Entity<DesktopView>, cx: &gpui_kit::App) -> String {
     view.read(cx)
+        .terminal_panel
         .terminal
         .as_ref()
         .unwrap()

@@ -709,14 +709,24 @@ fn running_command_row_shows_live_tail_and_terminal_cta(cx: &mut TestAppContext)
         assert_eq!(cta.role(), Some(gpui_kit::Role::Button));
         window.click("tool-open-terminal-live", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).terminal_visible, "CTA opens the built-in terminal");
-        assert_eq!(view.read(cx).terminal_monitor_row.as_deref(), Some("live"), "CTA mirrors this row");
+        assert!(view.read(cx).terminal_panel.terminal_visible, "CTA opens the built-in terminal");
+        assert_eq!(view.read(cx).terminal_panel.terminal_monitor_row.as_deref(), Some("live"), "CTA mirrors this row");
         assert!(
-            view.read(cx).terminal_monitor.as_ref().is_some_and(|tab| !tab.has_process()),
+            view.read(cx)
+                .terminal_panel
+                .terminal_monitor
+                .as_ref()
+                .is_some_and(|tab| !tab.has_process()),
             "monitor must not spawn a second shell process"
         );
         // No shell process was spawned for the monitor.
-        assert!(view.read(cx).terminal.as_ref().is_none_or(|tab| !tab.has_process()));
+        assert!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .is_none_or(|tab| !tab.has_process())
+        );
 
         // Settled rows with captured output keep no inline excerpt and no
         // terminal CTA: the Output tab owns them.

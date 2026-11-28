@@ -2,12 +2,12 @@ use super::*;
 
 fn grid_geometry(view: &Entity<DesktopView>, cx: &mut gpui_kit::App) -> (gpui_kit::Point<gpui_kit::Pixels>, f32, f32) {
     let view = view.read(cx);
-    let grid = view.terminal_grid_bounds.get().expect("probe must have painted");
+    let grid = view.terminal_panel.terminal_grid_bounds.get().expect("probe must have painted");
     let origin = grid.origin;
-    let row_height = terminal_row_height(view.terminal_font_size);
+    let row_height = terminal_row_height(view.terminal_panel.terminal_font_size);
     // Headless advances are exactly 0.6 per em (NoopTextSystem); the handler
     // measures the same value through the real text-system path.
-    let char_width = view.terminal_font_size.as_f32() * 0.6;
+    let char_width = view.terminal_panel.terminal_font_size.as_f32() * 0.6;
     (origin, row_height, char_width)
 }
 
@@ -33,7 +33,7 @@ fn open_terminal(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<DesktopVie
     .unwrap();
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        let tab = view.terminal.as_mut().unwrap();
+        let tab = view.terminal_panel.terminal.as_mut().unwrap();
         let _events = tab.screen.process(b"\x1b[2J\x1b[Halpha\r\nbravo\r\ncharlie");
     });
     (window, view, dir)
@@ -51,7 +51,7 @@ fn terminal_drag_selects_forward_across_rows(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        let selected = view.read(cx).terminal.as_ref().unwrap().selected_text().unwrap();
+        let selected = view.read(cx).terminal_panel.terminal.as_ref().unwrap().selected_text().unwrap();
         assert!(selected.contains("lpha"), "starts inside row 0: {selected:?}");
         assert!(selected.contains("brav"), "ends inside row 1: {selected:?}");
         assert!(!selected.contains("charlie"), "must not overshoot: {selected:?}");
@@ -70,7 +70,7 @@ fn terminal_drag_selects_backward_to_same_span(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        let selected = view.read(cx).terminal.as_ref().unwrap().selected_text().unwrap();
+        let selected = view.read(cx).terminal_panel.terminal.as_ref().unwrap().selected_text().unwrap();
         assert!(selected.contains("lpha"), "backward drag keeps span: {selected:?}");
         assert!(selected.contains("brav"), "backward drag keeps span: {selected:?}");
     });
@@ -90,7 +90,7 @@ fn terminal_move_without_button_heals_stuck_drag(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).terminal_select_drag.is_some());
+        assert!(view.read(cx).terminal_panel.terminal_select_drag.is_some());
     });
     // Extend with the button held: row 0 cols 2..=4 ("pha").
     let stretched = cx.update(|cx| {
@@ -109,9 +109,9 @@ fn terminal_move_without_button_heals_stuck_drag(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_select_drag.is_none());
+        assert!(state.terminal_panel.terminal_select_drag.is_none());
         assert_eq!(
-            state.terminal.as_ref().unwrap().selected_text().as_deref(),
+            state.terminal_panel.terminal.as_ref().unwrap().selected_text().as_deref(),
             Some("pha"),
             "healing ends the drag but keeps the selection"
         );
@@ -151,7 +151,16 @@ fn terminal_double_click_selects_word_through_full_sequence(cx: &mut TestAppCont
         .unwrap();
     }
     cx.update(|cx| {
-        assert_eq!(view.read(cx).terminal.as_ref().unwrap().selected_text().as_deref(), Some("bravo"));
+        assert_eq!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .selected_text()
+                .as_deref(),
+            Some("bravo")
+        );
     });
 }
 
@@ -176,7 +185,7 @@ fn terminal_triple_click_selects_line(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        let selected = view.read(cx).terminal.as_ref().unwrap().selected_text().unwrap();
+        let selected = view.read(cx).terminal_panel.terminal.as_ref().unwrap().selected_text().unwrap();
         assert!(selected.contains("bravo"), "line select must cover the row: {selected:?}");
         assert!(
             !selected.contains("alpha") && !selected.contains("charlie"),
@@ -214,7 +223,7 @@ fn terminal_shift_click_extends_forward_from_anchor(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        let selected = view.read(cx).terminal.as_ref().unwrap().selected_text().unwrap();
+        let selected = view.read(cx).terminal_panel.terminal.as_ref().unwrap().selected_text().unwrap();
         assert!(selected.contains("lpha"), "anchor row must stay: {selected:?}");
         assert!(selected.contains("cha"), "span must reach the shift-click: {selected:?}");
     });
@@ -249,7 +258,7 @@ fn terminal_shift_click_extends_backward_from_anchor(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        let selected = view.read(cx).terminal.as_ref().unwrap().selected_text().unwrap();
+        let selected = view.read(cx).terminal_panel.terminal.as_ref().unwrap().selected_text().unwrap();
         assert!(selected.contains("lpha"), "span must reach back to row 0: {selected:?}");
         assert!(selected.contains("charl"), "anchor row must stay: {selected:?}");
     });
@@ -277,8 +286,8 @@ fn terminal_shift_click_without_selection_acts_as_click(cx: &mut TestAppContext)
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_select_drag.is_some(), "shift-click must start a drag");
-        assert_eq!(state.terminal_select_anchor, Some((0, 2)));
+        assert!(state.terminal_panel.terminal_select_drag.is_some(), "shift-click must start a drag");
+        assert_eq!(state.terminal_panel.terminal_select_anchor, Some((0, 2)));
     });
 }
 
@@ -290,7 +299,15 @@ fn terminal_click_without_drag_clears_selection(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).terminal.as_ref().unwrap().selected_text().is_some());
+        assert!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .selected_text()
+                .is_some()
+        );
     });
     let at = cx.update(|cx| {
         let (origin, row_height, char_width) = grid_geometry(&view, cx);
@@ -301,6 +318,14 @@ fn terminal_click_without_drag_clears_selection(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(view.read(cx).terminal.as_ref().unwrap().selected_text().is_none());
+        assert!(
+            view.read(cx)
+                .terminal_panel
+                .terminal
+                .as_ref()
+                .unwrap()
+                .selected_text()
+                .is_none()
+        );
     });
 }

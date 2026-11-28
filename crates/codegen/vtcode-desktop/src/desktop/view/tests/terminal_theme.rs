@@ -17,7 +17,7 @@ struct ProbeCell {
 /// the probe's. Recording the cell keeps the probe exact.
 fn write_probe_cell(view: &Entity<DesktopView>, cx: &mut TestAppContext, bytes: &[u8]) -> ProbeCell {
     view.update(cx, |view, _| {
-        let tab = view.terminal.as_mut().unwrap();
+        let tab = view.terminal_panel.terminal.as_mut().unwrap();
         let cell = tab.visible_cursor_cell().expect("the terminal must show a cursor");
         let _events = tab.screen.process(bytes);
         ProbeCell { row: cell.0, column: cell.1 }
@@ -28,6 +28,7 @@ fn write_probe_cell(view: &Entity<DesktopView>, cx: &mut TestAppContext, bytes: 
 /// it against its current palette.
 fn probe_fg_red(view: &Entity<DesktopView>, cx: &gpui_kit::App, cell: ProbeCell) -> Option<f32> {
     view.read(cx)
+        .terminal_panel
         .terminal
         .as_ref()
         .unwrap()

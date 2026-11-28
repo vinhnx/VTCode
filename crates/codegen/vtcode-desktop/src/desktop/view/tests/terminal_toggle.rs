@@ -19,12 +19,12 @@ fn terminal_panel_click_focuses_it(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
-        assert!(!view.read(cx).terminal_focus.is_focused(window), "setup must unfocus the panel");
+        assert!(!view.read(cx).terminal_panel.terminal_focus.is_focused(window), "setup must unfocus the panel");
         window.click("terminal-panel", cx);
     })
     .unwrap();
     cx.update_window(window, |_, window, cx| {
-        assert!(view.read(cx).terminal_focus.is_focused(window), "click must focus the panel");
+        assert!(view.read(cx).terminal_panel.terminal_focus.is_focused(window), "click must focus the panel");
     })
     .unwrap();
 }
@@ -66,9 +66,9 @@ fn terminal_toggle_spawns_workspace_shell_and_focuses_panel(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("terminal-panel").is_some(), "toggle must render the panel");
         let view = view.read(cx);
-        assert!(view.terminal_visible, "toggle must show the panel");
-        assert!(view.terminal.is_some(), "first toggle must spawn the workspace shell");
-        assert!(view.terminal_focus.is_focused(window), "toggle must focus the panel");
+        assert!(view.terminal_panel.terminal_visible, "toggle must show the panel");
+        assert!(view.terminal_panel.terminal.is_some(), "first toggle must spawn the workspace shell");
+        assert!(view.terminal_panel.terminal_focus.is_focused(window), "toggle must focus the panel");
     })
     .unwrap();
 }
@@ -83,8 +83,8 @@ fn terminal_second_toggle_hides_panel_but_keeps_session(cx: &mut TestAppContext)
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("terminal-panel").is_none(), "second toggle must hide the panel");
         let view = view.read(cx);
-        assert!(!view.terminal_visible, "panel must be hidden");
-        assert!(view.terminal.is_some(), "hiding must keep the session alive");
+        assert!(!view.terminal_panel.terminal_visible, "panel must be hidden");
+        assert!(view.terminal_panel.terminal.is_some(), "hiding must keep the session alive");
     })
     .unwrap();
 }
@@ -102,8 +102,8 @@ fn terminal_workspace_switch_closes_session_and_hides_panel(cx: &mut TestAppCont
         window.render_frame(cx);
         assert!(window.try_find("terminal-panel").is_none(), "switch must hide the panel");
         let view = view.read(cx);
-        assert!(!view.terminal_visible, "panel must be hidden after switch");
-        assert!(view.terminal.is_none(), "switch must close the session");
+        assert!(!view.terminal_panel.terminal_visible, "panel must be hidden after switch");
+        assert!(view.terminal_panel.terminal.is_none(), "switch must close the session");
     })
     .unwrap();
 }
@@ -118,8 +118,8 @@ fn terminal_toggle_without_workspace_spawns_at_home(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("terminal-panel").is_some(), "panel must render without a workspace");
         let view = view.read(cx);
-        assert!(view.terminal_visible, "toggle must show the panel");
-        assert!(view.terminal.is_some(), "shell must spawn at the home fallback");
+        assert!(view.terminal_panel.terminal_visible, "toggle must show the panel");
+        assert!(view.terminal_panel.terminal.is_some(), "shell must spawn at the home fallback");
     })
     .unwrap();
     assert!(!grid_text_settled(&view, cx).trim().is_empty(), "home shell must produce output");
@@ -128,8 +128,8 @@ fn terminal_toggle_without_workspace_spawns_at_home(cx: &mut TestAppContext) {
     prepare_workspace(&view, dir.path(), cx);
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_visible, "first workspace must keep the panel");
-        assert!(state.terminal.is_some(), "first workspace must keep the shell");
+        assert!(state.terminal_panel.terminal_visible, "first workspace must keep the panel");
+        assert!(state.terminal_panel.terminal.is_some(), "first workspace must keep the shell");
     });
 }
 
@@ -145,8 +145,8 @@ fn terminal_overflow_action_toggles_panel(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_visible, "overflow toggle must show the panel");
-        assert!(state.terminal.is_some(), "overflow toggle must spawn the shell");
+        assert!(state.terminal_panel.terminal_visible, "overflow toggle must show the panel");
+        assert!(state.terminal_panel.terminal.is_some(), "overflow toggle must spawn the shell");
     });
     cx.update_window(window, |_, window, cx| {
         window.dispatch_action(Box::new(super::super::ToggleTerminal), cx);
@@ -154,7 +154,7 @@ fn terminal_overflow_action_toggles_panel(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(!view.read(cx).terminal_visible, "second overflow toggle must hide the panel");
+        assert!(!view.read(cx).terminal_panel.terminal_visible, "second overflow toggle must hide the panel");
     });
 }
 
@@ -177,8 +177,8 @@ fn terminal_connections_cta_runs_fork_in_panel(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let state = view.read(cx);
-        assert!(state.terminal_visible, "CTA must show the panel");
-        assert!(state.terminal.is_some(), "CTA must spawn the shell");
+        assert!(state.terminal_panel.terminal_visible, "CTA must show the panel");
+        assert!(state.terminal_panel.terminal.is_some(), "CTA must spawn the shell");
     });
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
@@ -201,13 +201,13 @@ fn terminal_pump_loop_ticks_without_manual_pumps(cx: &mut TestAppContext) {
     // the real panel while every manual-pump test stayed green.
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(view.terminal_pump_task.is_some(), "show must retain the pump loop");
-        assert!(view.terminal_pump_wake.is_some(), "each tick must arm a waker for the next sleep");
+        assert!(view.terminal_panel.terminal_pump_task.is_some(), "show must retain the pump loop");
+        assert!(view.terminal_panel.terminal_pump_wake.is_some(), "each tick must arm a waker for the next sleep");
     });
     assert!(!grid_text_settled(&view, cx).trim().is_empty(), "spawned loop must drain shell output");
     toggle_terminal(window, cx);
     cx.update(|cx| {
-        assert!(view.read(cx).terminal_pump_task.is_none(), "hide must cancel the pump loop");
+        assert!(view.read(cx).terminal_panel.terminal_pump_task.is_none(), "hide must cancel the pump loop");
     });
 }
 
@@ -233,6 +233,7 @@ fn grid_text_settled(view: &Entity<DesktopView>, cx: &mut TestAppContext) -> Str
 
 fn grid_text(view: &Entity<DesktopView>, cx: &gpui_kit::App) -> String {
     view.read(cx)
+        .terminal_panel
         .terminal
         .as_ref()
         .unwrap()

@@ -203,15 +203,18 @@ impl DesktopView {
                 let row_id = self.runtime_output_row_id(&item);
                 let accepted = self.accepts_runtime_item_turn(&item, &row_id, notification.turn_id.as_deref());
                 let mut truncated = None;
-                let monitor_row = self.terminal_monitor_row.clone();
+                let monitor_row = self.terminal_panel.terminal_monitor_row.clone();
                 if let vtcode_exec_events::ThreadItemDetails::ToolOutput(output) = &mut item.details
                     && output.is_delta == Some(true)
                 {
                     // Mirror this exact chunk into the read-only bottom-pane
                     // monitor. The command runs once in the agent's PTY; the
                     // monitor never starts a second shell process.
-                    if accepted && monitor_row.as_deref() == Some(row_id.as_str()) && self.terminal_monitor.is_some() {
-                        if let Some(tab) = self.terminal_monitor.as_mut() {
+                    if accepted
+                        && monitor_row.as_deref() == Some(row_id.as_str())
+                        && self.terminal_panel.terminal_monitor.is_some()
+                    {
+                        if let Some(tab) = self.terminal_panel.terminal_monitor.as_mut() {
                             let _drain = tab.feed_output(&output.output);
                         }
                         self.note_terminal_activity();

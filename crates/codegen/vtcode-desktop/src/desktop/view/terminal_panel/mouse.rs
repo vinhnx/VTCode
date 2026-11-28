@@ -9,13 +9,13 @@ impl DesktopView {
     /// mouse handlers must not add the origin again. `None` before the grid
     /// paints or outside its rows, matching the pure mapping helper.
     fn terminal_cell_at(&self, pointer_in_window: gpui_kit::Point<Pixels>, char_width: f32) -> Option<(usize, usize)> {
-        let grid = self.terminal_grid_bounds.get()?;
-        let tab = self.terminal.as_ref()?;
+        let grid = self.terminal_panel.terminal_grid_bounds.get()?;
+        let tab = self.terminal_panel.terminal.as_ref()?;
         let size = tab.grid_size();
         terminal_cell_for_point(
             pointer_in_window,
             grid.origin,
-            terminal_row_height(self.terminal_font_size),
+            terminal_row_height(self.terminal_panel.terminal_font_size),
             char_width,
             usize::from(size.rows),
             usize::from(size.cols),
@@ -28,13 +28,17 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.terminal_focus.focus(window, cx);
+        self.terminal_panel.terminal_focus.focus(window, cx);
         self.note_terminal_activity();
-        let char_width = terminal_column_width(cx.text_system(), &self.terminal_font_family, self.terminal_font_size);
+        let char_width = terminal_column_width(
+            cx.text_system(),
+            &self.terminal_panel.terminal_font_family,
+            self.terminal_panel.terminal_font_size,
+        );
         let Some(anchor) = self.terminal_cell_at(event.position, char_width) else {
             return;
         };
-        let Some(tab) = self.terminal.as_mut() else {
+        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
             return;
         };
         use rio_vt::{crosswords::pos::Side, selection::SelectionType};
@@ -43,7 +47,7 @@ impl DesktopView {
         // Multi-clicks ignore shift (word/line select wins).
         if event.modifiers.shift
             && event.click_count == 1
-            && let Some(retained) = self.terminal_select_anchor
+            && let Some(retained) = self.terminal_panel.terminal_select_anchor
         {
             let (start, end) = if anchor >= retained {
                 (retained, anchor)
@@ -52,7 +56,7 @@ impl DesktopView {
             };
             tab.start_selection(start.0, start.1, Side::Left, SelectionType::Simple);
             tab.update_selection(end.0, end.1, Side::Right);
-            self.terminal_select_drag = Some(TerminalSelectDrag { anchor: retained, char_width });
+            self.terminal_panel.terminal_select_drag = Some(TerminalSelectDrag { anchor: retained, char_width });
             cx.notify();
             return;
         }
@@ -65,24 +69,24 @@ impl DesktopView {
             _ => (SelectionType::Simple, true),
         };
         tab.start_selection(anchor.0, anchor.1, Side::Left, ty);
-        self.terminal_select_drag = dragging.then_some(TerminalSelectDrag { anchor, char_width });
-        self.terminal_select_anchor = Some(anchor);
+        self.terminal_panel.terminal_select_drag = dragging.then_some(TerminalSelectDrag { anchor, char_width });
+        self.terminal_panel.terminal_select_anchor = Some(anchor);
         cx.notify();
     }
 
     pub(super) fn handle_terminal_mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let Some(drag) = self.terminal_select_drag else {
+        let Some(drag) = self.terminal_panel.terminal_select_drag else {
             return;
         };
         if event.pressed_button != Some(MouseButton::Left) {
             // Released outside the panel: the up handler never fires.
-            self.terminal_select_drag = None;
+            self.terminal_panel.terminal_select_drag = None;
             return;
         }
         let Some(endpoint) = self.terminal_cell_at(event.position, drag.char_width) else {
             return;
         };
-        let Some(tab) = self.terminal.as_mut() else {
+        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
             return;
         };
         // Rebuild from scratch each move: the anchor side must flip with the
@@ -100,26 +104,27 @@ impl DesktopView {
     }
 
     pub(super) fn handle_terminal_mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        let Some(drag) = self.terminal_select_drag.take() else {
+        let Some(drag) = self.terminal_panel.terminal_select_drag.take() else {
             return;
         };
         if self.terminal_cell_at(event.position, drag.char_width) == Some(drag.anchor) {
             // Plain click: collapse the single-cell selection.
-            let Some(tab) = self.terminal.as_mut() else {
+            let Some(tab) = self.terminal_panel.terminal.as_mut() else {
                 return;
             };
             let _collapsed = tab.clear_selection();
-            self.terminal_select_anchor = None;
+            self.terminal_panel.terminal_select_anchor = None;
         }
         cx.notify();
     }
 
     pub(super) fn handle_terminal_scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         self.note_terminal_activity();
-        let row_height = terminal_row_height(self.terminal_font_size);
-        let (lines, remainder) = wheel_line_delta(&event.delta, row_height, self.terminal_wheel_remainder);
-        self.terminal_wheel_remainder = remainder;
-        let Some(tab) = self.terminal.as_mut() else {
+        let row_height = terminal_row_height(self.terminal_panel.terminal_font_size);
+        let (lines, remainder) =
+            wheel_line_delta(&event.delta, row_height, self.terminal_panel.terminal_wheel_remainder);
+        self.terminal_panel.terminal_wheel_remainder = remainder;
+        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
             return;
         };
         if lines == 0 {

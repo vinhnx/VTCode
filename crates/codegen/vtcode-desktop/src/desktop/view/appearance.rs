@@ -50,7 +50,7 @@ impl AppearanceSettingsProps {
             ui_font_size: typography.ui_font_size,
             code_font_size: typography.code_font_size,
             terminal_font_size: view.preferences.terminal_font_size(),
-            terminal_font_family: view.terminal_font_family.clone(),
+            terminal_font_family: view.terminal_panel.terminal_font_family.clone(),
             font_smoothing: view.preferences.font_smoothing().unwrap_or(true),
             ui_language_select: view.ui_language_select.clone(),
             terminal_ansi_theme: view.preferences.terminal_ansi_theme(),
@@ -527,8 +527,8 @@ impl DesktopView {
         // clearing the override never leaves a stale family behind.
         let terminal_family =
             typography::resolve_font(self.preferences.terminal_font_family(), &code_family, &installed);
-        self.terminal_font_family = terminal_family.into();
-        self.terminal_font_size = px(f32::from(self.preferences.terminal_font_size()));
+        self.terminal_panel.terminal_font_family = terminal_family.into();
+        self.terminal_panel.terminal_font_size = px(f32::from(self.preferences.terminal_font_size()));
         Theme::update(cx, |theme| {
             theme.font_family = ui_family.into();
             theme.mono_font_family = code_family.into();
@@ -542,7 +542,7 @@ impl DesktopView {
         self.transcript.remeasure();
         // Mono size/family feed the terminal grid's column math; force the
         // next pump tick to resize the PTY instead of reusing stale geometry.
-        self.terminal_grid_sync_key = None;
+        self.terminal_panel.terminal_grid_sync_key = None;
         cx.notify();
     }
 

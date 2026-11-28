@@ -75,7 +75,7 @@ impl DesktopView {
             0.
         };
         let terminal_position = self.preferences.terminal_position();
-        let side_terminal = self.terminal_visible
+        let side_terminal = self.terminal_panel.terminal_visible
             && matches!(terminal_position, preferences::TerminalPosition::Left | preferences::TerminalPosition::Right);
         let terminal_footprint = if side_terminal {
             self.preferences.terminal_panel_width() + if self.zen_mode { 0. } else { gap }
@@ -330,9 +330,12 @@ impl Render for DesktopView {
             Some(self.render_toolbar(window, cx))
         };
         let terminal_position = self.preferences.terminal_position();
-        let terminal_bottom = self.terminal_visible && terminal_position == preferences::TerminalPosition::Bottom;
-        let terminal_left = self.terminal_visible && terminal_position == preferences::TerminalPosition::Left;
-        let terminal_right = self.terminal_visible && terminal_position == preferences::TerminalPosition::Right;
+        let terminal_bottom =
+            self.terminal_panel.terminal_visible && terminal_position == preferences::TerminalPosition::Bottom;
+        let terminal_left =
+            self.terminal_panel.terminal_visible && terminal_position == preferences::TerminalPosition::Left;
+        let terminal_right =
+            self.terminal_panel.terminal_visible && terminal_position == preferences::TerminalPosition::Right;
         let content_row = div()
             .flex_1()
             .min_w_0()

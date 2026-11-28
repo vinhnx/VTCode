@@ -184,6 +184,8 @@ mod storage;
 mod submit;
 mod tabs;
 mod terminal_panel;
+mod terminal_panel_state;
+use terminal_panel_state::TerminalPanelState;
 mod transcript_activity;
 mod transcript_changes_card;
 mod transcript_command;
@@ -330,45 +332,8 @@ struct DesktopView {
     _welcome_activation_subscription: Subscription,
     welcome_period: welcome_copy::WelcomePeriod,
     workspace: Option<PathBuf>,
-    terminal: Option<super::terminal_tab::TerminalTab>,
-    terminal_visible: bool,
-    /// Separate read-only grid for monitoring a running command. Kept apart
-    /// from `terminal` so opening it never drops the user's live shell.
-    terminal_monitor: Option<super::terminal_tab::TerminalTab>,
-    /// Transcript row whose command output the bottom pane is mirroring.
-    terminal_monitor_row: Option<String>,
-    terminal_focus: FocusHandle,
-    terminal_pump_generation: u64,
-    /// Quiet pump ticks; frame-rate while bytes flow, backed off when idle.
-    terminal_pump_idle_ticks: u8,
-    /// Waker for the pump's current sleep; input interrupts the idle timer.
-    terminal_pump_wake: Option<futures::channel::oneshot::Sender<()>>,
-    /// Retained drain-pump loop. Dropping a GPUI `Task` cancels it, so a
-    /// fire-and-forget spawn would never tick (blank frozen panel).
-    terminal_pump_task: Option<Task<()>>,
-    terminal_panel_height: f32,
-    terminal_panel_width: f32,
-    terminal_resize_focus: FocusHandle,
-    terminal_scroll: ScrollHandle,
-    /// Sub-line wheel remainder, in lines. Trackpads emit fractions of a
-    /// row per event; dropping them would make slow scrolling dead.
-    terminal_wheel_remainder: f32,
-    /// Grid content bounds, stashed each paint by the zero-height probe
-    /// element (GPUI exposes no element-bounds lookup for mouse mapping
-    /// and column sync).
-    terminal_grid_bounds: Rc<Cell<Option<gpui_kit::Bounds<Pixels>>>>,
-    /// Last synced grid bounds + mono size; skips font work and PTY resizes.
-    terminal_grid_sync_key: Option<(gpui_kit::Bounds<Pixels>, Pixels)>,
-    /// Effective embedded-terminal typography. Resolving it here keeps the
-    /// terminal independent from the Code font used by transcript and diffs.
-    terminal_font_family: gpui_kit::SharedString,
-    terminal_font_size: Pixels,
-    /// Active mouse-drag selection, if the left button went down on a cell.
-    terminal_select_drag: Option<terminal_panel::TerminalSelectDrag>,
-    /// Selection anchor cell for shift-click extend. Rio keeps its own
-    /// anchor privately, so the view retains the origin of the current
-    /// selection (drag, click, word, line, or select-all start).
-    terminal_select_anchor: Option<(usize, usize)>,
+    /// Terminal bottom-panel state (grids, pump, geometry, selection).
+    pub(super) terminal_panel: TerminalPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,

@@ -51,20 +51,23 @@ impl DesktopView {
                 self.inspector_width,
             ),
             // a11y-only label, exempt from localization per the design guides.
-            ResizeEdge::Terminal => {
-                ("terminal-resize", HandleEdge::Leading, "Resize terminal".to_string(), self.terminal_panel_height)
-            }
+            ResizeEdge::Terminal => (
+                "terminal-resize",
+                HandleEdge::Leading,
+                "Resize terminal".to_string(),
+                self.terminal_panel.terminal_panel_height,
+            ),
             ResizeEdge::TerminalLeft => (
                 "terminal-resize-left",
                 HandleEdge::Trailing,
                 "Resize terminal".to_string(),
-                self.terminal_panel_width,
+                self.terminal_panel.terminal_panel_width,
             ),
             ResizeEdge::TerminalRight => (
                 "terminal-resize-right",
                 HandleEdge::Leading,
                 "Resize terminal".to_string(),
-                self.terminal_panel_width,
+                self.terminal_panel.terminal_panel_width,
             ),
         };
         let (min, max) = match edge {
@@ -77,7 +80,9 @@ impl DesktopView {
         let focus = match edge {
             ResizeEdge::Sidebar => &self.sidebar_resize_focus,
             ResizeEdge::Inspector => &self.inspector_resize_focus,
-            ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => &self.terminal_resize_focus,
+            ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
+                &self.terminal_panel.terminal_resize_focus
+            }
         };
         let axis = match edge {
             ResizeEdge::Terminal => Axis::Vertical,
@@ -141,8 +146,8 @@ impl DesktopView {
                 let current_size = match edge {
                     ResizeEdge::Sidebar => this.sidebar_width,
                     ResizeEdge::Inspector => this.inspector_width,
-                    ResizeEdge::Terminal => this.terminal_panel_height,
-                    ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => this.terminal_panel_width,
+                    ResizeEdge::Terminal => this.terminal_panel.terminal_panel_height,
+                    ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => this.terminal_panel.terminal_panel_width,
                 };
                 let delta = match edge {
                     ResizeEdge::Sidebar if this.preferences.navigation_on_right() => -direction * step,
@@ -170,15 +175,15 @@ impl DesktopView {
                         ResizeEdge::Sidebar => this.sidebar_resize_focus.focus(window, cx),
                         ResizeEdge::Inspector => this.inspector_resize_focus.focus(window, cx),
                         ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                            this.terminal_resize_focus.focus(window, cx);
+                            this.terminal_panel.terminal_resize_focus.focus(window, cx);
                         }
                     }
                     let (pointer, size) = match edge {
-                        ResizeEdge::Terminal => (event.position.y, this.terminal_panel_height),
+                        ResizeEdge::Terminal => (event.position.y, this.terminal_panel.terminal_panel_height),
                         ResizeEdge::Sidebar => (event.position.x, this.sidebar_width),
                         ResizeEdge::Inspector => (event.position.x, this.inspector_width),
                         ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                            (event.position.x, this.terminal_panel_width)
+                            (event.position.x, this.terminal_panel.terminal_panel_width)
                         }
                     };
                     this.resizing = Some(PaneResize { edge, start_pointer: pointer, start_size: px(size) });
@@ -207,8 +212,8 @@ impl DesktopView {
         let current = match edge {
             ResizeEdge::Sidebar => &mut self.sidebar_width,
             ResizeEdge::Inspector => &mut self.inspector_width,
-            ResizeEdge::Terminal => &mut self.terminal_panel_height,
-            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => &mut self.terminal_panel_width,
+            ResizeEdge::Terminal => &mut self.terminal_panel.terminal_panel_height,
+            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => &mut self.terminal_panel.terminal_panel_width,
         };
         if (*current - size).abs() < f32::EPSILON {
             return false;

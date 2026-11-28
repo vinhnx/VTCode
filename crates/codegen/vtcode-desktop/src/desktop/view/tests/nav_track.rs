@@ -97,7 +97,7 @@ fn overflow_labels_carry_control_state(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.workspace = Some(std::env::temp_dir());
         view.sidebar_open = false;
-        view.terminal_visible = true;
+        view.terminal_panel.terminal_visible = true;
         view.inspector_open = true;
         view.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities;
     });

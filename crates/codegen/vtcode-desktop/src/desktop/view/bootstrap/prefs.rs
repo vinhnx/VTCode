@@ -52,8 +52,8 @@ impl DesktopView {
         let preferences = &mut self.preferences;
         preferences.follow_cli_theme = Some(preferences.follow_cli_theme.unwrap_or(preferences.theme.is_none()));
         self.sidebar_width = preferences.sidebar_width();
-        self.terminal_panel_height = preferences.terminal_panel_height();
-        self.terminal_panel_width = preferences.terminal_panel_width();
+        self.terminal_panel.terminal_panel_height = preferences.terminal_panel_height();
+        self.terminal_panel.terminal_panel_width = preferences.terminal_panel_width();
         self.inspector_width = preferences.inspector_width();
         self.apply_typography(cx);
         self.refresh_dock_icon();
@@ -70,8 +70,10 @@ impl DesktopView {
         self.preferences.inspector_open = Some(self.inspector_open);
         self.preferences.zen_mode = Some(self.zen_mode);
         self.preferences.set_widths(self.sidebar_width, self.inspector_width);
-        self.preferences.set_terminal_panel_height(self.terminal_panel_height);
-        self.preferences.set_terminal_panel_width(self.terminal_panel_width);
+        self.preferences
+            .set_terminal_panel_height(self.terminal_panel.terminal_panel_height);
+        self.preferences
+            .set_terminal_panel_width(self.terminal_panel.terminal_panel_width);
         self.preferences.save();
     }
 }
