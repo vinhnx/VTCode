@@ -107,8 +107,8 @@ impl DesktopView {
         }
         // A staged custom theme is page-local too; reopening always starts fresh
         // and folded.
-        self.theme_editor.draft = None;
-        self.theme_editor.expanded = false;
+        self.theme_picker.theme_editor.draft = None;
+        self.theme_picker.theme_editor.expanded = false;
     }
 
     /// Focus the entry point of a route: the panel focus for panels, the

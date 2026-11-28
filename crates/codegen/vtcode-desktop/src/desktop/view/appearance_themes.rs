@@ -122,7 +122,7 @@ impl CustomThemeState {
         // opening never clears or rewrites staged state.
         subscriptions.push(cx.subscribe_in(&name_input, window, |view, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
-                if let Some(draft) = view.theme_editor.draft.as_mut() {
+                if let Some(draft) = view.theme_picker.theme_editor.draft.as_mut() {
                     draft.error = None;
                 }
                 cx.notify();
@@ -132,7 +132,7 @@ impl CustomThemeState {
             let picker = cx.new(|cx| ColorPickerState::new(window, cx).default_value(slot.read(seeds)));
             subscriptions.push(cx.subscribe_in(&picker, window, move |view, _, event: &ColorPickerEvent, _, cx| {
                 if let ColorPickerEvent::Change(Some(color)) = event
-                    && let Some(draft) = view.theme_editor.draft.as_mut()
+                    && let Some(draft) = view.theme_picker.theme_editor.draft.as_mut()
                 {
                     // A picker emits Change continuously while dragging; an
                     // equal colour is not a state change and must not repaint
@@ -177,7 +177,7 @@ fn current_seed_colors(cx: &Context<DesktopView>) -> themes::PaletteSeeds {
 
 impl DesktopView {
     pub(super) fn custom_theme_editor_open(&self) -> bool {
-        self.theme_editor.draft.is_some()
+        self.theme_picker.theme_editor.draft.is_some()
     }
 
     /// Fold or unfold the saved-theme section. The editor lives inside the body,
@@ -185,8 +185,8 @@ impl DesktopView {
     /// that is no longer visible must not keep consuming Back presses or make a
     /// later dismiss prompt name an editor nobody can see.
     pub(super) fn toggle_custom_themes_section(&mut self, cx: &mut Context<Self>) {
-        self.theme_editor.expanded.toggle();
-        if !self.theme_editor.expanded {
+        self.theme_picker.theme_editor.expanded.toggle();
+        if !self.theme_picker.theme_editor.expanded {
             self.cancel_custom_theme_editor(cx);
         }
         cx.notify();
@@ -200,8 +200,8 @@ impl DesktopView {
         self.settings_tab = tab;
         self.config_page.config_page_open = false;
         if tab != settings::SettingsTab::Appearance {
-            self.theme_editor.draft = None;
-            self.theme_editor.expanded = false;
+            self.theme_picker.theme_editor.draft = None;
+            self.theme_picker.theme_editor.expanded = false;
         }
     }
 
@@ -227,31 +227,37 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.theme_editor.draft = Some(CustomThemeDraft { editing_id, seeds, error: None });
+        self.theme_picker.theme_editor.draft = Some(CustomThemeDraft { editing_id, seeds, error: None });
         // Opening an editor from any entry point (Edit row, keyboard action,
         // tests) needs its host section unfolded, or the draft would be staged
         // behind a folded header.
-        self.theme_editor.expanded = true;
-        self.theme_editor
+        self.theme_picker.theme_editor.expanded = true;
+        self.theme_picker
+            .theme_editor
             .name_input
             .update(cx, |input, cx| input.set_value(name, window, cx));
         // Pickers are created in `ALL` order, so zip rather than index.
-        let pickers: Vec<_> = self.theme_editor.pickers.clone();
+        let pickers: Vec<_> = self.theme_picker.theme_editor.pickers.clone();
         for (slot, picker) in CustomColorSlot::ALL.into_iter().zip(pickers) {
             picker.update(cx, |state, cx| state.set_value(slot.read(seeds), window, cx));
         }
-        self.theme_editor.name_input.read(cx).focus_handle(cx).focus(window, cx);
+        self.theme_picker
+            .theme_editor
+            .name_input
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn cancel_custom_theme_editor(&mut self, cx: &mut Context<Self>) {
-        if self.theme_editor.draft.take().is_some() {
+        if self.theme_picker.theme_editor.draft.take().is_some() {
             cx.notify();
         }
     }
 
     pub(super) fn select_custom_theme_mode(&mut self, mode: ThemeMode, cx: &mut Context<Self>) {
-        if let Some(draft) = self.theme_editor.draft.as_mut() {
+        if let Some(draft) = self.theme_picker.theme_editor.draft.as_mut() {
             draft.seeds.mode = mode;
             draft.error = None;
             cx.notify();
@@ -259,16 +265,16 @@ impl DesktopView {
     }
 
     pub(super) fn save_custom_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(draft) = self.theme_editor.draft.clone() else {
+        let Some(draft) = self.theme_picker.theme_editor.draft.clone() else {
             return;
         };
         // `name_input` owns the text; trim so the saved name and the
         // uniqueness check read the same value.
-        let name = self.theme_editor.name_input.read(cx).value().trim().to_string();
+        let name = self.theme_picker.theme_editor.name_input.read(cx).value().trim().to_string();
         let taken = themes::name_taken(&self.preferences.custom_themes, &name, draft.editing_id.as_deref());
         let validation = themes::validate_custom_theme(&name, draft.seeds.foreground, draft.seeds.background, taken);
         if let Err(error) = validation {
-            if let Some(draft) = self.theme_editor.draft.as_mut() {
+            if let Some(draft) = self.theme_picker.theme_editor.draft.as_mut() {
                 draft.error = Some(custom_theme_error_message(error));
             }
             cx.notify();
@@ -283,7 +289,7 @@ impl DesktopView {
             Some(saved) => *saved = theme,
             None => self.preferences.custom_themes.push(theme),
         }
-        self.theme_editor.draft = None;
+        self.theme_picker.theme_editor.draft = None;
         self.apply_theme(id, window, cx);
         self.notify_theme_grids(cx);
         self.focus_settings_selection(window, cx);
@@ -326,8 +332,15 @@ impl DesktopView {
         };
         let was_active = self.theme_id == id;
         let _removed = self.preferences.custom_themes.remove(index);
-        if self.theme_editor.draft.as_ref().and_then(|draft| draft.editing_id.as_deref()) == Some(id) {
-            self.theme_editor.draft = None;
+        if self
+            .theme_picker
+            .theme_editor
+            .draft
+            .as_ref()
+            .and_then(|draft| draft.editing_id.as_deref())
+            == Some(id)
+        {
+            self.theme_picker.theme_editor.draft = None;
         }
         if self.preferences.light_theme.as_deref() == Some(id) {
             self.preferences.light_theme = None;
@@ -720,12 +733,12 @@ impl CustomThemesProps {
     /// legacy shell wrapper and the Kit adapter build props here.
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            draft: view.theme_editor.draft.clone(),
+            draft: view.theme_picker.theme_editor.draft.clone(),
             custom_themes: view.preferences.custom_themes.clone(),
             theme_id: view.theme_id.clone(),
-            name_input: view.theme_editor.name_input.clone(),
-            pickers: view.theme_editor.pickers.clone(),
-            expanded: view.theme_editor.expanded,
+            name_input: view.theme_picker.theme_editor.name_input.clone(),
+            pickers: view.theme_picker.theme_editor.pickers.clone(),
+            expanded: view.theme_picker.theme_editor.expanded,
         }
     }
 }

@@ -218,6 +218,8 @@ mod settings_selects_state;
 use settings_selects_state::SettingsSelectsState;
 mod appearance_controls_state;
 use appearance_controls_state::AppearanceControlsState;
+mod theme_picker_state;
+use theme_picker_state::ThemePickerState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -412,6 +414,8 @@ struct DesktopView {
     pub(super) settings_selects: SettingsSelectsState,
     /// Effort and contrast sliders plus their focus stops.
     pub(super) appearance_controls: AppearanceControlsState,
+    /// Light/dark theme grids, their scroll handles, and the theme editor.
+    pub(super) theme_picker: ThemePickerState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -546,15 +550,6 @@ struct DesktopView {
     /// keypress while the palette stays open.
     recent_prompts_loading: bool,
     palette_groups: PaletteGroups,
-    theme_scroll_light: VirtualListScrollHandle,
-    theme_scroll_dark: VirtualListScrollHandle,
-    /// Virtualized theme rows live in child views (`ThemeGrid`), each with a
-    /// weak back-reference to avoid an entity cycle. GPUI dirties ancestors on
-    /// a child notify, so this is a structural boundary rather than a true
-    /// repaint scope. The handles above stay here for chevrons and tests.
-    theme_grid_light: Entity<appearance_theme_picker::ThemeGrid>,
-    theme_grid_dark: Entity<appearance_theme_picker::ThemeGrid>,
-    theme_editor: appearance_themes::CustomThemeState,
     settings_scroll: ScrollHandle,
     settings_nav_scroll: ScrollHandle,
     utilities_scroll: ScrollHandle,

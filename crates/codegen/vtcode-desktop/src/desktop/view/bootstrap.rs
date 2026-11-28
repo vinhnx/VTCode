@@ -19,6 +19,7 @@ use super::settings_selects_state::SettingsSelectsState;
 use super::shortcut_editor_state::ShortcutEditorState;
 use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
+use super::theme_picker_state::ThemePickerState;
 use super::trust_panel_state::TrustPanelState;
 use super::webmcp_panel_state::WebmcpPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
@@ -95,6 +96,7 @@ impl DesktopView {
                 &preferences.custom_themes,
             )
         });
+        let theme_editor = appearance_themes::CustomThemeState::new(window, cx);
         let focus_lost_subscription = cx.on_focus_lost(window, |view, window, cx| {
             let target = window
                 .focus_lost_restore_target(cx)
@@ -504,11 +506,13 @@ impl DesktopView {
                 config_value_input,
                 secret_input,
             ),
-            theme_scroll_light,
-            theme_scroll_dark,
-            theme_grid_light,
-            theme_grid_dark,
-            theme_editor: appearance_themes::CustomThemeState::new(window, cx),
+            theme_picker: ThemePickerState {
+                theme_scroll_light,
+                theme_scroll_dark,
+                theme_grid_light,
+                theme_grid_dark,
+                theme_editor,
+            },
             settings_scroll: ScrollHandle::default(),
             settings_nav_scroll: ScrollHandle::default(),
             utilities_scroll: ScrollHandle::default(),

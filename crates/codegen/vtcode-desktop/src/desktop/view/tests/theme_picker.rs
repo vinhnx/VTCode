@@ -346,8 +346,8 @@ fn theme_chevrons_scroll_only_the_visible_profile_grid(cx: &mut TestAppContext) 
         assert!(window.try_find("theme-list-light").is_none());
         assert_eq!(window.find("theme-list-dark").label(), Some("Dark"));
         let first_dark = window.find(DEFAULT_DARK_SWATCH).bounds();
-        let dark_offset = view.read(cx).theme_scroll_dark.offset();
-        let light_offset = view.read(cx).theme_scroll_light.offset();
+        let dark_offset = view.read(cx).theme_picker.theme_scroll_dark.offset();
+        let light_offset = view.read(cx).theme_picker.theme_scroll_light.offset();
         window.click("next-themes", cx);
         window.render_frame(cx);
         // One page is three strides: the fourth swatch lands where the
@@ -355,8 +355,12 @@ fn theme_chevrons_scroll_only_the_visible_profile_grid(cx: &mut TestAppContext) 
         let entries = super::super::themes::picker_entries_for(ThemeMode::Dark);
         let third = format!("theme-{}", entries[3].id());
         assert_eq!(window.find(third).bounds().left(), first_dark.left());
-        assert_ne!(view.read(cx).theme_scroll_dark.offset().x, dark_offset.x);
-        assert_eq!(view.read(cx).theme_scroll_light.offset(), light_offset, "the hidden grid keeps its scroll offset");
+        assert_ne!(view.read(cx).theme_picker.theme_scroll_dark.offset().x, dark_offset.x);
+        assert_eq!(
+            view.read(cx).theme_picker.theme_scroll_light.offset(),
+            light_offset,
+            "the hidden grid keeps its scroll offset"
+        );
         window.click("edit-light-profile", cx);
         window.render_frame(cx);
         assert!(window.try_find("theme-list-dark").is_none());

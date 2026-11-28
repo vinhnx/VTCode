@@ -306,11 +306,11 @@ impl DesktopView {
     /// derived swatch tables here (the only mutation path), then notify.
     pub(super) fn notify_theme_grids(&self, cx: &mut App) {
         let customs = &self.preferences.custom_themes;
-        self.theme_grid_light.update(cx, |grid, cx| {
+        self.theme_picker.theme_grid_light.update(cx, |grid, cx| {
             grid.set_customs(customs);
             cx.notify();
         });
-        self.theme_grid_dark.update(cx, |grid, cx| {
+        self.theme_picker.theme_grid_dark.update(cx, |grid, cx| {
             grid.set_customs(customs);
             cx.notify();
         });

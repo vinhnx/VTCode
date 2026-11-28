@@ -542,9 +542,9 @@ fn scroll_theme_into_view(
         .unwrap_or_else(|| panic!("theme swatch {id} is not in the {mode:?} row"));
     view.update(cx, |view, cx| {
         let scroll = if light {
-            &view.theme_scroll_light
+            &view.theme_picker.theme_scroll_light
         } else {
-            &view.theme_scroll_dark
+            &view.theme_picker.theme_scroll_dark
         };
         scroll.scroll_to_item(index, gpui_kit::ScrollStrategy::Center);
         cx.notify();

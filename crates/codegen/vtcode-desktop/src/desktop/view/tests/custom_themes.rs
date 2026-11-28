@@ -11,7 +11,8 @@ fn open_appearance(window: &mut gpui_kit::Window, view: &Entity<DesktopView>, cx
 
 fn set_name(view: &Entity<DesktopView>, name: &str, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     view.update(cx, |view, cx| {
-        view.theme_editor
+        view.theme_picker
+            .theme_editor
             .name_input
             .update(cx, |input, cx| input.set_value(name, window, cx));
     });
@@ -26,7 +27,7 @@ fn custom_themes_section_starts_collapsed_and_toggles(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
         open_appearance(window, &view, cx);
-        assert!(!view.read(cx).theme_editor.expanded, "the section defaults to folded");
+        assert!(!view.read(cx).theme_picker.theme_editor.expanded, "the section defaults to folded");
         assert!(window.try_find("custom-themes-toggle").is_some(), "the header stays visible");
         assert!(window.try_find("custom-theme-new").is_none(), "the body is unmounted while folded");
         assert!(window.try_find("appearance-custom-themes-group").is_some());
@@ -34,7 +35,7 @@ fn custom_themes_section_starts_collapsed_and_toggles(cx: &mut TestAppContext) {
 
         window.click("custom-themes-toggle", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).theme_editor.expanded);
+        assert!(view.read(cx).theme_picker.theme_editor.expanded);
         assert!(window.try_find("custom-theme-new").is_some(), "expanding mounts the body");
         let expanded_height = window.find("appearance-custom-themes-group").bounds().size.height;
         assert!(
@@ -52,13 +53,13 @@ fn custom_themes_section_starts_collapsed_and_toggles(cx: &mut TestAppContext) {
 
         view.update(cx, |view, cx| view.open_custom_theme_editor(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).theme_editor.draft.is_some());
+        assert!(view.read(cx).theme_picker.theme_editor.draft.is_some());
 
         // Folding again closes the editor as Cancel does: no invisible layer
         // survives to swallow the next Back press.
         window.click("custom-themes-toggle", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).theme_editor.expanded);
+        assert!(!view.read(cx).theme_picker.theme_editor.expanded);
         assert!(window.try_find("custom-theme-new").is_none(), "collapsing unmounts the body");
         assert!(!view.read(cx).custom_theme_editor_open(), "collapsing ends the hidden draft");
 
@@ -106,10 +107,10 @@ fn opening_the_custom_theme_editor_unfolds_the_section(cx: &mut TestAppContext) 
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
         open_appearance(window, &view, cx);
-        assert!(!view.read(cx).theme_editor.expanded);
+        assert!(!view.read(cx).theme_picker.theme_editor.expanded);
         view.update(cx, |view, cx| view.open_custom_theme_editor(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).theme_editor.expanded, "the editor needs its host unfolded");
+        assert!(view.read(cx).theme_picker.theme_editor.expanded, "the editor needs its host unfolded");
         assert!(window.try_find("custom-theme-editor").is_some());
 
         // Leaving Appearance drops the draft and folds the section back.
@@ -118,7 +119,7 @@ fn opening_the_custom_theme_editor_unfolds_the_section(cx: &mut TestAppContext) 
             view.select_settings_tab(super::super::settings::SettingsTab::Appearance);
         });
         window.render_frame(cx);
-        assert!(!view.read(cx).theme_editor.expanded, "returning to Appearance folds the section again");
+        assert!(!view.read(cx).theme_picker.theme_editor.expanded, "returning to Appearance folds the section again");
     })
     .unwrap();
 }
@@ -220,7 +221,12 @@ fn custom_theme_rename_keeps_its_id_and_duplicate_names_are_rejected(cx: &mut Te
         {
             let view = view.read(cx);
             assert_eq!(view.preferences.custom_themes.len(), 1, "duplicate name is not saved");
-            let draft = view.theme_editor.draft.as_ref().expect("editor stays open on error");
+            let draft = view
+                .theme_picker
+                .theme_editor
+                .draft
+                .as_ref()
+                .expect("editor stays open on error");
             assert!(draft.error.is_some(), "the editor reports the duplicate");
         }
         window.render_frame(cx);
@@ -239,13 +245,13 @@ fn custom_theme_editor_previews_the_typed_name_live(cx: &mut TestAppContext) {
         open_appearance(window, &view, cx);
         view.update(cx, |view, cx| view.open_custom_theme_editor(window, cx));
         window.render_frame(cx);
-        assert_eq!(view.read(cx).theme_editor.name_input.read(cx).value().as_str(), "");
+        assert_eq!(view.read(cx).theme_picker.theme_editor.name_input.read(cx).value().as_str(), "");
 
         // A real typed edit re-renders the preview label from the input value.
         window.click("custom-theme-name", cx);
         window.input("Ocean", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).theme_editor.name_input.read(cx).value().as_str(), "Ocean");
+        assert_eq!(view.read(cx).theme_picker.theme_editor.name_input.read(cx).value().as_str(), "Ocean");
         // The same text drives the save, so the persisted name matches.
         view.update(cx, |view, cx| view.save_custom_theme(window, cx));
         assert_eq!(view.read(cx).preferences.custom_themes.first().map(|theme| theme.name.as_str()), Some("Ocean"));
@@ -267,7 +273,7 @@ fn custom_theme_editor_commits_picked_colors(cx: &mut TestAppContext) {
         let accent = gpui_kit::rgb(0x2f9e6b);
         // Slot 2 is the accent seed; `select_color` is the commit path a palette
         // swatch click uses, and it emits `ColorPickerEvent::Change`.
-        let picker = view.read(cx).theme_editor.pickers[2].clone();
+        let picker = view.read(cx).theme_picker.theme_editor.pickers[2].clone();
         picker.update(cx, |state, cx| state.select_color(accent.into(), window, cx));
         assert_eq!(picker.read(cx).value(), Some(accent.into()), "picker committed");
         set_name(&view, "Picked", window, cx);
@@ -278,7 +284,7 @@ fn custom_theme_editor_commits_picked_colors(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| {
         assert_eq!(
-            view.read(cx).theme_editor.draft.as_ref().unwrap().seeds.accent,
+            view.read(cx).theme_picker.theme_editor.draft.as_ref().unwrap().seeds.accent,
             gpui_kit::rgb(0x2f9e6b).into(),
             "the picker subscription copies the committed color into the draft"
         );
@@ -308,22 +314,22 @@ fn custom_theme_rejects_unreadable_text_and_empty_names(cx: &mut TestAppContext)
         set_name(&view, "   ", window, cx);
         view.update(cx, |view, cx| view.save_custom_theme(window, cx));
         assert!(view.read(cx).preferences.custom_themes.is_empty());
-        assert!(view.read(cx).theme_editor.draft.as_ref().unwrap().error.is_some());
+        assert!(view.read(cx).theme_picker.theme_editor.draft.as_ref().unwrap().error.is_some());
 
         // Collapse foreground onto background: below the 4.5:1 floor.
         view.update(cx, |view, _| {
-            let draft = view.theme_editor.draft.as_mut().unwrap();
+            let draft = view.theme_picker.theme_editor.draft.as_mut().unwrap();
             draft.seeds.foreground = draft.seeds.background;
         });
         set_name(&view, "Mud", window, cx);
         view.update(cx, |view, cx| view.save_custom_theme(window, cx));
         assert!(view.read(cx).preferences.custom_themes.is_empty());
-        let error = view.read(cx).theme_editor.draft.as_ref().unwrap().error.clone();
+        let error = view.read(cx).theme_picker.theme_editor.draft.as_ref().unwrap().error.clone();
         assert!(error.is_some(), "low contrast is rejected");
 
         // A readable pair saves.
         view.update(cx, |view, _| {
-            let draft = view.theme_editor.draft.as_mut().unwrap();
+            let draft = view.theme_picker.theme_editor.draft.as_mut().unwrap();
             draft.seeds.foreground = gpui_kit::rgb(0xf5f5f5).into();
             draft.seeds.background = gpui_kit::rgb(0x101010).into();
         });
