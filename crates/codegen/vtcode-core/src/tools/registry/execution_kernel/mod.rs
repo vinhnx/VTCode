@@ -776,7 +776,8 @@ pub(super) fn preflight_validate_resolved_call(
     if registry.is_planning_active()
         && !registry.is_planning_active_allowed_with_intent(&validation_tool_name, validation_args.as_ref(), &intent)
     {
-        let msg = agent_execution::planning_workflow_denial_message(&routed_tool_name);
+        let detail = crate::tools::tool_intent::planning_rejected_shell_detail(validation_args.as_ref());
+        let msg = agent_execution::planning_workflow_denial_message_with_detail(&routed_tool_name, detail.as_deref());
         return Err(anyhow!(msg).context(agent_execution::PLANNING_DENIED_CONTEXT));
     }
 

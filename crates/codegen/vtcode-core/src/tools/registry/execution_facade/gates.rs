@@ -362,7 +362,9 @@ impl ToolRegistry {
         // mutating-tool enforcement remains a hard safety invariant. Reuse the already-computed
         // `intent` so we don't reclassify on the hot path.
         if self.is_planning_active() && !self.is_planning_active_allowed_with_intent(tool_name, args, &intent) {
-            let error_msg = agent_execution::planning_workflow_denial_message(display_name);
+            let detail = tool_intent::planning_rejected_shell_detail(args);
+            let error_msg =
+                agent_execution::planning_workflow_denial_message_with_detail(display_name, detail.as_deref());
             record_failure(
                 tool_name.to_owned(),
                 false,

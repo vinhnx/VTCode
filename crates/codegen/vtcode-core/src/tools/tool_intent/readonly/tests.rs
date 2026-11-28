@@ -612,3 +612,70 @@ fn sed_backslash_delimiter_addresses_do_not_hide_write_commands() {
     // A print command under a backslash address stays read-only.
     assert!(is_readonly_command_session_command(&run_cmd("sed '\\%e%p' f")));
 }
+
+fn words(command: &str) -> Vec<String> {
+    shell_words::split(command).expect("split")
+}
+
+/// Sessions 20261023T172025Z / 173320Z: `git tag --list 'v0.180*'` was denied
+/// in planning because the pattern looked like a tag name being created.
+#[test]
+fn git_ref_list_mode_is_readonly_but_create_delete_forms_are_not() {
+    for command in [
+        "git tag --list 'v0.180*'",
+        "git tag -l v0.180.5",
+        "git tag -l --sort=-v:refname 'v*'",
+        "git tag -ln5 'v*'",
+        "git branch --list 'feat*'",
+        "git branch -l main",
+    ] {
+        assert!(command_words_are_readonly(&words(command)), "{command}");
+    }
+    for command in [
+        "git tag v1",
+        "git tag -l -d v1",
+        "git tag -ld v1",
+        "git tag --list --delete v1",
+        "git tag -l -a v1 -m msg",
+        "git tag -l -f v1",
+        "git tag --list --force v1",
+        "git tag -l --sign v1",
+        "git branch -l -D main",
+        "git branch --list --move a b",
+        "git branch -lm a b",
+        "git branch --list --set-upstream-to=origin/x",
+        "git branch topic",
+    ] {
+        assert!(!command_words_are_readonly(&words(command)), "{command}");
+    }
+}
+
+/// Session 20261023T165654Z: `cargo fmt --all -- --check` was denied.
+#[test]
+fn cargo_fmt_is_readonly_only_in_check_mode() {
+    for command in [
+        "cargo fmt --all -- --check",
+        "cargo fmt --check",
+        "cargo fmt -p vtcode -- --check",
+    ] {
+        assert!(command_words_are_readonly(&words(command)), "{command}");
+    }
+    for command in [
+        "cargo fmt",
+        "cargo fmt --all",
+        "cargo fmt -- --emit files --check",
+        "cargo fmt --all -- --emit=files",
+    ] {
+        assert!(!command_words_are_readonly(&words(command)), "{command}");
+    }
+}
+
+#[test]
+fn planning_denial_detail_names_the_rejected_segment() {
+    let detail = planning_rejected_shell_detail(&run_cmd("rg -n foo src && touch out.txt")).expect("detail");
+    assert!(detail.contains("`touch out.txt`"), "{detail}");
+    let glob = planning_rejected_shell_detail(&run_cmd("ls crates/*.toml")).expect("detail");
+    assert!(glob.contains("unquoted globs"), "{glob}");
+    assert_eq!(planning_rejected_shell_detail(&run_cmd("rg -n foo src")), None);
+    assert_eq!(planning_rejected_shell_detail(&json!({"path": "x"})), None);
+}

@@ -121,6 +121,12 @@ fn is_readonly_flag_shaped_git_subcommand(
         }
     }
 
+    if matches!(subcommand, Some("tag" | "branch")) && is_git_ref_list_mode(subcommand, command_words, sub_index) {
+        // `git tag -l 'v1.*'` / `git branch --list 'feat*'`: operands are
+        // patterns, not names to create.
+        return true;
+    }
+
     matches!(
         (subcommand, operand),
         (Some("tag") | Some("branch"), None)
@@ -129,6 +135,91 @@ fn is_readonly_flag_shaped_git_subcommand(
             | (Some("stash"), Some("list") | Some("show"))
             | (Some("worktree"), Some("list"))
     )
+}
+
+/// Explicit list mode for `git tag` / `git branch`: `-l`/`--list` is present
+/// and no create/delete/move/sign/annotate option is, including inside short
+/// option clusters (`-ld`). Anything ambiguous stays mutating.
+fn is_git_ref_list_mode(subcommand: Option<&str>, command_words: &[String], sub_index: usize) -> bool {
+    let (long_mutators, short_mutators): (&[&str], &str) = match subcommand {
+        Some("tag") => (
+            &[
+                "--annotate",
+                "--sign",
+                "--local-user",
+                "--force",
+                "--delete",
+                "--message",
+                "--file",
+                "--edit",
+                "--create-reflog",
+            ],
+            "asufdmFe",
+        ),
+        Some("branch") => (
+            &[
+                "--delete",
+                "--move",
+                "--copy",
+                "--force",
+                "--track",
+                "--no-track",
+                "--create-reflog",
+                "--edit-description",
+            ],
+            "dDmMcCfut",
+        ),
+        _ => return false,
+    };
+    let args = command_words.iter().skip(sub_index + 1);
+    let mut list_mode = false;
+    for word in args {
+        let word = word.as_str();
+        if word == "--list" || word == "-l" {
+            list_mode = true;
+        } else if let Some(long) = word.strip_prefix("--") {
+            let name = long.split('=').next().unwrap_or(long);
+            if long_mutators.iter().any(|mutator| mutator.trim_start_matches("--") == name) {
+                return false;
+            }
+        } else if let Some(cluster) = word.strip_prefix('-')
+            && !cluster.is_empty()
+        {
+            // Short options, possibly clustered (`-ln5`); any mutating letter denies.
+            if cluster.chars().any(|letter| short_mutators.contains(letter)) {
+                return false;
+            }
+            if cluster.contains('l') {
+                list_mode = true;
+            }
+        }
+    }
+    list_mode
+}
+
+/// Explain why a command-run call is not a recognized read-only planning
+/// action: the first non-read-only segment, or that the shell syntax itself
+/// (globs, expansions, redirections, background jobs) cannot be proven static.
+#[must_use]
+pub fn planning_rejected_shell_detail(args: &Value) -> Option<String> {
+    let command = shell_command_text_with_args(args)?;
+    let Some(segments) = static_shell_command_words(&command) else {
+        return Some(
+            "the command uses shell syntax planning cannot prove static (unquoted globs, `$` expansions, \
+             substitutions, file redirections, or `&`); quote literal patterns or use `rg --files`"
+                .to_owned(),
+        );
+    };
+    segments
+        .iter()
+        .find(|words| !command_words_are_readonly(words))
+        .map(|words| format!("`{}` is not a recognized read-only command", shell_words::join(words)))
+}
+
+/// `cargo fmt --check` only reports formatting differences; every other
+/// `cargo fmt` form rewrites files. `--emit` can redirect output to files.
+fn is_cargo_fmt_check(command_words: &[String]) -> bool {
+    command_words.iter().any(|word| word == "--check") && !command_words.iter().any(|word| word.starts_with("--emit"))
 }
 
 /// A version or help probe prints to stdout and mutates nothing for any
@@ -248,6 +339,11 @@ pub(crate) fn command_words_are_readonly(words: &[String]) -> bool {
         .collect::<Vec<_>>();
     if first != "git" {
         let (second, third) = (lowered.get(1).map(String::as_str), lowered.get(2).map(String::as_str));
+        // Not in `is_readonly_subcommand`: the flag-skipping parallel-safe
+        // extractor would then treat a rewriting `cargo fmt` as read-only.
+        if first == "cargo" && second == Some("fmt") {
+            return is_cargo_fmt_check(command_words);
+        }
         return is_readonly_subcommand(&first, second, third);
     }
 
