@@ -55,7 +55,7 @@ pub fn resolve_tool_result_clearing_trigger(
 /// clearing must stub all eligible non-retained results so
 /// re-running on full durable history cannot leave a permanently growing tail.
 ///
-/// Contract (same as [`normalize_history_for_request`]):
+/// Contract (same as [`normalize_history_for_request`](super::normalize_history_for_request)):
 /// - never mutates durable session history or `ThreadEvent`s;
 /// - preserves `role`, `tool_call_id`, `origin_tool`, and message order so
 ///   provider tool-pairing validation still passes;

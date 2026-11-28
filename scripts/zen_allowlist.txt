@@ -53,7 +53,7 @@ vtcode-core/src/core/agent/session/mod.rs:465 | delta >= 0 checked above
 vtcode-core/src/core/agent/session/mod.rs:584 | serde_json::to_string on Value; infallible
 vtcode-core/src/core/loop_detector/normalization.rs:76 | tokens.len() >= 2 checked above
 vtcode-core/src/exec/code_executor.rs:305 | builtin_names implies a builtin executor
-vtcode-core/src/pods/manager.rs:446 | pod manager home directory; default impl
+vtcode-core/src/pods/manager.rs:449 | pod manager home directory; default impl
 vtcode-ui/src/tui/ui/markdown/mod.rs:332 | cursor is on a character boundary
 src/agent/runloop/tool_output/streams/diff_format.rs:40 | word background checked above
 src/agent/runloop/unified/plan_blocks/mod.rs:474 | cursor is on a character boundary
