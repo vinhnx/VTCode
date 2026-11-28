@@ -1,3 +1,4 @@
+use super::contrast::{GLASS_ALPHA_FLOOR, vibrancy_backdrop};
 use super::fills::{RAISED_FILL_MAX_STEP, RESTING_FILL_MAX_STEP, filled_surface};
 use super::*;
 use gpui_kit::component::theme::ActiveTheme;
