@@ -665,7 +665,12 @@ pub(crate) async fn handle_turn_processing_result<'a>(
                             }
                             if !params.ctx.tool_registry.completion_verification_pending() {
                                 if !results.is_empty() {
-                                    draft.text.push_str("\n\nHarness verification: ");
+                                    // The draft predates these checks and may report an
+                                    // older failing run; label the chronology so the
+                                    // harness result never reads as contradicting it.
+                                    draft
+                                        .text
+                                        .push_str("\n\nHarness verification (run after this answer was drafted): ");
                                     draft.text.push_str(&results.join("; "));
                                     draft.text.push('.');
                                 }

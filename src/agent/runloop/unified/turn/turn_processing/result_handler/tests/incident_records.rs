@@ -137,7 +137,10 @@ async fn incident_plan_handoff_executes_bare_verifier_and_publishes_once() {
             _ => None,
         })
         .collect();
-    assert_eq!(messages, ["Still working.\n\nHarness verification: `./verify.sh` exited 0."]);
+    assert_eq!(
+        messages,
+        ["Still working.\n\nHarness verification (run after this answer was drafted): `./verify.sh` exited 0."]
+    );
 }
 #[tokio::test]
 async fn tracker_polling_runs_missing_verifier_then_can_complete_without_more_lists() {

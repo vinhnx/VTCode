@@ -714,7 +714,7 @@ async fn retained_completion_runs_missing_checks_and_publishes_once_without_mode
         let mut history = vec![uni::Message::user("Explain WebMCP.".into())];
         run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 1, "verification must not resample the answer");
-        let expected = "WebMCP inspection is complete.\n\nHarness verification: `rustc --version` exited 0; `rustc --help` exited 0.";
+        let expected = "WebMCP inspection is complete.\n\nHarness verification (run after this answer was drafted): `rustc --version` exited 0; `rustc --help` exited 0.";
         let finals: Vec<_> = history
             .iter()
             .filter(|m| m.phase == Some(uni::AssistantPhase::FinalAnswer))

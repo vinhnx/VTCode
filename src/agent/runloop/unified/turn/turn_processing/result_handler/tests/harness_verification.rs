@@ -29,7 +29,9 @@ async fn harness_auto_verification_success_publishes_draft_once() {
         "a cleared gate must not re-arm harness execution"
     );
     assert!(
-        backing.last_history_message_contains("Still working.\n\nHarness verification: `rustc --version` exited 0."),
+        backing.last_history_message_contains(
+            "Still working.\n\nHarness verification (run after this answer was drafted): `rustc --version` exited 0."
+        ),
         "success publishes the retained draft and attributed terminal result"
     );
 }
