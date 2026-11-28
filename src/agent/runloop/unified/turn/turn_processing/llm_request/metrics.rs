@@ -236,6 +236,7 @@ pub(super) fn emit_llm_retry_metrics(
         ts: i64,
     }
 
+    let last_error = last_error_preview.map(durable_error_preview);
     ctx.traj.log(&LlmRetryMetricsRecord {
         kind: "llm_retry_metrics",
         turn: step_count,
@@ -249,9 +250,15 @@ pub(super) fn emit_llm_retry_metrics(
         exhausted_retry_budget,
         stream_fallback_used,
         last_error_retryable,
-        last_error: last_error_preview,
+        last_error: last_error.as_deref(),
         ts: chrono::Utc::now().timestamp(),
     });
+}
+
+/// Trajectory records are durable: provider errors arrive styled for the
+/// terminal and may echo credentials, so persist plain, redacted text.
+fn durable_error_preview(raw: &str) -> String {
+    vtcode_commons::sanitizer::redact_secrets(vtcode_commons::ansi::strip_ansi_codes(raw).into_owned())
 }
 
 /// Rough pre-provider token estimate (~4 chars/token) for the selected tool

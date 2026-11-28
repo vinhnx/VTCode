@@ -106,3 +106,12 @@ fn cache_hit_ratio_includes_all_sampling_iterations_and_prefers_explicit_reads()
     };
     assert!((prompt_cache_hit_ratio("openai", &usage) - 0.4).abs() < 1e-12);
 }
+
+#[test]
+fn durable_retry_error_preview_is_plain_and_redacted() {
+    // Trajectory 20261128T032121Z: `last_error` carried terminal styling.
+    let styled = "Provider error: \u{1b}[2m\u{1b}[36mmeta\u{1b}[0m \u{1b}[31mInterrupted by user\u{1b}[0m";
+    assert_eq!(durable_error_preview(styled), "Provider error: meta Interrupted by user");
+    let key = concat!("sk-", "proj-abcdefghijklmnopqrstuvwxyz0123456789");
+    assert!(!durable_error_preview(&format!("bad key {key}")).contains(key));
+}

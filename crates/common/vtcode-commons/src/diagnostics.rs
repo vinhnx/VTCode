@@ -22,7 +22,9 @@ pub fn redact_diagnostic(diagnostic: &Diagnostic) -> Diagnostic {
 /// Adapt legacy styled messages without dropping evidence after the summary.
 /// Correlation identity belongs to the producer; this adapter does not authorize actions.
 pub fn legacy_diagnostic(severity: DiagnosticSeverity, text: &str, correlation_id: String) -> Diagnostic {
-    let text = crate::sanitizer::redact_secrets(text.to_owned());
+    // Styled renderer lines carry ANSI color: strip it so durable fields stay
+    // plain and escape bytes do not push a short summary over the length cap.
+    let text = crate::sanitizer::redact_secrets(crate::ansi::strip_ansi_codes(text).into_owned());
     let mut lines = text.trim().splitn(2, '\n');
     let first = lines.next().unwrap_or_default();
     let (summary, details) = if first.len() <= 180 {
@@ -188,6 +190,15 @@ pub fn diagnostic_is_user_visible(style: CommunicationStyle, code: &str) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_diagnostics_persist_plain_text_without_ansi_styling() {
+        // Session 20261119T075728Z: a styled provider 404 reached the event
+        // log with escape bytes and only the generic summary.
+        let styled = "LLM request failed: \u{1b}[2m\u{1b}[36mMerge Gateway\u{1b}[0m \u{1b}[31mHTTP 404 Not Found: model_not_found\u{1b}[0m";
+        let diagnostic = legacy_diagnostic(DiagnosticSeverity::Error, styled, "c".into());
+        assert_eq!(diagnostic.summary, "LLM request failed: Merge Gateway HTTP 404 Not Found: model_not_found");
+        assert!(!diagnostic.agent_details.contains('\u{1b}'));
+    }
     #[test]
     fn repeated_legacy_failures_are_distinct_incidents_but_explicit_incidents_deduplicate() {
         let observer = DiagnosticObserver::default();
