@@ -338,7 +338,7 @@ impl TaskTrackerTool {
         existing: &TaskChecklist,
         title: &str,
         items: &[TaskItem],
-        task_file_display: &str,
+        tracker_file_display: &str,
     ) -> Option<Value> {
         let same_structure = existing.title == title
             && existing.items.len() == items.len()
@@ -370,7 +370,7 @@ impl TaskTrackerTool {
             json!({
                 "status": "unchanged",
                 "message": message,
-                "task_file": task_file_display,
+                "tracker_file": tracker_file_display,
                 "checklist": existing.summary(),
                 "view": existing.view()
             })
@@ -395,7 +395,7 @@ impl TaskTrackerTool {
         if let Some(existing) = existing_checklist.as_ref() {
             existing_item_count = existing.items.len();
             if let Some(unchanged) =
-                Self::check_create_idempotency(existing, &title, &items, &self.display_path(&self.task_file()))
+                Self::check_create_idempotency(existing, &title, &items, &self.tracker_file_display())
             {
                 return Ok(unchanged);
             }
@@ -417,7 +417,7 @@ impl TaskTrackerTool {
         Ok(json!({
             "status": status,
             "message": message,
-            "task_file": self.display_path(&self.task_file()),
+            "tracker_file": self.tracker_file_display(),
             "checklist": summary,
             "view": view
         }))
@@ -532,12 +532,14 @@ impl TaskTrackerTool {
         match self.load_preferred_checklist().await? {
             Some(checklist) => Ok(json!({
                 "status": "ok",
+                "tracker_file": self.tracker_file_display(),
                 "checklist": checklist.summary(),
                 "view": checklist.view()
             })),
             None => Ok(json!({
                 "status": "empty",
-                "message": "No active checklist. Use action='create' to start one."
+                "message": "No active checklist. Use action='create' to start one.",
+                "tracker_file": self.tracker_file_display(),
             })),
         }
     }
@@ -577,6 +579,7 @@ impl TaskTrackerTool {
         Ok(json!({
             "status": "added",
             "message": format!("Added item {}: {}", new_index, description),
+            "tracker_file": self.tracker_file_display(),
             "checklist": summary,
             "view": view
         }))

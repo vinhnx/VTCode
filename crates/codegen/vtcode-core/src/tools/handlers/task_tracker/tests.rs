@@ -25,7 +25,8 @@ async fn test_create_checklist() {
     assert_eq!(result["checklist"]["total"], 3);
     assert_eq!(result["checklist"]["completed"], 0);
     assert_eq!(result["view"]["title"], "Refactor Auth");
-    assert_eq!(result["task_file"], ".vtcode/tasks/current_task.md");
+    assert_eq!(result["tracker_file"], ".vtcode/tasks/current_task.md");
+    assert!(result.get("task_file").is_none(), "task_file was renamed to tracker_file");
 }
 
 #[tokio::test]
@@ -772,5 +773,34 @@ async fn planning_delegation_matches_the_planning_tool_response_for_response() {
         let via_task_tracker = delegated.execute(call.clone()).await.expect("delegated call");
         let via_planning = direct.execute(call.clone()).await.expect("direct call");
         assert_eq!(via_task_tracker, via_planning, "responses diverged for {call}");
+    }
+}
+
+#[tokio::test]
+async fn flat_mode_reports_tracker_file_on_every_action() {
+    // One key in both modes: planning reports its sidecar, flat mode its
+    // workspace task file, under `tracker_file` for create/update/add/list.
+    let temp = TempDir::new().unwrap();
+    let (_state, tool) = setup_tool(&temp);
+    let expected = ".vtcode/tasks/current_task.md";
+
+    let empty = tool.execute(json!({"action": "list"})).await.unwrap();
+    assert_eq!(empty["status"], "empty");
+    assert_eq!(empty["tracker_file"], expected);
+
+    let calls = [
+        json!({"action": "create", "title": "T", "items": ["one", "two"]}),
+        json!({"action": "create", "title": "T", "items": ["one", "two"]}),
+        json!({"action": "update", "index": 1, "status": "completed"}),
+        json!({"action": "update", "index": 1, "status": "completed"}),
+        json!({"action": "add", "description": "three"}),
+        json!({"action": "list"}),
+    ];
+    let expected_statuses = ["created", "unchanged", "updated", "unchanged", "added", "ok"];
+    for (call, status) in calls.into_iter().zip(expected_statuses) {
+        let result = tool.execute(call.clone()).await.unwrap();
+        assert_eq!(result["status"], status, "{call}");
+        assert_eq!(result["tracker_file"], expected, "{call}");
+        assert!(result.get("task_file").is_none(), "{call}");
     }
 }

@@ -131,6 +131,12 @@ impl TaskTrackerTool {
         self.tasks_dir().join("current_task.md")
     }
 
+    /// Workspace-relative path of the flat tracker file, reported under the
+    /// same `tracker_file` key the planning tracker uses for its sidecar.
+    pub(super) fn tracker_file_display(&self) -> String {
+        self.display_path(&self.task_file())
+    }
+
     pub(super) fn display_path(&self, path: &Path) -> String {
         workspace_relative_display(&self.workspace_root, path)
     }
@@ -322,6 +328,7 @@ impl TaskTrackerTool {
         Ok(json!({
             "status": if unchanged { "unchanged" } else { "updated" },
             "message": if unchanged { "Checklist already matches requested state.".to_string() } else { message },
+            "tracker_file": self.tracker_file_display(),
             "checklist": checklist.summary(),
             "view": checklist.view(),
         }))
