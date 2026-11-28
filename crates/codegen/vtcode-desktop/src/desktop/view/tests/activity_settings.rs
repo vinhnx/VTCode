@@ -455,22 +455,37 @@ fn shortcut_settings_reject_conflicts_then_persist_and_reset(cx: &mut TestAppCon
         select_settings_category(window, 3, cx);
         window.click("shortcut-edit-commands", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_capture.is_some(), "pencil click arms capture");
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "pencil click arms capture");
         assert!(window.try_find("shortcut-capture-commands").is_some(), "armed capture mounts the pill");
         assert!(
-            view.read(cx).shortcut_capture_focus.contains_focused(window, cx),
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_capture_focus
+                .contains_focused(window, cx),
             "beginning capture focuses the pill"
         );
         window.press("cmd-n", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("already assigned"));
-        assert!(view.read(cx).shortcut_capture.is_some(), "rejected chords keep capturing");
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("already assigned")
+        );
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "rejected chords keep capturing");
         assert!(crate::desktop::preferences::Preferences::load().shortcuts.is_empty());
         window.press("ctrl-shift-k", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_capture.is_none());
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_none());
         assert!(
-            view.read(cx).shortcut_search_input.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_search_input
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "committing returns to search for the next row"
         );
         focus_element_by_tab(window, "save-shortcuts", cx);
@@ -485,7 +500,7 @@ fn shortcut_settings_reject_conflicts_then_persist_and_reset(cx: &mut TestAppCon
         window.render_frame(cx);
         window.click("reset-shortcuts", cx);
         window.render_frame(cx);
-        assert_eq!(view.read(cx).shortcut_draft.get("commands").map(String::as_str), Some("cmd-k"));
+        assert_eq!(view.read(cx).shortcut_editor.shortcut_draft.get("commands").map(String::as_str), Some("cmd-k"));
         assert_eq!(
             crate::desktop::preferences::Preferences::load()
                 .shortcuts
@@ -497,7 +512,7 @@ fn shortcut_settings_reject_conflicts_then_persist_and_reset(cx: &mut TestAppCon
         window.click("cancel-shortcuts", cx);
         window.render_frame(cx);
         assert_eq!(
-            view.read(cx).shortcut_draft.get("commands").map(String::as_str),
+            view.read(cx).shortcut_editor.shortcut_draft.get("commands").map(String::as_str),
             Some("ctrl-shift-k"),
             "cancelling a staged reset keeps the saved binding"
         );
@@ -511,7 +526,7 @@ fn shortcut_settings_reject_conflicts_then_persist_and_reset(cx: &mut TestAppCon
                 .map(String::as_str),
             Some("cmd-k")
         );
-        assert_eq!(view.read(cx).shortcut_draft.get("commands").map(String::as_str), Some("cmd-k"));
+        assert_eq!(view.read(cx).shortcut_editor.shortcut_draft.get("commands").map(String::as_str), Some("cmd-k"));
     })
     .unwrap();
 }
@@ -568,17 +583,23 @@ fn settings_categories_are_keyboard_navigable_and_shortcuts_use_kit_kbd(cx: &mut
         assert!(window.try_find("shortcut-capture-commands").is_none());
         assert!(window.try_find("keyboard-settings").is_some(), "escape cancels capture without dismissing settings");
         assert!(
-            view.read(cx).shortcut_search_input.read(cx).focus_handle(cx).is_focused(window),
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_search_input
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
             "cancelling returns to search for the next row"
         );
         assert_eq!(
-            view.read(cx).shortcut_draft.get("commands").map(String::as_str),
+            view.read(cx).shortcut_editor.shortcut_draft.get("commands").map(String::as_str),
             Some("cmd-k"),
             "cancelling capture keeps the staged binding"
         );
 
         view.update(cx, |view, cx| {
-            view.shortcut_search_input
+            view.shortcut_editor
+                .shortcut_search_input
                 .update(cx, |input, cx| input.set_value("model picker", window, cx));
         });
         window.render_frame(cx);
@@ -593,7 +614,8 @@ fn settings_categories_are_keyboard_navigable_and_shortcuts_use_kit_kbd(cx: &mut
             "cancelling discards unsaved bindings"
         );
         view.update(cx, |view, cx| {
-            view.shortcut_search_input
+            view.shortcut_editor
+                .shortcut_search_input
                 .update(cx, |input, cx| input.set_value("", window, cx));
         });
         window.render_frame(cx);

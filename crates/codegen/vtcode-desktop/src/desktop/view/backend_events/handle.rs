@@ -157,7 +157,7 @@ impl DesktopView {
                 }
             }
             BackendEvent::McpAppResponse { request_id, result, error } => {
-                if !self.mcp_app_pending.contains_key(request_id.as_str()) {
+                if !self.resource_previews.mcp_app_pending.contains_key(request_id.as_str()) {
                     return false;
                 }
                 if error.is_some() {
@@ -169,7 +169,11 @@ impl DesktopView {
                 }
             }
             BackendEvent::ComputerPreviewResponse { request_id, result, error } => {
-                if !self.computer_preview_pending.contains_key(request_id.as_str()) {
+                if !self
+                    .resource_previews
+                    .computer_preview_pending
+                    .contains_key(request_id.as_str())
+                {
                     return false;
                 }
                 if error.is_some() {
@@ -290,8 +294,8 @@ impl DesktopView {
                 self.background_activity_count = 0;
                 self.tracker_snapshot = None;
                 self.set_goal_snapshot(None);
-                self.goal_expanded = false;
-                self.goal_notified = None;
+                self.goal_bar.goal_expanded = false;
+                self.goal_bar.goal_notified = None;
                 self.reset_hidden_inspector_tab_if_stranded();
                 self.active_turn_id = None;
                 self.cancel_requested = false;
@@ -350,8 +354,8 @@ impl DesktopView {
                 self.background_activity_count = 0;
                 self.tracker_snapshot = None;
                 self.set_goal_snapshot(None);
-                self.goal_expanded = false;
-                self.goal_notified = None;
+                self.goal_bar.goal_expanded = false;
+                self.goal_bar.goal_notified = None;
                 self.reset_hidden_inspector_tab_if_stranded();
                 self.cancel_requested = false;
                 self.cancel_request_sent = false;

@@ -32,17 +32,17 @@ impl ShortcutSettingsProps {
     /// legacy shell wrapper and the Kit adapter build props here.
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            editing: view.shortcuts_editing,
-            search_input: view.shortcut_search_input.clone(),
-            draft: view.shortcut_draft.clone(),
-            capture: view.shortcut_capture,
-            capture_focus: view.shortcut_capture_focus.clone(),
+            editing: view.shortcut_editor.shortcuts_editing,
+            search_input: view.shortcut_editor.shortcut_search_input.clone(),
+            draft: view.shortcut_editor.shortcut_draft.clone(),
+            capture: view.shortcut_editor.shortcut_capture,
+            capture_focus: view.shortcut_editor.shortcut_capture_focus.clone(),
             cli_shortcuts_available: view
                 .configuration
                 .as_ref()
                 .and_then(|configuration| configuration.shared_ui.as_ref())
                 .is_some(),
-            message: view.shortcut_message.clone(),
+            message: view.shortcut_editor.shortcut_message.clone(),
             vim_navigation: view.preferences.vim_navigation,
         }
     }
@@ -241,9 +241,9 @@ impl DesktopView {
     }
 
     fn begin_shortcut_capture(&mut self, id: shortcuts::CommandId, window: &mut Window, cx: &mut Context<Self>) {
-        self.shortcut_capture = Some(id);
-        self.shortcut_message = None;
-        self.shortcut_capture_focus.focus(window, cx);
+        self.shortcut_editor.shortcut_capture = Some(id);
+        self.shortcut_editor.shortcut_message = None;
+        self.shortcut_editor.shortcut_capture_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -253,7 +253,8 @@ impl DesktopView {
     /// old settings sheet layer provided (global bindings like Cancel still
     /// match, exactly as they did inside the sheet).
     pub(super) fn capture_suppresses_bindings(&self, window: &Window) -> bool {
-        self.shortcut_capture.is_some() && self.shortcut_capture_focus.is_focused(window)
+        self.shortcut_editor.shortcut_capture.is_some()
+            && self.shortcut_editor.shortcut_capture_focus.is_focused(window)
     }
 
     pub(super) fn cancel_shortcut_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -262,8 +263,8 @@ impl DesktopView {
         // key handlers, so stopping here is what keeps dismissal from
         // closing Settings underneath the capture.
         cx.stop_propagation();
-        self.shortcut_capture = None;
-        self.shortcut_message = None;
+        self.shortcut_editor.shortcut_capture = None;
+        self.shortcut_editor.shortcut_message = None;
         self.focus_shortcut_search(window, cx);
         cx.notify();
     }
@@ -272,7 +273,9 @@ impl DesktopView {
     /// search field: the next row is one filter away. Session-ending actions (save, cancel,
     /// import) return to settings navigation instead.
     fn focus_shortcut_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shortcut_search_input.update(cx, |input, cx| input.focus(window, cx));
+        self.shortcut_editor
+            .shortcut_search_input
+            .update(cx, |input, cx| input.focus(window, cx));
     }
 
     fn capture_shortcut_key(
@@ -299,43 +302,57 @@ impl DesktopView {
         if event.keystroke.key.as_str() == key::TAB {
             return;
         }
-        let mut candidate = self.shortcut_draft.clone();
+        let mut candidate = self.shortcut_editor.shortcut_draft.clone();
         let _previous = candidate.insert(id.as_str().to_string(), event.keystroke.unparse(cx.platform_info().os));
         match shortcuts::bindings(&candidate, cx) {
             Ok(_) => {
-                if candidate.get(id.as_str()) != self.shortcut_draft.get(id.as_str()) {
-                    self.shortcut_draft = candidate;
-                    self.shortcuts_editing = true;
+                if candidate.get(id.as_str()) != self.shortcut_editor.shortcut_draft.get(id.as_str()) {
+                    self.shortcut_editor.shortcut_draft = candidate;
+                    self.shortcut_editor.shortcuts_editing = true;
                 }
-                self.shortcut_capture = None;
-                self.shortcut_message = None;
+                self.shortcut_editor.shortcut_capture = None;
+                self.shortcut_editor.shortcut_message = None;
                 self.focus_shortcut_search(window, cx);
             }
             Err(error) => {
-                self.shortcut_message = Some(error);
+                self.shortcut_editor.shortcut_message = Some(error);
             }
         }
         cx.notify();
     }
 
     fn unbind_shortcut(&mut self, id: shortcuts::CommandId, cx: &mut Context<Self>) {
-        debug_assert!(self.shortcut_draft.len() == shortcuts::COMMANDS.len(), "shortcut draft stays a full table");
-        self.shortcut_capture = None;
-        if self.shortcut_draft.get(id.as_str()).is_some_and(|staged| staged.is_empty()) {
+        debug_assert!(
+            self.shortcut_editor.shortcut_draft.len() == shortcuts::COMMANDS.len(),
+            "shortcut draft stays a full table"
+        );
+        self.shortcut_editor.shortcut_capture = None;
+        if self
+            .shortcut_editor
+            .shortcut_draft
+            .get(id.as_str())
+            .is_some_and(|staged| staged.is_empty())
+        {
             return;
         }
-        let _previous = self.shortcut_draft.insert(id.as_str().to_string(), String::new());
-        self.shortcuts_editing = true;
-        self.shortcut_message = None;
+        let _previous = self
+            .shortcut_editor
+            .shortcut_draft
+            .insert(id.as_str().to_string(), String::new());
+        self.shortcut_editor.shortcuts_editing = true;
+        self.shortcut_editor.shortcut_message = None;
         cx.notify();
     }
 
     fn save_shortcut_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        debug_assert!(self.shortcut_draft.len() == shortcuts::COMMANDS.len(), "shortcut draft stays a full table");
-        match shortcuts::bindings(&self.shortcut_draft, cx) {
+        debug_assert!(
+            self.shortcut_editor.shortcut_draft.len() == shortcuts::COMMANDS.len(),
+            "shortcut draft stays a full table"
+        );
+        match shortcuts::bindings(&self.shortcut_editor.shortcut_draft, cx) {
             Ok(_) => {
                 let mut preferences = self.preferences.clone();
-                preferences.shortcuts = self.shortcut_draft.clone();
+                preferences.shortcuts = self.shortcut_editor.shortcut_draft.clone();
                 match preferences.try_save() {
                     Ok(()) => {
                         bootstrap::reinstall_shortcuts(
@@ -345,24 +362,24 @@ impl DesktopView {
                             self.menus_show_exit_full_screen,
                         );
                         self.preferences = preferences;
-                        self.shortcut_capture = None;
-                        self.shortcuts_editing = false;
+                        self.shortcut_editor.shortcut_capture = None;
+                        self.shortcut_editor.shortcuts_editing = false;
                         self.focus_settings_selection(window, cx);
-                        self.shortcut_message = Some(rust_i18n::t!("app.shortcuts.saved").to_string());
+                        self.shortcut_editor.shortcut_message = Some(rust_i18n::t!("app.shortcuts.saved").to_string());
                     }
-                    Err(error) => self.shortcut_message = Some(error),
+                    Err(error) => self.shortcut_editor.shortcut_message = Some(error),
                 }
             }
-            Err(error) => self.shortcut_message = Some(error),
+            Err(error) => self.shortcut_editor.shortcut_message = Some(error),
         }
         cx.notify();
     }
 
     fn cancel_shortcut_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shortcut_draft = shortcuts::draft_from(&self.preferences.shortcuts);
-        self.shortcut_capture = None;
-        self.shortcut_message = None;
-        self.shortcuts_editing = false;
+        self.shortcut_editor.shortcut_draft = shortcuts::draft_from(&self.preferences.shortcuts);
+        self.shortcut_editor.shortcut_capture = None;
+        self.shortcut_editor.shortcut_message = None;
+        self.shortcut_editor.shortcuts_editing = false;
         self.focus_settings_selection(window, cx);
         cx.notify();
     }
@@ -371,7 +388,7 @@ impl DesktopView {
         // Reset stages rather than saving: a misclick recovers through Cancel, and Save keeps
         // its single role as the persistence point.
         let defaults = shortcuts::draft_from(&std::collections::BTreeMap::new());
-        self.shortcut_capture = None;
+        self.shortcut_editor.shortcut_capture = None;
         // Vim navigation is an immediately-applied Switch with no draft, so
         // its reset persists at once while shortcuts keep staged semantics.
         let vim_reset = std::mem::replace(&mut self.preferences.vim_navigation, false);
@@ -379,18 +396,18 @@ impl DesktopView {
             self.save_preferences();
             bootstrap::apply_vim_navigation(cx, false);
         }
-        let shortcuts_staged = defaults != self.shortcut_draft;
+        let shortcuts_staged = defaults != self.shortcut_editor.shortcut_draft;
         if !shortcuts_staged && !vim_reset {
-            self.shortcut_message = Some(rust_i18n::t!("app.shortcuts.already_default").to_string());
+            self.shortcut_editor.shortcut_message = Some(rust_i18n::t!("app.shortcuts.already_default").to_string());
             cx.notify();
             return;
         }
         if shortcuts_staged {
-            self.shortcut_draft = defaults;
-            self.shortcuts_editing = true;
-            self.shortcut_message = Some(rust_i18n::t!("app.shortcuts.staged_defaults").to_string());
+            self.shortcut_editor.shortcut_draft = defaults;
+            self.shortcut_editor.shortcuts_editing = true;
+            self.shortcut_editor.shortcut_message = Some(rust_i18n::t!("app.shortcuts.staged_defaults").to_string());
         } else {
-            self.shortcut_message = Some(rust_i18n::t!("app.shortcuts.saved").to_string());
+            self.shortcut_editor.shortcut_message = Some(rust_i18n::t!("app.shortcuts.saved").to_string());
         }
         self.focus_shortcut_search(window, cx);
         cx.notify();

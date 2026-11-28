@@ -566,7 +566,7 @@ fn vim_toggle_persists_and_reset_restores_keyboard_defaults(cx: &mut TestAppCont
         window.click("reset-shortcuts", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).preferences.vim_navigation, "reset turns vim off");
-        assert!(!view.read(cx).shortcuts_editing, "a shortcuts-clean table stages nothing");
+        assert!(!view.read(cx).shortcut_editor.shortcuts_editing, "a shortcuts-clean table stages nothing");
     })
     .unwrap();
     assert!(

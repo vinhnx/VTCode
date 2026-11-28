@@ -159,7 +159,7 @@ fn mcp_app_cards_render_only_under_the_static_tier(cx: &mut TestAppContext) {
             view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             assert!(view.mcp_apps_preview_enabled());
             assert_eq!(
-                view.mcp_app_bodies.insert(
+                view.resource_previews.mcp_app_bodies.insert(
                     McpAppBodyKey {
                         item_id: "app-1".into(),
                         uri: "ui://demo/app.html".into()
@@ -186,10 +186,10 @@ fn mcp_app_expand_fetches_once_and_skips_settled_uris(cx: &mut TestAppContext) {
             view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
             view.request_mcp_app_previews("app-1", cx);
-            assert_eq!(view.mcp_app_pending.len(), 1);
+            assert_eq!(view.resource_previews.mcp_app_pending.len(), 1);
             // A second expand while the read is in flight queues nothing new.
             view.request_mcp_app_previews("app-1", cx);
-            assert_eq!(view.mcp_app_pending.len(), 1);
+            assert_eq!(view.resource_previews.mcp_app_pending.len(), 1);
         });
         window.render_frame(cx);
         let BackendCommand::Request { method, params } = requests.try_recv().expect("one app read") else {
@@ -204,15 +204,15 @@ fn mcp_app_expand_fetches_once_and_skips_settled_uris(cx: &mut TestAppContext) {
                 item_id: "app-1".into(),
                 uri: "ui://demo/app.html".into(),
             };
-            assert_eq!(view.mcp_app_errors.insert(key.clone(), "boom".into()), None);
-            view.mcp_app_pending.clear();
+            assert_eq!(view.resource_previews.mcp_app_errors.insert(key.clone(), "boom".into()), None);
+            view.resource_previews.mcp_app_pending.clear();
             // Errors wait for an explicit retry; bodies never refetch.
             view.request_mcp_app_previews("app-1", cx);
-            assert!(view.mcp_app_pending.is_empty());
-            assert!(view.mcp_app_errors.remove(&key).is_some());
-            assert_eq!(view.mcp_app_bodies.insert(key, app_body()), None);
+            assert!(view.resource_previews.mcp_app_pending.is_empty());
+            assert!(view.resource_previews.mcp_app_errors.remove(&key).is_some());
+            assert_eq!(view.resource_previews.mcp_app_bodies.insert(key, app_body()), None);
             view.request_mcp_app_previews("app-1", cx);
-            assert!(view.mcp_app_pending.is_empty());
+            assert!(view.resource_previews.mcp_app_pending.is_empty());
         });
         assert!(requests.try_recv().is_err(), "settled URIs stay quiet");
     })
@@ -234,7 +234,7 @@ fn multiple_failed_previews_get_distinct_alert_ids(cx: &mut TestAppContext) {
             view.transcript.push(item);
             for (index, uri) in ["ui://demo/app.html", "ui://demo/second.html"].into_iter().enumerate() {
                 assert_eq!(
-                    view.mcp_app_errors.insert(
+                    view.resource_previews.mcp_app_errors.insert(
                         McpAppBodyKey { item_id: "app-1".into(), uri: uri.into() },
                         format!("Failed {index}").into(),
                     ),
@@ -259,7 +259,7 @@ fn mcp_app_error_row_retries_through_the_button(cx: &mut TestAppContext) {
             view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
             assert_eq!(
-                view.mcp_app_errors.insert(
+                view.resource_previews.mcp_app_errors.insert(
                     McpAppBodyKey {
                         item_id: "app-1".into(),
                         uri: "ui://demo/app.html".into()
@@ -282,8 +282,8 @@ fn mcp_app_error_row_retries_through_the_button(cx: &mut TestAppContext) {
                 item_id: "app-1".into(),
                 uri: "ui://demo/app.html".into(),
             };
-            assert!(!view.mcp_app_errors.contains_key(&key), "retry clears the error first");
-            assert_eq!(view.mcp_app_pending.len(), 1);
+            assert!(!view.resource_previews.mcp_app_errors.contains_key(&key), "retry clears the error first");
+            assert_eq!(view.resource_previews.mcp_app_pending.len(), 1);
         });
         let BackendCommand::Request { method, .. } = requests.try_recv().expect("retry read") else {
             panic!("expected a request command");
@@ -303,7 +303,7 @@ fn mcp_app_loading_row_shows_while_read_pending(cx: &mut TestAppContext) {
             view.config_page.cli_config_settings = Some(std::rc::Rc::new(tier_snapshot("static")));
             view.transcript.push(preview_item());
             view.request_mcp_app_previews("app-1", cx);
-            assert_eq!(view.mcp_app_pending.len(), 1);
+            assert_eq!(view.resource_previews.mcp_app_pending.len(), 1);
         });
         window.render_frame(cx);
         assert!(
@@ -320,8 +320,8 @@ fn mcp_app_loading_row_shows_while_read_pending(cx: &mut TestAppContext) {
                 item_id: "app-1".into(),
                 uri: "ui://demo/app.html".into(),
             };
-            assert_eq!(view.mcp_app_bodies.insert(key, app_body()), None);
-            view.mcp_app_pending.clear();
+            assert_eq!(view.resource_previews.mcp_app_bodies.insert(key, app_body()), None);
+            view.resource_previews.mcp_app_pending.clear();
         });
         window.render_frame(cx);
         assert!(
@@ -348,7 +348,7 @@ fn concurrent_mcp_app_reads_both_resolve(cx: &mut TestAppContext) {
             ("app-read-1", "ui://demo/app.html"),
             ("app-read-2", "ui://demo/second.html"),
         ] {
-            let _previous = view.mcp_app_pending.insert(
+            let _previous = view.resource_previews.mcp_app_pending.insert(
                 request_id.into(),
                 PendingMcpAppRead {
                     request_id: request_id.into(),
@@ -362,12 +362,12 @@ fn concurrent_mcp_app_reads_both_resolve(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert!(view.mcp_app_pending.is_empty(), "both in-flight reads must resolve");
-        assert!(view.mcp_app_bodies.contains_key(&McpAppBodyKey {
+        assert!(view.resource_previews.mcp_app_pending.is_empty(), "both in-flight reads must resolve");
+        assert!(view.resource_previews.mcp_app_bodies.contains_key(&McpAppBodyKey {
             item_id: "app-1".into(),
             uri: "ui://demo/app.html".into(),
         }));
-        assert!(view.mcp_app_bodies.contains_key(&McpAppBodyKey {
+        assert!(view.resource_previews.mcp_app_bodies.contains_key(&McpAppBodyKey {
             item_id: "app-1".into(),
             uri: "ui://demo/second.html".into(),
         }));
@@ -380,7 +380,7 @@ fn concurrent_mcp_app_reads_both_resolve(cx: &mut TestAppContext) {
 fn stale_mcp_app_decode_does_not_publish_after_session_reset(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        let _previous = view.mcp_app_pending.insert(
+        let _previous = view.resource_previews.mcp_app_pending.insert(
             "app-read-1".into(),
             PendingMcpAppRead {
                 request_id: "app-read-1".into(),
@@ -393,8 +393,11 @@ fn stale_mcp_app_decode_does_not_publish_after_session_reset(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert!(view.mcp_app_bodies.is_empty(), "a late decode must not repopulate a reset session");
-        assert!(view.mcp_app_errors.is_empty());
+        assert!(
+            view.resource_previews.mcp_app_bodies.is_empty(),
+            "a late decode must not repopulate a reset session"
+        );
+        assert!(view.resource_previews.mcp_app_errors.is_empty());
     });
 }
 
@@ -407,10 +410,11 @@ fn session_reset_clears_the_mcp_app_preview_cache(cx: &mut TestAppContext) {
     };
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, _| {
-            assert_eq!(view.mcp_app_bodies.insert(key.clone(), app_body()), None);
-            assert_eq!(view.mcp_app_errors.insert(key, "stale".into()), None);
+            assert_eq!(view.resource_previews.mcp_app_bodies.insert(key.clone(), app_body()), None);
+            assert_eq!(view.resource_previews.mcp_app_errors.insert(key, "stale".into()), None);
             assert!(
-                view.mcp_app_pending
+                view.resource_previews
+                    .mcp_app_pending
                     .insert(
                         "app-read-1".into(),
                         PendingMcpAppRead {
@@ -423,11 +427,11 @@ fn session_reset_clears_the_mcp_app_preview_cache(cx: &mut TestAppContext) {
             );
             view.reset_session_state();
             assert!(
-                view.mcp_app_bodies.is_empty(),
+                view.resource_previews.mcp_app_bodies.is_empty(),
                 "preview bodies are session-scoped and must not survive the switch"
             );
-            assert!(view.mcp_app_errors.is_empty());
-            assert!(view.mcp_app_pending.is_empty());
+            assert!(view.resource_previews.mcp_app_errors.is_empty());
+            assert!(view.resource_previews.mcp_app_pending.is_empty());
         });
     })
     .unwrap();

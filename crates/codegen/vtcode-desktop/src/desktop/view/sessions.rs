@@ -797,8 +797,8 @@ impl DesktopView {
         self.restored_timeline = Arc::new(Vec::new());
         self.tracker_snapshot = None;
         self.set_goal_snapshot(None);
-        self.goal_expanded = false;
-        self.goal_notified = None;
+        self.goal_bar.goal_expanded = false;
+        self.goal_bar.goal_notified = None;
         self.reset_hidden_inspector_tab_if_stranded();
         self.inspector.changes = ChangesProjection::default();
         self.inspector.selected_change = None;
@@ -831,13 +831,13 @@ impl DesktopView {
         self.interrupt_armed_running_switch();
         self.retained_submission = None;
         self.prune_attachment_thumbnails();
-        self.mcp_app_pending.clear();
-        self.mcp_app_bodies.clear();
-        self.mcp_app_errors.clear();
-        self.computer_preview_pending.clear();
-        self.computer_preview_bodies.clear();
-        self.computer_preview_errors.clear();
-        self.computer_preview_expired.clear();
+        self.resource_previews.mcp_app_pending.clear();
+        self.resource_previews.mcp_app_bodies.clear();
+        self.resource_previews.mcp_app_errors.clear();
+        self.resource_previews.computer_preview_pending.clear();
+        self.resource_previews.computer_preview_bodies.clear();
+        self.resource_previews.computer_preview_errors.clear();
+        self.resource_previews.computer_preview_expired.clear();
         // Guard the invariant at the one reset every session transition shares:
         // no step above may silently change the user's Zen choice or a
         // Zen-scoped inspector reveal while swapping thread-owned state.

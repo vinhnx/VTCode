@@ -56,8 +56,11 @@ fn cli_shortcut_import_preserves_unsaved_edits_and_explicit_unbinds(cx: &mut Tes
                 }))
                 .unwrap(),
             );
-            let _previous = view.shortcut_draft.insert("commands".into(), "ctrl-shift-k".into());
-            view.shortcuts_editing = true;
+            let _previous = view
+                .shortcut_editor
+                .shortcut_draft
+                .insert("commands".into(), "ctrl-shift-k".into());
+            view.shortcut_editor.shortcuts_editing = true;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -71,7 +74,14 @@ fn cli_shortcut_import_preserves_unsaved_edits_and_explicit_unbinds(cx: &mut Tes
         assert_eq!(saved.shortcuts.get("cancel").map(String::as_str), Some("ctrl-c"));
         assert_eq!(saved.shortcuts.get("model").map(String::as_str), Some(""));
         assert_eq!(saved.shortcuts.get("commands").map(String::as_str), Some("ctrl-shift-k"));
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("imported"));
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("imported")
+        );
         view.update(cx, |view, _| {
             let _previous = view
                 .configuration
@@ -85,9 +95,16 @@ fn cli_shortcut_import_preserves_unsaved_edits_and_explicit_unbinds(cx: &mut Tes
         });
         window.render_frame(cx);
         window.click("import-cli-shortcuts", cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("reserved"));
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("reserved")
+        );
         assert_eq!(
-            view.read(cx).shortcut_draft.get("cancel").map(String::as_str),
+            view.read(cx).shortcut_editor.shortcut_draft.get("cancel").map(String::as_str),
             Some("ctrl-c"),
             "a rejected import keeps the staged draft"
         );

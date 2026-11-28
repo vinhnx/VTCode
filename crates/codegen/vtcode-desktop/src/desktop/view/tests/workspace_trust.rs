@@ -65,12 +65,12 @@ fn trust_grant_requires_acknowledgement_before_sending(cx: &mut TestAppContext) 
         // button calls and cover real pointer input in the centered modal.
         view.update(cx, |view, cx| view.open_trust_consent(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_some());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_some());
         assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
         // Disabled confirm must not send an attested request.
         window.click("workspace-trust-confirm", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_some());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_some());
     })
     .unwrap();
     cx.run_until_parked();
@@ -81,7 +81,7 @@ fn trust_grant_requires_acknowledgement_before_sending(cx: &mut TestAppContext) 
         window.render_frame(cx);
         window.click("workspace-trust-confirm", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_none());
     })
     .unwrap();
     cx.run_until_parked();
@@ -128,7 +128,7 @@ fn escaping_the_trust_consent_modal_restores_the_composer(cx: &mut TestAppContex
         window.render_frame(cx);
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_none());
         assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
         assert!(
             !view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed,
@@ -205,7 +205,7 @@ fn failed_trust_write_keeps_the_wizard_available(cx: &mut TestAppContext) {
         window.render_frame(cx);
         view.update(cx, |view, cx| view.fail_workspace_trust("boom".to_owned(), cx));
         window.render_frame(cx);
-        assert!(!view.read(cx).workspace_trust_pending);
+        assert!(!view.read(cx).trust_panel.workspace_trust_pending);
         assert!(view.read(cx).error.as_deref().is_some_and(|error| error.contains("boom")));
         assert!(window.try_find("workspace-trust-wizard").is_some());
     })
@@ -336,7 +336,7 @@ fn config_discover_snapshot_triggers_the_first_open_trust_prompt(cx: &mut TestAp
         });
         window.render_frame(cx);
         assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
-        assert_eq!(view.read(cx).workspace_trust_prompted_for.as_deref(), Some("/workspace"));
+        assert_eq!(view.read(cx).trust_panel.workspace_trust_prompted_for.as_deref(), Some("/workspace"));
     })
     .unwrap();
 }
@@ -351,10 +351,10 @@ fn first_open_trust_prompt_opens_once_without_granting(cx: &mut TestAppContext) 
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
         assert_eq!(window.find("workspace-trust-cancel").label(), Some("Stay restricted"));
-        assert_eq!(view.read(cx).workspace_trust_prompted_for.as_deref(), Some("/workspace"));
+        assert_eq!(view.read(cx).trust_panel.workspace_trust_prompted_for.as_deref(), Some("/workspace"));
         // A second snapshot must not re-arm or stack the same dialog.
         view.update(cx, |view, cx| view.maybe_open_workspace_trust_consent(window, cx));
-        assert!(view.read(cx).workspace_trust_confirm.is_some());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_some());
     })
     .unwrap();
     cx.run_until_parked();
@@ -393,7 +393,7 @@ fn first_open_trust_prompt_escape_counts_as_stay_restricted(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_none());
         assert!(view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed);
         assert!(window.try_find("workspace-trust-banner").is_some(), "restricted UI remains discoverable");
     })
@@ -412,7 +412,7 @@ fn first_open_trust_prompt_grant_sends_one_attested_request(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         window.click("workspace-trust-confirm", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_some(), "checkbox gates the grant");
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_some(), "checkbox gates the grant");
     })
     .unwrap();
     cx.run_until_parked();
@@ -423,7 +423,7 @@ fn first_open_trust_prompt_grant_sends_one_attested_request(cx: &mut TestAppCont
         window.render_frame(cx);
         window.click("workspace-trust-confirm", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_none());
     })
     .unwrap();
     cx.run_until_parked();
@@ -447,7 +447,7 @@ fn first_open_trust_prompt_defers_while_a_turn_is_active(cx: &mut TestAppContext
     trigger_first_trust_prompt(cx, window, &view);
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
-        assert!(view.read(cx).workspace_trust_prompted_for.is_none(), "the prompt stays armed");
+        assert!(view.read(cx).trust_panel.workspace_trust_prompted_for.is_none(), "the prompt stays armed");
     })
     .unwrap();
 }
@@ -466,7 +466,7 @@ fn first_open_trust_prompt_skips_an_already_trusted_workspace(cx: &mut TestAppCo
     trigger_first_trust_prompt(cx, window, &view);
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
-        assert!(view.read(cx).workspace_trust_prompted_for.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_prompted_for.is_none());
     })
     .unwrap();
 }
@@ -493,7 +493,7 @@ fn another_restricted_folder_gets_its_own_first_open_prompt(cx: &mut TestAppCont
     trigger_first_trust_prompt(cx, window, &view);
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("workspace-trust-confirm-dialog").is_some());
-        assert_eq!(view.read(cx).workspace_trust_prompted_for.as_deref(), Some("/other/project"));
+        assert_eq!(view.read(cx).trust_panel.workspace_trust_prompted_for.as_deref(), Some("/other/project"));
     })
     .unwrap();
 }
@@ -511,7 +511,7 @@ fn revocation_rearms_the_first_open_prompt(cx: &mut TestAppContext) {
             "entries": [{ "workspace": "/workspace", "level": "full_auto", "trustedAt": 7 }]
         });
         view.update(cx, |view, cx| view.apply_workspace_trust_response(granted, cx));
-        assert!(view.read(cx).workspace_trust_prompted_for.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_prompted_for.is_none());
         // A revocation reported by a later snapshot returns this folder to
         // Restricted Mode, where the first-open prompt applies again.
         view.update(cx, |view, cx| {
@@ -543,7 +543,7 @@ fn first_open_trust_prompt_defers_while_a_paint_above_overlay_is_open(cx: &mut T
     trigger_first_trust_prompt(cx, window, &view);
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("workspace-trust-confirm-dialog").is_none());
-        assert!(view.read(cx).workspace_trust_prompted_for.is_none(), "the prompt is still armed");
+        assert!(view.read(cx).trust_panel.workspace_trust_prompted_for.is_none(), "the prompt is still armed");
     })
     .unwrap();
 }
@@ -562,7 +562,7 @@ fn declining_after_a_workspace_change_does_not_record_the_old_folder(cx: &mut Te
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.cancel_trust_consent(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_none());
         assert!(
             !view.read(cx).preferences.trust_ui("/workspace").wizard_dismissed,
             "a stale prompt cannot decline a different folder"
@@ -586,7 +586,7 @@ fn skills_consent_retries_after_a_rejected_grant(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.confirm_trust_consent(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).workspace_trust_confirm.is_none());
+        assert!(view.read(cx).trust_panel.workspace_trust_confirm.is_none());
         assert!(window.try_find("skills-consent-dialog").is_some());
     })
     .unwrap();

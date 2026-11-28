@@ -114,9 +114,10 @@ impl DesktopView {
             .unwrap_or_default();
         for uri in uris {
             let key = McpAppBodyKey { item_id: item_id.to_string(), uri: uri.clone() };
-            if self.mcp_app_bodies.contains_key(&key)
-                || self.mcp_app_errors.contains_key(&key)
+            if self.resource_previews.mcp_app_bodies.contains_key(&key)
+                || self.resource_previews.mcp_app_errors.contains_key(&key)
                 || self
+                    .resource_previews
                     .mcp_app_pending
                     .values()
                     .any(|pending| pending.item_id == item_id && pending.uri == uri)
@@ -135,9 +136,13 @@ impl DesktopView {
                     keys::REQUEST_ID: pending.request_id,
                 }),
             ) {
-                let _previous = self.mcp_app_pending.insert(pending.request_id.clone(), pending);
+                let _previous = self
+                    .resource_previews
+                    .mcp_app_pending
+                    .insert(pending.request_id.clone(), pending);
             } else {
                 let _previous = self
+                    .resource_previews
                     .mcp_app_errors
                     .insert(key, rust_i18n::t!("app.preview.queue_full").to_string().into());
             }
@@ -148,16 +153,17 @@ impl DesktopView {
     /// Retry a failed preview body after the user asks.
     pub(super) fn retry_mcp_app_preview(&mut self, item_id: &str, uri: &str, cx: &mut Context<Self>) {
         let key = McpAppBodyKey { item_id: item_id.to_string(), uri: uri.to_string() };
-        let _removed = self.mcp_app_errors.remove(&key);
+        let _removed = self.resource_previews.mcp_app_errors.remove(&key);
         self.request_mcp_app_previews(item_id, cx);
     }
 
     pub(super) fn fail_mcp_app_preview(&mut self, request_id: &str, cx: &mut Context<Self>) {
-        let Some(pending) = self.mcp_app_pending.remove(request_id) else {
+        let Some(pending) = self.resource_previews.mcp_app_pending.remove(request_id) else {
             return;
         };
         let key = McpAppBodyKey { item_id: pending.item_id, uri: pending.uri };
         let _previous = self
+            .resource_previews
             .mcp_app_errors
             .insert(key, rust_i18n::t!("app.preview.load_failed").to_string().into());
         cx.notify();
@@ -187,7 +193,12 @@ impl DesktopView {
                 Some(mime) => format!("{mime} · {}", format_size(preview.bytes)),
                 None => format_size(preview.bytes),
             };
-            if self.mcp_app_bodies.get(&key).is_some_and(|body| body.truncated) {
+            if self
+                .resource_previews
+                .mcp_app_bodies
+                .get(&key)
+                .is_some_and(|body| body.truncated)
+            {
                 meta.push_str(" · truncated");
             }
             let mut card = div()
@@ -210,9 +221,9 @@ impl DesktopView {
                         .child(div().text_xs().text_color(caption).child(meta)),
                 )
                 .child(div().text_xs().text_color(caption).truncate().child(preview.uri.clone()));
-            if let Some(body) = self.mcp_app_bodies.get(&key) {
+            if let Some(body) = self.resource_previews.mcp_app_bodies.get(&key) {
                 card = card.child(self.render_mcp_app_body(item, preview, body, cx));
-            } else if let Some(error) = self.mcp_app_errors.get(&key) {
+            } else if let Some(error) = self.resource_previews.mcp_app_errors.get(&key) {
                 let retry_id = item.id.clone();
                 let retry_uri = preview.uri.clone();
                 card = card.child(
@@ -238,6 +249,7 @@ impl DesktopView {
                         ),
                 );
             } else if self
+                .resource_previews
                 .mcp_app_pending
                 .values()
                 .any(|pending| pending.item_id == item.id && pending.uri == preview.uri)
@@ -315,7 +327,7 @@ impl DesktopView {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let Some(pending) = self.mcp_app_pending.get(&request_id).cloned() else {
+        let Some(pending) = self.resource_previews.mcp_app_pending.get(&request_id).cloned() else {
             return;
         };
         // Each read is a finite decode, so it owns a detached task instead of
@@ -327,7 +339,7 @@ impl DesktopView {
                 .background_spawn(async move { serde_json::from_value::<McpAppReadResult>(result) })
                 .await;
             let _updated = view.update(cx, |view, cx| {
-                if view.mcp_app_pending.get(&request_id) != Some(&pending) {
+                if view.resource_previews.mcp_app_pending.get(&request_id) != Some(&pending) {
                     return;
                 }
                 let Ok(page) = parsed else {
@@ -338,9 +350,9 @@ impl DesktopView {
                     view.fail_mcp_app_preview(&request_id, cx);
                     return;
                 }
-                let _removed = view.mcp_app_pending.remove(&request_id);
+                let _removed = view.resource_previews.mcp_app_pending.remove(&request_id);
                 let key = McpAppBodyKey { item_id: pending.item_id, uri: pending.uri };
-                let _previous = view.mcp_app_bodies.insert(key, page);
+                let _previous = view.resource_previews.mcp_app_bodies.insert(key, page);
                 cx.notify();
             });
         })

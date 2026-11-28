@@ -84,10 +84,11 @@ impl DesktopView {
             .unwrap_or_default();
         for uri in uris {
             let key = ComputerPreviewBodyKey { item_id: item_id.to_string(), uri: uri.clone() };
-            if self.computer_preview_bodies.contains_key(&key)
-                || self.computer_preview_errors.contains_key(&key)
-                || self.computer_preview_expired.contains(&key)
+            if self.resource_previews.computer_preview_bodies.contains_key(&key)
+                || self.resource_previews.computer_preview_errors.contains_key(&key)
+                || self.resource_previews.computer_preview_expired.contains(&key)
                 || self
+                    .resource_previews
                     .computer_preview_pending
                     .values()
                     .any(|pending| pending.item_id == item_id && pending.uri == uri)
@@ -106,9 +107,13 @@ impl DesktopView {
                     keys::REQUEST_ID: pending.request_id,
                 }),
             ) {
-                let _previous = self.computer_preview_pending.insert(pending.request_id.clone(), pending);
+                let _previous = self
+                    .resource_previews
+                    .computer_preview_pending
+                    .insert(pending.request_id.clone(), pending);
             } else {
                 let _previous = self
+                    .resource_previews
                     .computer_preview_errors
                     .insert(key, "Could not load the screenshot: the service request queue is full.".into());
             }
@@ -120,16 +125,17 @@ impl DesktopView {
     /// have no retry control, so this only ever refires transport failures.
     pub(super) fn retry_computer_preview(&mut self, item_id: &str, uri: &str, cx: &mut Context<Self>) {
         let key = ComputerPreviewBodyKey { item_id: item_id.to_string(), uri: uri.to_string() };
-        let _removed = self.computer_preview_errors.remove(&key);
+        let _removed = self.resource_previews.computer_preview_errors.remove(&key);
         self.request_computer_previews(item_id, cx);
     }
 
     pub(super) fn fail_computer_preview(&mut self, request_id: &str, cx: &mut Context<Self>) {
-        let Some(pending) = self.computer_preview_pending.remove(request_id) else {
+        let Some(pending) = self.resource_previews.computer_preview_pending.remove(request_id) else {
             return;
         };
         let key = ComputerPreviewBodyKey { item_id: pending.item_id, uri: pending.uri };
         let _previous = self
+            .resource_previews
             .computer_preview_errors
             .insert(key, "Could not load the screenshot. Try again.".into());
         cx.notify();
@@ -148,7 +154,7 @@ impl DesktopView {
         let colors = cx.theme().colors;
         let caption = themes::aa_muted(colors.background, colors.muted_foreground);
         let key = ComputerPreviewBodyKey { item_id: item.id.clone(), uri: preview.uri.clone() };
-        let body = self.computer_preview_bodies.get(&key);
+        let body = self.resource_previews.computer_preview_bodies.get(&key);
         // Served bytes once loaded (the service may have downscaled to fit
         // the frame); the retained size from the reference until then.
         let (bytes, scaled) = match body {
@@ -196,7 +202,7 @@ impl DesktopView {
                     .border_color(themes::soft_edge_color(&colors))
                     .child(img(body.image.clone()).w_full()),
             );
-        } else if self.computer_preview_expired.contains(&key) {
+        } else if self.resource_previews.computer_preview_expired.contains(&key) {
             // Plain text is not in the accessibility tree, so name the note on
             // the same node that paints it (same contract as `accessible_error`).
             card = card.child(
@@ -209,7 +215,7 @@ impl DesktopView {
                     .text_color(themes::muted_text(&colors))
                     .child(EXPIRED_PREVIEW_NOTE.clone()),
             );
-        } else if let Some(error) = self.computer_preview_errors.get(&key) {
+        } else if let Some(error) = self.resource_previews.computer_preview_errors.get(&key) {
             let retry_id = item.id.clone();
             let retry_uri = preview.uri.clone();
             card = card.child(
@@ -229,6 +235,7 @@ impl DesktopView {
                     ),
             );
         } else if self
+            .resource_previews
             .computer_preview_pending
             .values()
             .any(|pending| pending.item_id == item.id && pending.uri == preview.uri)
@@ -261,7 +268,7 @@ impl DesktopView {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let Some(pending) = self.computer_preview_pending.get(&request_id).cloned() else {
+        let Some(pending) = self.resource_previews.computer_preview_pending.get(&request_id).cloned() else {
             return;
         };
         // Each screenshot is a finite decode, so it owns a detached task
@@ -288,7 +295,7 @@ impl DesktopView {
                 })
                 .await;
             let _updated = view.update(cx, |view, cx| {
-                if view.computer_preview_pending.get(&request_id) != Some(&pending) {
+                if view.resource_previews.computer_preview_pending.get(&request_id) != Some(&pending) {
                     return;
                 }
                 let Some((page, image)) = decoded else {
@@ -299,7 +306,7 @@ impl DesktopView {
                     view.fail_computer_preview(&request_id, cx);
                     return;
                 }
-                let _removed = view.computer_preview_pending.remove(&request_id);
+                let _removed = view.resource_previews.computer_preview_pending.remove(&request_id);
                 let key = ComputerPreviewBodyKey { item_id: pending.item_id, uri: pending.uri };
                 match image {
                     Some(image) => {
@@ -308,10 +315,10 @@ impl DesktopView {
                             bytes: page.total_bytes,
                             downscaled: page.downscaled,
                         };
-                        let _previous = view.computer_preview_bodies.insert(key, body);
+                        let _previous = view.resource_previews.computer_preview_bodies.insert(key, body);
                     }
                     None => {
-                        let _inserted = view.computer_preview_expired.insert(key);
+                        let _inserted = view.resource_previews.computer_preview_expired.insert(key);
                     }
                 }
                 cx.notify();

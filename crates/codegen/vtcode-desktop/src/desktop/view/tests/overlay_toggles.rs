@@ -323,15 +323,15 @@ fn route_back_peels_settings_layers_in_order(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         assert!(view.read(cx).config_page.config_editor.is_some());
-        assert!(view.read(cx).shortcut_capture.is_some());
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         assert!(view.read(cx).palette.is_some());
         assert!(view.read(cx).config_page.config_page_open);
 
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         assert!(view.read(cx).config_page.config_editor.is_none(), "back closes the editor first");
-        assert!(view.read(cx).shortcut_capture.is_some());
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
-        assert!(view.read(cx).shortcut_capture.is_none(), "back cancels capture second");
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_none(), "back cancels capture second");
         assert!(view.read(cx).palette.is_some());
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
         assert!(view.read(cx).palette.is_none(), "back closes the palette third");

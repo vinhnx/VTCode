@@ -326,7 +326,7 @@ impl DesktopView {
                 // refreshes normally carry a larger `elapsed_ms`; this is a
                 // defensive boundary guard, not a routine hot path. The
                 // transition notice keeps its own state guard below.
-                if self.goal_snapshot != event.goal {
+                if self.goal_bar.goal_snapshot != event.goal {
                     self.set_goal_snapshot(event.goal.clone());
                 }
                 self.note_goal_transition(event.goal.as_ref());

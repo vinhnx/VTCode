@@ -71,14 +71,15 @@ impl DesktopView {
     /// Active, so the bar ticks between snapshots without any per-event task
     /// lifecycle. Idempotent, mirroring the event drain starter.
     pub(super) fn start_goal_ticker(&mut self, cx: &mut Context<Self>) {
-        if self.goal_tick_task.is_some() {
+        if self.goal_bar.goal_tick_task.is_some() {
             return;
         }
-        self.goal_tick_task = Some(cx.spawn(async move |weak_view, cx| {
+        self.goal_bar.goal_tick_task = Some(cx.spawn(async move |weak_view, cx| {
             loop {
                 let alive = weak_view
                     .update(cx, |view, cx| {
                         if view
+                            .goal_bar
                             .goal_snapshot
                             .as_ref()
                             .is_some_and(|snapshot| snapshot.state == GoalState::Active)
@@ -99,8 +100,8 @@ impl DesktopView {
     /// Sole production writer so the stamp can never drift; tests assign the
     /// field directly to cover the unstamped fallback.
     pub(super) fn set_goal_snapshot(&mut self, snapshot: Option<GoalSnapshot>) {
-        self.goal_snapshot_at = snapshot.as_ref().map(|_| Instant::now());
-        self.goal_snapshot = snapshot;
+        self.goal_bar.goal_snapshot_at = snapshot.as_ref().map(|_| Instant::now());
+        self.goal_bar.goal_snapshot = snapshot;
     }
 
     /// Seed the goal bar from the newest `goal.updated` checkpoint in the
@@ -115,7 +116,7 @@ impl DesktopView {
             })
             .flatten();
         self.set_goal_snapshot(snapshot);
-        self.goal_notified = self.goal_snapshot.as_ref().map(|snapshot| snapshot.state);
+        self.goal_bar.goal_notified = self.goal_bar.goal_snapshot.as_ref().map(|snapshot| snapshot.state);
     }
 
     /// Push a transcript notice when a live `goal.updated` event changes the
@@ -124,10 +125,10 @@ impl DesktopView {
     /// transition surfaces exactly once.
     pub(super) fn note_goal_transition(&mut self, goal: Option<&GoalSnapshot>) {
         let state = goal.map(|snapshot| snapshot.state);
-        if state == self.goal_notified {
+        if state == self.goal_bar.goal_notified {
             return;
         }
-        self.goal_notified = state;
+        self.goal_bar.goal_notified = state;
         let body = match goal {
             Some(snapshot) => {
                 format!("{}: {} ({})", goal_state_label(snapshot.state), snapshot.objective, snapshot.elapsed_label())
@@ -201,23 +202,23 @@ impl DesktopView {
 
     /// Toggle between the truncated and full objective in the goal bar.
     pub(super) fn toggle_goal_expanded(&mut self, cx: &mut Context<Self>) {
-        self.goal_expanded = !self.goal_expanded;
+        self.goal_bar.goal_expanded = !self.goal_bar.goal_expanded;
         cx.notify();
     }
 
     /// Goal status bar above the draft input, or `None` without a goal.
     pub(super) fn render_goal_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let snapshot = self.goal_snapshot.as_ref()?;
+        let snapshot = self.goal_bar.goal_snapshot.as_ref()?;
         let colors = cx.theme().colors;
         let label = goal_state_label(snapshot.state);
-        let objective = if self.goal_expanded {
+        let objective = if self.goal_bar.goal_expanded {
             snapshot.objective.clone()
         } else {
             snapshot.short_objective(GOAL_OBJECTIVE_PREVIEW_CHARS)
         };
         let markdown_source: gpui_kit::SharedString = objective.clone().into();
         let prepared = prepared_markdown(&markdown_source);
-        let elapsed = goal_live_elapsed_label(snapshot, self.goal_snapshot_at);
+        let elapsed = goal_live_elapsed_label(snapshot, self.goal_bar.goal_snapshot_at);
         // The accessible summary stays on the snapshot cadence: a ticking
         // live region would announce every second while Active.
         let summary = format!("{label}: {objective}, {}", snapshot.elapsed_label());
@@ -249,7 +250,7 @@ impl DesktopView {
                     .text_color(colors.muted_foreground)
                     .max_h(px(240.))
                     .overflow_y_scroll()
-                    .when(self.goal_expanded, |body| {
+                    .when(self.goal_bar.goal_expanded, |body| {
                         body.child(render_markdown_with_style(
                             "goal-bar-objective-view".to_string(),
                             prepared.markdown.clone(),
@@ -257,7 +258,7 @@ impl DesktopView {
                             markdown_style(cx).with_foreground(colors.muted_foreground),
                         ))
                     })
-                    .when(!self.goal_expanded, |body| body.child(objective)),
+                    .when(!self.goal_bar.goal_expanded, |body| body.child(objective)),
             )
             .child(div().text_sm().text_color(colors.muted_foreground).child(elapsed));
         row = row.child(
@@ -295,7 +296,7 @@ impl DesktopView {
                     })),
             );
         }
-        let (expand_label, expand_icon) = if self.goal_expanded {
+        let (expand_label, expand_icon) = if self.goal_bar.goal_expanded {
             (rust_i18n::t!("app.composer.goal_collapse").to_string(), IconName::Minimize2)
         } else {
             (rust_i18n::t!("app.composer.goal_expand").to_string(), IconName::Maximize2)
@@ -321,11 +322,11 @@ impl DesktopView {
     /// accessible summary stays on the snapshot cadence like the bar; only
     /// the visible elapsed ticks.
     pub(super) fn render_inspector_goal_pin(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let snapshot = self.goal_snapshot.as_ref()?;
+        let snapshot = self.goal_bar.goal_snapshot.as_ref()?;
         let colors = cx.theme().colors;
         let label = goal_state_label(snapshot.state);
         let objective = snapshot.short_objective(GOAL_OBJECTIVE_PREVIEW_CHARS);
-        let elapsed = goal_live_elapsed_label(snapshot, self.goal_snapshot_at);
+        let elapsed = goal_live_elapsed_label(snapshot, self.goal_bar.goal_snapshot_at);
         let summary = format!("{label}: {objective}, {}", snapshot.elapsed_label());
         Some(
             div()

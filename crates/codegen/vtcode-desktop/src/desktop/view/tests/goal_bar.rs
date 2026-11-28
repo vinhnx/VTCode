@@ -55,17 +55,17 @@ fn goal_updates_replace_the_bar_snapshot(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.selected_session_id = Some("session".into());
-        assert!(view.goal_snapshot.is_none());
+        assert!(view.goal_bar.goal_snapshot.is_none());
         view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Active))));
-        assert_eq!(view.goal_snapshot.as_ref().unwrap().objective, "Ship it");
+        assert_eq!(view.goal_bar.goal_snapshot.as_ref().unwrap().objective, "Ship it");
 
         // A later update replaces, never merges.
         view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Paused))));
-        assert_eq!(view.goal_snapshot.as_ref().unwrap().state, GoalState::Paused);
+        assert_eq!(view.goal_bar.goal_snapshot.as_ref().unwrap().state, GoalState::Paused);
 
         // A clear removes the bar.
         view.handle_thread_event(goal_notification(None));
-        assert!(view.goal_snapshot.is_none());
+        assert!(view.goal_bar.goal_snapshot.is_none());
     });
 }
 
@@ -106,30 +106,34 @@ fn repeated_goal_snapshot_keeps_the_original_live_elapsed_stamp(cx: &mut TestApp
     view.update(cx, |view, _| {
         view.selected_session_id = Some("session".into());
         view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Active))));
-        assert!(view.goal_snapshot_at.is_some(), "first update stamps arrival");
+        assert!(view.goal_bar.goal_snapshot_at.is_some(), "first update stamps arrival");
         // Move the stamp into the past so a spurious re-stamp is unambiguous.
         let arrived = Instant::now()
             .checked_sub(Duration::from_secs(30))
             .expect("30s fits in an Instant");
-        view.goal_snapshot_at = Some(arrived);
+        view.goal_bar.goal_snapshot_at = Some(arrived);
 
         // A byte-identical snapshot at the handler boundary (the live producer
         // normally advances `elapsed_ms` each turn) must not restart the label.
         view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Active))));
-        assert_eq!(view.goal_snapshot_at, Some(arrived), "an unchanged snapshot must not restart the live timer");
+        assert_eq!(
+            view.goal_bar.goal_snapshot_at,
+            Some(arrived),
+            "an unchanged snapshot must not restart the live timer"
+        );
 
         // A real change re-stamps, and repeating that value keeps the new stamp.
         view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Paused))));
-        let changed = view.goal_snapshot_at.expect("a changed snapshot stamps arrival");
+        let changed = view.goal_bar.goal_snapshot_at.expect("a changed snapshot stamps arrival");
         assert!(changed > arrived);
         view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Paused))));
-        assert_eq!(view.goal_snapshot_at, Some(changed));
+        assert_eq!(view.goal_bar.goal_snapshot_at, Some(changed));
 
         // Clearing drops the stamp; repeating the clear keeps it absent.
         view.handle_thread_event(goal_notification(None));
-        assert!(view.goal_snapshot_at.is_none());
+        assert!(view.goal_bar.goal_snapshot_at.is_none());
         view.handle_thread_event(goal_notification(None));
-        assert!(view.goal_snapshot_at.is_none());
+        assert!(view.goal_bar.goal_snapshot_at.is_none());
     });
 }
 
@@ -146,7 +150,7 @@ fn goal_snapshot_seeds_from_newest_restored_checkpoint(cx: &mut TestAppContext) 
             }))),
         ];
         view.restore_goal_snapshot(&timeline);
-        let current = view.goal_snapshot.as_ref().unwrap();
+        let current = view.goal_bar.goal_snapshot.as_ref().unwrap();
         assert_eq!(current.objective, "New");
         assert_eq!(current.state, GoalState::Paused);
 
@@ -155,16 +159,16 @@ fn goal_snapshot_seeds_from_newest_restored_checkpoint(cx: &mut TestAppContext) 
         view.restore_goal_snapshot(&[VersionedThreadEvent::new(ThreadEvent::GoalUpdated(Box::new(
             GoalUpdatedEvent { goal: None },
         )))]);
-        assert!(view.goal_snapshot.is_none());
+        assert!(view.goal_bar.goal_snapshot.is_none());
         view.restore_goal_snapshot(&[]);
-        assert!(view.goal_snapshot.is_none());
+        assert!(view.goal_bar.goal_snapshot.is_none());
 
         // Session switches never inherit another conversation's goal.
-        view.goal_snapshot = Some(snapshot("Old", GoalState::Active));
-        view.goal_expanded = true;
+        view.goal_bar.goal_snapshot = Some(snapshot("Old", GoalState::Active));
+        view.goal_bar.goal_expanded = true;
         view.reset_session_state();
-        assert!(view.goal_snapshot.is_none());
-        assert!(!view.goal_expanded);
+        assert!(view.goal_bar.goal_snapshot.is_none());
+        assert!(!view.goal_bar.goal_expanded);
     });
 }
 
@@ -203,7 +207,7 @@ fn goal_execute_sends_rpc_and_applies_response(cx: &mut TestAppContext) {
                 },
                 cx,
             );
-            assert_eq!(view.goal_snapshot.as_ref().unwrap().state, GoalState::Paused);
+            assert_eq!(view.goal_bar.goal_snapshot.as_ref().unwrap().state, GoalState::Paused);
             assert_eq!(view.transcript.len(), before, "mutating responses stay quiet");
             assert!(view.pending_submission.is_none());
         });
@@ -272,7 +276,7 @@ fn goal_execute_sends_rpc_and_applies_response(cx: &mut TestAppContext) {
                 },
                 cx,
             );
-            assert!(view.goal_snapshot.is_some(), "stale clear must not wipe the bar");
+            assert!(view.goal_bar.goal_snapshot.is_some(), "stale clear must not wipe the bar");
         });
     })
     .unwrap();
@@ -298,7 +302,7 @@ fn goal_utilities_section_renders_with_and_without_snapshot(cx: &mut TestAppCont
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.inspector.inspector_tab = InspectorTab::Utilities;
-            view.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
+            view.goal_bar.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
         });
         window.render_frame(cx);
         assert!(window.try_find("utilities-goal").is_some());
@@ -308,7 +312,7 @@ fn goal_utilities_section_renders_with_and_without_snapshot(cx: &mut TestAppCont
         );
 
         view.update(cx, |view, _| {
-            view.goal_snapshot = None;
+            view.goal_bar.goal_snapshot = None;
         });
         window.render_frame(cx);
         assert!(window.try_find("utilities-goal").is_some(), "empty state still renders");
@@ -325,7 +329,7 @@ fn inspector_goal_pin_shows_on_every_tab_and_opens_utilities(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.inspector.inspector_tab = InspectorTab::Tasks;
-            view.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
+            view.goal_bar.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
         });
         window.render_frame(cx);
         assert!(window.try_find("inspector-goal-pin").is_some(), "pin shows above the Tasks rail");
@@ -334,7 +338,7 @@ fn inspector_goal_pin_shows_on_every_tab_and_opens_utilities(cx: &mut TestAppCon
         window.click("inspector-goal-pin", cx);
         view.update(cx, |view, _| {
             assert_eq!(view.inspector.inspector_tab, InspectorTab::Utilities, "pin reveals full status in Utilities");
-            view.goal_snapshot = None;
+            view.goal_bar.goal_snapshot = None;
         });
         window.render_frame(cx);
         assert!(window.try_find("inspector-goal-pin").is_none(), "no goal means no pin");
@@ -410,15 +414,15 @@ fn goal_bar_buttons_drive_live_loop_across_frames(cx: &mut TestAppContext) {
         // Expand toggles full objective and back, frame by frame.
         view.update(cx, |view, _| {
             view.handle_thread_event(goal_notification(Some(snapshot("Ship it", GoalState::Active))));
-            assert!(!view.goal_expanded);
+            assert!(!view.goal_bar.goal_expanded);
         });
         window.render_frame(cx);
         window.click("goal-expand", cx);
-        view.update(cx, |view, _| assert!(view.goal_expanded));
+        view.update(cx, |view, _| assert!(view.goal_bar.goal_expanded));
         window.render_frame(cx);
         assert!(window.try_find("goal-bar").is_some());
         window.click("goal-expand", cx);
-        view.update(cx, |view, _| assert!(!view.goal_expanded));
+        view.update(cx, |view, _| assert!(!view.goal_bar.goal_expanded));
         window.render_frame(cx);
     })
     .unwrap();
@@ -430,7 +434,7 @@ fn goal_bar_renders_with_snapshot_and_hides_without(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.selected_session_id = Some("session".into());
-            view.goal_snapshot = Some(snapshot("Ship the release", GoalState::Active));
+            view.goal_bar.goal_snapshot = Some(snapshot("Ship the release", GoalState::Active));
         });
         window.render_frame(cx);
         assert!(window.try_find("goal-bar").is_some(), "bar must render with a snapshot");
@@ -439,7 +443,7 @@ fn goal_bar_renders_with_snapshot_and_hides_without(cx: &mut TestAppContext) {
         assert!(window.try_find("goal-resume").is_none(), "active goal hides resume");
 
         view.update(cx, |view, _| {
-            view.goal_snapshot = Some(snapshot("Ship the release", GoalState::Paused));
+            view.goal_bar.goal_snapshot = Some(snapshot("Ship the release", GoalState::Paused));
         });
         window.render_frame(cx);
         assert!(window.try_find("goal-state-icon").is_some(), "paused bar keeps the mark");
@@ -447,7 +451,7 @@ fn goal_bar_renders_with_snapshot_and_hides_without(cx: &mut TestAppContext) {
         assert!(window.try_find("goal-pause").is_none(), "paused goal hides pause");
 
         view.update(cx, |view, _| {
-            view.goal_snapshot = None;
+            view.goal_bar.goal_snapshot = None;
         });
         window.render_frame(cx);
         assert!(window.try_find("goal-bar").is_none(), "bar must hide without a snapshot");
@@ -460,11 +464,11 @@ fn goal_bar_renders_with_snapshot_and_hides_without(cx: &mut TestAppContext) {
 fn goal_ticker_task_is_retained_once_started(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        assert!(view.goal_tick_task.is_none());
+        assert!(view.goal_bar.goal_tick_task.is_none());
         view.start_goal_ticker(cx);
-        assert!(view.goal_tick_task.is_some(), "dropping the task would freeze the bar");
+        assert!(view.goal_bar.goal_tick_task.is_some(), "dropping the task would freeze the bar");
         view.start_goal_ticker(cx);
-        assert!(view.goal_tick_task.is_some(), "restart must stay idempotent");
+        assert!(view.goal_bar.goal_tick_task.is_some(), "restart must stay idempotent");
     });
 }
 
@@ -472,11 +476,11 @@ fn goal_ticker_task_is_retained_once_started(cx: &mut TestAppContext) {
 fn goal_snapshot_setter_stamps_arrival_and_clears_it(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
-        assert!(view.goal_snapshot_at.is_none());
+        assert!(view.goal_bar.goal_snapshot_at.is_none());
         view.set_goal_snapshot(Some(snapshot("Ship it", GoalState::Active)));
-        assert!(view.goal_snapshot_at.is_some(), "set must stamp arrival for the live timer");
+        assert!(view.goal_bar.goal_snapshot_at.is_some(), "set must stamp arrival for the live timer");
         view.set_goal_snapshot(None);
-        assert!(view.goal_snapshot_at.is_none(), "clear must drop the stamp");
+        assert!(view.goal_bar.goal_snapshot_at.is_none(), "clear must drop the stamp");
     });
 }
 
@@ -528,7 +532,7 @@ fn goal_objective_renders_as_markdown_in_expanded_surfaces(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.selected_session_id = Some("session".into());
-            view.goal_snapshot = Some(snapshot(objective, GoalState::Active));
+            view.goal_bar.goal_snapshot = Some(snapshot(objective, GoalState::Active));
         });
         window.render_frame(cx);
         assert!(

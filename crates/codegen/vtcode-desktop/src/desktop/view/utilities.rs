@@ -84,7 +84,7 @@ impl DesktopView {
                             .pb_1()
                             .child(eyebrow_label(rust_i18n::t!("app.utilities.goal_title"), &colors)),
                     )
-                    .child(match self.goal_snapshot.as_ref() {
+                    .child(match self.goal_bar.goal_snapshot.as_ref() {
                         Some(snapshot) => div()
                             .id("utilities-goal")
                             .test_support()
@@ -119,7 +119,7 @@ impl DesktopView {
                             })
                             .child(div().text_xs().text_color(colors.muted_foreground).child(format!(
                                 "{} · {}",
-                                goal_live_elapsed_label(snapshot, self.goal_snapshot_at),
+                                goal_live_elapsed_label(snapshot, self.goal_bar.goal_snapshot_at),
                                 snapshot.tokens_label()
                             )))
                             .into_any_element(),

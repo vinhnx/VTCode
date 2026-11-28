@@ -84,10 +84,10 @@ fn computer_preview_expand_fetches_once_and_skips_settled_uris(cx: &mut TestAppC
             view.backend = Some(BackendHandle { commands });
             view.transcript.push(preview_item());
             view.request_computer_previews("cua-1", cx);
-            assert_eq!(view.computer_preview_pending.len(), 1);
+            assert_eq!(view.resource_previews.computer_preview_pending.len(), 1);
             // A second expand while the read is in flight queues nothing new.
             view.request_computer_previews("cua-1", cx);
-            assert_eq!(view.computer_preview_pending.len(), 1);
+            assert_eq!(view.resource_previews.computer_preview_pending.len(), 1);
         });
         window.render_frame(cx);
         let BackendCommand::Request { method, params } = requests.try_recv().expect("one preview read") else {
@@ -102,19 +102,29 @@ fn computer_preview_expand_fetches_once_and_skips_settled_uris(cx: &mut TestAppC
                 item_id: "cua-1".into(),
                 uri: "computer-preview://cua-1".into(),
             };
-            assert_eq!(view.computer_preview_errors.insert(key.clone(), "boom".into()), None);
-            view.computer_preview_pending.clear();
+            assert_eq!(
+                view.resource_previews
+                    .computer_preview_errors
+                    .insert(key.clone(), "boom".into()),
+                None
+            );
+            view.resource_previews.computer_preview_pending.clear();
             // Errors wait for an explicit retry; bodies and expiry never refetch.
             view.request_computer_previews("cua-1", cx);
-            assert!(view.computer_preview_pending.is_empty());
-            assert!(view.computer_preview_errors.remove(&key).is_some());
-            assert_eq!(view.computer_preview_bodies.insert(key.clone(), decoded_body()), None);
+            assert!(view.resource_previews.computer_preview_pending.is_empty());
+            assert!(view.resource_previews.computer_preview_errors.remove(&key).is_some());
+            assert_eq!(
+                view.resource_previews
+                    .computer_preview_bodies
+                    .insert(key.clone(), decoded_body()),
+                None
+            );
             view.request_computer_previews("cua-1", cx);
-            assert!(view.computer_preview_pending.is_empty());
-            assert!(view.computer_preview_bodies.remove(&key).is_some());
-            assert!(view.computer_preview_expired.insert(key));
+            assert!(view.resource_previews.computer_preview_pending.is_empty());
+            assert!(view.resource_previews.computer_preview_bodies.remove(&key).is_some());
+            assert!(view.resource_previews.computer_preview_expired.insert(key));
             view.request_computer_previews("cua-1", cx);
-            assert!(view.computer_preview_pending.is_empty(), "expired previews never refetch");
+            assert!(view.resource_previews.computer_preview_pending.is_empty(), "expired previews never refetch");
         });
         assert!(requests.try_recv().is_err(), "settled URIs stay quiet");
     })
@@ -130,7 +140,7 @@ fn computer_preview_error_row_retries_through_the_button(cx: &mut TestAppContext
             view.backend = Some(BackendHandle { commands });
             view.transcript.push(preview_item());
             assert_eq!(
-                view.computer_preview_errors.insert(
+                view.resource_previews.computer_preview_errors.insert(
                     ComputerPreviewBodyKey {
                         item_id: "cua-1".into(),
                         uri: "computer-preview://cua-1".into()
@@ -153,8 +163,8 @@ fn computer_preview_error_row_retries_through_the_button(cx: &mut TestAppContext
                 item_id: "cua-1".into(),
                 uri: "computer-preview://cua-1".into(),
             };
-            assert!(!view.computer_preview_errors.contains_key(&key), "retry clears the error first");
-            assert_eq!(view.computer_preview_pending.len(), 1);
+            assert!(!view.resource_previews.computer_preview_errors.contains_key(&key), "retry clears the error first");
+            assert_eq!(view.resource_previews.computer_preview_pending.len(), 1);
         });
         let BackendCommand::Request { method, .. } = requests.try_recv().expect("retry read") else {
             panic!("expected a request command");
@@ -201,8 +211,8 @@ fn computer_preview_response_resolves_bodies_and_expiry(cx: &mut TestAppContext)
                 item_id: "cua-1".into(),
                 uri: "computer-preview://cua-1".into(),
             };
-            assert!(view.computer_preview_bodies.contains_key(&key));
-            assert!(view.computer_preview_pending.is_empty());
+            assert!(view.resource_previews.computer_preview_bodies.contains_key(&key));
+            assert!(view.resource_previews.computer_preview_pending.is_empty());
         });
         assert!(window.try_find("computer-preview-body-cua-1").is_some());
         assert!(window.try_find("computer-preview-loading-cua-1").is_none());
@@ -223,7 +233,7 @@ fn computer_preview_scaled_body_marks_the_caption(cx: &mut TestAppContext) {
             };
             let mut body = decoded_body();
             body.downscaled = true;
-            assert_eq!(view.computer_preview_bodies.insert(key, body), None);
+            assert_eq!(view.resource_previews.computer_preview_bodies.insert(key, body), None);
         });
         window.render_frame(cx);
         assert_eq!(
@@ -305,10 +315,10 @@ fn computer_preview_expired_renders_without_retry_or_refetch(cx: &mut TestAppCon
                 item_id: "cua-1".into(),
                 uri: "computer-preview://cua-1".into(),
             };
-            assert!(view.computer_preview_expired.contains(&key));
-            assert!(view.computer_preview_pending.is_empty());
+            assert!(view.resource_previews.computer_preview_expired.contains(&key));
+            assert!(view.resource_previews.computer_preview_pending.is_empty());
             view.request_computer_previews("cua-1", cx);
-            assert!(view.computer_preview_pending.is_empty(), "expired previews never refetch");
+            assert!(view.resource_previews.computer_preview_pending.is_empty(), "expired previews never refetch");
         });
         assert!(requests.try_recv().is_err(), "no refetch queued");
     })
@@ -324,11 +334,22 @@ fn session_reset_clears_the_computer_preview_cache(cx: &mut TestAppContext) {
     };
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, _| {
-            assert_eq!(view.computer_preview_bodies.insert(key.clone(), decoded_body()), None);
-            assert_eq!(view.computer_preview_errors.insert(key.clone(), "stale".into()), None);
-            assert!(view.computer_preview_expired.insert(key.clone()));
+            assert_eq!(
+                view.resource_previews
+                    .computer_preview_bodies
+                    .insert(key.clone(), decoded_body()),
+                None
+            );
+            assert_eq!(
+                view.resource_previews
+                    .computer_preview_errors
+                    .insert(key.clone(), "stale".into()),
+                None
+            );
+            assert!(view.resource_previews.computer_preview_expired.insert(key.clone()));
             assert!(
-                view.computer_preview_pending
+                view.resource_previews
+                    .computer_preview_pending
                     .insert(
                         "preview-read-1".into(),
                         PendingComputerPreviewRead {
@@ -340,10 +361,13 @@ fn session_reset_clears_the_computer_preview_cache(cx: &mut TestAppContext) {
                     .is_none()
             );
             view.reset_session_state();
-            assert!(view.computer_preview_bodies.is_empty(), "preview pixels must not survive the switch");
-            assert!(view.computer_preview_errors.is_empty());
-            assert!(view.computer_preview_expired.is_empty());
-            assert!(view.computer_preview_pending.is_empty());
+            assert!(
+                view.resource_previews.computer_preview_bodies.is_empty(),
+                "preview pixels must not survive the switch"
+            );
+            assert!(view.resource_previews.computer_preview_errors.is_empty());
+            assert!(view.resource_previews.computer_preview_expired.is_empty());
+            assert!(view.resource_previews.computer_preview_pending.is_empty());
         });
     })
     .unwrap();
@@ -355,7 +379,7 @@ fn session_reset_clears_the_computer_preview_cache(cx: &mut TestAppContext) {
 fn stale_computer_preview_decode_does_not_publish_after_session_reset(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
-        let _previous = view.computer_preview_pending.insert(
+        let _previous = view.resource_previews.computer_preview_pending.insert(
             "preview-read-1".into(),
             PendingComputerPreviewRead {
                 request_id: "preview-read-1".into(),
@@ -368,8 +392,11 @@ fn stale_computer_preview_decode_does_not_publish_after_session_reset(cx: &mut T
     });
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert!(view.computer_preview_bodies.is_empty(), "a late decode must not repopulate a reset session");
-        assert!(view.computer_preview_errors.is_empty());
+        assert!(
+            view.resource_previews.computer_preview_bodies.is_empty(),
+            "a late decode must not repopulate a reset session"
+        );
+        assert!(view.resource_previews.computer_preview_errors.is_empty());
     });
 }
 
@@ -388,7 +415,7 @@ fn concurrent_computer_preview_reads_both_resolve(cx: &mut TestAppContext) {
             ("preview-read-1", "computer-preview://cua-1"),
             ("preview-read-2", "computer-preview://cua-2"),
         ] {
-            let _previous = view.computer_preview_pending.insert(
+            let _previous = view.resource_previews.computer_preview_pending.insert(
                 request_id.into(),
                 PendingComputerPreviewRead {
                     request_id: request_id.into(),
@@ -402,14 +429,22 @@ fn concurrent_computer_preview_reads_both_resolve(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.update(cx, |view, _| {
-        assert!(view.computer_preview_pending.is_empty(), "both in-flight reads must resolve");
-        assert!(view.computer_preview_bodies.contains_key(&ComputerPreviewBodyKey {
-            item_id: "cua-1".into(),
-            uri: "computer-preview://cua-1".into(),
-        }));
-        assert!(view.computer_preview_bodies.contains_key(&ComputerPreviewBodyKey {
-            item_id: "cua-1".into(),
-            uri: "computer-preview://cua-2".into(),
-        }));
+        assert!(view.resource_previews.computer_preview_pending.is_empty(), "both in-flight reads must resolve");
+        assert!(
+            view.resource_previews
+                .computer_preview_bodies
+                .contains_key(&ComputerPreviewBodyKey {
+                    item_id: "cua-1".into(),
+                    uri: "computer-preview://cua-1".into(),
+                })
+        );
+        assert!(
+            view.resource_previews
+                .computer_preview_bodies
+                .contains_key(&ComputerPreviewBodyKey {
+                    item_id: "cua-1".into(),
+                    uri: "computer-preview://cua-2".into(),
+                })
+        );
     });
 }

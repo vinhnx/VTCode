@@ -27,7 +27,7 @@ impl DesktopView {
         if !unasked {
             return;
         }
-        if self.workspace_trust_confirm.is_some()
+        if self.trust_panel.workspace_trust_confirm.is_some()
             || self.full_access_confirm.is_some()
             || self.running_confirm.is_some()
             || self.about_open

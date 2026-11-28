@@ -99,11 +99,11 @@ impl DesktopView {
         self.config_page.config_page_open = false;
         // Capture never survives the page, staged edits or not, so reopening never shows an
         // armed pill without focus.
-        self.shortcut_capture = None;
-        if self.shortcuts_editing {
-            self.shortcut_draft = shortcuts::draft_from(&self.preferences.shortcuts);
-            self.shortcuts_editing = false;
-            self.shortcut_message = None;
+        self.shortcut_editor.shortcut_capture = None;
+        if self.shortcut_editor.shortcuts_editing {
+            self.shortcut_editor.shortcut_draft = shortcuts::draft_from(&self.preferences.shortcuts);
+            self.shortcut_editor.shortcuts_editing = false;
+            self.shortcut_editor.shortcut_message = None;
         }
         // A staged custom theme is page-local too; reopening always starts fresh
         // and folded.
@@ -155,7 +155,7 @@ impl DesktopView {
     /// (config editor, capture) unwind first instead — see
     /// [`Self::request_panel_dismiss`].
     fn panel_has_unsaved_changes(&self) -> bool {
-        self.shortcuts_editing || self.custom_theme_editor_open()
+        self.shortcut_editor.shortcuts_editing || self.custom_theme_editor_open()
     }
 
     /// One dismiss step for pointer gestures (dismiss buttons, gutter press,
@@ -174,7 +174,7 @@ impl DesktopView {
             self.request_config_editor_dismiss(window, cx);
             return;
         }
-        if self.shortcut_capture.is_some() {
+        if self.shortcut_editor.shortcut_capture.is_some() {
             self.cancel_shortcut_capture(window, cx);
             return;
         }
@@ -293,7 +293,7 @@ impl DesktopView {
     pub(super) fn route_back_available(&self) -> bool {
         self.current_route() != Route::Workspace
             && (self.config_page.config_editor.is_some()
-                || self.shortcut_capture.is_some()
+                || self.shortcut_editor.shortcut_capture.is_some()
                 || self.palette.is_some()
                 || self.license_viewer.is_some()
                 || self.config_page.config_page_open
@@ -317,7 +317,7 @@ impl DesktopView {
                 return true;
             }
             self.close_cli_config_editor(window, cx);
-        } else if self.shortcut_capture.is_some() {
+        } else if self.shortcut_editor.shortcut_capture.is_some() {
             self.cancel_shortcut_capture(window, cx);
         } else if self.custom_theme_editor_open() {
             self.cancel_custom_theme_editor(cx);
@@ -510,7 +510,7 @@ impl DesktopView {
         } else if self.running_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_running_confirm(window, cx);
-        } else if self.workspace_trust_confirm.is_some() {
+        } else if self.trust_panel.workspace_trust_confirm.is_some() {
             // Painted after the full-access modal, so Escape reaches it first.
             self.disarm_double_escape();
             self.cancel_trust_consent(window, cx);

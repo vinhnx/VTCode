@@ -103,7 +103,7 @@ impl DesktopView {
         // trusted or the user dismisses it; the setup panel follows after.
         let prelude = prelude
             .when(self.should_show_onboarding(), |prelude| prelude.child(self.render_onboarding_panel(cx)))
-            .when(self.should_show_trust_wizard() && !self.workspace_trust_wizard_forced, |prelude| {
+            .when(self.should_show_trust_wizard() && !self.trust_panel.workspace_trust_wizard_forced, |prelude| {
                 prelude.child(self.render_trust_wizard(cx))
             });
 

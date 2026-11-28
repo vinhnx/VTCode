@@ -214,7 +214,7 @@ impl DesktopView {
             return;
         };
         if shared.shortcuts.is_empty() {
-            self.shortcut_message = Some(if shared.shortcut_warnings.is_empty() {
+            self.shortcut_editor.shortcut_message = Some(if shared.shortcut_warnings.is_empty() {
                 rust_i18n::t!("app.shortcuts.no_cli_overrides").to_string()
             } else {
                 shared.shortcut_warnings.join("; ")
@@ -223,7 +223,7 @@ impl DesktopView {
             return;
         }
         let mut preferences = self.preferences.clone();
-        preferences.shortcuts = self.shortcut_draft.clone();
+        preferences.shortcuts = self.shortcut_editor.shortcut_draft.clone();
         for (action, keys) in &shared.shortcuts {
             let _previous = preferences
                 .shortcuts
@@ -240,10 +240,10 @@ impl DesktopView {
                         &preferences.shortcuts,
                         self.menus_show_exit_full_screen,
                     );
-                    self.shortcut_draft = shortcuts::draft_from(&preferences.shortcuts);
-                    self.shortcut_capture = None;
+                    self.shortcut_editor.shortcut_draft = shortcuts::draft_from(&preferences.shortcuts);
+                    self.shortcut_editor.shortcut_capture = None;
                     self.preferences = preferences;
-                    self.shortcuts_editing = false;
+                    self.shortcut_editor.shortcuts_editing = false;
                     self.focus_settings_selection(window, cx);
                     if shared.shortcut_warnings.is_empty() {
                         rust_i18n::t!("app.shortcuts.cli_imported").to_string()
@@ -257,7 +257,7 @@ impl DesktopView {
                 }
             },
         };
-        self.shortcut_message = Some(message);
+        self.shortcut_editor.shortcut_message = Some(message);
         cx.notify();
     }
 }

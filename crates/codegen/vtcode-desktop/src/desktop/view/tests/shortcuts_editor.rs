@@ -16,7 +16,8 @@ fn shortcut_search_filters_rows_and_reports_empty_results(cx: &mut TestAppContex
         assert!(window.try_find("shortcut-row-model").is_some());
         assert!(window.try_find("shortcut-empty").is_none());
         view.update(cx, |view, cx| {
-            view.shortcut_search_input
+            view.shortcut_editor
+                .shortcut_search_input
                 .update(cx, |input, cx| input.set_value("zen", window, cx));
         });
         window.render_frame(cx);
@@ -24,7 +25,8 @@ fn shortcut_search_filters_rows_and_reports_empty_results(cx: &mut TestAppContex
         assert!(window.try_find("shortcut-row-model").is_none());
         assert!(window.try_find("shortcut-empty").is_none());
         view.update(cx, |view, cx| {
-            view.shortcut_search_input
+            view.shortcut_editor
+                .shortcut_search_input
                 .update(cx, |input, cx| input.set_value("toggle palette", window, cx));
         });
         window.render_frame(cx);
@@ -32,7 +34,8 @@ fn shortcut_search_filters_rows_and_reports_empty_results(cx: &mut TestAppContex
         assert_eq!(window.find("shortcut-empty").role(), Some(gpui_kit::Role::Status));
         assert_eq!(window.find("shortcut-empty").label(), Some("No shortcuts match \"toggle palette\"."));
         view.update(cx, |view, cx| {
-            view.shortcut_search_input
+            view.shortcut_editor
+                .shortcut_search_input
                 .update(cx, |input, cx| input.set_value("", window, cx));
         });
         window.render_frame(cx);
@@ -89,16 +92,26 @@ fn shortcut_capture_suppresses_bound_chords_and_rejects_reserved(cx: &mut TestAp
         let sidebar_open = view.read(cx).sidebar_open;
         window.click("shortcut-edit-commands", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_capture.is_some(), "pencil click arms capture");
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "pencil click arms capture");
         assert!(
-            view.read(cx).shortcut_capture_focus.contains_focused(window, cx),
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_capture_focus
+                .contains_focused(window, cx),
             "pill holds focus while capturing"
         );
         window.press("tab", cx);
         window.render_frame(cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).shortcut_capture_focus.contains_focused(window, cx), "tab moves focus on");
-        assert!(view.read(cx).shortcut_message.is_none(), "tab never commits nor errors");
+        assert!(
+            !view
+                .read(cx)
+                .shortcut_editor
+                .shortcut_capture_focus
+                .contains_focused(window, cx),
+            "tab moves focus on"
+        );
+        assert!(view.read(cx).shortcut_editor.shortcut_message.is_none(), "tab never commits nor errors");
         assert!(window.try_find("shortcut-capture-commands").is_none(), "tabbing away hides the pill");
         assert!(window.try_find("shortcut-badge-commands").is_some());
         assert!(window.try_find("shortcut-search").is_some());
@@ -106,25 +119,46 @@ fn shortcut_capture_suppresses_bound_chords_and_rejects_reserved(cx: &mut TestAp
         window.render_frame(cx);
         window.press("cmd-b", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("already assigned"));
-        assert!(view.read(cx).shortcut_capture.is_some(), "rejections keep capturing");
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("already assigned")
+        );
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "rejections keep capturing");
         assert_eq!(view.read(cx).sidebar_open, sidebar_open, "captured chords stay inert inside settings");
         window.press("left", cx);
         window.render_frame(cx);
         assert!(window.try_find("shortcut-search").is_some(), "arrows never navigate away mid-capture");
-        assert!(view.read(cx).shortcut_capture.is_some());
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         window.press("cmd-f", cx);
         window.render_frame(cx);
         assert!(view.read(cx).palette.is_none(), "settings search never opens mid-capture");
-        assert!(view.read(cx).shortcut_capture.is_some());
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         window.press("enter", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("include cmd"));
-        assert!(view.read(cx).shortcut_capture.is_some(), "typing-only keys keep capturing");
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("include cmd")
+        );
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "typing-only keys keep capturing");
         window.press("cmd-z", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("reserved"));
-        assert!(view.read(cx).shortcut_capture.is_some());
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("reserved")
+        );
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some());
         assert!(window.try_find("shortcut-search").is_some());
     })
     .unwrap();
@@ -147,7 +181,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
         window.render_frame(cx);
     })
     .unwrap();
-    cx.update(|cx| assert!(view.read(cx).shortcut_capture.is_some(), "pencil click arms capture"));
+    cx.update(|cx| assert!(view.read(cx).shortcut_editor.shortcut_capture.is_some(), "pencil click arms capture"));
     let sidebar_open = cx.update(|cx| view.read(cx).sidebar_open);
 
     cx.update_window(window, |_, window, cx| window.press("cmd-b", cx)).unwrap();
@@ -156,6 +190,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
     cx.update(|cx| {
         assert!(
             view.read(cx)
+                .shortcut_editor
                 .shortcut_message
                 .as_ref()
                 .is_some_and(|message| message.contains("already assigned")),
@@ -191,7 +226,14 @@ fn shortcut_reset_from_defaults_reports_noop(cx: &mut TestAppContext) {
         assert_button_fill(window, "reset-shortcuts", gpui_kit::rgb(0x9B2C2C).into());
         window.click("reset-shortcuts", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("already match"));
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("already match")
+        );
         assert!(window.try_find("save-shortcuts").is_none(), "noop reset stages nothing");
     })
     .unwrap();
@@ -209,14 +251,21 @@ fn shortcut_invalid_staged_value_marks_badge_and_blocks_save(cx: &mut TestAppCon
         select_settings_category(window, 3, cx);
         view.update(cx, |view, _| {
             let _previous = view.preferences.shortcuts.insert("model".into(), "a-b".into());
-            view.shortcut_draft = super::super::shortcuts::draft_from(&view.preferences.shortcuts);
-            view.shortcuts_editing = true;
+            view.shortcut_editor.shortcut_draft = super::super::shortcuts::draft_from(&view.preferences.shortcuts);
+            view.shortcut_editor.shortcuts_editing = true;
         });
         window.render_frame(cx);
         assert_eq!(window.find("shortcut-badge-model").label(), Some("Shortcut for Choose model: invalid shortcut"));
         window.click("save-shortcuts", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_message.as_ref().unwrap().contains("invalid"));
+        assert!(
+            view.read(cx)
+                .shortcut_editor
+                .shortcut_message
+                .as_ref()
+                .unwrap()
+                .contains("invalid")
+        );
         assert!(crate::desktop::preferences::Preferences::load().shortcuts.is_empty());
     })
     .unwrap();
@@ -233,7 +282,8 @@ fn shortcut_unbind_marks_unassigned_and_persists(cx: &mut TestAppContext) {
         window.render_frame(cx);
         select_settings_category(window, 3, cx);
         view.update(cx, |view, cx| {
-            view.shortcut_search_input
+            view.shortcut_editor
+                .shortcut_search_input
                 .update(cx, |input, cx| input.set_value("model picker", window, cx));
         });
         window.render_frame(cx);
@@ -377,8 +427,11 @@ fn shortcut_save_applies_rebind_live_and_retires_old_chord(cx: &mut TestAppConte
         window.render_frame(cx);
         select_settings_category(window, 3, cx);
         view.update(cx, |view, _| {
-            let _previous = view.shortcut_draft.insert("model".into(), "ctrl-shift-m".into());
-            view.shortcuts_editing = true;
+            let _previous = view
+                .shortcut_editor
+                .shortcut_draft
+                .insert("model".into(), "ctrl-shift-m".into());
+            view.shortcut_editor.shortcuts_editing = true;
         });
         window.render_frame(cx);
         window.click("save-shortcuts", cx);

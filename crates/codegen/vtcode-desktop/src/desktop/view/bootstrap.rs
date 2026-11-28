@@ -5,13 +5,17 @@ use super::app_update_state::AppUpdateState;
 use super::attachment_panel_state::AttachmentPanelState;
 use super::composer_panel_state::ComposerPanelState;
 use super::config_page_state::ConfigPageState;
+use super::goal_bar_state::GoalBarState;
 use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
 use super::prompt_queue_state::PromptQueueState;
+use super::resource_preview_state::ResourcePreviewState;
 use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
+use super::shortcut_editor_state::ShortcutEditorState;
 use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
+use super::trust_panel_state::TrustPanelState;
 use super::webmcp_panel_state::WebmcpPanelState;
 use super::workspace_files_state::WorkspaceFilesState;
 use super::*;
@@ -341,13 +345,12 @@ impl DesktopView {
         // Read before `preferences` moves into the struct below.
         let zen_mode = preferences.zen_mode();
         Self {
-            shortcut_draft,
-            shortcut_search_input,
-            _shortcut_search_subscription: shortcut_search_subscription,
-            shortcut_capture: None,
-            shortcut_capture_focus,
-            shortcut_message: None,
-            shortcuts_editing: false,
+            shortcut_editor: ShortcutEditorState::new(
+                shortcut_draft,
+                shortcut_search_input,
+                shortcut_search_subscription,
+                shortcut_capture_focus,
+            ),
             default_code_font: typography::default_code_font(cx),
             focus_handle,
             _focus_lost_subscription: focus_lost_subscription,
@@ -404,22 +407,13 @@ impl DesktopView {
             ui_progress_active: false,
             background_activity_count: 0,
             tracker_snapshot: None,
-            goal_snapshot: None,
-            goal_snapshot_at: None,
-            goal_tick_task: None,
-            goal_expanded: false,
-            goal_notified: None,
+            goal_bar: GoalBarState::default(),
             error: None,
             configuration: None,
             pending_permission_choice: None,
             full_access_confirm: None,
             full_access_focus: cx.focus_handle(),
-            workspace_trust_confirm: None,
-            workspace_trust_focus: cx.focus_handle(),
-            workspace_trust_pending: false,
-            workspace_trust_prompted_for: None,
-            workspace_trust_wizard_forced: false,
-            workspace_trust_entries_expanded: false,
+            trust_panel: TrustPanelState::new(cx),
             diagnostics_repairs: None,
             diagnostics_pending: false,
             diagnostics_expanded: None,
@@ -541,13 +535,7 @@ impl DesktopView {
             first_submission: None,
             prompt_queue: PromptQueueState::new(queue_edit_input, queue_edit_subscription),
             session_load: SessionLoadState::default(),
-            mcp_app_pending: HashMap::new(),
-            mcp_app_bodies: HashMap::new(),
-            mcp_app_errors: HashMap::new(),
-            computer_preview_pending: HashMap::new(),
-            computer_preview_bodies: HashMap::new(),
-            computer_preview_errors: HashMap::new(),
-            computer_preview_expired: HashSet::new(),
+            resource_previews: ResourcePreviewState::default(),
             retained_submission: None,
             cli_handoff: None,
             last_usage: None,

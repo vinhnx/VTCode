@@ -202,6 +202,14 @@ mod tag_panel_state;
 use tag_panel_state::TagPanelState;
 mod attachment_panel_state;
 use attachment_panel_state::AttachmentPanelState;
+mod shortcut_editor_state;
+use shortcut_editor_state::ShortcutEditorState;
+mod resource_preview_state;
+use resource_preview_state::ResourcePreviewState;
+mod goal_bar_state;
+use goal_bar_state::GoalBarState;
+mod trust_panel_state;
+use trust_panel_state::TrustPanelState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -380,6 +388,14 @@ struct DesktopView {
     pub(super) tag_panel: TagPanelState,
     /// Composer attachment state: staged attachments and thumbnails, the attachment picker overlay with its file tree and filter, and the load task.
     pub(super) attachment_panel: AttachmentPanelState,
+    /// Keyboard-shortcut editor state: staged bindings, search input, key capture, status message, and edit mode.
+    pub(super) shortcut_editor: ShortcutEditorState,
+    /// Transcript resource previews: in-flight reads, fetched bodies, and errors for MCP app resources and computer-use previews.
+    pub(super) resource_previews: ResourcePreviewState,
+    /// Composer goal bar state: the latest goal snapshot and its arrival time, the 1s tick task, expansion, and the last notified state.
+    pub(super) goal_bar: GoalBarState,
+    /// Workspace trust state: the full-auto consent dialog, write flight, first-open prompt dedupe, wizard override, and trusted-folder list expansion.
+    pub(super) trust_panel: TrustPanelState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -467,35 +483,11 @@ struct DesktopView {
     /// tab and the inline transcript task block; reset on session switch and
     /// disconnect so another conversation cannot inherit it.
     tracker_snapshot: Option<vtcode_exec_events::tracker::TrackerSnapshot>,
-    /// Latest `goal.updated` snapshot. Feeds the composer goal bar; reset on
-    /// session switch and disconnect so another conversation cannot inherit it.
-    goal_snapshot: Option<vtcode_exec_events::goal::GoalSnapshot>,
-    /// When the current snapshot arrived, so the bar ticks live past it while
-    /// Active. Always set/cleared together with `goal_snapshot`.
-    goal_snapshot_at: Option<Instant>,
-    /// Retained 1s goal-timer loop. Dropping a GPUI `Task` cancels it, so a
-    /// missing retention would freeze the bar exactly like the snapshots do.
-    goal_tick_task: Option<Task<()>>,
-    /// Whether the goal bar shows the full objective instead of truncating it.
-    goal_expanded: bool,
-    /// Last goal state surfaced as a transcript notice; dedupes repeated snapshots.
-    goal_notified: Option<vtcode_exec_events::goal::GoalState>,
     error: Option<String>,
     configuration: Option<ConfigurationSnapshot>,
     pending_permission_choice: Option<protocol::PermissionMode>,
     full_access_confirm: Option<FullAccessConfirmState>,
     full_access_focus: FocusHandle,
-    /// Pending full-auto trust consent, plus the focus handle for its dialog.
-    workspace_trust_confirm: Option<WorkspaceTrustConfirmState>,
-    workspace_trust_focus: FocusHandle,
-    /// A trust write is in flight; trust actions stay disabled until it lands.
-    workspace_trust_pending: bool,
-    /// Workspace key already offered the first-open trust prompt this session.
-    workspace_trust_prompted_for: Option<String>,
-    /// `Manage` forces the wizard open even when it was previously dismissed.
-    workspace_trust_wizard_forced: bool,
-    /// Whether the trusted-folders list shows every row.
-    workspace_trust_entries_expanded: bool,
     diagnostics_repairs: Option<Vec<protocol::DiagnosticsRepair>>,
     diagnostics_pending: bool,
     diagnostics_expanded: Option<String>,
@@ -607,13 +599,6 @@ struct DesktopView {
     pending_submission: Option<SubmissionDraft>,
     pending_first_submission: bool,
     first_submission: Option<SubmissionDraft>,
-    mcp_app_pending: HashMap<String, PendingMcpAppRead>,
-    mcp_app_bodies: HashMap<McpAppBodyKey, McpAppReadResult>,
-    mcp_app_errors: HashMap<McpAppBodyKey, gpui_kit::SharedString>,
-    computer_preview_pending: HashMap<String, PendingComputerPreviewRead>,
-    computer_preview_bodies: HashMap<ComputerPreviewBodyKey, ComputerPreviewBody>,
-    computer_preview_errors: HashMap<ComputerPreviewBodyKey, gpui_kit::SharedString>,
-    computer_preview_expired: HashSet<ComputerPreviewBodyKey>,
     retained_submission: Option<SubmissionDraft>,
     cli_handoff: Option<CliHandoff>,
     last_usage: Option<vtcode_exec_events::Usage>,
@@ -629,13 +614,6 @@ struct DesktopView {
     zen_mode: bool,
     zen_inspector_revealed: bool,
     zen_drag_armed: bool,
-    shortcut_draft: std::collections::BTreeMap<String, String>,
-    shortcut_search_input: Entity<InputState>,
-    _shortcut_search_subscription: Subscription,
-    shortcut_capture: Option<shortcuts::CommandId>,
-    shortcut_capture_focus: FocusHandle,
-    shortcut_message: Option<String>,
-    shortcuts_editing: bool,
     sidebar_width: f32,
     inspector_width: f32,
     resizing: Option<PaneResize>,

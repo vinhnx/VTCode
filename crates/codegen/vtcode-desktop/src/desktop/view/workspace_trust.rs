@@ -30,7 +30,7 @@ impl DesktopView {
         {
             return false;
         }
-        if self.workspace_trust_wizard_forced {
+        if self.trust_panel.workspace_trust_wizard_forced {
             return true;
         }
         self.permission_workspace_key()
@@ -70,7 +70,7 @@ impl DesktopView {
     /// forced copy mounts inline above the transcript instead, so reopening
     /// never has to close the user's session.
     pub(in crate::desktop::view) fn should_render_forced_trust_panel(&self) -> bool {
-        self.workspace_trust_wizard_forced && self.should_show_trust_wizard()
+        self.trust_panel.workspace_trust_wizard_forced && self.should_show_trust_wizard()
     }
 
     /// The banner is passive and stays until dismissed, even when the wizard
@@ -152,7 +152,7 @@ impl DesktopView {
         let title = rust_i18n::t!("app.trust.wizard_title").to_string();
         // The service rejects trust transitions during a turn; disable the
         // commit actions rather than letting the user send a doomed request.
-        let pending = self.workspace_trust_pending || self.running;
+        let pending = self.trust_panel.workspace_trust_pending || self.running;
 
         div()
             .id("workspace-trust-wizard")
@@ -339,7 +339,7 @@ impl DesktopView {
             .as_ref()
             .map(|config| config.workspace_trust.entries.as_slice())
             .unwrap_or_default();
-        let shown = if self.workspace_trust_entries_expanded {
+        let shown = if self.trust_panel.workspace_trust_entries_expanded {
             entries.len()
         } else {
             entries.len().min(TRUST_ENTRY_PAGE_SIZE)
@@ -416,7 +416,7 @@ impl DesktopView {
                     .label(format!("Show more ({remaining} remaining)"))
                     .small()
                     .on_click(cx.listener(|view, _, _, cx| {
-                        view.workspace_trust_entries_expanded = true;
+                        view.trust_panel.workspace_trust_entries_expanded = true;
                         cx.notify();
                     })),
             );
@@ -466,7 +466,7 @@ impl DesktopView {
     /// From another route it first returns to the workspace surface so the
     /// forced panel has somewhere to mount.
     pub(super) fn manage_workspace_trust(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.workspace_trust_wizard_forced = true;
+        self.trust_panel.workspace_trust_wizard_forced = true;
         if self.current_route() != Route::Workspace {
             self.go_home(window, cx);
         }
@@ -490,9 +490,9 @@ impl DesktopView {
             return;
         };
         if self.workspace.is_none()
-            || self.workspace_trust_prompted_for.as_deref() == Some(key.as_str())
-            || self.workspace_trust_confirm.is_some()
-            || self.workspace_trust_pending
+            || self.trust_panel.workspace_trust_prompted_for.as_deref() == Some(key.as_str())
+            || self.trust_panel.workspace_trust_confirm.is_some()
+            || self.trust_panel.workspace_trust_pending
             || self.running
             || self.preferences.trust_ui(&key).wizard_dismissed
             || self
@@ -509,15 +509,15 @@ impl DesktopView {
             return;
         }
         self.open_first_trust_prompt(window, cx);
-        if self.workspace_trust_confirm.is_some() {
+        if self.trust_panel.workspace_trust_confirm.is_some() {
             // Only consume the one-shot slot when the dialog actually opened;
             // a guard inside `begin_trust_consent` must not swallow the prompt.
-            self.workspace_trust_prompted_for = Some(key);
+            self.trust_panel.workspace_trust_prompted_for = Some(key);
         }
     }
 
     pub(super) fn stay_restricted(&mut self, cx: &mut Context<Self>) {
-        self.workspace_trust_wizard_forced = false;
+        self.trust_panel.workspace_trust_wizard_forced = false;
         self.record_stay_restricted(cx);
     }
 
@@ -543,7 +543,7 @@ impl DesktopView {
     }
 
     fn begin_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>, first_prompt: bool) {
-        if self.workspace_trust_pending
+        if self.trust_panel.workspace_trust_pending
             || self.running
             || self.skills_consent_open
             || self.configuration.as_ref().is_some_and(|c| c.workspace_trust.is_full_auto())
@@ -552,12 +552,12 @@ impl DesktopView {
         }
         self.disarm_double_escape();
         self.close_attachment_picker(window, cx);
-        self.workspace_trust_confirm = Some(WorkspaceTrustConfirmState {
+        self.trust_panel.workspace_trust_confirm = Some(WorkspaceTrustConfirmState {
             workspace: self.workspace.clone(),
             acknowledged: false,
             first_prompt,
         });
-        self.workspace_trust_focus.focus(window, cx);
+        self.trust_panel.workspace_trust_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -565,11 +565,12 @@ impl DesktopView {
         // A decline is only a decision for the folder the dialog was opened
         // for; a workspace changed underneath it must not be marked declined.
         let first_prompt = self
+            .trust_panel
             .workspace_trust_confirm
             .as_ref()
             .is_some_and(|state| state.first_prompt && self.workspace == state.workspace);
         self.disarm_double_escape();
-        self.workspace_trust_confirm = None;
+        self.trust_panel.workspace_trust_confirm = None;
         if first_prompt {
             // Escape, backdrop click, and the decline button are all an
             // explicit "Stay restricted" for a first-open prompt.
@@ -581,7 +582,7 @@ impl DesktopView {
     }
 
     pub(super) fn confirm_trust_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = self.workspace_trust_confirm.take() else {
+        let Some(state) = self.trust_panel.workspace_trust_confirm.take() else {
             return;
         };
         self.disarm_double_escape();
@@ -609,12 +610,12 @@ impl DesktopView {
         level: Option<protocol::WorkspaceTrustLevelWire>,
         cx: &mut Context<Self>,
     ) {
-        if self.workspace_trust_pending || self.running {
+        if self.trust_panel.workspace_trust_pending || self.running {
             return;
         }
         let params = protocol::WorkspaceTrustUpdateParams { workspace, level, confirmed: true };
         if self.request(protocol::method::WORKSPACE_TRUST_UPDATE, serde_json::json!(params)) {
-            self.workspace_trust_pending = true;
+            self.trust_panel.workspace_trust_pending = true;
         } else {
             self.fail_workspace_trust(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string(), cx);
         }
@@ -622,8 +623,8 @@ impl DesktopView {
     }
 
     pub(super) fn apply_workspace_trust_response(&mut self, result: Value, cx: &mut Context<Self>) {
-        self.workspace_trust_pending = false;
-        self.workspace_trust_wizard_forced = false;
+        self.trust_panel.workspace_trust_pending = false;
+        self.trust_panel.workspace_trust_wizard_forced = false;
         match serde_json::from_value::<protocol::WorkspaceTrustSnapshot>(result) {
             Ok(snapshot) => {
                 let was_restricted = self
@@ -640,7 +641,7 @@ impl DesktopView {
                     }
                     // Revoke can put this folder back into Restricted Mode;
                     // allow the first-open prompt again for that new state.
-                    self.workspace_trust_prompted_for = None;
+                    self.trust_panel.workspace_trust_prompted_for = None;
                     self.status = rust_i18n::t!("app.trust.notice_granted").to_string();
                 }
             }
@@ -650,9 +651,9 @@ impl DesktopView {
     }
 
     pub(super) fn fail_workspace_trust(&mut self, error: String, cx: &mut Context<Self>) {
-        self.workspace_trust_pending = false;
-        if self.workspace_trust_confirm.take().is_some() {
-            self.workspace_trust_wizard_forced = true;
+        self.trust_panel.workspace_trust_pending = false;
+        if self.trust_panel.workspace_trust_confirm.take().is_some() {
+            self.trust_panel.workspace_trust_wizard_forced = true;
         }
         self.error = Some(rust_i18n::t!("app.trust.notice_failed", error = error.as_str()).to_string());
         cx.notify();
@@ -681,7 +682,7 @@ impl DesktopView {
     pub(super) fn render_trust_consent(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        let Some(state) = self.workspace_trust_confirm.as_ref() else {
+        let Some(state) = self.trust_panel.workspace_trust_confirm.as_ref() else {
             return div().into_any_element();
         };
         let acknowledged = state.acknowledged;
@@ -704,8 +705,8 @@ impl DesktopView {
                 div()
                     .id("workspace-trust-confirm-dialog")
                     .test_support()
-                    .track_focus(&self.workspace_trust_focus)
-                    .focus_trap("workspace-trust-confirm-dialog", &self.workspace_trust_focus)
+                    .track_focus(&self.trust_panel.workspace_trust_focus)
+                    .focus_trap("workspace-trust-confirm-dialog", &self.trust_panel.workspace_trust_focus)
                     .on_mouse_down_out(move |_, window, cx| {
                         let _updated = weak.update(cx, |view, cx| view.cancel_trust_consent(window, cx));
                     })
@@ -737,7 +738,7 @@ impl DesktopView {
                             .checked(acknowledged)
                             .cursor_pointer()
                             .on_change(cx.listener(|view, checked: &bool, _, cx| {
-                                if let Some(state) = view.workspace_trust_confirm.as_mut() {
+                                if let Some(state) = view.trust_panel.workspace_trust_confirm.as_mut() {
                                     state.acknowledged = *checked;
                                     cx.notify();
                                 }
@@ -759,7 +760,7 @@ impl DesktopView {
                             .child(
                                 desktop_danger_button("workspace-trust-confirm")
                                     .label(rust_i18n::t!("app.trust.confirm_action").to_string())
-                                    .desktop_disabled(!acknowledged || self.workspace_trust_pending)
+                                    .desktop_disabled(!acknowledged || self.trust_panel.workspace_trust_pending)
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.confirm_trust_consent(window, cx);
                                     })),

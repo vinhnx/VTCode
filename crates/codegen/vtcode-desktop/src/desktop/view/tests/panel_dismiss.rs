@@ -46,8 +46,11 @@ fn dismiss_requests_hold_dirty_settings_for_the_prompt(cx: &mut TestAppContext) 
     let (window, view) = open_desktop(cx);
     // Stage a shortcut edit directly, the same shape a capture commit writes.
     view.update(cx, |view, _| {
-        let _previous = view.shortcut_draft.insert("model".into(), "ctrl-shift-m".into());
-        view.shortcuts_editing = true;
+        let _previous = view
+            .shortcut_editor
+            .shortcut_draft
+            .insert("model".into(), "ctrl-shift-m".into());
+        view.shortcut_editor.shortcuts_editing = true;
     });
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
@@ -83,7 +86,7 @@ fn dismiss_requests_hold_dirty_settings_for_the_prompt(cx: &mut TestAppContext) 
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Workspace, "confirmed discard closes the page");
-        assert!(!view.read(cx).shortcuts_editing, "teardown clears the staged flag");
+        assert!(!view.read(cx).shortcut_editor.shortcuts_editing, "teardown clears the staged flag");
     })
     .unwrap();
 }
@@ -135,7 +138,7 @@ fn gutter_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut 
         assert!(view.read(cx).current_route() == Route::Settings);
         // An armed capture cancels the same way, without asking.
         view.update(cx, |view, _| {
-            view.shortcut_capture = Some(super::super::shortcuts::CommandId::ZenMode);
+            view.shortcut_editor.shortcut_capture = Some(super::super::shortcuts::CommandId::ZenMode);
         });
         let panel = window.find("settings-panel").bounds();
         let root = window.find("pane-root").bounds();
@@ -145,7 +148,7 @@ fn gutter_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut 
         );
         window.click_at("pane-root", gutter, cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_capture.is_none(), "gutter cancels the capture");
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_none(), "gutter cancels the capture");
         assert!(view.read(cx).current_route() == Route::Settings);
         // A staged theme holds the route for the prompt instead.
         view.update(cx, |view, cx| view.open_custom_theme_editor(window, cx));

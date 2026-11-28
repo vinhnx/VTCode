@@ -627,7 +627,7 @@ impl Render for DesktopView {
         if self.full_access_confirm.is_some() {
             body = body.child(self.render_full_access_confirm(cx));
         }
-        if self.workspace_trust_confirm.is_some() {
+        if self.trust_panel.workspace_trust_confirm.is_some() {
             body = body.child(self.render_trust_consent(cx));
         }
         if self.running_confirm.is_some() {
