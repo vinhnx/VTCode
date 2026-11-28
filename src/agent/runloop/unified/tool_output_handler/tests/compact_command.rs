@@ -178,6 +178,36 @@ async fn routine_tool_warning_extras_follow_communication_style() {
     }
 }
 
+async fn painted_capture_text(
+    style: vtcode_commons::ui_protocol::CommunicationStyle,
+    tool: &str,
+    args: serde_json::Value,
+    output: serde_json::Value,
+) -> String {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    renderer.set_communication_style(style);
+    render_tool_output_common(&mut renderer, &handle, tool, &args, &output, true, None, None)
+        .await
+        .expect("capture should render");
+    std::iter::from_fn(|| receiver.try_recv().ok()).fold(String::new(), |mut text, command| {
+        match command {
+            InlineCommand::Diagnostic(diagnostic) => {
+                text.push_str(&diagnostic.summary);
+                text.push_str(&diagnostic.agent_details);
+            }
+            InlineCommand::AppendLine { segments, .. } => {
+                for segment in segments {
+                    text.push_str(segment.text.as_str());
+                }
+            }
+            _ => {}
+        }
+        text
+    })
+}
+
 #[tokio::test]
 async fn degraded_capture_notice_paints_in_every_style() {
     use vtcode_commons::ui_protocol::CommunicationStyle;
@@ -186,41 +216,41 @@ async fn degraded_capture_notice_paints_in_every_style() {
         CommunicationStyle::Quiet,
         CommunicationStyle::Verbose,
     ] {
-        let (sender, mut receiver) = unbounded_channel();
-        let handle = InlineHandle::new_for_tests(sender);
-        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-        renderer.set_communication_style(style);
-        render_tool_output_common(
-            &mut renderer,
-            &handle,
-            tools::TASK_TRACKER,
-            &serde_json::json!({}),
-            &serde_json::json!({"spool_path": "/tmp/vtcode-spool/output.jsonl"}),
-            true,
-            None,
-            None,
+        // Terminal command whose spool cannot be loaded: degraded evidence.
+        let painted = painted_capture_text(
+            style,
+            tools::EXEC_COMMAND,
+            serde_json::json!({"cmd": "cargo check"}),
+            serde_json::json!({"spool_path": "/tmp/vtcode-spool/missing-output.txt", "exit_code": 0}),
         )
-        .await
-        .expect("degraded capture should render");
-        let painted = std::iter::from_fn(|| receiver.try_recv().ok()).fold(String::new(), |mut text, command| {
-            match command {
-                InlineCommand::Diagnostic(diagnostic) => {
-                    text.push_str(&diagnostic.summary);
-                    text.push_str(&diagnostic.agent_details);
-                }
-                InlineCommand::AppendLine { segments, .. } => {
-                    for segment in segments {
-                        text.push_str(segment.text.as_str());
-                    }
-                }
-                _ => {}
-            }
-            text
-        });
+        .await;
         assert!(
             painted.contains("Complete command output capture unavailable."),
             "{style:?} must keep the degraded-evidence notice"
         );
+    }
+}
+
+/// Sessions 20261121T151315Z, 20261123T073213Z, 20261125T033140Z,
+/// 20261127T101930Z: spooled non-shell results and every poll of a running
+/// command claimed the capture was unavailable.
+#[tokio::test]
+async fn spooled_non_shell_results_and_running_polls_do_not_claim_degraded_capture() {
+    use vtcode_commons::ui_protocol::CommunicationStyle;
+    for (tool, args, output) in [
+        (
+            tools::TASK_TRACKER,
+            serde_json::json!({}),
+            serde_json::json!({"spool_path": "/tmp/vtcode-spool/output.jsonl"}),
+        ),
+        (
+            tools::EXEC_COMMAND,
+            serde_json::json!({"cmd": "cargo check"}),
+            serde_json::json!({"spool_path": "/tmp/vtcode-spool/missing-output.txt", "session_id": "run-1"}),
+        ),
+    ] {
+        let painted = painted_capture_text(CommunicationStyle::Balanced, tool, args, output).await;
+        assert!(!painted.contains("Complete command output capture unavailable."), "{tool}: {painted}");
     }
 }
 

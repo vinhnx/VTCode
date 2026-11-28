@@ -205,8 +205,23 @@ pub(super) fn render_structured_command_context(renderer: &mut AnsiRenderer, out
     Ok(())
 }
 
+/// Whether the transcript must report degraded command evidence.
+///
+/// An explicit `"spool_path": null` is a failed capture and always counts. A
+/// spool path that exists is only "unavailable" for a terminal command
+/// result (carrying `exit_code`) whose capture could not be loaded: the
+/// renderer loads captures for command-output calls alone, and a running
+/// session's spool is still growing. Spooled non-shell results (apply_patch,
+/// load_skill, code_search) and in-progress polls must not claim degradation.
 pub(super) fn complete_capture_unavailable(output: &serde_json::Value, complete_capture: Option<&str>) -> bool {
-    output.get("spool_path").is_some() && complete_capture.is_none()
+    if complete_capture.is_some() {
+        return false;
+    }
+    match output.get("spool_path") {
+        Some(serde_json::Value::Null) => true,
+        Some(_) => output.get("exit_code").is_some_and(|code| !code.is_null()),
+        None => false,
+    }
 }
 
 pub(super) fn has_compact_command_artifact(output: &serde_json::Value, complete_capture: Option<&str>) -> bool {
