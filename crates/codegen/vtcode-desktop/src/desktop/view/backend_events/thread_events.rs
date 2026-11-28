@@ -116,8 +116,8 @@ impl DesktopView {
         );
         match notification.event.event() {
             ThreadEvent::TurnStarted(_) => {
-                self.pending_submission = None;
-                self.pending_first_submission = false;
+                self.submissions.pending_submission = None;
+                self.submissions.pending_first_submission = false;
                 self.prune_attachment_thumbnails();
                 self.running = true;
                 self.turn_content_seen = false;
@@ -147,8 +147,8 @@ impl DesktopView {
                     self.transcript
                         .set_completion_time(turn_id, final_id, local_time.into(), elapsed.map(Into::into));
                 }
-                self.pending_submission = None;
-                self.pending_first_submission = false;
+                self.submissions.pending_submission = None;
+                self.submissions.pending_first_submission = false;
                 self.prune_attachment_thumbnails();
                 self.running = false;
                 self.turn_lifecycle.active_turn_id = None;

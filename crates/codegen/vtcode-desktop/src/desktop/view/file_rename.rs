@@ -242,9 +242,9 @@ impl DesktopView {
             }
         }
         for draft in [
-            &mut self.pending_submission,
-            &mut self.first_submission,
-            &mut self.retained_submission,
+            &mut self.submissions.pending_submission,
+            &mut self.submissions.first_submission,
+            &mut self.submissions.retained_submission,
         ]
         .into_iter()
         .flatten()

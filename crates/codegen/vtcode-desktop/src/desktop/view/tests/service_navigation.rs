@@ -15,7 +15,7 @@ fn disconnect_before_acceptance_retains_draft_with_uncertain_delivery(cx: &mut T
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
             assert!(!view.running);
             assert!(view.backend.is_none());
-            let draft = view.retained_submission.as_ref().unwrap();
+            let draft = view.submissions.retained_submission.as_ref().unwrap();
             assert!(draft.delivery_uncertain);
             assert_eq!(draft.prompt, "Unconfirmed request");
             assert!(!view.transcript.is_empty(), "unconfirmed delivery is not a confirmed rejection");
@@ -56,10 +56,13 @@ fn acknowledged_submission_is_not_recovered_after_disconnect(cx: &mut TestAppCon
                 },
                 cx,
             );
-            assert!(view.pending_submission.is_none());
+            assert!(view.submissions.pending_submission.is_none());
             assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn"));
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
-            assert!(view.retained_submission.is_none(), "accepted requests must not be offered as unsent drafts");
+            assert!(
+                view.submissions.retained_submission.is_none(),
+                "accepted requests must not be offered as unsent drafts"
+            );
             assert_eq!(view.transcript.get(0).unwrap().text, "Accepted request");
         });
     })
@@ -71,7 +74,7 @@ fn service_launch_failure_exposes_a_retry_path(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.first_submission = Some(super::super::SubmissionDraft {
+            view.submissions.first_submission = Some(super::super::SubmissionDraft {
                 prompt: "Keep this request".into(),
                 attachments: Vec::new(),
                 echo_id: "first-request".into(),
@@ -82,7 +85,10 @@ fn service_launch_failure_exposes_a_retry_path(cx: &mut TestAppContext) {
             view.webmcp_panel.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
             view.handle_backend_event(BackendEvent::LaunchFailed("Helper executable is unavailable.".into()), cx);
             assert_eq!(view.status, "Could not connect to the local VT Code service");
-            assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("Keep this request"));
+            assert_eq!(
+                view.submissions.retained_submission.as_ref().map(|draft| draft.prompt.as_str()),
+                Some("Keep this request")
+            );
             assert!(view.webmcp_panel.webmcp_status.is_none());
             assert!(view.webmcp_panel.webmcp_pairing.is_none());
             assert!(view.webmcp_panel.webmcp_request_pending.is_none());
@@ -251,7 +257,7 @@ fn authentication_failure_explains_how_to_reconnect_without_restarting_desktop(c
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.retained_submission = Some(super::super::SubmissionDraft {
+            view.submissions.retained_submission = Some(super::super::SubmissionDraft {
                 prompt: "Uncertain request".into(),
                 attachments: Vec::new(),
                 echo_id: "uncertain-request".into(),
@@ -286,7 +292,7 @@ fn delayed_acknowledgement_cannot_restart_a_completed_turn(cx: &mut TestAppConte
                 .composer
                 .update(cx, |state, cx| state.set_value("Quick request", window, cx));
             view.submit_prompt(window, cx);
-            assert!(view.pending_submission.is_some());
+            assert!(view.submissions.pending_submission.is_some());
             view.handle_thread_event(vtcode_desktop_protocol::ThreadEventNotification {
                 session_id: "session".into(),
                 turn_id: Some("finished-turn".into()),
@@ -304,7 +310,7 @@ fn delayed_acknowledgement_cannot_restart_a_completed_turn(cx: &mut TestAppConte
                     },
                 )),
             });
-            assert!(view.pending_submission.is_none(), "terminal runtime event proves input was accepted");
+            assert!(view.submissions.pending_submission.is_none(), "terminal runtime event proves input was accepted");
             view.handle_backend_event(
                 BackendEvent::Response {
                     method: vtcode_desktop_protocol::method::TURN_SUBMIT.into(),
@@ -343,8 +349,8 @@ fn malformed_acknowledgement_retains_unconfirmed_submission(cx: &mut TestAppCont
             );
             assert!(!view.running);
             assert!(view.turn_lifecycle.active_turn_id.is_none());
-            assert!(view.retained_submission.as_ref().unwrap().delivery_uncertain);
-            assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "Retain this");
+            assert!(view.submissions.retained_submission.as_ref().unwrap().delivery_uncertain);
+            assert_eq!(view.submissions.retained_submission.as_ref().unwrap().prompt, "Retain this");
             assert!(view.error.as_deref().unwrap().contains("invalid turn acknowledgement"));
         });
     })

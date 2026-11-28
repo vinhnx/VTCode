@@ -226,7 +226,7 @@ impl DesktopView {
             protocol::method::WORKTREE_REMOVE => self.apply_worktree_remove(result, cx),
             protocol::method::SESSION_LIST => self.apply_session_list(result, cx),
             protocol::method::SESSION_CREATE => {
-                let first_submission = self.first_submission.take();
+                let first_submission = self.submissions.first_submission.take();
                 if let Some(session) = serde_json::from_value::<SessionSummary>(result)
                     .ok()
                     .filter(|session| !session.session_id.is_empty())
@@ -244,9 +244,9 @@ impl DesktopView {
                     self.status = rust_i18n::t!("app.service.session_ready").to_string();
                     if let Some(draft) = first_submission {
                         match self.enqueue_submission(draft, cx) {
-                            Ok(()) => self.pending_first_submission = true,
+                            Ok(()) => self.submissions.pending_first_submission = true,
                             Err(draft) => {
-                                self.retained_submission = Some(draft);
+                                self.submissions.retained_submission = Some(draft);
                                 self.status = rust_i18n::t!(i18n::COMPOSER_MESSAGE_NOT_SUBMITTED).to_string();
                             }
                         }
@@ -254,7 +254,7 @@ impl DesktopView {
                     self.prune_attachment_thumbnails();
                 } else {
                     self.status = rust_i18n::t!("app.service.creation_failed").to_string();
-                    self.retained_submission = first_submission;
+                    self.submissions.retained_submission = first_submission;
                     self.error = Some(rust_i18n::t!("app.service.invalid_session").to_string());
                 }
             }
@@ -306,7 +306,7 @@ impl DesktopView {
                             && (accepted.queued || !accepted.turn_id.is_empty())
                     });
                 let Some(accepted) = accepted else {
-                    if self.pending_submission.is_some() {
+                    if self.submissions.pending_submission.is_some() {
                         self.recover_pending_submission(true);
                         self.running = false;
                         self.drop_armed_running_switch();
@@ -326,8 +326,8 @@ impl DesktopView {
                         // No unconfirmed entry: the ack belongs to an
                         // in-flight immediate submit that the service
                         // queued behind a fresh turn (demotion race).
-                        if let Some(draft) = self.pending_submission.take() {
-                            self.pending_first_submission = false;
+                        if let Some(draft) = self.submissions.pending_submission.take() {
+                            self.submissions.pending_first_submission = false;
                             self.transcript.remove(&draft.echo_id);
                             let mut entry = QueuedSubmission::from_draft(draft, true);
                             entry.entry_id = accepted.entry_id;
@@ -341,7 +341,7 @@ impl DesktopView {
                 // A response for the already started turn can arrive
                 // after TurnStarted cleared its immediate submit. A
                 // different id proves a queued draft won the idle race.
-                if self.pending_submission.is_none() {
+                if self.submissions.pending_submission.is_none() {
                     // TURN_SUBMIT invalidates WebMCP status before dispatch, and
                     // `promote_oldest_queued_submission` mutates the queue and
                     // transcript on the idle-race path. Either exit below can
@@ -357,8 +357,8 @@ impl DesktopView {
                         return;
                     }
                 }
-                self.pending_submission = None;
-                self.pending_first_submission = false;
+                self.submissions.pending_submission = None;
+                self.submissions.pending_first_submission = false;
                 self.prune_attachment_thumbnails();
                 self.turn_lifecycle.active_turn_id = Some(accepted.turn_id);
                 self.running = true;
@@ -405,7 +405,7 @@ impl DesktopView {
                 } else {
                     // A draft arrived during the round trip: retain the
                     // popped text instead of clobbering it.
-                    self.retained_submission = Some(SubmissionDraft {
+                    self.submissions.retained_submission = Some(SubmissionDraft {
                         prompt: text,
                         attachments: Vec::new(),
                         echo_id: format!("desktop-user-{}", uuid_like_id()),

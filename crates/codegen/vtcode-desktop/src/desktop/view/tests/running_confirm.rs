@@ -325,7 +325,7 @@ fn armed_switch_dropped_when_the_turn_dies_before_starting(cx: &mut TestAppConte
         let (window, view, mut requests) = open_running_desktop(cx);
         view.update(cx, |view, _| {
             view.turn_lifecycle.active_turn_id = None;
-            view.pending_submission = Some(SubmissionDraft {
+            view.submissions.pending_submission = Some(SubmissionDraft {
                 prompt: "in flight".into(),
                 attachments: Vec::new(),
                 echo_id: "echo-pending".into(),

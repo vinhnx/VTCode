@@ -193,7 +193,7 @@ impl DesktopView {
                 Rc::new(|view, path, _window, cx| view.toggle_pin_workspace(&path, cx));
             let is_pinned = |path: &str| self.preferences.pinned.is_workspace_pinned(path);
             let current = self.workspace.as_ref().map(|path| path.display().to_string());
-            let rows_disabled = !self.workspace_switch_idle() || self.retained_submission.is_some();
+            let rows_disabled = !self.workspace_switch_idle() || self.submissions.retained_submission.is_some();
             section = section.child(recent_workspace_list(
                 &click,
                 &pin,

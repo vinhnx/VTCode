@@ -14,7 +14,7 @@ fn composer_labels_scale_with_the_ui_font_size(cx: &mut TestAppContext) {
         view.attachment_panel
             .attachments
             .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "hello".into() });
-        view.first_submission = Some(super::super::SubmissionDraft {
+        view.submissions.first_submission = Some(super::super::SubmissionDraft {
             prompt: "waiting draft".into(),
             attachments: Vec::new(),
             echo_id: "echo-font-scale".into(),
@@ -70,7 +70,7 @@ fn composer_labels_scale_with_the_ui_font_size(cx: &mut TestAppContext) {
     // then resize under it. The waiting-send draft (already measured above)
     // disables the picker, so clear it first.
     view.update(cx, |view, _| {
-        view.first_submission = None;
+        view.submissions.first_submission = None;
     });
     settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {

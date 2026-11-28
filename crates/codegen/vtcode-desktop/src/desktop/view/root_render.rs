@@ -415,7 +415,9 @@ impl Render for DesktopView {
                 }))
             })
             .when(
-                self.retained_submission.is_none() && self.workspace_switch_idle() && !self.workspace_picker_open,
+                self.submissions.retained_submission.is_none()
+                    && self.workspace_switch_idle()
+                    && !self.workspace_picker_open,
                 |body| {
                     body.on_action(
                         cx.listener(|view, _: &ChooseWorkspace, window, cx| view.choose_workspace(window, cx)),

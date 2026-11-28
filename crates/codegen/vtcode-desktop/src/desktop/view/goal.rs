@@ -183,7 +183,7 @@ impl DesktopView {
                 self.enqueue_submission(draft, cx).err()
             };
             if let Some(draft) = retained {
-                self.retained_submission = Some(draft);
+                self.submissions.retained_submission = Some(draft);
                 self.status = rust_i18n::t!(i18n::COMPOSER_MESSAGE_NOT_SUBMITTED).to_string();
             }
             cx.notify();

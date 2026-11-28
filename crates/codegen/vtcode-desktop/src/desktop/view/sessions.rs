@@ -123,7 +123,7 @@ impl DesktopView {
 
     pub(super) fn session_change_allowed(&self, reload_session_id: Option<&str>) -> bool {
         self.session_change_idle()
-            && (self.retained_submission.is_none()
+            && (self.submissions.retained_submission.is_none()
                 || reload_session_id.is_some_and(|id| self.selected_session_id.as_deref() == Some(id)))
     }
 
@@ -151,7 +151,7 @@ impl DesktopView {
             && self.workspace_transition_idle()
             && self.backend.is_some()
             && self.interaction_panel.interaction.is_none()
-            && self.retained_submission.is_none()
+            && self.submissions.retained_submission.is_none()
     }
 
     /// Whether the New-thread action is reachable: idle sends immediately,
@@ -189,7 +189,7 @@ impl DesktopView {
             .then(|| params.get(keys::SESSION_ID).and_then(Value::as_str))
             .flatten();
         if !self.session_change_allowed(reload_session_id) {
-            if self.retained_submission.is_some() && self.session_change_idle() {
+            if self.submissions.retained_submission.is_some() && self.session_change_idle() {
                 self.error = Some(rust_i18n::t!("app.session.unsent_blocks_change").to_string());
                 cx.notify();
             }
@@ -209,7 +209,7 @@ impl DesktopView {
 
     pub(super) fn begin_new_thread(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.session_change_allowed(None) {
-            if self.retained_submission.is_some() && self.session_change_idle() {
+            if self.submissions.retained_submission.is_some() && self.session_change_idle() {
                 self.error = Some(rust_i18n::t!("app.session.unsent_blocks_change").to_string());
                 cx.notify();
             }
@@ -621,7 +621,7 @@ impl DesktopView {
             self.fail_pending_navigation();
             return;
         }
-        if self.retained_submission.is_some()
+        if self.submissions.retained_submission.is_some()
             && self.selected_session_id.as_deref() != Some(loaded.session.session_id.as_str())
         {
             self.error = Some(rust_i18n::t!("app.session.wrong_session_retained").to_string());
@@ -630,7 +630,7 @@ impl DesktopView {
 
         // The retained draft rides out the load in a local: keep its
         // thumbnails alive across the reset inside `load_history`.
-        let retained_submission = self.retained_submission.take();
+        let retained_submission = self.submissions.retained_submission.take();
         let thumbnails = std::mem::take(&mut self.attachment_panel.attachment_thumbnails);
         self.load_history(history);
         self.restored_history.restored_timeline = Arc::new(loaded.timeline_events);
@@ -680,7 +680,7 @@ impl DesktopView {
                 self.project_runtime_item(item, true);
             }
         }
-        self.retained_submission = retained_submission;
+        self.submissions.retained_submission = retained_submission;
         self.attachment_panel.attachment_thumbnails = thumbnails;
         self.prune_attachment_thumbnails();
         self.selected_session_id = Some(loaded.session.session_id.clone());
@@ -822,14 +822,14 @@ impl DesktopView {
         self.attachment_panel.attachments_task = None;
         self.attachment_panel.attachments_picker_open = false;
         self.attachment_panel.attachments.clear();
-        self.pending_submission = None;
-        self.pending_first_submission = false;
-        self.first_submission = None;
+        self.submissions.pending_submission = None;
+        self.submissions.pending_first_submission = false;
+        self.submissions.first_submission = None;
         self.clear_queue_state();
         self.session_load.session_request = None;
         self.session_load.pending_new_thread = false;
         self.interrupt_armed_running_switch();
-        self.retained_submission = None;
+        self.submissions.retained_submission = None;
         self.prune_attachment_thumbnails();
         self.resource_previews.mcp_app_pending.clear();
         self.resource_previews.mcp_app_bodies.clear();

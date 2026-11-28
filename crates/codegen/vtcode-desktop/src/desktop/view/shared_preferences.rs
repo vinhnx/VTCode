@@ -38,7 +38,9 @@ impl SharedPreferencesProps {
 
 impl DesktopView {
     fn has_unresolved_submission(&self) -> bool {
-        self.retained_submission.is_some() || self.pending_submission.is_some() || self.first_submission.is_some()
+        self.submissions.retained_submission.is_some()
+            || self.submissions.pending_submission.is_some()
+            || self.submissions.first_submission.is_some()
     }
 
     pub(super) fn can_sync_theme_to_cli(&self) -> bool {

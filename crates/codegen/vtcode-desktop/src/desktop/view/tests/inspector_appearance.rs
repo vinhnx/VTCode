@@ -198,7 +198,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
             view.select_workspace(other_workspace.path().to_path_buf(), cx);
             assert_eq!(view.workspace, workspace_before);
             assert!(view.session_load.session_request.is_none());
-            assert!(view.retained_submission.is_some());
+            assert!(view.submissions.retained_submission.is_some());
         });
         assert!(requests.try_recv().is_err(), "guards protect keyboard and palette paths too");
         window.render_frame(cx);
@@ -214,7 +214,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
             view.restore_submission(window, cx);
             assert!(view.composer_panel.composer.read(cx).value().is_empty());
             assert!(view.attachment_panel.attachments.is_empty());
-            let draft = view.retained_submission.as_ref().unwrap();
+            let draft = view.submissions.retained_submission.as_ref().unwrap();
             assert_eq!(draft.prompt, "Recover this request");
             assert_eq!(draft.attachments[0].text, "original source");
         });
@@ -235,7 +235,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         assert_eq!(view.read(cx).transcript.get(0).unwrap().text, "Restored history");
-        assert!(view.read(cx).retained_submission.is_some());
+        assert!(view.read(cx).submissions.retained_submission.is_some());
         window.render_frame(cx);
         window.click("restore-submission", cx);
         let view = view.read(cx);
@@ -243,7 +243,7 @@ fn rejected_draft_survives_same_session_reload_and_blocks_context_changes(cx: &m
         assert_eq!(view.attachment_panel.attachments.len(), 1);
         assert_eq!(view.attachment_panel.attachments[0].path, "source.rs");
         assert_eq!(view.attachment_panel.attachments[0].text, "original source");
-        assert!(view.retained_submission.is_none());
+        assert!(view.submissions.retained_submission.is_none());
         assert!(view.session_change_allowed(None));
     })
     .unwrap();

@@ -20,6 +20,7 @@ use super::session_list_state::SessionListState;
 use super::session_load_state::SessionLoadState;
 use super::settings_selects_state::SettingsSelectsState;
 use super::shortcut_editor_state::ShortcutEditorState;
+use super::submission_drafts_state::SubmissionDraftsState;
 use super::tag_panel_state::TagPanelState;
 use super::terminal_panel_state::TerminalPanelState;
 use super::theme_picker_state::ThemePickerState;
@@ -507,13 +508,10 @@ impl DesktopView {
             webmcp_panel: WebmcpPanelState::new(webmcp_origin_input),
             models: Vec::new(),
             menus_show_exit_full_screen: false,
-            pending_submission: None,
-            pending_first_submission: false,
-            first_submission: None,
+            submissions: SubmissionDraftsState::default(),
             prompt_queue: PromptQueueState::new(queue_edit_input, queue_edit_subscription),
             session_load: SessionLoadState::default(),
             resource_previews: ResourcePreviewState::default(),
-            retained_submission: None,
             cli_handoff: None,
             last_usage: None,
             theme_id: themes::canonical_selection(&start_theme, theme_mode, &preferences.custom_themes),

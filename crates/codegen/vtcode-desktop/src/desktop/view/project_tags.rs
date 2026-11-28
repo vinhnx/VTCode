@@ -305,7 +305,7 @@ impl DesktopView {
         self.selected_session_id.is_none()
             && self.composer_panel.composer.read(cx).value().trim().is_empty()
             && self.attachment_panel.attachments.is_empty()
-            && self.retained_submission.is_none()
+            && self.submissions.retained_submission.is_none()
             && self.workspace_switch_idle()
     }
 

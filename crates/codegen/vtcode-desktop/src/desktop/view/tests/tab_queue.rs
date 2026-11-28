@@ -48,7 +48,7 @@ fn tab_keypress_submits_immediately_while_idle(cx: &mut TestAppContext) {
         let view = view.read(cx);
         assert_eq!(view.composer_panel.composer.read(cx).value(), "");
         assert!(view.running, "idle tab submits the draft");
-        assert!(view.pending_submission.is_some());
+        assert!(view.submissions.pending_submission.is_some());
         assert!(view.prompt_queue.queued_submissions.is_empty());
     })
     .unwrap();

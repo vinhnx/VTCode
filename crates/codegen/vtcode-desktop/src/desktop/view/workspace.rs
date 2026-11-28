@@ -44,7 +44,7 @@ impl DesktopView {
         if self.workspace_picker_open {
             return;
         }
-        if self.retained_submission.is_some() {
+        if self.submissions.retained_submission.is_some() {
             self.error = Some(rust_i18n::t!("app.workspace.unsent_guard").to_string());
             cx.notify();
             return;
@@ -93,7 +93,7 @@ impl DesktopView {
         self.pending_workspace.is_none()
             && !self.workspace_selection_pending
             && self.session_load.session_request.is_none()
-            && self.first_submission.is_none()
+            && self.submissions.first_submission.is_none()
     }
 
     pub(super) fn workspace_switch_idle(&self) -> bool {
@@ -396,7 +396,7 @@ impl DesktopView {
 
     fn validate_workspace_selection(&mut self, path: PathBuf, selection: WorkspaceSelection, cx: &mut Context<Self>) {
         // A turn may have started while the asynchronous picker was open.
-        if self.retained_submission.is_some() {
+        if self.submissions.retained_submission.is_some() {
             self.error = Some(rust_i18n::t!("app.workspace.unsent_guard").to_string());
             cx.notify();
             return;
@@ -436,7 +436,7 @@ impl DesktopView {
 
     fn select_canonical_workspace(&mut self, canonical: PathBuf, cx: &mut Context<Self>) {
         // Revalidate because a turn or session transition may start while the path is checked.
-        if self.retained_submission.is_some() {
+        if self.submissions.retained_submission.is_some() {
             self.fail_pending_navigation();
             self.error = Some(rust_i18n::t!("app.workspace.unsent_guard").to_string());
             return;
@@ -476,7 +476,8 @@ impl DesktopView {
     pub(super) fn report_service_launch_failure(&mut self, error: String) {
         self.fail_pending_navigation();
         self.status = rust_i18n::t!("app.workspace.connect_failed").to_string();
-        self.error = Some(format!("{error}\n\n{}", service_reconnect_guidance(self.retained_submission.is_some())));
+        self.error =
+            Some(format!("{error}\n\n{}", service_reconnect_guidance(self.submissions.retained_submission.is_some())));
     }
 
     pub(super) fn prepare_workspace(&mut self, workspace: &Path, cx: &mut Context<Self>) {

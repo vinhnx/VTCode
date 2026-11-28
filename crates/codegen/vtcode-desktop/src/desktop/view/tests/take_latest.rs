@@ -155,7 +155,10 @@ fn take_latest_keeps_draft_and_retains_popped_text(cx: &mut TestAppContext) {
                 "typed meanwhile",
                 "live draft is never clobbered"
             );
-            assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("queued"));
+            assert_eq!(
+                view.submissions.retained_submission.as_ref().map(|draft| draft.prompt.as_str()),
+                Some("queued")
+            );
         });
     })
     .unwrap();

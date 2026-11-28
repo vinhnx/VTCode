@@ -251,8 +251,9 @@ impl DesktopView {
         let current_label = self
             .workspace_file_name()
             .unwrap_or_else(|| rust_i18n::t!(i18n::COMPOSER_CONTEXT_WORKSPACE).to_string());
-        let disabled =
-            !self.workspace_switch_idle() || self.retained_submission.is_some() || self.workspace_picker_open;
+        let disabled = !self.workspace_switch_idle()
+            || self.submissions.retained_submission.is_some()
+            || self.workspace_picker_open;
         let trigger = desktop_ghost_button("composer-workspace")
             .icon(IconName::Folder)
             .label(current_label.clone())
@@ -303,7 +304,7 @@ impl DesktopView {
     pub(super) fn tab_enqueue_allowed(&self, cx: &App) -> bool {
         self.palette_panel.palette.is_none()
             && !self.attachment_panel.attachments_picker_open
-            && self.retained_submission.is_none()
+            && self.submissions.retained_submission.is_none()
             && self.submit_allowed()
             && !self.composer_panel.composer.read(cx).value().trim().is_empty()
     }

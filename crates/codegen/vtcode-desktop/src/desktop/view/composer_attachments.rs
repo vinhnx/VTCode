@@ -31,9 +31,9 @@ impl DesktopView {
             live_paths.push(attachment.path.as_str());
         }
         for draft in [
-            &self.pending_submission,
-            &self.first_submission,
-            &self.retained_submission,
+            &self.submissions.pending_submission,
+            &self.submissions.first_submission,
+            &self.submissions.retained_submission,
         ]
         .into_iter()
         .flatten()

@@ -372,7 +372,7 @@ fn session_reset_drops_thumbnails_once_no_draft_references_them(cx: &mut TestApp
     // A submitted draft consumes the composer attachments; switching sessions
     // then drops the draft. Neither holder may leave its decoded image behind.
     view.update(cx, |view, _| {
-        view.retained_submission = Some(super::super::SubmissionDraft {
+        view.submissions.retained_submission = Some(super::super::SubmissionDraft {
             prompt: "sent".into(),
             attachments: std::mem::take(&mut view.attachment_panel.attachments),
             echo_id: "echo-1".into(),
@@ -380,7 +380,7 @@ fn session_reset_drops_thumbnails_once_no_draft_references_them(cx: &mut TestApp
         });
         view.reset_session_state();
         assert!(view.attachment_panel.attachments.is_empty());
-        assert!(view.retained_submission.is_none());
+        assert!(view.submissions.retained_submission.is_none());
         assert!(
             view.attachment_panel.attachment_thumbnails.is_empty(),
             "session reset must drop thumbnails once no draft references them"
@@ -412,7 +412,7 @@ fn thumbnail_prune_keeps_live_images_and_drops_orphans(cx: &mut TestAppContext) 
             .position(|attachment| attachment.path == "sent.png")
             .expect("sent image attached");
         let sent = view.attachment_panel.attachments.remove(sent_index);
-        view.retained_submission = Some(super::super::SubmissionDraft {
+        view.submissions.retained_submission = Some(super::super::SubmissionDraft {
             prompt: "sent".into(),
             attachments: vec![sent],
             echo_id: "echo-1".into(),
@@ -428,7 +428,7 @@ fn thumbnail_prune_keeps_live_images_and_drops_orphans(cx: &mut TestAppContext) 
             "live drafts keep their chips for restore"
         );
         // Dismissing the draft orphans its image while the composer image stays.
-        view.retained_submission = None;
+        view.submissions.retained_submission = None;
         view.prune_attachment_thumbnails();
         assert!(view.attachment_panel.attachment_thumbnails.contains_key("kept.png"));
         assert!(
@@ -450,7 +450,7 @@ fn session_load_keeps_the_retained_draft_and_its_thumbnails(cx: &mut TestAppCont
     dispatch_file_drop(window, paths, cx);
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
-            view.retained_submission = Some(super::super::SubmissionDraft {
+            view.submissions.retained_submission = Some(super::super::SubmissionDraft {
                 prompt: "uncertain".into(),
                 attachments: std::mem::take(&mut view.attachment_panel.attachments),
                 echo_id: "echo-1".into(),
@@ -484,7 +484,7 @@ fn session_load_keeps_the_retained_draft_and_its_thumbnails(cx: &mut TestAppCont
             state.error,
             state.session_load.session_request
         );
-        assert!(state.retained_submission.is_some(), "the unsent draft survives reloading its session");
+        assert!(state.submissions.retained_submission.is_some(), "the unsent draft survives reloading its session");
         assert!(
             state.attachment_panel.attachment_thumbnails.contains_key("shot.png"),
             "the surviving draft keeps its chips across the load"

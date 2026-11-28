@@ -417,15 +417,15 @@ fn sync_cli_theme_persists_through_the_protocol_and_preserves_composer_draft(cx:
                 echo_id: "pending-echo".into(),
                 delivery_uncertain: false,
             };
-            view.pending_submission = Some(submission());
+            view.submissions.pending_submission = Some(submission());
             assert!(!view.can_sync_theme_to_cli(), "a queued send must be resolved first");
-            view.pending_submission = None;
-            view.first_submission = Some(submission());
+            view.submissions.pending_submission = None;
+            view.submissions.first_submission = Some(submission());
             assert!(!view.can_sync_theme_to_cli(), "a first-session send must be resolved first");
-            view.first_submission = None;
-            view.retained_submission = Some(submission());
+            view.submissions.first_submission = None;
+            view.submissions.retained_submission = Some(submission());
             assert!(!view.can_sync_theme_to_cli(), "an uncertain send must be restored or dismissed first");
-            view.retained_submission = None;
+            view.submissions.retained_submission = None;
             view.attachment_panel.attachments_picker_open = true;
             assert!(!view.can_sync_theme_to_cli(), "an active attachment picker must finish first");
             view.attachment_panel.attachments_picker_open = false;
@@ -699,7 +699,7 @@ fn submit_without_credentials_keeps_draft_and_points_to_reload(cx: &mut TestAppC
             view.submit_prompt(window, cx);
             assert!(!view.running);
             assert!(view.session_load.session_request.is_none(), "no session is created for a doomed turn");
-            assert!(view.first_submission.is_none());
+            assert!(view.submissions.first_submission.is_none());
             assert!(view.transcript.is_empty());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Drafted while logged out");
             let error = view.error.as_deref().expect("auth guidance");

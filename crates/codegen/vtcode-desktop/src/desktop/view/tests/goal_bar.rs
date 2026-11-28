@@ -209,7 +209,7 @@ fn goal_execute_sends_rpc_and_applies_response(cx: &mut TestAppContext) {
             );
             assert_eq!(view.goal_bar.goal_snapshot.as_ref().unwrap().state, GoalState::Paused);
             assert_eq!(view.transcript.len(), before, "mutating responses stay quiet");
-            assert!(view.pending_submission.is_none());
+            assert!(view.submissions.pending_submission.is_none());
         });
 
         // A read-only response surfaces its lines as a transcript notice.

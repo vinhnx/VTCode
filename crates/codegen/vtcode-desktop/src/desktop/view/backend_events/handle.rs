@@ -29,21 +29,22 @@ impl DesktopView {
         }
         match event {
             BackendEvent::TurnBlockedByStartupInteraction { session_id } => {
-                if self.selected_session_id.as_deref() != Some(session_id.as_str()) || self.pending_submission.is_none()
+                if self.selected_session_id.as_deref() != Some(session_id.as_str())
+                    || self.submissions.pending_submission.is_none()
                 {
                     return false;
                 }
                 self.invalidate_webmcp_status();
-                let retry = self.pending_first_submission && !self.turn_lifecycle.cancel_requested;
-                self.pending_first_submission = false;
+                let retry = self.submissions.pending_first_submission && !self.turn_lifecycle.cancel_requested;
+                self.submissions.pending_first_submission = false;
                 self.running = false;
                 self.drop_armed_running_switch();
                 self.turn_lifecycle.cancel_requested = false;
                 self.turn_lifecycle.cancel_request_sent = false;
                 if retry {
-                    if let Some(draft) = self.pending_submission.take() {
+                    if let Some(draft) = self.submissions.pending_submission.take() {
                         self.transcript.remove(&draft.echo_id);
-                        self.first_submission = Some(draft);
+                        self.submissions.first_submission = Some(draft);
                         self.status = rust_i18n::t!("app.service.startup_wait").to_string();
                     }
                 } else {
@@ -87,12 +88,12 @@ impl DesktopView {
                     if identity.turn_id == protocol::SESSION_START_TURN_ID
                         && self.selected_session_id.as_deref() == Some(identity.session_id.as_str())
                         && self.session_load.session_request.is_none()
-                        && let Some(draft) = self.first_submission.take()
+                        && let Some(draft) = self.submissions.first_submission.take()
                     {
                         match self.enqueue_submission(draft, cx) {
                             Ok(()) => {}
                             Err(draft) => {
-                                self.retained_submission = Some(draft);
+                                self.submissions.retained_submission = Some(draft);
                                 self.status = rust_i18n::t!(i18n::COMPOSER_MESSAGE_NOT_SUBMITTED).to_string();
                             }
                         }
@@ -284,8 +285,8 @@ impl DesktopView {
                 self.clear_pending_interaction();
                 self.session_load.session_request = None;
                 self.session_load.pending_new_thread = false;
-                if let Some(draft) = self.first_submission.take() {
-                    self.retained_submission = Some(draft);
+                if let Some(draft) = self.submissions.first_submission.take() {
+                    self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
                 self.backend = None;
@@ -310,7 +311,7 @@ impl DesktopView {
                     self.status = rust_i18n::t!("app.service.credentials_required").to_string();
                     let authentication_error = rust_i18n::t!(
                         "app.service.authentication_failed",
-                        detail = service_reconnect_guidance(self.retained_submission.is_some())
+                        detail = service_reconnect_guidance(self.submissions.retained_submission.is_some())
                     )
                     .to_string();
                     self.error = Some(match self.error.take() {
@@ -324,7 +325,7 @@ impl DesktopView {
                     };
                     let reconnect_error = rust_i18n::t!(
                         "app.service.disconnected_detail",
-                        detail = service_reconnect_guidance(self.retained_submission.is_some())
+                        detail = service_reconnect_guidance(self.submissions.retained_submission.is_some())
                     )
                     .to_string();
                     self.error = Some(match self.error.take() {
@@ -341,8 +342,8 @@ impl DesktopView {
                 self.clear_pending_interaction();
                 self.session_load.session_request = None;
                 self.session_load.pending_new_thread = false;
-                if let Some(draft) = self.first_submission.take() {
-                    self.retained_submission = Some(draft);
+                if let Some(draft) = self.submissions.first_submission.take() {
+                    self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
                 self.report_service_launch_failure(error);

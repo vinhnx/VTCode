@@ -40,7 +40,7 @@ fn submit_while_running_queues_with_batchable_flag(cx: &mut TestAppContext) {
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
         assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "queued prompt");
         assert!(!view.prompt_queue.queued_submissions[0].acknowledged);
-        assert!(view.pending_submission.is_none(), "queue path leaves the immediate slot alone");
+        assert!(view.submissions.pending_submission.is_none(), "queue path leaves the immediate slot alone");
         assert!(!view.transcript.items().any(|item| item.text == "queued prompt"));
     })
     .unwrap();
@@ -102,7 +102,7 @@ fn queued_ack_confirms_oldest_first_and_ignores_stale_acks(cx: &mut TestAppConte
         assert!(view.prompt_queue.queued_submissions.iter().all(|entry| entry.acknowledged));
         view.handle_backend_event(ack(), cx);
         assert_eq!(view.prompt_queue.queued_submissions.len(), 2, "stale ack changes nothing");
-        assert!(view.pending_submission.is_none());
+        assert!(view.submissions.pending_submission.is_none());
     });
 }
 
@@ -112,7 +112,7 @@ fn queued_ack_demotes_an_in_flight_immediate_submit(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
         view.running = true;
-        view.pending_submission = Some(queued_draft("gap submit"));
+        view.submissions.pending_submission = Some(queued_draft("gap submit"));
         view.handle_backend_event(
             submit_response(
                 vtcode_desktop_protocol::method::TURN_SUBMIT,
@@ -120,7 +120,7 @@ fn queued_ack_demotes_an_in_flight_immediate_submit(cx: &mut TestAppContext) {
             ),
             cx,
         );
-        assert!(view.pending_submission.is_none());
+        assert!(view.submissions.pending_submission.is_none());
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1);
         assert_eq!(view.prompt_queue.queued_submissions[0].prompt, "gap submit");
         assert!(view.prompt_queue.queued_submissions[0].acknowledged);
@@ -435,9 +435,9 @@ fn queue_panel_state_tracks_entries_and_depth(cx: &mut TestAppContext) {
         view.session_load.session_request = Some("session/load");
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden);
         view.session_load.session_request = None;
-        view.retained_submission = Some(queued_draft("retained"));
+        view.submissions.retained_submission = Some(queued_draft("retained"));
         assert_eq!(view.queue_panel_state(), QueuePanelState::Hidden, "running with nothing queued shows nothing");
-        view.retained_submission = None;
+        view.submissions.retained_submission = None;
         view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-1".to_string(),
             entry_id: None,
@@ -719,7 +719,7 @@ fn immediate_ack_releases_the_consumed_draft_thumbnails(cx: &mut TestAppContext)
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
-        view.pending_submission = Some(draft_with_image("with image", "shot.png"));
+        view.submissions.pending_submission = Some(draft_with_image("with image", "shot.png"));
         assert!(
             view.attachment_panel
                 .attachment_thumbnails
@@ -734,7 +734,7 @@ fn immediate_ack_releases_the_consumed_draft_thumbnails(cx: &mut TestAppContext)
             ),
             cx,
         );
-        assert!(view.pending_submission.is_none());
+        assert!(view.submissions.pending_submission.is_none());
         assert_eq!(view.turn_lifecycle.active_turn_id.as_deref(), Some("turn-1"));
         assert!(
             view.attachment_panel.attachment_thumbnails.is_empty(),
@@ -749,7 +749,7 @@ fn demoted_submit_releases_thumbnails_with_its_attachments(cx: &mut TestAppConte
     view.update(cx, |view, cx| {
         view.selected_session_id = Some("session".to_string());
         view.running = true;
-        view.pending_submission = Some(draft_with_image("gap submit", "shot.png"));
+        view.submissions.pending_submission = Some(draft_with_image("gap submit", "shot.png"));
         assert!(
             view.attachment_panel
                 .attachment_thumbnails
@@ -764,7 +764,7 @@ fn demoted_submit_releases_thumbnails_with_its_attachments(cx: &mut TestAppConte
             ),
             cx,
         );
-        assert!(view.pending_submission.is_none());
+        assert!(view.submissions.pending_submission.is_none());
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "the ack demotes the in-flight submit");
         assert!(
             view.attachment_panel.attachment_thumbnails.is_empty(),
@@ -779,7 +779,7 @@ fn take_latest_overwrite_releases_the_replaced_draft_thumbnails(cx: &mut TestApp
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.selected_session_id = Some("session".to_string());
-            view.retained_submission = Some(draft_with_image("uncertain", "shot.png"));
+            view.submissions.retained_submission = Some(draft_with_image("uncertain", "shot.png"));
             assert!(
                 view.attachment_panel
                     .attachment_thumbnails
@@ -797,7 +797,10 @@ fn take_latest_overwrite_releases_the_replaced_draft_thumbnails(cx: &mut TestApp
                 ),
                 cx,
             );
-            assert_eq!(view.retained_submission.as_ref().map(|draft| draft.prompt.as_str()), Some("popped"));
+            assert_eq!(
+                view.submissions.retained_submission.as_ref().map(|draft| draft.prompt.as_str()),
+                Some("popped")
+            );
             assert!(
                 view.attachment_panel.attachment_thumbnails.is_empty(),
                 "replacing the retained draft must release the previous draft's thumbnails"

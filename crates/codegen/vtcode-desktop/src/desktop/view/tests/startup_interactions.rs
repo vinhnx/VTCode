@@ -75,10 +75,10 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
         view.update(cx, |view, cx| {
             view.composer_panel.composer.update(cx, |input, cx| input.set_value("Newer draft", window, cx));
             view.handle_backend_event(BackendEvent::TurnBlockedByStartupInteraction { session_id: "old".into() }, cx);
-            assert!(view.pending_submission.is_some());
+            assert!(view.submissions.pending_submission.is_some());
             assert!(view.running);
             view.handle_backend_event(BackendEvent::TurnBlockedByStartupInteraction { session_id: "new".into() }, cx);
-            assert!(view.first_submission.is_some());
+            assert!(view.submissions.first_submission.is_some());
             assert!(!view.running);
             assert!(view.transcript.is_empty());
             assert!(!view.workspace_switch_idle());
@@ -96,7 +96,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
             view.handle_backend_event(BackendEvent::InteractionResponded { identity: InteractionResponseIdentity {
                 session_id: "new".into(), turn_id: "session-start".into(), interaction_id: "question".into(), cancelled: true,
             }, error: Some("Decision rejected".into()) }, cx);
-            assert!(view.first_submission.is_some(), "a failed decision must not send or discard the prompt");
+            assert!(view.submissions.first_submission.is_some(), "a failed decision must not send or discard the prompt");
             assert!(view.interaction_panel.interaction.is_some());
             view.submit_interaction(Vec::new(), true, window, cx);
         });
@@ -107,7 +107,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
                 session_id: "new".into(), turn_id: "session-start".into(), interaction_id: "question".into(), cancelled: true,
             }, error: None }, cx);
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Newer draft");
-            assert!(view.first_submission.is_none());
+            assert!(view.submissions.first_submission.is_none());
             assert!(view.running);
         });
         let BackendCommand::Request { method, params: retried } = requests.try_recv().unwrap() else { panic!("retried turn") };
@@ -115,8 +115,8 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
         assert_eq!(retried, original, "the exact prompt and attachments are retried");
         view.update(cx, |view, cx| {
             view.handle_backend_event(BackendEvent::TurnBlockedByStartupInteraction { session_id: "new".into() }, cx);
-            assert!(view.first_submission.is_none());
-            assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "First prompt");
+            assert!(view.submissions.first_submission.is_none());
+            assert_eq!(view.submissions.retained_submission.as_ref().unwrap().prompt, "First prompt");
         });
         assert!(requests.try_recv().is_err(), "only one retry is queued");
     }).unwrap();
@@ -136,10 +136,10 @@ fn disconnect_while_waiting_for_startup_decision_retains_unsent_prompt(cx: &mut 
             assert!(matches!(requests.try_recv(), Ok(BackendCommand::Request { method, .. }) if method == vtcode_desktop_protocol::method::TURN_SUBMIT));
             view.handle_backend_event(BackendEvent::TurnBlockedByStartupInteraction { session_id: "new".into() }, cx);
             view.handle_backend_event(BackendEvent::Exited { status: None, authentication_required: false }, cx);
-            let draft = view.retained_submission.as_ref().expect("unsent prompt retained");
+            let draft = view.submissions.retained_submission.as_ref().expect("unsent prompt retained");
             assert_eq!(draft.prompt, "Preserve this");
             assert!(!draft.delivery_uncertain);
-            assert!(view.first_submission.is_none());
+            assert!(view.submissions.first_submission.is_none());
             assert!(requests.try_recv().is_err());
         });
     }).unwrap();
@@ -155,7 +155,7 @@ fn pending_startup_send_can_be_kept_as_a_draft(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("new".into());
-            view.first_submission = Some(super::super::SubmissionDraft {
+            view.submissions.first_submission = Some(super::super::SubmissionDraft {
                 prompt: "Keep this".into(),
                 attachments: Vec::new(),
                 echo_id: "echo".into(),
@@ -179,8 +179,8 @@ fn pending_startup_send_can_be_kept_as_a_draft(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("cancel-startup-send", cx);
         view.update(cx, |view, cx| {
-            assert!(view.first_submission.is_none());
-            assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "Keep this");
+            assert!(view.submissions.first_submission.is_none());
+            assert_eq!(view.submissions.retained_submission.as_ref().unwrap().prompt, "Keep this");
             view.interaction_panel.pending_interaction_response = Some("question".into());
             view.handle_backend_event(
                 BackendEvent::InteractionResponded {
@@ -216,7 +216,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
         window.render_frame(cx);
         assert_eq!(view.read(cx).chat_motion.started_at, welcome_motion);
         assert_eq!(view.read(cx).session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_CREATE));
-        assert!(view.read(cx).first_submission.is_some());
+        assert!(view.read(cx).submissions.first_submission.is_some());
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "");
         view.update(cx, |view, cx| {
             view.composer_panel.composer.update(cx, |state, cx| state.set_value("Newer unsent draft", window, cx));
@@ -233,7 +233,7 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
             method: vtcode_desktop_protocol::method::SESSION_CREATE.into(),
             result: Some(json!({ "sessionId": "created", "title": null, "workspace": "/workspace", "completed": false, "resumable": true })), error: None,
         }, cx));
-        assert!(view.read(cx).first_submission.is_none());
+        assert!(view.read(cx).submissions.first_submission.is_none());
         assert!(view.read(cx).session_load.session_request.is_none());
         assert!(view.read(cx).running);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Newer unsent draft");
@@ -315,7 +315,7 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
             panic!("create")
         };
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CREATE);
-        assert_eq!(view.read(cx).first_submission.as_ref().unwrap().prompt, "Edited while closing");
+        assert_eq!(view.read(cx).submissions.first_submission.as_ref().unwrap().prompt, "Edited while closing");
     })
     .unwrap();
 }
@@ -378,12 +378,12 @@ fn session_creation_failure_retains_first_message_and_unlocks_transitions(cx: &m
                 },
                 cx,
             );
-            assert!(view.first_submission.is_none());
+            assert!(view.submissions.first_submission.is_none());
             assert!(view.session_load.session_request.is_none());
             assert!(!view.running);
             assert!(view.selected_session_id.is_none());
             assert!(view.transcript.is_empty());
-            assert!(view.retained_submission.is_some());
+            assert!(view.submissions.retained_submission.is_some());
             assert_eq!(view.error.as_deref(), Some("Provider could not start"));
         });
         window.render_frame(cx);
@@ -465,12 +465,12 @@ fn first_message_survives_failed_handoff_after_session_creation(cx: &mut TestApp
                     method: vtcode_desktop_protocol::method::SESSION_CREATE.into(),
                     result: Some(if malformed { json!({}) } else { json!({ "sessionId": "created", "title": null, "workspace": "/workspace", "completed": false, "resumable": true }) }), error: None,
                 }, cx);
-                assert!(view.first_submission.is_none());
+                assert!(view.submissions.first_submission.is_none());
                 assert!(view.session_load.session_request.is_none());
-                assert!(view.pending_submission.is_none());
+                assert!(view.submissions.pending_submission.is_none());
                 assert!(!view.running);
                 assert!(view.transcript.is_empty());
-                assert_eq!(view.retained_submission.as_ref().unwrap().prompt, "Captured first message");
+                assert_eq!(view.submissions.retained_submission.as_ref().unwrap().prompt, "Captured first message");
                 assert_eq!(view.composer_panel.composer.read(cx).value(), "New draft stays");
                 assert_eq!(view.selected_session_id.as_deref(), if malformed { None } else { Some("created") });
                 assert!(view.error.is_some());
@@ -500,8 +500,8 @@ fn blank_first_prompt_and_full_creation_queue_keep_the_composer_intact(cx: &mut 
                 .push(vtcode_desktop_protocol::TurnAttachment { path: "notes.txt".into(), text: "notes".into() });
             view.submit_prompt(window, cx);
             assert!(view.session_load.session_request.is_none());
-            assert!(view.first_submission.is_none());
-            assert!(view.retained_submission.is_none());
+            assert!(view.submissions.first_submission.is_none());
+            assert!(view.submissions.retained_submission.is_none());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Keep unsent message");
             assert_eq!(view.attachment_panel.attachments[0].text, "notes");
             assert!(view.error.as_deref().unwrap().contains("queue is full"));
@@ -523,8 +523,8 @@ fn disconnect_during_creation_retains_a_message_that_was_never_submitted(cx: &mu
             view.submit_prompt(window, cx);
             view.handle_backend_event(BackendEvent::Exited { status: Some(1), authentication_required: false }, cx);
             assert!(view.session_load.session_request.is_none());
-            assert!(view.first_submission.is_none());
-            let retained = view.retained_submission.as_ref().unwrap();
+            assert!(view.submissions.first_submission.is_none());
+            let retained = view.submissions.retained_submission.as_ref().unwrap();
             assert_eq!(retained.prompt, "Never submitted");
             assert!(!retained.delivery_uncertain, "only session creation crossed the wire");
             assert!(view.transcript.is_empty());

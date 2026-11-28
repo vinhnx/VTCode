@@ -138,7 +138,7 @@ impl DesktopView {
                 }),
             ));
         }
-        if self.first_submission.is_some() && self.session_load.session_request.is_none() {
+        if self.submissions.first_submission.is_some() && self.session_load.session_request.is_none() {
             let waiting_label = rust_i18n::t!("app.session.waiting_to_send").to_string();
             panel = panel.child(
                 div()
@@ -167,7 +167,7 @@ impl DesktopView {
                             .label(rust_i18n::t!("app.session.keep_as_draft").to_string())
                             .small()
                             .on_click(cx.listener(|view, _, _, cx| {
-                                view.retained_submission = view.first_submission.take();
+                                view.submissions.retained_submission = view.submissions.first_submission.take();
                                 view.status = rust_i18n::t!(i18n::COMPOSER_MESSAGE_NOT_SUBMITTED).to_string();
                                 cx.notify();
                             })),
@@ -247,7 +247,7 @@ impl DesktopView {
             .into_input()
             .accessibility_id("composer");
 
-        if let Some(draft) = self.retained_submission.as_ref() {
+        if let Some(draft) = self.submissions.retained_submission.as_ref() {
             let prompt = draft.prompt.clone();
             let explanation = if draft.delivery_uncertain {
                 rust_i18n::t!("app.composer.delivery_unconfirmed").to_string()
@@ -295,7 +295,7 @@ impl DesktopView {
                                 desktop_ghost_button("dismiss-retained-prompt")
                                     .label(rust_i18n::t!("app.composer.dismiss").to_string())
                                     .on_click(cx.listener(|view, _, _, cx| {
-                                        view.retained_submission = None;
+                                        view.submissions.retained_submission = None;
                                         view.prune_attachment_thumbnails();
                                         cx.notify();
                                     })),
@@ -324,7 +324,7 @@ impl DesktopView {
         let draft_ready = !self.composer_panel.composer.read(cx).value().trim().is_empty();
         let composer_gates_open = self.workspace_permission_ready()
             && !self.attachment_panel.attachments_picker_open
-            && self.retained_submission.is_none();
+            && self.submissions.retained_submission.is_none();
         let can_submit = self.session_change_idle() && composer_gates_open && draft_ready;
         // The running-tolerant twin of `can_submit`: a running turn queues
         // behind it instead of blocking, so the queue commit enables under

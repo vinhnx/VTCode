@@ -851,7 +851,7 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
                 text: "original file".into(),
             });
             view.submit_prompt(window, cx);
-            assert!(view.pending_submission.is_some());
+            assert!(view.submissions.pending_submission.is_some());
             view.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("New draft", window, cx));
@@ -863,8 +863,8 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
                 },
                 cx,
             );
-            assert!(view.pending_submission.is_none());
-            assert!(view.retained_submission.is_some());
+            assert!(view.submissions.pending_submission.is_none());
+            assert!(view.submissions.retained_submission.is_some());
             assert!(view.transcript.is_empty(), "rejected content was never sent to the agent");
             assert_eq!(view.composer_panel.composer.read(cx).value(), "New draft");
         });
@@ -888,7 +888,7 @@ fn retained_submission_restores_exact_content_without_overwriting_a_new_draft(cx
         window.click("restore-submission", cx);
         {
             let view = view.read(cx);
-            assert!(view.retained_submission.is_none());
+            assert!(view.submissions.retained_submission.is_none());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Original request");
             assert_eq!(view.attachment_panel.attachments[0].path, "source.rs");
             assert_eq!(view.attachment_panel.attachments[0].text, "original file");
@@ -927,7 +927,7 @@ fn oversized_encoded_submission_keeps_composer_attachments_and_connection(cx: &m
             view.submit_prompt(window, cx);
             assert!(!view.running);
             assert!(view.backend.is_some());
-            assert!(view.pending_submission.is_none());
+            assert!(view.submissions.pending_submission.is_none());
             assert!(view.transcript.is_empty());
             assert_eq!(view.composer_panel.composer.read(cx).value(), "Review files");
             assert_eq!(view.attachment_panel.attachments.len(), 5);

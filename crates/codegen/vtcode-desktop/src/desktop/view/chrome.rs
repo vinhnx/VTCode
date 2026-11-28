@@ -18,8 +18,9 @@ impl DesktopView {
         let view = cx.entity().downgrade();
         let recent = self.visible_recent_workspaces();
         let current = self.workspace.as_ref().map(|path| path.display().to_string());
-        let picker_disabled =
-            self.workspace_picker_open || !self.workspace_switch_idle() || self.retained_submission.is_some();
+        let picker_disabled = self.workspace_picker_open
+            || !self.workspace_switch_idle()
+            || self.submissions.retained_submission.is_some();
         let workspace_trigger = desktop_ghost_button("choose-workspace")
             .tooltip_with_action(
                 rust_i18n::t!(i18n::WORKSPACE_CHOOSE).to_string(),
@@ -140,7 +141,7 @@ impl DesktopView {
                 .child(tag_filter),
         );
         if !recent.is_empty() {
-            let rows_disabled = !self.workspace_switch_idle() || self.retained_submission.is_some();
+            let rows_disabled = !self.workspace_switch_idle() || self.submissions.retained_submission.is_some();
             // The inline rows render under `DesktopView`, so mutate the
             // listener's own state instead of re-entering through `update`.
             let click: WorkspaceRowClick<DesktopView> =

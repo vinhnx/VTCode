@@ -191,7 +191,7 @@ fn status_menu_availability_matches_main_menu_gating(cx: &mut TestAppContext) {
     // A retained submission blocks both even once idle.
     view.update(cx, |view, _| {
         view.running = false;
-        view.retained_submission = Some(super::super::SubmissionDraft {
+        view.submissions.retained_submission = Some(super::super::SubmissionDraft {
             prompt: "held".into(),
             attachments: Vec::new(),
             echo_id: "echo-1".into(),
@@ -205,7 +205,7 @@ fn status_menu_availability_matches_main_menu_gating(cx: &mut TestAppContext) {
     });
     // An open picker blocks only the workspace item.
     view.update(cx, |view, _| {
-        view.retained_submission = None;
+        view.submissions.retained_submission = None;
         view.workspace_picker_open = true;
     });
     render(cx);

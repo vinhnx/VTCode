@@ -172,8 +172,8 @@ impl DesktopView {
     }
 
     pub(super) fn finish_unverified_turn(&mut self, message: &str) {
-        self.pending_submission = None;
-        self.pending_first_submission = false;
+        self.submissions.pending_submission = None;
+        self.submissions.pending_first_submission = false;
         self.prune_attachment_thumbnails();
         self.running = false;
         self.ui_progress_active = false;

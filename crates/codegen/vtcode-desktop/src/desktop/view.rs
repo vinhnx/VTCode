@@ -228,6 +228,8 @@ mod turn_lifecycle_state;
 use turn_lifecycle_state::TurnLifecycleState;
 mod restored_history_state;
 use restored_history_state::RestoredHistoryState;
+mod submission_drafts_state;
+use submission_drafts_state::SubmissionDraftsState;
 mod terminal_panel_state;
 use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
@@ -432,6 +434,8 @@ struct DesktopView {
     pub(super) turn_lifecycle: TurnLifecycleState,
     /// Archived activity rows, restored timeline, and truncation flags.
     pub(super) restored_history: RestoredHistoryState,
+    /// In-flight, first-session, and retained submission drafts.
+    pub(super) submissions: SubmissionDraftsState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -529,10 +533,6 @@ struct DesktopView {
     models: Vec<protocol::ModelInfo>,
     /// Mirrors `window.is_fullscreen()` for the native menu labels.
     menus_show_exit_full_screen: bool,
-    pending_submission: Option<SubmissionDraft>,
-    pending_first_submission: bool,
-    first_submission: Option<SubmissionDraft>,
-    retained_submission: Option<SubmissionDraft>,
     cli_handoff: Option<CliHandoff>,
     last_usage: Option<vtcode_exec_events::Usage>,
     theme_id: String,

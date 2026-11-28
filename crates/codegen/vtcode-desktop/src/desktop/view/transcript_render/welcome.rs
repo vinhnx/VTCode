@@ -128,8 +128,9 @@ impl DesktopView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let label = rust_i18n::t!("app.transcript.change_workspace", name = name.as_str()).to_string();
-        let disabled =
-            !self.workspace_switch_idle() || self.workspace_picker_open || self.retained_submission.is_some();
+        let disabled = !self.workspace_switch_idle()
+            || self.workspace_picker_open
+            || self.submissions.retained_submission.is_some();
         // Same picker as the sidebar and composer: the chip opens a popover
         // with a folder action and the tag-filtered recent projects, so the
         // greeting stays compact without hiding the resume path.

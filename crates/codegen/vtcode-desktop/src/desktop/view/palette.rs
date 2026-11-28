@@ -767,7 +767,9 @@ impl DesktopView {
                     && self.workspace_review.as_ref().is_some_and(|review| review.viewer.is_some())
             }
             PaletteAction::ChooseWorkspace => {
-                self.retained_submission.is_none() && self.workspace_switch_idle() && !self.workspace_picker_open
+                self.submissions.retained_submission.is_none()
+                    && self.workspace_switch_idle()
+                    && !self.workspace_picker_open
             }
             PaletteAction::RefreshSessions => self.backend.is_some(),
             PaletteAction::RefreshFiles | PaletteAction::ToggleInspector | PaletteAction::PreviewFile(_) => {

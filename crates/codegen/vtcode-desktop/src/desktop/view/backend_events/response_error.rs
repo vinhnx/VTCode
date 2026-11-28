@@ -118,13 +118,13 @@ impl DesktopView {
             self.backend = None;
         }
         if method == protocol::method::SESSION_CREATE
-            && let Some(draft) = self.first_submission.take()
+            && let Some(draft) = self.submissions.first_submission.take()
         {
-            self.retained_submission = Some(draft);
+            self.submissions.retained_submission = Some(draft);
         }
         self.error = Some(error);
         if method == protocol::method::TURN_SUBMIT {
-            let had_pending = self.pending_submission.is_some();
+            let had_pending = self.submissions.pending_submission.is_some();
             self.recover_pending_submission(false);
             if had_pending {
                 self.running = false;

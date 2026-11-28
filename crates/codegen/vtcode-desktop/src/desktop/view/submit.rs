@@ -42,7 +42,9 @@ impl DesktopView {
                 self.handle_desktop_slash_action(composer_controls::DesktopSlashAction::StopTurn, window, cx);
             return;
         }
-        if !self.submit_allowed() || self.attachment_panel.attachments_picker_open || self.retained_submission.is_some()
+        if !self.submit_allowed()
+            || self.attachment_panel.attachments_picker_open
+            || self.submissions.retained_submission.is_some()
         {
             return;
         }
@@ -91,7 +93,7 @@ impl DesktopView {
         };
         let sent = if self.selected_session_id.is_none() {
             if self.request_session_change(protocol::method::SESSION_CREATE, json!({ "title": null }), cx) {
-                self.first_submission = Some(draft);
+                self.submissions.first_submission = Some(draft);
                 self.status = rust_i18n::t!("app.composer.creating_session").to_string();
                 true
             } else {
@@ -154,8 +156,8 @@ impl DesktopView {
         }
         self.ensure_session_title(&session_id, &draft.prompt);
         self.push_submission_echo(&draft);
-        self.pending_submission = Some(draft);
-        self.pending_first_submission = false;
+        self.submissions.pending_submission = Some(draft);
+        self.submissions.pending_first_submission = false;
         self.transcript.follow_latest();
         self.running = true;
         self.turn_content_seen = false;
@@ -168,13 +170,13 @@ impl DesktopView {
     }
 
     pub(super) fn recover_pending_submission(&mut self, delivery_uncertain: bool) {
-        self.pending_first_submission = false;
-        if let Some(mut draft) = self.pending_submission.take() {
+        self.submissions.pending_first_submission = false;
+        if let Some(mut draft) = self.submissions.pending_submission.take() {
             draft.delivery_uncertain = delivery_uncertain;
             if !delivery_uncertain {
                 self.transcript.remove(&draft.echo_id);
             }
-            self.retained_submission = Some(draft);
+            self.submissions.retained_submission = Some(draft);
         }
     }
 
@@ -186,7 +188,7 @@ impl DesktopView {
         {
             return;
         }
-        if let Some(draft) = self.retained_submission.take() {
+        if let Some(draft) = self.submissions.retained_submission.take() {
             self.transcript.remove(&draft.echo_id);
             self.replace_composer_text(draft.prompt, window, cx);
             self.reset_history_recall();
