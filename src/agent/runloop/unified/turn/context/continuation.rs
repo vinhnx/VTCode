@@ -1,4 +1,7 @@
+mod closing_prose;
+
 use super::message_history::{last_user_message, last_user_message_index};
+use closing_prose::closing_prose;
 use vtcode_core::llm::provider as uni;
 
 /// Pushed when an interim/status reply (or a recap while tracker steps remain)
@@ -44,25 +47,6 @@ impl InterimTextContinuationDecision {
             is_relaxed_continuation: false,
         }
     }
-
-    fn with_relaxed(
-        should_continue: bool,
-        reason: &'static str,
-        is_interim_progress: bool,
-        last_user_follow_up: bool,
-        recent_tool_activity: bool,
-        last_user_requested_progressive_work: bool,
-    ) -> Self {
-        Self {
-            should_continue,
-            reason,
-            is_interim_progress,
-            last_user_follow_up,
-            recent_tool_activity,
-            last_user_requested_progressive_work,
-            is_relaxed_continuation: true,
-        }
-    }
 }
 
 pub(super) fn evaluate_interim_text_continuation(
@@ -90,15 +74,9 @@ pub(super) fn evaluate_interim_text_continuation(
         )
     };
 
-    let d_relaxed = |should_continue: bool, reason: &'static str| {
-        InterimTextContinuationDecision::with_relaxed(
-            should_continue,
-            reason,
-            is_interim_progress,
-            last_user_follow_up,
-            recent_tool_activity,
-            last_user_requested_progressive_work,
-        )
+    let d_relaxed = |should_continue: bool, reason: &'static str| InterimTextContinuationDecision {
+        is_relaxed_continuation: true,
+        ..d(should_continue, reason)
     };
 
     if planning_active {
@@ -151,7 +129,9 @@ pub(super) fn evaluate_interim_text_continuation(
 
     if !is_interim_progress {
         let not_conclusive = !last_clause_contains_conclusive_marker(&lower);
-        let has_relaxed_continuation_intent = has_relaxed_continuation_intent(&lower);
+        // Judge intent from the closing prose only: quoted instructions
+        // ("state the next step ...") mid-answer re-prompted a finished review.
+        let has_relaxed_continuation_intent = has_relaxed_continuation_intent(&closing_prose(&lower));
         // Relaxed: if the model just ran tools, or the user asked for progressive work,
         // and the text still contains a continuation-intent clause, treat long
         // analysis text as continuation-worthy even if it exceeded the strict

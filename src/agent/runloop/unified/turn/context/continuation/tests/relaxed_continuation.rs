@@ -100,6 +100,67 @@ fn relaxed_continuation_still_works_for_genuine_interim_progress() {
         "Genuine interim progress should still trigger continuation"
     );
 }
+fn prompt_review_history() -> Vec<uni::Message> {
+    vec![
+        uni::Message::user("show me VT Code system prompt and review it".to_string()),
+        uni::Message::assistant(String::new()).with_tool_calls(vec![uni::ToolCall::function(
+            "call_1".to_string(),
+            vtcode_core::config::constants::tools::EXEC_COMMAND.to_string(),
+            "{}".to_string(),
+        )]),
+        uni::Message::tool_response("call_1".to_string(), "pub const RULES: &str = ...".to_string()),
+    ]
+}
+
+/// A finished multi-paragraph review whose body quotes instruction text with
+/// continuation-intent phrasing ("state the next step"), while the closing
+/// paragraph is a plain outcome line without a conclusive keyword.
+fn quoted_rule_review(closing: &str) -> String {
+    let mut review = String::from("In `Auto` mode the identity is the Default profile.\n\n## Static core\n\n");
+    for index in 0..12 {
+        review.push_str(&format!(
+            "- Rule {index}: keep scope tight; state the next step in one sentence; update only touched files.\n"
+        ));
+    }
+    review.push_str("\n## Review\n\nOverall tight and cache-disciplined; label the style block separately.\n\n");
+    review.push_str(closing);
+    review
+}
+
+#[test]
+fn relaxed_continuation_ignores_intent_phrases_quoted_mid_answer() {
+    // Regression (session-vtcode-20261125T050554Z): ` next step ` inside the
+    // quoted prompt body re-prompted a finished review three times.
+    let review = quoted_rule_review("No checks run — source inspection only.\n");
+    assert!(review.len() > 800, "must exceed the interim-progress length cap");
+    let decision = evaluate_interim_text_continuation(false, false, &prompt_review_history(), &review, 0);
+    assert!(!decision.should_continue, "finished review must end the turn: {decision:?}");
+    assert_eq!(decision.reason, "non_interim_text");
+}
+
+#[test]
+fn relaxed_continuation_ignores_quoted_intent_in_crlf_answers() {
+    let review = quoted_rule_review("No checks run — source inspection only.\n").replace('\n', "\r\n");
+    let decision = evaluate_interim_text_continuation(false, false, &prompt_review_history(), &review, 0);
+    assert!(!decision.should_continue, "CRLF paragraphs must split too: {decision:?}");
+}
+
+#[test]
+fn relaxed_continuation_still_honors_intent_in_closing_paragraph() {
+    // Same long body; the closing prose announces more work, optionally
+    // followed by a trailing list or command block that must not hide it.
+    for closing in [
+        "Next I'll read compose.rs to finish the assembly order.\n",
+        "Next I'll update these files:\n\n- compose.rs\n- sections.rs\n",
+        "I'll run the prompt tests next:\n\n```\ncargo nextest run -p vtcode-core\n\n```\n",
+    ] {
+        let review = quoted_rule_review(closing);
+        let decision = evaluate_interim_text_continuation(false, false, &prompt_review_history(), &review, 0);
+        assert!(decision.should_continue, "closing intent must still continue for {closing:?}: {decision:?}");
+        assert_eq!(decision.reason, "recent_tool_activity_relaxed");
+    }
+}
+
 #[test]
 fn relaxed_continuation_stops_after_budget_exhausted() {
     // After MAX_CONSECUTIVE_RELAXED_CONTINuations, relaxed path should stop.
