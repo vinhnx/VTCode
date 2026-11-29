@@ -74,7 +74,7 @@ impl DesktopView {
                             current_label.clone(),
                             current_only,
                             Box::new(SidebarFilterCurrentWorkspace),
-                            !has_workspace,
+                            !has_workspace && !current_only,
                         )
                         .menu_with_check_and_disabled(
                             tags_filter_label.clone(),

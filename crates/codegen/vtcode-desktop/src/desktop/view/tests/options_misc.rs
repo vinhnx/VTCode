@@ -308,6 +308,8 @@ fn thread_browser_groups_current_workspace_first_at_full_window_size(cx: &mut Te
             browser_session("ancient", "/work/other", None, 0),
         ];
         view.selected_session_id = Some("cur-old".into());
+        view.preferences.sidebar_organization.grouping =
+            crate::desktop::sidebar_organization::ThreadGrouping::ByProject;
     });
 
     cx.update_window(window, |_, window, cx| {

@@ -78,6 +78,19 @@ fn rejects_overrides_colliding_with_fixed_chords(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_saved_ctrl_b_override_does_not_reset_the_shortcut_table(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        // Ctrl+B is a fixed DESKTOP alias, but it is not a reserved configurable
+        // chord: an upgrade must not reject the user's other saved overrides.
+        let overrides = BTreeMap::from([
+            ("model".to_string(), "ctrl-b".to_string()),
+            ("commands".to_string(), "ctrl-alt-p".to_string()),
+        ]);
+        assert!(bindings(&overrides, cx).is_ok());
+    });
+}
+
+#[gpui_kit::test]
 fn composer_context_chords_stay_with_their_commands(cx: &mut TestAppContext) {
     cx.update(|cx| {
         // The owner may keep its default or move away on its own.
@@ -167,8 +180,15 @@ fn every_modified_fixed_chord_is_reserved(cx: &mut TestAppContext) {
                     .collect::<Vec<_>>()
             })
             .collect();
+        // Ctrl+B is a fixed DESKTOP alias, not a deeper-context chord: a saved
+        // configurable override wins in the same context, so it must stay
+        // claimable rather than resetting the whole table on upgrade.
+        let shared_context_aliases: HashSet<String> = ["ctrl-b"]
+            .into_iter()
+            .map(|chord| gpui_kit::Keystroke::parse_with_os(chord, os).unwrap().unparse(os))
+            .collect();
         for chord in fixed {
-            if !chord.contains('-') {
+            if !chord.contains('-') || shared_context_aliases.contains(&chord) {
                 continue; // bare keys are rejected by the modifier rule
             }
             assert!(

@@ -4,12 +4,15 @@
 
 use super::super::*;
 
-/// Modified chords from the fixed table in [`init_keybindings`].
+/// Modified chords from the fixed table in [`init_keybindings`] whose fixed
+/// binding sits in a deeper context than a configurable rebind.
 /// `shortcuts::bindings()` rejects overrides colliding with these: the deeper
 /// fixed binding would shadow the rebind (e.g. `ctrl-m` opening the model
 /// picker instead of the rebound command while the composer is focused).
-/// Bare fixed chords need no entry — the modifier rule rejects them already.
-/// Keep in sync with the table below.
+/// `ctrl-b` is the deliberate exception: its DESKTOP alias shares a context
+/// with configurable commands, so a saved override wins instead of being
+/// discarded. Bare fixed chords need no entry — the modifier rule rejects
+/// them already. Keep in sync with the table below.
 pub(crate) const FIXED_RESERVED_CHORDS: &[&str] = &[
     // Function keys pass the configurable table's modifier rule, so the
     // tree-scoped rename chord needs an explicit entry (bare delete and
@@ -20,9 +23,10 @@ pub(crate) const FIXED_RESERVED_CHORDS: &[&str] = &[
     "ctrl-u",
     "ctrl-k",
     "ctrl-f",
-    // Also a fixed DESKTOP alias for ToggleSidebar; the composer keeps the
-    // deeper CLI `MoveLeft` binding.
-    "ctrl-b",
+    // `ctrl-b` is deliberately NOT reserved: it is a fixed DESKTOP alias for
+    // ToggleSidebar, but a saved configurable override must keep winning
+    // instead of failing validation and resetting the whole shortcut table.
+    // The composer's deeper `MoveLeft` binding still wins while it has focus.
     "ctrl-j",
     "alt-enter",
     "ctrl-m",

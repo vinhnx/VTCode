@@ -2,30 +2,50 @@
 
 use super::session_nav::step_highlight_order;
 use super::*;
+use crate::desktop::pinned::PinnedState;
+use crate::desktop::sidebar_organization::{SidebarOrganization, ThreadSort};
 use gpui_kit::component::menu::ContextMenuExt;
+
+/// Section identity shared with the sidebar's thread list.
+#[derive(Debug, PartialEq)]
+enum BrowserGroup {
+    Pinned,
+    Workspace(String),
+    All,
+}
 
 /// One flattened browser row. Group headers stay interleaved with their
 /// sessions so a single uniform virtual list renders the whole browser.
-/// Headers borrow their workspace from the session list through a
-/// representative index instead of cloning workspace strings per render.
 #[derive(Debug, PartialEq)]
 enum BrowserRow {
-    Group { index: usize, count: usize },
+    Group { label: BrowserGroup, count: usize },
     Session { index: usize, ordinal: usize },
 }
 
 /// Flatten sessions into browser rows: current workspace first, remaining
-/// groups alphabetical, sessions newest-first with unknown timestamps last.
-/// Pure over borrowed sessions so unit tests pin the order without a window.
-fn browser_rows(sessions: &[SessionSummary], current_workspace: Option<&str>) -> Vec<BrowserRow> {
+/// groups alphabetical, then the shared pin/sort choice and recency. Pure
+/// over borrowed sessions so unit tests pin the order without a window.
+fn browser_rows(
+    sessions: &[SessionSummary],
+    current_workspace: Option<&str>,
+    organization: &SidebarOrganization,
+    pins: &PinnedState,
+) -> Vec<BrowserRow> {
     let mut order: Vec<usize> = (0..sessions.len()).collect();
     order.sort_by(|&a, &b| {
         // Indices originate from `0..sessions.len()`, so both lookups hold.
         let (Some(a_session), Some(b_session)) = (sessions.get(a), sessions.get(b)) else {
             return std::cmp::Ordering::Equal;
         };
+        let pin_order = if organization.sort == ThreadSort::ManualOrder {
+            pins.thread_pin_index(&a_session.workspace, &a_session.session_id)
+                .cmp(&pins.thread_pin_index(&b_session.workspace, &b_session.session_id))
+        } else {
+            std::cmp::Ordering::Equal
+        };
         current_group_first(a_session.workspace.as_str(), b_session.workspace.as_str(), current_workspace)
             .then(a_session.workspace.cmp(&b_session.workspace))
+            .then(pin_order)
             .then(recency_order(a_session.updated_at, b_session.updated_at))
             .then(a_session.session_id.cmp(&b_session.session_id))
     });
@@ -39,7 +59,10 @@ fn browser_rows(sessions: &[SessionSummary], current_workspace: Option<&str>) ->
         if group != Some(session.workspace.as_str()) {
             group = Some(session.workspace.as_str());
             group_header = rows.len();
-            rows.push(BrowserRow::Group { index, count: 0 });
+            rows.push(BrowserRow::Group {
+                label: BrowserGroup::Workspace(session.workspace.clone()),
+                count: 0,
+            });
         }
         if let Some(BrowserRow::Group { count, .. }) = rows.get_mut(group_header) {
             *count += 1;
@@ -49,19 +72,63 @@ fn browser_rows(sessions: &[SessionSummary], current_workspace: Option<&str>) ->
     rows
 }
 
-/// Respect the shared grouping choice: `Flat` drops all section headers,
-/// while the default keeps the browser's workspace grouping.
+/// Respect the shared grouping choice. The sidebar projection borrows the raw
+/// list when no filter is active, so pinned-first mode re-derives its order
+/// here: pinned threads in the chosen sort, then recency for the remainder.
 fn visible_browser_rows(
     sessions: &[SessionSummary],
     current_workspace: Option<&str>,
-    grouping: ThreadGrouping,
+    organization: &SidebarOrganization,
+    pins: &PinnedState,
 ) -> Vec<BrowserRow> {
-    if grouping == ThreadGrouping::Flat {
-        (0..sessions.len())
+    match organization.grouping {
+        ThreadGrouping::Flat => (0..sessions.len())
             .map(|index| BrowserRow::Session { index, ordinal: index })
-            .collect()
-    } else {
-        browser_rows(sessions, current_workspace)
+            .collect(),
+        ThreadGrouping::ByProject => browser_rows(sessions, current_workspace, organization, pins),
+        ThreadGrouping::PinnedFirst => {
+            let mut order: Vec<usize> = (0..sessions.len()).collect();
+            order.sort_by(|&a, &b| {
+                let (Some(left), Some(right)) = (sessions.get(a), sessions.get(b)) else {
+                    return std::cmp::Ordering::Equal;
+                };
+                let left_pinned = pins.is_thread_pinned(&left.workspace, &left.session_id);
+                let right_pinned = pins.is_thread_pinned(&right.workspace, &right.session_id);
+                let pin_order = if organization.sort == ThreadSort::ManualOrder {
+                    pins.thread_pin_index(&left.workspace, &left.session_id)
+                        .cmp(&pins.thread_pin_index(&right.workspace, &right.session_id))
+                } else {
+                    std::cmp::Ordering::Equal
+                };
+                right_pinned
+                    .cmp(&left_pinned)
+                    .then(pin_order)
+                    .then(recency_order(left.updated_at, right.updated_at))
+                    .then(left.session_id.cmp(&right.session_id))
+            });
+            let pinned_count = order
+                .iter()
+                .take_while(|&&index| {
+                    sessions
+                        .get(index)
+                        .is_some_and(|session| pins.is_thread_pinned(&session.workspace, &session.session_id))
+                })
+                .count();
+            let mut rows = Vec::with_capacity(order.len() + 2);
+            if pinned_count > 0 {
+                rows.push(BrowserRow::Group { label: BrowserGroup::Pinned, count: pinned_count });
+            }
+            for (ordinal, &index) in order.iter().enumerate() {
+                if ordinal == pinned_count {
+                    rows.push(BrowserRow::Group {
+                        label: BrowserGroup::All,
+                        count: order.len() - pinned_count,
+                    });
+                }
+                rows.push(BrowserRow::Session { index, ordinal });
+            }
+            rows
+        }
     }
 }
 
@@ -72,9 +139,10 @@ fn visible_browser_rows(
 fn browser_session_order<'a>(
     sessions: &'a [SessionSummary],
     current_workspace: Option<&str>,
-    grouping: ThreadGrouping,
+    organization: &SidebarOrganization,
+    pins: &PinnedState,
 ) -> Vec<(usize, &'a str)> {
-    visible_browser_rows(sessions, current_workspace, grouping)
+    visible_browser_rows(sessions, current_workspace, organization, pins)
         .into_iter()
         .enumerate()
         .filter_map(|(row, entry)| match entry {
@@ -136,8 +204,12 @@ impl DesktopView {
         let next = {
             let current = self.browser_current_workspace();
             let filtered = self.context_sessions();
-            let sessions =
-                browser_session_order(&filtered, current.as_deref(), self.preferences.sidebar_organization.grouping);
+            let sessions = browser_session_order(
+                &filtered,
+                current.as_deref(),
+                &self.preferences.sidebar_organization,
+                &self.preferences.pinned,
+            );
             let order: Vec<&str> = sessions.iter().map(|(_, id)| *id).collect();
             step_highlight_order(&order, self.session_list.keyboard_focused_session.as_deref(), down)
                 .and_then(|position| sessions.get(position).map(|(row, id)| (*row, id.to_string())))
@@ -153,8 +225,12 @@ impl DesktopView {
         let next = {
             let current = self.browser_current_workspace();
             let filtered = self.context_sessions();
-            let sessions =
-                browser_session_order(&filtered, current.as_deref(), self.preferences.sidebar_organization.grouping);
+            let sessions = browser_session_order(
+                &filtered,
+                current.as_deref(),
+                &self.preferences.sidebar_organization,
+                &self.preferences.pinned,
+            );
             (if first { sessions.first() } else { sessions.last() }).map(|(row, id)| (*row, id.to_string()))
         };
         let Some((row, session_id)) = next else {
@@ -186,7 +262,13 @@ impl DesktopView {
         // for its representative indices, and rebuilding a pinned (sorted)
         // projection per visible row would allocate on every frame.
         let sessions = Rc::new(self.context_sessions().into_owned());
-        let rows = visible_browser_rows(&sessions, current.as_deref(), self.preferences.sidebar_organization.grouping);
+        let session_count = sessions.len();
+        let rows = visible_browser_rows(
+            &sessions,
+            current.as_deref(),
+            &self.preferences.sidebar_organization,
+            &self.preferences.pinned,
+        );
         let sizes = self.session_list.browser_row_sizes.get(rows.len(), row_height);
         let (primary, foreground, muted, popover) =
             (colors.primary, colors.foreground, colors.muted_foreground, colors.popover);
@@ -231,16 +313,22 @@ impl DesktopView {
                         move |view, visible_range, _, cx| {
                             visible_range
                                 .filter_map(|row| match rows.get(row)? {
-                                    BrowserRow::Group { index, count } => {
-                                        let workspace = sessions.get(*index)?.workspace.as_str();
-                                        let name = workspace_short_name(workspace).to_string();
-                                        Some(thread_section_header(
-                                            opaque_path_element_id("browser-group", workspace).into(),
-                                            name,
-                                            *count,
-                                            px(row_height),
-                                            &row_colors,
-                                        ))
+                                    BrowserRow::Group { label, count } => {
+                                        let (id, name) = match label {
+                                            BrowserGroup::Pinned => (
+                                                "browser-group-pinned".into(),
+                                                rust_i18n::t!("app.workspace.pinned_section").to_string(),
+                                            ),
+                                            BrowserGroup::Workspace(workspace) => (
+                                                opaque_path_element_id("browser-group", workspace).into(),
+                                                workspace_short_name(workspace).to_string(),
+                                            ),
+                                            BrowserGroup::All => (
+                                                "browser-group-all".into(),
+                                                rust_i18n::t!("app.workspace.section_all_threads").to_string(),
+                                            ),
+                                        };
+                                        Some(thread_section_header(id, name, *count, px(row_height), &row_colors))
                                     }
                                     BrowserRow::Session { index, ordinal } => {
                                         let session = sessions.get(*index)?;
@@ -284,7 +372,7 @@ impl DesktopView {
                                                 .when(keyboard_focused, |row| row.aria_active_descendant())
                                                 .aria_label(accessible_label.clone())
                                                 .aria_position_in_set(ordinal + 1)
-                                                .aria_size_of_set(view.context_sessions().len())
+                                                .aria_size_of_set(session_count)
                                                 .aria_selected(selected)
                                                 .h(px(row_height))
                                                 .w_full()
@@ -484,6 +572,10 @@ mod tests {
         }
     }
 
+    fn org(grouping: ThreadGrouping) -> SidebarOrganization {
+        SidebarOrganization { grouping, ..Default::default() }
+    }
+
     #[test]
     fn rows_pin_current_workspace_first_then_sort_alphabetical() {
         let sessions = vec![
@@ -491,11 +583,13 @@ mod tests {
             summary("alpha-old", "/work/alpha", Some(2)),
             summary("cur-old", "/work/current", Some(1)),
         ];
-        let rows = browser_rows(&sessions, Some("/work/current"));
+        let rows =
+            browser_rows(&sessions, Some("/work/current"), &org(ThreadGrouping::ByProject), &PinnedState::default());
         let groups: Vec<&str> = rows
             .iter()
             .filter_map(|row| match row {
-                BrowserRow::Group { index, .. } => Some(sessions[*index].workspace.as_str()),
+                BrowserRow::Group { label: BrowserGroup::Workspace(workspace), .. } => Some(workspace.as_str()),
+                BrowserRow::Group { .. } => None,
                 BrowserRow::Session { .. } => None,
             })
             .collect();
@@ -509,14 +603,80 @@ mod tests {
             summary("alpha-old", "/work/alpha", Some(2)),
             summary("cur-old", "/work/current", Some(1)),
         ];
-        let rows = visible_browser_rows(&sessions, Some("/work/current"), ThreadGrouping::Flat);
+        let rows =
+            visible_browser_rows(&sessions, Some("/work/current"), &org(ThreadGrouping::Flat), &PinnedState::default());
         assert_eq!(rows.len(), sessions.len(), "one list has no header rows");
         assert!(rows.iter().all(|row| matches!(row, BrowserRow::Session { .. })));
         assert_eq!(
-            browser_session_order(&sessions, Some("/work/current"), ThreadGrouping::Flat).len(),
+            browser_session_order(
+                &sessions,
+                Some("/work/current"),
+                &org(ThreadGrouping::Flat),
+                &PinnedState::default()
+            )
+            .len(),
             sessions.len(),
             "keyboard order skips nothing when there are no headers"
         );
+    }
+
+    #[test]
+    fn pinned_first_grouping_follows_the_shared_projection_order() {
+        // Sessions arrive in the sidebar projection's order: pinned first.
+        let sessions = vec![
+            summary("pin-new", "/work/alpha", Some(20)),
+            summary("pin-old", "/work/alpha", Some(10)),
+            summary("plain-new", "/work/beta", Some(30)),
+            summary("plain-old", "/work/beta", Some(5)),
+        ];
+        let mut pins = PinnedState::default();
+        assert!(pins.toggle_thread("/work/alpha", "pin-old"));
+        assert!(pins.toggle_thread("/work/alpha", "pin-new"));
+        let rows = visible_browser_rows(&sessions, None, &org(ThreadGrouping::PinnedFirst), &pins);
+        assert_eq!(
+            rows,
+            vec![
+                BrowserRow::Group { label: BrowserGroup::Pinned, count: 2 },
+                BrowserRow::Session { index: 0, ordinal: 0 },
+                BrowserRow::Session { index: 1, ordinal: 1 },
+                BrowserRow::Group { label: BrowserGroup::All, count: 2 },
+                BrowserRow::Session { index: 2, ordinal: 2 },
+                BrowserRow::Session { index: 3, ordinal: 3 },
+            ],
+            "pinned threads lead in pin order inside the browser, like the sidebar"
+        );
+    }
+
+    #[test]
+    fn by_project_grouping_honors_the_shared_sort_inside_a_group() {
+        let sessions = vec![
+            summary("pinned-older", "/work/alpha", Some(20)),
+            summary("pinned-newer", "/work/alpha", Some(10)),
+        ];
+        let mut pins = PinnedState::default();
+        assert!(pins.toggle_thread("/work/alpha", "pinned-older"));
+        assert!(pins.toggle_thread("/work/alpha", "pinned-newer"));
+        let manual = SidebarOrganization {
+            grouping: ThreadGrouping::ByProject,
+            sort: ThreadSort::ManualOrder,
+            ..Default::default()
+        };
+        let updated = SidebarOrganization {
+            grouping: ThreadGrouping::ByProject,
+            sort: ThreadSort::LastUpdated,
+            ..Default::default()
+        };
+        let ids = |organization: &SidebarOrganization| -> Vec<&str> {
+            browser_rows(&sessions, None, organization, &pins)
+                .into_iter()
+                .filter_map(|row| match row {
+                    BrowserRow::Session { index, .. } => Some(sessions[index].session_id.as_str()),
+                    BrowserRow::Group { .. } => None,
+                })
+                .collect()
+        };
+        assert_eq!(ids(&manual), ["pinned-newer", "pinned-older"]);
+        assert_eq!(ids(&updated), ["pinned-older", "pinned-newer"]);
     }
 
     #[test]
@@ -526,7 +686,7 @@ mod tests {
             summary("old", "/work/main", Some(10)),
             summary("new", "/work/main", Some(30)),
         ];
-        let rows = browser_rows(&sessions, None);
+        let rows = browser_rows(&sessions, None, &org(ThreadGrouping::ByProject), &PinnedState::default());
         let order: Vec<&str> = rows
             .iter()
             .filter_map(|row| match row {
@@ -543,7 +703,7 @@ mod tests {
             summary("b-id", "/work/main", Some(7)),
             summary("a-id", "/work/main", Some(7)),
         ];
-        let rows = browser_rows(&sessions, None);
+        let rows = browser_rows(&sessions, None, &org(ThreadGrouping::ByProject), &PinnedState::default());
         let order: Vec<&str> = rows
             .iter()
             .filter_map(|row| match row {
@@ -561,14 +721,20 @@ mod tests {
             summary("b1", "/work/beta", Some(1)),
             summary("a2", "/work/alpha", Some(3)),
         ];
-        let rows = browser_rows(&sessions, None);
+        let rows = browser_rows(&sessions, None, &org(ThreadGrouping::ByProject), &PinnedState::default());
         assert_eq!(
             rows,
             vec![
-                BrowserRow::Group { index: 2, count: 2 },
+                BrowserRow::Group {
+                    label: BrowserGroup::Workspace("/work/alpha".into()),
+                    count: 2
+                },
                 BrowserRow::Session { index: 2, ordinal: 0 },
                 BrowserRow::Session { index: 0, ordinal: 1 },
-                BrowserRow::Group { index: 1, count: 1 },
+                BrowserRow::Group {
+                    label: BrowserGroup::Workspace("/work/beta".into()),
+                    count: 1
+                },
                 BrowserRow::Session { index: 1, ordinal: 2 },
             ]
         );
@@ -576,7 +742,10 @@ mod tests {
 
     #[test]
     fn rows_stay_empty_without_sessions() {
-        assert!(browser_rows(&[], Some("/work/current")).is_empty());
+        assert!(
+            browser_rows(&[], Some("/work/current"), &org(ThreadGrouping::ByProject), &PinnedState::default())
+                .is_empty()
+        );
     }
 
     #[test]
@@ -611,7 +780,7 @@ mod tests {
             summary("b-only", "/work/beta", Some(20)),
             summary("a-new", "/work/alpha", Some(30)),
         ];
-        let order = browser_session_order(&sessions, None, ThreadGrouping::ByProject);
+        let order = browser_session_order(&sessions, None, &org(ThreadGrouping::ByProject), &PinnedState::default());
         assert_eq!(order, vec![(1, "a-new"), (2, "a-old"), (4, "b-only")]);
     }
 
@@ -622,12 +791,20 @@ mod tests {
             summary("b-only", "/work/beta", Some(20)),
             summary("a-new", "/work/alpha", Some(30)),
         ];
-        let order = browser_session_order(&sessions, Some("/work/beta"), ThreadGrouping::ByProject);
+        let order = browser_session_order(
+            &sessions,
+            Some("/work/beta"),
+            &org(ThreadGrouping::ByProject),
+            &PinnedState::default(),
+        );
         assert_eq!(order, vec![(1, "b-only"), (3, "a-new"), (4, "a-old")]);
     }
 
     #[test]
     fn session_order_stays_empty_without_sessions() {
-        assert!(browser_session_order(&[], Some("/work/current"), ThreadGrouping::Flat).is_empty());
+        assert!(
+            browser_session_order(&[], Some("/work/current"), &org(ThreadGrouping::Flat), &PinnedState::default())
+                .is_empty()
+        );
     }
 }

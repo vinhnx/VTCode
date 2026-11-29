@@ -18,6 +18,10 @@ fn browser_fixture(id: &str, workspace: &str, updated_at: Option<u64>) -> vtcode
 fn seed_browser_threads(view: &Entity<DesktopView>, cx: &mut gpui_kit::App) {
     view.update(cx, |view, _| {
         view.workspace = Some(PathBuf::from("/work/beta"));
+        // These tests pin by-project grouping; the browser now honors the
+        // shared sidebar choice instead of always grouping by workspace.
+        view.preferences.sidebar_organization.grouping =
+            crate::desktop::sidebar_organization::ThreadGrouping::ByProject;
         view.session_list.sessions = vec![
             browser_fixture("b-only", "/work/beta", Some(20)),
             browser_fixture("a-old", "/work/alpha", Some(10)),

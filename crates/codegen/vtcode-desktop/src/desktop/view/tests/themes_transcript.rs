@@ -51,6 +51,46 @@ fn command_palette_searches_all_loaded_sessions_and_workspace_files(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn sidebar_pinned_filter_does_not_hide_sessions_in_the_palette(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, _| {
+        view.backend = Some(BackendHandle { commands });
+        let make = |id: &str, title: &str| vtcode_desktop_protocol::SessionSummary {
+            session_id: id.to_owned(),
+            title: Some(title.to_owned()),
+            workspace: "/work".to_owned(),
+            completed: true,
+            resumable: true,
+            size_bytes: 0,
+            updated_at: Some(10),
+        };
+        view.workspace = Some(PathBuf::from("/work"));
+        view.session_list.sessions = vec![make("pinned", "Pinned thread"), make("plain", "Plain thread")];
+        assert!(view.preferences.pinned.toggle_thread("/work", "pinned"));
+    });
+    cx.update_window(window, |_, window, cx| window.dispatch_action(Box::new(super::super::SidebarFilterPinned), cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_command_palette(window, cx));
+        window.render_frame(cx);
+        view.update(cx, |view, cx| view.focus_palette_state(window, cx));
+        window.render_frame(cx);
+        let target = palette_action_id(&super::super::PaletteAction::LoadSession("plain".into()));
+        window.within("command-palette").input("Plain thread", cx);
+        window.render_frame(cx);
+        assert_eq!(
+            view.read(cx).palette_panel.palette.as_ref().unwrap().read(cx).matched_count(),
+            1,
+            "a sidebar-only filter must not remove an openable thread from the global palette"
+        );
+        assert_eq!(window.find(target).label(), Some("Open session: Plain thread"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn command_palette_caps_workspace_file_rows(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {

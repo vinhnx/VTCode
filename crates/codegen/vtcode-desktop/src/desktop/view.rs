@@ -84,7 +84,7 @@ use super::markdown::{
     render_selectable_output_text,
 };
 use super::sidebar_organization::{
-    SidebarRow, ThreadGrouping, ThreadSort, row_index_for_session, sidebar_rows, visible_sessions,
+    SidebarOrganization, SidebarRow, ThreadGrouping, ThreadSort, row_index_for_session, sidebar_rows, visible_sessions,
 };
 use super::strings::{app, bundle, display, i18n, key, key_context, keys};
 use super::transcript::{

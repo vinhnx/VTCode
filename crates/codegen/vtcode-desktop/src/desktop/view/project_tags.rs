@@ -256,6 +256,19 @@ impl DesktopView {
         )
     }
 
+    /// Sessions offered by the global command palette. Sidebar-only filters
+    /// (pinned, workspace scope, grouping, sort) must not hide or reorder
+    /// loaded threads there; tags and pin promotion keep their prior behavior.
+    pub(super) fn palette_sessions(&self) -> Cow<'_, [SessionSummary]> {
+        visible_sessions(
+            &self.session_list.sessions,
+            &self.preferences.pinned,
+            &self.preferences.workspace_tags,
+            self.workspace.as_ref().and_then(|path| path.to_str()),
+            &SidebarOrganization::default(),
+        )
+    }
+
     /// Workspaces visible under the active tag filter: pinned projects lead in
     /// pin order, then the recent list in MRU order. A pinned path that aged
     /// out of the recent list stays reachable here.
