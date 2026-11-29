@@ -65,7 +65,7 @@ pub(crate) fn planning_workflow_interview_ready(
 /// (session 20261127T101930Z asked one on a `commit` request). The refusal
 /// is a structured turn fact, not a reading of the answer's prose. A
 /// response carrying a plan still goes through the plan path.
-pub(crate) fn blocked_answer_skips_interview(
+pub(super) fn blocked_answer_skips_interview(
     processing_result: &crate::agent::runloop::unified::turn::context::TurnProcessingResult,
     response_text: Option<&str>,
     ended_on_safety_block: bool,

@@ -17,10 +17,10 @@ mod interview_forcing;
 #[path = "planning_workflow/interview_payload.rs"]
 mod interview_payload;
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingResult;
+use crate::agent::runloop::unified::turn::context::{TurnProcessingContext, TurnProcessingResult};
 use crate::agent::runloop::unified::turn::turn_processing::response_processing::extract_interview_questions;
-use gating::{InterviewGate, evaluate_interview_gate};
-pub(crate) use gating::{blocked_answer_skips_interview, planning_workflow_interview_ready};
+pub(crate) use gating::planning_workflow_interview_ready;
+use gating::{InterviewGate, blocked_answer_skips_interview, evaluate_interview_gate};
 use interview_forcing::{
     InterviewToolCallFilter, InterviewToolCallFilterPolicy, filter_interview_tool_calls,
     inject_planning_workflow_interview, maybe_append_planning_workflow_reminder,
@@ -34,6 +34,27 @@ use vtcode_core::llm::provider as uni;
 
 const MIN_PLANNING_WORKFLOW_TURNS_BEFORE_INTERVIEW: usize = 1;
 const PLANNING_WORKFLOW_REMINDER: &str = vtcode_core::prompts::system::PLANNING_WORKFLOW_IMPLEMENT_REMINDER;
+
+/// Turn-loop entry: forces the interview only while planning is active and
+/// the answer is not a plan-less refusal after a safety block.
+pub(crate) fn force_planning_interview_for_turn(
+    ctx: &mut TurnProcessingContext<'_>,
+    processing_result: TurnProcessingResult,
+    response_text: Option<&str>,
+) -> TurnProcessingResult {
+    let safety_blocked = ctx.harness_state.ended_on_safety_block();
+    if !ctx.is_planning_active() || blocked_answer_skips_interview(&processing_result, response_text, safety_blocked) {
+        return processing_result;
+    }
+    let conversation_len = ctx.working_history.len();
+    maybe_force_planning_workflow_interview(
+        processing_result,
+        response_text,
+        ctx.session_stats,
+        ctx.plan_session,
+        conversation_len,
+    )
+}
 
 pub(crate) fn maybe_force_planning_workflow_interview(
     processing_result: TurnProcessingResult,
