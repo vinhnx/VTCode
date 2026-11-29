@@ -2,8 +2,9 @@
 //!
 //! The card reads like a shell invocation: a `$` prompt, the command in the
 //! code font, and a quiet disclosure for long commands. Continuation lines
-//! align under the command text, not under the prompt, so a heredoc stays
-//! readable. The code preview keeps the shared height cap — the disclosure,
+//! align under the command text, not under the prompt; the prompt and indent
+//! are presentation only, so copy and assistive technology keep the raw
+//! command. The code preview keeps the shared height cap — the disclosure,
 //! not an unbounded block, owns the rest of a long command.
 
 use super::*;
@@ -34,11 +35,13 @@ pub(super) fn command_preview(command: &str, expanded: bool) -> CommandPreview {
 }
 
 /// Prefix the first line with a shell prompt and hang the rest under the
-/// command text, so a heredoc stays aligned. The result is presentation-only:
-/// callers keep the raw command for copy and assistive technology.
+/// command text. Both are presentation-only: callers keep the raw command for
+/// copy and assistive technology. `lines()` is used so a trailing newline does
+/// not paint a phantom indented blank line and CRLF endings are normalized.
 pub(super) fn prompt_command(visible: &str) -> String {
-    let mut prompted = String::with_capacity(visible.len() + 2 + visible.lines().count() * 2);
-    for (index, line) in visible.split('\n').enumerate() {
+    let lines: Vec<&str> = visible.lines().collect();
+    let mut prompted = String::with_capacity(visible.len() + 2 + lines.len() * 2);
+    for (index, line) in lines.into_iter().enumerate() {
         if index > 0 {
             prompted.push('\n');
         }

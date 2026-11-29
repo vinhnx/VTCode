@@ -159,6 +159,9 @@ fn long_command_code_block_keeps_the_shared_height_cap(cx: &mut TestAppContext) 
                 TranscriptItem::new("capped-command".into(), "tool".into(), "Run command".into(), "done".into());
             item.command = Some(command.into());
             item.expanded = true;
+            // The short preview fits by construction; expand it so the test
+            // actually exercises the shared code-block height cap.
+            item.command_expanded = true;
             view.transcript.push(item);
         });
         window.render_frame(cx);
@@ -256,6 +259,13 @@ fn command_preview_paints_a_prompt_without_leaking_it_into_the_label() {
         "$ printf 'one'\n  printf 'two'"
     );
     assert_eq!(super::super::transcript_command::prompt_command("echo one"), "$ echo one");
+    // A trailing newline is not a command line: no phantom indented blank.
+    assert_eq!(super::super::transcript_command::prompt_command("echo one\necho two\n"), "$ echo one\n  echo two");
+    // CRLF commands use the same line model as the preview cutoff.
+    assert_eq!(
+        super::super::transcript_command::prompt_command("echo one\r\necho two\r\n"),
+        "$ echo one\n  echo two"
+    );
 }
 
 #[gpui_kit::test]

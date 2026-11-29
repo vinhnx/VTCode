@@ -685,6 +685,11 @@ impl Transcript {
                 item.has_list = existing.has_list;
             }
             item.expanded = existing.expanded;
+            // Per-surface disclosures are reader state, not projected content:
+            // a streaming status/output update must not collapse a command or
+            // output the reader deliberately opened.
+            item.command_expanded = existing.command_expanded;
+            item.output_expanded = existing.output_expanded;
             if item.is_notice() && existing.is_notice() {
                 item.notice_is_diagnostic = existing.notice_is_diagnostic;
                 item.notice_stack.clone_from(&existing.notice_stack);
