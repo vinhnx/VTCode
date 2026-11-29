@@ -15,8 +15,8 @@ use tokio::sync::{Mutex, Semaphore};
 use tracing::{Instrument, Span, warn};
 use url::Url;
 
+use super::SUPPORTED_PROTOCOL_VERSIONS;
 use super::rmcp_client::{auto_lifecycle_mode, latest_protocol_version};
-use super::{LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS};
 
 use vtcode_config::auth::McpOAuthService;
 use vtcode_config::mcp::{McpAllowListConfig, McpHttpHandshakeMode, McpProviderConfig, McpTransportConfig};
@@ -93,7 +93,7 @@ impl McpProvider {
                     sandbox_context.clone(),
                 )
                 .await?;
-                (client, LATEST_PROTOCOL_VERSION.to_string())
+                (client, latest_protocol_version().to_string())
             }
             McpTransportConfig::Http(http) => {
                 if !SUPPORTED_PROTOCOL_VERSIONS

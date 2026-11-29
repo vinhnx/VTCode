@@ -7,13 +7,13 @@ use anstyle::Color as AnsiColorEnum;
 /// - Handling tool code fence markers
 /// - Message styling and prefixes
 use std::cmp::min;
-use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::super::types::{InlineMessageKind, InlineSegment, InlineTextStyle};
 use super::{CollapsedPaste, Session, message::MessageLine};
 use crate::tui::config::constants::ui;
 use crate::tui::ui::tui::types::InlineLinkRange;
+use vtcode_commons::preview::tail_lines;
 
 const USER_PREFIX: &str = "";
 const INLINE_JSON_COLLAPSE_BYTES: usize = 50_000;
@@ -42,22 +42,6 @@ fn is_large_json_payload(kind: InlineMessageKind, text: &str, line_count: usize)
     };
 
     text.len() >= INLINE_JSON_COLLAPSE_BYTES || effective_lines >= ui::INLINE_JSON_COLLAPSE_LINE_THRESHOLD
-}
-
-fn tail_lines(text: &str, limit: usize) -> Vec<&str> {
-    if limit == 0 {
-        return Vec::new();
-    }
-
-    let mut buffer: VecDeque<&str> = VecDeque::with_capacity(limit);
-    for line in text.lines() {
-        if buffer.len() == limit {
-            buffer.pop_front();
-        }
-        buffer.push_back(line);
-    }
-
-    buffer.into_iter().collect()
 }
 
 impl Session {

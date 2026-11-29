@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::hash_map::Entry;
+use vtcode_commons::message_timestamp::{ElapsedUnit, elapsed_tiers};
 
 impl Transcript {
     /// Groups restored archive rows into synthetic turns: each `final_answer`
@@ -422,35 +423,24 @@ fn summarize_turn_files<'a>(
 }
 
 /// Compact duration for the completion footer's elapsed stamp: seconds under
-/// a minute, minutes and seconds under an hour, hours and minutes beyond —
-/// symbol units stay locale-neutral across all shipped translations.
+/// a minute, minutes and seconds under an hour, hours and minutes beyond.
+///
+/// Tier boundaries live in `vtcode-commons` so the CLI symbols and these
+/// localized catalog entries cannot drift apart; this surface only maps each
+/// shared unit to its translation key.
 pub(in crate::desktop) fn humanize_elapsed(seconds: i64) -> String {
-    const MINUTE: i64 = 60;
-    const HOUR: i64 = 3600;
-    let seconds = seconds.max(0);
-    if seconds < MINUTE {
-        return rust_i18n::t!("app.transcript.elapsed_seconds", n = seconds).to_string();
+    let (value, unit, remainder) = elapsed_tiers(u64::try_from(seconds).unwrap_or(0));
+    let primary = localized_elapsed(value, unit);
+    match remainder {
+        None => primary,
+        Some((value, unit)) => format!("{primary} {}", localized_elapsed(value, unit)),
     }
-    if seconds < HOUR {
-        let minutes = seconds / MINUTE;
-        let rest = seconds % MINUTE;
-        if rest == 0 {
-            return rust_i18n::t!("app.transcript.elapsed_minutes", n = minutes).to_string();
-        }
-        return format!(
-            "{} {}",
-            rust_i18n::t!("app.transcript.elapsed_minutes", n = minutes),
-            rust_i18n::t!("app.transcript.elapsed_seconds", n = rest),
-        );
+}
+
+fn localized_elapsed(value: u64, unit: ElapsedUnit) -> String {
+    match unit {
+        ElapsedUnit::Seconds => rust_i18n::t!("app.transcript.elapsed_seconds", n = value).to_string(),
+        ElapsedUnit::Minutes => rust_i18n::t!("app.transcript.elapsed_minutes", n = value).to_string(),
+        ElapsedUnit::Hours => rust_i18n::t!("app.transcript.elapsed_hours", n = value).to_string(),
     }
-    let hours = seconds / HOUR;
-    let minutes = (seconds % HOUR) / MINUTE;
-    if minutes == 0 {
-        return rust_i18n::t!("app.transcript.elapsed_hours", n = hours).to_string();
-    }
-    format!(
-        "{} {}",
-        rust_i18n::t!("app.transcript.elapsed_hours", n = hours),
-        rust_i18n::t!("app.transcript.elapsed_minutes", n = minutes),
-    )
 }

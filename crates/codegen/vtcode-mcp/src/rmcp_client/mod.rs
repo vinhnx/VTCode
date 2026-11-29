@@ -61,8 +61,8 @@ pub(crate) fn peer_cache_config(provider_name: &str) -> ClientCacheConfig {
 /// Central pinned MCP protocol versions (typed rmcp counterparts).
 ///
 /// The string counterparts live in `vtcode-config::mcp`
-/// (`MCP_STABLE_PROTOCOL_VERSION`, `MCP_LEGACY_PROTOCOL_VERSION`); keep both
-/// sides aligned when the spec publishes a new stable revision.
+/// (`MCP_STABLE_PROTOCOL_VERSION`, `MCP_LEGACY_PROTOCOL_VERSION`); a contract
+/// test in `lib.rs` fails if either side drifts.
 /// (`SUPPORTED_PROTOCOL_VERSIONS` in `lib.rs` instead tracks rmcp's known
 /// versions and is pinned to them by test.)
 pub(crate) fn stable_protocol_version() -> rmcp::model::ProtocolVersion {

@@ -74,7 +74,11 @@ use std::ffi::OsString;
 use std::fmt::Write;
 
 /// MCP protocol version constants
-pub(crate) const LATEST_PROTOCOL_VERSION: &str = "2026-07-28";
+///
+/// The opening-offer version comes from the typed rmcp counterpart
+/// (`rmcp_client::latest_protocol_version`); this list is the wire-visible
+/// vocabulary for config validation and is pinned to rmcp's known versions by
+/// `supported_protocol_versions_cover_known_rmcp_versions_newest_first`.
 pub(crate) const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
     &["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -395,6 +399,20 @@ mod tests {
             known_newest_first.as_slice(),
             "supported MCP versions must track rmcp's known versions, newest first"
         );
+    }
+
+    #[test]
+    fn shared_protocol_version_strings_match_typed_rmcp_versions() {
+        use crate::rmcp_client::{latest_protocol_version, legacy_fallback_protocol_version, stable_protocol_version};
+        use vtcode_config::mcp::{MCP_LEGACY_PROTOCOL_VERSION, MCP_STABLE_PROTOCOL_VERSION};
+
+        // The config crate cannot depend on rmcp, so its wire strings and the
+        // typed rmcp versions live in different crates. Pin them here so a
+        // single-sided bump fails the build instead of silently changing the
+        // version offered to one transport class only.
+        assert_eq!(MCP_STABLE_PROTOCOL_VERSION, stable_protocol_version().as_str());
+        assert_eq!(MCP_LEGACY_PROTOCOL_VERSION, legacy_fallback_protocol_version().as_str());
+        assert_eq!(SUPPORTED_PROTOCOL_VERSIONS[0], latest_protocol_version().as_str());
     }
 
     #[test]

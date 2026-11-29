@@ -19,32 +19,67 @@ pub fn format_message_time(now: DateTime<Local>) -> String {
     now.format("%-I:%M %p").to_string()
 }
 
+/// Display unit of one elapsed-time tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElapsedUnit {
+    /// Seconds, used below the one-minute boundary.
+    Seconds,
+    /// Minutes, used below the one-hour boundary.
+    Minutes,
+    /// Hours, used at and above the one-hour boundary.
+    Hours,
+}
+
+impl ElapsedUnit {
+    /// Locale-neutral symbol used by surfaces without an i18n layer.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Seconds => "s",
+            Self::Minutes => "m",
+            Self::Hours => "h",
+        }
+    }
+}
+
+/// Decompose an elapsed second count into at most two display tiers
+/// (`(primary, unit, optional remainder)`).
+///
+/// Zero remainder parts are omitted by returning `None`, so each surface only
+/// has to map the units to its own presentation (compact symbols here, locale
+/// catalog keys in the desktop app). Keeping the boundary arithmetic here
+/// means a tier change is made once instead of being mirrored in every renderer.
+#[must_use]
+pub fn elapsed_tiers(seconds: u64) -> (u64, ElapsedUnit, Option<(u64, ElapsedUnit)>) {
+    const MINUTE: u64 = 60;
+    const HOUR: u64 = 3600;
+    if seconds < MINUTE {
+        return (seconds, ElapsedUnit::Seconds, None);
+    }
+    if seconds < HOUR {
+        let rest = seconds % MINUTE;
+        let remainder = (rest != 0).then_some((rest, ElapsedUnit::Seconds));
+        return (seconds / MINUTE, ElapsedUnit::Minutes, remainder);
+    }
+    let rest = (seconds % HOUR) / MINUTE;
+    let remainder = (rest != 0).then_some((rest, ElapsedUnit::Minutes));
+    (seconds / HOUR, ElapsedUnit::Hours, remainder)
+}
+
 /// Format a turn duration the way footers and outcome lines display it.
 ///
 /// Compact clock symbols with zero parts omitted: `42s`, `13m 24s`, `1h 5m`.
 /// The desktop app renders the same tiers through its locale catalogs; this
 /// plain-symbol shape serves the CLI surfaces that have no i18n layer.
+#[must_use]
 pub fn format_turn_elapsed(duration: Duration) -> String {
-    const MINUTE: u64 = 60;
-    const HOUR: u64 = 3600;
-    let seconds = duration.as_secs();
-    if seconds < MINUTE {
-        return format!("{seconds}s");
+    let (value, unit, remainder) = elapsed_tiers(duration.as_secs());
+    let mut out = format!("{value}{}", unit.as_str());
+    if let Some((value, unit)) = remainder {
+        out.push(' ');
+        out.push_str(&format!("{value}{}", unit.as_str()));
     }
-    if seconds < HOUR {
-        let minutes = seconds / MINUTE;
-        let rest = seconds % MINUTE;
-        if rest == 0 {
-            return format!("{minutes}m");
-        }
-        return format!("{minutes}m {rest}s");
-    }
-    let hours = seconds / HOUR;
-    let minutes = (seconds % HOUR) / MINUTE;
-    if minutes == 0 {
-        return format!("{hours}h");
-    }
-    format!("{hours}h {minutes}m")
+    out
 }
 
 /// Build the full footer line for a turn's final agent response
@@ -139,6 +174,24 @@ mod tests {
         assert_eq!(format_turn_elapsed(Duration::from_secs(90)), "1m 30s");
         assert_eq!(format_turn_elapsed(Duration::from_secs(3600)), "1h");
         assert_eq!(format_turn_elapsed(Duration::from_secs(3900)), "1h 5m");
+    }
+
+    #[test]
+    fn elapsed_tiers_are_boundary_safe_and_zero_parts_omitted() {
+        use ElapsedUnit as U;
+
+        for (seconds, expected) in [
+            (0, (0, U::Seconds, None)),
+            (59, (59, U::Seconds, None)),
+            (60, (1, U::Minutes, None)),
+            (90, (1, U::Minutes, Some((30, U::Seconds)))),
+            (3599, (59, U::Minutes, Some((59, U::Seconds)))),
+            (3600, (1, U::Hours, None)),
+            (3900, (1, U::Hours, Some((5, U::Minutes)))),
+            (86_400, (24, U::Hours, None)),
+        ] {
+            assert_eq!(elapsed_tiers(seconds), expected, "{seconds}s");
+        }
     }
 
     #[test]

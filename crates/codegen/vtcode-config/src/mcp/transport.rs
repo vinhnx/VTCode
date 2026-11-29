@@ -64,8 +64,8 @@ pub struct McpStdioServerConfig {
 /// Pinned MCP protocol versions (single source of truth for version strings).
 ///
 /// The typed rmcp counterparts live in `vtcode-mcp` (`stable_protocol_version`,
-/// `legacy_fallback_protocol_version`); keep both sides aligned when the spec
-/// publishes a new stable revision.
+/// `legacy_fallback_protocol_version`); a contract test there fails if either
+/// side drifts.
 pub const MCP_STABLE_PROTOCOL_VERSION: &str = "2025-11-25";
 pub const MCP_LEGACY_PROTOCOL_VERSION: &str = "2024-11-05";
 
