@@ -191,6 +191,158 @@ fn keyboard_can_expand_tool_and_copy_command_without_row_selection(cx: &mut Test
     .unwrap();
 }
 
+#[gpui_kit::test]
+fn long_command_previews_three_lines_and_discloses_the_rest(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let command = (0..6).map(|index| format!("echo line-{index}")).collect::<Vec<_>>().join("\n");
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            let mut item = TranscriptItem::new("preview".into(), "tool".into(), "Ran command".into(), "done".into());
+            item.command = Some(command.clone().into());
+            item.expanded = true;
+            view.transcript.push(item);
+        });
+        window.render_frame(cx);
+        let surface = window.find("tool-command-surface-preview");
+        assert_eq!(
+            surface.label(),
+            Some(command.as_str()),
+            "the accessible label keeps the full command behind the preview"
+        );
+        let toggle = window.find("tool-command-expand-preview");
+        assert_eq!(toggle.role(), Some(gpui_kit::Role::Button));
+        assert_eq!(toggle.label(), Some("Show full command"));
+        let collapsed_height = surface.bounds().size.height;
+
+        window.click("tool-command-expand-preview", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("tool-command-expand-preview").label(), Some("Hide full command"));
+        let expanded_height = window.find("tool-command-surface-preview").bounds().size.height;
+        assert!(
+            expanded_height > collapsed_height,
+            "full command replaces the short preview: {collapsed_height:?} -> {expanded_height:?}"
+        );
+
+        window.click("tool-command-expand-preview", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("tool-command-expand-preview").label(), Some("Show full command"));
+    })
+    .unwrap();
+}
+
+#[test]
+fn command_preview_hides_the_fourth_line_and_later_until_expanded() {
+    use super::super::transcript_command::command_preview;
+
+    let three = "one\ntwo\nthree";
+    let four = "one\ntwo\nthree\nfour";
+    let collapsed_three = command_preview(three, false);
+    assert_eq!(collapsed_three.visible, three);
+    assert!(!collapsed_three.has_more, "three lines fit the preview");
+
+    let collapsed_four = command_preview(four, false);
+    assert_eq!(collapsed_four.visible, "one\ntwo\nthree", "the fourth line is behind the disclosure");
+    assert!(collapsed_four.has_more);
+
+    let expanded_four = command_preview(four, true);
+    assert_eq!(expanded_four.visible, four, "the disclosure reveals the whole command");
+    assert!(expanded_four.has_more, "the disclosure stays available while expanded");
+}
+
+#[test]
+fn command_preview_paints_a_prompt_without_leaking_it_into_the_label() {
+    assert_eq!(
+        super::super::transcript_command::prompt_command("printf 'one'\nprintf 'two'"),
+        "$ printf 'one'\n  printf 'two'"
+    );
+    assert_eq!(super::super::transcript_command::prompt_command("echo one"), "$ echo one");
+}
+
+#[gpui_kit::test]
+fn short_command_needs_no_disclosure(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let command = "printf 'one'\nprintf 'two'";
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            let mut item = TranscriptItem::new("prompt".into(), "tool".into(), "Ran command".into(), "done".into());
+            item.command = Some(command.into());
+            item.expanded = true;
+            view.transcript.push(item);
+        });
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("tool-command-surface-prompt").label(),
+            Some(command),
+            "copy and assistive tech see the command unchanged"
+        );
+        assert!(window.try_find("tool-command-expand-prompt").is_none(), "a short command needs no disclosure");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn keyboard_can_toggle_the_full_command(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let command = (0..5).map(|index| format!("echo {index}")).collect::<Vec<_>>().join("\n");
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            let mut item =
+                TranscriptItem::new("keyboard-preview".into(), "tool".into(), "Ran command".into(), "done".into());
+            item.command = Some(command.into());
+            item.expanded = true;
+            view.transcript.push(item);
+        });
+        window.render_frame(cx);
+        focus_element_by_tab(window, "tool-command-expand-keyboard-preview", cx);
+        assert_eq!(window.find("tool-command-expand-keyboard-preview").focused(), Some(true));
+        window.press("enter", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("tool-command-expand-keyboard-preview").label(), Some("Hide full command"));
+        assert!(
+            view.read(cx)
+                .transcript
+                .items()
+                .any(|item| item.id == "keyboard-preview" && item.command_expanded),
+            "the toggle is owned by the transcript row"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn command_card_groups_the_prompt_and_captured_output(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            let mut item = TranscriptItem::new("grouped".into(), "tool".into(), "Ran printf".into(), "running".into());
+            item.command = Some("printf 'hello'\necho one\necho two\necho three".into());
+            item.output = Some("hello".into());
+            item.expanded = true;
+            view.transcript.push(item);
+        });
+        window.render_frame(cx);
+        let card = window.find("tool-command-card-grouped").bounds();
+        let code = window.find("tool-command-surface-grouped").bounds();
+        let toggle = window.find("tool-command-expand-grouped").bounds();
+        let output = window.find("tool-output-grouped").bounds();
+        assert!(
+            (code.left() - toggle.left()).abs() <= px(1.) && (code.left() - output.left()).abs() <= px(1.),
+            "prompt, disclosure, and output share one spine: {code:?} {toggle:?} {output:?}"
+        );
+        assert!(
+            card.left() <= code.left() && code.right() <= card.right(),
+            "code stays inside the card: {card:?} {code:?}"
+        );
+        assert!(
+            card.left() <= output.left() && output.right() <= card.right(),
+            "output shares the card: {card:?} {output:?}"
+        );
+        assert!(output.top() > code.bottom(), "output follows the command: {code:?} {output:?}");
+        assert_eq!(window.find("tool-output-grouped").label(), Some("hello"));
+    })
+    .unwrap();
+}
+
 fn projected_command(id: &str, aggregated_output: &str) -> vtcode_exec_events::ThreadItem {
     use vtcode_exec_events::*;
     ThreadItem {

@@ -96,6 +96,21 @@ impl Transcript {
         }
     }
 
+    /// Reveal the full shell command behind a tool row's short command preview.
+    /// The row stays expanded: only the command's own height changes, so the
+    /// following transcript still needs a remeasure and tail follow pause.
+    pub fn toggle_tool_command(&mut self, id: &str) {
+        if let Some(index) = self.items.iter().rposition(|item| item.id == id && item.is_tool()) {
+            if let Some(item) = self.items.get_mut(index) {
+                item.command_expanded.toggle();
+            }
+            self.bump_revision();
+            self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);
+            self.layout_changes
+                .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+        }
+    }
+
     /// Expand one tool row's inline output tail into a wrapped, vertically
     /// scrollable code view so long single-line output can be read in place.
     pub fn toggle_tool_output(&mut self, id: &str) {

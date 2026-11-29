@@ -67,6 +67,10 @@ pub(crate) struct TranscriptItem {
     /// Whether the inline tool output tail is shown as a wrapped, scrollable
     /// code view instead of a single horizontally clipped line.
     pub output_expanded: bool,
+    /// Whether the full shell command is shown instead of its short preview.
+    /// Independent of `expanded` (which owns the whole tool row) so collapsing
+    /// and reopening a row keeps the reader's place in a long command.
+    pub command_expanded: bool,
     /// Whether this notice row carries collapsible operational details behind
     /// a Show/Hide toggle. Every notice with a body now offers this CTA; the
     /// collapsed state shows only a short lead line.
@@ -266,6 +270,7 @@ impl TranscriptItem {
             has_list: false,
             expanded: false,
             output_expanded: false,
+            command_expanded: false,
             collapsible_details: false,
             notice_markdown: false,
             notice_is_diagnostic: false,

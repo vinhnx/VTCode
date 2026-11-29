@@ -208,113 +208,131 @@ impl DesktopView {
         if item.expanded {
             let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
             let full_output = inspector::output_with_truncation_notice(&output, item.output_truncated);
-            panel = panel.child(
-                div()
+            let has_command = item.command.is_some();
+            let details = div()
+                .w_full()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(themes::layout::gap::COMPACT)
+                .when_some(item.command.as_ref(), |details, command| {
+                    details.child(self.render_tool_command(item, command, cx))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(themes::layout::gap::COMPACT)
+                        .when(item.shows_inline_tail(), |row| {
+                            let label = rust_i18n::t!(if item.output_expanded {
+                                "app.transcript.hide_details"
+                            } else {
+                                "app.transcript.show_details"
+                            })
+                            .to_string();
+                            row.child(
+                                desktop_ghost_button(format!("tool-output-expand-{}", item.id))
+                                    .accessibility_label(label.clone())
+                                    .tooltip(label.clone())
+                                    .xsmall()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.transcript.toggle_tool_output(&tail_id);
+                                        cx.notify();
+                                    }))
+                                    .child(label)
+                                    .child(transcript_chevron_lane(item.output_expanded)),
+                            )
+                        })
+                        .child(
+                            desktop_ghost_button(format!("copy-tool-output-{}", item.id))
+                                .icon(IconName::Copy)
+                                .accessibility_label(
+                                    rust_i18n::t!("app.transcript.copy_output_for", title = item.title.to_string())
+                                        .to_string(),
+                                )
+                                .tooltip(if item.output_truncated {
+                                    rust_i18n::t!("app.inspector.copy_loaded_notice").to_string()
+                                } else {
+                                    rust_i18n::t!("app.transcript.copy_full_output").to_string()
+                                })
+                                .xsmall()
+                                .on_click(move |_, window, app| {
+                                    app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                        full_output.to_string(),
+                                    ));
+                                    crate::desktop::notifications::copied_to_clipboard(window, app);
+                                }),
+                        )
+                        .when(item.has_output() || item.has_archived_output(), |row| {
+                            row.child(Self::tool_output_cta(item, cx))
+                        })
+                        .when(item.is_running_tool() && item.activity_category == Some(ToolCategory::Run), |row| {
+                            row.child(Self::tool_terminal_cta(item, cx))
+                        }),
+                )
+                .when(item.shows_inline_tail(), |details| {
+                    let output_excerpt = inspector::output_with_truncation_notice(
+                        &tool_tail.unwrap_or_else(|| inspector::compact_output_tail(&output)),
+                        item.output_truncated,
+                    );
+                    details.child(
+                        div()
+                            .id(format!("tool-output-{}", item.id))
+                            .role(gpui_kit::Role::Label)
+                            .aria_label(output_excerpt.clone())
+                            .test_support()
+                            .when(!has_command, |tail| {
+                                // Without a command there is no card: keep the
+                                // standalone output tile aligned under the title.
+                                tail.ml_6().px_3().py_2().rounded_md().bg(colors.secondary)
+                            })
+                            // Inside the card, match the command's inset so
+                            // prompt, disclosure, and output share one spine.
+                            .when(has_command, |tail| tail.pl_1())
+                            .mt_1()
+                            .when(item.output_expanded, |tail| {
+                                // Wrapped code view with the shared height cap
+                                // and vertical scrollbar for long output.
+                                tail.child(div().id(format!("tool-output-expanded-{}", item.id)).test_support().child(
+                                    render_code_preview(
+                                        format!("tool-output-expanded-view-{}", item.id),
+                                        "output.txt",
+                                        output_excerpt.clone(),
+                                        cx,
+                                    ),
+                                ))
+                            })
+                            .when(!item.output_expanded, |tail| {
+                                tail.overflow_hidden()
+                                    .overflow_x_scroll()
+                                    .whitespace_nowrap()
+                                    .text_color(colors.muted_foreground)
+                                    .font_family(cx.theme().mono_font_family.clone())
+                                    .text_size(cx.theme().mono_font_size)
+                                    .child(render_output_text(&output_excerpt))
+                            }),
+                    )
+                })
+                .child(self.render_mcp_app_previews(item, cx))
+                .child(self.render_computer_previews(item, cx));
+            // A shell invocation and its output share one quiet card: the
+            // prompt, disclosure, and captured text read as a single object.
+            if has_command {
+                let card = div()
                     .w_full()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(themes::layout::gap::COMPACT)
-                    .when_some(item.command.as_ref(), |panel, command| {
-                        panel.child(self.render_tool_command(item, command, cx))
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .gap(themes::layout::gap::COMPACT)
-                            .when(item.shows_inline_tail(), |row| {
-                                let label = rust_i18n::t!(if item.output_expanded {
-                                    "app.transcript.hide_details"
-                                } else {
-                                    "app.transcript.show_details"
-                                })
-                                .to_string();
-                                row.child(
-                                    desktop_ghost_button(format!("tool-output-expand-{}", item.id))
-                                        .accessibility_label(label.clone())
-                                        .tooltip(label.clone())
-                                        .xsmall()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.transcript.toggle_tool_output(&tail_id);
-                                            cx.notify();
-                                        }))
-                                        .child(label)
-                                        .child(transcript_chevron_lane(item.output_expanded)),
-                                )
-                            })
-                            .child(
-                                desktop_ghost_button(format!("copy-tool-output-{}", item.id))
-                                    .icon(IconName::Copy)
-                                    .accessibility_label(
-                                        rust_i18n::t!("app.transcript.copy_output_for", title = item.title.to_string())
-                                            .to_string(),
-                                    )
-                                    .tooltip(if item.output_truncated {
-                                        rust_i18n::t!("app.inspector.copy_loaded_notice").to_string()
-                                    } else {
-                                        rust_i18n::t!("app.transcript.copy_full_output").to_string()
-                                    })
-                                    .xsmall()
-                                    .on_click(move |_, window, app| {
-                                        app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                            full_output.to_string(),
-                                        ));
-                                        crate::desktop::notifications::copied_to_clipboard(window, app);
-                                    }),
-                            )
-                            .when(item.has_output() || item.has_archived_output(), |row| {
-                                row.child(Self::tool_output_cta(item, cx))
-                            })
-                            .when(item.is_running_tool() && item.activity_category == Some(ToolCategory::Run), |row| {
-                                row.child(Self::tool_terminal_cta(item, cx))
-                            }),
-                    )
-                    .when(item.shows_inline_tail(), |panel| {
-                        let output_excerpt = inspector::output_with_truncation_notice(
-                            &tool_tail.unwrap_or_else(|| inspector::compact_output_tail(&output)),
-                            item.output_truncated,
-                        );
-                        panel.child(
-                            div()
-                                .id(format!("tool-output-{}", item.id))
-                                .role(gpui_kit::Role::Label)
-                                .aria_label(output_excerpt.clone())
-                                .test_support()
-                                // Align under the title: status icon plus the row gap.
-                                .ml_6()
-                                .px_3()
-                                .py_2()
-                                .rounded_md()
-                                .bg(colors.secondary)
-                                .when(item.output_expanded, |tail| {
-                                    // Wrapped code view with the shared height cap
-                                    // and vertical scrollbar for long output.
-                                    tail.child(
-                                        div().id(format!("tool-output-expanded-{}", item.id)).test_support().child(
-                                            render_code_preview(
-                                                format!("tool-output-expanded-view-{}", item.id),
-                                                "output.txt",
-                                                output_excerpt.clone(),
-                                                cx,
-                                            ),
-                                        ),
-                                    )
-                                })
-                                .when(!item.output_expanded, |tail| {
-                                    tail.overflow_hidden()
-                                        .overflow_x_scroll()
-                                        .whitespace_nowrap()
-                                        .text_color(colors.muted_foreground)
-                                        .font_family(cx.theme().mono_font_family.clone())
-                                        .text_size(cx.theme().mono_font_size)
-                                        .child(render_output_text(&output_excerpt))
-                                }),
-                        )
-                    })
-                    .child(self.render_mcp_app_previews(item, cx))
-                    .child(self.render_computer_previews(item, cx)),
-            );
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(themes::soft_edge_color(&colors))
+                    .bg(colors.popover)
+                    .p_3()
+                    .child(details);
+                panel = panel.child(div().id(format!("tool-command-card-{}", item.id)).test_support().child(card));
+            } else {
+                panel = panel.child(details);
+            }
         }
         panel.into_any_element()
     }

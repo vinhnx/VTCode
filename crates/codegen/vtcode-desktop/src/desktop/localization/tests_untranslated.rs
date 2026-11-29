@@ -158,6 +158,21 @@ fn update_install_copy_resolves_in_every_language() {
 }
 
 #[test]
+fn command_preview_copy_resolves_in_every_language() {
+    // English literals by design until full translations ship.
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for key in ["app.transcript.show_full_command", "app.transcript.hide_full_command"] {
+            let text = rust_i18n::t!(key, locale = locale).to_string();
+            assert!(!text.is_empty(), "{locale}/{key}");
+            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
+        }
+    }
+    assert_eq!(rust_i18n::t!("app.transcript.show_full_command", locale = "en").to_string(), "Show full command");
+    assert_eq!(rust_i18n::t!("app.transcript.hide_full_command", locale = "en").to_string(), "Hide full command");
+}
+
+#[test]
 fn terminal_colors_copy_resolves_in_every_language() {
     // English literals by design until full translations ship: this pins
     // resolution (no assert_ne).
