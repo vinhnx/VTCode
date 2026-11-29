@@ -101,10 +101,11 @@ pub trait ProviderSpec {
 
     /// Construct a boxed [`LLMProvider`] from the given configuration.
     ///
-    /// The concrete provider type is checked at this boundary by `Self` (which
-    /// implements [`ProviderSpec`]). Per-provider prompt-cache settings are
-    /// consumed through the loaded [`PromptCachingConfig`], so this factory
-    /// boundary does not carry a provider-specific settings type.
+    /// The concrete provider type is constrained to [`ProviderSpec`] here and
+    /// construction is dispatched through `Self::PROVIDER_KEY`. Per-provider
+    /// prompt-cache settings are consumed through the loaded
+    /// [`PromptCachingConfig`], so this factory boundary does not carry a
+    /// provider-specific settings type.
     fn create_provider(
         api_key: String,
         model: String,
