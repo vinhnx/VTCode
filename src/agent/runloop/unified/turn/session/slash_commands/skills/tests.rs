@@ -12,7 +12,10 @@ use vtcode_core::core::agent::config::{RuntimeModelSelection, build_runtime_agen
 use vtcode_core::skills::{Skill, SkillManifest};
 use vtcode_core::tools::ToolRegistry;
 
-use super::outcome::{configured_tool_profile, skill_invocation_status_message, skill_runtime_for_session};
+use super::outcome::{
+    configured_tool_profile, skill_command_completed_event, skill_invocation_status_message, skill_runtime_for_session,
+};
+use vtcode_core::exec::events::{HarnessEventItem, HarnessEventKind, ThreadEvent, ThreadItemDetails};
 
 #[test]
 fn skill_runtime_profile_comes_from_effective_config() {
@@ -80,4 +83,41 @@ fn command_skills_use_slash_alias_in_status() {
 #[test]
 fn non_command_skills_use_skill_name_in_status() {
     assert_eq!(skill_invocation_status_message("rust-skills"), "Running rust-skills...");
+}
+
+fn skill_event_item(event: ThreadEvent) -> HarnessEventItem {
+    let ThreadEvent::ItemCompleted(completed) = event else {
+        panic!("expected completed harness item");
+    };
+    assert!(completed.item.id.starts_with("harness-"));
+    let ThreadItemDetails::Harness(item) = completed.item.details else {
+        panic!("expected harness details");
+    };
+    assert_eq!(item.event, HarnessEventKind::SkillCommandCompleted);
+    *item
+}
+
+#[test]
+fn skill_command_event_records_success_without_error_text() {
+    let item = skill_event_item(skill_command_completed_event("rust-skills", None));
+    assert_eq!(item.status.as_deref(), Some("completed"));
+    assert_eq!(item.message.as_deref(), Some("skill 'rust-skills' completed"));
+}
+
+#[test]
+fn skill_command_event_failure_is_plain_redacted_and_bounded() {
+    let secret = concat!("sk-", "test1234567890abcdef");
+    let error = format!("\x1b[31mprovider rejected key {secret}\x1b[0m: {}", "x".repeat(2_000));
+    let item = skill_event_item(skill_command_completed_event("cmd-review", Some(&error)));
+    assert_eq!(item.status.as_deref(), Some("failed"));
+    let message = item.message.expect("failure message");
+    assert!(
+        message.starts_with("skill 'cmd-review' failed: provider rejected key [REDACTED_SECRET]"),
+        "{message}"
+    );
+    assert!(!message.contains(secret));
+    assert!(!message.contains('\x1b'));
+    assert!(message.ends_with('…'));
+    let prefix_chars = "skill 'cmd-review' failed: ".chars().count();
+    assert!(message.chars().count() <= prefix_chars + 500, "{}", message.chars().count());
 }

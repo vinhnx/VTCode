@@ -704,6 +704,7 @@ impl AtifTrajectoryBuilder {
                         | crate::HarnessEventKind::SessionMessageSent
                         | crate::HarnessEventKind::SessionMessageReceived
                         | crate::HarnessEventKind::SessionMessageExpired
+                        | crate::HarnessEventKind::SkillCommandCompleted
                 ) {
                     for (key, value) in [
                         ("task_id", h.task_id.as_ref()),

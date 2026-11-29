@@ -243,6 +243,7 @@ pub(super) fn harness_title(event: &HarnessEventKind) -> &'static str {
         HarnessEventKind::SessionMessageSent => "Session message sent",
         HarnessEventKind::SessionMessageReceived => "Session message received",
         HarnessEventKind::SessionMessageExpired => "Session message expired",
+        HarnessEventKind::SkillCommandCompleted => "Skill command finished",
     }
 }
 
@@ -275,7 +276,8 @@ pub(super) fn harness_status_label(event: &HarnessEventKind) -> &'static str {
         | HarnessEventKind::BackgroundSubprocessCompleted
         | HarnessEventKind::SessionMessageSent
         | HarnessEventKind::SessionMessageReceived
-        | HarnessEventKind::SessionMessageExpired => "completed",
+        | HarnessEventKind::SessionMessageExpired
+        | HarnessEventKind::SkillCommandCompleted => "completed",
     }
 }
 

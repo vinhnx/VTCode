@@ -356,6 +356,13 @@ pub(super) fn human_event_line(event: &ThreadEvent) -> Option<String> {
                     vtcode_core::exec::events::HarnessEventKind::SessionMessageExpired => {
                         style("[MESSAGE EXPIRED]").yellow().bold()
                     }
+                    vtcode_core::exec::events::HarnessEventKind::SkillCommandCompleted => {
+                        if item.status.as_deref() == Some("failed") {
+                            style("[SKILL FAILED]").red().bold()
+                        } else {
+                            style("[SKILL]").green().bold()
+                        }
+                    }
                 };
                 let detail = match (item.message.as_deref(), item.path.as_deref()) {
                     (Some(message), Some(path)) => format!("{message}: {path}"),

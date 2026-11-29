@@ -24,7 +24,9 @@ pub fn harness_is_user_visible(kind: &HarnessEventKind) -> bool {
         | SnapshotCreated
         | DelegatedAgentStatus
         | SessionMessageSent
-        | SessionMessageReceived => false,
+        | SessionMessageReceived
+        // The command already rendered its own result or error line.
+        | SkillCommandCompleted => false,
         SessionMessageExpired
         | TurnBlocked
         | BlockedRecoveryStarted

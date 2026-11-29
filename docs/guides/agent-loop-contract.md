@@ -209,6 +209,10 @@ terminal `ToolLatencyRecorded` harness observation per executed invocation, carr
 the canonical error category when the invocation failed or recovered. Legacy retry/recovered event variants remain
 readable, but new executions do not emit redundant per-retry terminal observations.
 
+`/skills use` runs in a side loop outside any turn, so it emits no `turn.*` events. Each run instead records one
+`SkillCommandCompleted` harness item with status `completed` or `failed`; a failure message is ANSI-stripped, redacted,
+and capped at 500 characters. The item is hidden from the transcript because the command already rendered its result.
+
 Parallel read-only calls consume any existing streamed invocation ID and emit the same canonical invocation and output
 completion events as serial calls. Completion belongs to the execution future, including when the group is drained after
 interruption, so turn teardown cannot label an executed call as unexecuted.

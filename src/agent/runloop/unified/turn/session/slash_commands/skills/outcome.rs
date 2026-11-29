@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use vtcode_core::exec::events::{
+    HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ThreadEvent, ThreadItem, ThreadItemDetails,
+};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::tools::handlers::ToolModelCapabilities;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
@@ -70,6 +73,15 @@ pub(super) async fn apply_skill_command_outcome(
             let duration_ms = started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
             collector.record_skill_execution(skill_name.clone(), duration_ms, run_result.is_ok());
 
+            // The side loop runs outside any turn: record its outcome so a
+            // `/skills use` run is never missing from the event log (session
+            // 20261127T101930Z lost two queued skill runs without a trace).
+            if let Some(emitter) = ctx.harness_emitter {
+                let error = run_result.as_ref().err().map(|error| format!("{error:#}"));
+                if let Err(emit_error) = emitter.emit(skill_command_completed_event(&skill_name, error.as_deref())) {
+                    tracing::warn!(error = %emit_error, skill = %skill_name, "failed to record skill command event");
+                }
+            }
             match run_result {
                 Ok(result) => {
                     drop(loading_spinner);
@@ -134,6 +146,32 @@ pub(super) async fn apply_skill_command_outcome(
             Ok(SlashCommandControl::Continue)
         }
     }
+}
+
+/// Longest failure text, in characters, a skill command event carries.
+const SKILL_EVENT_ERROR_MAX_CHARS: usize = 500;
+
+/// Durable record of a `/skills use` run, which executes in the skill side
+/// loop outside any turn. Failure text is ANSI-stripped, redacted, and
+/// bounded; the skill's own output stays in conversation history.
+pub(super) fn skill_command_completed_event(skill_name: &str, error: Option<&str>) -> ThreadEvent {
+    let mut item = HarnessEventItem::new(HarnessEventKind::SkillCommandCompleted);
+    item.status = Some(if error.is_some() { "failed" } else { "completed" }.to_string());
+    item.message = Some(match error {
+        Some(error) => {
+            let plain = vtcode_commons::sanitizer::redact_secrets(vtcode_commons::ansi::strip_ansi(error));
+            let bounded = vtcode_commons::formatting::truncate_within(plain.trim(), SKILL_EVENT_ERROR_MAX_CHARS, "…");
+            format!("skill '{skill_name}' failed: {bounded}")
+        }
+        None => format!("skill '{skill_name}' completed"),
+    });
+    ThreadEvent::ItemCompleted(ItemCompletedEvent {
+        item: ThreadItem {
+            context: None,
+            id: format!("harness-{}", uuid::Uuid::new_v4()),
+            details: ThreadItemDetails::Harness(Box::new(item)),
+        },
+    })
 }
 
 pub(super) fn skill_invocation_status_message(skill_name: &str) -> String {

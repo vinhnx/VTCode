@@ -614,6 +614,7 @@ fn harness_visibility_pins_every_kind() {
         DelegatedAgentStatus,
         SessionMessageSent,
         SessionMessageReceived,
+        SkillCommandCompleted,
     ] {
         assert!(!harness_is_user_visible(&kind), "{kind:?} stays out of the transcript");
     }

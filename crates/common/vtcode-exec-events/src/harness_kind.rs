@@ -61,4 +61,8 @@ pub enum HarnessEventKind {
     SessionMessageReceived,
     /// A mailbox message expired before delivery.
     SessionMessageExpired,
+    /// A `/skills use` command finished in the skill side loop, outside any
+    /// turn. `status` is `completed` or `failed`; the item records the skill
+    /// so the run is never missing from the event log.
+    SkillCommandCompleted,
 }
