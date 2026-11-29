@@ -440,6 +440,62 @@ the live update path must first seed the counter from the restored maximum. The 
 total, and cover the case with a test that constructs two independent producers — a single-emitter test cannot observe a
 collision.
 
+## 24. Event Streams Pass Through the Lifecycle Guard
+
+Every `ThreadEvent` funnel (`HarnessEventEmitter`, `ExecEventRecorder`) admits events through one
+`vtcode_exec_events::LifecycleGuard` held by `ExecutionContextTracker`. The guard enforces the turn/item contract that
+used to live only in call-site convention: no item event after the first terminal turn event, at most one
+`item.completed` per id, no re-start of a completed id, and a `turn.started` before any terminal event.
+
+- **Repair, then report**: open items are closed before the terminal event, duplicate completions are dropped, a missing
+  `turn.started` is synthesized, and each repair is reported as a `lifecycle.*` Warning diagnostic that bypasses the
+  guard. Never repair silently, and never add a call-site close that the guard would also perform.
+- **Exemptions are explicit**: Harness, diagnostic, skill, rewind and background-completion items may occur with no open
+  turn; `turn.blocked` annotates and never ends a turn.
+- **One contract**: do not add a parallel lifecycle type; new funnels construct a `LifecycleGuard` and call `admit`.
+  `LifecycleGuard::audit` checks a recorded stream offline.
+
+**Violation**: an item event after `turn.completed`; two `item.completed` for one id; a new emitter that writes events
+without admitting them.
+
+**Remediation**: route the emitter through `admit`, and add the violating sequence to
+`crates/common/vtcode-exec-events/src/lifecycle_guard/tests.rs` (the exhaustive 8^5 test must stay green).
+
+## 25. Safeguard Refusals Are Typed, Not Parsed
+
+A tool call refused by a safeguard (planning workflow, safety validation) carries
+`vtcode_commons::SafeguardDenial { kind, message }` through the `anyhow` chain. Classification
+(`classify_anyhow_error`), the failure diagnosis, and the safety-block accounting read the typed denial first.
+
+- **Prose matching is a fallback only**: the substring matchers remain for producers that do not carry the type yet, and
+  log at `debug` when they fire so typed coverage can be measured. Do not add new prose matchers; wrap the new producer
+  with `anyhow::Error::new(SafeguardDenial { .. })`.
+- **Typed errors survive context layers**: `downcast_ref` sees through `.context()`, so adding context never hides the
+  denial.
+
+**Violation**: a new refusal path that only returns `anyhow!("... blocked ...")`; a classifier that matches the message
+of an error that has a typed carrier.
+
+**Remediation**: construct the `SafeguardDenial` at the producer and cover the producer-to-classification round trip.
+
+## 26. Response Bodies Are Read Through Bounds
+
+`reqwest::Response::text()` and `::bytes()` are disallowed by `clippy.toml` because they buffer an unbounded body. Read
+bodies with `vtcode_commons::http_body` (`read_text_limited`, `read_body_limited`, `read_json_limited`,
+`read_text_excerpt`), which reject an oversized `Content-Length` up front and stop pulling chunks at the cap. Streaming
+loops over `bytes_stream`/`chunk` must call `check_sse_tail_bound` (or an equivalent bound) after draining complete
+events, so a peer that never sends a boundary fails closed.
+
+- **Pick the cap by role**: `ERROR_BODY_LIMIT_BYTES` for diagnostics, `CONTROL_BODY_LIMIT_BYTES` for OAuth and registry
+  responses, `API_BODY_LIMIT_BYTES` for ordinary API payloads.
+- **Known limit**: direct `Response::json()` calls in individual LLM provider adapters are not yet routed through
+  `read_json_limited` (`parse_json_response` and `provider_base::handle_response` are). They are not covered by the
+  clippy ban.
+
+**Violation**: a new `.text().await` on a response; a stream loop whose buffer only grows.
+
+**Remediation**: use the helper with the role-appropriate cap and add a body-over-the-cap test.
+
 ---
 
 ## Enforcement

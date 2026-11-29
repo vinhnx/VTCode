@@ -198,16 +198,20 @@ impl MarketplaceRegistry {
                 bail!(
                     "Failed to fetch manifest from GitHub API: HTTP {} - {}",
                     response.status(),
-                    response.text().await.unwrap_or_default()
+                    vtcode_commons::http_body::read_text_excerpt(
+                        response,
+                        vtcode_commons::http_body::ERROR_BODY_LIMIT_BYTES
+                    )
+                    .await
                 );
             }
         }
 
         // Parse the GitHub API response
-        let json_response: Value = response
-            .json()
-            .await
-            .with_context(|| format!("Failed to parse GitHub API response for {owner}/{repo}"))?;
+        let json_response: Value =
+            vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES)
+                .await
+                .with_context(|| format!("Failed to parse GitHub API response for {owner}/{repo}"))?;
 
         // Extract the content from the response
         let content_encoded = json_response
@@ -285,10 +289,10 @@ impl MarketplaceRegistry {
             bail!("Failed to fetch remote manifest: HTTP {}", response.status());
         }
 
-        let content = response
-            .text()
-            .await
-            .with_context(|| format!("Failed to read response body from {url}"))?;
+        let content =
+            vtcode_commons::http_body::read_text_limited(response, vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES)
+                .await
+                .with_context(|| format!("Failed to read response body from {url}"))?;
 
         parse_json_with_context(&content, &format!("remote manifest: {url}"))
     }

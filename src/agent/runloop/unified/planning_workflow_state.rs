@@ -485,17 +485,15 @@ pub(crate) const PLAN_PRIMARY_AGENT_NAME: &str = "plan";
 
 /// Refresh the session header badge to the plan agent so the user sees Plan
 /// mode as soon as planning is confirmed, not only after the turn ends.
+///
+/// Badge only, on purpose: the mid-turn `start_planning` path has no runloop
+/// header copy in scope, and leaving that copy on the previous agent is what
+/// lets the end-of-turn harness switch retag inputs queued in the meantime
+/// (`PrimaryAgentDisplay::publish_harness_switch` reads it as `previous`).
+/// Every other writer goes through `primary_agent_display`.
 pub(crate) fn apply_plan_agent_header(handle: &InlineHandle) {
     let color = vtcode_config::constants::ui::AGENT_COLOR_PLAN.to_string();
     handle.set_primary_agent(Some(PLAN_PRIMARY_AGENT_NAME.to_string()), Some(color));
-}
-
-/// Refresh the session header badge to an arbitrary primary agent. Used for
-/// execution restore after planning and for selected plan agents that carry a
-/// custom display name.
-pub(crate) fn apply_agent_header(handle: &InlineHandle, name: &str, color: Option<String>) {
-    let color = color.filter(|c| !c.trim().is_empty());
-    handle.set_primary_agent(Some(name.to_string()), color);
 }
 
 /// Header display name to apply when planning ends. Prefer the restore target

@@ -205,6 +205,7 @@ pub mod improvements_registry_ext;
 pub mod output_spooler;
 pub mod pattern_engine;
 pub mod request_response;
+pub mod spool_reference;
 pub mod unified_error;
 pub mod untrusted_data;
 

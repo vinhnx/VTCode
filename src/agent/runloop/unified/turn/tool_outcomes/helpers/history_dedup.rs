@@ -386,10 +386,7 @@ pub(super) fn navigation_evidence(
     };
     // Spool output may be a head/tail preview, and the model-facing response
     // can replace it with a reference. Neither establishes positioned rows.
-    if output
-        .get("spool_path")
-        .and_then(serde_json::Value::as_str)
-        .is_some_and(|path| !path.trim().is_empty())
+    if vtcode_core::tools::spool_reference::result_has_spool_reference(output)
         || ["truncated", "output_truncated", "is_truncated", "result_ref_only"]
             .iter()
             .any(|key| output.get(key).and_then(serde_json::Value::as_bool) == Some(true))

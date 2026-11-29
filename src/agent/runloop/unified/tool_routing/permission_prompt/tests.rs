@@ -7,10 +7,35 @@ use super::{
     extract_shell_approval_scope_signature, extract_shell_command_text, extract_shell_persistent_approval_prefix_rule,
     format_command_preview_lines, lowercase_first_action, push_capped_context_line,
     render_shell_persistent_approval_prefix_entry, shell_allows_persistent_decisions, shell_command_preview_lines,
-    shell_environment_row, shell_permission_cache_suffix, tool_permission_header_lines, tool_permission_prompt_kind,
-    tool_permission_title, truncate_arg_preview,
+    shell_environment_row, shell_permission_cache_suffix, shell_run_uses_nested_shell, tool_permission_header_lines,
+    tool_permission_prompt_kind, tool_permission_title, truncate_arg_preview,
 };
 use crate::agent::runloop::unified::tool_routing::shell_approval::PersistentApprovalTarget;
+
+/// Persistent approval must never be offered for a nested shell, whatever way
+/// the `c` flag is spelled or wrapped.
+#[test]
+fn nested_shell_detection_covers_clustered_flags_and_wrapped_shells() {
+    let words = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect::<Vec<_>>();
+    for nested in [
+        words(&["bash", "-c", "ls"]),
+        words(&["bash", "-lic", "ls"]),
+        words(&["bash", "-icl", "ls"]),
+        words(&["bash", "-x", "-c", "ls"]),
+        words(&["env", "bash", "-c", "ls"]),
+        words(&["dash", "-c", "ls"]),
+        words(&["fish", "--command", "ls"]),
+    ] {
+        assert!(shell_run_uses_nested_shell(&nested), "{nested:?}");
+    }
+    for plain in [
+        words(&["ls", "-la"]),
+        words(&["cargo", "check"]),
+        words(&["python", "-c", "print(1)"]),
+    ] {
+        assert!(!shell_run_uses_nested_shell(&plain), "{plain:?}");
+    }
+}
 
 #[test]
 fn command_session_extracts_command_when_action_is_run() {

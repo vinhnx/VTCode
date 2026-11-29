@@ -27,6 +27,11 @@ pub use self::model::{
     APPROVAL_CACHE_MAX_ENTRIES, ApprovalCacheConfig, PermissionPromptHandler, ToolConstraints, ToolExecutionDecision,
     ToolPolicyConfig,
 };
+pub use self::shell_approval::{
+    DEFAULT_APPROVAL_SCOPE_SIGNATURE, KNOWN_MUTATING_COMMANDS, MUTATING_OPTION_HINTS, SHELL_APPROVAL_SCOPE_MARKER,
+    command_looks_like_readonly_path_query, is_probable_workspace_path, shell_command_words_match_prefix,
+    shell_program_basename, split_shell_approval_entry, strip_default_approval_scope,
+};
 
 /// Memoized compiled approval regexes, keyed by the exact pattern list, so we
 /// don't recompile `Regex::new` on every approval-policy check.
@@ -57,26 +62,6 @@ const AUTO_ALLOW_TOOLS: &[&str] = &[
     "git_status",
     "git_diff",
     "git_log",
-];
-
-const SHELL_APPROVAL_SCOPE_MARKER: &str = "|sandbox_permissions=";
-const DEFAULT_APPROVAL_SCOPE_SIGNATURE: &str = "sandbox_permissions=\"use_default\"|additional_permissions=null";
-const KNOWN_MUTATING_COMMANDS: &[&str] = &[
-    "awk", "cargo", "chmod", "chown", "cp", "curl", "dd", "install", "ln", "mkdir", "mv", "perl", "python", "python3",
-    "rm", "rmdir", "rsync", "ruby", "sh", "bash", "zsh", "tee", "touch", "truncate", "wget",
-];
-const MUTATING_OPTION_HINTS: &[&str] = &[
-    "--delete",
-    "--exec",
-    "--in-place",
-    "--output",
-    "--remove",
-    "--write",
-    "-delete",
-    "-exec",
-    "-execdir",
-    "-i",
-    "-o",
 ];
 
 #[cfg(test)]

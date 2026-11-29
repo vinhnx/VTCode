@@ -31,6 +31,10 @@ pub use items::{
     ReasoningItem, ThreadItem, ThreadItemDetails, ToolCallStatus, ToolInvocationItem, ToolOutcome, ToolOutputItem,
     WebSearchItem, tool_outcome_from_status,
 };
+pub mod lifecycle_guard;
+pub use lifecycle_guard::{
+    Admission, EXEC_SESSION_OUTPUT_ITEM_SUFFIX, LifecycleGuard, RepairPolicy, Violation, ViolationKind,
+};
 pub mod matrix;
 pub mod planning;
 pub mod trace;

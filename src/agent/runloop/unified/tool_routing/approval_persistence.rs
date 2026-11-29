@@ -1,31 +1,14 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
+use vtcode_core::tool_policy::{
+    DEFAULT_APPROVAL_SCOPE_SIGNATURE, shell_command_words_match_prefix, split_shell_approval_entry,
+};
 use vtcode_core::tools::registry::ToolRegistry;
 
 use super::permission_prompt::{
     extract_shell_approval_command_prefix_words, extract_shell_approval_scope_signature,
     render_shell_persistent_approval_prefix_entry,
 };
-
-const SHELL_APPROVAL_SCOPE_MARKER: &str = "|sandbox_permissions=";
-const DEFAULT_SHELL_APPROVAL_SCOPE_SIGNATURE: &str = "sandbox_permissions=\"use_default\"|additional_permissions=null";
-
-fn shell_command_words_match_prefix(command_words: &[String], prefix_words: &[String]) -> bool {
-    command_words.len() >= prefix_words.len()
-        && prefix_words
-            .iter()
-            .zip(command_words.iter())
-            .all(|(prefix, command)| prefix == command)
-}
-
-fn split_persisted_shell_approval_prefix(entry: &str) -> (&str, Option<&str>) {
-    if let Some(index) = entry.find(SHELL_APPROVAL_SCOPE_MARKER) {
-        let (prefix, scoped) = entry.split_at(index);
-        (prefix, Some(&scoped[1..]))
-    } else {
-        (entry, None)
-    }
-}
 
 pub(super) fn shell_command_has_persisted_approval_prefix(
     tool_registry: &ToolRegistry,
@@ -43,10 +26,9 @@ pub(super) fn shell_command_has_persisted_approval_prefix(
         .map(|entry| entry.trim())
         .filter(|entry| !entry.is_empty())
         .any(|entry| {
-            let (prefix_text, entry_scope_signature) = split_persisted_shell_approval_prefix(entry);
+            let (prefix_text, entry_scope_signature) = split_shell_approval_entry(entry);
             let prefix_words = shell_words::split(prefix_text).ok();
-            let scope_matches =
-                entry_scope_signature.unwrap_or(DEFAULT_SHELL_APPROVAL_SCOPE_SIGNATURE) == scope_signature;
+            let scope_matches = entry_scope_signature.unwrap_or(DEFAULT_APPROVAL_SCOPE_SIGNATURE) == scope_signature;
 
             scope_matches
                 && prefix_words

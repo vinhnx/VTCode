@@ -374,21 +374,40 @@ fn collect_output_destinations(script: &str, destinations: &mut Vec<String>, dep
     }
 }
 
-/// Return the inline script of a literal `sh`/`bash`/`zsh` invocation.
+/// Shell programs whose `-c` argument is an inline script.
 ///
-/// Shell short options cluster freely (`-c`, `-lc`, `-ilc`, `-lic`, `-icl`,
-/// `-x -c`), so matching a fixed list misses valid forms. In every cluster the
-/// `c` option takes the *next* argument as the script, regardless of the other
-/// letters around it. Program runner prefixes are unwrapped with the shared
-/// helper so a wrapped interpreter (`env bash -c '…'`) is not skipped either.
-pub(crate) fn shell_inline_script(command: &[String]) -> Option<&str> {
-    let command = super::dangerous_commands::unwrap_command_prefix(command)?;
-    let executable = command.first()?;
+/// This is the one shell-name list for the safety perimeter. Recognition only
+/// widens scrutiny, so a shell with a different grammar (`fish`) is included:
+/// its script is still analyzed, and anything the Bash grammar cannot parse
+/// fails closed.
+const INLINE_SCRIPT_SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
+
+/// Whether `executable` (a bare name or a path) names a shell that accepts an
+/// inline script through `-c`.
+pub fn is_inline_script_shell(executable: &str) -> bool {
     let name = std::path::Path::new(executable)
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    if !matches!(name, "sh" | "bash" | "zsh") {
+        .unwrap_or(executable);
+    INLINE_SCRIPT_SHELLS.contains(&name)
+}
+
+/// Return the inline script of a literal shell invocation (see
+/// [`is_inline_script_shell`]).
+///
+/// Shell short options cluster freely (`-c`, `-lc`, `-ilc`, `-lic`, `-icl`,
+/// `-x -c`), so matching a fixed list misses valid forms. In every cluster the
+/// `c` option marks the invocation as inline. The script is the first argument
+/// after it that is not itself an option, so `bash -c -x '…'`,
+/// `bash -c -o pipefail '…'` and `bash -c -- '…'` expose the real script and
+/// not the option. A bare `-` ends option parsing just like `--` (the next
+/// token is the script even when it starts with a dash), and a bare `+` is a
+/// short-option toggle to skip. Program runner prefixes are unwrapped with the
+/// shared helper so a wrapped interpreter (`env bash -c '…'`) is not skipped
+/// either.
+pub fn shell_inline_script(command: &[String]) -> Option<&str> {
+    let command = super::dangerous_commands::unwrap_command_prefix(command)?;
+    if !is_inline_script_shell(command.first()?) {
         return None;
     }
     for (index, argument) in command.iter().enumerate().skip(1) {
@@ -400,7 +419,46 @@ pub(crate) fn shell_inline_script(command: &[String]) -> Option<&str> {
             continue;
         }
         if flags.contains('c') {
-            return command.get(index + 1).map(String::as_str);
+            return first_script_operand(&command[index + 1..], option_value_count(flags));
+        }
+    }
+    None
+}
+
+/// Number of following arguments a short-option cluster consumes as values
+/// (`-o pipefail`, `-O extglob`).
+fn option_value_count(flags: &str) -> usize {
+    flags.chars().filter(|flag| matches!(flag, 'o' | 'O')).count()
+}
+
+/// First non-option argument: the shell reads options up to it, and it is the
+/// command string when `-c` was given.
+fn first_script_operand(arguments: &[String], mut pending_values: usize) -> Option<&str> {
+    let mut remaining = arguments.iter();
+    while let Some(argument) = remaining.next() {
+        let argument = argument.as_str();
+        if pending_values > 0 {
+            pending_values -= 1;
+            continue;
+        }
+        // A bare `-` ends option parsing exactly like `--`: bash runs the very
+        // next token as the command string even when it looks like a flag
+        // (`bash -c -- '-x'`). Treating it as the script would hide a real
+        // command, e.g. `bash -c - 'rm -rf /'` analyzed as script `-`.
+        if argument == "--" || argument == "-" {
+            return remaining.next().map(String::as_str);
+        }
+        // `+` toggles shell options and carries no value; skip it as a flag.
+        if argument == "+" {
+            continue;
+        }
+        let is_option = argument.len() > 1 && (argument.starts_with('-') || argument.starts_with('+'));
+        if !is_option {
+            return Some(argument);
+        }
+        let flags = &argument[1..];
+        if !flags.starts_with('-') {
+            pending_values += option_value_count(flags);
         }
     }
     None
@@ -560,29 +618,7 @@ fn tokenize_command(cmd: &str) -> Result<Vec<String>, String> {
 /// Output: Some([["git", "status"], ["rm", "/"]])
 /// ```
 pub fn parse_bash_lc_commands(command: &[String]) -> Option<Vec<Vec<String>>> {
-    if command.is_empty() {
-        return None;
-    }
-
-    let cmd_name = command[0].as_str();
-    let base_cmd = std::path::Path::new(cmd_name)
-        .file_name()
-        .and_then(|osstr| osstr.to_str())
-        .unwrap_or("");
-
-    if base_cmd != "bash" && base_cmd != "zsh" && base_cmd != "sh" {
-        return None;
-    }
-
-    // Look for -lc or -c pattern
-    for window in command.windows(2) {
-        if matches!(window[0].as_str(), "-lc" | "-c" | "-il" | "-ic") {
-            let script = &window[1];
-            return parse_shell_commands(script).ok();
-        }
-    }
-
-    None
+    parse_shell_commands(shell_inline_script(command)?).ok()
 }
 
 mod segments;

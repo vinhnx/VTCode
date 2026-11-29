@@ -126,6 +126,29 @@ lifecycle. `turn.blocked` is emitted alongside `turn.failed` for blocked turns w
 so UI layers get a first-class signal instead of inferring it. Harness `TurnBlocked`, `BlockedRecoveryStarted`, and
 `BlockedRecoveryFinished` item events cover the recovery lifecycle.
 
+### Turn and item lifecycle guard
+
+`vtcode_exec_events::LifecycleGuard` is the one place that enforces the turn/item lifecycle. Every emitter funnel owns
+one through `ExecutionContextTracker::admit_lifecycle` (`HarnessEventEmitter::emit_single` for the interactive loop and
+`ExecEventRecorder::record_with_context` for the headless runner and subagents), so call sites no longer order events by
+hand. The rules:
+
+- An item started inside a turn completes before that turn's `turn.completed` or `turn.failed`. The guard closes any
+  open tool item as a cancelled failure (`ToolOutcome::Cancelled`) and any open streamed text item with its last
+  snapshot before the terminal event.
+- An item id completes at most once. A repeated `item.completed` is dropped; a running exec session reports progress
+  as `item.updated` and completes once on exit.
+- A terminal turn event with no started turn gets a `turn.started` first.
+- `turn.blocked` annotates a turn and never ends it, so the interactive order (`turn.failed`, `turn.blocked`, harness
+  item) and the runner order (`turn.blocked`, harness item, `turn.failed`) are both valid.
+- Exempt: harness and error items, items that were never started (diagnostics are `item.updated` only), and
+  `:exec-session-output` items, which can outlive the turn that started them.
+
+Violations are logged under the `vtcode.events.lifecycle` target and persisted as `lifecycle.*` diagnostics. They are
+audit evidence: hidden from the default transcript and shown under the verbose communication style. Violations the
+guard cannot repair (a reopened turn, a second terminal event, an item started after its turn ended, a completed id
+reused) pass through unchanged and are reported. `lifecycle_guard::audit` runs the same rules over a recorded stream.
+
 ### Approved-plan handoff boundary
 
 Plan approval produces one immutable execution target containing the destination (`build` or `auto`), confirmation

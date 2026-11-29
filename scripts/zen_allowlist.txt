@@ -49,8 +49,8 @@ vtcode-memory/src/query.rs:16 | MANIFEST_CACHE_CAPACITY is a non-zero constant
 
 # Adjacent-condition invariants: the guard is proven by a nearby check.
 vtcode-core/src/components/execution.rs:84 | key iterated from map.keys() must exist
-vtcode-core/src/core/agent/session/mod.rs:465 | delta >= 0 checked above
-vtcode-core/src/core/agent/session/mod.rs:584 | serde_json::to_string on Value; infallible
+vtcode-core/src/core/agent/session/mod.rs:479 | delta >= 0 checked above
+vtcode-core/src/core/agent/session/mod.rs:598 | serde_json::to_string on Value; infallible
 vtcode-core/src/core/loop_detector/normalization.rs:76 | tokens.len() >= 2 checked above
 vtcode-core/src/exec/code_executor.rs:305 | builtin_names implies a builtin executor
 vtcode-ui/src/tui/ui/markdown/mod.rs:332 | cursor is on a character boundary

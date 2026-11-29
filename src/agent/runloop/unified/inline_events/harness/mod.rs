@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::OnceCell;
-
 use uuid::Uuid;
 use vtcode_config::OpenResponsesConfig;
 use vtcode_core::core::agent::events::{
@@ -29,6 +28,7 @@ use vtcode_webmcp::WebmcpEventHub;
 mod atif;
 mod canonical;
 mod legacy;
+mod lifecycle;
 mod open_responses;
 mod paths;
 
@@ -359,7 +359,7 @@ impl HarnessEventEmitter {
         Ok(())
     }
 
-    fn emit_single(&self, mut event: ThreadEvent) -> Result<()> {
+    fn dispatch_single(&self, mut event: ThreadEvent) -> Result<()> {
         self.inner
             .context
             .lock()

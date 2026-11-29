@@ -307,8 +307,11 @@ async fn headless_planning_reserves_the_last_turn_for_synthesis_and_rejects_more
         let dispatched = result.thread_events.iter().filter(|event| matches!(
             event,
             ThreadEvent::ItemCompleted(event)
-                if matches!(&event.item.details, ThreadItemDetails::ToolInvocation(item) if item.tool_name == tools::EXEC_COMMAND)
+                if matches!(&event.item.details, ThreadItemDetails::ToolInvocation(item)
+                    if item.tool_name == tools::EXEC_COMMAND && item.outcome != Some(crate::exec::events::ToolOutcome::Cancelled))
         )).count();
+        // A streamed call the tool-free synthesis turn rejected is closed as a
+        // cancelled failure by the lifecycle guard; it never executed.
         assert_eq!(dispatched, 1, "synthesis cannot execute additional tools");
         assert_eq!(fs::read_to_string(workspace_root(&temp).join("fixture.txt")).unwrap(), "original\n");
     }

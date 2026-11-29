@@ -200,10 +200,8 @@ async fn try_fetch_json_with_auth_fallback(url: &str, timeout: Duration) -> Resu
         Err(err) => return Err(err),
     };
 
-    response
-        .error_for_status()
-        .context("GitHub API returned non-success status")?
-        .json::<serde_json::Value>()
+    let response = response.error_for_status().context("GitHub API returned non-success status")?;
+    vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES)
         .await
         .context("Failed to parse GitHub API response")
 }

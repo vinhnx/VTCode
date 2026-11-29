@@ -167,6 +167,15 @@ const ROUTINE_SILENT_CODES: &[&str] = &[
     "provider.retry_succeeded",
 ];
 
+/// Diagnostic code prefixes owned by the runtime itself: persisted evidence
+/// for audits (`vtcode session-store lifecycle-check`, trajectory review), not
+/// user-facing incidents.
+const INTERNAL_CODE_PREFIXES: &[&str] = &["lifecycle."];
+
+fn is_routine_silent(code: &str) -> bool {
+    ROUTINE_SILENT_CODES.contains(&code) || INTERNAL_CODE_PREFIXES.iter().any(|prefix| code.starts_with(prefix))
+}
+
 /// Whether a diagnostic earns a main-transcript row under `style`.
 ///
 /// Contract: persistence is never gated by this — callers persist the
@@ -179,17 +188,31 @@ const ROUTINE_SILENT_CODES: &[&str] = &[
 pub fn diagnostic_is_user_visible(style: CommunicationStyle, code: &str) -> bool {
     match style.resolve() {
         CommunicationStyle::Verbose => true,
-        CommunicationStyle::Balanced => !ROUTINE_SILENT_CODES.contains(&code),
-        CommunicationStyle::Quiet => code != "tool.command_failed" && !ROUTINE_SILENT_CODES.contains(&code),
+        CommunicationStyle::Balanced => !is_routine_silent(code),
+        CommunicationStyle::Quiet => code != "tool.command_failed" && !is_routine_silent(code),
         // `resolve` maps `Unknown` to `Balanced`; this arm is unreachable but
         // keeps the decision total if the mapping ever changes.
-        CommunicationStyle::Unknown => !ROUTINE_SILENT_CODES.contains(&code),
+        CommunicationStyle::Unknown => !is_routine_silent(code),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Lifecycle violations are audit evidence, not user incidents: persisted
+    /// always, painted only under the verbose style.
+    #[test]
+    fn lifecycle_diagnostics_stay_out_of_the_default_transcript() {
+        for code in ["lifecycle.open_item_at_terminal", "lifecycle.duplicate_item_completed"] {
+            assert!(!diagnostic_is_user_visible(CommunicationStyle::Balanced, code), "{code}");
+            assert!(!diagnostic_is_user_visible(CommunicationStyle::Quiet, code), "{code}");
+            assert!(diagnostic_is_user_visible(CommunicationStyle::Verbose, code), "{code}");
+        }
+        // Boundary: a code that merely contains the word stays visible.
+        assert!(diagnostic_is_user_visible(CommunicationStyle::Balanced, "runtime.lifecycle.failed"));
+        assert!(diagnostic_is_user_visible(CommunicationStyle::Balanced, "tool.policy_denied"));
+    }
+
     #[test]
     fn legacy_diagnostics_persist_plain_text_without_ansi_styling() {
         // Session 20261119T075728Z: a styled provider 404 reached the event

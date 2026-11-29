@@ -101,11 +101,10 @@ pub async fn read_image_from_url(url: &str) -> Result<ImageData> {
 
     let mime_type = declared_mime_type;
 
-    let file_contents = response
-        .bytes()
-        .await
-        .with_context(|| format!("Failed to read response body from: {url}"))?
-        .to_vec();
+    let file_contents =
+        vtcode_commons::http_body::read_body_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .with_context(|| format!("Failed to read response body from: {url}"))?;
 
     // Reject markup/error pages that slipped past the header check: SVG and
     // HTML payloads are text, not raster images, and providers refuse them.

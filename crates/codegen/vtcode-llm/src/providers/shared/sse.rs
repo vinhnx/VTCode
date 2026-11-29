@@ -59,52 +59,9 @@ pub(crate) fn drain_and_bound_sse_tail(buf: &mut Vec<u8>, offset: &mut usize) ->
     check_sse_tail_bound(buf.len())
 }
 
-/// Maximum bytes retained for one incomplete SSE event.
-///
-/// Draining keeps the wire buffer at the unprocessed tail, but the tail
-/// itself is unbounded when a peer never emits an event boundary. SSE
-/// payloads are per-event JSON deltas (typically well under 64 KiB), but
-/// gateways that batch a whole completion into one event can legitimately
-/// exceed 1 MiB, so the cap only fails closed far past any real event
-/// (16 MiB is a multi-million-token event) while still stopping a
-/// boundary-less peer after bounded memory instead of growing for the
-/// stream lifetime.
-pub(crate) const MAX_SSE_TAIL_BYTES: usize = 16_777_216;
-
-/// The unprocessed SSE tail grew past [`MAX_SSE_TAIL_BYTES`] without
-/// completing an event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SseTailOverflow {
-    /// Retained tail bytes when the bound tripped.
-    pub retained_bytes: usize,
-}
-
-impl std::fmt::Display for SseTailOverflow {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "stream event exceeded {MAX_SSE_TAIL_BYTES} bytes without an event boundary (retained {} bytes)",
-            self.retained_bytes
-        )
-    }
-}
-
-/// Fail-closed bound for the unprocessed SSE tail.
-///
-/// Call once per chunk, after draining the consumed prefix, so the
-/// measured length is what the loop actually retains. Takes a length
-/// rather than the buffer so byte and string wire buffers share it.
-///
-/// # Errors
-///
-/// Returns [`SseTailOverflow`] when `retained_bytes` tops
-/// [`MAX_SSE_TAIL_BYTES`]; the caller must abort the stream.
-pub(crate) fn check_sse_tail_bound(retained_bytes: usize) -> Result<(), SseTailOverflow> {
-    if retained_bytes > MAX_SSE_TAIL_BYTES {
-        return Err(SseTailOverflow { retained_bytes });
-    }
-    Ok(())
-}
+// The bound lives in `vtcode-commons` so every SSE consumer (this crate, ACP,
+// A2A) shares one limit and one overflow type.
+pub(crate) use vtcode_commons::http_body::{MAX_SSE_TAIL_BYTES, SseTailOverflow, check_sse_tail_bound};
 
 #[inline]
 pub(crate) fn extract_data_payload<'a>(event: &'a str) -> Option<Cow<'a, str>> {

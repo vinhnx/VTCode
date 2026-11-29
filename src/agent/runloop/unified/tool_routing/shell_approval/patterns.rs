@@ -4,6 +4,8 @@ use super::super::permission_prompt::{
     extract_shell_approval_command_prefix_words, extract_shell_approval_command_words,
     extract_shell_permission_scope_signature, extract_shell_raw_command_text, split_command_words_on_operators,
 };
+use vtcode_core::tool_policy::{command_looks_like_readonly_path_query, shell_program_basename};
+
 use super::{ApprovalLearningTarget, LearnedPattern};
 
 fn segment_readonly_pattern(segment: &[String], scope_signature: &str) -> Option<LearnedPattern> {
@@ -169,21 +171,6 @@ fn learned_readonly_path_pattern(command_words: &[String], scope_signature: &str
     })
 }
 
-/// Lowercased basename of a shell program word (`/usr/bin/FIND` → `find`).
-///
-/// Used by the generic path-read rules and the wrapper deny-list so an
-/// absolute path, a `./` prefix, or a mixed-case spelling (the same binary on
-/// case-insensitive filesystems) cannot dodge them. The specific
-/// `find`/`sed`/`awk` family rules deliberately require the bare program name
-/// so a path-qualified executable stays exact-only.
-fn shell_program_basename(program: &str) -> String {
-    std::path::Path::new(program)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(program)
-        .to_ascii_lowercase()
-}
-
 /// Wrapper prefixes that must never train a family key. `env`/`sudo`/`nice`
 /// strip to the real program at execution time, so `env find src -exec …`
 /// would otherwise learn a `shell-pattern:env` key that auto-approves the
@@ -204,51 +191,6 @@ fn is_wrapper_program(program: &str) -> bool {
             | "builtin"
             | "time"
     )
-}
-
-fn command_looks_like_readonly_path_query(program: &str, words: &[String]) -> bool {
-    const KNOWN_MUTATING_COMMANDS: &[&str] = &[
-        "awk", "cargo", "chmod", "chown", "cp", "curl", "dd", "find", "install", "ln", "mkdir", "mv", "perl", "python",
-        "python3", "rm", "rmdir", "rsync", "ruby", "sed", "sh", "bash", "zsh", "tee", "touch", "truncate", "wget",
-    ];
-    const MUTATING_OPTION_HINTS: &[&str] = &[
-        "--delete",
-        "--exec",
-        "--in-place",
-        "--output",
-        "--remove",
-        "--write",
-        "-delete",
-        "-exec",
-        "-execdir",
-        "-i",
-        "-o",
-    ];
-
-    !program.is_empty()
-        && !KNOWN_MUTATING_COMMANDS.contains(&shell_program_basename(program).as_str())
-        && !words.iter().skip(1).any(|word| MUTATING_OPTION_HINTS.contains(&word.as_str()))
-        && words.iter().skip(1).any(|word| is_probable_readonly_path_arg(word))
-}
-
-fn is_probable_readonly_path_arg(word: &str) -> bool {
-    if word.is_empty() || word.starts_with('-') || word.starts_with('~') || word == "." {
-        return false;
-    }
-    let trimmed = word.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return false;
-    }
-    let parts = if trimmed.starts_with('/') {
-        trimmed.split('/').skip(1).collect::<Vec<_>>()
-    } else {
-        trimmed.split('/').collect::<Vec<_>>()
-    };
-
-    !parts.is_empty()
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && *part != "." && *part != ".." && !part.contains('\0'))
 }
 
 fn learned_find_pattern(

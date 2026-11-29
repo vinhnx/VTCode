@@ -59,12 +59,30 @@ impl ExecEventRecorder {
         self.record_with_context(self.active_submission_id.clone(), self.active_turn_id.clone(), event);
     }
 
+    /// Admit through the lifecycle guard, then dispatch every resulting event.
+    /// Violation diagnostics bypass the guard (they are exempt updates).
     fn record_with_context(
         &mut self,
         submission_id: Option<SubmissionId>,
         turn_id: Option<String>,
-        mut event: ThreadEvent,
+        event: ThreadEvent,
     ) {
+        let admission = self.context.admit_lifecycle(event);
+        for violation in &admission.violations {
+            tracing::warn!(
+                target: "vtcode.events.lifecycle",
+                code = violation.kind.code(),
+                item_id = violation.item_id.as_deref().unwrap_or(""),
+                "thread event lifecycle violation"
+            );
+            self.dispatch_event(submission_id.clone(), turn_id.clone(), violation.event());
+        }
+        for event in admission.into_events() {
+            self.dispatch_event(submission_id.clone(), turn_id.clone(), event);
+        }
+    }
+
+    fn dispatch_event(&mut self, submission_id: Option<SubmissionId>, turn_id: Option<String>, mut event: ThreadEvent) {
         self.context.annotate(&mut event);
         let decision = decision_completed_event(&event);
         let exec_completion = self.context.background_exec_output_event(&mut event);

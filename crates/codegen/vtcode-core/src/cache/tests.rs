@@ -267,3 +267,32 @@ fn test_pressure_aware_estimate_entry_cost() {
     assert!(cost >= 1000);
     assert!(cost <= 1200); // Should be close to 1100 (1000 + 100 overhead)
 }
+
+/// A panic inside a caller-supplied predicate unwinds while the write lock is
+/// held. The cache must keep serving every operation afterwards: a poisoned
+/// lock used to turn all writes into silent no-ops while reads still hit, so
+/// the cache looked alive but never stored anything again and reported an
+/// empty size.
+#[test]
+fn a_panicking_predicate_does_not_disable_later_writes_or_stats() {
+    let cache = UnifiedCache::new(10, DEFAULT_CACHE_TTL, EvictionPolicy::Lru);
+    cache.insert(TestKey("before".into()), "kept".to_string(), 10);
+
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cache.remove_where(|_| panic!("predicate failure"));
+    }));
+    assert!(outcome.is_err(), "the predicate panic must propagate to the caller");
+
+    assert_eq!(cache.len(), 1, "size must stay observable after the panic");
+    assert_eq!(cache.stats().current_size, 1);
+    assert_eq!(*cache.get(&TestKey("before".into())).expect("existing entry survives"), "kept");
+
+    cache.insert(TestKey("after".into()), "stored".to_string(), 20);
+    assert_eq!(*cache.get(&TestKey("after".into())).expect("writes still work"), "stored");
+    assert_eq!(cache.len(), 2);
+
+    cache.remove(&TestKey("before".into()));
+    assert_eq!(cache.len(), 1, "removal still works");
+    cache.clear();
+    assert!(cache.is_empty(), "clear still works");
+}

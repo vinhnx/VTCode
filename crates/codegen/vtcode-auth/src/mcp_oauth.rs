@@ -463,7 +463,7 @@ async fn send_token_request(token_url: &str, form: &[(String, String)]) -> Resul
     .await
     .map_err(|error| anyhow!("failed to send MCP OAuth request: {}", error.without_url()))?;
     let status = response.status();
-    let body = response.text().await.context("failed to read MCP OAuth response body")?;
+    let body = vtcode_commons::http_body::read_control_text(response).await?;
 
     if !status.is_success() {
         bail!("MCP OAuth request failed (HTTP {status})");

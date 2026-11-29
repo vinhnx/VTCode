@@ -93,16 +93,16 @@ fn read_identity(tool_name: &str, args: &Value) -> Option<ReadIdentity> {
 /// so they never supersede an earlier complete read.
 fn result_is_complete(message: &Message) -> bool {
     let text = message.content.as_text();
-    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&text) else {
+    let Ok(value @ Value::Object(_)) = serde_json::from_str::<Value>(&text) else {
         // Plain-text results carry no incompleteness markers.
         return true;
     };
-    let flagged = |key: &str| object.get(key).and_then(Value::as_bool).unwrap_or(false);
-    !(object.contains_key("error")
-        || object.contains_key("spool_path")
+    let flagged = |key: &str| value.get(key).and_then(Value::as_bool).unwrap_or(false);
+    !(value.get("error").is_some()
+        || crate::tools::spool_reference::result_has_spool_reference(&value)
         || flagged("truncated")
         || flagged("preview_truncated")
-        || object.get("success").and_then(Value::as_bool) == Some(false))
+        || value.get("success").and_then(Value::as_bool) == Some(false))
 }
 
 /// Message indices of tool results whose file content a later complete read

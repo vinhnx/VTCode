@@ -306,11 +306,22 @@ impl CtrlCState {
     /// Record a stop as consumed. Only a fresh submission clears a handled
     /// stop, so no later turn inherits it; exit stays terminal. A pending
     /// stop keeps its signal time so an OS double-SIGINT can still escalate.
+    ///
+    /// One atomic transition (`Idle | CancelRequested` -> handled). The earlier
+    /// check-then-set form could overwrite a concurrent exit request that the
+    /// OS signal thread stored between the check and the write.
     pub(crate) fn settle_cancel(&self) {
-        if !self.is_cancel_requested() && !self.is_cancel_handled() {
-            self.request_local_cancel();
+        let settled =
+            self.phase
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |raw| match CtrlCPhase::from_raw(raw) {
+                    CtrlCPhase::Idle | CtrlCPhase::CancelRequested => Some(CtrlCPhase::ExitArmed as u8),
+                    CtrlCPhase::ExitArmed | CtrlCPhase::ExitRequested => None,
+                });
+        // A stop settled from Idle never had an OS signal time, so it must not
+        // inherit an escalation window; a pending stop keeps its own.
+        if matches!(settled, Ok(previous) if CtrlCPhase::from_raw(previous) == CtrlCPhase::Idle) {
+            self.last_signal_time.store(0, Ordering::SeqCst);
         }
-        self.mark_cancel_handled();
     }
 
     pub(crate) fn is_cancel_requested(&self) -> bool {

@@ -42,7 +42,7 @@ pub use dangerous_commands::{
 };
 pub use rm_approval::recursive_rm_targets_require_approval_in_directory;
 pub use safe_command_registry::{SafeCommandRegistry, SafetyDecision};
-pub use shell_parser::parse_bash_lc_commands;
+pub use shell_parser::{is_inline_script_shell, parse_bash_lc_commands, shell_inline_script};
 pub use unified::{EvaluationReason, EvaluationResult, PolicyAwareEvaluator, UnifiedCommandEvaluator};
 #[cfg(windows)]
 pub use windows_cmdlet_db::{CmdletCategory, CmdletDatabase, CmdletInfo, CmdletSeverity};
@@ -134,13 +134,7 @@ pub fn validate_command_argv(command: &[String]) -> anyhow::Result<()> {
     let Some(unwrapped) = dangerous_commands::unwrap_command_prefix(command) else {
         bail!("dynamic or malformed executable prefix");
     };
-    if let [executable, flag, script, ..] = unwrapped
-        && matches!(
-            std::path::Path::new(executable).file_name().and_then(|name| name.to_str()),
-            Some("bash" | "sh" | "zsh")
-        )
-        && matches!(flag.as_str(), "-c" | "-lc" | "-ilc")
-    {
+    if let Some(script) = shell_inline_script(unwrapped) {
         validate_shell_script(script)?;
     }
     Ok(())
@@ -422,6 +416,35 @@ mod tests {
             dq_heredoc_shaped_script("$(touch /tmp/vtcode-scan-probe)"),
         ];
         assert!(validate_command_argv(&command).is_err(), "argv unwrap path must reject the bypass shape");
+    }
+
+    /// The inline script is validated for every `c`-bearing cluster, not just
+    /// the fixed `-c|-lc|-ilc` spellings.
+    #[test]
+    fn clustered_shell_flags_validate_the_inline_script() {
+        let script = "echo $(whoami)";
+        for flags in [
+            vec!["-c"],
+            vec!["-lc"],
+            vec!["-ilc"],
+            vec!["-lic"],
+            vec!["-icl"],
+            vec!["-x", "-c"],
+        ] {
+            let mut command = vec!["bash".to_string()];
+            command.extend(flags.iter().map(|flag| (*flag).to_string()));
+            command.push(script.to_string());
+            assert!(validate_command_argv(&command).is_err(), "substitution must be rejected for {command:?}");
+        }
+        for shell in ["dash", "ksh"] {
+            let command = vec![shell.to_string(), "-c".to_string(), script.to_string()];
+            assert!(validate_command_argv(&command).is_err(), "substitution must be rejected for {shell}");
+        }
+        // Boundary: a clean script and a script *file* argument pass.
+        let clean = vec!["bash".to_string(), "-lic".to_string(), "echo hello".to_string()];
+        assert!(validate_command_argv(&clean).is_ok());
+        let file = vec!["bash".to_string(), "-il".to_string(), "script.sh".to_string()];
+        assert!(validate_command_argv(&file).is_ok());
     }
 
     #[test]

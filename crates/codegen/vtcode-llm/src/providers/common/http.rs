@@ -57,10 +57,12 @@ pub(crate) fn extract_header(headers: &reqwest::header::HeaderMap, names: &[&str
 /// Parses a JSON response body from an HTTP response, mapping errors to
 /// `LLMError::Provider` with a formatted message including the provider name.
 pub(crate) async fn parse_json_response(response: reqwest::Response, provider_name: &str) -> Result<Value, LLMError> {
-    response.json().await.map_err(|e| LLMError::Provider {
-        message: error_display::format_llm_error(provider_name, &format!("failed to parse response: {e}")),
-        metadata: None,
-    })
+    vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+        .await
+        .map_err(|e| LLMError::Provider {
+            message: error_display::format_llm_error(provider_name, &format!("failed to parse response: {e}")),
+            metadata: None,
+        })
 }
 
 /// Builds the `/chat/completions` endpoint URL for an OpenAI-compatible base URL,

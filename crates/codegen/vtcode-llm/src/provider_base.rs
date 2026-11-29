@@ -318,7 +318,10 @@ impl RequestProcessor {
             return Err(error_handler.handle_http_error(status, &error_text).into());
         }
 
-        let response_text = response.text().await.context("Failed to read response body")?;
+        let response_text =
+            vtcode_commons::http_body::read_text_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                .await
+                .context("Failed to read response body")?;
 
         serde_json::from_str(&response_text).context("Failed to parse JSON response")
     }

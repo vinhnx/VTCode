@@ -201,6 +201,33 @@ diagnostics are capped at 8 KiB. The sanitizer redacts API keys, bearer tokens, 
 assignments before values reach `LLMError` debug output, serialization, logs, or user-facing messages. HTTP status,
 request ID, retry metadata, and error classification remain available to callers, including the 401 refresh path.
 
+### Shell analysis perimeter
+
+Shell command safety is decided by one parser family in `vtcode-safety` (`command_safety`), and every layer that looks
+inside a command goes through it rather than carrying its own flag list:
+
+- **One inline-script recognizer**: `shell_inline_script` finds the script of any POSIX shell invocation (`sh`, `bash`,
+  `zsh`, `dash`, `ksh`, `fish`), including clustered flags (`-lc`, `-lic`, `-ilc`), options between `-c` and the script
+  (`bash -x -c script`), and runner-wrapped forms (`env bash -c`). `is_inline_script_shell` is the one shell-name
+  predicate. Recursive-delete checks, argv validation, approval-prefix derivation and nested-shell detection all use them,
+  so a new spelling cannot slip past one layer.
+- **One runner unwrapper**: `dangerous_commands::unwrap_command_prefix` strips `env`, `command`, `sudo`, `timeout`,
+  `nice`, `stdbuf`, `doas` and similar prefixes, skipping their options, before the destructive-command checks run.
+  `timeout 5 rm -rf` is judged as `rm -rf`.
+- **Learned approvals never widen**: `KNOWN_MUTATING_COMMANDS` and `MUTATING_OPTION_HINTS` live in
+  `tool_policy/shell_approval.rs`; a program basename is normalized before the lookup, and a read-only invocation of
+  `sed` or `find` never derives a bare-program approval prefix that would later match `sed -i` or `find -delete`.
+
+Recognition changes only ever widen scrutiny. Adding a spelling must come with a regression test in the analyzer that
+missed it.
+
+### Response body bounds
+
+Network responses are untrusted input. Bodies are read through `vtcode_commons::http_body`, which rejects an oversized
+`Content-Length` before reading and stops at the cap otherwise; `Response::text`/`Response::bytes` are disallowed in
+`clippy.toml`. SSE and other streamed bodies bound the unprocessed tail (`MAX_SSE_TAIL_BYTES`, 16 MiB) after draining
+complete events. See invariant 26 in [architectural_invariants](../harness/architectural_invariants.md).
+
 ### Layer 4: Human-in-the-Loop
 
 Three-tier approval system for tool execution:

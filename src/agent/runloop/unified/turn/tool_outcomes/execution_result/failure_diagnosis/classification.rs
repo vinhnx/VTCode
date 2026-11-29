@@ -62,7 +62,29 @@ const SAFEGUARD_MESSAGE_MARKERS: &[&str] = &[
 
 fn message_indicates_safeguard(message: &str) -> bool {
     let message = without_path_tokens(&bounded_field(message).to_ascii_lowercase());
-    SAFEGUARD_MESSAGE_MARKERS.iter().any(|marker| message.contains(marker))
+    let Some(marker) = SAFEGUARD_MESSAGE_MARKERS.iter().find(|marker| message.contains(**marker)) else {
+        return false;
+    };
+    // Typed refusals (`SafeguardDenial`) never reach this matcher. A hit means
+    // a producer without a typed kind, so surface it: when this stays quiet the
+    // marker table can be deleted.
+    tracing::debug!(
+        target: "vtcode.turn.metrics",
+        prose_fallback = "safeguard_markers",
+        marker = *marker,
+        "safeguard classified from message text"
+    );
+    true
+}
+
+/// Whether a failure's category is a policy or planning-workflow refusal.
+///
+/// This is intentionally category-based: both typed `SafeguardDenial`s and
+/// message-inferred policy failures end autonomous continuation, because
+/// repeating a refused action is futile. Callers that need to distinguish the
+/// two must downcast the original `anyhow::Error` themselves.
+pub(crate) fn is_policy_category_refusal(error: &ToolExecutionError) -> bool {
+    matches!(error.category, ErrorCategory::PolicyViolation | ErrorCategory::PlanningPolicyViolation)
 }
 
 /// Drop path-like tokens before marker matching: a file named

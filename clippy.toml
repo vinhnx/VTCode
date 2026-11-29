@@ -38,6 +38,14 @@ disallowed-methods = [
     # genuinely do not fit.
     { path = "reqwest::Client::new", reason = "installs no timeout; use vtcode_commons::http so the installed [timeouts] budget applies" },
     { path = "reqwest::ClientBuilder::new", reason = "installs no timeout; use vtcode_commons::http so the installed [timeouts] budget applies" },
+    # `Response::text`/`bytes` buffer the whole body, so a hostile endpoint or a
+    # proxy error page can exhaust memory before any caller-side check runs. Use
+    # `vtcode_commons::http_body` (`read_text_limited`, `read_body_limited`,
+    # `read_json_limited`, `read_text_excerpt`), which reject oversized bodies up
+    # front and stop reading at the cap. `bytes_stream`/`chunk` loops must bound
+    # their own accumulation (see `check_sse_tail_bound`).
+    { path = "reqwest::Response::text", reason = "buffers the whole body unbounded; use vtcode_commons::http_body::read_text_limited" },
+    { path = "reqwest::Response::bytes", reason = "buffers the whole body unbounded; use vtcode_commons::http_body::read_body_limited" },
 ]
 
 # Allow absolute paths from specific crates (for project structure)

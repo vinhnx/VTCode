@@ -133,3 +133,49 @@ fn ctrl_c_state_atomic_operations_are_thread_safe() {
     // The exact state depends on timing, but it should be valid
     assert!(state.is_cancel_requested() || state.is_exit_requested());
 }
+
+/// `settle_cancel` consumes a stop without ever overwriting a stronger state.
+#[test]
+fn settle_cancel_is_one_atomic_transition_that_never_downgrades_exit() {
+    // Idle: settled as handled, with no escalation window inherited.
+    let idle = CtrlCState::new();
+    idle.settle_cancel();
+    assert!(idle.is_cancel_handled());
+    assert!(!idle.is_cancel_requested());
+
+    // Pending stop: consumed, and the OS signal time survives so a quick
+    // double SIGINT can still escalate.
+    let pending = CtrlCState::new();
+    assert!(matches!(pending.register_signal(), CtrlCSignal::Cancel));
+    pending.settle_cancel();
+    assert!(pending.is_cancel_handled());
+    assert!(matches!(pending.register_signal(), CtrlCSignal::Exit));
+
+    // Exit is terminal: settling never turns it back into a handled cancel.
+    let exiting = CtrlCState::new();
+    exiting.request_exit();
+    exiting.settle_cancel();
+    assert!(exiting.is_exit_requested());
+    assert!(!exiting.is_cancel_handled());
+
+    // Settling twice is idempotent.
+    let twice = CtrlCState::new();
+    twice.settle_cancel();
+    twice.settle_cancel();
+    assert!(twice.is_cancel_handled());
+}
+
+/// A settle racing an exit request can never lose the exit.
+#[test]
+fn settle_cancel_racing_request_exit_never_loses_the_exit() {
+    for _ in 0..200 {
+        let state = Arc::new(CtrlCState::new());
+        let settler = {
+            let state = state.clone();
+            thread::spawn(move || state.settle_cancel())
+        };
+        state.request_exit();
+        settler.join().expect("settle thread");
+        assert!(state.is_exit_requested(), "exit must survive a concurrent settle");
+    }
+}

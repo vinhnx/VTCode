@@ -778,7 +778,9 @@ pub(super) fn preflight_validate_resolved_call(
     {
         let detail = crate::tools::tool_intent::planning_rejected_shell_detail(validation_args.as_ref());
         let msg = agent_execution::planning_workflow_denial_message_with_detail(&routed_tool_name, detail.as_deref());
-        return Err(anyhow!(msg).context(agent_execution::PLANNING_DENIED_CONTEXT));
+        return Err(
+            vtcode_commons::SafeguardDenial::planning_workflow(msg).context(agent_execution::PLANNING_DENIED_CONTEXT)
+        );
     }
 
     Ok(ToolPreflightOutcome {

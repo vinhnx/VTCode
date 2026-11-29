@@ -3,13 +3,15 @@
 //! This module provides a consolidated caching framework that replaces
 //! the multiple duplicate cache implementations throughout the codebase.
 //!
-//! Uses interior mutability with `RwLock` to allow `&self` methods,
+//! Uses interior mutability with a `parking_lot::RwLock` (no poisoning: a panic
+//! inside a caller predicate must not disable the cache) to allow `&self` methods,
 //! following the pattern from matklad's "Caches in Rust" article.
 
 use anyhow::Result;
+use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// Default TTL for cache entries (2 minutes for memory-constrained environments)
@@ -162,7 +164,7 @@ where
         }
 
         let state = {
-            let inner = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            let inner = self.inner.read();
             let ttl = inner.ttl;
 
             match inner.entries.get(key) {
@@ -182,7 +184,7 @@ where
 
         match state {
             LookupState::Hit(value, now) => {
-                if let Ok(mut inner) = self.inner.try_write() {
+                if let Some(mut inner) = self.inner.try_write() {
                     if let Some(entry) = inner.entries.get_mut(key) {
                         // Re-stamping with the same observed instant keeps this
                         // hit to one clock read. `mark_accessed_at` keeps
@@ -196,7 +198,7 @@ where
                 Some(value)
             }
             LookupState::Expired => {
-                if let Ok(mut inner) = self.inner.try_write() {
+                if let Some(mut inner) = self.inner.try_write() {
                     let ttl = inner.ttl;
                     let should_remove = inner.entries.get(key).map(|entry| entry.is_expired(ttl)).unwrap_or(false);
                     if should_remove {
@@ -207,7 +209,7 @@ where
                 None
             }
             LookupState::Miss => {
-                if let Ok(mut inner) = self.inner.try_write() {
+                if let Some(mut inner) = self.inner.try_write() {
                     inner.stats.misses += 1;
                 }
                 None
@@ -231,9 +233,7 @@ where
     }
 
     fn insert_entry(&self, key: K, entry: CacheEntry<V>) {
-        let Ok(mut inner) = self.inner.write() else {
-            return;
-        };
+        let mut inner = self.inner.write();
 
         // A zero-capacity cache must remain bounded and reject all inserts.
         if inner.max_size == 0 {
@@ -335,29 +335,26 @@ where
 
     /// Get cache statistics (returns owned clone)
     pub fn stats(&self) -> CacheStats {
-        self.inner.read().map(|inner| inner.stats.clone()).unwrap_or_default()
+        self.inner.read().stats.clone()
     }
 
     /// Clear all entries
     pub fn clear(&self) {
-        if let Ok(mut inner) = self.inner.write() {
-            inner.entries.clear();
-            inner.stats.current_size = 0;
-            inner.stats.total_memory_bytes = 0;
-        }
+        let mut inner = self.inner.write();
+        inner.entries.clear();
+        inner.stats.current_size = 0;
+        inner.stats.total_memory_bytes = 0;
     }
 
     /// Remove a single cache entry by exact key.
     pub fn remove(&self, key: &K) {
-        let Ok(mut inner) = self.inner.write() else {
-            return;
-        };
+        let mut inner = self.inner.write();
         Self::remove_inner(&mut inner, key);
     }
 
     /// Get current size
     pub fn len(&self) -> usize {
-        self.inner.read().map(|inner| inner.entries.len()).unwrap_or(0)
+        self.inner.read().entries.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -417,16 +414,14 @@ where
     where
         F: FnMut(&K) -> bool,
     {
-        let Ok(mut inner) = self.inner.write() else {
-            return 0;
-        };
+        let mut inner = self.inner.write();
 
         Self::remove_entries_where_inner(&mut inner, |key, _| predicate(key))
     }
 
     /// Get total memory used by cache in bytes
     pub fn total_memory_bytes(&self) -> u64 {
-        self.inner.read().map(|inner| inner.stats.total_memory_bytes).unwrap_or(0)
+        self.inner.read().stats.total_memory_bytes
     }
 
     /// Estimate entry cost in bytes (for memory-aware decisions)
@@ -446,9 +441,7 @@ where
     /// `1.0` restores the original TTL. Factors are clamped to `[0, 1]`; a
     /// non-finite factor leaves the current TTL unchanged.
     pub fn reduce_ttl(&self, factor: f64) -> Duration {
-        let Ok(mut inner) = self.inner.write() else {
-            return Duration::ZERO;
-        };
+        let mut inner = self.inner.write();
         if !factor.is_finite() {
             return inner.ttl;
         }
@@ -466,7 +459,7 @@ where
 
     /// TTL this cache was configured with, before any pressure tuning.
     pub fn base_ttl(&self) -> Duration {
-        self.inner.read().map(|inner| inner.base_ttl).unwrap_or(Duration::ZERO)
+        self.inner.read().base_ttl
     }
 
     /// Evict entries under memory pressure (aggressive cleanup)
@@ -479,9 +472,7 @@ where
     /// Percentages are clamped to 100. The return count includes expired entries;
     /// expiration does not increment the eviction statistic.
     pub fn evict_under_pressure(&self, target_reduction_percent: u32) -> usize {
-        let Ok(mut inner) = self.inner.write() else {
-            return 0;
-        };
+        let mut inner = self.inner.write();
 
         // Clamp percentage to 0-100
         let target_percent = std::cmp::min(100, target_reduction_percent);
@@ -501,9 +492,7 @@ where
     /// Evict `floor(entry_count * percent / 100)` entries using the configured policy.
     /// Percentages are clamped to 100. Returns the number of entries removed.
     pub fn clear_least_used(&self, percent_to_clear: u32) -> usize {
-        let Ok(mut inner) = self.inner.write() else {
-            return 0;
-        };
+        let mut inner = self.inner.write();
 
         let percent = std::cmp::min(100, percent_to_clear);
         let entries_to_remove = (inner.entries.len() * percent as usize) / 100;
@@ -514,9 +503,7 @@ where
     /// Get entries sorted by "usefulness" (access count and recency)
     /// Higher score = more useful (keep these)
     pub fn entries_by_usefulness(&self) -> Vec<(K, CacheEntry<V>)> {
-        let Ok(inner) = self.inner.read() else {
-            return Vec::new();
-        };
+        let inner = self.inner.read();
 
         let now = SystemTime::now();
         let mut entries: Vec<(K, CacheEntry<V>, u64)> = inner

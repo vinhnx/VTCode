@@ -706,8 +706,7 @@ impl ToolPolicyManager {
                 == approval_scope.unwrap_or(DEFAULT_APPROVAL_SCOPE_SIGNATURE);
             if !prefix_words.is_empty()
                 && scope_matches
-                && prefix_words.len() <= approval_words.len()
-                && prefix_words.iter().zip(approval_words.iter()).all(|(a, b)| a == b)
+                && shell_command_words_match_prefix(&approval_words, &prefix_words)
             {
                 return true;
             }

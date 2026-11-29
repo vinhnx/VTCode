@@ -12113,6 +12113,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "vtcode-commons",
 ]
 
 [[package]]

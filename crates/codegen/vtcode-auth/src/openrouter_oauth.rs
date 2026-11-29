@@ -158,7 +158,10 @@ pub async fn exchange_code_for_token(code: &str, challenge: &PkceChallenge) -> R
     }
 
     // Parse the response to extract the key
-    let body = response.text().await.context("Failed to read response body")?;
+    let body =
+        vtcode_commons::http_body::read_text_limited(response, vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES)
+            .await
+            .context("Failed to read response body")?;
     let response_json: serde_json::Value = serde_json::from_str(&body).context("Failed to parse token response")?;
 
     let api_key = response_json

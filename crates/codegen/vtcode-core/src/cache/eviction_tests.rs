@@ -85,7 +85,7 @@ impl EvictionFixture {
             },
         ] {
             fixture.cache.insert(fixture.key(entry.name), entry.name, entry.size_bytes);
-            let mut inner = fixture.cache.inner.write().unwrap();
+            let mut inner = fixture.cache.inner.write();
             let cached_entry = inner.entries.get_mut(&fixture.key(entry.name)).unwrap();
             cached_entry.created_at = base + Duration::from_secs(entry.created_rank);
             cached_entry.last_accessed = base + Duration::from_secs(entry.accessed_rank);
@@ -99,7 +99,7 @@ impl EvictionFixture {
     }
 
     fn assert_remaining(&self, expected_names: &[&str], expected_bytes: u64, expected_evictions: u64) {
-        let inner = self.cache.inner.read().unwrap();
+        let inner = self.cache.inner.read();
         let mut names: Vec<_> = inner.entries.keys().map(|key| key.name).collect();
         names.sort_unstable();
         assert_eq!(names, expected_names);
@@ -164,7 +164,7 @@ fn selective_removal_releases_only_matching_cached_values() {
 fn expiration_retains_live_entries_and_accounting_without_cloning_keys() {
     let fixture = EvictionFixture::new(EvictionPolicy::Lru);
     {
-        let mut inner = fixture.cache.inner.write().unwrap();
+        let mut inner = fixture.cache.inner.write();
         for name in ["a", "c"] {
             inner.entries.get_mut(&fixture.key(name)).unwrap().created_at = SystemTime::UNIX_EPOCH;
         }
@@ -181,7 +181,7 @@ fn expiration_retains_live_entries_and_accounting_without_cloning_keys() {
 fn replacing_an_existing_entry_does_not_sweep_unrelated_expired_entries() {
     let fixture = EvictionFixture::new(EvictionPolicy::Lru);
     {
-        let mut inner = fixture.cache.inner.write().unwrap();
+        let mut inner = fixture.cache.inner.write();
         inner.entries.get_mut(&fixture.key("a")).unwrap().created_at = SystemTime::UNIX_EPOCH;
     }
 
@@ -251,7 +251,6 @@ fn pressure_cleanup_counts_expiration_separately_and_rounds_live_target_down() {
         .cache
         .inner
         .write()
-        .unwrap()
         .entries
         .get_mut(&fixture.key("a"))
         .unwrap()
@@ -269,7 +268,6 @@ fn pressure_zero_still_expires_entries_without_counting_evictions() {
         .cache
         .inner
         .write()
-        .unwrap()
         .entries
         .get_mut(&fixture.key("a"))
         .unwrap()
@@ -277,7 +275,7 @@ fn pressure_zero_still_expires_entries_without_counting_evictions() {
     assert_eq!(fixture.cache.evict_under_pressure(0), 1);
     fixture.assert_remaining(&["b", "c", "d"], 101, 0);
 
-    for entry in fixture.cache.inner.write().unwrap().entries.values_mut() {
+    for entry in fixture.cache.inner.write().entries.values_mut() {
         entry.created_at = SystemTime::UNIX_EPOCH;
     }
     assert_eq!(fixture.cache.evict_under_pressure(0), 3);

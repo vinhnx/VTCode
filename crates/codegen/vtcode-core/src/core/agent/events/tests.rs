@@ -777,3 +777,78 @@ fn tool_output_finished_forwards_app_previews_to_recorded_item() {
     assert_eq!(outputs[0].app_previews[0].bytes, 4312);
     assert!(outputs[1].app_previews.is_empty());
 }
+
+/// The lifecycle guard sits in front of the recorder, so a producer that
+/// leaves a streamed tool call open (or completes it again after the turn
+/// ended) can no longer produce an out-of-order stream. Regression for the
+/// hand-ordered close in the interactive finalizer (`06c6ad81a`).
+#[test]
+fn recorder_closes_open_items_before_the_terminal_turn_event() {
+    use super::*;
+    use crate::exec::events::{
+        ItemCompletedEvent, ItemStartedEvent, ThreadItem, ToolCallStatus, ToolInvocationItem, ToolOutcome,
+        lifecycle_guard::audit,
+    };
+
+    let invocation = |status| ThreadItem {
+        context: None,
+        id: "call-1".to_string(),
+        details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
+            tool_name: "unified_search".to_string(),
+            arguments: None,
+            tool_call_id: Some("raw-1".to_string()),
+            status,
+            outcome: None,
+        })),
+    };
+
+    let mut recorder = ExecEventRecorder::new("thread-lifecycle", None, None);
+    recorder.turn_started();
+    recorder.record_thread_event(ThreadEvent::ItemStarted(ItemStartedEvent {
+        item: invocation(ToolCallStatus::InProgress),
+    }));
+    recorder.turn_failed("provider failed", None);
+    // The producer's own completion arrives after the turn ended.
+    recorder.record_thread_event(ThreadEvent::ItemCompleted(ItemCompletedEvent {
+        item: invocation(ToolCallStatus::Completed),
+    }));
+    let events = recorder.take_events();
+
+    let terminal = events
+        .iter()
+        .position(|event| matches!(event, ThreadEvent::TurnFailed(_)))
+        .expect("turn.failed recorded");
+    let completions: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| matches!(event, ThreadEvent::ItemCompleted(completed) if completed.item.id == "call-1"))
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(completions.len(), 1, "exactly one completion per item: {events:?}");
+    assert!(completions[0] < terminal, "the item closes before the terminal event");
+    let ThreadEvent::ItemCompleted(closed) = &events[completions[0]] else {
+        unreachable!("filtered above");
+    };
+    let ThreadItemDetails::ToolInvocation(closed) = &closed.item.details else {
+        panic!("expected a tool invocation");
+    };
+    assert_eq!(closed.status, ToolCallStatus::Failed);
+    assert_eq!(closed.outcome, Some(ToolOutcome::Cancelled));
+
+    // Violations are persisted as diagnostics for audits.
+    let codes: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ItemUpdated(updated) => match &updated.item.details {
+                ThreadItemDetails::Reasoning(reasoning) => reasoning.diagnostic.as_ref().map(|d| d.code.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert!(codes.iter().any(|code| code == "lifecycle.open_item_at_terminal"), "{codes:?}");
+    assert!(codes.iter().any(|code| code == "lifecycle.duplicate_item_completed"), "{codes:?}");
+
+    // What reached the sink is itself a valid stream.
+    assert!(audit(&events).is_empty(), "{:?}", audit(&events));
+}

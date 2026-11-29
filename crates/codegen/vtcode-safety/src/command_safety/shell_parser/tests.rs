@@ -152,6 +152,94 @@ fn parse_bash_without_lc_returns_none() {
     assert!(commands.is_none());
 }
 
+fn argv(args: &[&str]) -> Vec<String> {
+    args.iter().map(|argument| (*argument).to_owned()).collect()
+}
+
+/// Every `c`-bearing short-option cluster and runner-wrapped interpreter carries
+/// an inline script; a fixed `-c|-lc|-il|-ic` list silently skipped these.
+#[test]
+fn parse_bash_lc_recognizes_clustered_and_wrapped_inline_scripts() {
+    for invocation in [
+        argv(&["bash", "-lic", "git status && cargo check"]),
+        argv(&["bash", "-icl", "git status && cargo check"]),
+        argv(&["bash", "-ilc", "git status && cargo check"]),
+        argv(&["bash", "-x", "-c", "git status && cargo check"]),
+        argv(&["env", "bash", "-c", "git status && cargo check"]),
+        argv(&["/bin/zsh", "-lic", "git status && cargo check"]),
+        argv(&["dash", "-c", "git status && cargo check"]),
+        argv(&["ksh", "-c", "git status && cargo check"]),
+    ] {
+        let commands = parse_bash_lc_commands(&invocation)
+            .unwrap_or_else(|| panic!("inline script must be recognized: {invocation:?}"));
+        assert_eq!(commands.len(), 2, "both segments must be exposed for checking: {invocation:?}");
+    }
+}
+
+/// Boundary: a login/interactive shell without `c` runs a script *file*, and a
+/// long option never bundles `c`; neither is an inline script.
+#[test]
+fn parse_bash_lc_ignores_forms_without_an_inline_script() {
+    for invocation in [
+        argv(&["bash", "-il", "script.sh"]),
+        argv(&["bash", "--rcfile", "x", "script.sh"]),
+        argv(&["bash", "-l"]),
+        argv(&["bash", "-c"]),
+        argv(&["python", "-c", "print(1)"]),
+    ] {
+        assert!(parse_bash_lc_commands(&invocation).is_none(), "must not be treated as inline: {invocation:?}");
+    }
+}
+
+#[test]
+fn shell_inline_script_covers_every_posix_shell_name() {
+    for shell in ["sh", "bash", "zsh", "dash", "ksh", "fish", "/usr/bin/dash"] {
+        let invocation = argv(&[shell, "-c", "echo hi"]);
+        assert_eq!(shell_inline_script(&invocation), Some("echo hi"), "{shell}");
+    }
+    assert_eq!(shell_inline_script(&argv(&["cat", "-c", "echo hi"])), None);
+}
+
+/// Options between `-c` and the command string must not be mistaken for the
+/// script: the shell reads options up to the first operand, so returning `-x`
+/// (or the `pipefail` value of `-o`) would hide the real script from analysis.
+#[test]
+fn shell_inline_script_skips_options_between_c_and_the_script() {
+    for (invocation, expected) in [
+        (argv(&["bash", "-c", "-x", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-c", "-o", "pipefail", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-co", "pipefail", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-c", "+o", "posix", "-x", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-c", "--", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-lc", "-e", "-u", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-o", "pipefail", "-c", "echo hi"]), "echo hi"),
+    ] {
+        assert_eq!(shell_inline_script(&invocation), Some(expected), "{invocation:?}");
+    }
+    // No operand after the options means there is no script to analyze.
+    assert_eq!(shell_inline_script(&argv(&["bash", "-c", "-x"])), None);
+    assert_eq!(shell_inline_script(&argv(&["bash", "-c", "--"])), None);
+}
+
+/// A bare `-` is an option terminator, not the script: bash runs the next
+/// token even when it is a destructive command. A bare `+` is a short-option
+/// toggle that must be skipped too. Treating either as the script made every
+/// analyzer downstream blind to the real command.
+#[test]
+fn shell_inline_script_exposes_the_script_after_bare_dash_or_plus() {
+    for (invocation, expected) in [
+        (argv(&["bash", "-c", "-", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-c", "+", "echo hi"]), "echo hi"),
+        (argv(&["bash", "-c", "+", "-x", "echo hi"]), "echo hi"),
+        // After the terminator even a dash-leading token is the script.
+        (argv(&["bash", "-c", "-", "-x"]), "-x"),
+        (argv(&["bash", "-c", "--", "-x"]), "-x"),
+    ] {
+        assert_eq!(shell_inline_script(&invocation), Some(expected), "{invocation:?}");
+    }
+    assert_eq!(shell_inline_script(&argv(&["bash", "-c", "-"])), None);
+}
+
 // Phase 4 tests: Tree-sitter based parsing
 
 #[test]

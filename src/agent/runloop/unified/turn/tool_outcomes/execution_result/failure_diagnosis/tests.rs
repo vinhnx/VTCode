@@ -686,3 +686,54 @@ fn code_search_unavailable_does_not_suggest_identical_retry() {
     assert!(generic_diagnosis.next_action.contains("retry with corrected arguments"));
     assert!(!generic_diagnosis.next_action.contains("Do not retry the identical"));
 }
+
+/// A typed denial is a safety refusal and a Policy-class failure even when its
+/// wording carries none of the marker words the prose matcher looks for.
+#[test]
+fn typed_safeguard_denials_classify_without_message_markers() {
+    use vtcode_commons::{SafeguardDenial, SafeguardKind};
+
+    let denial = |kind| {
+        let error = anyhow::Error::new(SafeguardDenial::new(kind, "that call is not available right now"))
+            .context("tool execution failed");
+        ToolExecutionError::from_anyhow(tool_names::EXEC_COMMAND, &error, 0, false, false, None)
+    };
+    for kind in [
+        SafeguardKind::PlanningWorkflow,
+        SafeguardKind::SafetyValidation,
+        SafeguardKind::ToolPolicy,
+    ] {
+        let error = denial(kind);
+        assert!(is_policy_category_refusal(&error), "{kind:?}");
+        assert_eq!(
+            classify_error_failure(tool_names::EXEC_COMMAND, &json!({"cmd": "ls"}), &error),
+            ToolFailureClass::Policy,
+            "{kind:?}"
+        );
+    }
+
+    // Boundary: an ordinary failure, and a patch mismatch that names a file
+    // called `policy_facade.rs`, are not refusals.
+    let ordinary = ToolExecutionError::from_anyhow(
+        tool_names::EXEC_COMMAND,
+        &anyhow::anyhow!("that call failed"),
+        0,
+        false,
+        false,
+        None,
+    );
+    assert!(!is_policy_category_refusal(&ordinary));
+    let path_only = ToolExecutionError::from_anyhow(
+        tool_names::EXEC_COMMAND,
+        &anyhow::anyhow!("context mismatch in src/policy_facade.rs"),
+        0,
+        false,
+        false,
+        None,
+    );
+    assert!(!is_policy_category_refusal(&path_only));
+    assert_ne!(
+        classify_error_failure(tool_names::EXEC_COMMAND, &json!({"cmd": "ls"}), &path_only),
+        ToolFailureClass::Policy
+    );
+}

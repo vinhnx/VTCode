@@ -93,6 +93,12 @@ fn shell_run_uses_nested_shell(command_words: &[String]) -> bool {
     let Some(program) = command_words.first() else {
         return false;
     };
+    // The canonical recognizer covers every `c`-bearing short-option cluster
+    // (`-lic`, `-x -c`) and runner-wrapped shells (`env bash -c`), which the
+    // fixed flag list below does not.
+    if vtcode_core::command_safety::shell_inline_script(command_words).is_some() {
+        return true;
+    }
     let basename = Path::new(program)
         .file_name()
         .and_then(|name| name.to_str())

@@ -310,6 +310,11 @@ impl fmt::Display for ErrorCategory {
 /// retry/recovery policy.
 #[must_use]
 pub fn classify_anyhow_error(err: &anyhow::Error) -> ErrorCategory {
+    // A typed denial decides the category by type, whatever its wording and
+    // however many `.context(...)` layers wrap it.
+    if let Some(denial) = err.downcast_ref::<SafeguardDenial>() {
+        return denial.kind().category();
+    }
     // Fast path: the outermost message is usually the most specific context and
     // matches the historical behavior exactly.
     let outer = classify_error_message(&err.to_string());
@@ -750,5 +755,7 @@ fn classify_llm_metadata(metadata: Option<&crate::llm::LLMErrorMetadata>, fallba
 }
 
 mod recovery;
+mod safeguard;
+pub use safeguard::{SafeguardDenial, SafeguardKind};
 #[cfg(test)]
 mod tests;

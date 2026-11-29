@@ -32,7 +32,7 @@ pub(crate) use self::failure_diagnosis::{
     deterministic_preflight_diagnosis, escape_untrusted_evidence, policy_denial_next_action, render_and_emit,
     render_diagnosis, strip_preflight_prefixes,
 };
-use self::failure_diagnosis::{diagnose_error, diagnose_output};
+use self::failure_diagnosis::{diagnose_error, diagnose_output, is_policy_category_refusal};
 use self::failure_path::{
     finalize_failed_tool_response, log_structured_failure, notify_structured_failure, record_recovery_tool_error,
 };
@@ -380,6 +380,11 @@ async fn handle_failure<'a>(
             | ErrorCategory::PlanningPolicyViolation
     ) || is_blocked_or_denied_failure(error_str);
     log_structured_failure(tool_name, error, hint.as_deref(), "Tool execution failed");
+    // A policy or planning-workflow refusal ends autonomous continuation the
+    // same way a preflight refusal does: repeating the refused call is futile.
+    if is_policy_category_refusal(error) {
+        t_ctx.ctx.harness_state.record_safety_block();
+    }
 
     // `request_user_input` failures caused by a permanent capability/policy
     // denial (e.g. the tool is unavailable in this runtime) must never be

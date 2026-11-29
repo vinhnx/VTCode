@@ -377,7 +377,8 @@ impl ToolRegistry {
                 None,
                 false,
             );
-            return Err(anyhow!(error_msg).context(agent_execution::PLANNING_DENIED_CONTEXT));
+            return Err(vtcode_commons::SafeguardDenial::planning_workflow(error_msg)
+                .context(agent_execution::PLANNING_DENIED_CONTEXT));
         }
         Ok(readonly_classification)
     }

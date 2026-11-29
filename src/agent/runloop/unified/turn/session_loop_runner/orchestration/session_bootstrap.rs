@@ -204,8 +204,10 @@ pub(super) async fn apply_startup_plan_agent_selection(
     handle: &vtcode_ui::tui::app::InlineHandle,
     header_context: &mut vtcode_ui::tui::app::InlineHeaderContext,
 ) {
-    use crate::agent::runloop::unified::planning_workflow_state::{PLAN_PRIMARY_AGENT_NAME, apply_plan_agent_header};
-    use crate::agent::runloop::unified::turn::primary_agent_display::publish_primary_agent_header;
+    use crate::agent::runloop::unified::planning_workflow_state::PLAN_PRIMARY_AGENT_NAME;
+    use crate::agent::runloop::unified::turn::primary_agent_display::{
+        publish_plan_fallback_header, publish_primary_agent_header,
+    };
     use crate::agent::runloop::unified::turn::primary_agent_runtime::{
         apply_primary_agent_tool_policy_overrides, builtin_primary_agent_specs, load_primary_agent_specs,
     };
@@ -244,7 +246,7 @@ pub(super) async fn apply_startup_plan_agent_selection(
                 error = %err,
                 "Startup planning entry could not select plan primary agent; header will still show Plan"
             );
-            apply_plan_agent_header(handle);
+            publish_plan_fallback_header(header_context, handle);
         }
     }
 }

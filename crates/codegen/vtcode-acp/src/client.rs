@@ -134,7 +134,12 @@ impl AcpClient {
 
         match status {
             StatusCode::OK | StatusCode::ACCEPTED => {
-                let body = response.text().await?;
+                let body = vtcode_commons::http_body::read_text_limited(
+                    response,
+                    vtcode_commons::http_body::API_BODY_LIMIT_BYTES,
+                )
+                .await
+                .map_err(|e| AcpError::NetworkError(e.to_string()))?;
                 trace!(
                     status = %status,
                     body_len = body.len(),
@@ -154,7 +159,11 @@ impl AcpClient {
             StatusCode::NOT_FOUND => Err(AcpError::AgentNotFound("Remote agent endpoint not found".to_string())),
 
             status => {
-                let body = response.text().await.unwrap_or_default();
+                let body = vtcode_commons::http_body::read_text_excerpt(
+                    response,
+                    vtcode_commons::http_body::ERROR_BODY_LIMIT_BYTES,
+                )
+                .await;
                 Err(AcpError::RemoteError {
                     agent_id: base_url.to_string(),
                     message: format!("HTTP {}: {}", status.as_u16(), body),
@@ -181,7 +190,10 @@ impl AcpClient {
             return Err(AcpError::NetworkError(format!("Discovery failed with status {}", response.status())));
         }
 
-        let agent_info = response.json().await?;
+        let agent_info =
+            vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES)
+                .await
+                .map_err(|e| AcpError::NetworkError(e.to_string()))?;
 
         trace!("Agent metadata discovered successfully");
 

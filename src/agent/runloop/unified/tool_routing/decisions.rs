@@ -671,8 +671,7 @@ fn segmented_shell_approval_keys(normalized_tool_name: &str, tool_args: Option<&
 }
 
 pub(super) fn strip_default_scope_suffix(key: &str) -> Option<&str> {
-    const DEFAULT_SUFFIX: &str = "|sandbox_permissions=\"use_default\"|additional_permissions=null";
-    key.strip_suffix(DEFAULT_SUFFIX)
+    vtcode_core::tool_policy::strip_default_approval_scope(key)
 }
 
 pub(super) async fn persisted_segment_approval_hit_key(

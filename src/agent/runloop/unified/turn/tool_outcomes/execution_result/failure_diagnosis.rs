@@ -22,8 +22,8 @@ mod presentation;
 
 pub(crate) use self::classification::{
     ToolFailureClass, classify_error_failure, classify_output_failure, deterministic_error_diagnosis,
-    deterministic_output_diagnosis, deterministic_preflight_diagnosis, policy_denial_next_action,
-    strip_preflight_prefixes,
+    deterministic_output_diagnosis, deterministic_preflight_diagnosis, is_policy_category_refusal,
+    policy_denial_next_action, strip_preflight_prefixes,
 };
 pub(crate) fn bounded_output_evidence(tool_name: &str, args: &Value, output: &Value) -> String {
     evidence::build_output_evidence(tool_name, args, output)

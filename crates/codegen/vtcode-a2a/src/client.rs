@@ -137,11 +137,13 @@ impl A2aClient {
             ));
         }
 
-        let card = resp
-            .json::<AgentCard>()
-            .await
-            .context("Invalid agent card response")
-            .map_err(|e| A2aError::Internal(e.to_string()))?;
+        let card = vtcode_commons::http_body::read_json_limited::<AgentCard>(
+            resp,
+            vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES,
+        )
+        .await
+        .context("Invalid agent card response")
+        .map_err(|e| A2aError::Internal(e.to_string()))?;
         Ok(card)
     }
 
@@ -199,6 +201,12 @@ impl A2aClient {
                         yield event;
                     }
                 }
+
+                // Measured after the complete events are drained: a peer that
+                // never sends an event boundary fails closed instead of growing
+                // the buffer for the stream lifetime.
+                vtcode_commons::http_body::check_sse_tail_bound(buffer.len())
+                    .map_err(|overflow| A2aError::Internal(overflow.to_string()))?;
             }
 
             if !buffer.is_empty() {

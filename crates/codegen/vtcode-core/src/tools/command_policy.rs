@@ -296,8 +296,13 @@ enum ShellInvocationKind {
 /// (which would hide a denied command behind the shell name or reject a safe
 /// command). Input must already be lowercased.
 fn shell_invocation_kind(lowered_basename: &str) -> Option<ShellInvocationKind> {
+    // The POSIX-style name list lives in `vtcode-safety` so command policy, the
+    // approval layer, and the sandbox preflight cannot disagree about which
+    // programs carry an inline `-c` script.
+    if crate::command_safety::is_inline_script_shell(lowered_basename) {
+        return Some(ShellInvocationKind::Posix);
+    }
     match lowered_basename {
-        "sh" | "bash" | "zsh" | "dash" | "ksh" => Some(ShellInvocationKind::Posix),
         "cmd" | "cmd.exe" => Some(ShellInvocationKind::Cmd),
         "powershell" | "powershell.exe" | "pwsh" | "pwsh.exe" => Some(ShellInvocationKind::PowerShell),
         _ => None,

@@ -454,3 +454,40 @@ fn auth_recovery_guidance_non_auth_category_returns_empty() {
 fn display_matches_user_label() {
     assert_eq!(format!("{}", ErrorCategory::RateLimit), ErrorCategory::RateLimit.user_label());
 }
+
+// --- typed safeguard denials ---
+
+/// The kind survives `.context(...)` wrapping, so the category is decided by
+/// type and not by what the wording happens to contain.
+#[test]
+fn safeguard_denial_decides_the_category_through_context_wrapping() {
+    for (kind, category) in [
+        (SafeguardKind::PlanningWorkflow, ErrorCategory::PlanningPolicyViolation),
+        (SafeguardKind::CommandSecurity, ErrorCategory::PolicyViolation),
+        (SafeguardKind::ToolPolicy, ErrorCategory::PolicyViolation),
+        (SafeguardKind::PermissionReview, ErrorCategory::PolicyViolation),
+        (SafeguardKind::SafetyValidation, ErrorCategory::PolicyViolation),
+    ] {
+        // Wording with no safeguard marker at all: only the type can classify it.
+        let error = anyhow::Error::new(SafeguardDenial::new(kind, "that call is not available right now"));
+        assert_eq!(classify_anyhow_error(&error), category, "{kind:?}");
+        let wrapped = error.context("tool execution failed");
+        assert_eq!(classify_anyhow_error(&wrapped), category, "{kind:?} under context");
+    }
+}
+
+/// Boundary: an error carrying a safeguard-looking word but no typed denial
+/// still falls back to message classification, and an untyped benign error
+/// stays an ordinary execution error.
+#[test]
+fn untyped_errors_keep_message_classification() {
+    assert_eq!(classify_anyhow_error(&anyhow::anyhow!("blocked by policy")), ErrorCategory::PolicyViolation);
+    assert_eq!(classify_anyhow_error(&anyhow::anyhow!("that call failed")), ErrorCategory::ExecutionError);
+}
+
+#[test]
+fn safeguard_denial_displays_its_message_unchanged() {
+    let denial = SafeguardDenial::new(SafeguardKind::ToolPolicy, "denied: web_fetch");
+    assert_eq!(denial.to_string(), "denied: web_fetch");
+    assert_eq!(denial.kind(), SafeguardKind::ToolPolicy);
+}

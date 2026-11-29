@@ -4,10 +4,11 @@ use vtcode_core::utils::dot_config::load_workspace_trust_level;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::unified::planning_workflow::PlanningFinishReason;
-use crate::agent::runloop::unified::planning_workflow_state::{
-    PLAN_PRIMARY_AGENT_NAME, apply_agent_header, apply_plan_agent_header,
-};
+use crate::agent::runloop::unified::planning_workflow_state::PLAN_PRIMARY_AGENT_NAME;
 use crate::agent::runloop::unified::state::should_enforce_safe_mode_prompts;
+use crate::agent::runloop::unified::turn::primary_agent_display::{
+    publish_plan_fallback_header, publish_primary_agent_header_named,
+};
 use crate::agent::runloop::unified::turn::primary_agent_runtime::{
     apply_primary_agent_tool_policy_overrides, load_primary_agent_specs,
 };
@@ -67,7 +68,7 @@ pub(crate) async fn handle_toggle_planning_workflow(
             .name
             .eq_ignore_ascii_case(PLAN_PRIMARY_AGENT_NAME)
         {
-            apply_plan_agent_header(ctx.handle);
+            publish_plan_fallback_header(ctx.header_context, ctx.handle);
         }
         sync_workspace_trust_prompt_policy(&mut ctx, false).await?;
         ctx.renderer.line(MessageStyle::Info, "Planning workflow started")?;
@@ -120,10 +121,8 @@ pub(crate) async fn handle_toggle_planning_workflow(
             &active_display,
         )
         .to_owned();
-        let color = ctx.active_primary_agent.active().color.clone().filter(|c| !c.trim().is_empty());
-        ctx.header_context.primary_agent = Some(exit_name.clone());
-        ctx.header_context.primary_agent_color = color.clone();
-        apply_agent_header(ctx.handle, &exit_name, color);
+        let color = ctx.active_primary_agent.active().color.clone();
+        publish_primary_agent_header_named(ctx.header_context, ctx.handle, &exit_name, color);
         tracing::info!(
             target: "vtcode.planning_workflow",
             switch_path = "plan_exit",

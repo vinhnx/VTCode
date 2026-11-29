@@ -78,6 +78,77 @@ fn nested_shell_clustered_flags_and_runners_stay_classified() {
     assert!(!command_requires_approval(&benign));
 }
 
+/// A bare `-` or `+` before the command string is an option marker, not the
+/// script. Bash runs the following token (`bash -c - 'rm -rf /'`), so treating
+/// the marker as the script let a destructive command skip both hard rejection
+/// and inline-code approval.
+#[test]
+fn nested_shell_bare_option_markers_do_not_hide_the_script() {
+    for marker in ["-", "+", "--"] {
+        let mut destructive = vec_str(&["bash", "-c", marker]);
+        destructive.push("'rm -rf /'".to_string());
+        assert!(command_might_be_dangerous(&destructive), "destructive nested script: {destructive:?}");
+
+        let mut inline = vec_str(&["bash", "-c", marker]);
+        inline.push("'python3 -c \"print(1)\"'".to_string());
+        assert!(command_requires_approval(&inline), "inline nested code: {inline:?}");
+    }
+}
+
+/// Resource and privilege runners execute their operand: `timeout 5 rm -rf /`
+/// is still `rm -rf /`. The runner's own options (and their values) must be
+/// skipped without mistaking a value for the program.
+#[test]
+fn resource_and_privilege_runners_cannot_hide_a_destructive_command() {
+    for runner in [
+        vec!["timeout", "5"],
+        vec!["timeout", "-s", "KILL", "5"],
+        vec!["timeout", "--signal=KILL", "--kill-after=1", "5"],
+        vec!["timeout", "--preserve-status", "--foreground", "5"],
+        vec!["nice"],
+        vec!["nice", "-n", "10"],
+        vec!["nice", "-10"],
+        vec!["nice", "--adjustment=5"],
+        vec!["stdbuf", "-oL"],
+        vec!["stdbuf", "-o", "L", "-e", "0"],
+        vec!["stdbuf", "--output=L"],
+        vec!["doas"],
+        vec!["doas", "-u", "root"],
+        vec!["doas", "-n", "-C", "/etc/doas.conf"],
+        vec!["/usr/bin/timeout", "5"],
+    ] {
+        let mut destructive = runner.clone();
+        destructive.extend(["rm", "-rf", "/"]);
+        let command = vec_str(&destructive);
+        assert!(command_might_be_dangerous(&command), "runner must not hide rm -rf: {command:?}");
+        assert_eq!(
+            unwrap_command_prefix(&command).and_then(|inner| inner.first().map(String::as_str)),
+            Some("rm"),
+            "unwrapped program for {command:?}"
+        );
+
+        let mut benign = runner;
+        benign.extend(["ls", "-la"]);
+        let command = vec_str(&benign);
+        assert!(!command_might_be_dangerous(&command), "benign wrapped command: {command:?}");
+    }
+
+    // Fail closed: an option the unwrapper cannot place leaves the operand
+    // unknown, which is treated as dangerous instead of passing the runner.
+    assert!(command_might_be_dangerous(&vec_str(&["timeout", "--unknown-flag", "5", "rm", "-rf", "/"])));
+    // GNU getopt permutes options after the duration operand; the prefix scan
+    // cannot see them. The unwrapper must not present the option as the program
+    // and let the real `rm` escape classification.
+    for cmd in [
+        vec_str(&["timeout", "5", "-s", "TERM", "rm", "-rf", "/"]),
+        vec_str(&["timeout", "5", "--", "rm", "-rf", "/"]),
+    ] {
+        assert!(command_might_be_dangerous(&cmd), "permuted option must fail closed: {cmd:?}");
+    }
+    // Same fail-closed rule as the existing runners: no operand is unknown too.
+    assert!(command_might_be_dangerous(&vec_str(&["timeout", "5"])));
+}
+
 #[test]
 fn posix_test_builtin_is_not_a_dynamic_executable() {
     assert!(!command_might_be_dangerous(&vec_str(&["[", "-t", "1", "]"])));

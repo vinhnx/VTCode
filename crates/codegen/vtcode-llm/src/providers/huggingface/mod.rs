@@ -735,13 +735,6 @@ impl HuggingFaceProvider {
                 let chunk = chunk_result.map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
                 buffer.push_str(&decoder.push(&chunk));
 
-                if buffer.len() > 128_000 {
-                    Err(LLMError::Provider {
-                        message: format_llm_error(PROVIDER_NAME, "Stream buffer exceeded maximum size (128KB)"),
-                        metadata: None,
-                    })?;
-                }
-
                 while let Some(newline_pos) = buffer.find('\n') {
                     // Borrow the line from `buffer` instead of copying it into a
                     // `String` per SSE event. The `drain` is deferred until
@@ -884,6 +877,13 @@ impl HuggingFaceProvider {
                         }
                     }
                 }
+
+                // Measured after the complete lines drain: a peer that never
+                // sends a newline fails closed at the shared bound.
+                crate::providers::shared::check_sse_tail_bound(buffer.len()).map_err(|overflow| LLMError::Provider {
+                    message: format_llm_error(PROVIDER_NAME, &overflow.to_string()),
+                    metadata: None,
+                })?;
             }
 
             yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };

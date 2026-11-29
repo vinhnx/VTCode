@@ -203,7 +203,12 @@ impl AcpClientV2 {
 
         match status {
             StatusCode::OK => {
-                let body = response.text().await.map_err(|e| AcpError::NetworkError(e.to_string()))?;
+                let body = vtcode_commons::http_body::read_text_limited(
+                    response,
+                    vtcode_commons::http_body::API_BODY_LIMIT_BYTES,
+                )
+                .await
+                .map_err(|e| AcpError::NetworkError(e.to_string()))?;
 
                 trace!(body_len = body.len(), "Received JSON-RPC response");
 
@@ -232,7 +237,11 @@ impl AcpClientV2 {
             StatusCode::REQUEST_TIMEOUT => Err(AcpError::Timeout("Request timed out".to_string())),
 
             _ => {
-                let body = response.text().await.unwrap_or_default();
+                let body = vtcode_commons::http_body::read_text_excerpt(
+                    response,
+                    vtcode_commons::http_body::ERROR_BODY_LIMIT_BYTES,
+                )
+                .await;
                 Err(AcpError::RemoteError {
                     agent_id: self.base_url.clone(),
                     message: format!("HTTP {}: {}", status.as_u16(), body),
@@ -584,6 +593,12 @@ impl AcpClientV2 {
                     }
                 }
             }
+
+            // Measured after the complete events are drained: a peer that never
+            // sends an event boundary fails closed instead of growing the
+            // buffer for the stream lifetime.
+            vtcode_commons::http_body::check_sse_tail_bound(buffer.len())
+                .map_err(|overflow| AcpError::NetworkError(overflow.to_string()))?;
         }
 
         Ok(())

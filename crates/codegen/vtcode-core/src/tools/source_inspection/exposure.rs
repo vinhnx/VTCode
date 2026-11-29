@@ -24,7 +24,7 @@ fn complete_shell_output(args: &Value, output: &Value, text: &str, content: &str
         .iter()
         .any(|key| output.get(key).and_then(Value::as_bool) == Some(true))
         || output.get("output_truncated").and_then(Value::as_bool) == Some(true)
-        || output.get("spool_path").is_some()
+        || crate::tools::spool_reference::result_has_spool_reference(output)
     {
         return false;
     }

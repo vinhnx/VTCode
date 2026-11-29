@@ -215,6 +215,10 @@ pub(super) fn unwrap_command_prefix_with_context(mut command: &[String]) -> Opti
                     }
                 }
             }
+            name if runner_grammar(name).is_some() => {
+                let grammar = runner_grammar(name)?;
+                command = skip_runner_options(command.get(1..)?, grammar)?;
+            }
             name if PROGRAM_RUNNERS.contains(&name) => {
                 let (options, program) = split_runner_options(command.get(1..)?);
                 if matches!(name, "builtin" | "command")
@@ -228,6 +232,111 @@ pub(super) fn unwrap_command_prefix_with_context(mut command: &[String]) -> Opti
             _ => return Some(UnwrappedCommand { command, changes_directory }),
         }
     }
+}
+
+/// Option grammar of a runner that executes another command after its own
+/// options (`timeout 5 rm`, `nice -n 10 rm`, `stdbuf -oL rm`, `doas -u root rm`).
+///
+/// Unlike [`PROGRAM_RUNNERS`], these take option *values* and positional
+/// operands, so naively skipping every leading dash would mistake a value (`5`,
+/// `KILL`) for the program. Any option outside the grammar makes the operand
+/// unknowable, so unwrapping fails closed.
+struct RunnerGrammar {
+    /// Options that consume the next argument (`-s KILL`, `--signal KILL`).
+    value_options: &'static [&'static str],
+    /// Standalone options with no value (`--foreground`, `-n` for `doas`).
+    flag_options: &'static [&'static str],
+    /// Prefixes of options carrying their value inline (`--signal=KILL`, `-oL`).
+    inline_prefixes: &'static [&'static str],
+    /// Whether `-10`-style numeric options are accepted (`nice`).
+    numeric_option: bool,
+    /// Positional operands that precede the command (`timeout`'s duration).
+    leading_operands: usize,
+}
+
+const TIMEOUT_GRAMMAR: RunnerGrammar = RunnerGrammar {
+    value_options: &["-k", "-s", "--kill-after", "--signal"],
+    flag_options: &["-f", "-p", "-v", "--foreground", "--preserve-status", "--verbose"],
+    inline_prefixes: &["--kill-after=", "--signal=", "-k", "-s"],
+    numeric_option: false,
+    leading_operands: 1,
+};
+
+const NICE_GRAMMAR: RunnerGrammar = RunnerGrammar {
+    value_options: &["-n", "--adjustment"],
+    flag_options: &[],
+    inline_prefixes: &["--adjustment=", "-n"],
+    numeric_option: true,
+    leading_operands: 0,
+};
+
+const STDBUF_GRAMMAR: RunnerGrammar = RunnerGrammar {
+    value_options: &["-i", "-o", "-e", "--input", "--output", "--error"],
+    flag_options: &[],
+    inline_prefixes: &["-i", "-o", "-e", "--input=", "--output=", "--error="],
+    numeric_option: false,
+    leading_operands: 0,
+};
+
+const DOAS_GRAMMAR: RunnerGrammar = RunnerGrammar {
+    value_options: &["-u", "-C"],
+    flag_options: &["-L", "-n", "-s"],
+    inline_prefixes: &["-u", "-C"],
+    numeric_option: false,
+    leading_operands: 0,
+};
+
+fn runner_grammar(name: &str) -> Option<&'static RunnerGrammar> {
+    match name {
+        "timeout" => Some(&TIMEOUT_GRAMMAR),
+        "nice" => Some(&NICE_GRAMMAR),
+        "stdbuf" => Some(&STDBUF_GRAMMAR),
+        "doas" => Some(&DOAS_GRAMMAR),
+        _ => None,
+    }
+}
+
+/// Skip a runner's options and positional operands, returning the command it
+/// runs. `None` means an option the grammar does not know, which leaves the
+/// operand unknowable. Options permuted after a positional operand (GNU
+/// `getopt` accepts `timeout 5 -s KILL rm`) are outside the prefix window, so an
+/// option-looking program also fails closed instead of hiding the real command.
+fn skip_runner_options<'a>(arguments: &'a [String], grammar: &RunnerGrammar) -> Option<&'a [String]> {
+    let mut rest = arguments;
+    while let Some(argument) = rest.first().map(String::as_str) {
+        if argument == "--" {
+            rest = &rest[1..];
+            break;
+        }
+        if grammar.value_options.contains(&argument) {
+            rest = rest.get(2..)?;
+        } else if grammar.flag_options.contains(&argument)
+            || grammar.inline_prefixes.iter().any(|prefix| argument.starts_with(prefix))
+            || (grammar.numeric_option && is_numeric_option(argument))
+        {
+            rest = &rest[1..];
+        } else if argument.len() > 1 && argument.starts_with('-') {
+            return None;
+        } else {
+            break;
+        }
+    }
+    let program = rest.get(grammar.leading_operands..)?;
+    // GNU getopt permutes options past positional operands, so a value-taking
+    // option can sit after the duration (`timeout 5 -s KILL rm`). The prefix
+    // scan cannot account for it: presenting that option as the program would
+    // analyze the wrong command. Fail closed instead of losing the real one.
+    if program.first().is_some_and(|argument| argument.starts_with('-')) {
+        return None;
+    }
+    Some(program)
+}
+
+/// `-10` / `-+5`: a `nice` priority given without `-n`.
+fn is_numeric_option(argument: &str) -> bool {
+    argument.strip_prefix('-').is_some_and(|digits| {
+        !digits.is_empty() && digits.trim_start_matches('+').bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 /// Split a runner's leading options from the program it runs.

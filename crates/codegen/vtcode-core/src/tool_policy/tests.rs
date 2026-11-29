@@ -480,3 +480,46 @@ fn read_only_goal_snapshot_is_auto_allowed_but_goal_updates_are_not() {
     assert!(ToolPolicyManager::is_auto_allow_tool(tools::GET_GOAL));
     assert!(!ToolPolicyManager::is_auto_allow_tool(tools::UPDATE_GOAL));
 }
+
+const DEFAULT_SCOPE: &str = "sandbox_permissions=\"use_default\"|additional_permissions=null";
+
+/// `sed` and `find` can write (`sed -i`, `find -fprint`, `-exec`), so approving
+/// one read-only invocation must never learn a bare-program prefix that
+/// `sed -i` would also match. The explicit `sed -n` family stays learnable.
+#[test]
+fn approval_prefix_derivation_never_generalizes_to_bare_sed_or_find() {
+    let sed = derived_shell_approval_prefixes(&format!("sed -n 1,5p README.md|{DEFAULT_SCOPE}"));
+    assert!(sed.iter().any(|prefix| prefix == &format!("sed -n|{DEFAULT_SCOPE}")), "{sed:?}");
+    assert!(
+        !sed.iter().any(|prefix| prefix == &format!("sed|{DEFAULT_SCOPE}")),
+        "bare sed must not be learned: {sed:?}"
+    );
+
+    let find = derived_shell_approval_prefixes(&format!("find src -name lib.rs|{DEFAULT_SCOPE}"));
+    assert!(find.is_empty(), "find must not derive a generalized prefix: {find:?}");
+
+    // Boundary: a genuinely read-only path command still generalizes.
+    let wc = derived_shell_approval_prefixes(&format!("wc -l README.md|{DEFAULT_SCOPE}"));
+    assert!(wc.iter().any(|prefix| prefix == &format!("wc|{DEFAULT_SCOPE}")), "{wc:?}");
+}
+
+/// A path or differently-cased spelling of a mutating program is the same
+/// program: `/bin/rm` must not slip past a name list that holds `rm`.
+#[test]
+fn approval_prefix_derivation_normalizes_program_basename() {
+    for key in [
+        "/bin/rm src/lib.rs",
+        "/usr/bin/rm src/lib.rs",
+        "./rm src/lib.rs",
+        "/usr/bin/sed -n 1,5p x.rs",
+    ] {
+        let prefixes = derived_shell_approval_prefixes(&format!("{key}|{DEFAULT_SCOPE}"));
+        assert!(
+            !prefixes.iter().any(|prefix| prefix.starts_with("/bin/rm|")
+                || prefix.starts_with("/usr/bin/rm|")
+                || prefix.starts_with("./rm|")
+                || prefix.starts_with("/usr/bin/sed|")),
+            "pathed mutating program must not generalize: {key} -> {prefixes:?}"
+        );
+    }
+}

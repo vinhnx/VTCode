@@ -158,7 +158,9 @@ async fn refresh_openai_chatgpt_session_without_lock(
     }
 
     let refresh_response: OpenAIRefreshResponse =
-        response.json().await.context("failed to parse openai refresh response")?;
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::CONTROL_BODY_LIMIT_BYTES)
+            .await
+            .context("failed to parse openai refresh response")?;
 
     let session = merge_refresh_response(current, refresh_response).await?;
     // Guard against a blank access_token — the primary bearer credential.

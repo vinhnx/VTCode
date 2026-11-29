@@ -475,16 +475,11 @@ pub(crate) async fn initialize_session_ui(
             header_provider_label,
         },
     ))?;
-    let primary_agent_name = session_state.active_primary_agent.active().display_name.clone();
-    let primary_agent_color = session_state
-        .active_primary_agent
-        .active()
-        .color
-        .clone()
-        .filter(|c| !c.trim().is_empty());
-    header_context.primary_agent = Some(primary_agent_name.clone());
-    header_context.primary_agent_color = primary_agent_color.clone();
-    handle.set_primary_agent(Some(primary_agent_name), primary_agent_color);
+    crate::agent::runloop::unified::turn::primary_agent_display::publish_primary_agent_header(
+        &mut header_context,
+        &handle,
+        session_state.active_primary_agent.active(),
+    );
 
     let mut startup_update_notice_rx = None;
     let mut startup_update_task_guard = None;
@@ -699,16 +694,11 @@ pub(crate) fn apply_post_hydration_ui(
 ) -> Result<Option<BackgroundTaskGuard>> {
     let handle = ui_setup.handle.clone();
 
-    let primary_agent_name = session_state.active_primary_agent.active().display_name.clone();
-    let primary_agent_color = session_state
-        .active_primary_agent
-        .active()
-        .color
-        .clone()
-        .filter(|c| !c.trim().is_empty());
-    ui_setup.header_context.primary_agent = Some(primary_agent_name.clone());
-    ui_setup.header_context.primary_agent_color = primary_agent_color.clone();
-    handle.set_primary_agent(Some(primary_agent_name), primary_agent_color);
+    crate::agent::runloop::unified::turn::primary_agent_display::publish_primary_agent_header(
+        &mut ui_setup.header_context,
+        &handle,
+        session_state.active_primary_agent.active(),
+    );
 
     render_full_auto_allowlist_banner(&mut ui_setup.renderer, full_auto, session_state.full_auto_allowlist.as_deref())?;
     maybe_render_system_prompt_budget_warning(&mut ui_setup.renderer, vt_cfg, &session_state.session_bootstrap)?;

@@ -139,9 +139,20 @@ pub fn decision_completed_event(event: &ThreadEvent) -> Option<ThreadEvent> {
 pub struct ExecutionContextTracker {
     current: Option<ExecutionContext>,
     exec_launches: VecDeque<ExecSessionLaunch>,
+    lifecycle: crate::exec::events::LifecycleGuard,
 }
 
 impl ExecutionContextTracker {
+    /// Admit an event through the turn/item lifecycle guard before
+    /// annotation and fan-out. Every emitter funnel that owns a tracker calls
+    /// this once per event so the rules are enforced in one place, and emits
+    /// [`Admission::into_events`](crate::exec::events::Admission::into_events)
+    /// plus a diagnostic per violation (see
+    /// [`Violation::event`](crate::exec::events::Violation::event)).
+    pub fn admit_lifecycle(&mut self, event: ThreadEvent) -> crate::exec::events::Admission {
+        self.lifecycle.admit(event)
+    }
+
     /// Preserve native delegation metadata before tool-output compaction.
     pub fn delegation_status_event(
         &self,
@@ -512,7 +523,8 @@ impl ExecutionContextTracker {
             Vec::new(),
         );
         if let ThreadEvent::ItemCompleted(completed) = &mut event {
-            completed.item.id = format!("{}:exec-session-output", launch.call_item_id);
+            completed.item.id =
+                format!("{}{}", launch.call_item_id, crate::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
             let mut context = launch.context.clone();
             context.timestamp = chrono::Utc::now().to_rfc3339();
             completed.item.context = Some(context);
