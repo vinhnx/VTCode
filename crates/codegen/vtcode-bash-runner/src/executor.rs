@@ -573,10 +573,12 @@ where
             String::new()
         };
 
+        // Producer-level redaction: commands and their output/errors flow into
+        // session events and archives; shell text routinely embeds secrets.
         CommandExecutionItem {
-            command: invocation.command.clone(),
+            command: vtcode_commons::sanitizer::redact_secrets(invocation.command.clone()),
             arguments: None,
-            aggregated_output,
+            aggregated_output: vtcode_commons::sanitizer::redact_secrets(aggregated_output),
             exit_code: output.and_then(|out| out.status.code()),
             status,
         }
@@ -678,5 +680,81 @@ mod serde_tests {
         assert_serde::<CommandForm>();
         assert_serde::<CommandOutput>();
         assert_serde::<CommandStatus>();
+    }
+}
+
+#[cfg(all(test, feature = "exec-events"))]
+mod event_redaction_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex as StdMutex};
+
+    struct StubExecutor {
+        output: CommandOutput,
+    }
+
+    impl CommandExecutor for StubExecutor {
+        fn execute(&self, _invocation: &CommandInvocation) -> Result<CommandOutput> {
+            Ok(self.output.clone())
+        }
+    }
+
+    #[test]
+    fn emitted_command_events_redact_secrets() {
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "bashrunner");
+        let events = Arc::new(StdMutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let inner = StubExecutor {
+            output: CommandOutput {
+                status: CommandStatus::new(true, Some(0)),
+                stdout: format!("leaked {secret} here"),
+                stderr: String::new(),
+            },
+        };
+        let executor = EventfulExecutor::new(inner, move |event: &ThreadEvent| {
+            sink.lock().unwrap().push(event.clone());
+        });
+        let invocation = CommandInvocation::new(
+            ShellKind::Unix,
+            format!("curl -H 'api_key={secret}'"),
+            CommandCategory::Search,
+            PathBuf::from("/tmp"),
+        );
+
+        executor.execute(&invocation).unwrap();
+
+        let events = events.lock().unwrap();
+        assert_eq!(events.len(), 2, "expected started + completed events");
+        for event in events.iter() {
+            let item = match event {
+                ThreadEvent::ItemStarted(e) => &e.item,
+                ThreadEvent::ItemCompleted(e) => &e.item,
+                other => panic!("expected command events, got {other:?}"),
+            };
+            let ThreadItemDetails::CommandExecution(exec) = &item.details else {
+                panic!("expected command execution details");
+            };
+            assert!(!exec.command.contains(&secret), "secret must not reach events: {}", exec.command);
+            assert!(
+                !exec.aggregated_output.contains(&secret),
+                "secret must not reach events: {}",
+                exec.aggregated_output
+            );
+        }
+        let ThreadEvent::ItemCompleted(completed) = &events[1] else {
+            panic!("expected completed event");
+        };
+        let ThreadItemDetails::CommandExecution(exec) = &completed.item.details else {
+            panic!("expected command execution details");
+        };
+        assert!(
+            exec.command.contains("[REDACTED_SECRET]"),
+            "command must be redacted, not dropped: {}",
+            exec.command
+        );
+        assert!(
+            exec.aggregated_output.contains("[REDACTED_SECRET]"),
+            "output must be redacted, not dropped: {}",
+            exec.aggregated_output
+        );
     }
 }

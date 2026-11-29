@@ -53,6 +53,9 @@ created paths get 0700.
 - `web_search` sends the raw query to DuckDuckGo under tool approval; `web_fetch` is SSRF-
   hardened with re-validated redirects. The updater phones home to GitHub releases only
   (version metadata; disable with `check_interval_hours = 0`).
+- The A2A server (feature-gated) requires bearer auth with constant-time comparison on
+  RPC/stream endpoints, binds loopback by default, disables cross-origin CORS, and prints
+  a generated token once at startup (caller-supplied tokens are never echoed).
 
 ## Consent and least privilege
 
@@ -61,14 +64,21 @@ created paths get 0700.
 - Default permission mode is `Ask`; full access is per-session only, never persisted. Approvals
   are session-scoped in memory. Unparseable permission rules are dropped with a warning and
   surfaced by `vtcode doctor` (broken `deny` fails the checkup).
-- OS-level sandbox enforcement (Seatbelt/Landlock) is opt-in; default protection is
-  prompt/policy-based. MCP sandbox derivation is narrow-only and refuses unenforceable
-  policies. Clipboard reads happen on explicit paste action only.
+- OS-level sandbox enforcement (Seatbelt/Landlock) is opt-in (`[sandbox] enabled` defaults
+  `false` and startup never enables it); default protection is prompt/policy-based. MCP
+  allowlist and requirements enforcement both default off (empty lists would deny-all if
+  flipped, so changing that ships a breaking change). `vtcode doctor` reports Sandbox and
+  MCP Enforcement posture so users can opt into hardening. MCP sandbox derivation is
+  narrow-only and refuses unenforceable policies. Clipboard reads happen on explicit paste
+  action only.
 
 ## Residual risks (accepted or follow-up)
 
 - Session archives, events, and checkpoints keep full prompts locally (single-user file
   permissions are the boundary; no encryption, no secure wipe, retention-based deletion only).
+- `FileChange` unified diffs are NOT redacted: desktop undo reverse-applies the recorded
+  bytes, so redaction would corrupt restores. Secrets removed from files linger in old
+  diffs until retention evicts them.
 - `HistoryScope::Everywhere` and global session lookup intentionally cross workspace
   boundaries on local display surfaces.
 - Pre-existing `.vtcode` directories keep their modes; Windows ACL equivalents unverified.

@@ -517,7 +517,7 @@ fn matrix_command_completed_event(
                 activity: Some(crate::exec::events::CommandActivity::Verification),
             })),
             details: ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
-                command: evidence.command.clone(),
+                command: vtcode_commons::sanitizer::redact_secrets(evidence.command.clone()),
                 arguments: Some(serde_json::json!({
                     "matrix_id":snapshot.spec.id, "task_id":task.id,
                     "attempt_id":evidence.attempt_id, "worker_id":evidence.worker_id,

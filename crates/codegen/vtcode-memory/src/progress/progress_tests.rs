@@ -62,6 +62,23 @@ fn persistence_round_trips() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+#[cfg(unix)]
+#[test]
+fn persistence_uses_private_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = std::env::temp_dir().join(format!("vtcode-prog-perms-{}", std::process::id()));
+    let ws = tmp.join("ws");
+    std::fs::create_dir_all(&ws).unwrap();
+    save_progress(&ws, "s1", &sample_ledger()).unwrap();
+    let path = progress_path(&ws, "s1");
+    let file_mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(file_mode, 0o600, "progress file must be owner-only");
+    let dir_mode = std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
+    assert_eq!(dir_mode, 0o700, "derived dir must be owner-only");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
 #[test]
 fn handoff_metadata_defaults_to_none() {
     let l = ProgressLedger::new("s1", "goal");

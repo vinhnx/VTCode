@@ -339,7 +339,7 @@ pub struct TaskIdParams {
 }
 
 /// Configuration for push notification delivery
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskPushNotificationConfig {
     /// Task ID to configure
@@ -349,6 +349,16 @@ pub struct TaskPushNotificationConfig {
     /// Optional authentication header value (Bearer token, API key, etc.)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) authentication: Option<String>,
+}
+
+impl std::fmt::Debug for TaskPushNotificationConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskPushNotificationConfig")
+            .field("task_id", &self.task_id)
+            .field("url", &self.url)
+            .field("authentication", &self.authentication.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
 }
 
 // ============================================================================
@@ -578,5 +588,10 @@ mod tests {
         assert_eq!(deserialized.task_id, "task-1");
         assert_eq!(deserialized.url, "https://example.com/webhook");
         assert!(deserialized.authentication.is_some());
+
+        let rendered = format!("{config:?}");
+        assert!(!rendered.contains("secret-token"), "auth value must not leak via Debug: {rendered}");
+        assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        assert!(rendered.contains("task-1"), "{rendered}");
     }
 }

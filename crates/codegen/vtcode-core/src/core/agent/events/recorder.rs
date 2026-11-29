@@ -466,11 +466,15 @@ impl ExecEventRecorder {
 
     pub fn command_started(&mut self, command: &str) -> ActiveCommandHandle {
         let id = self.next_item_id();
+        // Producer-level redaction: shell commands routinely embed secrets
+        // (`curl -H "Bearer ..."`) and flow into session events and archives.
+        // The handle carries the redacted form since it only re-emits it.
+        let command = vtcode_commons::sanitizer::redact_secrets(command.to_string());
         let item = ThreadItem {
             context: None,
             id: id.clone(),
             details: ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
-                command: command.to_string(),
+                command: command.clone(),
                 arguments: None,
                 aggregated_output: String::new(),
                 exit_code: None,
@@ -478,7 +482,7 @@ impl ExecEventRecorder {
             })),
         };
         self.record(ThreadEvent::ItemStarted(ItemStartedEvent { item }));
-        ActiveCommandHandle { id, command: command.to_string() }
+        ActiveCommandHandle { id, command }
     }
 
     pub fn command_finished(
@@ -494,7 +498,7 @@ impl ExecEventRecorder {
             details: ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
                 command: handle.command.clone(),
                 arguments: None,
-                aggregated_output: aggregated_output.to_string(),
+                aggregated_output: vtcode_commons::sanitizer::redact_secrets(aggregated_output.to_string()),
                 exit_code,
                 status,
             })),

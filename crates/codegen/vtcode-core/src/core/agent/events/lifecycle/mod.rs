@@ -707,11 +707,14 @@ pub fn tool_output_completed_event(
 #[must_use]
 #[cold]
 pub fn error_item_completed_event(item_id: String, message: impl Into<String>) -> ThreadEvent {
+    // Producer-level redaction: error strings flow into session events and
+    // archives, and provider/command errors can echo secret-bearing input.
+    let message = vtcode_commons::sanitizer::redact_secrets(message.into());
     ThreadEvent::ItemCompleted(ItemCompletedEvent {
         item: ThreadItem {
             context: None,
             id: item_id,
-            details: ThreadItemDetails::Error(ErrorItem { message: message.into() }),
+            details: ThreadItemDetails::Error(ErrorItem { message }),
         },
     })
 }

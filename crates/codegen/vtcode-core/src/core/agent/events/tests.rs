@@ -852,3 +852,53 @@ fn recorder_closes_open_items_before_the_terminal_turn_event() {
     // What reached the sink is itself a valid stream.
     assert!(audit(&events).is_empty(), "{:?}", audit(&events));
 }
+
+#[test]
+fn command_events_redact_secrets_in_command_and_output() {
+    use super::*;
+    use crate::exec::events::{CommandExecutionStatus, ThreadEvent, ThreadItemDetails};
+
+    let secret = format!("{}-{}", "sk-test1234567890abcdef", "recorder");
+    let mut recorder = ExecEventRecorder::new("thread-command", None, None);
+    let handle = recorder.command_started(&format!("curl -H 'api_key={secret}'"));
+    recorder.command_finished(&handle, CommandExecutionStatus::Completed, Some(0), &format!("printed {secret}"));
+
+    let commands: Vec<_> = recorder
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ItemStarted(e) => Some(e.item),
+            ThreadEvent::ItemCompleted(e) => Some(e.item),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(commands.len(), 2);
+    for item in &commands {
+        let ThreadItemDetails::CommandExecution(exec) = &item.details else {
+            panic!("expected command execution details");
+        };
+        assert!(!exec.command.contains(&secret), "secret must not reach events: {}", exec.command);
+        assert!(
+            !exec.aggregated_output.contains(&secret),
+            "secret must not reach events: {}",
+            exec.aggregated_output
+        );
+    }
+}
+
+#[test]
+fn error_events_redact_secrets_in_message() {
+    use super::*;
+    use crate::exec::events::{ThreadEvent, ThreadItemDetails};
+
+    let secret = format!("{}-{}", "sk-test1234567890abcdef", "errorevent");
+    let event = error_item_completed_event("err_1".to_string(), format!("request failed for key {secret}"));
+    let ThreadEvent::ItemCompleted(completed) = event else {
+        panic!("expected item completed");
+    };
+    let ThreadItemDetails::Error(error) = completed.item.details else {
+        panic!("expected error details");
+    };
+    assert!(!error.message.contains(&secret), "secret must not reach events: {}", error.message);
+    assert!(error.message.contains("[REDACTED_SECRET]"), "{}", error.message);
+}

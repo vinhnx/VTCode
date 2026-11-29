@@ -1,9 +1,6 @@
 //! Trace storage implementation for persisting Agent Trace records.
 
-use crate::utils::file_utils::{
-    ensure_dir_exists, ensure_dir_exists_sync, read_file_with_context, read_file_with_context_sync,
-    write_file_with_context, write_file_with_context_sync,
-};
+use crate::utils::file_utils::{read_file_with_context, read_file_with_context_sync};
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,10 +35,10 @@ impl TraceStore {
         &self.base_dir
     }
 
-    /// Ensure the trace storage directory exists.
+    /// Ensure the trace storage directory exists with private permissions.
     #[must_use = "trace directory creation failure is lost"]
     pub fn ensure_dir(&self) -> Result<()> {
-        ensure_dir_exists_sync(&self.base_dir)
+        vtcode_commons::VtCodePaths::ensure_user_dir(&self.base_dir)
             .with_context(|| format!("Failed to create trace directory: {:?}", self.base_dir))?;
         Ok(())
     }
@@ -49,6 +46,9 @@ impl TraceStore {
     /// Write a trace record to storage.
     ///
     /// The filename is based on the trace ID or git revision if available.
+    /// Traces carry file paths and VCS revisions, so they are stored with
+    /// private permissions (0600 file / 0700 dir on Unix), atomically and
+    /// without following symlinks.
     #[must_use = "trace writing failure goes undetected"]
     pub fn write_trace(&self, trace: &TraceRecord) -> Result<PathBuf> {
         self.ensure_dir()?;
@@ -58,7 +58,7 @@ impl TraceStore {
 
         let json = serde_json::to_string_pretty(trace).with_context(|| "Failed to serialize trace record")?;
 
-        write_file_with_context_sync(&path, &json, "trace record")
+        vtcode_commons::VtCodePaths::write_private_file_atomic(&path, json.as_bytes())
             .with_context(|| format!("Failed to write trace to {path:?}"))?;
 
         Ok(path)
@@ -170,15 +170,17 @@ impl TraceStore {
     // Async API
     // ========================================================================
 
-    /// Ensure the trace storage directory exists (async).
+    /// Ensure the trace storage directory exists with private permissions (async).
     pub async fn ensure_dir_async(&self) -> Result<()> {
-        ensure_dir_exists(&self.base_dir)
+        let dir = self.base_dir.clone();
+        tokio::task::spawn_blocking(move || vtcode_commons::VtCodePaths::ensure_user_dir(&dir))
             .await
+            .context("trace directory creation task panicked")?
             .with_context(|| format!("Failed to create trace directory: {:?}", self.base_dir))?;
         Ok(())
     }
 
-    /// Write a trace record to storage (async).
+    /// Write a trace record to storage (async) with private permissions.
     pub async fn write_trace_async(&self, trace: &TraceRecord) -> Result<PathBuf> {
         self.ensure_dir_async().await?;
 
@@ -187,7 +189,7 @@ impl TraceStore {
 
         let json = serde_json::to_string_pretty(trace).with_context(|| "Failed to serialize trace record")?;
 
-        write_file_with_context(&path, &json, "trace record")
+        vtcode_commons::fs::write_private_file_atomic(&path, json.as_bytes())
             .await
             .with_context(|| format!("Failed to write trace to {path:?}"))?;
 
@@ -284,6 +286,23 @@ mod tests {
         let loaded = store.read_trace_from_path(&path)?;
         assert_eq!(loaded.id, trace.id);
         assert_eq!(loaded.files.len(), 1);
+
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_trace_store_uses_private_permissions() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = TempDir::new()?;
+        let store = TraceStore::new(temp_dir.path().join("traces"));
+
+        let path = store.write_trace(&create_test_trace())?;
+        let file_mode = fs::metadata(&path)?.permissions().mode() & 0o777;
+        assert_eq!(file_mode, 0o600, "trace file must be owner-only");
+        let dir_mode = fs::metadata(store.base_dir())?.permissions().mode() & 0o777;
+        assert_eq!(dir_mode, 0o700, "trace dir must be owner-only");
 
         Ok(())
     }

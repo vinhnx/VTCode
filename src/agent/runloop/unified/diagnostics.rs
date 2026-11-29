@@ -204,6 +204,21 @@ pub(crate) async fn run_checkup_diagnostics(
 
         render_doctor_check(renderer, &mut summary, "Permission Rules", check_permission_rules(cfg, config))?;
 
+        let sandbox_status = if cfg.sandbox.enabled {
+            format!("OS-enforced ({:?})", cfg.sandbox.default_policy)
+        } else {
+            "Prompt/policy-based (OS enforcement off; set [sandbox] enabled=true to harden)".to_string()
+        };
+        render_doctor_check(renderer, &mut summary, "Sandbox", DoctorCheckOutcome::Pass(sandbox_status))?;
+
+        let mcp_status = match (cfg.mcp.allowlist.enforce, cfg.mcp.requirements.enforce) {
+            (true, true) => "Allowlist + requirements enforced".to_string(),
+            (true, false) => "Allowlist enforced, requirements off".to_string(),
+            (false, true) => "Requirements enforced, allowlist off".to_string(),
+            (false, false) => "Off (opt-in via [mcp] allowlist/requirements enforce)".to_string(),
+        };
+        render_doctor_check(renderer, &mut summary, "MCP Enforcement", DoctorCheckOutcome::Pass(mcp_status))?;
+
         render_doctor_check(
             renderer,
             &mut summary,

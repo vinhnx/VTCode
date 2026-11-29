@@ -38,12 +38,15 @@ async fn serve_a2a_agent(host: String, port: u16, base_url: Option<String>, _ena
     let agent_card = AgentCard::vtcode_default(&base_url);
     let task_manager = TaskManager::new();
 
-    let server_state = match std::env::var(A2A_TOKEN_ENV_VAR) {
-        Ok(auth_token) => A2aServerState::new_with_auth_token(task_manager, agent_card, auth_token)?,
-        Err(std::env::VarError::NotPresent) => A2aServerState::new(task_manager, agent_card),
+    let (server_state, generated_token) = match std::env::var(A2A_TOKEN_ENV_VAR) {
+        Ok(auth_token) => (A2aServerState::new_with_auth_token(task_manager, agent_card, auth_token)?, None),
+        Err(std::env::VarError::NotPresent) => {
+            let server_state = A2aServerState::new(task_manager, agent_card);
+            let auth_token = server_state.auth_token().to_string();
+            (server_state, Some(auth_token))
+        }
         Err(error) => anyhow::bail!("Failed to read {A2A_TOKEN_ENV_VAR}: {error}"),
     };
-    let auth_token = server_state.auth_token().to_string();
     let router = create_router(server_state);
 
     let addr = format!("{host}:{port}").parse::<SocketAddr>()?;
@@ -51,7 +54,7 @@ async fn serve_a2a_agent(host: String, port: u16, base_url: Option<String>, _ena
     println!("Agent Card: http://{addr}/.well-known/agent-card.json");
     println!("JSON-RPC API: http://{addr}/a2a");
     println!("Streaming API: http://{addr}/a2a/stream");
-    println!("Bearer token: {auth_token}");
+    println!("{}", bearer_token_announcement(generated_token.as_deref()));
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, router)
@@ -335,6 +338,19 @@ async fn cancel_agent_task(agent_url: String, task_id: String) -> anyhow::Result
 
 const A2A_TOKEN_ENV_VAR: &str = "VTCODE_A2A_TOKEN";
 
+/// Announce how the server bearer token was sourced.
+///
+/// A generated token is printed once (the operator has no other channel to
+/// learn it); a caller-supplied token is never echoed since the operator
+/// already knows it.
+#[cfg(feature = "a2a-server")]
+fn bearer_token_announcement(generated_token: Option<&str>) -> String {
+    match generated_token {
+        Some(token) => format!("Bearer token (generated): {token}"),
+        None => format!("Bearer token: using {A2A_TOKEN_ENV_VAR} from environment"),
+    }
+}
+
 fn a2a_client(agent_url: &str) -> anyhow::Result<crate::a2a::A2aClient> {
     // `vtcode-a2a` is a Layer 0 crate and cannot read `[timeouts]` itself, so the
     // host resolves the configured budgets and passes them in. These come from
@@ -364,5 +380,18 @@ mod tests {
     #[tokio::test]
     async fn test_discover_agent_display() {
         // This is a simple display test - actual client functionality is tested in integration tests
+    }
+
+    #[cfg(feature = "a2a-server")]
+    #[test]
+    fn bearer_token_announcement_prints_only_generated_tokens() {
+        use super::bearer_token_announcement;
+
+        let generated = bearer_token_announcement(Some("token-value"));
+        assert!(generated.contains("token-value"), "{generated}");
+
+        let managed = bearer_token_announcement(None);
+        assert!(managed.contains("VTCODE_A2A_TOKEN"), "{managed}");
+        assert!(!managed.contains("token-value"), "{managed}");
     }
 }

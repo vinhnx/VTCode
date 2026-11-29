@@ -31,13 +31,16 @@ pub fn load_progress(workspace: &Path, session_id: &str) -> Result<Option<Progre
 }
 
 /// Persist the progress ledger for a session, creating `derived/` if needed.
+///
+/// Uses the same private directory/file handling as the sibling
+/// `derived/memory.json` view (0700 dirs with reset, 0600 atomic write).
 pub fn save_progress(workspace: &Path, session_id: &str, ledger: &ProgressLedger) -> Result<(), SessionStoreError> {
     let path = progress_path(workspace, session_id);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| SessionStoreError::CreateDir { path: parent.to_path_buf(), source: e })?;
+        crate::ensure_private_directory(parent)?;
     }
     let bytes = serde_json::to_vec(ledger)?;
-    std::fs::write(&path, bytes).map_err(|e| SessionStoreError::io(path, e))?;
+    vtcode_commons::VtCodePaths::write_private_file_atomic(&path, &bytes)
+        .map_err(|error| SessionStoreError::io(path, std::io::Error::other(error)))?;
     Ok(())
 }
