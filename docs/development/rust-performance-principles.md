@@ -228,7 +228,7 @@ local per literal, so `Debug` on a large enum is a compile-time and binary-size 
 Nov 2026). `DebugNoInline` applies the upstream strategy to enums with at least eight variants:
 a single space-delimited name string, with names recovered by byte offset via an ASCII scan
 (no UTF-8 iterator or panic-formatting machinery). Unit-only enums (`ErrorCode`, 31 variants)
-match once on the offset and slice once; enums with data-carrying variants (`ModelId`, 162
+match once on the offset and slice once; enums with data-carrying variants (`ModelId`, 161
 variants) hand the sliced name to the matching `debug_tuple`/`debug_struct` builder in each arm.
 The name is passed to the builder rather than written separately: `debug_tuple("")` adds a
 trailing comma for a single field, which would diverge from the built-in derive.
