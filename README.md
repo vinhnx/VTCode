@@ -33,18 +33,20 @@ Start with [Quick start](#quick-start); the full map is in [Documentation](#docu
 
 | At a glance   | What you get |
 | ------------- | ------------ |
-| **Plan**      | Read-only [planning](./docs/guides/planning-workflow.md); review [turn diffs](./docs/development/diff-preview.md). |
-| **Safety**    | Sandboxed, [auditable command policy](./docs/security/security_model.md). |
-| **Long runs** | Resumable [headless exec](./docs/user-guide/exec-mode.md) with [snapshots](./docs/user-guide/commands.md) and [subagents](./docs/user-guide/subagents.md). |
-| **Extend**    | [MCP](./docs/guides/mcp-integration.md) ([interop](./docs/guides/mcp-interop.md)), [skills](./docs/skills/skills_guide.md), and [plugins](./docs/guides/agent-plugins.md). |
-| **Models**    | Per-task [hosted or local providers](./docs/providers/provider_guides.md). |
+| **Plan first**  | Read-only planning with reviewable turn diffs. |
+| **Stay safe**   | Sandboxed runs under an auditable command policy. |
+| **Run long**    | Resumable headless exec with snapshots and subagents. |
+| **Extend**      | MCP servers, skills, and plugins. |
+| **Pick models** | Per-task hosted or local providers. |
+
+Details live in [Documentation](#documentation).
 
 <!-- markdownlint-enable MD060 -->
 
 ## Quick start
 
-Install on macOS, Linux, or Windows/WSL, configure once, and run. Source builds need Rust 1.100.0+
-(edition 2024); the [installation guide](./docs/installation/README.md) covers every method.
+Install on macOS, Linux, or Windows/WSL, configure once, and run.
+The [installation guide](./docs/installation/README.md) covers every method.
 
 ### 1. Install
 
@@ -54,8 +56,9 @@ curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.
 vtcode --version
 ```
 
-Alternatives: `brew install vinhnx/tap/vtcode`, `cargo install vtcode`, [Desktop app](#desktop-app),
-or the Windows `install.ps1` script. See the [installation guide](./docs/installation/README.md).
+Alternatives: `brew install vinhnx/tap/vtcode`, `cargo install vtcode`,
+[Desktop app](#desktop-app), or the Windows `install.ps1` script.
+If `vtcode` is not found, reopen your shell so `PATH` picks up the install.
 
 ### 2. Configure your project
 
@@ -67,14 +70,14 @@ cd path/to/your/project
 vtcode init
 ```
 
-Authenticate your provider, then see [getting started](./docs/user-guide/getting-started.md) and
-[provider guides](./docs/providers/provider_guides.md):
+Authenticate your provider ([getting started](./docs/user-guide/getting-started.md),
+[provider guides](./docs/providers/provider_guides.md)):
 
 - **API key:** `vtcode secret add openai` (replace `openai` with your provider). Keys stay in secure storage
   (OS keyring or encrypted file); environment variables or a workspace `.env` also work where supported.
 - **ChatGPT subscription:** `vtcode login openai` — no API key needed.
 - **Reuse an existing Codex login:** `vtcode login openai --from-codex` (requires an authenticated Codex CLI).
-Copilot uses the official `copilot` CLI — see [OAuth authentication](./docs/guides/oauth-authentication.md).
+- **Copilot:** uses the official `copilot` CLI — see [OAuth authentication](./docs/guides/oauth-authentication.md).
 
 > **Caution:** Keep API keys out of Git and `vtcode.toml`, and never commit a workspace `.env` file.
 
@@ -84,8 +87,7 @@ Copilot uses the official `copilot` CLI — see [OAuth authentication](./docs/gu
 vtcode # opens the interactive TUI
 ```
 
-Ask one focused question, review the proposed changes and test results, then commit. If `vtcode` is not
-found, reopen your shell so `PATH` picks up the install, then rerun `vtcode --version`.
+Ask one focused question, review the proposed changes and test results, then commit.
 
 ## Usage
 
@@ -100,19 +102,20 @@ Common commands (full list in [command reference](./docs/user-guide/commands.md)
 | Schedule recurring work | `vtcode schedule create --prompt "..." --every 1h` |
 | Resume the last session | `vtcode continue`                                  |
 | Resume a headless run   | `vtcode exec resume --last "prompt"`               |
-| Roll back a snapshot    | `vtcode snapshots` / `vtcode revert`               |
+| List snapshots          | `vtcode snapshots`                                 |
+| Roll back a snapshot    | `vtcode revert`                                    |
 | Inspect a run log       | `vtcode trajectory`                                |
 
-Trust levels: `ask` never runs tools, `review` inspects uncommitted changes without the agent loop, and only
-`exec` runs the full tool loop. `exec` needs workspace trust: approve the TTY prompt, or set
-`VTCODE_TRUST_WORKSPACE=full-auto` for non-TTY runs (`deny` refuses instead). For larger tasks, start read-only,
-review the turn diff, and use `/explain` without another model call. See [interactive mode](./docs/user-guide/interactive-mode.md),
+Trust levels: `ask` never runs tools, `review` inspects uncommitted changes without the agent loop,
+and only `exec` runs the full tool loop. `exec` needs workspace trust: approve the TTY prompt,
+or set `VTCODE_TRUST_WORKSPACE=full-auto` for non-TTY runs (`deny` refuses instead).
+For larger tasks, start read-only and review the turn diff. See [interactive mode](./docs/user-guide/interactive-mode.md),
 [exec mode](./docs/user-guide/exec-mode.md), and [full automation](./docs/guides/full-automation.md).
 
 ## Desktop app
 
-Native macOS app (macOS 15+) sharing the CLI runloop, providers, tool policy, sandboxing, sessions,
-config, and credentials. Configure a provider first ([Quick start](#quick-start)).
+Native macOS app (macOS 15+) sharing the CLI runloop, providers, tool policy, sandboxing,
+sessions, config, and credentials. Configure a provider first ([Quick start](#quick-start)).
 
 ### Install (macOS 15+)
 
@@ -122,14 +125,15 @@ brew install --cask vinhnx/tap/vtcode-desktop
 
 Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew, download the
 [latest release](https://github.com/vinhnx/vtcode/releases/latest) or run `vtcode desktop --install`,
-then launch with `vtcode desktop` or from Finder. The cask ships Apple Silicon builds; Intel Macs install
-from source with `vtcode desktop --install`. See the [installation guide](./docs/installation/README.md).
+then launch with `vtcode desktop` or from Finder. The cask ships Apple Silicon builds; Intel Macs
+install from source with `vtcode desktop --install`. See the [installation guide](./docs/installation/README.md).
 
 > [!WARNING]
-> **First launch needs one-time approval** for ad hoc-signed builds (Homebrew cask included): open the app
-> once from Applications, click **Open Anyway** in **System Settings › Privacy & Security**, then reopen it.
-> The button expires about an hour after a blocked launch; reopen the app to bring it back. Notarized
-> releases skip this. See [desktop workspace](./docs/development/desktop-workspace.md).
+> **First launch needs one-time approval** for ad hoc-signed builds (Homebrew cask included):
+> open the app once from Applications, click **Open Anyway** in
+> **System Settings › Privacy & Security**, then reopen it. The approval button expires about
+> an hour after a blocked launch; reopen the app to bring it back. Notarized releases skip this.
+> See [desktop workspace](./docs/development/desktop-workspace.md).
 
 ## Documentation
 
@@ -154,8 +158,8 @@ Start from the canonical [documentation index](./docs/index.md) or [Wiki](https:
 
 ### Extend
 
-- [Skills](./docs/skills/skills_guide.md), [plugins](./docs/guides/agent-plugins.md), and
-  [MCP](./docs/guides/mcp-integration.md)
+- [Skills](./docs/skills/skills_guide.md), [plugins](./docs/guides/agent-plugins.md),
+  and [MCP](./docs/guides/mcp-integration.md)
 - [Editors (ACP)](./docs/guides/zed-acp.md), [WebMCP](./docs/user-guide/webmcp.md),
   [A2A](./docs/a2a/README.md), and [Companion](./docs/user-guide/vtcode-companion.md)
 
@@ -168,9 +172,9 @@ Start from the canonical [documentation index](./docs/index.md) or [Wiki](https:
 
 ## Development
 
-27-crate workspace at version 0.185.2 (full list in the [architecture guide](./docs/architecture.md)).
+27-crate workspace at version 0.185.5 (full list in the [architecture guide](./docs/architecture.md)).
 The default build covers the root binary plus `vtcode-core`, `vtcode-skills`, `vtcode-tui-runtime`,
-and `vtcode-ui`. The sketch below shows the core harness path, not every crate:
+and `vtcode-ui`. The sketch shows the core harness path, not every crate:
 
 ```mermaid
 graph LR
@@ -184,7 +188,7 @@ graph LR
     CORE --> UI["vtcode-ui"]
 ```
 
-Build with Rust 1.100.0+ (edition 2024):
+Build with Rust 1.100.0+ (edition 2024); CI pins dependencies with `--locked`:
 
 ```bash
 git clone https://github.com/vinhnx/vtcode.git
@@ -194,8 +198,8 @@ cd vtcode
 cargo nextest run          # tests via nextest (see testing guide)
 ```
 
-CI uses `--locked` and `RUSTFLAGS="-D warnings"`; match locally with
-`RUSTFLAGS="-D warnings" cargo check --locked`. See [development](./docs/development/README.md) and [testing](./docs/development/testing.md).
+Match CI warnings locally with `RUSTFLAGS="-D warnings" cargo check --locked`.
+See [development](./docs/development/README.md) and [testing](./docs/development/testing.md).
 Release binaries and notes live on [GitHub releases](https://github.com/vinhnx/vtcode/releases).
 
 ## Contributing
