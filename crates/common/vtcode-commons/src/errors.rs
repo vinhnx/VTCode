@@ -104,7 +104,14 @@ pub trait ErrorReporter: Send + Sync {
     fn capture(&self, error: &Error) -> Result<()>;
 
     /// Convenience helper to capture a simple message.
-    fn capture_message(&self, message: impl Into<Cow<'static, str>>) -> Result<()> {
+    ///
+    /// `where Self: Sized` keeps the trait object-safe so consumers can erase
+    /// a concrete reporter into `&dyn ErrorReporter` at their API boundary;
+    /// the helper stays available on every concrete implementation.
+    fn capture_message(&self, message: impl Into<Cow<'static, str>>) -> Result<()>
+    where
+        Self: Sized,
+    {
         let message: Cow<'static, str> = message.into();
         self.capture(&Error::msg(message))
     }

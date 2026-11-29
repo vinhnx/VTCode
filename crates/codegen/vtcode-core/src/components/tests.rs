@@ -592,6 +592,46 @@ async fn native_typed_tool_preserves_metadata_and_execution() {
     assert_eq!(result.get("input").and_then(|v| v.get("query")).and_then(|v| v.as_str()), Some("native"));
 }
 
+/// A second concrete tool so the erasure check below compares two genuinely
+/// distinct tool types rather than the same one twice.
+struct AnotherTool;
+
+#[async_trait]
+impl Tool for AnotherTool {
+    async fn execute(&self, _args: Value) -> Result<Value> {
+        Ok(serde_json::json!({"tool_name": "another"}))
+    }
+
+    fn name(&self) -> &str {
+        "another"
+    }
+
+    fn description(&self) -> &str {
+        "Another test tool"
+    }
+}
+
+/// The typed-ctx boundary must check `T: Tool`, then erase `T` from the
+/// provider: every tool type resolves to the *same* executor/metadata type.
+/// With a phantom `T` on the provider these assertions fail to compile because
+/// `TypedToolExecutor<SimpleTool>` != `TypedToolExecutor<AnotherTool>`, which
+/// would duplicate identical machine code once per tool type.
+#[test]
+fn typed_tool_providers_are_erased_at_the_wiring_boundary() {
+    use std::marker::PhantomData;
+
+    fn assert_same_type<T>(_: PhantomData<T>, _: PhantomData<T>) {}
+
+    assert_same_type(
+        PhantomData::<<TypedToolCtx<InteractiveCtx, SimpleTool> as HasComponent<ExecuteComponent>>::Provider>,
+        PhantomData::<<TypedToolCtx<InteractiveCtx, AnotherTool> as HasComponent<ExecuteComponent>>::Provider>,
+    );
+    assert_same_type(
+        PhantomData::<<TypedToolCtx<InteractiveCtx, SimpleTool> as HasComponent<MetadataComponent>>::Provider>,
+        PhantomData::<<TypedToolCtx<InteractiveCtx, AnotherTool> as HasComponent<MetadataComponent>>::Provider>,
+    );
+}
+
 #[tokio::test]
 async fn bridge_dual_output() {
     let tool: Arc<dyn Tool> = Arc::new(SimpleTool);

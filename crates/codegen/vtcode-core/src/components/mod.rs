@@ -62,7 +62,6 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::hash::Hasher;
-use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

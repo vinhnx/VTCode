@@ -1,12 +1,12 @@
 use crate::config::TimeoutsConfig;
-use crate::config::core::{GeminiPromptCacheSettings, PromptCachingConfig};
+use crate::config::core::PromptCachingConfig;
 use crate::llm::cgp::{CanDescribeProvider, ProviderMetadataProvider};
 use crate::llm::factory::{self, ProviderConfig as FactoryProviderConfig};
 use crate::llm::provider::{LLMError, LLMProvider};
 use crate::llm::provider_builder::ProviderSpec;
 
 macro_rules! define_provider_config {
-    ($(#[$meta:meta])* $name:ident, $key:literal, $display:literal, $default_model:expr, $api_base:expr, $env_var:expr, $prompt_cache_settings:ty) => {
+    ($(#[$meta:meta])* $name:ident, $key:literal, $display:literal, $default_model:expr, $api_base:expr, $env_var:expr $(,)?) => {
         $(#[$meta])*
         pub struct $name;
 
@@ -25,8 +25,6 @@ macro_rules! define_provider_config {
             const API_BASE_URL: &'static str = <Self as CanDescribeProvider>::API_BASE_URL;
             const BASE_URL_ENV_VAR: Option<&'static str> =
                 <Self as CanDescribeProvider>::BASE_URL_ENV_VAR;
-
-            type PromptCacheSettings = $prompt_cache_settings;
         }
     };
 }
@@ -39,7 +37,6 @@ define_provider_config!(
     crate::config::constants::models::google::GEMINI_3_FLASH_PREVIEW,
     crate::config::constants::urls::GEMINI_API_BASE,
     Some(crate::config::constants::env_vars::GEMINI_BASE_URL),
-    GeminiPromptCacheSettings
 );
 define_provider_config!(
     /// Provider configuration for Anthropic.
@@ -49,7 +46,6 @@ define_provider_config!(
     crate::config::constants::models::anthropic::DEFAULT_MODEL,
     crate::config::constants::urls::ANTHROPIC_API_BASE,
     Some(crate::config::constants::env_vars::ANTHROPIC_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for GitHub Copilot.
@@ -59,7 +55,6 @@ define_provider_config!(
     crate::config::constants::models::copilot::DEFAULT_MODEL,
     "",
     None,
-    ()
 );
 define_provider_config!(
     /// Provider configuration for OpenAI.
@@ -69,7 +64,6 @@ define_provider_config!(
     crate::config::constants::models::openai::DEFAULT_MODEL,
     crate::config::constants::urls::OPENAI_API_BASE,
     Some(crate::config::constants::env_vars::OPENAI_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for HuggingFace Inference API.
@@ -79,7 +73,6 @@ define_provider_config!(
     crate::config::constants::models::huggingface::DEFAULT_MODEL,
     crate::config::constants::urls::HUGGINGFACE_API_BASE,
     Some(crate::config::constants::env_vars::HUGGINGFACE_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for DeepSeek.
@@ -89,7 +82,6 @@ define_provider_config!(
     crate::config::constants::models::deepseek::DEEPSEEK_FLASH,
     crate::config::constants::urls::DEEPSEEK_API_BASE,
     Some(crate::config::constants::env_vars::DEEPSEEK_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for the official Meta AI API.
@@ -99,7 +91,6 @@ define_provider_config!(
     crate::config::constants::models::meta::DEFAULT_MODEL,
     crate::config::constants::urls::META_API_BASE,
     Some(crate::config::constants::env_vars::META_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Mistral AI.
@@ -109,7 +100,6 @@ define_provider_config!(
     crate::config::constants::models::mistral::MISTRAL_LARGE_3,
     crate::config::constants::urls::MISTRAL_API_BASE,
     Some(crate::config::constants::env_vars::MISTRAL_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Moonshot AI.
@@ -119,7 +109,6 @@ define_provider_config!(
     crate::config::constants::models::moonshot::DEFAULT_MODEL,
     crate::config::constants::urls::MOONSHOT_API_BASE,
     Some(crate::config::constants::env_vars::MOONSHOT_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Z.AI (GLM).
@@ -129,7 +118,6 @@ define_provider_config!(
     crate::config::constants::models::zai::DEFAULT_MODEL,
     crate::config::constants::urls::Z_AI_API_BASE,
     Some(crate::config::constants::env_vars::ZAI_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for OpenRouter.
@@ -139,7 +127,6 @@ define_provider_config!(
     "openrouter/auto",
     crate::config::constants::urls::OPENROUTER_API_BASE,
     Some(crate::config::constants::env_vars::OPENROUTER_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for OpenResponses.
@@ -149,7 +136,6 @@ define_provider_config!(
     crate::config::constants::models::openresponses::DEFAULT_MODEL,
     crate::config::constants::urls::OPENRESPONSES_API_BASE,
     Some(crate::config::constants::env_vars::OPENRESPONSES_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Ollama (local inference).
@@ -159,7 +145,6 @@ define_provider_config!(
     "gpt-oss:20b",
     "http://localhost:11434",
     None,
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Ollama Cloud.
@@ -169,7 +154,6 @@ define_provider_config!(
     crate::config::constants::models::ollama::DEFAULT_CLOUD_MODEL,
     crate::config::constants::urls::OLLAMA_CLOUD_API_BASE,
     Some(crate::config::constants::env_vars::OLLAMA_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for LM Studio (local inference).
@@ -179,7 +163,6 @@ define_provider_config!(
     crate::config::constants::models::lmstudio::DEFAULT_MODEL,
     crate::config::constants::urls::LMSTUDIO_API_BASE,
     Some(crate::config::constants::env_vars::LMSTUDIO_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for llama.cpp (local inference).
@@ -189,7 +172,6 @@ define_provider_config!(
     crate::config::constants::models::llamacpp::DEFAULT_MODEL,
     crate::config::constants::urls::LLAMACPP_API_BASE,
     Some(crate::config::constants::env_vars::LLAMACPP_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Xiaomi MiMo.
@@ -199,7 +181,6 @@ define_provider_config!(
     crate::config::constants::models::mimo::DEFAULT_MODEL,
     crate::config::constants::urls::MIMO_API_BASE,
     Some(crate::config::constants::env_vars::MIMO_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Minimax.
@@ -209,7 +190,6 @@ define_provider_config!(
     crate::config::constants::models::minimax::DEFAULT_MODEL,
     crate::config::constants::urls::MINIMAX_API_BASE,
     Some(crate::config::constants::env_vars::MINIMAX_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for OpenCode Zen.
@@ -219,7 +199,6 @@ define_provider_config!(
     crate::config::constants::models::opencode_zen::DEFAULT_MODEL,
     crate::config::constants::urls::OPENCODE_ZEN_API_BASE,
     Some(crate::config::constants::env_vars::OPENCODE_ZEN_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for OpenCode Go.
@@ -229,7 +208,6 @@ define_provider_config!(
     crate::config::constants::models::opencode_go::DEFAULT_MODEL,
     crate::config::constants::urls::OPENCODE_GO_API_BASE,
     Some(crate::config::constants::env_vars::OPENCODE_GO_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Qwen.
@@ -239,7 +217,6 @@ define_provider_config!(
     crate::config::constants::models::qwen::DEFAULT_MODEL,
     crate::config::constants::urls::QWEN_API_BASE,
     Some(crate::config::constants::env_vars::QWEN_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for StepFun.
@@ -249,7 +226,6 @@ define_provider_config!(
     crate::config::constants::models::stepfun::DEFAULT_MODEL,
     crate::config::constants::urls::STEPFUN_API_BASE,
     Some(crate::config::constants::env_vars::STEPFUN_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Evolink.
@@ -259,7 +235,6 @@ define_provider_config!(
     crate::config::constants::models::evolink::DEFAULT_MODEL,
     crate::config::constants::urls::EVOLINK_API_BASE,
     Some(crate::config::constants::env_vars::EVOLINK_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for xAI (Grok).
@@ -269,7 +244,6 @@ define_provider_config!(
     crate::config::constants::models::xai::DEFAULT_MODEL,
     crate::config::constants::urls::XAI_API_BASE,
     Some(crate::config::constants::env_vars::XAI_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Poolside.
@@ -279,7 +253,6 @@ define_provider_config!(
     crate::config::constants::models::poolside::DEFAULT_MODEL,
     crate::config::constants::urls::POOLSIDE_API_BASE,
     Some(crate::config::constants::env_vars::POOLSIDE_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for the Vercel AI Gateway.
@@ -289,7 +262,6 @@ define_provider_config!(
     crate::config::constants::models::vercel::DEFAULT_MODEL,
     crate::config::constants::urls::VERCEL_AI_GATEWAY_API_BASE,
     Some(crate::config::constants::env_vars::VERCEL_AI_GATEWAY_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for NVIDIA NIM.
@@ -299,7 +271,6 @@ define_provider_config!(
     crate::config::constants::models::nvidia::DEFAULT_MODEL,
     crate::config::constants::urls::NVIDIA_API_BASE,
     Some(crate::config::constants::env_vars::NVIDIA_BASE_URL),
-    ()
 );
 define_provider_config!(
     /// Provider configuration for Merge Gateway.
@@ -309,7 +280,6 @@ define_provider_config!(
     crate::config::constants::models::merge_gateway::DEFAULT_MODEL,
     crate::config::constants::urls::MERGE_GATEWAY_NATIVE_API_BASE,
     Some(crate::config::constants::env_vars::MERGE_GATEWAY_BASE_URL),
-    ()
 );
 
 /// Macro kept for source compatibility with older builder-based call sites.
@@ -400,7 +370,6 @@ mod tests {
             crate::config::constants::models::openai::DEFAULT_MODEL.to_string(),
             crate::config::constants::urls::OPENAI_API_BASE.to_string(),
             false,
-            (),
             TimeoutsConfig::default(),
         );
 

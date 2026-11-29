@@ -33,47 +33,51 @@ pub enum RegistryEvent {
     AdapterError { message: String },
 }
 
+/// Concrete hook implementations erased at the single [`RegistryBuilder::new`]
+/// boundary. The builder itself carries only trait objects: the hook types are
+/// checked once on entry, then discarded so the builder's type width stays
+/// fixed (one lifetime) regardless of which implementations the caller uses.
+#[cfg(feature = "policies")]
+struct RegistryHooks<'a> {
+    workspace_paths: &'a dyn WorkspacePaths,
+    telemetry: &'a dyn TelemetrySink<RegistryEvent>,
+    error_reporter: &'a dyn ErrorReporter,
+    error_formatter: &'a dyn ErrorFormatter,
+}
+
 /// Builder that wires a [`ToolRegistry`] using [`WorkspacePaths`], telemetry,
 /// and error-reporting hooks supplied by the caller.
 #[cfg(feature = "policies")]
 #[must_use = "build the registry before discarding the builder"]
-pub struct RegistryBuilder<'a, Paths, Telemetry, Reporter, Formatter>
-where
-    Paths: WorkspacePaths + ?Sized,
-    Telemetry: TelemetrySink<RegistryEvent> + ?Sized,
-    Reporter: ErrorReporter + ?Sized,
-    Formatter: ErrorFormatter + ?Sized,
-{
-    workspace_paths: &'a Paths,
-    telemetry: &'a Telemetry,
-    error_reporter: &'a Reporter,
-    error_formatter: &'a Formatter,
+pub struct RegistryBuilder<'a> {
+    hooks: RegistryHooks<'a>,
     policy_manager: Option<ToolPolicyManager>,
     policy_path: Option<PathBuf>,
     pty_config: PtyConfig,
 }
 
 #[cfg(feature = "policies")]
-impl<'a, Paths, Telemetry, Reporter, Formatter> RegistryBuilder<'a, Paths, Telemetry, Reporter, Formatter>
-where
-    Paths: WorkspacePaths + ?Sized,
-    Telemetry: TelemetrySink<RegistryEvent> + ?Sized,
-    Reporter: ErrorReporter + ?Sized,
-    Formatter: ErrorFormatter + ?Sized,
-{
+impl<'a> RegistryBuilder<'a> {
     /// Creates a new [`RegistryBuilder`] that records events via the provided
     /// telemetry sink and reports errors using the supplied reporter.
+    ///
+    /// This is the only erasure boundary: concrete hook implementations coerce
+    /// to trait objects at these parameters (callers pass `&impl Trait` or
+    /// `&dyn Trait` unchanged), so no downstream type has to repeat them or be
+    /// monomorphized per hook combination.
     pub fn new(
-        workspace_paths: &'a Paths,
-        telemetry: &'a Telemetry,
-        error_reporter: &'a Reporter,
-        error_formatter: &'a Formatter,
+        workspace_paths: &'a dyn WorkspacePaths,
+        telemetry: &'a dyn TelemetrySink<RegistryEvent>,
+        error_reporter: &'a dyn ErrorReporter,
+        error_formatter: &'a dyn ErrorFormatter,
     ) -> Self {
         Self {
-            workspace_paths,
-            telemetry,
-            error_reporter,
-            error_formatter,
+            hooks: RegistryHooks {
+                workspace_paths,
+                telemetry,
+                error_reporter,
+                error_formatter,
+            },
             policy_manager: None,
             policy_path: None,
             pty_config: PtyConfig::default(),
@@ -103,16 +107,16 @@ where
 
     /// Builds a [`ToolRegistry`] using the configured hooks.
     pub async fn build(mut self) -> Result<ToolRegistry> {
-        let workspace_root = self.workspace_paths.workspace_root().to_path_buf();
+        let workspace_root = self.hooks.workspace_paths.workspace_root().to_path_buf();
         let policy_manager = match self.policy_manager.take() {
             Some(manager) => manager,
             None => {
                 let config_path = self
                     .policy_path
                     .clone()
-                    .unwrap_or_else(|| self.workspace_paths.resolve_config("tool-policy.json"));
+                    .unwrap_or_else(|| self.hooks.workspace_paths.resolve_config("tool-policy.json"));
                 self.record_event(RegistryEvent::PolicyPathResolved {
-                    scope: self.workspace_paths.scope_for_path(&config_path),
+                    scope: self.hooks.workspace_paths.scope_for_path(&config_path),
                     config_path: config_path.clone(),
                 });
 
@@ -133,21 +137,21 @@ where
     }
 
     fn record_event(&self, event: RegistryEvent) {
-        if let Err(err) = self.telemetry.record(&event) {
+        if let Err(err) = self.hooks.telemetry.record(&event) {
             self.handle_error(err.context("failed to record registry adapter telemetry event"));
         }
     }
 
     fn report_error(&self, error: &Error) {
-        let message = self.error_formatter.format_error(error).into_owned();
-        let _ = self.error_reporter.capture(error);
-        let _ = self.telemetry.record(&RegistryEvent::AdapterError { message });
+        let message = self.hooks.error_formatter.format_error(error).into_owned();
+        let _ = self.hooks.error_reporter.capture(error);
+        let _ = self.hooks.telemetry.record(&RegistryEvent::AdapterError { message });
     }
 
     fn handle_error(&self, error: Error) {
-        let message = self.error_formatter.format_error(&error).into_owned();
-        let _ = self.error_reporter.capture(&error);
-        let _ = self.telemetry.record(&RegistryEvent::TelemetryFailure { message });
+        let message = self.hooks.error_formatter.format_error(&error).into_owned();
+        let _ = self.hooks.error_reporter.capture(&error);
+        let _ = self.hooks.telemetry.record(&RegistryEvent::TelemetryFailure { message });
     }
 }
 
@@ -155,7 +159,29 @@ where
 mod tests {
     use super::*;
     use assert_fs::TempDir;
-    use vtcode_commons::{DisplayErrorFormatter, MemoryErrorReporter, MemoryTelemetry, StaticWorkspacePaths};
+    use vtcode_commons::{
+        DisplayErrorFormatter, MemoryErrorReporter, MemoryTelemetry, NoopTelemetry, StaticWorkspacePaths,
+    };
+
+    /// The four hook implementations are erased at `new()`, so two builders
+    /// wired with different telemetry sinks have the *same* type. With the old
+    /// five-parameter builder this failed to compile (`RegistryBuilder<..,
+    /// MemoryTelemetry, ..>` != `RegistryBuilder<.., NoopTelemetry, ..>`),
+    /// forcing every downstream holder to spell out the hook types.
+    #[test]
+    fn builder_type_is_flat_across_hook_implementations() {
+        fn assert_same_type<T>(_: &T, _: &T) {}
+
+        let paths = StaticWorkspacePaths::new(PathBuf::from("/workspace"), PathBuf::from("/config"));
+        let reporter = MemoryErrorReporter::new();
+        let formatter = DisplayErrorFormatter;
+        let recorded = MemoryTelemetry::new();
+        let ignored = NoopTelemetry;
+
+        let a = RegistryBuilder::new(&paths, &recorded, &reporter, &formatter);
+        let b = RegistryBuilder::new(&paths, &ignored, &reporter, &formatter);
+        assert_same_type(&a, &b);
+    }
 
     #[tokio::test]
     async fn builds_registry_with_workspace_paths() {

@@ -72,13 +72,19 @@ pub trait HasToolInstance<T>: Send + Sync {
 }
 
 /// Execute provider that dispatches directly to a typed tool instance.
-pub struct TypedToolExecutor<T>(PhantomData<T>);
+///
+/// The concrete tool type is validated once at the CGP wiring boundary in
+/// `TypedToolCtx`'s component table and erased here: the provider has no type
+/// parameter because its bodies only delegate through `Ctx`'s [`HasToolRef`].
+/// Keeping `T` created a distinct provider type per tool for no extra safety:
+/// the generic has done its job at the door and must not ride along inside
+/// the pipeline.
+pub struct TypedToolExecutor;
 
 #[async_trait]
-impl<Ctx, T> ExecuteProvider<Ctx> for TypedToolExecutor<T>
+impl<Ctx> ExecuteProvider<Ctx> for TypedToolExecutor
 where
     Ctx: HasToolRef + Send + Sync,
-    T: Tool + Send + Sync,
 {
     async fn execute(ctx: &Ctx, args: Value) -> Result<Value> {
         <PassthroughExecutor as ExecuteProvider<Ctx>>::execute(ctx, args).await
@@ -90,12 +96,14 @@ where
 }
 
 /// Metadata provider that dispatches directly to a typed tool instance.
-pub struct TypedToolMetadata<T>(PhantomData<T>);
+///
+/// Like [`TypedToolExecutor`], the tool type is checked once at the wiring
+/// boundary and erased here — every method only forwards to `PassthroughMetadata`.
+pub struct TypedToolMetadata;
 
-impl<Ctx, T> MetadataProvider<Ctx> for TypedToolMetadata<T>
+impl<Ctx> MetadataProvider<Ctx> for TypedToolMetadata
 where
     Ctx: HasToolRef,
-    T: Tool + Send + Sync,
 {
     fn tool_name(ctx: &Ctx) -> &str {
         <PassthroughMetadata as MetadataProvider<Ctx>>::tool_name(ctx)
@@ -215,7 +223,9 @@ where
     Runtime: Send + Sync,
     T: Tool + Send + Sync,
 {
-    type Provider = TypedToolExecutor<T>;
+    // Boundary check: `T: Tool` is required by the impl above, so the concrete
+    // tool type is verified here. The provider itself stays flat (no `T`).
+    type Provider = TypedToolExecutor;
 }
 
 impl<Runtime, T> HasComponent<MetadataComponent> for TypedToolCtx<Runtime, T>
@@ -223,7 +233,8 @@ where
     Runtime: Send + Sync,
     T: Tool + Send + Sync,
 {
-    type Provider = TypedToolMetadata<T>;
+    // Same single boundary check as the executor entry above.
+    type Provider = TypedToolMetadata;
 }
 
 /// Wrap a concrete tool instance in an interactive CGP facade without

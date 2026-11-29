@@ -100,18 +100,18 @@ pub trait ProviderSpec {
     const BASE_URL_ENV_VAR: Option<&'static str>;
 
     /// Construct a boxed [`LLMProvider`] from the given configuration.
+    ///
+    /// The concrete provider type is checked at this boundary by `Self` (which
+    /// implements [`ProviderSpec`]). Per-provider prompt-cache settings are
+    /// consumed through the loaded [`PromptCachingConfig`], so this factory
+    /// boundary does not carry a provider-specific settings type.
     fn create_provider(
         api_key: String,
         model: String,
         base_url: String,
         prompt_cache_enabled: bool,
-        prompt_cache_settings: Self::PromptCacheSettings,
         timeouts: TimeoutsConfig,
-    ) -> Box<dyn LLMProvider>
-    where
-        Self::PromptCacheSettings: Send + Sync + 'static,
-    {
-        let _ = prompt_cache_settings;
+    ) -> Box<dyn LLMProvider> {
         let prompt_cache = prompt_cache_enabled.then(|| PromptCachingConfig { enabled: true, ..Default::default() });
 
         match crate::llm::provider_config::create_provider_unified(
@@ -128,9 +128,6 @@ pub trait ProviderSpec {
             }
         }
     }
-
-    /// Provider-specific prompt cache configuration type.
-    type PromptCacheSettings: Clone + Default + Send + Sync + 'static;
 }
 
 /// Deprecated alias for [`ProviderSpec`].
