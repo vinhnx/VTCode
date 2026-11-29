@@ -70,7 +70,7 @@ fn read_identity(tool_name: &str, args: &Value) -> Option<ReadIdentity> {
                 // Piped or awk output is transformed, never the file's own
                 // lines, so it can neither supersede nor be superseded by a
                 // positioned read.
-                return target.verbatim.then(|| ReadIdentity {
+                return target.verbatim.then_some(ReadIdentity {
                     path: target.path,
                     extent: ReadExtent::Lines { start: target.start_line, end: target.end_line },
                 });

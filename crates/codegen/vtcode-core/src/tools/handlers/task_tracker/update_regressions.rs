@@ -340,8 +340,8 @@ async fn failed_planning_mirror_write_keeps_sidecar_and_plan_unchanged() {
     assert_eq!(recovered["checklist"]["items"][0]["verify"], json!(["cargo check"]));
 }
 
-fn touch_newer(path: &std::path::Path) {
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+fn touch_newer(path: &Path) {
+    let later = SystemTime::now() + Duration::from_secs(60);
     std::fs::File::options()
         .write(true)
         .open(path)
@@ -399,7 +399,7 @@ async fn executing_plan_never_adopts_another_sessions_global_tracker() {
 #[test]
 fn plan_tracker_provenance_round_trips_by_workspace_relative_path() {
     use crate::core::agent::harness_artifacts::{mirrors_plan_tracker, with_plan_tracker_provenance};
-    let workspace = std::path::Path::new("/ws");
+    let workspace = Path::new("/ws");
     let mine = workspace.join(".vtcode/plans/a.tasks.md");
     let other = workspace.join(".vtcode/plans/b.tasks.md");
     let stamped = with_plan_tracker_provenance("# T\n", workspace, &mine);

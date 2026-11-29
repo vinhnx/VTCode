@@ -122,8 +122,10 @@ pub fn clear_old_tool_results_with_recent_batches(
 
     let mut cleared_tokens = 0u64;
     let analysis = analyze_request_history(messages);
-    // Superseded reads are always cleared and never charged to the evidence
-    // window, so duplicate copies cannot crowd out distinct evidence.
+    // Superseded reads are never charged to the evidence window and are
+    // cleared even inside it, so duplicate copies cannot crowd out distinct
+    // evidence. The explicit `keep_tool_uses` / recent-batch protection still
+    // wins: those batches stay byte-identical.
     let superseded = super::superseded_reads::superseded_read_results(messages, &analysis);
     let mut retained_batches: HashSet<usize> = tool_indices
         .iter()
@@ -134,6 +136,7 @@ pub fn clear_old_tool_results_with_recent_batches(
     // Analysis records assistant messages in source order, independently of
     // completion order and reused call IDs.
     retained_batches.extend((0..analysis.batches.len()).rev().take(keep_recent_tool_batches as usize));
+    let protected_batches = retained_batches.clone();
     // Two batches can be only two short searches. Clearing everything before
     // them discards the source needed for the pending edit, provoking rereads
     // that the navigation guards correctly bound. Reserve half of the
@@ -169,7 +172,8 @@ pub fn clear_old_tool_results_with_recent_batches(
     let mut out = messages.to_vec();
     for &tool_index in &tool_indices[..tool_indices.len() - keep] {
         let batch_index = analysis.result_batch_by_index.get(&tool_index);
-        let is_superseded = superseded.contains(&tool_index);
+        let is_superseded =
+            superseded.contains(&tool_index) && !batch_index.is_some_and(|index| protected_batches.contains(index));
         if !is_superseded && batch_index.is_some_and(|index| retained_batches.contains(index)) {
             continue;
         }
