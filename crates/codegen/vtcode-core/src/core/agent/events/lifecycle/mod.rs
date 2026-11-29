@@ -558,12 +558,20 @@ fn tool_invocation_item(
     status: ToolCallStatus,
     outcome: Option<ToolOutcome>,
 ) -> ThreadItem {
+    // Producer-level redaction: invocation arguments flow into session events,
+    // archives, transcripts, and model replays. Secret values are replaced
+    // while structure (keys, tool names, call ids) is preserved, so activity
+    // classification, undo, and correlation keep working on redacted args.
+    let mut arguments = arguments.cloned();
+    if let Some(args) = arguments.as_mut() {
+        vtcode_commons::sanitizer::redact_json_value(args);
+    }
     ThreadItem {
         context: None,
         id: item_id,
         details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
             tool_name: tool_name.to_string(),
-            arguments: arguments.cloned(),
+            arguments,
             tool_call_id: tool_call_id.map(str::to_string),
             status,
             outcome,
@@ -580,6 +588,10 @@ fn tool_output_item(
     output: impl Into<String>,
     app_previews: Vec<AppPreviewItem>,
 ) -> ThreadItem {
+    // Producer-level redaction: outputs flow into session events, archives,
+    // and transcripts. Upstream layers usually redact first; this is
+    // idempotent, so already-redacted output passes through unchanged.
+    let output = vtcode_commons::sanitizer::redact_secrets(output.into());
     ThreadItem {
         context: None,
         id: tool_output_item_id(call_item_id),
@@ -588,7 +600,7 @@ fn tool_output_item(
             call_id: call_item_id.to_string(),
             tool_call_id: tool_call_id.map(str::to_string),
             spool_path: spool_path.map(str::to_string),
-            output: output.into(),
+            output,
             exit_code,
             status,
             app_previews,

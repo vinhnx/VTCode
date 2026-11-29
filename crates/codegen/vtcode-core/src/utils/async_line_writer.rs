@@ -12,7 +12,6 @@
 //! - Bounded channel for backpressure.
 
 use anyhow::{Context, Result};
-use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,7 +23,6 @@ use tokio::task::spawn_blocking;
 use tokio::time::{self, MissedTickBehavior};
 
 use crate::config::constants::defaults;
-use crate::utils::file_utils::ensure_dir_exists_sync;
 
 enum LogMessage {
     Line { line: String, bytes: usize },
@@ -93,16 +91,11 @@ impl AsyncLineWriter {
     ) -> Result<Self> {
         let runtime = tokio::runtime::Handle::try_current()
             .context("AsyncLineWriter::new requires an active Tokio runtime; use new_async or call within one")?;
-        if let Some(parent) = path.parent() {
-            ensure_dir_exists_sync(parent)
-                .with_context(|| format!("Failed to create log directory: {}", parent.display()))?;
-        }
 
-        // Create the file eagerly so callers can observe it immediately.
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
+        // Create the file eagerly so callers can observe it immediately, with
+        // private permissions (0600 file / 0700 dir on Unix) and without
+        // following symlinks. The parent directory is created privately too.
+        vtcode_commons::VtCodePaths::open_private_append_file(&path)
             .with_context(|| format!("Failed to create log file: {}", path.display()))?;
 
         Ok(Self::spawn_actor(&runtime, path, channel_capacity, buffer_bytes, flush_interval))
@@ -114,18 +107,13 @@ impl AsyncLineWriter {
         buffer_bytes: usize,
         flush_interval: Duration,
     ) -> Result<Self> {
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .with_context(|| format!("Failed to create log directory: {}", parent.display()))?;
-        }
-
-        // Create the file eagerly so callers can observe it immediately.
-        tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
+        // Create the file eagerly so callers can observe it immediately, with
+        // private permissions (0600 file / 0700 dir on Unix) and without
+        // following symlinks. The parent directory is created privately too.
+        let eager_path = path.clone();
+        spawn_blocking(move || vtcode_commons::VtCodePaths::open_private_append_file(&eager_path))
             .await
+            .context("log file creation task panicked")?
             .with_context(|| format!("Failed to create log file: {}", path.display()))?;
 
         let runtime = tokio::runtime::Handle::current();
@@ -305,7 +293,17 @@ async fn flush_buffer(
 async fn flush_lines(path: &Path, lines: Vec<(String, usize)>) -> bool {
     let path = path.to_path_buf();
     spawn_blocking(move || {
-        let file = match OpenOptions::new().create(true).append(true).open(&path) {
+        // Preserve the failure-reporting contract: a flush must fail (not
+        // silently recreate directories) when the log directory is gone, so
+        // callers observe write failures via `flush_result`/diagnostics.
+        let parent_gone = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .is_some_and(|parent| !parent.exists());
+        if parent_gone {
+            return false;
+        }
+        let file = match vtcode_commons::VtCodePaths::open_private_append_file(&path) {
             Ok(file) => file,
             Err(_) => return false,
         };

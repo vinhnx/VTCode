@@ -29,7 +29,7 @@ use crate::core::pending_actions::ExpectedOutcome;
 use crate::core::state_schema::{SchemaVersion, VersionedState};
 use crate::types::CompactStr;
 use crate::utils::error_messages::ERR_CREATE_CHECKPOINT_DIR;
-use crate::utils::file_utils::{ensure_dir_exists, ensure_dir_exists_sync, write_json_file};
+use crate::utils::file_utils::{ensure_dir_exists, write_private_json_file};
 use crate::utils::path::canonicalize_workspace;
 use crate::utils::session_archive::SessionMessage;
 
@@ -257,7 +257,7 @@ impl SnapshotManager {
         let canonical_workspace = canonicalize_workspace(&config.workspace);
 
         if config.enabled {
-            ensure_dir_exists_sync(&storage_dir)
+            vtcode_commons::VtCodePaths::ensure_user_dir(&storage_dir)
                 .with_context(|| format!("{}: {}", ERR_CREATE_CHECKPOINT_DIR, storage_dir.display()))?;
         }
         Ok(Self {
@@ -535,21 +535,24 @@ impl SnapshotManager {
             Some(session) => self.snapshot_path_for_session(session, turn_number)?,
             None => self.snapshot_path(turn_number),
         };
-        if let Some(parent) = path.parent() {
-            ensure_dir_exists(parent)
-                .await
-                .with_context(|| format!("failed to ensure checkpoint directory: {}", parent.display()))?;
-        }
 
         // Preserve an overwritten turn as a cleanup journal until the new JSON
         // is published. It is invisible to checkpoint enumeration.
         let retired = path.with_extension(format!("retired-{}", uuid::Uuid::new_v4()));
         match tokio::fs::copy(&path, &retired).await {
-            Ok(_) => {}
+            Ok(_) => {
+                // The journal holds the same sensitive content as the
+                // checkpoint, so restrict it like the checkpoint itself.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = tokio::fs::set_permissions(&retired, fs::Permissions::from_mode(0o600)).await;
+                }
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error).context("failed to journal replaced checkpoint"),
         }
-        write_json_file(&path, &stored)
+        write_private_json_file(&path, &stored)
             .await
             .with_context(|| format!("failed to write checkpoint: {}", path.display()))?;
 
@@ -784,12 +787,7 @@ impl SnapshotManager {
             return Ok(action.action_number);
         }
         let path = self.action_snapshot_path(action.action_number);
-        if let Some(parent) = path.parent() {
-            ensure_dir_exists(parent)
-                .await
-                .with_context(|| format!("failed to ensure checkpoint directory: {}", parent.display()))?;
-        }
-        write_json_file(&path, action)
+        write_private_json_file(&path, action)
             .await
             .with_context(|| format!("failed to write action snapshot: {}", path.display()))?;
         Ok(action.action_number)

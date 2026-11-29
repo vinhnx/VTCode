@@ -48,6 +48,19 @@ pub(super) fn mask_key(key: &str) -> String {
     format!("{head}…{tail}")
 }
 
+/// Short head-only preview for confirming a stored credential.
+///
+/// Shows at most the first 4 characters; short keys (≤ 12 chars) are fully
+/// masked so the preview never leaks most of the key. Char-boundary safe,
+/// unlike byte slicing.
+pub(crate) fn key_preview_head(key: &str) -> String {
+    let chars: Vec<char> = key.chars().collect();
+    if chars.len() <= 12 {
+        return "••••••••".to_string();
+    }
+    format!("{}…", chars[..4].iter().collect::<String>())
+}
+
 fn read_secret_line_fallback(prompt: &str) -> Result<Option<String>> {
     vtcode_commons::diagnostics::stderr(format_args!(
         "Warning: stdin is not a terminal — the pasted key will be visible."
@@ -195,5 +208,24 @@ mod tests {
         // Multi-byte chars must not panic on the index math.
         let masked = mask_key("🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑"); // 13 chars
         assert!(masked.contains('…'));
+    }
+
+    #[test]
+    fn key_preview_head_shows_first_four_chars_only() {
+        let preview = key_preview_head("abcdefghijklmnop");
+        assert_eq!(preview, "abcd…");
+        assert!(!preview.contains("efgh"), "tail must not leak: {preview}");
+    }
+
+    #[test]
+    fn key_preview_head_fully_masks_short_keys() {
+        assert_eq!(key_preview_head("short"), "••••••••");
+        assert_eq!(key_preview_head("abcdefghijkl"), "••••••••");
+    }
+
+    #[test]
+    fn key_preview_head_handles_unicode_without_panicking() {
+        let preview = key_preview_head("🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑");
+        assert_eq!(preview.chars().count(), 5, "{preview}");
     }
 }

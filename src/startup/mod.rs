@@ -7,7 +7,7 @@ use vtcode_core::utils::validation::validate_path_exists;
 mod config_loading;
 mod desktop_notice;
 mod first_run;
-mod first_run_prompts;
+pub(crate) mod first_run_prompts;
 mod provider_selection;
 mod resume;
 mod theme;

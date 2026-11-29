@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use vtcode_commons::formatting::truncate_byte_budget;
-use vtcode_commons::sanitizer::redact_secrets;
+use vtcode_commons::sanitizer::redact_json_value;
 use vtcode_commons::tokens::{CHARS_PER_TOKEN, heuristic_tokens_from_byte_len};
 
 use super::ToolRegistry;
@@ -12,28 +12,10 @@ use super::spool_processing::{
 };
 use crate::tools::output_spooler::{command_preview_content, ensure_spooled_reference_metadata};
 
-fn redact_value_strings(value: &mut Value) {
-    match value {
-        Value::String(text) => {
-            let redacted = redact_secrets(std::mem::take(text));
-            *text = redacted;
-        }
-        Value::Array(values) => {
-            for value in values {
-                redact_value_strings(value);
-            }
-        }
-        Value::Object(values) => {
-            for value in values.values_mut() {
-                redact_value_strings(value);
-            }
-        }
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
-    }
-}
-
 impl ToolRegistry {
     fn sanitize_tool_output(value: Value, is_mcp: bool, max_output_tokens: usize) -> Value {
+        let mut value = value;
+        redact_json_value(&mut value);
         let (entry_fuse, depth_fuse, token_fuse, byte_fuse) = Self::fuse_limits();
 
         let trimmed = Self::clamp_value_recursive(&value, entry_fuse, depth_fuse);
@@ -201,7 +183,7 @@ impl ToolRegistry {
     ) -> Value {
         let max_output_tokens = budget.tokens;
         if value.get("output_spooled").and_then(Value::as_bool) == Some(true) {
-            redact_value_strings(&mut value);
+            redact_json_value(&mut value);
             if value.get("no_spool").and_then(Value::as_bool) == Some(true) {
                 if let Some(object) = value.as_object_mut() {
                     for field in [
@@ -302,7 +284,7 @@ impl ToolRegistry {
         }
 
         if should_keep_inline_pty_output(tool_name, &value, max_output_tokens) {
-            redact_value_strings(&mut value);
+            redact_json_value(&mut value);
             return limit_output_preview(value, max_output_tokens);
         }
 
@@ -743,5 +725,21 @@ mod tests {
                 .unwrap_or("");
             assert!(inline.len() < big.len(), "tool {tool} should condense the preview, not inline the full blob");
         }
+    }
+
+    #[test]
+    fn sanitize_tool_output_redacts_inline_secrets() {
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "inline");
+        let value = json!({
+            "content": format!("ran with key {secret} done"),
+            "nested": { "command": format!("curl -H 'Authorization: Bearer {secret}'") },
+        });
+
+        let result =
+            ToolRegistry::sanitize_tool_output(value, false, vtcode_utility_tool_specs::DEFAULT_MAX_OUTPUT_TOKENS);
+
+        let serialized = result.to_string();
+        assert!(!serialized.contains(&secret), "inline secret must not survive: {serialized}");
+        assert!(serialized.contains("[REDACTED_SECRET]"), "{serialized}");
     }
 }

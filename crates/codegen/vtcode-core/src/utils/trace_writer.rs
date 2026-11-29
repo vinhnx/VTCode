@@ -4,7 +4,7 @@
 //! tracing `fmt::layer` can write efficiently (batched syscalls) while still
 //! allowing an explicit `flush_trace_log()` call on process exit or signal.
 
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -29,11 +29,12 @@ pub struct FlushableWriter {
 
 impl FlushableWriter {
     /// Open (or create) a log file and wrap it in a buffered writer.
+    ///
+    /// Debug logs may capture prompts and tool output, so the file is created
+    /// with private permissions (0600 file / 0700 dir on Unix) and without
+    /// following symlinks.
     pub fn open(path: &Path) -> Result<Self> {
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
+        let file = vtcode_commons::VtCodePaths::open_private_append_file(path)
             .with_context(|| format!("Failed to open trace log file: {}", path.display()))?;
         let writer = BufWriter::with_capacity(BUF_CAPACITY, file);
         let flushable = Self { inner: Arc::new(Mutex::new(writer)) };
@@ -80,5 +81,25 @@ impl Write for FlushableWriter {
 pub fn flush_trace_log() {
     if let Some(writer) = GLOBAL_WRITER.get() {
         writer.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn trace_log_uses_private_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logs").join("debug-test.log");
+        let _writer = FlushableWriter::open(&path).unwrap();
+
+        let file_mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(file_mode, 0o600, "trace log must be owner-only");
+        let dir_mode = std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
+        assert_eq!(dir_mode, 0o700, "trace log dir must be owner-only");
     }
 }

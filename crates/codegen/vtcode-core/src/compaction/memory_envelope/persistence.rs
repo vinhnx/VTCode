@@ -184,6 +184,7 @@ pub async fn persist_memory_envelope_async_with_update(
 
 pub fn should_persist_memory_envelope(vt_cfg: Option<&VTCodeConfig>) -> bool {
     vt_cfg.is_some_and(|cfg| cfg.context.dynamic.enabled && cfg.context.dynamic.persist_history)
+        && crate::utils::session_archive::history_persistence_enabled()
 }
 
 fn memory_envelope_message(envelope: &SessionMemoryEnvelope) -> Message {

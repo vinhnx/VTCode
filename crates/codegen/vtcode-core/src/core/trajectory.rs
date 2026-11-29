@@ -118,7 +118,7 @@ impl TrajectoryLogger {
             turn: usize,
             selected_model: &'a str,
             class: &'a str,
-            input_preview: &'a str,
+            input_preview: String,
             ts: i64,
         }
         let rec = RouteRec {
@@ -126,7 +126,7 @@ impl TrajectoryLogger {
             turn,
             selected_model,
             class,
-            input_preview,
+            input_preview: vtcode_commons::sanitizer::redact_secrets(input_preview.to_string()),
             ts: chrono::Utc::now().timestamp(),
         };
         self.log(&rec);
@@ -153,11 +153,13 @@ impl TrajectoryLogger {
             is_subagent: bool,
             ts: i64,
         }
+        let mut args = args.clone();
+        vtcode_commons::sanitizer::redact_json_value(&mut args);
         let rec = ToolRec {
             kind: "tool",
             turn,
             name,
-            args: args.clone(),
+            args,
             ok,
             agent_name,
             is_subagent,
@@ -463,5 +465,44 @@ mod tests {
             .filter(|e| is_trajectory_file(&e.path()))
             .collect();
         assert_eq!(rotated.len(), 0, "Empty file should not be rotated");
+    }
+
+    #[tokio::test]
+    async fn test_trajectory_redacts_secrets_at_rest() {
+        let temp_dir = TempDir::new().unwrap();
+        let logger = TrajectoryLogger::new(temp_dir.path());
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "trajectory");
+
+        logger.log_route(1, "test-model", "standard", &format!("use key {secret} now"));
+        logger.log_tool_call(
+            1,
+            "exec",
+            &serde_json::json!({"command": format!("curl -H 'api_key={secret}'")}),
+            true,
+            None,
+            false,
+        );
+        logger.flush().await;
+
+        let content = fs::read_to_string(temp_dir.path().join(".vtcode/logs/trajectory.jsonl")).unwrap();
+        assert!(!content.contains(&secret), "secret must not persist: {content}");
+        assert!(content.contains("[REDACTED_SECRET]"), "{content}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_trajectory_log_uses_private_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = TempDir::new().unwrap();
+        let logger = TrajectoryLogger::new(temp_dir.path());
+        logger.log_route(1, "test-model", "standard", "perms probe");
+        logger.flush().await;
+
+        let log_path = temp_dir.path().join(".vtcode/logs/trajectory.jsonl");
+        let file_mode = fs::metadata(&log_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(file_mode, 0o600, "trajectory log must be owner-only");
+        let dir_mode = fs::metadata(log_path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
+        assert_eq!(dir_mode, 0o700, "trajectory dir must be owner-only");
     }
 }

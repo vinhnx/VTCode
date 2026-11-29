@@ -197,6 +197,87 @@ pub fn create_client_with_timeouts(connect_timeout: Duration, request_timeout: D
     build_client(|builder| builder.timeout(request_timeout).connect_timeout(connect_timeout))
 }
 
+/// Maximum followed redirects in the same-origin policy (mirrors reqwest's default limit).
+const SAME_ORIGIN_REDIRECT_LIMIT: usize = 10;
+
+/// Redirect policy that follows only same-origin redirects without a scheme downgrade.
+///
+/// Credentialed API clients must not follow cross-origin redirects: reqwest strips only the
+/// `Authorization`/`Cookie`-family headers there, so custom key headers (`x-api-key`,
+/// `x-goog-api-key`, `anthropic-version`) would replay to the redirect target. Same-origin
+/// redirects (trailing-slash normalization, `http`→`https` upgrades on self-hosted gateways)
+/// stay within the origin the caller already trusts with the key, so they are followed.
+/// Cross-origin targets, `https`→`http` downgrades, and redirect loops stop with the 3xx
+/// response instead of an error, matching `Policy::none` surfacing so provider error paths
+/// handle both uniformly.
+pub fn same_origin_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() > SAME_ORIGIN_REDIRECT_LIMIT {
+            return attempt.stop();
+        }
+        let next = attempt.url();
+        let allowed = attempt
+            .previous()
+            .last()
+            .is_some_and(|previous| redirect_target_allowed(next, previous));
+        if allowed { attempt.follow() } else { attempt.stop() }
+    })
+}
+
+/// Whether a redirect from `previous` to `next` may be followed with credentials attached.
+///
+/// Same host and same effective port (mirroring reqwest's own cross-host notion), except the
+/// standard `http`→`https` upgrade; `https`→`http` downgrades never qualify. A missing host
+/// fails closed.
+fn redirect_target_allowed(next: &reqwest::Url, previous: &reqwest::Url) -> bool {
+    if next.host_str().is_none() || next.host_str() != previous.host_str() {
+        return false;
+    }
+    if previous.scheme() == "https" && next.scheme() == "http" {
+        return false;
+    }
+    next.port_or_known_default() == previous.port_or_known_default()
+        || (previous.scheme() == "http" && next.scheme() == "https")
+}
+
+/// Create an origin-bound HTTP client with custom connect and request timeouts.
+///
+/// Credentials never leave the configured origin: same-origin redirects are followed while
+/// cross-origin targets stop (see [`same_origin_redirect_policy`]). The fallback path keeps
+/// the same policy — a timeout misconfiguration must not silently re-enable following.
+pub fn create_origin_bound_client_with_timeouts(connect_timeout: Duration, request_timeout: Duration) -> Client {
+    let build = |connect: Duration, request: Duration| {
+        apply_platform_proxy_policy(ClientBuilder::new())
+            .timeout(request)
+            .connect_timeout(connect)
+            .redirect(same_origin_redirect_policy())
+            .build()
+    };
+    match build(connect_timeout, request_timeout) {
+        Ok(client) => client,
+        Err(primary_err) => {
+            let fallback = HttpTimeouts::default()
+                .apply_to(apply_platform_proxy_policy(ClientBuilder::new()))
+                .redirect(same_origin_redirect_policy())
+                .build();
+            match fallback {
+                Ok(client) => client,
+                Err(fallback_err) => {
+                    tracing::error!(
+                        primary_error = %primary_err,
+                        fallback_error = %fallback_err,
+                        "Origin-bound HTTP client creation failed; falling back to a bare origin-bound client"
+                    );
+                    ClientBuilder::new()
+                        .redirect(same_origin_redirect_policy())
+                        .build()
+                        .unwrap_or_else(|_| Client::new())
+                }
+            }
+        }
+    }
+}
+
 /// Build an origin-bound client without a fallback that could enable redirects.
 pub fn create_client_without_redirects(
     connect_timeout: Duration,
@@ -234,12 +315,47 @@ pub fn create_client_with_user_agent(user_agent: &str) -> Client {
     })
 }
 
+/// Create an origin-bound streaming HTTP client.
+///
+/// Same credential-replay rationale as [`create_origin_bound_client_with_timeouts`]:
+/// streaming LLM responses carry API-key headers on the initiating request, so cross-origin
+/// redirects stop instead of replaying them. No whole-request timeout by design (see
+/// [`create_streaming_client`]); the connect phase stays bounded.
+pub fn create_origin_bound_streaming_client() -> Client {
+    let connect = http_timeouts().connect;
+    let build = |builder: ClientBuilder| {
+        let builder = builder
+            .tcp_keepalive(Some(Duration::from_secs(60)))
+            .redirect(same_origin_redirect_policy());
+        match connect {
+            Some(connect) => builder.connect_timeout(connect),
+            None => builder,
+        }
+    };
+    match build(apply_platform_proxy_policy(ClientBuilder::new())).build() {
+        Ok(client) => client,
+        Err(primary_err) => {
+            tracing::error!(
+                primary_error = %primary_err,
+                "Origin-bound streaming HTTP client creation failed; using bare origin-bound client"
+            );
+            ClientBuilder::new()
+                .redirect(same_origin_redirect_policy())
+                .build()
+                .unwrap_or_else(|_| Client::new())
+        }
+    }
+}
+
 /// Create an HTTP client optimized for streaming.
 ///
 /// Streaming intentionally has **no** whole-request timeout: a chat completion
 /// that trickles tokens for longer than the request budget is healthy, not hung.
 /// The connect phase stays bounded, and callers that need a stall detector should
 /// set an idle/`read_timeout` instead of a total deadline.
+///
+/// This variant follows redirects. Credentialed callers must use
+/// [`create_origin_bound_streaming_client`] instead.
 pub fn create_streaming_client() -> Client {
     let connect = http_timeouts().connect;
     build_client(move |builder| {
@@ -803,5 +919,35 @@ mod tests {
 
         assert!(outcome.is_err(), "a refused port must not succeed");
         assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn redirect_target_allowed_keeps_credentials_within_origin() {
+        let allowed = [
+            ("http://api.example/v1", "http://api.example/v1/"),
+            ("http://api.example/v1", "http://api.example:80/v1/"),
+            ("http://api.example/v1", "https://api.example/v1"),
+            ("https://api.example/v1", "https://api.example/v2"),
+            ("http://127.0.0.1:8080/a", "http://127.0.0.1:8080/b"),
+        ];
+        for (previous, next) in allowed {
+            let previous = reqwest::Url::parse(previous).unwrap();
+            let next = reqwest::Url::parse(next).unwrap();
+            assert!(redirect_target_allowed(&next, &previous), "must follow {previous} -> {next}");
+        }
+
+        let denied = [
+            ("http://api.example/v1", "http://evil.example/v1"),
+            ("http://api.example/v1", "http://api.example:8080/v1"),
+            ("https://api.example/v1", "http://api.example/v1"),
+            ("https://api.example/v1", "http://api.example:443/v1"),
+            ("https://api.example/v1", "https://api.example:8443/v1"),
+            ("http://api.example/v1", "file:///etc/passwd"),
+        ];
+        for (previous, next) in denied {
+            let previous = reqwest::Url::parse(previous).unwrap();
+            let next = reqwest::Url::parse(next).unwrap();
+            assert!(!redirect_target_allowed(&next, &previous), "must stop {previous} -> {next}");
+        }
     }
 }

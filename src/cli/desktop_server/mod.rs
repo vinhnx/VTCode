@@ -324,7 +324,7 @@ where
             Ok(!should_stop)
         }
         Err(error) => {
-            tracing::warn!(target: "vtcode.desktop", method = %request.method, error = %error, "desktop request failed");
+            tracing::warn!(target: "vtcode.desktop", method = %request.method, error = %sanitize_public_error(&error.to_string()), "desktop request failed");
             let code = if error.downcast_ref::<StartupInteractionPending>().is_some() {
                 protocol::STARTUP_INTERACTION_PENDING_ERROR
             } else {

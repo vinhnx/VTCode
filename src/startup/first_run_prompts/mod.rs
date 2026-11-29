@@ -6,7 +6,7 @@ mod model;
 mod permission;
 mod provider;
 mod reasoning;
-mod secret_input;
+pub(crate) mod secret_input;
 mod skills_consent;
 mod trust;
 

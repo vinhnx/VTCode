@@ -40,6 +40,7 @@ Entry point for VT Code contributor workflows.
 - [Matrix orchestration](./matrix-orchestration.md) - Coordinator tasks, resource leases, final verification, and recovery.
 - [Security Guide](../guides/security.md) - Process sandbox boundaries, MCP inheritance, and provider diagnostic
   redaction.
+- [Privacy Boundaries](./privacy-boundaries.md) - Secret/PII handling at log, storage, and transmit boundaries.
 - [Sandboxing Basics Reference](./sandboxing-basics-reference.md) - Distilled notes on the Emilua sandboxing-basics
   article with the VT Code applicability mapping; consult before touching `vtcode-safety/src/sandboxing/`.
 - [Runtime Guidance](./runtime-guidance.md) - Boundary between compiled universal behavior and dynamic project

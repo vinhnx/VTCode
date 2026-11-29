@@ -144,8 +144,13 @@ pub(crate) async fn handle_oauth_login(
                 .line(MessageStyle::Info, "Successfully authenticated with OpenRouter.")?;
             ctx.renderer
                 .line(MessageStyle::Output, "Stored the OAuth token using your configured credential storage mode.")?;
-            ctx.renderer
-                .line(MessageStyle::Output, &format!("Key preview: {}...", &api_key[..api_key.len().min(8)]))?;
+            ctx.renderer.line(
+                MessageStyle::Output,
+                &format!(
+                    "Key preview: {}",
+                    crate::startup::first_run_prompts::secret_input::key_preview_head(&api_key)
+                ),
+            )?;
         }
         OPENAI_PROVIDER => {
             // Check if Codex's auth.json is available as a fallback before

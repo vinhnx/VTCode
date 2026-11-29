@@ -482,7 +482,10 @@ pub(crate) async fn handle_login_command(
             open_browser_or_print_url(&auth_url)?;
             let api_key = complete_openrouter_login(started).await?;
             println!("OpenRouter authentication complete.");
-            println!("Stored secure OAuth token. Key preview: {}...", &api_key[..api_key.len().min(8)]);
+            println!(
+                "Stored secure OAuth token. Key preview: {}",
+                crate::startup::first_run_prompts::secret_input::key_preview_head(&api_key)
+            );
             Ok(())
         }
         Ok(OAuthProvider::OpenAi) => {

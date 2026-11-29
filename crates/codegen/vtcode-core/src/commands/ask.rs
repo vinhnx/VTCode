@@ -21,7 +21,13 @@ pub async fn handle_ask_command(
     validate_agent_safe_text("prompt", &prompt_text)?;
 
     if config.verbose {
-        tracing::debug!(model = %config.model, prompt = %prompt_text, "Sending prompt");
+        let (prompt_len, preview) = verbose_prompt_preview(&prompt_text);
+        tracing::debug!(
+            model = %config.model,
+            prompt_len,
+            prompt = %preview,
+            "Sending prompt"
+        );
     }
 
     let request = LLMRequest {
@@ -94,6 +100,18 @@ pub async fn handle_ask_command(
     Ok(())
 }
 
+/// Redacted, length-bounded prompt preview for verbose logging.
+///
+/// Returns the original byte length (for diagnosing truncation issues) and a
+/// secret-scrubbed preview capped at 200 chars. The full prompt must never
+/// reach logs unredacted: secrets pasted into `ask` would otherwise persist
+/// in debug captures.
+fn verbose_prompt_preview(prompt: &str) -> (usize, String) {
+    let preview = vtcode_commons::sanitizer::redact_secrets(prompt.to_string());
+    let preview = vtcode_commons::formatting::truncate_text(&preview, 200, "…");
+    (prompt.len(), preview)
+}
+
 fn is_pipe_output() -> bool {
     !std::io::stdout().is_terminal()
 }
@@ -156,6 +174,21 @@ mod tests {
     fn code_only_ignores_blank_lines_when_scoring() {
         let text = "```\n\n\n```\n\n```\ncode\n```";
         assert_eq!(extract_code_only(text).as_deref(), Some("code\n"));
+    }
+
+    #[test]
+    fn verbose_prompt_preview_redacts_secrets_and_bounds_length() {
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "askpreview");
+        let prompt = format!("summarize with key {secret}");
+        let (len, preview) = verbose_prompt_preview(&prompt);
+        assert_eq!(len, prompt.len());
+        assert!(!preview.contains(&secret), "secret must not reach logs: {preview}");
+        assert!(preview.contains("[REDACTED_SECRET]"), "{preview}");
+
+        let long = "x".repeat(500);
+        let (long_len, long_preview) = verbose_prompt_preview(&long);
+        assert_eq!(long_len, 500);
+        assert!(long_preview.chars().count() <= 201, "preview must be bounded: {}", long_preview.len());
     }
 }
 

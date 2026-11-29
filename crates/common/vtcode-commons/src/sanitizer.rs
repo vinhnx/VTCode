@@ -19,6 +19,7 @@
 //! assumptions and must be redacted even without a `Bearer` prefix.
 
 use regex::Regex;
+use serde_json::Value;
 use std::sync::LazyLock;
 
 /// OpenAI API key pattern: sk- followed by alphanumeric characters
@@ -142,6 +143,31 @@ pub fn redact_secrets(input: String) -> String {
     // the final Cow is `Borrowed` whenever the *last* regex doesn't match,
     // even if earlier regexes did, which would silently discard redactions.
     r6.into_owned()
+}
+
+/// Redact secrets in every string of a JSON value, in place.
+///
+/// Recurses into arrays and objects; numbers, booleans, and nulls are left
+/// untouched. Use this before persisting or transmitting tool arguments,
+/// tool results, or other semi-structured payloads that may embed secrets.
+pub fn redact_json_value(value: &mut Value) {
+    match value {
+        Value::String(text) => {
+            let redacted = redact_secrets(std::mem::take(text));
+            *text = redacted;
+        }
+        Value::Array(values) => {
+            for value in values {
+                redact_json_value(value);
+            }
+        }
+        Value::Object(values) => {
+            for value in values.values_mut() {
+                redact_json_value(value);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
 }
 
 /// Redact secrets and return a bounded, UTF-8-safe provider diagnostic.
@@ -452,5 +478,35 @@ mod tests {
         assert!(output.is_char_boundary(output.len()));
         assert!(!output.contains("diagnostic-secret-value"));
         assert!(!output.contains("abcdefghijklmnop"));
+    }
+
+    #[test]
+    fn redact_json_value_scrubs_nested_strings_and_preserves_shape() {
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "payload");
+        let mut value = serde_json::json!({
+            "output": format!("result with {secret} inside"),
+            "nested": { "args": [format!("token={secret}"), "clean"] },
+            "count": 42,
+            "ok": true,
+            "nothing": null,
+        });
+
+        redact_json_value(&mut value);
+
+        let serialized = value.to_string();
+        assert!(!serialized.contains(&secret), "secret must not survive: {serialized}");
+        assert!(serialized.contains("[REDACTED_SECRET]"), "{serialized}");
+        assert_eq!(value["count"], 42);
+        assert_eq!(value["ok"], true);
+        assert!(value["nothing"].is_null());
+        assert_eq!(value["nested"]["args"][1], "clean");
+    }
+
+    #[test]
+    fn redact_json_value_leaves_clean_payloads_untouched() {
+        let mut value = serde_json::json!({"output": "plain text", "items": ["a", "b"]});
+        let before = value.clone();
+        redact_json_value(&mut value);
+        assert_eq!(value, before);
     }
 }

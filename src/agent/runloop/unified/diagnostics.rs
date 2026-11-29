@@ -38,6 +38,63 @@ enum DoctorCheckOutcome {
     Fail(String),
 }
 
+/// Validate permission rules compile; unparseable rules enforce nothing.
+///
+/// A typo in `deny` silently weakens policy (the runtime keeps only a warning
+/// log), so broken deny rules fail the checkup while broken ask/allow/auto
+/// rules warn. Path matchers compile against the workspace for diagnostics;
+/// the runtime re-compiles per evaluation with the live current directory.
+fn check_permission_rules(cfg: &VTCodeConfig, config: &CoreAgentConfig) -> DoctorCheckOutcome {
+    use vtcode_core::permissions::invalid_permission_rules;
+
+    let workspace = &config.workspace;
+    let mut invalid_deny = invalid_permission_rules(&cfg.permissions.deny, workspace, workspace);
+    let mut invalid_other = invalid_permission_rules(&cfg.permissions.ask, workspace, workspace);
+    invalid_other.extend(invalid_permission_rules(&cfg.permissions.allow, workspace, workspace));
+    let mut total = cfg.permissions.deny.len() + cfg.permissions.ask.len() + cfg.permissions.allow.len();
+    if let Some(agent) = &cfg.runtime_agent_permissions {
+        invalid_deny.extend(invalid_permission_rules(&agent.deny, workspace, workspace));
+        invalid_other.extend(invalid_permission_rules(&agent.ask, workspace, workspace));
+        invalid_other.extend(invalid_permission_rules(&agent.auto, workspace, workspace));
+        invalid_other.extend(invalid_permission_rules(&agent.allow, workspace, workspace));
+        total += agent.deny.len() + agent.ask.len() + agent.auto.len() + agent.allow.len();
+    }
+
+    if !invalid_deny.is_empty() {
+        return DoctorCheckOutcome::Fail(format!(
+            "{} unparseable deny rule(s) enforce nothing: {}",
+            invalid_deny.len(),
+            format_invalid_rules(&invalid_deny),
+        ));
+    }
+    if !invalid_other.is_empty() {
+        return DoctorCheckOutcome::Warn(format!(
+            "{} unparseable ask/allow/auto rule(s) are ignored: {}",
+            invalid_other.len(),
+            format_invalid_rules(&invalid_other),
+        ));
+    }
+    DoctorCheckOutcome::Pass(format!("{total} rule(s) compile; no unparseable rules"))
+}
+
+/// Join invalid rules for display, bounding length and count.
+fn format_invalid_rules(rules: &[String]) -> String {
+    const MAX_SHOWN: usize = 3;
+    const MAX_RULE_CHARS: usize = 60;
+    let mut shown: Vec<String> = rules
+        .iter()
+        .take(MAX_SHOWN)
+        .map(|rule| {
+            let truncated: String = rule.chars().take(MAX_RULE_CHARS).collect();
+            format!("'{truncated}'")
+        })
+        .collect();
+    if rules.len() > MAX_SHOWN {
+        shown.push(format!("+{} more", rules.len() - MAX_SHOWN));
+    }
+    shown.join(", ")
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
@@ -144,6 +201,8 @@ pub(crate) async fn run_checkup_diagnostics(
             ToolPolicy::Prompt => "Prompt on tool use",
         };
         render_doctor_check(renderer, &mut summary, "Tool Policy", DoctorCheckOutcome::Pass(policy.to_string()))?;
+
+        render_doctor_check(renderer, &mut summary, "Permission Rules", check_permission_rules(cfg, config))?;
 
         render_doctor_check(
             renderer,
@@ -609,7 +668,10 @@ fn detect_command_version(command: &str, args: &[&str]) -> std::result::Result<S
 
 #[cfg(test)]
 mod tests {
-    use super::{api_key_env_hint, canonical_provider_name, managed_auth_guidance, provider_requires_api_key};
+    use super::{
+        api_key_env_hint, canonical_provider_name, format_invalid_rules, managed_auth_guidance,
+        provider_requires_api_key,
+    };
 
     #[test]
     fn canonical_provider_keeps_openresponses_runtime_adapter() {
@@ -650,5 +712,17 @@ mod tests {
         assert_eq!(api_key_env_hint("openrouter"), "OPENROUTER_API_KEY");
         assert_eq!(api_key_env_hint("meta"), "META_API_KEY or MODEL_API_KEY");
         assert_eq!(api_key_env_hint("huggingface"), "HF_TOKEN");
+    }
+
+    #[test]
+    fn invalid_rule_display_bounds_count_and_length() {
+        let rules = vec!["bad(rule".to_string(), "x".repeat(100)];
+        let shown = format_invalid_rules(&rules);
+        assert!(shown.contains("bad(rule"), "{shown}");
+        assert!(!shown.contains(&"x".repeat(100)), "long rules must be truncated: {shown}");
+
+        let many: Vec<String> = (0..6).map(|n| format!("bad{n}(")).collect();
+        let folded = format_invalid_rules(&many);
+        assert!(folded.contains("+3 more"), "{folded}");
     }
 }

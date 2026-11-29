@@ -396,6 +396,14 @@ below based on the topic area.
   - **Content**: Preview Budget, Blocked Turns, and Replans
   - **User Questions**: "What can you tell me about Preview Budget, Blocked Turns, and Replans?"
 
+- **File**: `docs/development/privacy-boundaries.md`
+  - **Content**: Privacy Boundaries
+  - **Topics**: Redaction helpers (use these), Local persistence (all plaintext JSON/JSONL, 0600 files / 0700 dirs on
+    Unix), Transmission (explicit by design, no per-request gate), Consent and least privilege, Residual risks (accepted
+    or follow-up)
+  - **User Questions**: "What can you tell me about Privacy Boundaries?", "How does Redaction helpers (use these)
+    work?", "How does Local persistence (all plaintext JSON/JSONL, 0600 files / 0700 dirs on Unix) work?"
+
 - **File**: `docs/development/process_hardening.md`
   - **Content**: Process Hardening
   - **Topics**: Architecture, Security Measures, Implementation Details, Testing, Security Philosophy

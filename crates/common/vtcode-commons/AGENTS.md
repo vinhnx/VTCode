@@ -13,7 +13,7 @@
 
 - `paths` owns workspace containment and `safe_archive_relative_path` archive-entry validation; downstream crates delegate, never fork.
 - Canonical string homes: `tool_types::tool_names` (tool ids), `config_keys::ConfigKey` (dotted settings), `provider` (provider ids). No raw identity literals.
-- Origin-bound HTTP consumers use fallible `http::create_client_without_redirects` and never fall back to a redirect-following client on failure.
+- Origin-bound HTTP follows same-origin redirects only; ctors never fall back to a redirect-following client.
 - `http::HttpTimeouts` is the single process-global HTTP timeout set, where `None` means disabled (never a zero deadline), so do not add per-module timeout constants.
 - `classify_anyhow_error` is the single tool-error classifier and `RetryPolicy` in `retry` the canonical retry policy. Background fetch loops use `http::send_with_retry` (`_transport_only` for non-idempotent POSTs), not hand-rolled loops; interactive LLM requests never use it.
 - `.vtcodegitignore` registered by `walk::apply_defaults` is the single ignore source of truth, so never fork a UI-side skip list.

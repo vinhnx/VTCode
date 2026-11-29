@@ -833,3 +833,37 @@ fn item_handles_stay_unique_when_emitted_through_different_event_paths() {
     assert_eq!(ids.len(), 2, "expected one tool item and one message item: {ids:?}");
     assert_ne!(ids[0], ids[1], "tool and message items must not share a handle");
 }
+
+#[test]
+fn tool_invocation_events_redact_secret_arguments() {
+    let secret = format!("{}-{}", "sk-test1234567890abcdef", "lifecycle");
+    let args = serde_json::json!({"command": format!("curl -H 'api_key={secret}'"), "workdir": "/tmp"});
+    let event = tool_started_event("call_1".to_string(), "exec_command", Some(&args), Some("tool_1"));
+    let ThreadEvent::ItemStarted(started) = event else {
+        panic!("expected item started");
+    };
+    let ThreadItemDetails::ToolInvocation(invocation) = started.item.details else {
+        panic!("expected tool invocation");
+    };
+
+    let serialized = serde_json::to_string(&invocation.arguments).unwrap();
+    assert!(!serialized.contains(&secret), "secret must not reach events: {serialized}");
+    assert!(serialized.contains("[REDACTED_SECRET]"), "{serialized}");
+    assert_eq!(invocation.tool_name, "exec_command");
+    assert_eq!(invocation.arguments.as_ref().and_then(|a| a.get("workdir")), Some(&json!("/tmp")));
+}
+
+#[test]
+fn tool_output_events_redact_secret_output() {
+    let secret = format!("{}-{}", "sk-test1234567890abcdef", "lifecycle-out");
+    let event = tool_output_updated_event("call_1".to_string(), Some("tool_1"), format!("done, key was {secret}"));
+    let ThreadEvent::ItemUpdated(updated) = event else {
+        panic!("expected item updated");
+    };
+    let ThreadItemDetails::ToolOutput(output) = updated.item.details else {
+        panic!("expected tool output");
+    };
+
+    assert!(!output.output.contains(&secret), "secret must not reach events: {}", output.output);
+    assert!(output.output.contains("[REDACTED_SECRET]"), "{}", output.output);
+}

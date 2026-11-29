@@ -288,7 +288,7 @@ fn format_entries_json(entries: &[LogEntry]) -> String {
             serde_json::json!({
                 "seq": e.seq,
                 "type": e.event_type,
-                "detail": e.detail,
+                "detail": redact_secrets(e.detail.clone()),
             })
             .to_string()
         })
@@ -334,5 +334,20 @@ mod tests {
         assert!(detail.contains("mcp::demo::get_time"), "detail: {detail}");
         assert!(detail.contains("tier=off"), "detail: {detail}");
         assert!(detail.contains("ui://demo/app.html"), "detail: {detail}");
+    }
+
+    #[test]
+    fn json_format_redacts_secrets_like_text_format() {
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "logviewer");
+        let entries = vec![LogEntry {
+            seq: 1,
+            event_type: "turn.failed",
+            detail: format!("failed with key {secret}"),
+        }];
+
+        for formatted in [format_entries_text(&entries), format_entries_json(&entries)] {
+            assert!(!formatted.contains(&secret), "secret must not reach export: {formatted}");
+            assert!(formatted.contains("[REDACTED_SECRET]"), "{formatted}");
+        }
     }
 }

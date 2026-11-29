@@ -137,11 +137,7 @@ impl PiiTokenizer {
                 let context_end = (mat.end() + 20).min(text.len());
                 let context = text[context_start..context_end].replace('\n', "\\n").replace('\r', "\\r");
 
-                debug!(
-                    pii_type = pii_type.as_str(),
-                    context = %context,
-                    "Detected PII in text"
-                );
+                debug!(pii_type = pii_type.as_str(), match_len = mat.end() - mat.start(), "Detected PII in text");
 
                 detected.push(DetectedPii {
                     value,
@@ -314,6 +310,53 @@ mod tests {
         let detected = tokenizer.detect_pii(text)?;
 
         assert!(detected.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn test_detect_pii_logs_type_without_secret() -> Result<()> {
+        use std::fmt;
+        use std::sync::{Arc, Mutex};
+        use tracing::field::{Field, Visit};
+        use tracing_subscriber::Layer;
+        use tracing_subscriber::layer::Context;
+        use tracing_subscriber::prelude::*;
+
+        #[derive(Default)]
+        struct TextCollector(Vec<String>);
+        impl Visit for TextCollector {
+            fn record_str(&mut self, field: &Field, value: &str) {
+                self.0.push(format!("{}={value}", field.name()));
+            }
+            fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+                self.0.push(format!("{}={value:?}", field.name()));
+            }
+            fn record_u64(&mut self, field: &Field, value: u64) {
+                self.0.push(format!("{}={value}", field.name()));
+            }
+        }
+        struct CaptureLayer(Arc<Mutex<Vec<String>>>);
+        impl<S: tracing::Subscriber> Layer<S> for CaptureLayer {
+            fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
+                let mut visitor = TextCollector::default();
+                event.record(&mut visitor);
+                self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(visitor.0);
+            }
+        }
+
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = tracing_subscriber::registry().with(CaptureLayer(captured.clone()));
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "tokenizer");
+        let text = format!("api_key={secret}");
+
+        let detected = tracing::subscriber::with_default(subscriber, || PiiTokenizer::new()?.detect_pii(&text))?;
+
+        assert!(!detected.is_empty(), "fixture must trigger detection");
+        let captured = captured.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        assert!(!captured.is_empty(), "expected detection events");
+        for field in captured.iter() {
+            assert!(!field.contains(&secret), "secret leaked into log field: {field}");
+        }
         Ok(())
     }
 }

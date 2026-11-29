@@ -58,6 +58,7 @@ impl PanicContext {
 /// debug log.
 fn record_panic(ctx: &PanicContext) {
     let backtrace = Backtrace::capture();
+    let message = vtcode_commons::sanitizer::redact_secrets(ctx.message.clone());
     tracing::error!(
         target: "vtcode.panic",
         thread = ctx.thread,
@@ -67,7 +68,7 @@ fn record_panic(ctx: &PanicContext) {
         "panic on thread '{}' at {}: {}",
         ctx.thread,
         ctx.location,
-        ctx.message
+        message
     );
 }
 
@@ -86,13 +87,14 @@ fn append_context_to_crash_report(path: Option<&Path>, ctx: &PanicContext) {
         return;
     };
     let one_line = |value: &str| -> String { value.chars().map(|c| if c.is_control() { ' ' } else { c }).collect() };
+    let message = vtcode_commons::sanitizer::redact_secrets(ctx.message.clone());
     let _ = writeln!(
         report,
         "# vtcode.panic thread={} location={} count={} message={}",
         one_line(&ctx.thread),
         one_line(&ctx.location),
         ctx.count,
-        one_line(&ctx.message)
+        one_line(&message)
     );
 }
 
@@ -328,5 +330,47 @@ mod tests {
         // Missing report (or no report at all) is a best-effort no-op.
         append_context_to_crash_report(Some(&dir.path().join("missing.toml")), &ctx);
         append_context_to_crash_report(None, &ctx);
+    }
+
+    #[test]
+    fn panic_event_redacts_secrets_in_message() {
+        let captured = Arc::new(Mutex::new(None));
+        let subscriber = tracing_subscriber::registry().with(CaptureLayer(captured.clone()));
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "panic");
+
+        let ctx = PanicContext {
+            thread: "vtcode-rt-worker".to_string(),
+            message: format!("failed with key {secret}"),
+            location: "/src/main.rs:42:9".to_string(),
+            count: 1,
+        };
+        tracing::subscriber::with_default(subscriber, || record_panic(&ctx));
+
+        let event = captured
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+            .expect("the panic event must reach the subscriber");
+        assert!(!event.message.contains(&secret), "secret must not reach logs: {}", event.message);
+        assert!(event.message.contains("[REDACTED_SECRET]"), "{}", event.message);
+    }
+
+    #[test]
+    fn crash_report_redacts_secrets_in_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("report.toml");
+        std::fs::write(&path, "name = 'vtcode'\n").unwrap();
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "crash");
+        let ctx = PanicContext {
+            thread: "vtcode-rt-worker".to_string(),
+            message: format!("failed with key {secret}"),
+            location: "/src/hook.rs:42:9".to_string(),
+            count: 1,
+        };
+
+        append_context_to_crash_report(Some(&path), &ctx);
+        let report = std::fs::read_to_string(&path).unwrap();
+        assert!(!report.contains(&secret), "secret must not reach crash report: {report}");
+        assert!(report.contains("[REDACTED_SECRET]"), "{report}");
     }
 }

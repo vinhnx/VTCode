@@ -30,6 +30,13 @@ fn elicitation_is_rejected_by_policy(approval_policy: AskForApproval) -> bool {
     approval_policy.rejects_mcp_elicitation()
 }
 
+/// Scrub server-originated elicitation text before it reaches logs: redact
+/// secrets, neutralize terminal control/bidi characters, and bound length.
+fn elicitation_log_text(text: &str, max_chars: usize) -> String {
+    let redacted = vtcode_commons::sanitizer::redact_secrets(text.to_string());
+    vtcode_commons::sanitizer::sanitize_terminal_text(&redacted, max_chars)
+}
+
 #[async_trait]
 impl McpElicitationHandler for InteractiveMcpElicitationHandler {
     async fn handle_elicitation(
@@ -71,12 +78,12 @@ impl McpElicitationHandler for InteractiveMcpElicitationHandler {
         }
 
         tracing::info!("MCP elicitation request from '{}'", provider);
-        tracing::info!("{}", request.message);
+        tracing::info!("{}", elicitation_log_text(&request.message, 500));
 
         if !request.requested_schema.is_null() {
             let schema_display = serde_json::to_string_pretty(&request.requested_schema)
                 .context("Failed to format MCP elicitation schema")?;
-            tracing::debug!("Expected response schema:\n{}", schema_display);
+            tracing::debug!("Expected response schema:\n{}", elicitation_log_text(&schema_display, 2000));
         }
 
         // In TUI mode crossterm owns the terminal; raw print!/stdin would
@@ -136,7 +143,7 @@ impl McpElicitationHandler for InteractiveMcpElicitationHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::elicitation_is_rejected_by_policy;
+    use super::{elicitation_is_rejected_by_policy, elicitation_log_text};
     use vtcode_core::exec_policy::{AskForApproval, RejectConfig};
 
     #[test]
@@ -161,5 +168,18 @@ mod tests {
             request_permissions: false,
             mcp_elicitations: true,
         })));
+    }
+
+    #[test]
+    fn elicitation_log_text_redacts_secrets_and_neutralizes_controls() {
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "elicitation");
+        let scrubbed = elicitation_log_text(&format!("need {secret}\nnext\u{202e}line"), 500);
+        assert!(!scrubbed.contains(&secret), "secret must not reach logs: {scrubbed}");
+        assert!(scrubbed.contains("[REDACTED_SECRET]"), "{scrubbed}");
+        assert!(!scrubbed.contains('\n'), "controls must be neutralized: {scrubbed}");
+        assert!(!scrubbed.contains('\u{202e}'), "bidi controls must be neutralized: {scrubbed}");
+
+        let bounded = elicitation_log_text(&"y".repeat(100), 10);
+        assert!(bounded.chars().count() <= 11, "output must be bounded: {bounded}");
     }
 }

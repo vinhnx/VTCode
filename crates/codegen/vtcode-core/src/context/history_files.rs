@@ -163,10 +163,11 @@ impl HistoryFileManager {
         if !self.config.enabled {
             return Err(anyhow::anyhow!("History persistence is disabled"));
         }
-
-        // Ensure directory exists
-        fs::create_dir_all(&self.history_dir)
-            .with_context(|| format!("Failed to create history directory: {}", self.history_dir.display()))?;
+        if !crate::utils::session_archive::history_persistence_enabled() {
+            return Err(anyhow::anyhow!(
+                "History persistence is disabled by configuration (history.persistence = \"none\")"
+            ));
+        }
 
         // Generate filename
         self.file_counter += 1;
@@ -180,8 +181,8 @@ impl HistoryFileManager {
             turn_number,
             reason: reason.to_string(),
             message_count: messages.len(),
-            modified_files: modified_files.to_vec(),
-            executed_commands: executed_commands.to_vec(),
+            modified_files: redact_string_list(modified_files),
+            executed_commands: redact_string_list(executed_commands),
             written_at: Utc::now(),
         };
 
@@ -200,13 +201,15 @@ impl HistoryFileManager {
         content.push(b'\n');
 
         // Write each message as a line
-        for msg in messages {
-            serde_json::to_writer(&mut content, msg)?;
+        for msg in redact_history_messages(messages) {
+            serde_json::to_writer(&mut content, &msg)?;
             content.push(b'\n');
         }
 
-        // Write file
-        fs::write(&file_path, &content)
+        // Write file with private permissions (0600 file / 0700 dir on Unix),
+        // atomically and without following symlinks. The parent directory is
+        // created privately by the write itself.
+        vtcode_commons::VtCodePaths::write_private_file_atomic(&file_path, &content)
             .with_context(|| format!("Failed to write history file: {}", file_path.display()))?;
 
         // Calculate relative path
@@ -244,11 +247,11 @@ impl HistoryFileManager {
         if !self.config.enabled {
             return Err(anyhow::anyhow!("History persistence is disabled"));
         }
-
-        // Ensure directory exists
-        async_fs::create_dir_all(&self.history_dir)
-            .await
-            .with_context(|| format!("Failed to create history directory: {}", self.history_dir.display()))?;
+        if !crate::utils::session_archive::history_persistence_enabled() {
+            return Err(anyhow::anyhow!(
+                "History persistence is disabled by configuration (history.persistence = \"none\")"
+            ));
+        }
 
         // Generate filename
         self.file_counter += 1;
@@ -262,8 +265,8 @@ impl HistoryFileManager {
             turn_number,
             reason: reason.to_string(),
             message_count: messages.len(),
-            modified_files: modified_files.to_vec(),
-            executed_commands: executed_commands.to_vec(),
+            modified_files: redact_string_list(modified_files),
+            executed_commands: redact_string_list(executed_commands),
             written_at: Utc::now(),
         };
 
@@ -282,13 +285,15 @@ impl HistoryFileManager {
         content.push(b'\n');
 
         // Write each message as a line
-        for msg in messages {
-            serde_json::to_writer(&mut content, msg)?;
+        for msg in redact_history_messages(messages) {
+            serde_json::to_writer(&mut content, &msg)?;
             content.push(b'\n');
         }
 
-        // Write file
-        async_fs::write(&file_path, &content)
+        // Write file with private permissions (0600 file / 0700 dir on Unix),
+        // atomically and without following symlinks. The parent directory is
+        // created privately by the write itself.
+        vtcode_commons::fs::write_private_file_atomic(&file_path, &content)
             .await
             .with_context(|| format!("Failed to write history file: {}", file_path.display()))?;
 
@@ -382,6 +387,33 @@ impl HistoryFileManager {
 
         Ok(())
     }
+}
+
+/// Redact secrets from history messages before persistence.
+///
+/// History files are designed for agent recovery via shell search, so structure
+/// is preserved while secret values are replaced. Recovery of the redacted
+/// values themselves is intentionally not possible from these files.
+fn redact_history_messages(messages: &[HistoryMessage]) -> Vec<HistoryMessage> {
+    messages
+        .iter()
+        .map(|msg| HistoryMessage {
+            turn: msg.turn,
+            role: msg.role.clone(),
+            content: vtcode_commons::sanitizer::redact_secrets(msg.content.clone()),
+            tool_call_id: msg.tool_call_id.clone(),
+            tool_name: msg.tool_name.clone(),
+            timestamp: msg.timestamp,
+        })
+        .collect()
+}
+
+/// Redact secrets from a list of persisted strings (commands, file lists).
+fn redact_string_list(values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| vtcode_commons::sanitizer::redact_secrets(value.clone()))
+        .collect()
 }
 
 /// Sanitize session ID for use in filename
@@ -597,5 +629,52 @@ mod tests {
         assert!(history[0].content.contains("read_file"));
         assert_eq!(history[1].tool_name.as_deref(), Some("read_file"));
         assert!(history[1].content.contains("Tool response from read_file"));
+    }
+
+    #[test]
+    fn test_write_history_redacts_secrets_at_rest() {
+        let temp = tempdir().unwrap();
+        let mut manager = HistoryFileManager::new(temp.path(), "redact_session");
+        let secret = format!("{}-{}", "sk-test1234567890abcdef", "history");
+
+        let messages = vec![HistoryMessage {
+            turn: 1,
+            role: "user".to_string(),
+            content: format!("deploy with {secret} please"),
+            tool_call_id: None,
+            tool_name: None,
+            timestamp: Utc::now(),
+        }];
+
+        let result = manager
+            .write_history_sync(&messages, 1, "test", &[], &[format!("curl -H 'api_key={secret}'")])
+            .unwrap();
+        let content = fs::read_to_string(temp.path().join(&result.file_path)).unwrap();
+        assert!(!content.contains(&secret), "secret must not persist: {content}");
+        assert!(content.contains("[REDACTED_SECRET]"), "{content}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_write_history_uses_private_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempdir().unwrap();
+        let mut manager = HistoryFileManager::new(temp.path(), "perms_session");
+        let messages = vec![HistoryMessage {
+            turn: 1,
+            role: "user".to_string(),
+            content: "perms probe".to_string(),
+            tool_call_id: None,
+            tool_name: None,
+            timestamp: Utc::now(),
+        }];
+
+        let result = manager.write_history_sync(&messages, 1, "test", &[], &[]).unwrap();
+        let path = temp.path().join(&result.file_path);
+        let file_mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(file_mode, 0o600, "history file must be owner-only");
+        let dir_mode = fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
+        assert_eq!(dir_mode, 0o700, "history dir must be owner-only");
     }
 }

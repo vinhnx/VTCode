@@ -1,7 +1,7 @@
 use super::{
     PermissionRequest, PermissionRequestKind, PermissionRuleDecision, ResolvedPermissionDecision,
     build_advertised_permission_requests, build_permission_request, evaluate_agent_permissions,
-    evaluate_effective_permissions, evaluate_permissions,
+    evaluate_effective_permissions, evaluate_permissions, invalid_permission_rules,
 };
 use crate::config::{PermissionsConfig, constants::tools};
 use serde_json::json;
@@ -690,4 +690,26 @@ fn qualified_mcp_servers_keep_exact_matching() {
         evaluate_permissions(&config, &workspace, &cwd, &request).decision(),
         PermissionRuleDecision::NoMatch
     );
+}
+
+#[test]
+fn invalid_permission_rules_flags_unparseable_and_empty_rules() {
+    let (_temp, workspace, cwd) = workspace_roots();
+
+    let valid = vec![
+        "read".to_string(),
+        "bash(*)".to_string(),
+        "mcp__server__tool".to_string(),
+    ];
+    assert!(invalid_permission_rules(&valid, &workspace, &cwd).is_empty());
+
+    let invalid = vec![
+        "read(unclosed".to_string(),
+        "webfetch(domain:)".to_string(),
+        "mcp__".to_string(),
+        String::new(),
+        "   ".to_string(),
+    ];
+    let flagged = invalid_permission_rules(&invalid, &workspace, &cwd);
+    assert_eq!(flagged.len(), 5, "all unparseable rules must be flagged: {flagged:?}");
 }
