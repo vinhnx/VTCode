@@ -1,8 +1,11 @@
 use serde::{Deserialize, Serialize};
+use vtcode_macros::DebugNoInline;
 
 mod as_str;
 mod capabilities;
 mod collection;
+#[cfg(test)]
+mod debug_tests;
 mod defaults;
 mod description;
 mod display;
@@ -20,9 +23,13 @@ pub use capabilities::{
     ModelCatalogEntry, ModelPricing, catalog_provider_keys, model_catalog_entry, supported_models_for_provider,
 };
 
-/// Centralized enum for all supported model identifiers
+/// Centralized enum for all supported model identifiers.
+///
+/// `Debug` is derived via [`DebugNoInline`]: with 160+ unit variants and one
+/// data-carrying `Custom` variant, the built-in derive pays for a string literal
+/// and temporary local in every arm (see `docs/development/rust-performance-principles.md`).
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, DebugNoInline, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModelId {
     // Gemini models
     /// Gemini 3.6 Flash - Latest flash model with improved capabilities

@@ -12303,6 +12303,7 @@ dependencies = [
  "url",
  "vtcode-auth",
  "vtcode-commons",
+ "vtcode-macros",
 ]
 
 [[package]]

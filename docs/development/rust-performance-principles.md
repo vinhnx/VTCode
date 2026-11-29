@@ -219,19 +219,25 @@ garbage-collects `Debug` impls that are never referenced, so only impls reached 
 sites contribute. Measure before converting — see the derived-trait recipe in
 `docs/analysis/BLOATY_ANALYSIS.md`.
 
-### Large C-like enums: one name string instead of one literal per arm
+### Large enums: one name string instead of one literal per arm
 
-For a unit-only ("C-like") enum, the built-in `Debug` derive emits one match arm per variant,
-each holding its own string literal. Match checking is quadratic in the arm count and borrow
-checking allocates a temporary local per literal, so `Debug` on a large enum is a compile-time
-and binary-size hotspot ([compile time improvements for `derive(Debug)`](https://yoyo-code.com/derive-debug-compile-time-improvements/),
-Nov 2026). `DebugNoInline` applies the upstream strategy to enums with at least eight unit
-variants: a single space-delimited name string plus a match yielding byte offsets, with the name
-sliced out by an ASCII byte scan (no UTF-8 iterator or panic-formatting machinery). Output is
-byte-identical to the built-in derive, guarded by the output-equivalence tests in
-`vtcode-macros`. The match deliberately does **not** use `discriminant_value`: attribute macros
-such as `bitflags` can rewrite discriminants after the derive runs, which would make offsets
-point at the wrong names (the upstream TOCTOU regression).
+The built-in `Debug` derive emits one match arm per variant, each holding its own string
+literal. Match checking is quadratic in the arm count and borrow checking allocates a temporary
+local per literal, so `Debug` on a large enum is a compile-time and binary-size hotspot
+([compile time improvements for `derive(Debug)`](https://yoyo-code.com/derive-debug-compile-time-improvements/),
+Nov 2026). `DebugNoInline` applies the upstream strategy to enums with at least eight variants:
+a single space-delimited name string, with names recovered by byte offset via an ASCII scan
+(no UTF-8 iterator or panic-formatting machinery). Unit-only enums (`ErrorCode`, 31 variants)
+match once on the offset and slice once; enums with data-carrying variants (`ModelId`, 162
+variants) hand the sliced name to the matching `debug_tuple`/`debug_struct` builder in each arm.
+The name is passed to the builder rather than written separately: `debug_tuple("")` adds a
+trailing comma for a single field, which would diverge from the built-in derive.
+
+Output is byte-identical to the built-in derive, guarded by the output-equivalence tests in
+`vtcode-macros` (including mixed shapes, raw identifiers, empty field lists, and both compact
+and alternate formatting). The match deliberately does **not** use `discriminant_value`:
+attribute macros such as `bitflags` can rewrite discriminants after the derive runs, which
+would make offsets point at the wrong names (the upstream TOCTOU regression).
 
 ---
 

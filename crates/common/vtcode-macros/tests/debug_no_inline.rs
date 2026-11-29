@@ -77,6 +77,24 @@ mod std_types {
         r#type,
     }
 
+    /// Crosses the large-enum threshold with data-carrying shapes as well as
+    /// unit variants, including raw identifiers and empty field lists.
+    #[allow(
+        non_camel_case_types,
+        reason = "raw-identifier variant must stay lowercase to mirror std derive output"
+    )]
+    #[derive(Debug)]
+    pub enum LargeMixed {
+        Alpha,
+        Beta(u8),
+        Gamma(String, u8),
+        Delta { x: i32, y: Vec<u8> },
+        Epsilon {},
+        Zeta(),
+        Eta,
+        r#type { r#match: u8 },
+    }
+
     #[derive(Debug)]
     pub enum TinyCLike {
         Alpha,
@@ -180,6 +198,22 @@ mod no_inline_types {
         Theta,
         Iota,
         r#type,
+    }
+
+    #[allow(
+        non_camel_case_types,
+        reason = "raw-identifier variant must stay lowercase to mirror std derive output"
+    )]
+    #[derive(DebugNoInline)]
+    pub enum LargeMixed {
+        Alpha,
+        Beta(u8),
+        Gamma(String, u8),
+        Delta { x: i32, y: Vec<u8> },
+        Epsilon {},
+        Zeta(),
+        Eta,
+        r#type { r#match: u8 },
     }
 
     #[derive(DebugNoInline)]
@@ -356,6 +390,36 @@ fn c_like_enum_matches_std_derive_for_every_variant() {
         no_inline_types::CLike::Theta,
         no_inline_types::CLike::Iota,
         no_inline_types::CLike::r#type,
+    ];
+    for (expected, actual) in expected.iter().zip(actual.iter()) {
+        assert_same(expected, actual);
+    }
+}
+
+/// A large enum with data-carrying variants must still print byte-identically
+/// to the built-in derive, including single-field tuples (which gain a trailing
+/// comma if the name is written separately from an empty-name builder).
+#[test]
+fn large_mixed_enum_matches_std_derive_for_every_variant() {
+    let expected = [
+        std_types::LargeMixed::Alpha,
+        std_types::LargeMixed::Beta(1),
+        std_types::LargeMixed::Gamma("g".into(), 2),
+        std_types::LargeMixed::Delta { x: 3, y: vec![4] },
+        std_types::LargeMixed::Epsilon {},
+        std_types::LargeMixed::Zeta(),
+        std_types::LargeMixed::Eta,
+        std_types::LargeMixed::r#type { r#match: 5 },
+    ];
+    let actual = [
+        no_inline_types::LargeMixed::Alpha,
+        no_inline_types::LargeMixed::Beta(1),
+        no_inline_types::LargeMixed::Gamma("g".into(), 2),
+        no_inline_types::LargeMixed::Delta { x: 3, y: vec![4] },
+        no_inline_types::LargeMixed::Epsilon {},
+        no_inline_types::LargeMixed::Zeta(),
+        no_inline_types::LargeMixed::Eta,
+        no_inline_types::LargeMixed::r#type { r#match: 5 },
     ];
     for (expected, actual) in expected.iter().zip(actual.iter()) {
         assert_same(expected, actual);

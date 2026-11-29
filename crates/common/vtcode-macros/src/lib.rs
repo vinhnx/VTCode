@@ -7,10 +7,10 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{Data, DataEnum, DeriveInput, Fields, parse_macro_input};
 
-/// Minimum variant count before a unit-only enum uses the concatenated-name
-/// `Debug` strategy. The strategy has a fixed cost (name string + byte scan), so
-/// it only wins once the per-arm costs of the built-in derive dominate.
-const C_LIKE_ENUM_THRESHOLD: usize = 8;
+/// Minimum variant count before an enum uses the concatenated-name `Debug`
+/// strategy. The strategy has a fixed cost (name string + byte scan), so it only
+/// wins once the per-arm costs of the built-in derive dominate.
+const CONCATENATED_NAMES_THRESHOLD: usize = 8;
 
 /// Derive macro that generates the same boilerplate as the `string_newtype!`
 /// declarative macro. Apply to a tuple struct wrapping a single `String` field.
@@ -156,15 +156,16 @@ fn is_string_type(ty: &syn::Type) -> bool {
 /// nested types — typically error enums formatted on fan-out paths — that lets
 /// `rustc` inline the whole `Debug` tree into every `{:?}` / `?err` call site,
 /// which can bloat binary size. This derive preserves the exact `Debug` output;
-/// it changes the inlining hint and, for large unit-only enums, the shape of the
-/// generated body (see below).
+/// it changes the inlining hint and, for large enums, the shape of the generated
+/// body (see below).
 ///
-/// C-like enums (all unit variants) with at least `C_LIKE_ENUM_THRESHOLD`
-/// variants additionally emit one space-delimited name string and a match that
-/// yields byte offsets, instead of one `write_str("<name>")` call per arm. This
-/// removes the per-arm string literals and temporary locals that make derived
-/// `Debug` expensive to compile and large in the binary; the output is still
-/// byte-identical to the built-in derive.
+/// Enums with at least `CONCATENATED_NAMES_THRESHOLD` variants additionally emit
+/// one space-delimited name string and look variant names up by byte offset,
+/// instead of one `"<name>"` literal per arm. This removes the per-arm string
+/// literals and temporary locals that make derived `Debug` expensive to compile
+/// and large in the binary; the output is still byte-identical to the built-in
+/// derive. Data-carrying variants keep their normal `debug_tuple`/`debug_struct`
+/// formatting, with the name passed in from the shared string.
 ///
 /// Use it for large/nested types whose `Debug` is formatted in hot or fan-out
 /// paths; keep `#[derive(Debug)]` for small, hot, leaf types. See
@@ -270,17 +271,18 @@ fn fmt_body_enum(data: &DataEnum) -> TokenStream2 {
         return quote! { match *self {} };
     }
 
-    // Large unit-only enums are the pathological case for the built-in derive:
-    // match checking is quadratic in arm count and borrow checking allocates a
-    // temp local for every string-literal arm. Emit one name string plus a match
-    // of integer offsets instead (the strategy upstream adopted for
-    // `derive(Debug)`). Keep a match rather than using `discriminant_value`:
-    // attribute macros such as `bitflags` can rewrite discriminants after the
-    // derive runs, which would make offsets point at the wrong names.
-    if data.variants.len() >= C_LIKE_ENUM_THRESHOLD
-        && data.variants.iter().all(|variant| matches!(variant.fields, Fields::Unit))
-    {
-        return fmt_body_c_like_enum(data);
+    // Large enums are the pathological case for the built-in derive: match
+    // checking is quadratic in arm count and borrow checking allocates a temp
+    // local for every string-literal arm. Emit one name string plus byte offsets
+    // instead (the strategy upstream adopted for `derive(Debug)`). Keep a match
+    // rather than using `discriminant_value`: attribute macros such as `bitflags`
+    // can rewrite discriminants after the derive runs, which would make offsets
+    // point at the wrong names.
+    if data.variants.len() >= CONCATENATED_NAMES_THRESHOLD {
+        if data.variants.iter().all(|variant| matches!(variant.fields, Fields::Unit)) {
+            return fmt_body_c_like_enum(data);
+        }
+        return fmt_body_mixed_enum(data);
     }
 
     let arms = data.variants.iter().map(|variant| {
@@ -357,18 +359,106 @@ fn fmt_body_c_like_enum(data: &DataEnum) -> TokenStream2 {
         offset += name.len() + 1;
     }
 
+    let lookup = name_lookup(&names);
     quote! {
-        const __NAMES: &str = #names;
+        #lookup
         let __start: usize = match self {
             #(#arms)*
         };
-        let __tail = __NAMES.get(__start..).unwrap_or_default();
-        let __end = __tail
-            .as_bytes()
-            .iter()
-            .position(|byte| *byte == b' ')
-            .unwrap_or(__tail.len());
-        f.write_str(__tail.get(..__end).unwrap_or_default())
+        f.write_str(__name_at(__start))
+    }
+}
+
+/// Shared name table plus a panic-free ASCII byte-scan lookup for both large-enum
+/// paths. `Option::get` avoids the UTF-8 error formatting that string indexing
+/// pulls into embedded binaries (upstream issue #165189).
+fn name_lookup(names: &str) -> TokenStream2 {
+    quote! {
+        const __NAMES: &str = #names;
+        fn __name_at(__start: usize) -> &'static str {
+            let __tail = __NAMES.get(__start..).unwrap_or_default();
+            let __end = __tail
+                .as_bytes()
+                .iter()
+                .position(|byte| *byte == b' ')
+                .unwrap_or(__tail.len());
+            __tail.get(..__end).unwrap_or_default()
+        }
+    }
+}
+
+/// `Debug` body for a large enum with at least one data-carrying variant. Like
+/// the unit-only path, variant names live in one space-delimited string and the
+/// name is recovered by an ASCII byte scan; each arm then hands that name to the
+/// matching `std` builder. The name must be passed to the builder rather than
+/// written separately: `debug_tuple("")` adds a trailing comma for a single
+/// field, so an empty-name builder would diverge from the built-in derive.
+fn fmt_body_mixed_enum(data: &DataEnum) -> TokenStream2 {
+    let mut names = String::new();
+    let mut arms = Vec::with_capacity(data.variants.len());
+    for variant in &data.variants {
+        let variant_ident = &variant.ident;
+        if !names.is_empty() {
+            names.push(' ');
+        }
+        let start = names.len();
+        names.push_str(&field_name(variant_ident));
+
+        let arm = match &variant.fields {
+            Fields::Unit => quote! {
+                Self::#variant_ident => {
+                    let __variant_name = __name_at(#start);
+                    f.write_str(__variant_name)
+                }
+            },
+            Fields::Named(named) => {
+                let pairs: Vec<(syn::Ident, syn::Ident)> = named
+                    .named
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, field)| {
+                        let ident = field.ident.as_ref()?.clone();
+                        Some((ident, format_ident!("__self_{index}")))
+                    })
+                    .collect();
+                let pattern = pairs.iter().map(|(ident, binding)| quote! { #ident: #binding });
+                let calls = pairs.iter().map(|(ident, binding)| {
+                    let field_name = field_name(ident);
+                    quote! { __debug_builder.field(#field_name, #binding); }
+                });
+                quote! {
+                    Self::#variant_ident { #(#pattern),* } => {
+                        let __variant_name = __name_at(#start);
+                        let mut __debug_builder = f.debug_struct(__variant_name);
+                        #(#calls)*
+                        __debug_builder.finish()
+                    }
+                }
+            }
+            Fields::Unnamed(unnamed) => {
+                let bindings: Vec<syn::Ident> = (0..unnamed.unnamed.len())
+                    .map(|index| format_ident!("__self_{index}"))
+                    .collect();
+                let calls = bindings.iter().map(|binding| quote! { __debug_builder.field(#binding); });
+                quote! {
+                    Self::#variant_ident( #(#bindings),* ) => {
+                        let __variant_name = __name_at(#start);
+                        let mut __debug_builder = f.debug_tuple(__variant_name);
+                        #(#calls)*
+                        __debug_builder.finish()
+                    }
+                }
+            }
+        };
+        arms.push(arm);
+    }
+
+    let lookup = name_lookup(&names);
+    quote! {
+        #lookup
+        match self {
+            #(#arms)*
+        }
     }
 }
 
