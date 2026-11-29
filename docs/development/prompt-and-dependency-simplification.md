@@ -382,8 +382,8 @@ module-wide allows were masking six real facts instead of one obsolete note.
 | `TerminalDrain::more` | same | deleted: written but never read, even by tests |
 | `TerminalDrain::events` | same | item-level `expect`, tests read it |
 
-`vtcode-desktop` is the one workspace binary with `publish = false`, so none of
-this touches a published surface.
+`vtcode-desktop` is a workspace binary with `publish = false` (as is `xtask`),
+so none of this touches a published surface.
 
 Verified load-bearing: reverting the `#[cfg(test)]` on
 `TerminalProcess::spawn` makes the non-test build report

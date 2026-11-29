@@ -222,6 +222,15 @@ fn create_archive(
 
 fn bump_version(args: BumpVersionArgs) -> Result<(), Box<dyn std::error::Error>> {
     let workspace_root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("..");
+    bump_version_inner(&workspace_root, args.bump, args.set)
+}
+
+/// Core bump logic, separated so tests can exercise a synthetic workspace.
+fn bump_version_inner(
+    workspace_root: &Path,
+    bump: Option<BumpKind>,
+    set: Option<semver::Version>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let cargo_toml_path = workspace_root.join("Cargo.toml");
 
     let content = fs::read_to_string(&cargo_toml_path)?;
@@ -236,7 +245,7 @@ fn bump_version(args: BumpVersionArgs) -> Result<(), Box<dyn std::error::Error>>
         .ok_or("[workspace.package] version not found in root Cargo.toml")?;
     let current = semver::Version::parse(&current_str)?;
 
-    let new_version = match (args.bump, args.set) {
+    let new_version = match (bump, set) {
         (Some(kind), None) => {
             let mut v = current.clone();
             match kind {
@@ -277,18 +286,19 @@ fn bump_version(args: BumpVersionArgs) -> Result<(), Box<dyn std::error::Error>>
         .ok_or("[package] table not found in root Cargo.toml")?;
     let _ = package_table.insert("version", toml_edit::value(&new_str));
 
-    // Update hardcoded inter-crate version pins in the root [dependencies] section.
-    // These use the pattern: vtcode-core = { path = "...", version = "0.123.7" }
+    // Workspace members inherit their version pins from [workspace.dependencies],
+    // so it must move with the workspace version. The root's own [dependencies]
+    // can still hold hardcoded path pins; update both with one helper.
     if let Some(deps) = doc.get_mut("dependencies").and_then(|item| item.as_table_like_mut()) {
-        for (_dep_name, entry) in deps.iter_mut() {
-            if let Some(dep_table) = entry.as_table_like_mut() {
-                let has_path = dep_table.get("path").and_then(|v| v.as_str()).is_some();
-                let ver = dep_table.get("version").and_then(|v| v.as_str());
-                if has_path && ver == Some(current_str.as_str()) {
-                    let _ = dep_table.insert("version", toml_edit::value(&new_str));
-                }
-            }
-        }
+        update_version_pins(deps, &current_str, &new_str);
+    }
+    if let Some(deps) = doc
+        .get_mut("workspace")
+        .and_then(|item| item.as_table_like_mut())
+        .and_then(|workspace| workspace.get_mut("dependencies"))
+        .and_then(|item| item.as_table_like_mut())
+    {
+        update_version_pins(deps, &current_str, &new_str);
     }
 
     fs::write(&cargo_toml_path, doc.to_string())?;
@@ -296,7 +306,19 @@ fn bump_version(args: BumpVersionArgs) -> Result<(), Box<dyn std::error::Error>>
     println!("{current_str} -> {new_str}");
 
     // Verify the bump produced consistent version pins.
-    check_versions_inner(&workspace_root)
+    check_versions_inner(workspace_root)
+}
+
+/// Rewrite path dependency pins that still point at `current`.
+fn update_version_pins(table: &mut dyn toml_edit::TableLike, current: &str, new: &str) {
+    for (_name, entry) in table.iter_mut() {
+        if let Some(dep) = entry.as_table_like_mut() {
+            let has_path = dep.get("path").and_then(|v| v.as_str()).is_some();
+            if has_path && dep.get("version").and_then(|v| v.as_str()) == Some(current) {
+                let _ = dep.insert("version", toml_edit::value(new));
+            }
+        }
+    }
 }
 
 fn check_versions() -> Result<(), Box<dyn std::error::Error>> {
@@ -496,6 +518,38 @@ mod tests {
         let archive = out_dir.join("vtcode-nested-allowlist.tar.gz");
         let error = create_archive(&root, &out_dir, &archive, &stage_dir).expect_err("nested file must fail");
         assert!(error.to_string().contains("workspace instruction file in release stage"));
+
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    fn bump_manifest(current: &str) -> String {
+        format!(
+            "[workspace.package]\nversion = \"{current}\"\n\n\
+             [workspace]\nmembers = []\n\n\
+             [workspace.dependencies]\n\
+             vtcode-core = {{ path = \"../vtcode-core\", version = \"{current}\" }}\n\
+             unrelated = {{ path = \"../unrelated\", version = \"9.9.9\" }}\n\n\
+             [package]\nname = \"root\"\nversion = \"{current}\"\n\n\
+             [dependencies]\n\
+             vtcode-core = {{ path = \"../vtcode-core\", version = \"{current}\" }}\n"
+        )
+    }
+
+    #[test]
+    fn bump_version_moves_workspace_pins_and_leaves_unrelated_ones_alone() {
+        let root = test_root("bump-pins");
+        fs::create_dir_all(&root).expect("root directory");
+        fs::write(root.join("Cargo.toml"), bump_manifest("0.1.0")).expect("manifest");
+
+        bump_version_inner(&root, None, Some(semver::Version::parse("0.2.0").expect("version"))).expect("bump");
+
+        let bumped = fs::read_to_string(root.join("Cargo.toml")).expect("bumped manifest");
+        let doc: toml_edit::DocumentMut = bumped.parse().expect("parse bumped manifest");
+        assert_eq!(doc["workspace"]["package"]["version"].as_str(), Some("0.2.0"));
+        assert_eq!(doc["workspace"]["dependencies"]["vtcode-core"]["version"].as_str(), Some("0.2.0"));
+        assert_eq!(doc["dependencies"]["vtcode-core"]["version"].as_str(), Some("0.2.0"));
+        // Asymmetric control: a pin at a different version must not be rewritten.
+        assert_eq!(doc["workspace"]["dependencies"]["unrelated"]["version"].as_str(), Some("9.9.9"));
 
         fs::remove_dir_all(root).expect("cleanup");
     }

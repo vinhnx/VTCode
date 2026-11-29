@@ -269,6 +269,18 @@ run_release_contract_tests() {
 		print_error "Homebrew cask contract tests failed."
 		failed=1
 	fi
+	if python3 scripts/tests/test_workspace_version_unity.py; then
+		print_success "Workspace version-unity gate tests passed."
+	else
+		print_error "Workspace version-unity gate tests failed."
+		failed=1
+	fi
+	if python3 scripts/tests/test_publish_order.py; then
+		print_success "Publish-order contract tests passed."
+	else
+		print_error "Publish-order contract tests failed."
+		failed=1
+	fi
 	if bash scripts/tests/test_release_assets.sh; then
 		print_success "Release-assets contract tests passed."
 	else

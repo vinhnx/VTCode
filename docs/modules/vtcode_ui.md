@@ -49,7 +49,7 @@ pub use theme::*;
 
 ## Notes
 
-- Internal crate (`publish = false`) — not published to crates.io
+- Published to crates.io in the workspace lockstep release (`scripts/publish_extracted_crates.sh`)
 - Style bridging is centralized in `design/color.rs` + `design/style.rs` (crate-internal)
 - `crossterm` dependency enables `event-stream` and `osc52` features
 

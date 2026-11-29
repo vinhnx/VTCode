@@ -319,6 +319,20 @@ prerequisite of the selected crate is missing from crates.io. The derivation is 
 python3 scripts/tests/test_publish_order.py
 ```
 
+All internal crates are published in lockstep at the single workspace version; never combine two
+versions of one crate in the graph. This matters before reaching for the
+[semver trick](https://github.com/dtolnay/semver-trick): re-exporting a type from a newer version in an
+older patch release stays compatible only when both versions ship in the same window. Publishing the
+compatibility patch later lets downstream crates that added the newer version behind a feature flag end
+up with conflicting trait implementations on what is now the same type
+([why waiting breaks it](https://sgued.fr/blog/semver-trick-wait/)). The governance gate
+`scripts/check_workspace_version_unity.py` enforces the invariant by rejecting sibling dependencies
+pinned to a different version, member packages pinned to a stale version, and any `vtcode-*` crate
+resolved at two versions in `Cargo.lock`; its coverage runs via
+`python3 scripts/tests/test_workspace_version_unity.py`. This is the CI-enforced
+anti-split check; `cargo xtask check-versions` remains the bump-time sanity check for explicit
+path-dep pins in member manifests.
+
 ### 4. CI quality gate (`ci.yml`)
 
 **Triggers:** every pull request, pushes to `main`, and manual dispatch.
