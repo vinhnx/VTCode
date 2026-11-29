@@ -15,7 +15,7 @@ fn home_button_returns_from_settings_to_workspace(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(view.read(cx).current_route(), Route::Workspace, "Home leaves Settings");
         assert!(window.try_find("settings-panel").is_none());
-        assert_eq!(view.read(cx).pane_layout.sidebar_open, sidebar, "Home does not toggle the rail");
+        assert_eq!(view.read(cx).pane_layout.sidebar_open, !sidebar, "Home also toggles the pinned sidebar");
         assert!(
             view.read(cx)
                 .composer_panel

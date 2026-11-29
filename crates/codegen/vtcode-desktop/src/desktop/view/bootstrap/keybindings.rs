@@ -20,6 +20,8 @@ pub(crate) const FIXED_RESERVED_CHORDS: &[&str] = &[
     "ctrl-u",
     "ctrl-k",
     "ctrl-f",
+    // Also a fixed DESKTOP alias for ToggleSidebar; the composer keeps the
+    // deeper CLI `MoveLeft` binding.
     "ctrl-b",
     "ctrl-j",
     "alt-enter",
@@ -47,6 +49,10 @@ pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferen
         KeyBinding::new("cmd-m", MinimizeWindow, Some(key_context::DESKTOP)),
         KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, Some(key_context::DESKTOP)),
         KeyBinding::new("cmd-j", ToggleTerminal, Some(key_context::DESKTOP)),
+        // Ctrl+B is the same toggle as the configurable ⌘B. The composer's
+        // deeper `ctrl-b = MoveLeft` binding still wins while it has focus,
+        // preserving CLI cursor parity.
+        KeyBinding::new("ctrl-b", ToggleSidebar, Some(key_context::DESKTOP)),
         KeyBinding::new("cmd-shift-n", ShowMainWindow, None),
         KeyBinding::new("cmd-q", QuitApplication, None),
         KeyBinding::new("cmd-h", HideApplication, None),

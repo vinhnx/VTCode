@@ -83,6 +83,9 @@ use super::markdown::{
     render_code_preview, render_markdown, render_markdown_view, render_markdown_with_style, render_output_text,
     render_selectable_output_text,
 };
+use super::sidebar_organization::{
+    SidebarRow, ThreadGrouping, ThreadSort, row_index_for_session, sidebar_rows, visible_sessions,
+};
 use super::strings::{app, bundle, display, i18n, key, key_context, keys};
 use super::transcript::{
     DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey, SessionPollRun,
@@ -185,6 +188,7 @@ mod tabs;
 mod terminal_panel;
 use inspector_state::InspectorState;
 mod session_list_state;
+mod sidebar_organization_ui;
 use session_list_state::SessionListState;
 mod interaction_panel_state;
 use interaction_panel_state::InteractionPanelState;

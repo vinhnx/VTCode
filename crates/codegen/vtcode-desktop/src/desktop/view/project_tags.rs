@@ -241,36 +241,19 @@ fn tag_radio(selected: bool, colors: &ThemeColor) -> AnyElement {
 }
 
 impl DesktopView {
-    /// Sessions in the active context, with pinned threads leading. The
-    /// unfiltered, unpinned case (the common one) borrows the raw session list;
-    /// only a filter or a pin allocates a projection. Never cache it: tests and
-    /// session-list responses seed `sessions` directly.
+    /// Sessions in the active context. Tags, pins, and workspace scope are
+    /// intersected in the one pure projection shared with the browser and the
+    /// keyboard highlight. The unfiltered, unpinned case borrows the raw
+    /// session list; only an actual filter or regroup allocates. Never cache
+    /// it: tests and session-list responses seed `sessions` directly.
     pub(super) fn context_sessions(&self) -> Cow<'_, [SessionSummary]> {
-        let state = &self.preferences.workspace_tags;
-        let active = state.effective_active();
-        let pinned = &self.preferences.pinned;
-        if active.is_empty() && pinned.threads.is_empty() {
-            return Cow::Borrowed(&self.session_list.sessions);
-        }
-        let mut sessions = if active.is_empty() {
-            self.session_list.sessions.clone()
-        } else {
-            self.session_list
-                .sessions
-                .iter()
-                .filter(|session| state.matches_active(&session.workspace, &active))
-                .cloned()
-                .collect()
-        };
-        if !pinned.threads.is_empty() {
-            // Most recently pinned first, then the server's recency order.
-            // Stable sort keeps equal keys in their original order.
-            sessions.sort_by_key(|session| {
-                let index = pinned.thread_pin_index(&session.workspace, &session.session_id);
-                (index.is_none(), index.unwrap_or(usize::MAX))
-            });
-        }
-        Cow::Owned(sessions)
+        visible_sessions(
+            &self.session_list.sessions,
+            &self.preferences.pinned,
+            &self.preferences.workspace_tags,
+            self.workspace.as_ref().and_then(|path| path.to_str()),
+            &self.preferences.sidebar_organization,
+        )
     }
 
     /// Workspaces visible under the active tag filter: pinned projects lead in

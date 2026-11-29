@@ -495,22 +495,22 @@ fn navigation_can_collapse_and_restore_without_losing_the_composer(cx: &mut Test
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("nav-home").label(), Some("Workspace"));
+        assert_eq!(window.find("nav-home").label(), Some("Workspace · Unpin sidebar"));
         window.press("cmd-l", cx);
         window.input("keep this draft", cx);
         window.press("cmd-b", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).pane_layout.sidebar_open);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "keep this draft");
-        // Home returns to the workspace instead of toggling the rail; the
-        // sidebar still restores through its own shortcut.
+        // Home pins the sidebar and returns to the workspace; the shortcut
+        // still toggles it back off without touching the draft.
         window.click("nav-home", cx);
         window.render_frame(cx);
-        assert!(!view.read(cx).pane_layout.sidebar_open);
+        assert!(view.read(cx).pane_layout.sidebar_open);
         assert_eq!(view.read(cx).current_route(), Route::Workspace);
         window.press("cmd-b", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).pane_layout.sidebar_open);
+        assert!(!view.read(cx).pane_layout.sidebar_open);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "keep this draft");
     })
     .unwrap();

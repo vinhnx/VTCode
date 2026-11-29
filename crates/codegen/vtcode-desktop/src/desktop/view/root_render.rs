@@ -1,6 +1,7 @@
 //! Root layout: navigation sidebar, conversation workspace, inspector, and overlays.
 use std::cell::RefCell;
 
+use super::sidebar_organization_ui::SidebarChange;
 use super::*;
 use gpui_kit::Div;
 
@@ -132,20 +133,12 @@ impl DesktopView {
             })
             .child(self.render_transcript(route_changed, window, cx))
             .child(self.render_composer(window, cx));
-        let workspace = div()
-            .id("workspace-surface")
+        let workspace = workspace_surface("workspace-surface", colors.background)
             .test_support()
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.navigation.conversation_workspace").to_string())
             .relative()
             .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .h_full()
-            .flex()
-            .gap_3()
-            .p_4()
-            .bg(colors.background)
             .rounded_xl()
             // Zen is the distraction-free surface: the card runs edge to edge,
             // so square corners meet the title bar and window sides flush.
@@ -428,13 +421,48 @@ impl Render for DesktopView {
             )
             .on_action(cx.listener(|view, _: &ToggleSidebar, _, cx| {
                 if view.preferences.navigation_visible() {
-                    view.pane_layout.sidebar_open.toggle();
+                    let _ = view.pane_layout.toggle_pinned();
                 } else {
                     view.preferences.navigation_visible = Some(true);
+                    view.pane_layout.sidebar_open = true;
+                    view.pane_layout.navigation_peek = false;
                     view.save_preferences();
                 }
-                view.pane_layout.navigation_peek = false;
                 cx.notify();
+            }))
+            .on_action(
+                cx.listener(|view, _: &SidebarFilterAll, _, cx| {
+                    view.apply_sidebar_change(SidebarChange::FilterAll, cx)
+                }),
+            )
+            .on_action(cx.listener(|view, _: &SidebarFilterPinned, _, cx| {
+                view.apply_sidebar_change(SidebarChange::FilterPinned, cx)
+            }))
+            .on_action(cx.listener(|view, _: &SidebarFilterCurrentWorkspace, _, cx| {
+                view.apply_sidebar_change(SidebarChange::FilterCurrentWorkspace, cx)
+            }))
+            .on_action(cx.listener(|view, _: &SidebarFilterActiveTags, _, cx| {
+                view.apply_sidebar_change(SidebarChange::FilterActiveTags, cx)
+            }))
+            .on_action(cx.listener(|view, _: &SidebarGroupPinnedFirst, _, cx| {
+                view.apply_sidebar_change(SidebarChange::GroupPinnedFirst, cx)
+            }))
+            .on_action(cx.listener(|view, _: &SidebarGroupByProject, _, cx| {
+                view.apply_sidebar_change(SidebarChange::GroupByProject, cx)
+            }))
+            .on_action(
+                cx.listener(|view, _: &SidebarGroupFlat, _, cx| {
+                    view.apply_sidebar_change(SidebarChange::GroupFlat, cx)
+                }),
+            )
+            .on_action(cx.listener(|view, _: &SidebarSortLastUpdated, _, cx| {
+                view.apply_sidebar_change(SidebarChange::SortLastUpdated, cx)
+            }))
+            .on_action(cx.listener(|view, _: &SidebarSortManualOrder, _, cx| {
+                view.apply_sidebar_change(SidebarChange::SortManualOrder, cx)
+            }))
+            .on_action(cx.listener(|view, _: &SidebarClearFilters, _, cx| {
+                view.apply_sidebar_change(SidebarChange::ClearFilters, cx)
             }))
             .on_action(cx.listener(|view, _: &ToggleTerminal, window, cx| {
                 view.toggle_terminal(window, cx);

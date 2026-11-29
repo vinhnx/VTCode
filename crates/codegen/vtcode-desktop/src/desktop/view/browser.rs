@@ -49,12 +49,32 @@ fn browser_rows(sessions: &[SessionSummary], current_workspace: Option<&str>) ->
     rows
 }
 
+/// Respect the shared grouping choice: `Flat` drops all section headers,
+/// while the default keeps the browser's workspace grouping.
+fn visible_browser_rows(
+    sessions: &[SessionSummary],
+    current_workspace: Option<&str>,
+    grouping: ThreadGrouping,
+) -> Vec<BrowserRow> {
+    if grouping == ThreadGrouping::Flat {
+        (0..sessions.len())
+            .map(|index| BrowserRow::Session { index, ordinal: index })
+            .collect()
+    } else {
+        browser_rows(sessions, current_workspace)
+    }
+}
+
 /// Session rows in visual order as `(virtual-list row, session id)`.
 /// Group headers are omitted so keyboard movement skips them, while the row
 /// index still counts them for scroll alignment. Pure so unit tests pin the
 /// movement order without a window.
-fn browser_session_order<'a>(sessions: &'a [SessionSummary], current_workspace: Option<&str>) -> Vec<(usize, &'a str)> {
-    browser_rows(sessions, current_workspace)
+fn browser_session_order<'a>(
+    sessions: &'a [SessionSummary],
+    current_workspace: Option<&str>,
+    grouping: ThreadGrouping,
+) -> Vec<(usize, &'a str)> {
+    visible_browser_rows(sessions, current_workspace, grouping)
         .into_iter()
         .enumerate()
         .filter_map(|(row, entry)| match entry {
@@ -116,7 +136,8 @@ impl DesktopView {
         let next = {
             let current = self.browser_current_workspace();
             let filtered = self.context_sessions();
-            let sessions = browser_session_order(&filtered, current.as_deref());
+            let sessions =
+                browser_session_order(&filtered, current.as_deref(), self.preferences.sidebar_organization.grouping);
             let order: Vec<&str> = sessions.iter().map(|(_, id)| *id).collect();
             step_highlight_order(&order, self.session_list.keyboard_focused_session.as_deref(), down)
                 .and_then(|position| sessions.get(position).map(|(row, id)| (*row, id.to_string())))
@@ -132,7 +153,8 @@ impl DesktopView {
         let next = {
             let current = self.browser_current_workspace();
             let filtered = self.context_sessions();
-            let sessions = browser_session_order(&filtered, current.as_deref());
+            let sessions =
+                browser_session_order(&filtered, current.as_deref(), self.preferences.sidebar_organization.grouping);
             (if first { sessions.first() } else { sessions.last() }).map(|(row, id)| (*row, id.to_string()))
         };
         let Some((row, session_id)) = next else {
@@ -164,7 +186,7 @@ impl DesktopView {
         // for its representative indices, and rebuilding a pinned (sorted)
         // projection per visible row would allocate on every frame.
         let sessions = Rc::new(self.context_sessions().into_owned());
-        let rows = browser_rows(&sessions, current.as_deref());
+        let rows = visible_browser_rows(&sessions, current.as_deref(), self.preferences.sidebar_organization.grouping);
         let sizes = self.session_list.browser_row_sizes.get(rows.len(), row_height);
         let (primary, foreground, muted, popover) =
             (colors.primary, colors.foreground, colors.muted_foreground, colors.popover);
@@ -212,23 +234,13 @@ impl DesktopView {
                                     BrowserRow::Group { index, count } => {
                                         let workspace = sessions.get(*index)?.workspace.as_str();
                                         let name = workspace_short_name(workspace).to_string();
-                                        Some(
-                                            div()
-                                                .id(opaque_path_element_id("browser-group", workspace))
-                                                .test_support()
-                                                .role(gpui_kit::Role::Group)
-                                                .aria_label(name.clone())
-                                                .h(px(row_height))
-                                                .w_full()
-                                                .flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .gap_2()
-                                                .px_3()
-                                                .child(eyebrow_label(name, &row_colors))
-                                                .child(div().text_xs().text_color(muted).child(count.to_string()))
-                                                .into_any_element(),
-                                        )
+                                        Some(thread_section_header(
+                                            opaque_path_element_id("browser-group", workspace).into(),
+                                            name,
+                                            *count,
+                                            px(row_height),
+                                            &row_colors,
+                                        ))
                                     }
                                     BrowserRow::Session { index, ordinal } => {
                                         let session = sessions.get(*index)?;
@@ -491,6 +503,23 @@ mod tests {
     }
 
     #[test]
+    fn flat_grouping_drops_browser_section_headers() {
+        let sessions = vec![
+            summary("zeta-old", "/work/zeta", Some(3)),
+            summary("alpha-old", "/work/alpha", Some(2)),
+            summary("cur-old", "/work/current", Some(1)),
+        ];
+        let rows = visible_browser_rows(&sessions, Some("/work/current"), ThreadGrouping::Flat);
+        assert_eq!(rows.len(), sessions.len(), "one list has no header rows");
+        assert!(rows.iter().all(|row| matches!(row, BrowserRow::Session { .. })));
+        assert_eq!(
+            browser_session_order(&sessions, Some("/work/current"), ThreadGrouping::Flat).len(),
+            sessions.len(),
+            "keyboard order skips nothing when there are no headers"
+        );
+    }
+
+    #[test]
     fn rows_sort_newest_first_with_unknown_timestamps_last() {
         let sessions = vec![
             summary("unknown", "/work/main", None),
@@ -582,7 +611,7 @@ mod tests {
             summary("b-only", "/work/beta", Some(20)),
             summary("a-new", "/work/alpha", Some(30)),
         ];
-        let order = browser_session_order(&sessions, None);
+        let order = browser_session_order(&sessions, None, ThreadGrouping::ByProject);
         assert_eq!(order, vec![(1, "a-new"), (2, "a-old"), (4, "b-only")]);
     }
 
@@ -593,12 +622,12 @@ mod tests {
             summary("b-only", "/work/beta", Some(20)),
             summary("a-new", "/work/alpha", Some(30)),
         ];
-        let order = browser_session_order(&sessions, Some("/work/beta"));
+        let order = browser_session_order(&sessions, Some("/work/beta"), ThreadGrouping::ByProject);
         assert_eq!(order, vec![(1, "b-only"), (3, "a-new"), (4, "a-old")]);
     }
 
     #[test]
     fn session_order_stays_empty_without_sessions() {
-        assert!(browser_session_order(&[], Some("/work/current")).is_empty());
+        assert!(browser_session_order(&[], Some("/work/current"), ThreadGrouping::Flat).is_empty());
     }
 }

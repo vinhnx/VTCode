@@ -588,6 +588,9 @@ pub(super) struct Preferences {
     /// list so a pinned project never ages out.
     #[serde(default)]
     pub pinned: super::pinned::PinnedState,
+    /// Client-local thread filters, grouping, and sort order for the sidebar.
+    #[serde(default)]
+    pub sidebar_organization: super::sidebar_organization::SidebarOrganization,
     /// Explicit confirmation choices, retained alongside recent workspace paths.
     pub workspace_permissions: std::collections::BTreeMap<String, vtcode_desktop_protocol::PermissionMode>,
     /// First-run setup progress per workspace. Kept beside the permission

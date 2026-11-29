@@ -610,6 +610,7 @@ pub(super) fn settings_switch(
 mod buttons;
 mod route_page;
 mod segmented;
+mod workspace;
 
 pub(in crate::desktop) use buttons::desktop_ghost_button;
 pub(super) use buttons::{
@@ -618,6 +619,7 @@ pub(super) use buttons::{
 };
 pub(super) use route_page::*;
 pub(super) use segmented::*;
+pub(super) use workspace::*;
 
 /// Shared scrim behind every inline modal (palette, review, browser, file
 /// preview, config editor, settings): the canvas at 85% so the background

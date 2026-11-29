@@ -33,6 +33,30 @@ pub(crate) struct PaneLayoutState {
 }
 
 impl PaneLayoutState {
+    /// Pin a hover peek, pin a closed sidebar, or unpin a pinned one. Every
+    /// entry point (Home button, sidebar body click, keyboard, shortcut)
+    /// goes through this one transition so peek and pinned state never
+    /// disagree. Returns whether visibility changed.
+    pub(super) fn toggle_pinned(&mut self) -> bool {
+        if self.navigation_peek {
+            self.sidebar_open = true;
+            self.navigation_peek = false;
+            return true;
+        }
+        self.sidebar_open = !self.sidebar_open;
+        true
+    }
+
+    /// Pin an open peek without affecting an already pinned sidebar.
+    pub(super) fn pin_peek(&mut self) -> bool {
+        if !self.navigation_peek || self.sidebar_open {
+            return false;
+        }
+        self.navigation_peek = false;
+        self.sidebar_open = true;
+        true
+    }
+
     pub(super) fn new(cx: &mut Context<DesktopView>, zen_mode: bool) -> Self {
         Self {
             sidebar_open: false,

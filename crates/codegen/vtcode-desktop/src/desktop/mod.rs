@@ -12,6 +12,7 @@ mod output_tail;
 mod pinned;
 mod preferences;
 mod project_tags;
+mod sidebar_organization;
 mod startup;
 mod strings;
 mod terminal_process;

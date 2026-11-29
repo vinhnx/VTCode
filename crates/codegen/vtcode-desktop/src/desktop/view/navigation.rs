@@ -146,14 +146,27 @@ impl DesktopView {
     /// The House button returns to the main workspace landing page from any
     /// route. It lives in the normal-mode rail; Zen keeps Home reachable
     /// through the command palette instead of the floating chrome.
-    pub(super) fn render_go_home_button(&self) -> Button {
+    pub(super) fn render_go_home_button(&self, cx: &mut Context<Self>) -> Button {
         let label = rust_i18n::t!("app.navigation.workspace_fallback").to_string();
+        let pinned = self.pane_layout.sidebar_open && !self.pane_layout.navigation_peek;
+        let pin_label = rust_i18n::t!(if pinned {
+            "app.workspace.unpin_sidebar"
+        } else {
+            "app.workspace.pin_sidebar"
+        })
+        .to_string();
+        let colors = cx.theme().colors;
         desktop_ghost_button("nav-home")
             .icon(IconName::House)
             .rounded_lg()
-            .accessibility_label(label.clone())
-            .tooltip_with_action(label, &GoHome, Some(key_context::DESKTOP))
-            .dispatches_desktop_action(GoHome, self.focus_handle.clone())
+            .accessibility_label(format!("{label} · {pin_label}"))
+            .tooltip_with_action(format!("{label} · {pin_label}"), &GoHome, Some(key_context::DESKTOP))
+            .desktop_selected(pinned, &colors)
+            .on_click(cx.listener(|view, _, window, cx| {
+                let _ = view.pane_layout.toggle_pinned();
+                view.go_home(window, cx);
+                cx.notify();
+            }))
     }
 
     pub(super) fn render_navigation(&mut self, narrow_panel: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -185,7 +198,7 @@ impl DesktopView {
                             cx.notify();
                         }
                     }))
-                    .child(self.render_go_home_button()),
+                    .child(self.render_go_home_button(cx)),
             )
             .when(!expanded, |rail| {
                 rail.child(

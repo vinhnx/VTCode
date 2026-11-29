@@ -9,7 +9,7 @@ impl DesktopView {
         let tag_filter = self.render_tag_filter(cx);
         let tag_section = self.render_tag_section(cx);
         let pinned_section = self.render_pinned_section(cx);
-        let theme = cx.theme();
+        let theme = cx.theme().clone();
         let workspace_section = rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string();
         let projects_section = rust_i18n::t!("app.workspace.projects").to_string();
         let recent_threads_section = rust_i18n::t!("app.workspace.recent_threads").to_string();
@@ -45,25 +45,26 @@ impl DesktopView {
             current.clone(),
             picker_disabled,
         );
-        let mut sidebar = div()
-            .id("project-thread-sidebar")
+        let sidebar_fill = if self.effective_translucent_sidebar() {
+            themes::translucent_sidebar_surface(&theme.colors)
+        } else {
+            themes::navigation_surfaces(theme.colors.background, theme.colors.secondary, theme.colors.foreground).panel
+        };
+        let mut sidebar = workspace_surface("project-thread-sidebar", sidebar_fill)
             .test_support()
+            // Clicking anywhere in a hover peek pins it before the row's own
+            // action runs. Kit buttons bubble clicks, so this also covers rows.
+            .on_click(cx.listener(|view: &mut Self, _, _, cx| {
+                if view.pane_layout.pin_peek() {
+                    cx.notify();
+                }
+            }))
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.navigation.sidebar_label").to_string())
             .w(px(self.pane_layout.sidebar_width))
             .min_w(px(MIN_PANE_WIDTH))
-            .h_full()
-            .flex()
             .flex_col()
-            .gap_3()
-            .p_4()
             .when(!self.preferences.navigation_on_right(), |sidebar| sidebar.pt(px(TOOLBAR_HEIGHT)))
-            .bg(if self.effective_translucent_sidebar() {
-                themes::translucent_sidebar_surface(&theme.colors)
-            } else {
-                themes::navigation_surfaces(theme.colors.background, theme.colors.secondary, theme.colors.foreground)
-                    .panel
-            })
             .rounded_lg()
             .child(
                 div()
@@ -71,7 +72,14 @@ impl DesktopView {
                     .items_center()
                     .justify_between()
                     .child(eyebrow_label(workspace_section, &theme.colors))
-                    .child(workspace_picker),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(workspace_picker)
+                            .child(self.render_organize_button(cx)),
+                    ),
             );
 
         let workspace_label = self
@@ -130,6 +138,9 @@ impl DesktopView {
                 ),
         );
 
+        if let Some(filter_chips) = self.render_sidebar_filter_chips(cx) {
+            sidebar = sidebar.child(filter_chips);
+        }
         sidebar = sidebar.child(pinned_section);
         sidebar = sidebar.child(
             div()
@@ -170,6 +181,13 @@ impl DesktopView {
         // This is a frame-local snapshot, never a cached second session list.
         let session_rows = Rc::new(self.context_sessions().into_owned());
         let session_count = session_rows.len();
+        let filtered_empty = session_count == 0
+            && self
+                .preferences
+                .sidebar_organization
+                .has_filters(!self.preferences.workspace_tags.effective_active().is_empty());
+        let section_rows =
+            Rc::new(sidebar_rows(&session_rows, &self.preferences.pinned, &self.preferences.sidebar_organization));
         sidebar = sidebar.child(
             div()
                 .flex()
@@ -184,7 +202,7 @@ impl DesktopView {
                 ),
         );
         let session_row_height = scale_row_height_for_ui_font(SESSION_ROW_HEIGHT, cx.theme().font_size);
-        let session_sizes = self.session_list.session_row_sizes.get(session_count, session_row_height);
+        let session_sizes = self.session_list.session_row_sizes.get(section_rows.len(), session_row_height);
         let session_primary = theme.colors.primary;
         sidebar = sidebar
             .child(
@@ -218,8 +236,31 @@ impl DesktopView {
                             session_sizes,
                             move |view, visible_range, _, cx| {
                                 visible_range
-                                    .filter_map(|index| {
-                                        let session = session_rows.get(index)?;
+                                    .filter_map(|row_index| {
+                                        let row = section_rows.get(row_index)?;
+                                        let SidebarRow::Session { index, ordinal } = row else {
+                                            let (label, count) = match row {
+                                                SidebarRow::PinnedSection { count, .. } => {
+                                                    (rust_i18n::t!("app.workspace.pinned_section").to_string(), *count)
+                                                }
+                                                SidebarRow::RecentSection { count, .. } => (
+                                                    rust_i18n::t!("app.workspace.section_all_threads").to_string(),
+                                                    *count,
+                                                ),
+                                                SidebarRow::ProjectSection { workspace, count, .. } => {
+                                                    (workspace_short_name(workspace).to_string(), *count)
+                                                }
+                                                SidebarRow::Session { .. } => unreachable!("handled above"),
+                                            };
+                                            return Some(thread_section_header(
+                                                row.element_id().into(),
+                                                label,
+                                                count,
+                                                px(session_row_height),
+                                                &cx.theme().colors,
+                                            ));
+                                        };
+                                        let session = session_rows.get(*index)?;
                                         let session_id = session.session_id.clone();
                                         let menu_id = session_id.clone();
                                         let workspace = session.workspace.clone();
@@ -239,7 +280,7 @@ impl DesktopView {
                                                 .role(gpui_kit::Role::ListItem)
                                                 .when(keyboard_focused, |row| row.aria_active_descendant())
                                                 .aria_label(label.clone())
-                                                .aria_position_in_set(index + 1)
+                                                .aria_position_in_set(*ordinal + 1)
                                                 .aria_size_of_set(session_count)
                                                 .aria_selected(selected)
                                                 .h(px(session_row_height))
@@ -322,6 +363,16 @@ impl DesktopView {
                         )
                         .track_scroll(&self.session_list.session_scroll),
                     )
+                    .when(filtered_empty, |element| {
+                        element.child(
+                            empty_state(
+                                rust_i18n::t!("app.workspace.no_threads_match").to_string(),
+                                rust_i18n::t!("app.workspace.no_threads_match_description").to_string(),
+                                IconName::ListFilter,
+                            )
+                            .into_any_element(),
+                        )
+                    })
                     .child(Scrollbar::vertical(&self.session_list.session_scroll)),
             )
             .when(self.session_list.session_list_has_older, |bar| {

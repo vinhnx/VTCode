@@ -63,15 +63,22 @@ impl DesktopView {
     }
 
     fn focus_session_at(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(session_id) = self.context_sessions().get(index).map(|session| session.session_id.clone()) else {
-            return;
+        let next = {
+            let sessions = self.context_sessions();
+            let Some(session) = sessions.get(index) else {
+                return;
+            };
+            // Section headers occupy virtual-list rows, so scrolling to the
+            // session index would drift by one row per visible header.
+            let rows = sidebar_rows(&sessions, &self.preferences.pinned, &self.preferences.sidebar_organization);
+            (session.session_id.clone(), row_index_for_session(&rows, index))
         };
-        self.session_list.keyboard_focused_session = Some(session_id);
+        self.session_list.keyboard_focused_session = Some(next.0);
         // Same Kit limitation as the transcript: `scroll_to_item` pins to the
         // viewport top, so every step re-pins instead of revealing minimally.
         self.session_list
             .session_scroll
-            .scroll_to_item(index, gpui_kit::ScrollStrategy::Top);
+            .scroll_to_item(next.1, gpui_kit::ScrollStrategy::Top);
         cx.notify();
     }
 

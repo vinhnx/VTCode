@@ -758,6 +758,7 @@ mod settings_navigation;
 mod settings_panes;
 mod settings_spacing;
 mod shortcuts_editor;
+mod sidebar_organization;
 mod skills_consent;
 mod slash_options;
 mod startup_interactions;
