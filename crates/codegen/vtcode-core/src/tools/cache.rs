@@ -2,6 +2,7 @@
 
 use super::types::{EnhancedCacheEntry, EnhancedCacheStats};
 use quick_cache::sync::Cache;
+use quick_cache::{DefaultHashBuilder, Lifecycle, UnitWeighter};
 use serde_json::Value;
 use std::future::Future;
 use std::sync::Arc;
@@ -13,6 +14,26 @@ use parking_lot::RwLock;
 
 use crate::cache::estimate_json_size;
 use vtcode_config::FileReadCacheConfig;
+
+/// Value held by both the file and directory caches.
+type CacheEntry = EnhancedCacheEntry<Arc<Value>>;
+
+/// Reports the byte size of entries that `quick_cache` evicts, so the size
+/// ledger can be kept in sync with what the cache actually holds.
+#[derive(Clone, Copy)]
+struct SizeAccountingLifecycle;
+
+impl Lifecycle<String, CacheEntry> for SizeAccountingLifecycle {
+    /// Accumulates evicted bytes for one insert; `usize::default()` is zero.
+    type RequestState = usize;
+
+    fn on_evict(&self, evicted_bytes: &mut Self::RequestState, _key: String, entry: CacheEntry) {
+        *evicted_bytes = evicted_bytes.saturating_add(entry.size_bytes);
+    }
+}
+
+/// Cache type shared by file and directory entries.
+type AccountedCache = Cache<String, CacheEntry, UnitWeighter, DefaultHashBuilder, SizeAccountingLifecycle>;
 
 /// Global file cache instance
 pub static FILE_CACHE: LazyLock<FileCache> = LazyLock::new(|| FileCache::new(1000));
@@ -28,8 +49,8 @@ static FILE_READ_CACHE_CONFIG: LazyLock<RwLock<FileReadCacheConfig>> =
 /// Stores `Arc<Value>` internally for zero-copy cache hits.
 /// See: <https://ratatui.rs/faq/>
 pub struct FileCache {
-    file_cache: Arc<Cache<String, EnhancedCacheEntry<Arc<Value>>>>,
-    directory_cache: Arc<Cache<String, EnhancedCacheEntry<Arc<Value>>>>,
+    file_cache: Arc<AccountedCache>,
+    directory_cache: Arc<AccountedCache>,
     stats: Arc<parking_lot::Mutex<EnhancedCacheStats>>,
     max_size_bytes: AtomicUsize,
     ttl_millis: AtomicU64,
@@ -38,12 +59,16 @@ pub struct FileCache {
 impl FileCache {
     pub fn new(capacity: usize) -> Self {
         Self {
-            file_cache: Arc::new(Cache::new(capacity)),
-            directory_cache: Arc::new(Cache::new(capacity / 2)),
+            file_cache: Arc::new(Self::new_cache(capacity)),
+            directory_cache: Arc::new(Self::new_cache(capacity / 2)),
             stats: Arc::new(parking_lot::Mutex::new(EnhancedCacheStats::default())),
             max_size_bytes: AtomicUsize::new(50 * 1024 * 1024), // 50MB default
             ttl_millis: AtomicU64::new(300_000),                // 5 minutes default
         }
+    }
+
+    fn new_cache(capacity: usize) -> AccountedCache {
+        Cache::with(capacity, capacity as u64, UnitWeighter, DefaultHashBuilder::default(), SizeAccountingLifecycle)
     }
 
     #[inline]
@@ -76,6 +101,8 @@ impl FileCache {
                 let size = entry.size_bytes;
                 self.file_cache.remove(key);
                 stats.expired_evictions += 1;
+                stats.file_entries = stats.file_entries.saturating_sub(1);
+                stats.entries = stats.file_entries + stats.directory_entries;
                 stats.total_size_bytes = stats.total_size_bytes.saturating_sub(size);
                 stats.file_size_bytes = stats.file_size_bytes.saturating_sub(size);
             }
@@ -93,6 +120,34 @@ impl FileCache {
         estimate_json_size(value) as usize
     }
 
+    /// Reconcile the byte ledger after an insert under the stats lock.
+    ///
+    /// `quick_cache` 0.7.0 reports capacity evictions *and* same-key
+    /// replacements through `on_evict` (`shard.rs::insert_existing`), so
+    /// `evicted_bytes` is the only subtraction needed here.
+    #[inline]
+    fn apply_insert(
+        stats: &mut EnhancedCacheStats,
+        is_directory: bool,
+        file_entries: usize,
+        directory_entries: usize,
+        inserted_bytes: usize,
+        evicted_bytes: usize,
+    ) {
+        let size = if is_directory {
+            &mut stats.directory_size_bytes
+        } else {
+            &mut stats.file_size_bytes
+        };
+        *size = size.saturating_sub(evicted_bytes);
+        *size = size.saturating_add(inserted_bytes);
+
+        stats.file_entries = file_entries;
+        stats.directory_entries = directory_entries;
+        stats.entries = file_entries + directory_entries;
+        stats.total_size_bytes = stats.file_size_bytes.saturating_add(stats.directory_size_bytes);
+    }
+
     /// Cache file content
     pub fn put_file(&self, key: String, value: Value) -> impl Future<Output = ()> + '_ {
         self.put_file_arc(key, Arc::new(value))
@@ -103,13 +158,11 @@ impl FileCache {
         let size_bytes = Self::estimate_value_size(&value);
         let entry = EnhancedCacheEntry::new(value, size_bytes);
 
-        self.file_cache.insert(key, entry);
-
         let mut stats = self.stats.lock();
-        stats.file_entries = self.file_cache.len();
-        stats.entries = stats.file_entries + stats.directory_entries;
-        stats.file_size_bytes += size_bytes;
-        stats.total_size_bytes = stats.file_size_bytes + stats.directory_size_bytes;
+        let directory_entries = stats.directory_entries;
+        let mut evicted_bytes = 0;
+        self.file_cache.insert_with_lifecycle(key, entry, &mut evicted_bytes);
+        Self::apply_insert(&mut stats, false, self.file_cache.len(), directory_entries, size_bytes, evicted_bytes);
     }
 
     /// Get cached directory listing (clones for backwards compatibility)
@@ -129,6 +182,8 @@ impl FileCache {
                 let size = entry.size_bytes;
                 self.directory_cache.remove(key);
                 stats.expired_evictions += 1;
+                stats.directory_entries = stats.directory_entries.saturating_sub(1);
+                stats.entries = stats.file_entries + stats.directory_entries;
                 stats.total_size_bytes = stats.total_size_bytes.saturating_sub(size);
                 stats.directory_size_bytes = stats.directory_size_bytes.saturating_sub(size);
             }
@@ -148,13 +203,11 @@ impl FileCache {
         let size_bytes = Self::estimate_value_size(&value);
         let entry = EnhancedCacheEntry::new(value, size_bytes);
 
-        self.directory_cache.insert(key, entry);
-
         let mut stats = self.stats.lock();
-        stats.directory_entries = self.directory_cache.len();
-        stats.entries = stats.file_entries + stats.directory_entries;
-        stats.directory_size_bytes += size_bytes;
-        stats.total_size_bytes = stats.file_size_bytes + stats.directory_size_bytes;
+        let file_entries = stats.file_entries;
+        let mut evicted_bytes = 0;
+        self.directory_cache.insert_with_lifecycle(key, entry, &mut evicted_bytes);
+        Self::apply_insert(&mut stats, true, file_entries, self.directory_cache.len(), size_bytes, evicted_bytes);
     }
 
     /// Get cache statistics
@@ -248,3 +301,6 @@ pub fn configure_file_cache(config: &FileReadCacheConfig) {
 pub fn file_read_cache_config() -> FileReadCacheConfig {
     FILE_READ_CACHE_CONFIG.read().clone()
 }
+
+#[cfg(test)]
+mod tests;

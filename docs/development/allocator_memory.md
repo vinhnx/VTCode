@@ -107,3 +107,25 @@ between bursts (per the article's container findings).
   fallback.
 - The `bench-allocator` command is implemented in `src/cli/bench_allocator.rs` and wired through
   `vtcode_core::cli::args::BenchAllocatorArgs`.
+
+## In-process accounting for eviction decisions
+
+RSS is a lagging, process-wide signal. For cache admission/eviction, VT Code also keeps a precise
+per-cache byte ledger — the accounting pattern described in
+[The State of Allocators in 2026](https://cetra3.github.io/blog/state-of-allocators-2026-finally-stabilised/)
+(24 Nov 2026). Rust 1.100 (this repo's pinned toolchain) stabilised the `Allocator` MVP, but a global
+accounting wrapper would put an atomic on every process-wide allocation, so the lesson is applied at
+the collection level instead:
+
+- `vtcode_core::cache::UnifiedCache` subtracts `size_bytes` on replacement, expiry, explicit removal,
+  and policy eviction; `ToolResultCache::check_pressure_and_evict` uses that ledger for its 50 MiB trigger.
+- `vtcode_core::tools::cache::FileCache` uses `quick_cache` 0.7. Its `SizeAccountingLifecycle` reports
+  bytes of capacity-evicted and same-key-replaced entries via `insert_with_lifecycle`; expired `get`s
+  are reconciled explicitly. Before this, those paths only added bytes and never subtracted
+  them (expired `get` also left stale entry counts), so the turn-boundary pressure check could clear
+  the entire file/directory cache prematurely. Five regression tests cover replacement, capacity
+  eviction (expected sum derived independently from cache contents), expiry, bucket independence, and
+  tiered eviction driven by the corrected ledger.
+- Apply the same rule to any new byte-accounted cache: **every** removal path must subtract exactly
+  once. Do not add a second global allocator for accounting — it would conflict with the
+  mimalloc/jemalloc selection above and tax every allocation.
