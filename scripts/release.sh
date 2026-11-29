@@ -398,7 +398,7 @@ main() {
 		# Optional: without it, builds proceed unchanged and the artifacts just
 		# lack self-description.
 		local -a cargo_cmd=(build)
-		if command -v cargo-auditable > /dev/null 2>&1; then
+		if command -v cargo-auditable >/dev/null 2>&1; then
 			cargo_cmd=(auditable build)
 			print_info "cargo-auditable detected: binaries will embed dependency audit data"
 		else
@@ -631,7 +631,13 @@ main() {
 		done
 		if [[ "$missing_required" -ne 0 ]]; then
 			print_error "Release aborted: not all required target archives are present."
-			print_info "CI run used: $run_id — verify with: gh run view $run_id --json jobs --jq '.jobs[] | \"\\(.name): \\(.conclusion)\"'"
+			if [[ -n "$run_id" ]]; then
+				print_info "CI run used: $run_id — verify with: gh run view $run_id --json jobs --jq '.jobs[] | \"\\(.name): \\(.conclusion)\"'"
+			else
+				# No run was selected (CI still building or all runs failed);
+				# printing an empty `gh run view` command is not actionable.
+				print_info "No CI run was selected; check the run list above and the CI check for this tag."
+			fi
 			print_info "If the workflow succeeded, re-run with --skip-release to retry the download (transient gh failures are retried 5x)."
 			print_info "Otherwise ensure the build-linux-windows workflow succeeded and macOS builds completed."
 			exit 1

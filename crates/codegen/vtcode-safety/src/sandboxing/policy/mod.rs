@@ -106,6 +106,10 @@ impl NetworkAllowlistEntry {
 mod paths;
 #[cfg(windows)]
 use paths::USERPROFILE_READ_ROOT_EXCLUSIONS;
+// The helper is only defined (and used) on non-Windows targets: Windows
+// matches sensitive paths through `normalize_windows_path` instead. Gating the
+// re-export with the definition keeps Windows cross-builds compiling.
+#[cfg(not(windows))]
 pub(crate) use paths::path_starts_with_case_insensitive;
 pub use paths::{DEFAULT_SENSITIVE_PATHS, SensitivePath, default_sensitive_paths};
 use paths::{protected_writable_root_sensitive_paths, vtcode_sensitive_paths};

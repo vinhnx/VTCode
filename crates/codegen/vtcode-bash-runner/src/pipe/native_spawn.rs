@@ -13,7 +13,10 @@
 //! Linux glibc support, `/dev/null` stdin, a terminal mode matching
 //! `portable-pty`'s child setup, an explicit working directory and
 //! environment, and `Drop` reaps without killing (termination is owned by the
-//! callers' process-group helpers).
+//! callers' process-group helpers). On Linux the optional glibc file-action
+//! extensions are resolved with `dlsym`; when they are absent (older libc in
+//! cross-compiled release binaries) the launcher declines and the caller uses
+//! its `fork` path, so no link-time dependency on new glibc symbols is created.
 #![allow(
     unsafe_code,
     reason = "posix_spawn, its attribute/file-action objects, and waitpid have no safe std or nix wrapper with POSIX_SPAWN_SETSID and addchdir"
@@ -39,6 +42,27 @@ use crate::pipe::PipeStdinMode;
 const POSIX_SPAWN_SETSID: libc::c_int = 0x0400;
 #[cfg(target_os = "linux")]
 const POSIX_SPAWN_SETSID: libc::c_int = libc::POSIX_SPAWN_SETSID as libc::c_int; // c_short in libc
+
+/// Signatures of the two glibc `posix_spawn` file-action extensions that are
+/// missing from the older libc used by cross-compiled release binaries.
+#[cfg(target_os = "linux")]
+type AddChdirFn = unsafe extern "C" fn(*mut libc::posix_spawn_file_actions_t, *const libc::c_char) -> libc::c_int;
+#[cfg(target_os = "linux")]
+type AddCloseFromFn = unsafe extern "C" fn(*mut libc::posix_spawn_file_actions_t, libc::c_int) -> libc::c_int;
+
+/// Look up an optional libc symbol at runtime instead of referencing it
+/// directly: a direct reference would fail to link against older libc even
+/// when this launcher declines and never calls it. `None` means the running
+/// libc predates the extension, so the caller must use its fallback launcher.
+#[cfg(target_os = "linux")]
+fn libc_symbol(name: &CStr) -> Option<*mut libc::c_void> {
+    // glibc defines `RTLD_DEFAULT` as `((void *) 0)`; libc does not export the
+    // constant on Linux. A null handle makes `dlsym` search the global scope.
+    const RTLD_DEFAULT: *mut libc::c_void = ptr::null_mut();
+    // SAFETY: `name` is a live NUL-terminated C string for the whole call.
+    let symbol = unsafe { libc::dlsym(RTLD_DEFAULT, name.as_ptr()) };
+    (!symbol.is_null()).then_some(symbol)
+}
 
 /// Signals `portable-pty` resets to their default disposition in PTY
 /// children, plus `SIGPIPE`, which std resets for every child.
@@ -92,7 +116,11 @@ pub(super) fn spawn(program: &Path, launch: &PreparedLaunch) -> io::Result<Optio
     }
     actions.dup2(stdout_child.as_raw_fd(), libc::STDOUT_FILENO)?;
     actions.dup2(stderr_child.as_raw_fd(), libc::STDERR_FILENO)?;
-    actions.chdir(&image.cwd)?;
+    // Older libc has no chdir file action; decline so the caller's `fork`
+    // launcher applies the working directory instead.
+    if !actions.chdir(&image.cwd)? {
+        return Ok(None);
+    }
     let mut attrs = Attributes::new()?;
     attrs.set_signal_defaults(&[libc::SIGPIPE])?;
     // Like std (both its `posix_spawn` and `fork` paths), start with no
@@ -159,9 +187,15 @@ pub fn spawn_in_terminal(launch: &TerminalLaunch<'_>) -> io::Result<Option<Owned
     actions.open(libc::STDIN_FILENO, &terminal, libc::O_RDWR)?;
     actions.dup2(libc::STDIN_FILENO, libc::STDOUT_FILENO)?;
     actions.dup2(libc::STDIN_FILENO, libc::STDERR_FILENO)?;
-    actions.chdir(&image.cwd)?;
+    if !actions.chdir(&image.cwd)? {
+        return Ok(None);
+    }
+    // Without `addclosefrom_np` the child would inherit the parent's other
+    // descriptors, unlike portable-pty's launcher; decline instead.
     #[cfg(target_os = "linux")]
-    actions.close_from(3)?;
+    if !actions.close_from(3)? {
+        return Ok(None);
+    }
     let mut attrs = Attributes::new()?;
     attrs.set_signal_defaults(&TERMINAL_DEFAULT_SIGNALS)?;
     attrs.clear_signal_mask()?;
@@ -406,17 +440,41 @@ impl FileActions {
         cvt(unsafe { libc::posix_spawn_file_actions_addopen(&mut self.0, target, path.as_ptr(), flags, 0) })
     }
 
-    fn chdir(&mut self, directory: &CStr) -> io::Result<()> {
-        // SAFETY: `self.0` is initialized; the action copies `directory`.
-        cvt(unsafe { libc::posix_spawn_file_actions_addchdir_np(&mut self.0, directory.as_ptr()) })
+    /// Returns `false` when libc lacks `addchdir_np` (glibc < 2.29).
+    fn chdir(&mut self, directory: &CStr) -> io::Result<bool> {
+        #[cfg(target_os = "linux")]
+        {
+            let Some(symbol) = libc_symbol(c"posix_spawn_file_actions_addchdir_np") else {
+                return Ok(false);
+            };
+            // SAFETY: `symbol` is the address of the glibc function with this
+            // signature; both are pointer-sized on supported targets.
+            let add_chdir = unsafe { std::mem::transmute::<*mut libc::c_void, AddChdirFn>(symbol) };
+            // SAFETY: `self.0` is initialized; the action copies `directory`.
+            cvt(unsafe { add_chdir(&mut self.0, directory.as_ptr()) })?;
+        }
+        #[cfg(target_vendor = "apple")]
+        {
+            // SAFETY: `self.0` is initialized; the action copies `directory`.
+            cvt(unsafe { libc::posix_spawn_file_actions_addchdir_np(&mut self.0, directory.as_ptr()) })?;
+        }
+        Ok(true)
     }
 
-    /// Close every descriptor from `lowest` up in the child (glibc 2.34+;
-    /// release builds already require it through `__libc_start_main`).
+    /// Close every descriptor from `lowest` up in the child. Returns `false`
+    /// when libc lacks `addclosefrom_np` (glibc < 2.34), which is the case in
+    /// the cross image that builds the aarch64 release archive.
     #[cfg(target_os = "linux")]
-    fn close_from(&mut self, lowest: libc::c_int) -> io::Result<()> {
+    fn close_from(&mut self, lowest: libc::c_int) -> io::Result<bool> {
+        let Some(symbol) = libc_symbol(c"posix_spawn_file_actions_addclosefrom_np") else {
+            return Ok(false);
+        };
+        // SAFETY: `symbol` is the address of the glibc function with this
+        // signature; both are pointer-sized on supported targets.
+        let add_close_from = unsafe { std::mem::transmute::<*mut libc::c_void, AddCloseFromFn>(symbol) };
         // SAFETY: `self.0` is initialized.
-        cvt(unsafe { libc::posix_spawn_file_actions_addclosefrom_np(&mut self.0, lowest) })
+        cvt(unsafe { add_close_from(&mut self.0, lowest) })?;
+        Ok(true)
     }
 }
 
@@ -536,5 +594,18 @@ fn cvt_errno(result: libc::c_int) -> io::Result<()> {
         Err(io::Error::last_os_error())
     } else {
         Ok(())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::libc_symbol;
+
+    #[test]
+    fn libc_symbol_distinguishes_present_from_missing_symbols() {
+        // Asymmetric inputs: a POSIX symbol every glibc exports and a name
+        // that cannot exist. A stub returning a constant would fail one side.
+        assert!(libc_symbol(c"posix_spawn").is_some());
+        assert!(libc_symbol(c"vtcode_missing_posix_spawn_extension").is_none());
     }
 }
