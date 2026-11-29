@@ -1,4 +1,8 @@
+use super::planning_model::{PlanningModelSelection, planning_model_selection, queue_planning_model_recovery};
 use super::*;
+use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
+use vtcode_core::core::agent::runtime::RuntimeSteering;
+use vtcode_core::exec::events::planning::PlanningOutcome;
 use vtcode_ui::tui::app::SubmittedInput;
 
 #[test]

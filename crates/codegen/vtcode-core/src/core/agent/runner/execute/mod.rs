@@ -927,23 +927,9 @@ impl AgentRunner {
             }
         };
 
-        let persistence_result = if let Some(session_store_handle) = session_store_handle {
-            session_store_handle
-                .close()
-                .await
-                .context("authoritative session event persistence failed")
-        } else {
-            Ok(())
-        };
-
+        let result = finalize::close_session_store(session_store_handle, result).await;
         self.tool_registry.set_harness_task(None);
-        match (result, persistence_result) {
-            (Err(error), Err(persistence_error)) => Err(error
-                .context(format!("failed to finalize canonical session after execution error: {persistence_error:#}"))),
-            (Err(error), Ok(())) => Err(error),
-            (Ok(_), Err(error)) => Err(error),
-            (Ok(results), Ok(())) => Ok(results),
-        }
+        result
     }
 }
 

@@ -2,6 +2,7 @@
 
 mod dispatch;
 mod gates;
+mod optimizations;
 use gates::{LoopGate, LoopGateOutcome};
 
 use anyhow::{Context, Result, anyhow};
@@ -14,7 +15,6 @@ use vtcode_commons::ErrorCategory;
 
 use crate::config::constants::tools;
 use crate::core::agent::harness_kernel::PreparedToolCall;
-use crate::core::memory_pool::SizeRecommendation;
 use crate::tool_policy::ToolExecutionDecision;
 use crate::tools::error_messages::agent_execution;
 use crate::tools::request_response::{ToolCallRequest, ToolCallResponse};
@@ -60,8 +60,8 @@ impl ToolRegistry {
         prevalidated: bool,
         exec_settlement_mode: ExecSettlementMode,
     ) -> Result<Value> {
-        let resolved = self.resolve_tool_name_with_display(name);
-        self.enforce_matrix_role(&resolved.canonical)?;
+        let resolved_name = self.resolve_tool_name_with_display(name);
+        self.enforce_matrix_role(&resolved_name.canonical)?;
         if let Err(error) = crate::core::agent::snapshots::declare_prompt_edit(
             self.harness_context_snapshot().session_id,
             name.to_owned(),
@@ -82,54 +82,11 @@ impl ToolRegistry {
             None
         };
 
-        // PERFORMANCE OPTIMIZATION: Auto-tune memory pool based on usage patterns
-        if self.optimization_config.memory_pool.enabled {
-            let recommendation = self.memory_pool.auto_tune(&self.optimization_config.memory_pool);
-
-            // Log recommendation if significant changes are suggested
-            if !matches!(
-                (
-                    recommendation.string_size_recommendation,
-                    recommendation.value_size_recommendation,
-                    recommendation.vec_size_recommendation
-                ),
-                (SizeRecommendation::Maintain, SizeRecommendation::Maintain, SizeRecommendation::Maintain)
-            ) {
-                tracing::debug!(
-                    "Memory pool tuning recommendation: string={:?}, value={:?}, vec={:?}, allocations_avoided={}",
-                    recommendation.string_size_recommendation,
-                    recommendation.value_size_recommendation,
-                    recommendation.vec_size_recommendation,
-                    recommendation.total_allocations_avoided
-                );
-            }
-        }
-
-        let resolved_name = self.resolve_tool_name_with_display(name);
         let tool_name = resolved_name.canonical;
         let tool_name_owned = tool_name.clone();
         let display_name = resolved_name.display;
 
-        // PERFORMANCE OPTIMIZATION: Check hot cache for tool lookup using the canonical name.
-        // This must happen AFTER alias resolution so that aliased tools resolve to their
-        // canonical cache entry on the first hit. Without this, the cache lookup uses the
-        // raw alias string while insertion uses the canonical name, making aliased tools
-        // perpetually miss the cache.
-        let cached_tool = if self.optimization_config.tool_registry.use_optimized_registry {
-            let cache = self.hot_tool_cache.read();
-            cache.peek(&tool_name).cloned()
-        } else {
-            None
-        };
-
-        // PERFORMANCE OPTIMIZATION: Update hot cache with resolved tool if optimizations enabled
-        if let Some(tool_arc) = cached_tool.as_ref()
-            && self.optimization_config.tool_registry.use_optimized_registry
-            && tool_name != name
-        {
-            // Cache the canonical name too for faster future lookups
-            self.hot_tool_cache.write().put(tool_name.clone(), tool_arc.clone());
-        }
+        let cached_tool = self.apply_call_optimizations(name, &tool_name);
 
         let execution_args = self.prepare_execution_args(&tool_name, args)?;
         let is_verification_command = execution_args.is_verification_command;

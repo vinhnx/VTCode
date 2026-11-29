@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::warn;
 
@@ -267,4 +267,25 @@ fn final_answer_text(state: &AgentSessionState) -> Option<String> {
         && last.tool_calls.as_ref().is_none_or(Vec::is_empty)
         && !text.trim().is_empty())
     .then(|| text.into_owned())
+}
+
+/// Close the authoritative session store and fold its outcome into the task
+/// result. A close failure fails a successful run and annotates a failed one,
+/// so it never hides the execution error.
+pub(super) async fn close_session_store(
+    session_store_handle: Option<SessionStoreSinkHandle>,
+    result: Result<TaskResults>,
+) -> Result<TaskResults> {
+    let persistence_result = match session_store_handle {
+        Some(handle) => handle.close().await.context("authoritative session event persistence failed"),
+        None => Ok(()),
+    };
+    match (result, persistence_result) {
+        (Err(error), Err(persistence_error)) => {
+            Err(error
+                .context(format!("failed to finalize canonical session after execution error: {persistence_error:#}")))
+        }
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Ok(results), Ok(())) => Ok(results),
+    }
 }
