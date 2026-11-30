@@ -26,8 +26,7 @@ pub(super) fn is_loop_detection_status(status: &ToolExecutionStatus) -> bool {
 
 pub(super) fn build_tool_status_message(tool_name: &str, args: &Value, verb_callouts: bool) -> String {
     if verb_callouts {
-        let headline = vtcode_commons::tool_headlines::verb_callout_headline(tool_name, args, None);
-        format!("Running {headline}")
+        vtcode_commons::tool_headlines::tool_activity(tool_name, args, None).callout()
     } else if is_command_tool(tool_name, args) {
         let command = args.get("command").and_then(|value| value.as_str()).unwrap_or(tool_name);
         format!("Running command: {command}")
@@ -207,19 +206,24 @@ mod tests {
     }
 
     #[test]
-    fn status_message_verbs_or_falls_back_to_raw_name() {
+    fn status_message_humanizes_or_falls_back_to_raw_name() {
         use serde_json::json;
-        // Verb mode mirrors the completed row headlines.
+        // Verb mode phrases the running call, never the raw tool id.
+        assert_eq!(build_tool_status_message("read_file", &json!({"path": "src/main.rs"}), true), "Reading main.rs");
+        assert_eq!(build_tool_status_message("exec_command", &json!({"command": "ls"}), true), "Running command: ls");
         assert_eq!(
-            build_tool_status_message("read_file", &json!({"path": "src/main.rs"}), true),
-            "Running Read main.rs"
+            build_tool_status_message("task_tracker", &json!({"action": "update"}), true),
+            "Updating task tracker"
         );
-        assert_eq!(build_tool_status_message("exec_command", &json!({"command": "ls"}), true), "Running Ran ls");
-        // Raw mode keeps the historical shapes.
+        // Raw mode keeps the historical shapes when explicitly opted out.
         assert_eq!(
             build_tool_status_message("read_file", &json!({"path": "src/main.rs"}), false),
             "Running tool: read_file"
         );
         assert_eq!(build_tool_status_message("exec_command", &json!({"command": "ls"}), false), "Running command: ls");
+        assert_eq!(
+            build_tool_status_message("task_tracker", &json!({"action": "update"}), false),
+            "Running tool: task_tracker"
+        );
     }
 }

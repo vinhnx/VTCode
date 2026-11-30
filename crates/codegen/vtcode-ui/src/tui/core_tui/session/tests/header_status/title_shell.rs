@@ -50,6 +50,37 @@ fn status_requires_shimmer_preserves_case_and_spinner_matching() {
     assert!(status_requires_shimmer("- Compiling workspace"));
     assert!(!status_requires_shimmer("Completed successfully"));
 }
+
+#[test]
+fn status_requires_shimmer_for_humanized_tool_callouts() {
+    // Shared activity labels drop the `Running ` prefix for several tools;
+    // the shimmer must follow their verbs instead of going static.
+    for status in [
+        "Updating task tracker",
+        "UPDATING TASK TRACKER",
+        "Creating task tracker",
+        "Reading main.rs",
+        "Searching code for Widget",
+        "Editing main.rs",
+        "Writing main.rs",
+        "Patching main.rs",
+        "Deleting main.rs",
+        "Listing files in checkpoints",
+        "Fetching https://x.y/z",
+        "Running command: cargo check",
+        "Read command session",
+        "Wait for command session",
+        "Send command input",
+    ] {
+        assert!(status_requires_shimmer(status), "{status:?} must shimmer");
+    }
+    // Asymmetric: a verb mentioned mid-sentence is not an activity label and
+    // must not start the shimmer.
+    assert!(!status_requires_shimmer("Finished editing main.rs"));
+    assert!(!status_requires_shimmer("How to read a file"));
+    assert!(!status_requires_shimmer("Completed successfully"));
+}
+
 #[test]
 fn unchanged_terminal_title_commands_do_not_request_redraw() {
     let mut session = fresh_session();

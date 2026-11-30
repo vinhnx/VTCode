@@ -90,6 +90,22 @@ through `ThreadEvent`; only the user-visible projection is concise. Diagnostic n
 `ui.communication_style` rule as the TUI through the `SharedUiPreferences` projection, and expanded
 notice evidence renders on the Markdown surface so fenced blocks land on the code surface.
 
+## Live activity shimmer
+
+While a turn is running, the CLI footer and the desktop turn shimmer name the current tool call with a
+humanized phrase from `vtcode-commons::tool_headlines::tool_activity` — never a raw tool id. Examples:
+`Updating task tracker` (create/list actions read `Creating`/`Reading task tracker`),
+`Running command: cargo check --locked`, `Reading main.rs`, `Searching code for Widget`,
+`Listing files in checkpoints`, and `Fetching https://example.com`. The noun portion also drives the
+CLI progress row (`Starting task tracker...`). Unknown tools fall back to `Running <Humanized Name>`;
+MCP names are stripped to their bare tool before humanizing.
+
+`ui.verb_callouts = false` keeps the legacy raw labels (`Running tool: task_tracker`) as an explicit
+opt-out. The desktop keeps its localized templates for non-tool activity (thinking, command execution,
+web search, file changes) and MCP calls; the tool phrases themselves are English, matching the
+transcript's completed-row headlines. CLI shimmer detection recognizes these present-continuous
+verbs so `Updating task tracker` animates like the old `Running …` labels.
+
 ## Exec-session calls (`write_stdin` and the session readers)
 
 Exec-session calls repeat on every poll or wait of a long command, so their transcript rows stay minimal: the session

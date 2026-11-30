@@ -4,7 +4,10 @@
 use super::*;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::formatting::collapse_whitespace;
-use vtcode_commons::tool_headlines::{command_headline_single_line, command_text, relativize_to_workspace};
+use vtcode_commons::tool_headlines::{
+    command_headline_single_line, command_text, humanize_tool_name, relativize_to_workspace, strip_mcp_prefix,
+    tool_activity,
+};
 
 /// Retain a bounded, UTF-8-safe tail of live deltas. Completion replaces this
 /// preview with the runtime's final snapshot, which can include a spool path.
@@ -757,10 +760,15 @@ pub(super) fn turn_activity_status(details: &vtcode_exec_events::ThreadItemDetai
         ThreadItemDetails::Reasoning(_) => rust_i18n::t!("app.activity.thinking").to_string(),
         ThreadItemDetails::CommandExecution(_) => rust_i18n::t!("app.activity.command").to_string(),
         ThreadItemDetails::ToolInvocation(tool) => {
-            rust_i18n::t!("app.activity.tool", tool = tool.tool_name.as_str()).to_string()
+            let empty = Value::Null;
+            let args = tool.arguments.as_ref().unwrap_or(&empty);
+            tool_activity(&tool.tool_name, args, None).callout()
         }
         ThreadItemDetails::McpToolCall(call) => {
-            rust_i18n::t!("app.activity.mcp_tool", tool = call.tool_name.as_str()).to_string()
+            // MCP names are open-ended; prettify the bare id while keeping the
+            // localized wrapper ("Running MCP …").
+            let bare = humanize_tool_name(strip_mcp_prefix(&call.tool_name));
+            rust_i18n::t!("app.activity.mcp_tool", tool = bare.as_str()).to_string()
         }
         ThreadItemDetails::WebSearch(_) => rust_i18n::t!("app.activity.web_search").to_string(),
         ThreadItemDetails::FileChange(_) => rust_i18n::t!("app.activity.file_change").to_string(),

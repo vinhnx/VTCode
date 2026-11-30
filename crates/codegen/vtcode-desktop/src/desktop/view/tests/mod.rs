@@ -270,6 +270,16 @@ fn agent_message_update_event(session_id: &str, turn_id: &str, item_id: &str, te
 }
 
 fn tool_invocation_started_event(session_id: &str, turn_id: &str, item_id: &str, tool_name: &str) -> BackendEvent {
+    tool_invocation_started_event_with_args(session_id, turn_id, item_id, tool_name, None)
+}
+
+fn tool_invocation_started_event_with_args(
+    session_id: &str,
+    turn_id: &str,
+    item_id: &str,
+    tool_name: &str,
+    arguments: Option<serde_json::Value>,
+) -> BackendEvent {
     use vtcode_exec_events::{
         ItemStartedEvent, ThreadEvent, ThreadItem, ThreadItemDetails, ToolCallStatus, ToolInvocationItem,
     };
@@ -283,7 +293,7 @@ fn tool_invocation_started_event(session_id: &str, turn_id: &str, item_id: &str,
                 id: item_id.into(),
                 details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
                     tool_name: tool_name.into(),
-                    arguments: None,
+                    arguments,
                     tool_call_id: None,
                     status: ToolCallStatus::InProgress,
                     outcome: None,
@@ -667,6 +677,7 @@ fn turn_completed_event(session_id: &str, turn_id: &str) -> BackendEvent {
 
 mod about_dialog;
 mod accessibility_controls;
+mod activity_labels;
 mod activity_navigation;
 mod activity_settings;
 mod activity_summary;

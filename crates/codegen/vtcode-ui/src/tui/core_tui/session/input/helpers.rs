@@ -182,6 +182,28 @@ pub(super) fn is_spinner_frame(indicator: &str) -> bool {
     matches!(indicator, "⠋" | "⠙" | "⠹" | "⠸" | "⠼" | "⠴" | "⠦" | "⠧" | "⠇" | "⠏" | "-" | "\\" | "|" | "/" | ".")
 }
 
+/// Present-continuous callouts emitted by the shared tool activity labels.
+/// Checked as prefixes (not substrings) so unrelated copy such as settings
+/// hints cannot start a shimmer by mentioning a verb.
+const TOOL_ACTIVITY_PREFIXES: &[&str] = &[
+    "Updating ",
+    "Creating ",
+    "Reading ",
+    "Searching ",
+    "Editing ",
+    "Listing ",
+    "Fetching ",
+    "Patching ",
+    "Deleting ",
+    "Writing ",
+    "Wait for command session",
+    "Read command session",
+    "Send command input",
+    "Inspect command output",
+    "Close command session",
+    "Terminate command session",
+];
+
 pub(crate) fn status_requires_shimmer(text: &str) -> bool {
     // Case-insensitive contains without allocating a lowercased String.
     // This function is called up to 3× per TUI tick (4 Hz upkeep when idle,
@@ -193,6 +215,13 @@ pub(crate) fn status_requires_shimmer(text: &str) -> bool {
     // labelled and compact Git formats before interpreting free-form status.
     if is_git_status(trimmed) {
         return false;
+    }
+    if TOOL_ACTIVITY_PREFIXES.iter().any(|prefix| {
+        trimmed
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    }) {
+        return true;
     }
     let needles = [
         "running command:",

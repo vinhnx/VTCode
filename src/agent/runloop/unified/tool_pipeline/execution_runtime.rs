@@ -113,9 +113,9 @@ fn should_show_loading_ui_for_tool_call(name: &str, args: &Value) -> bool {
     spool_chunk_read_path(name, args).is_none()
 }
 
-fn set_tool_execution_status(handle: &vtcode_ui::tui::app::InlineHandle, tool_name: &str) {
-    let left = format!("Running {tool_name}...");
-    handle.set_input_status(Some(left), None);
+fn set_tool_execution_status(handle: &vtcode_ui::tui::app::InlineHandle, tool_name: &str, args: &Value) {
+    let callout = vtcode_commons::tool_headlines::tool_activity(tool_name, args, None).callout();
+    handle.set_input_status(Some(format!("{callout}...")), None);
 }
 
 #[derive(Clone, Copy)]
@@ -184,7 +184,7 @@ pub(super) async fn execute_with_cache_and_streaming(
 
     let show_loading_ui = should_show_loading_ui_for_tool_call(name, args_val);
     if !show_loading_ui {
-        set_tool_execution_status(handle, name);
+        set_tool_execution_status(handle, name, args_val);
     }
 
     let verb_callouts = vt_cfg.is_none_or(|config| config.ui.verb_callouts);
@@ -193,7 +193,9 @@ pub(super) async fn execute_with_cache_and_streaming(
         progress_reporter.set_total(100).await;
         progress_reporter.set_progress(0).await;
         let progress_headline = if verb_callouts {
-            vtcode_commons::tool_headlines::verb_callout_headline(name, args_val, None)
+            vtcode_commons::tool_headlines::tool_activity(name, args_val, None)
+                .object()
+                .to_string()
         } else {
             name.to_string()
         };

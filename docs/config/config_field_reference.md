@@ -929,7 +929,7 @@ python3 scripts/generate_config_field_reference.py
 | `ui.transcript_review.show_close_button` | `boolean` | no | `true` | Show the mouse-clickable close control in the Transcript Review title. |
 | `ui.transcript_review.show_hints` | `boolean` | no | `true` | Show the click/keyboard affordance on compact command rows. |
 | `ui.transcript_review.show_shortcut_guide` | `boolean` | no | `true` | Show the keyboard guide footer inside Transcript Review. |
-| `ui.verb_callouts` | `boolean` | no | `true` | Phrase live tool callouts with the desktop verb headline (`Read main.rs`, `Ran cargo check`) instead of the raw tool name (`Running tool: read_file`). Enabled by default; disabling restores raw names. |
+| `ui.verb_callouts` | `boolean` | no | `true` | Phrase live tool callouts with humanized activity labels (`Updating task tracker`, `Running command: cargo check`, `Reading main.rs`) instead of the raw tool name (`Running tool: task_tracker`). Enabled by default; disabling restores the legacy raw-name shapes. |
 | `ui.vim_mode` | `boolean` | no | `false` | Enable Vim-style prompt editing in the interactive terminal UI. |
 | `webmcp.allowed_origins` | `array` | no | `[]` | Exact browser origins allowed to pair. |
 | `webmcp.allowed_origins[]` | `string` | no | `-` | - |

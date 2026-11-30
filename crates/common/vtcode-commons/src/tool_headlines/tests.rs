@@ -640,3 +640,72 @@ fn harness_visibility_pins_every_kind() {
         assert!(harness_is_user_visible(&kind), "{kind:?} stays visible");
     }
 }
+
+#[test]
+fn tool_activity_phrases_running_calls_without_raw_identifiers() {
+    let call = |name: &str, args: Value, root: Option<&Path>| tool_activity(name, &args, root);
+    // The screenshot's raw name becomes an action-aware phrase; each action
+    // differs so a wrong action cannot pass by reusing the same fixture.
+    assert_eq!(call("task_tracker", json!({"action": "update"}), None).callout(), "Updating task tracker");
+    assert_eq!(call("task_tracker", json!({"action": "create"}), None).callout(), "Creating task tracker");
+    assert_eq!(call("task_tracker", json!({"action": "list"}), None).callout(), "Reading task tracker");
+    assert_eq!(call("task_tracker", json!({}), None).callout(), "Updating task tracker");
+    assert_eq!(call("task_tracker", json!({"action": "update"}), None).object(), "task tracker");
+
+    // Command calls keep the full argument gist, like the completed row.
+    assert_eq!(
+        call("exec_command", json!({"command": "cargo check --locked"}), None).callout(),
+        "Running command: cargo check --locked"
+    );
+    assert_eq!(call("exec_command", json!({"command": "ls\npwd"}), None).callout(), "Running command: ls");
+    assert_eq!(call("exec_command", json!({}), None).callout(), "Running command");
+    assert_eq!(
+        call("command_session_internal", json!({"command": ["ls", "-la"]}), None).callout(),
+        "Running command: ls -la"
+    );
+    assert_eq!(call("execute_code", json!({"code": "print(1)"}), None).callout(), "Running code: print(1)");
+
+    // Reads, edits, searches, lists, fetches and computer use all phrase the
+    // object rather than echoing the tool id.
+    assert_eq!(call("read_file", json!({"path": "src/main.rs"}), None).callout(), "Reading main.rs");
+    assert_eq!(call("read_file", json!({}), None).callout(), "Reading file");
+    assert_eq!(call("apply_patch", json!({"path": "/ws/a.patch"}), None).callout(), "Patching a.patch");
+    assert_eq!(call("search_replace", json!({"path": "a.rs"}), None).callout(), "Searching and replacing in a.rs");
+    assert_eq!(call("code_search", json!({"query": "Widget"}), None).callout(), "Searching code for Widget");
+    assert_eq!(call("grep_file", json!({"pattern": "TODO"}), None).callout(), "Searching files for TODO");
+    assert_eq!(
+        call("list_files", json!({"path": "/ws/checkpoints"}), Some(Path::new("/ws"))).callout(),
+        "Listing files in checkpoints"
+    );
+    assert_eq!(call("web_fetch", json!({"url": "https://x.y/z"}), None).callout(), "Fetching https://x.y/z");
+    assert_eq!(
+        call("computer_use", json!({"task": "open settings"}), None).callout(),
+        "Running Computer use: open settings"
+    );
+
+    // Action-aware dispatchers and session follow-ups reuse the canonical labels.
+    assert_eq!(
+        call("file_operation_internal", json!({"action": "write", "path": "a.rs"}), None).callout(),
+        "Writing a.rs"
+    );
+    assert_eq!(
+        call("file_operation_internal", json!({"action": "read", "path": "a.rs"}), None).callout(),
+        "Reading a.rs"
+    );
+    assert_eq!(
+        call("file_operation_internal", json!({"action": "unknown"}), None).callout(),
+        "Running file operation"
+    );
+    assert_eq!(
+        call("write_stdin", json!({"session_id": "s", "action": "wait"}), None).callout(),
+        "Wait for command session"
+    );
+    assert_eq!(call("write_stdin", json!({"session_id": "s"}), None).callout(), "Read command session");
+    assert_eq!(call("write_stdin", json!({"session_id": "s"}), None).object(), "command session");
+
+    // MCP-qualified and unknown tools prettify; a wordless name is never blank.
+    assert_eq!(call("mcp__fs__read_file", json!({"path": "a.rs"}), None).callout(), "Reading a.rs");
+    assert_eq!(call("DiagramCommand", json!({}), None).callout(), "Running Diagram Command");
+    assert_eq!(call("diagram_render", json!({}), None).callout(), "Running Diagram Render");
+    assert_eq!(call("___", json!({}), None).callout(), "Running ___");
+}

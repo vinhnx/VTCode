@@ -318,17 +318,22 @@ fn keeps_loading_ui_for_regular_file_reads() {
 }
 
 #[test]
-fn setting_tool_execution_status_shows_tool_name() {
+fn setting_tool_execution_status_humanizes_call() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
 
-    set_tool_execution_status(&handle, "test-tool");
-
+    set_tool_execution_status(&handle, "task_tracker", &json!({"action": "update"}));
     match rx.try_recv().expect("status command expected") {
         InlineCommand::SetInputStatus { left, right } => {
-            assert_eq!(left.as_deref(), Some("Running test-tool..."));
+            assert_eq!(left.as_deref(), Some("Updating task tracker..."));
             assert_eq!(right, None);
         }
+        _ => panic!("expected input status command"),
+    }
+
+    set_tool_execution_status(&handle, "diagram_render", &json!({}));
+    match rx.try_recv().expect("status command expected") {
+        InlineCommand::SetInputStatus { left, .. } => assert_eq!(left.as_deref(), Some("Running Diagram Render...")),
         _ => panic!("expected input status command"),
     }
 }
