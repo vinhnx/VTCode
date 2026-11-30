@@ -1,4 +1,5 @@
 """Unit tests for new_workspace_e2e.py pure helpers (no subprocesses)."""
+
 import sys
 from pathlib import Path
 
@@ -25,3 +26,24 @@ def test_prompt_markers_catch_denials_but_not_prose():
     assert e2e.PROMPT_MARKERS.search("permission denied by policy")
     assert not e2e.PROMPT_MARKERS.search("Permissions: Auto-approve")
     assert not e2e.PROMPT_MARKERS.search("Hello Luna")
+
+
+def test_wizard_committed_needs_both_artifacts_and_a_marker(tmp_path):
+    workspace_toml = tmp_path / "vtcode.toml"
+    user_config = tmp_path / "config.toml"
+    assert not e2e.wizard_committed(workspace_toml, user_config, e2e.WIZARD_BANNER)
+    workspace_toml.write_text("[agent]\nprovider = 'openai'\n")
+    assert not e2e.wizard_committed(workspace_toml, user_config, e2e.WIZARD_SAVED)
+    user_config.write_text("[workspace_trust]\n")
+    assert not e2e.wizard_committed(workspace_toml, user_config, e2e.WIZARD_SAVED)
+    user_config.write_text("[workspace_trust.entries.x]\ntrusted_at = 1\n")
+    assert not e2e.wizard_committed(workspace_toml, user_config, "unrelated output")
+    assert e2e.wizard_committed(workspace_toml, user_config, e2e.WIZARD_BANNER)
+    assert e2e.wizard_committed(workspace_toml, user_config, e2e.WIZARD_SAVED)
+
+
+def test_enter_injection_is_bounded_and_stops_after_commit():
+    assert e2e.should_send_enter(0, False)
+    assert e2e.should_send_enter(e2e.MAX_WIZARD_ENTERS - 1, False)
+    assert not e2e.should_send_enter(e2e.MAX_WIZARD_ENTERS, False)
+    assert not e2e.should_send_enter(0, True)
