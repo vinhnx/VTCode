@@ -139,12 +139,12 @@ impl OpenAIProvider {
 
         let native_explicit_cache_model =
             is_native_openai && request_builder::supports_prompt_cache_options(&request.model);
-        let gpt62_model = request
+        let gpt62_or_later_model = request
             .model
             .parse::<vtcode_config::models::ModelId>()
-            .is_ok_and(|id| id.generation() == "6.2");
+            .is_ok_and(|id| id.generation_at_least("6.2"));
 
-        native_explicit_cache_model || gpt62_model
+        native_explicit_cache_model || gpt62_or_later_model
     }
 
     fn uses_harmony(model: &str) -> bool {

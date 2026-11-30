@@ -114,3 +114,28 @@ fn gpt62_native_keeps_explicit_instruction_anchor() {
     assert_eq!(payload.pointer("/input/0/content/0/prompt_cache_breakpoint/mode"), Some(&json!("explicit")));
     assert!(payload.get("instructions").is_none());
 }
+
+#[test]
+fn gpt62_compatible_route_with_native_model_id_omits_breakpoints() {
+    let mut request = gpt62_request(vec![provider::Message::user("question".to_string())]);
+    request.system_prompt = Some(std::sync::Arc::from("stable instructions"));
+    let mut ctx = compatible_gpt62_context();
+    ctx.is_responses_api_model = true;
+
+    let payload = build_responses_request(&request, &ctx).expect("request builds");
+
+    assert_eq!(payload.pointer("/input/0/role"), Some(&json!("developer")));
+    assert!(payload.pointer("/input/0/content/0/prompt_cache_breakpoint").is_none());
+    assert!(!payload.to_string().contains("prompt_cache_breakpoint"));
+}
+
+#[test]
+fn system_prompt_without_a_user_turn_is_rejected_before_wire() {
+    let mut request = gpt62_request(Vec::new());
+    request.system_prompt = Some(std::sync::Arc::from("stable instructions"));
+
+    let error = build_responses_request(&request, &cache_ctx()).expect_err("no user turn must fail locally");
+
+    assert!(matches!(error, provider::LLMError::InvalidRequest { .. }));
+    assert!(error.to_string().contains("No messages provided for Responses API"));
+}

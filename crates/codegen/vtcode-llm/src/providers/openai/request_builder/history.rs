@@ -4,6 +4,7 @@ use super::ResponsesRequestContext;
 use super::model_policy::{
     is_gpt5_codex_model, is_gpt6_model, is_gpt56_model, is_openai_gpt_responses_model, supports_assistant_phase_replay,
 };
+use crate::error_display;
 use crate::provider;
 use crate::providers::openai::responses_api::build_standard_responses_payload;
 use crate::providers::openai::types::{InstructionSegmentKind, OpenAIResponsesPayload};
@@ -198,6 +199,14 @@ pub(super) fn build_responses_item_history(
         &mut responses_payload,
         ctx.is_responses_api_model && ctx.include_explicit_cache_breakpoints,
     );
+
+    // Check after volatile instructions become a trailing reminder: a
+    // reminder-only history is a legitimate wire shape, but relocation must
+    // not turn a prompt with no turns at all into a sendable request.
+    if responses_payload.input.is_empty() {
+        let formatted_error = error_display::format_llm_error("OpenAI", "No messages provided for Responses API");
+        return Err(provider::LLMError::InvalidRequest { message: formatted_error, metadata: None });
+    }
 
     if !(ctx.include_assistant_phase
         || ctx.preserve_assistant_phase_on_replay && supports_assistant_phase_replay(&request.model))

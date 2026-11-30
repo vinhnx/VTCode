@@ -420,6 +420,16 @@ impl ModelId {
         self.generated_capabilities().map(|meta| meta.input_modalities).unwrap_or(&[])
     }
 
+    /// Whether this model's generation is at least `generation` by numeric
+    /// components, e.g. `6.2` >= `6.1`, `6` < `6.2`.
+    ///
+    /// Generation strings are heterogeneous (`6.2`, `v2.6`, `M3.1`, `oss`), so
+    /// digit runs are compared lexicographically. Models with no digits sort
+    /// below every numeric generation.
+    pub fn generation_at_least(&self, generation: &str) -> bool {
+        generation_components(self.generation()) >= generation_components(generation)
+    }
+
     /// Get the generation/version string for this model
     pub fn generation(&self) -> &'static str {
         if let Some(meta) = self.openrouter_metadata() {
@@ -616,6 +626,19 @@ mod tests {
         assert_eq!(generation_components("5.6-luna"), [5, 6]);
         assert_eq!(generation_components("oss"), Vec::<u64>::new());
         assert_eq!(generation_components(""), Vec::<u64>::new());
+    }
+
+    #[test]
+    fn generation_at_least_compares_numeric_components_across_families() {
+        assert!(ModelId::GPT62Sol.generation_at_least("6.2"));
+        assert!(ModelId::GPT62Astra.generation_at_least("6.1"));
+        assert!(ModelId::GPT62Sol.generation_at_least("6"));
+        assert!(ModelId::MergeGatewayOpenAIGpt62Sol.generation_at_least("6.2"));
+
+        assert!(!ModelId::GPT61Sol.generation_at_least("6.2"));
+        assert!(!ModelId::GPT6Sol.generation_at_least("6.2"));
+        assert!(!ModelId::GPT56Sol.generation_at_least("6.2"));
+        assert!(!ModelId::MergeGatewayDefaultRouting.generation_at_least("6.2"));
     }
 
     #[test]

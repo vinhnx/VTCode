@@ -198,12 +198,15 @@ through its existing response contract.
 - No explicit `prompt_cache_breakpoint` markers: Merge's Responses-compatible
   routes reject the field with 400 `invalid_parameter`, so VT Code sends
   explicit cache breakpoints only to the native api.openai.com backend and
-  never through Merge Gateway. GPT-6.2 stable system prompts still move into
-  a leading developer `input` message (without a marker), because GPT-6.2
-  bills top-level `instructions` at the uncached input rate on every request.
-  Caching still applies via session-key routing and the upstream implicit
-  latest-message breakpoint; the leading developer message keeps the stable
-  GPT-6.2 prefix eligible for reuse.
+  never through Merge Gateway. On routes configured through the OpenAI provider
+  with `api_format = "openai-responses"` (including Merge-compatible base URLs),
+  GPT-6.2 and later system prompts still move into a leading developer `input`
+  message (without a marker), because those models bill top-level `instructions`
+  at the uncached input rate on every request. Caching still applies via
+  session-key routing and the upstream implicit latest-message breakpoint; the
+  leading developer message keeps the stable prefix eligible for reuse. The
+  dedicated Merge Gateway provider already sends the system prompt as an `input`
+  message.
 - Reasoning output is absent: Merge reasoning controls are route-specific and
   are not projected into the generic VT Code reasoning fields; the reasoning
   effort is still honored on reasoning-capable routes.
