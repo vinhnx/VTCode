@@ -110,7 +110,10 @@ A command that yields while still running (for example one blocked on another pr
 is observed without a user-initiated poll: coalesced live progress and one terminal notice land on
 the original command card. This applies to every yielded command, not just verification commands;
 a separate bounded index keeps that mapping off the verification-only result fan-out so ordinary
-commands do not gain duplicate result rows.
+commands do not gain duplicate result rows. An awaited `write_stdin` result also closes the original
+command card through that detached index when no verifier mapping exists: the watcher's terminal notice
+is deliberately suppressed as an already-observed duplicate, so relying on it alone would leave an
+ordinary command's card stuck at "running" after the process exited.
 
 ## Exec-session calls (`write_stdin` and the session readers)
 

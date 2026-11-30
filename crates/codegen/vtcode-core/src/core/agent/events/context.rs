@@ -478,14 +478,14 @@ impl ExecutionContextTracker {
                 }
             }
         }
-        let position = self.exec_launches.iter().position(|launch| {
+        let verifier_position = self.exec_launches.iter().position(|launch| {
             launch.context.actor_id == current.actor_id
                 && if is_launch {
                     launch.context.task_id == current.task_id && launch.call_item_id == call_item_id
                 } else {
                     requested_session.is_some() && launch.session_id.as_deref() == requested_session
                 }
-        })?;
+        });
         if exit_code == Some(0)
             && (output.get("success").and_then(serde_json::Value::as_bool) == Some(false)
                 || output.get("error").is_some_and(|error| !error.is_null()))
@@ -493,16 +493,38 @@ impl ExecutionContextTracker {
             return None;
         }
         if is_launch {
+            let position = verifier_position?;
             if exit_code.is_some() || response_session.is_none() {
                 self.exec_launches.remove(position);
                 return None;
             }
             self.exec_launches.get_mut(position)?.session_id = response_session.map(str::to_owned);
+        } else if verifier_position.is_none() && exit_code.is_none() {
+            // Live progress for ordinary commands belongs to the detached
+            // watcher; mapping it here would duplicate the same item update.
+            return None;
         }
         let payload = super::tool_output_payload_from_value(output);
+        if let Some(position) = verifier_position {
+            return Self::exec_session_completion_event(
+                &mut self.exec_launches,
+                position,
+                exit_code,
+                payload.spool_path.as_deref(),
+                payload.aggregated_output,
+            );
+        }
+        // An ordinary command never enters the verification-only result index.
+        // Its `write_stdin` terminal result must still close the original card:
+        // otherwise the detached notice is suppressed as an already-observed
+        // duplicate and the card keeps reporting "running" forever.
+        let requested_session = requested_session?;
+        let detached_position = self.detached_launches.iter().position(|launch| {
+            launch.context.actor_id == current.actor_id && launch.session_id.as_deref() == Some(requested_session)
+        })?;
         Self::exec_session_completion_event(
-            &mut self.exec_launches,
-            position,
+            &mut self.detached_launches,
+            detached_position,
             exit_code,
             payload.spool_path.as_deref(),
             payload.aggregated_output,

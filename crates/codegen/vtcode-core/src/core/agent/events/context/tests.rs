@@ -268,6 +268,55 @@ fn tracker_snapshots_prefer_explicit_counts_and_skip_malformed_rows() {
 }
 
 #[test]
+fn non_verification_poll_settles_the_original_command_card() {
+    // The detached index was broadened to every launched command, but the
+    // authoritative poll/wait result still has to close that command's card.
+    // Otherwise a model that waits for the command (rather than relying on the
+    // watcher) settles nothing: the watcher notice is suppressed as a
+    // duplicate and the UI keeps showing "running" forever.
+    let mut tracker = ExecutionContextTracker::default();
+    tracker.begin("session", "turn", "Follow", InputOrigin::User);
+    let args = json!({"command": "sleep 300"});
+    let mut started =
+        super::super::tool_started_event("inspect-call".into(), "exec_command", Some(&args), Some("inspect-call"));
+    tracker.annotate(&mut started);
+    assert!(tracker.exec_launches.is_empty());
+
+    assert!(
+        tracker
+            .exec_session_output_event(
+                "inspect-call",
+                "exec_command",
+                &args,
+                &json!({"session_id":"run-inspect","lifecycle_state":"running"}),
+            )
+            .is_none(),
+        "a yield only links the session"
+    );
+
+    let poll_args = json!({"session_id":"run-inspect","action":"wait"});
+    let terminal = tracker
+        .exec_session_output_event(
+            "write-call",
+            "write_stdin",
+            &poll_args,
+            &json!({"session_id":"run-inspect","exit_code":0,"output":"done"}),
+        )
+        .expect("the awaited result must settle the original card");
+    let ThreadEvent::ItemCompleted(completed) = terminal else {
+        panic!("terminal result must be item.completed")
+    };
+    assert_eq!(completed.item.id, format!("inspect-call{}", crate::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX));
+    let ThreadItemDetails::ToolOutput(output) = completed.item.details else {
+        panic!("tool output expected")
+    };
+    assert_eq!(output.status, crate::exec::events::ToolCallStatus::Completed);
+    assert_eq!(output.exit_code, Some(0));
+    assert!(tracker.detached_launches.is_empty(), "the settled session must leave the detached index");
+    assert!(tracker.exec_launches.is_empty(), "ordinary commands must not gain verifier result rows");
+}
+
+#[test]
 fn detached_activity_follows_a_non_verification_launch_without_a_poll() {
     // The reported blocked-command shape is a verification command, but every
     // yielded command must follow its own card. An inspection/run command must
