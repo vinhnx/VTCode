@@ -54,6 +54,17 @@ pub(crate) struct ResponsesRequestContext<'a> {
     /// Emitted only on native GPT-5.6+ Responses routes that already support
     /// `prompt_cache_options`; other routes inherit the request-level TTL.
     pub stable_prefix_ttl: Option<vtcode_config::core::prompt_cache::PromptCacheTtl>,
+    /// Move the stable system prompt out of top-level `instructions` into a
+    /// leading `developer` message in `input`.
+    ///
+    /// Models starting with GPT-6.2 append top-level `instructions` after
+    /// `input`, beyond eligible cache breakpoints, and bill them at the
+    /// uncached input rate on every request. A leading developer message is an
+    /// eligible implicit cache boundary even when a route cannot accept an
+    /// explicit breakpoint marker. Native GPT-5.6+/6.x routes keep their
+    /// explicit anchor; compatible `openai-responses` routes get the same
+    /// prefix shape without the marker.
+    pub relocate_instructions_to_input: bool,
     /// Emit explicit `prompt_cache_breakpoint` markers on the stable prefix.
     /// Only native api.openai.com honors them: third-party
     /// Responses-compatible endpoints (e.g. Merge Gateway via a base-URL

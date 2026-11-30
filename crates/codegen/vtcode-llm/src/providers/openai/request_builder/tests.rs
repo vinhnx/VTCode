@@ -4,6 +4,7 @@ use crate::provider;
 use serde_json::{Value, json};
 use vtcode_config::constants::models;
 
+mod gpt62_instructions;
 mod structured_output;
 
 fn base_context<'a>(default_responses_include: Option<&'a [String]>) -> ResponsesRequestContext<'a> {
@@ -27,6 +28,7 @@ fn base_context<'a>(default_responses_include: Option<&'a [String]>) -> Response
         supports_prompt_cache_options: false,
         prompt_cache_ttl: None,
         stable_prefix_ttl: None,
+        relocate_instructions_to_input: true,
         include_explicit_cache_breakpoints: true,
         default_service_tier: None,
         default_response_store: None,
@@ -563,6 +565,9 @@ fn developer_anchor_survives_compaction_and_uses_one_explicit_write_slot() {
     assert_eq!(first.messages.len(), 7, "wire projection leaves canonical history untouched");
     let mut compatible = cache_ctx();
     compatible.include_explicit_cache_breakpoints = false;
+    // GPT-5.6 on a compatible route keeps the legacy shape; only GPT-6.2
+    // moves its system prompt into the input prefix.
+    compatible.relocate_instructions_to_input = false;
     let legacy = build_responses_request(&first, &compatible).unwrap();
     assert!(legacy.get("instructions").is_some());
     assert_eq!(legacy.pointer("/input/0/role"), Some(&json!("user")));

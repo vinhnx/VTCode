@@ -284,3 +284,42 @@ fn prompt_cache_gap_preserves_subscription_baseline_without_applying_configured_
     assert_eq!(requested_ttl, None);
     assert_eq!(config.gap_threshold_secs_for_route("openai", model, requested_ttl), Some(1_800));
 }
+
+#[test]
+fn gpt62_system_prompt_relocation_follows_the_responses_route() {
+    let gateway_model = models::merge_gateway::OPENAI_GPT_6_2_SOL;
+    let compatible = test_provider("https://compatible.example/v1", gateway_model)
+        .with_api_format_override(Some(CustomProviderApiFormat::OpenAIResponses));
+    let mut request = sample_request(gateway_model);
+    request.system_prompt = Some("Reusable instructions".into());
+    let payload = compatible.convert_to_openai_responses_format(&request).unwrap();
+
+    let anchor = payload
+        .pointer("/input/0/content/0/text")
+        .and_then(Value::as_str)
+        .expect("developer anchor");
+    assert_eq!(payload.pointer("/input/0/role"), Some(&json!("developer")));
+    assert!(anchor.starts_with("Reusable instructions"), "stable prompt leads the anchor");
+    assert!(anchor.contains("GPT-6 Astra OpenAI Addendum"), "model contract addendum still rides the prefix");
+    assert!(payload.pointer("/input/0/content/0/prompt_cache_breakpoint").is_none());
+    assert!(payload.get("instructions").is_none());
+    assert!(!payload.to_string().contains("prompt_cache_breakpoint"));
+
+    let native_model = models::openai::GPT_6_2_SOL;
+    let native = test_provider("https://api.openai.com/v1", native_model);
+    let mut native_request = sample_request(native_model);
+    native_request.system_prompt = Some("Reusable instructions".into());
+    let native_payload = native.convert_to_openai_responses_format(&native_request).unwrap();
+    assert_eq!(native_payload.pointer("/input/0/content/0/prompt_cache_breakpoint/mode"), Some(&json!("explicit")));
+
+    let subscription = chatgpt_backend_provider(native_model);
+    let subscription_payload = subscription.convert_to_openai_responses_format(&native_request).unwrap();
+    assert!(
+        subscription_payload
+            .get("instructions")
+            .and_then(Value::as_str)
+            .is_some_and(|text| text.contains("Reusable instructions")),
+        "subscription routes keep their legacy instruction shape"
+    );
+    assert_eq!(subscription_payload.pointer("/input/0/role"), Some(&json!("user")));
+}

@@ -119,6 +119,34 @@ impl OpenAIProvider {
         models::openai::RESPONSES_API_MODELS.contains(&model)
     }
 
+    /// Whether the stable system prompt belongs in a leading developer
+    /// `input` message instead of top-level `instructions`.
+    ///
+    /// GPT-6.2 and later append top-level `instructions` after `input`, beyond
+    /// eligible cache breakpoints, and bill them at the uncached input rate on
+    /// every request. Native GPT-5.6+/6.x routes already relocate the prompt
+    /// with an explicit breakpoint; compatible `openai-responses` routes need
+    /// the same shape without the marker because they reject
+    /// `prompt_cache_breakpoint`. ChatGPT subscription routes and requests with
+    /// cache hints disabled keep their legacy representation.
+    fn relocates_system_prompt_to_input(&self, request: &provider::LLMRequest, is_native_openai: bool) -> bool {
+        if !self.prompt_cache_hints_enabled || self.is_chatgpt_backend() {
+            return false;
+        }
+        if self.responses_api_state(&request.model) == ResponsesApiState::Disabled {
+            return false;
+        }
+
+        let native_explicit_cache_model =
+            is_native_openai && request_builder::supports_prompt_cache_options(&request.model);
+        let gpt62_model = request
+            .model
+            .parse::<vtcode_config::models::ModelId>()
+            .is_ok_and(|id| id.generation() == "6.2");
+
+        native_explicit_cache_model || gpt62_model
+    }
+
     fn uses_harmony(model: &str) -> bool {
         harmony::uses_harmony(model)
     }
@@ -662,6 +690,7 @@ impl OpenAIProvider {
             supports_prompt_cache_options: requested_ttl.is_some(),
             prompt_cache_ttl: self.prompt_cache_settings.prompt_cache_ttl,
             stable_prefix_ttl: requested_ttl.and(self.prompt_cache_settings.stable_prefix_ttl),
+            relocate_instructions_to_input: self.relocates_system_prompt_to_input(request, is_native_openai),
             prompt_cache_retention: self.prompt_cache_settings.prompt_cache_retention.as_ref().map(|r| r.as_str()),
             include_explicit_cache_breakpoints: self.prompt_cache_hints_enabled && is_native_openai,
             default_service_tier,

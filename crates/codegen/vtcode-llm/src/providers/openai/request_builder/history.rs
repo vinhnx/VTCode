@@ -212,29 +212,35 @@ pub(super) fn build_responses_item_history(
     // backend flag so third-party endpoints never receive markers.
     // Older models reject the field outright, enforced inside the helper, and
     // non-native endpoints never receive markers (they 400 on the field).
-    if ctx.is_responses_api_model && ctx.include_explicit_cache_breakpoints {
-        // Top-level instructions cannot carry a breakpoint. Relocate the
-        // supplied stable system prompt at the wire boundary only; replay-only
-        // fallback instructions keep their existing representation.
-        let instruction_anchor = is_explicit_cache_breakpoint_model(&request.model)
-            && request.system_prompt.is_some()
-            && responses_payload
-                .instructions
-                .as_ref()
-                .is_some_and(|text| !text.trim().is_empty());
-        if instruction_anchor && let Some(instructions) = responses_payload.instructions.take() {
-            responses_payload.input.insert(
-                0,
-                json!({
-                    "role": "developer",
-                    "content": [{"type": "input_text", "text": instructions,
-                        "prompt_cache_breakpoint": instruction_anchor_breakpoint(ctx)}]
-                }),
-            );
+    // Models starting with GPT-6.2 append top-level `instructions` after
+    // `input`, beyond eligible cache breakpoints, and bill them at the
+    // uncached input rate on every request. Move the stable system prompt into
+    // a leading developer message so it can join the reusable prefix. Native
+    // routes attach an explicit breakpoint to that anchor; compatible
+    // Responses routes omit the marker because their endpoints reject it.
+    // Replay-only fallback instructions keep their existing representation.
+    let relocate_instructions = ctx.relocate_instructions_to_input
+        && request.system_prompt.is_some()
+        && responses_payload
+            .instructions
+            .as_ref()
+            .is_some_and(|text| !text.trim().is_empty());
+    let explicit_anchor = relocate_instructions
+        && ctx.is_responses_api_model
+        && ctx.include_explicit_cache_breakpoints
+        && is_explicit_cache_breakpoint_model(&request.model);
+    if relocate_instructions && let Some(instructions) = responses_payload.instructions.take() {
+        let mut text_block = json!({ "type": "input_text", "text": instructions });
+        if explicit_anchor {
+            text_block["prompt_cache_breakpoint"] = instruction_anchor_breakpoint(ctx);
         }
-        if !uses_stable_prefix_cache(request, ctx) {
-            apply_explicit_cache_breakpoints(&mut responses_payload.input, &request.model, instruction_anchor);
-        }
+        responses_payload
+            .input
+            .insert(0, json!({ "role": "developer", "content": [text_block] }));
+    }
+
+    if ctx.is_responses_api_model && ctx.include_explicit_cache_breakpoints && !uses_stable_prefix_cache(request, ctx) {
+        apply_explicit_cache_breakpoints(&mut responses_payload.input, &request.model, explicit_anchor);
     }
 
     Ok(responses_payload)

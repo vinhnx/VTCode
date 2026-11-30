@@ -72,6 +72,12 @@ prompt_cache_key_mode = "session" # session | off
   stable system prompt moves into the first developer `input_text` block with a breakpoint, without duplication.
   The remaining slots mark recent stable history boundaries. This preserves an instruction anchor when history
   is compacted. Replay-only fallback instructions keep their existing top-level representation.
+- GPT-6.2 also moves the stable system prompt into a leading developer `input` message on compatible
+  `openai-responses` routes (including Merge Gateway), but without a breakpoint: those endpoints reject
+  `prompt_cache_breakpoint`. This matters because GPT-6.2 appends top-level `instructions` after `input`, beyond
+  eligible cache breakpoints, and bills those tokens at the uncached input rate on every request. A leading
+  developer message is an eligible implicit cache boundary, so the stable prefix stays reusable. ChatGPT
+  subscription routes and requests with explicit cache hints disabled keep their legacy instruction shape.
 - Volatile runtime sections and history system reminders stay in a trailing developer-role `[System reminder]` item
   with no explicit marker on native GPT-5.6/GPT-6 cache-enabled requests. A developer message after the initial
   developer group is not an implicit cache boundary, so the implicit write covers the latest reusable user message
