@@ -54,8 +54,10 @@ fn last_updated_sort_reorders_pins_without_changing_the_pin_section() {
     let all = sessions();
     let pins = pinned();
     let tags = ProjectTagsState::default();
-    let mut organization = SidebarOrganization::default();
-    organization.sort = ThreadSort::LastUpdated;
+    let organization = SidebarOrganization {
+        sort: ThreadSort::LastUpdated,
+        ..Default::default()
+    };
 
     let visible = visible_sessions(&all, &pins, &tags, None, &organization);
     let ids = visible.iter().map(|session| session.session_id.as_str()).collect::<Vec<_>>();
@@ -78,9 +80,11 @@ fn filters_intersect_tags_pins_and_workspace_scope() {
     assert!(tags.add_tag("alpha", "work"));
     assert!(tags.add_tag("beta", "work"));
     assert!(tags.add_tag("beta", "personal"));
-    let mut organization = SidebarOrganization::default();
-    organization.pinned_only = true;
-    organization.current_workspace_only = true;
+    let mut organization = SidebarOrganization {
+        pinned_only: true,
+        current_workspace_only: true,
+        ..Default::default()
+    };
     tags.active.push("personal".to_owned());
 
     let visible = visible_sessions(&all, &pins, &tags, Some("beta"), &organization);
@@ -100,8 +104,10 @@ fn by_project_puts_current_workspace_first_and_flat_has_no_headers() {
     let all = sessions();
     let pins = pinned();
     let tags = ProjectTagsState::default();
-    let mut organization = SidebarOrganization::default();
-    organization.grouping = ThreadGrouping::ByProject;
+    let mut organization = SidebarOrganization {
+        grouping: ThreadGrouping::ByProject,
+        ..Default::default()
+    };
 
     let visible = visible_sessions(&all, &pins, &tags, Some("alpha"), &organization);
     let rows = sidebar_rows(&visible, &pins, &organization);

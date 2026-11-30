@@ -165,9 +165,9 @@ mod tests {
                 async move {
                     if let Ok((mut stream, _)) = capture_listener.accept().await {
                         let raw = read_http_request(&mut stream).await;
-                        hits.fetch_add(1, Ordering::SeqCst);
+                        let _ = hits.fetch_add(1, Ordering::SeqCst);
                         if String::from_utf8_lossy(&raw).contains("x-api-key:") {
-                            leaked.fetch_add(1, Ordering::SeqCst);
+                            let _ = leaked.fetch_add(1, Ordering::SeqCst);
                         }
                     }
                 }
@@ -241,9 +241,9 @@ mod tests {
                         }
                     }
                     let request = String::from_utf8_lossy(&buf).into_owned();
-                    hits.fetch_add(1, Ordering::SeqCst);
+                    let _ = hits.fetch_add(1, Ordering::SeqCst);
                     if request.contains("x-api-key: super-secret") {
-                        authed.fetch_add(1, Ordering::SeqCst);
+                        let _ = authed.fetch_add(1, Ordering::SeqCst);
                     }
                     let response = if request.starts_with("GET /start ") {
                         "HTTP/1.1 307 Temporary Redirect\r\nlocation: /final\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
@@ -265,7 +265,11 @@ mod tests {
             .await
             .expect("request completes");
         assert_eq!(response.status(), reqwest::StatusCode::OK);
-        assert_eq!(response.text().await.expect("body"), "followed");
+        let body =
+            vtcode_commons::http_body::read_text_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                .await
+                .expect("body");
+        assert_eq!(body, "followed");
 
         server_task.await.expect("server completes");
         assert_eq!(hits.load(Ordering::SeqCst), 2, "both hops must reach the same origin");

@@ -250,7 +250,8 @@ impl DesktopView {
                                                 SidebarRow::ProjectSection { workspace, count, .. } => {
                                                     (workspace_short_name(workspace).to_string(), *count)
                                                 }
-                                                SidebarRow::Session { .. } => unreachable!("handled above"),
+                                                // The `let ... else` above already returned for session rows.
+                                                SidebarRow::Session { .. } => return None,
                                             };
                                             return Some(thread_section_header(
                                                 row.element_id().into(),

@@ -886,17 +886,14 @@ fn confirm_cli_browser_open(url: &str) -> Result<bool> {
     let input = vtcode_tui_runtime::ui::terminal::read_line().map_err(|err| anyhow!("stdin read failed: {err}"))?;
     Ok(cli_browser_open_approved(&input))
 }
-
 fn cli_browser_open_approved(input: &str) -> bool {
     matches!(input.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 mod status_render;
-
 use status_render::{
     now_secs, print_copilot_auth_event, render_copilot_auth_status, render_openai_auth_status,
     render_openrouter_auth_status,
 };
-
 #[cfg(test)]
 mod tests;

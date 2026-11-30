@@ -102,7 +102,6 @@ crates/common/vtcode-commons/src/ansi_codes.rs=876
 crates/common/vtcode-commons/src/clipboard_5522.rs=846
 crates/common/vtcode-commons/src/content_search.rs=888
 crates/common/vtcode-commons/src/formatting/mod.rs=864
-crates/common/vtcode-commons/src/http.rs=807
 crates/common/vtcode-commons/src/llm/mod.rs=949
 crates/common/vtcode-commons/src/vtcode_paths/mod.rs=917
 crates/common/vtcode-exec-events/src/lib.rs=931

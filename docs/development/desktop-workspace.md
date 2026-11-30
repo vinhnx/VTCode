@@ -847,7 +847,9 @@ composer files use `Attachment`, and `InputGroup` provides the shared composer f
 Appearance uses dialog heading parts and `GroupBox`; theme previews are keyboard-accessible kit buttons.
 Neutral kit hover colors are
 distinct from VT Code's brand primary. Component surfaces preserve readable text.
-The Workspace shell shares `workspace_surface` across the sidebar and conversation card, while `thread_section_header` gives sidebar and browser groups the same label/count geometry; filtering, grouping, and sorting live in one desktop-local projection so the lists and keyboard highlight cannot disagree.
+The Workspace shell shares `workspace_surface` across the sidebar and conversation card, while
+`thread_section_header` gives sidebar and browser groups the same label/count geometry; filtering, grouping, and
+sorting live in one desktop-local projection so the lists and keyboard highlight cannot disagree.
 
 | Interaction          | Behavior                                                                                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |

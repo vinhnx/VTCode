@@ -118,9 +118,11 @@ pub(super) fn sidebar_rows(
             let mut rows = Vec::with_capacity(sessions.len() + 4);
             let mut start = 0;
             while start < sessions.len() {
-                let workspace = sessions[start].workspace.as_str();
+                let Some(workspace) = sessions.get(start).map(|session| session.workspace.as_str()) else {
+                    break;
+                };
                 let mut end = start + 1;
-                while end < sessions.len() && sessions[end].workspace == workspace {
+                while end < sessions.len() && sessions.get(end).is_some_and(|session| session.workspace == workspace) {
                     end += 1;
                 }
                 rows.push(SidebarRow::ProjectSection {
