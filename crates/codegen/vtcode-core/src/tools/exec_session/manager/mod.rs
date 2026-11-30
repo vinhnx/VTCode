@@ -27,6 +27,7 @@ pub struct ExecSessionManager {
     background_shortcut_result: Arc<ParkingMutex<Option<BackgroundShortcutResult>>>,
     completion_tx: broadcast::Sender<ExecSessionCompletionEvent>,
     completion_notify: Arc<Notify>,
+    progress_updates: Arc<ParkingMutex<HashMap<ExecSessionId, String>>>,
     monitor_drain_cursor: Arc<ParkingMutex<Option<ExecSessionId>>>,
 }
 
@@ -47,19 +48,34 @@ impl ExecSessionManager {
             background_shortcut_result: Arc::new(ParkingMutex::new(None)),
             completion_tx,
             completion_notify: Arc::new(Notify::new()),
+            progress_updates: Arc::new(ParkingMutex::new(HashMap::new())),
             monitor_drain_cursor: Arc::new(ParkingMutex::new(None)),
         }
     }
 
-    /// Subscribe to confirmed terminal transitions for background exec sessions.
+    /// Subscribe to confirmed terminal transitions for watched exec sessions.
     pub fn subscribe_completion(&self) -> broadcast::Receiver<ExecSessionCompletionEvent> {
         self.completion_tx.subscribe()
     }
 
-    /// Wake an idle interaction loop when a background exec session completes.
+    /// Wake an idle interaction loop when a watched exec session makes
+    /// progress or completes.
     #[must_use]
     pub fn completion_notify(&self) -> Arc<Notify> {
         Arc::clone(&self.completion_notify)
+    }
+
+    /// Drain coalesced non-draining progress snapshots for running detached
+    /// and user-background exec sessions, ordered deterministically by id.
+    pub fn drain_detached_progress_updates(&self) -> Vec<ExecSessionProgressUpdate> {
+        let mut updates: Vec<ExecSessionProgressUpdate> = self
+            .progress_updates
+            .lock()
+            .drain()
+            .map(|(session_id, preview)| ExecSessionProgressUpdate { session_id, preview })
+            .collect();
+        updates.sort_by(|left, right| left.session_id.cmp(&right.session_id));
+        updates
     }
 
     pub(crate) fn set_foreground_pty_counter(&self, counter: Arc<AtomicUsize>) {

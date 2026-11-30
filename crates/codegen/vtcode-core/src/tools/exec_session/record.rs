@@ -59,7 +59,17 @@ pub struct ExecSessionUiSnapshot {
     pub updated_at: chrono::DateTime<Utc>,
 }
 
-/// Notification emitted after a background process has been confirmed exited.
+/// Bounded non-draining output progress snapshot for a running detached or
+/// background exec session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecSessionProgressUpdate {
+    /// Stable exec-session identity.
+    pub session_id: ExecSessionId,
+    /// Redacted, ANSI-stripped tail preview of captured command output.
+    pub preview: String,
+}
+
+/// Notification emitted after a watched process has been confirmed exited.
 ///
 /// The watcher owns the terminal transition, so a record emits at most one
 /// notification even if multiple lifecycle checks observe the same exit.
@@ -69,6 +79,10 @@ pub struct ExecSessionCompletionEvent {
     pub session_id: ExecSessionId,
     /// Shell command associated with the session.
     pub command: String,
+    /// Whether the session was launched or promoted as a background session.
+    /// `false` denotes a foreground session that yielded still running and
+    /// exited asynchronously under detached observation.
+    pub background: bool,
     /// Whether the session belongs to the managed subagent background flow.
     /// User-launched background exec sessions are delivered directly to the
     /// parent run loop; managed sessions are forwarded by their controller.
@@ -77,6 +91,36 @@ pub struct ExecSessionCompletionEvent {
     pub termination_requested: bool,
     /// Confirmed process exit status.
     pub exit_code: i32,
+    /// Bounded, redacted tail of captured output at process exit, if any.
+    pub output_preview: Option<String>,
+    /// Complete spool file path captured for the pipe session, if available.
+    pub spool_path: Option<String>,
+}
+
+pub(crate) fn sanitize_detached_preview(raw: &str, max_bytes: usize) -> Option<String> {
+    let stripped = vtcode_commons::ansi::strip_ansi(raw);
+    let trimmed = stripped.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let redacted = vtcode_commons::sanitizer::redact_secrets(trimmed.to_owned());
+    let bounded = if redacted.len() <= max_bytes {
+        redacted
+    } else {
+        let start = redacted.ceil_char_boundary(redacted.len().saturating_sub(max_bytes));
+        redacted[start..].to_owned()
+    };
+    let bounded = bounded.trim();
+    (!bounded.is_empty()).then(|| bounded.to_owned())
+}
+
+fn preview_fingerprint(text: &str) -> (usize, u64) {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    (text.len(), hasher.finish())
 }
 
 pub(crate) struct ExecSessionRecord {
@@ -86,12 +130,14 @@ pub(crate) struct ExecSessionRecord {
     pub(crate) foreground_pty_counter: ParkingMutex<Option<Arc<AtomicUsize>>>,
     pub(crate) background: AtomicBool,
     pub(crate) background_promoted_from_foreground: AtomicBool,
+    pub(crate) detached_observation: AtomicBool,
     pub(crate) show_in_background_drawer: AtomicBool,
     pub(crate) background_slot_reserved: AtomicBool,
     pub(crate) background_completion_published: AtomicBool,
     pub(crate) termination_requested: AtomicBool,
     pub(crate) completed_at: ParkingMutex<Option<chrono::DateTime<Utc>>>,
     preview: ParkingMutex<SessionPreviewState>,
+    last_progress_fingerprint: ParkingMutex<Option<(usize, u64)>>,
     pub(crate) output_read_lock: Mutex<()>,
     pub(crate) background_watch: ParkingMutex<Option<JoinHandle<()>>>,
     pub(crate) foreground_watch: ParkingMutex<Option<JoinHandle<()>>>,
@@ -112,12 +158,14 @@ impl ExecSessionRecord {
             foreground_pty_counter: ParkingMutex::new(None),
             background: AtomicBool::new(launch_mode.is_background()),
             background_promoted_from_foreground: AtomicBool::new(false),
+            detached_observation: AtomicBool::new(launch_mode.is_background()),
             show_in_background_drawer: AtomicBool::new(launch_mode.shows_in_background_drawer()),
             background_slot_reserved: AtomicBool::new(background_slot_reserved),
             background_completion_published: AtomicBool::new(false),
             termination_requested: AtomicBool::new(false),
             completed_at: ParkingMutex::new(None),
             preview: ParkingMutex::new(SessionPreviewState::default()),
+            last_progress_fingerprint: ParkingMutex::new(None),
             output_read_lock: Mutex::new(()),
             background_watch: ParkingMutex::new(None),
             foreground_watch: ParkingMutex::new(None),
@@ -145,5 +193,23 @@ impl ExecSessionRecord {
             retained.append(pending);
         }
         retained.render()
+    }
+
+    pub(crate) fn seed_progress_fingerprint(&self, max_bytes: usize) {
+        let raw = self.preview();
+        let fingerprint = sanitize_detached_preview(&raw, max_bytes).map(|text| preview_fingerprint(&text));
+        *self.last_progress_fingerprint.lock() = fingerprint;
+    }
+
+    pub(crate) fn take_changed_progress_preview(&self, max_bytes: usize) -> Option<String> {
+        let raw = self.preview();
+        let sanitized = sanitize_detached_preview(&raw, max_bytes)?;
+        let fingerprint = preview_fingerprint(&sanitized);
+        let mut last = self.last_progress_fingerprint.lock();
+        if *last == Some(fingerprint) {
+            return None;
+        }
+        *last = Some(fingerprint);
+        Some(sanitized)
     }
 }

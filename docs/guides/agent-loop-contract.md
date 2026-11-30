@@ -488,6 +488,18 @@ input takes precedence, and an idle loop schedules at most one follow-up reasoni
 and transcript without creating an unrelated autonomous turn. The canonical `ThreadEvent` item is
 `background_subprocess_completed` (event schema 0.16.0).
 
+A foreground `exec_command` / `unified_exec` run that yields at its `yield_time_ms` with no exit code is handed to the
+same watcher under **detached observation**. This applies to every yielded command, not only `background: true` runs:
+the watcher keeps observing the live child, publishes coalesced *non-draining* progress snapshots (never consuming
+bytes a later `write_stdin` poll or wait still owns), and publishes one terminal completion with the bounded, redacted
+output tail and available spool path after confirmed exit. The handoff is race-safe and at-most-once: a child that exits
+between the yield loop returning and the flag flip is published immediately by the handoff itself, and the watcher's
+at-most-once guard drops the duplicate. Synchronous commands that exit inside the wait loop never enter detached
+observation, so they do not emit a background-style completion. A detached foreground completion whose session was
+already settled by an explicit `write_stdin` is suppressed at the run-loop boundary to avoid a duplicate notice; an
+unobserved one updates the original command card and prints a concise status line without scheduling an autonomous
+reasoning turn when the run was user-directed.
+
 When a turn ends while a foreground `run-*` exec session is still running, the next turn start injects a bounded resume
 hint (`Exec session resume:`, at most 4 sessions newest first, per-command display truncated to 160 bytes,
 single-session hint under 1 KiB) with a pre-filled

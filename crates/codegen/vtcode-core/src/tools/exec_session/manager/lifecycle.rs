@@ -70,6 +70,7 @@ impl ExecSessionManager {
 
             let pending_background_request = self.clear_foreground_and_take_pending_request(session_id);
             self.clear_focused_session_if_matches(session_id);
+            self.progress_updates.lock().remove(session_id);
             (record, pending_background_request)
         };
 

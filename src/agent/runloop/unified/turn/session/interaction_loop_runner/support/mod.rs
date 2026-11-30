@@ -76,6 +76,17 @@ use message_content::{
     build_file_reference_metadata, supports_native_openai_file_inputs,
 };
 
+/// Publish non-draining progress snapshots for detached/background commands
+/// so their transcript card follows the child as output arrives.
+pub(super) fn emit_detached_exec_progress(ctx: &InteractionLoopContext<'_>) {
+    let Some(emitter) = ctx.harness_emitter else {
+        return;
+    };
+    for update in ctx.tool_registry.exec_session_manager().drain_detached_progress_updates() {
+        let _ = emitter.emit_detached_exec_progress(update.session_id.as_str(), update.preview);
+    }
+}
+
 pub(super) enum InlineLoopActionResolution {
     ContinueLoop,
     Submit(SubmittedInput),

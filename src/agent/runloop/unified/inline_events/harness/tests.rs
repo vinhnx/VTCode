@@ -7,6 +7,65 @@ use vtcode_core::exec::events::ItemStartedEvent;
 use vtcode_memory::DEFAULT_MAX_EVENTS;
 
 #[test]
+fn detached_exec_progress_and_completion_follow_the_launch_item() {
+    let tmp = TempDir::new().expect("temp dir");
+    let path = tmp.path().join("events.jsonl");
+    let emitter = HarnessEventEmitter::new(path.clone()).expect("emitter");
+    emitter
+        .begin_task_turn("turn-1", "run cargo check", vtcode_core::exec::events::InputOrigin::User)
+        .expect("begin turn");
+    emitter.emit(turn_started_event()).expect("turn started");
+
+    let args = json!({"cmd": "cargo check"});
+    emitter
+        .emit(tool_started_event("call-1".into(), "exec_command", Some(&args), Some("call-1")))
+        .expect("launch invocation");
+    emitter
+        .emit_exec_session_output("call-1", "exec_command", &args, &json!({"session_id": "run-detached"}))
+        .expect("register exec launch");
+
+    emitter
+        .emit_detached_exec_progress("run-detached", "Compiling aws-lc-sys v0.46.0".into())
+        .expect("progress snapshot");
+
+    let terminal = ThreadEvent::ItemCompleted(ItemCompletedEvent {
+        item: ThreadItem {
+            id: "background-completion:exec:run-detached".into(),
+            context: None,
+            details: ThreadItemDetails::Harness(Box::new(
+                serde_json::from_value(json!({
+                    "event": HarnessEventKind::BackgroundSubprocessCompleted,
+                    "message": "Command `cargo check` completed successfully",
+                    "task_id": "exec:run-detached",
+                    "session_id": "run-detached",
+                    "exec_session_id": "run-detached",
+                    "exit_code": 0,
+                    "status": "stopped",
+                }))
+                .expect("harness item"),
+            )),
+        },
+    });
+    emitter
+        .emit_background_completion_with_output(terminal, Some("Finished `dev` profile in 9m 08s"), None)
+        .expect("terminal completion");
+
+    let content = fs::read_to_string(&path).expect("read harness log");
+    let exec_output_item = format!("call-1{}", vtcode_core::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
+    assert!(
+        content.contains(&exec_output_item),
+        "all snapshots must use the launch's output item id; log: {content}"
+    );
+    assert!(content.contains("Compiling aws-lc-sys v0.46.0"), "live progress must reach the canonical log");
+    assert!(content.contains("Finished `dev` profile in 9m 08s"), "terminal output must reach the canonical log");
+    let completed_lines = content
+        .lines()
+        .filter(|line| line.contains("\"type\":\"item.completed\"") && line.contains(&exec_output_item))
+        .count();
+    assert_eq!(completed_lines, 1, "the detached session must close its output item exactly once");
+}
+
+#[test]
 fn resolve_event_log_path_appends_jsonl_when_directory() {
     let tmp = TempDir::new().expect("temp dir");
     let run_id = TurnRunId("run-123".to_string());

@@ -629,9 +629,12 @@ async fn recovery_sequence_keeps_one_draft_and_one_physical_checker() {
         background_completion_from_exec_session(ExecSessionCompletionEvent {
             session_id: session_id.into(),
             command: "timer".into(),
+            background: true,
             managed_background: false,
             termination_requested: false,
             exit_code,
+            output_preview: None,
+            spool_path: None,
         })
         .unwrap()
     };

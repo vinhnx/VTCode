@@ -20,6 +20,35 @@ fn track_launch(tracker: &mut ExecutionContextTracker, item: &str, session: &str
     assert_eq!(output.status, crate::exec::events::ToolCallStatus::InProgress);
 }
 
+#[test]
+fn detached_progress_snapshot_keeps_the_launch_open_and_uses_its_item_id() {
+    let mut tracker = ExecutionContextTracker::default();
+    tracker.begin("session", "turn", "Verify", InputOrigin::User);
+    track_launch(&mut tracker, "launch", "run-detached");
+
+    let event = tracker
+        .detached_exec_progress_event("run-detached", "Compiling aws-lc-sys v0.46.0".into())
+        .expect("detached snapshot");
+    let ThreadEvent::ItemUpdated(updated) = event else {
+        panic!("in-progress detached output must be item.updated")
+    };
+    assert_eq!(updated.item.id, format!("launch{}", crate::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX));
+    let ThreadItemDetails::ToolOutput(output) = updated.item.details else {
+        panic!("tool output expected")
+    };
+    assert_eq!(output.call_id, "launch");
+    assert_eq!(output.status, crate::exec::events::ToolCallStatus::InProgress);
+    assert!(output.output.contains("Compiling aws-lc-sys"));
+
+    // The launch stays tracked: a later terminal completion still closes it.
+    let mut terminal = background("run-detached", "exec:run-detached", Some(0));
+    let completed = tracker.background_exec_output_event(&mut terminal).expect("terminal output");
+    let ThreadEvent::ItemCompleted(completed) = completed else {
+        panic!("terminal output must be item.completed")
+    };
+    assert_eq!(completed.item.id, format!("launch{}", crate::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX));
+}
+
 fn background(session: &str, task: &str, exit_code: Option<i32>) -> ThreadEvent {
     ThreadEvent::ItemCompleted(crate::exec::events::ItemCompletedEvent { item: crate::exec::events::ThreadItem {
         id: "background".into(), context: None,

@@ -153,7 +153,6 @@ impl SubagentController {
         if self.shutdown_requested.load(Ordering::Relaxed) {
             return Ok(());
         }
-
         let completion = {
             let mut state = self.state.write().await;
             let (task_id, status, summary, error, session_id, exec_session_id, archive_path, transcript_path) = {
@@ -176,7 +175,6 @@ impl SubagentController {
                     record.transcript_path.clone(),
                 )
             };
-
             let identity = format!("{task_id}:{expected_exec_session_id}");
             if state.background_completion_identities.iter().any(|seen| seen == &identity) {
                 return Ok(());
@@ -185,7 +183,6 @@ impl SubagentController {
                 state.background_completion_identities.pop_front();
             }
             state.background_completion_identities.push_back(identity);
-
             BackgroundCompletionEvent {
                 task_id,
                 status,
@@ -200,6 +197,9 @@ impl SubagentController {
                     .get(record_id)
                     .is_some_and(|record| record.termination_requested),
                 exit_code,
+                foreground_detached: false,
+                output_preview: None,
+                spool_path: None,
             }
         };
 

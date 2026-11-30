@@ -31,6 +31,8 @@ const PIPE_OUTPUT_TAIL_BYTES: usize = 8 * 1024;
 const EXEC_SESSION_PREVIEW_HEAD_BYTES: usize = 8 * 1024;
 const EXEC_SESSION_PREVIEW_TAIL_BYTES: usize = 8 * 1024;
 const EXEC_SESSION_COMPLETION_COMMAND_MAX_BYTES: usize = 512;
+const EXEC_SESSION_DETACHED_PREVIEW_MAX_BYTES: usize = 4 * 1024;
+const EXEC_SESSION_DETACHED_PROGRESS_THROTTLE: tokio::time::Duration = tokio::time::Duration::from_millis(750);
 const EXEC_SESSION_COMPLETION_DRAIN_TIMEOUT: tokio::time::Duration = tokio::time::Duration::from_secs(1);
 const EXEC_SESSION_COMPLETION_DRAIN_POLL: tokio::time::Duration = tokio::time::Duration::from_millis(15);
 /// Upper bound for watcher abort + backend close. Must cover the sum of inner
@@ -62,7 +64,7 @@ pub const MAX_BACKGROUND_PROCESSES: usize = 3;
 pub use manager::ExecSessionManager;
 pub use monitor::MonitorWakeNote;
 pub use output_buffer::BackgroundShortcutResult;
-pub use record::{ExecSessionBackend, ExecSessionCompletionEvent, ExecSessionUiSnapshot};
+pub use record::{ExecSessionBackend, ExecSessionCompletionEvent, ExecSessionProgressUpdate, ExecSessionUiSnapshot};
 
 mod manager;
 mod monitor;

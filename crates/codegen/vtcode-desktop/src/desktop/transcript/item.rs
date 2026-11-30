@@ -131,6 +131,14 @@ pub(crate) struct TranscriptItem {
 
 impl TranscriptItem {
     pub(in crate::desktop) fn accepts_tool_capture(&self, output_id: &str, call_id: &str) -> bool {
+        // A detached exec session's `:exec-session-output` is the authoritative
+        // late capture for the invocation. It supersedes the ordinary
+        // `{call_id}:output` item even after that item was absorbed, so the
+        // command card stays one row from launch through live progress to exit.
+        let exec_session_output_id = format!("{call_id}{}", vtcode_exec_events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
+        if self.session_poll.is_none() && output_id == exec_session_output_id {
+            return true;
+        }
         self.session_poll.as_ref().map_or_else(
             || self.output_item_id.as_deref().is_none_or(|id| id == output_id),
             |run| run.latest_call_id == call_id,

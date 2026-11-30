@@ -4,7 +4,9 @@ use std::path::Path;
 
 use crate::agent::runloop::git::normalize_workspace_path;
 use crate::agent::runloop::unified::display::display_user_message;
-use crate::agent::runloop::unified::inline_events::harness::{turn_completed_event, turn_started_event};
+use crate::agent::runloop::unified::inline_events::harness::{
+    turn_completed_event, turn_completed_event_with_sessions, turn_started_event,
+};
 use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, TurnId, TurnRunId};
 use crate::agent::runloop::unified::shell::shell_quote_if_needed;
 use crate::agent::runloop::unified::status_line::InputStatusState;
@@ -237,9 +239,23 @@ pub(crate) async fn execute_direct_tool_call(
             .map(|path| normalize_workspace_path(ctx.interaction_ctx.config.workspace.as_path(), path)),
     );
 
-    // Close the direct turn's lifecycle now that its output is complete.
+    // Close the direct turn's lifecycle now that its output is complete,
+    // recording any still-running exec sessions just like normal turn teardown.
     if let Some(emitter) = ctx.interaction_ctx.harness_emitter {
-        let _ = emitter.emit(turn_completed_event(vtcode_core::exec::events::Usage::default()));
+        let in_progress_ids: Vec<String> = ctx
+            .interaction_ctx
+            .tool_registry
+            .in_progress_exec_sessions(vtcode_core::exec::events::MAX_IN_PROGRESS_EXEC_SESSIONS)
+            .await
+            .into_iter()
+            .map(|session| session.id.as_str().to_string())
+            .collect();
+        let completed = if in_progress_ids.is_empty() {
+            turn_completed_event(vtcode_core::exec::events::Usage::default())
+        } else {
+            turn_completed_event_with_sessions(vtcode_core::exec::events::Usage::default(), in_progress_ids)
+        };
+        let _ = emitter.emit(completed);
     }
 
     // Direct tool paths already executed and rendered output; skip creating an

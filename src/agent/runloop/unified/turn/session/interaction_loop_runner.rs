@@ -26,7 +26,7 @@ use crate::agent::runloop::unified::settings_interactive::{reload_state_from_dis
 use crate::agent::runloop::unified::state::is_follow_up_prompt_like;
 use crate::agent::runloop::unified::turn::background_completion::{
     background_completion_thread_event, drain_background_completions, drain_exec_session_completions,
-    monitor_wake_summary_line, render_monitor_wake_note,
+    format_completion_banner, monitor_wake_summary_line, render_monitor_wake_note,
 };
 use crate::agent::runloop::unified::turn::session::{
     mcp_lifecycle, memory_prompt, slash_command_handler, tool_dispatch,
@@ -36,8 +36,8 @@ use status_refresh::{StatusRefreshContext, StatusRefreshReason, StatusRefreshReq
 pub(crate) use support::handle_select_primary_agent;
 use support::{
     InlineLoopActionResolution, apply_live_theme_and_appearance, build_durable_scheduler_daemon,
-    build_user_message_content, extract_recent_follow_up_hint, fallback_args_preview, replace_submitted_input_text,
-    resolve_inline_loop_action, scheduler_enabled, selected_model_supports_image_input,
+    build_user_message_content, emit_detached_exec_progress, extract_recent_follow_up_hint, fallback_args_preview,
+    replace_submitted_input_text, resolve_inline_loop_action, scheduler_enabled, selected_model_supports_image_input,
     stalled_follow_up_recovery_prompt, stalled_verification_resume_directive, submitted_images_are_unsupported,
     sync_mcp_approval_policy_for_context,
 };
@@ -291,6 +291,9 @@ pub(super) async fn run_interaction_loop_impl(
         ctx.pending_background_completions
             .observe_terminal_exec_results(ctx.tool_registry);
         if matches!(&inline_action, InlineLoopAction::Continue) {
+            // Progress snapshots precede the terminal completion so the card
+            // follows the child as it unblocks and exits.
+            emit_detached_exec_progress(ctx);
             let completion_drain = drain_background_completions(
                 ctx.background_completion_receiver.as_mut(),
                 ctx.pending_background_completions,
@@ -311,18 +314,13 @@ pub(super) async fn run_interaction_loop_impl(
                 } else {
                     MessageStyle::Info
                 };
-                let detail = event
-                    .summary
-                    .as_deref()
-                    .or(event.error.as_deref())
-                    .unwrap_or("no summary recorded");
-                let exit = event.exit_code.map(|code| format!(" (exit {code})")).unwrap_or_default();
-                ctx.renderer.line(
-                    style,
-                    &format!("Background task {} {}: {}{}", event.task_id, event.status.as_str(), detail, exit),
-                )?;
+                ctx.renderer.line(style, &format_completion_banner(event))?;
                 if let Some(emitter) = ctx.harness_emitter {
-                    let _ = emitter.emit(background_completion_thread_event(event));
+                    let _ = emitter.emit_background_completion_with_output(
+                        background_completion_thread_event(event),
+                        event.output_preview.as_deref(),
+                        event.spool_path.as_deref(),
+                    );
                 }
             }
             // Monitor windows drain only while no wake note is pending: a

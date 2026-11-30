@@ -44,7 +44,15 @@ impl DesktopView {
     }
 
     pub(super) fn accepts_runtime_item_turn(&self, item: &ThreadItem, row_id: &str, turn_id: Option<&str>) -> bool {
-        if !self.transcript.accepts_item_turn(&item.id, turn_id) || !self.transcript.accepts_item_turn(row_id, turn_id)
+        // `:exec-session-output` items are exempt from the turn-item contract:
+        // they belong to the launch turn but legitimately arrive in a later
+        // turn (or with no turn at all when an idle watcher observes exit).
+        // Their identity is anchored by the launch's canonical turn instead of
+        // the notification's current turn id.
+        let is_exec_session_output = item.id.ends_with(vtcode_exec_events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
+        if !is_exec_session_output
+            && (!self.transcript.accepts_item_turn(&item.id, turn_id)
+                || !self.transcript.accepts_item_turn(row_id, turn_id))
         {
             return false;
         }
@@ -57,7 +65,7 @@ impl DesktopView {
             .transcript
             .position_by_id(survivor)
             .and_then(|index| self.transcript.get(index))
-            .filter(|row| row.session_poll.is_some())
+            .filter(|row| row.session_poll.is_some() || is_exec_session_output)
         else {
             return true;
         };
@@ -66,6 +74,9 @@ impl DesktopView {
             .as_deref()
             .map(|context| context.turn_id.as_str())
             .filter(|id| !id.is_empty());
+        if is_exec_session_output {
+            return !matches!((row.canonical_turn_id.as_deref(), canonical_turn), (Some(a), Some(b)) if a != b);
+        }
         self.transcript.accepts_item_turn(survivor, turn_id)
             && !matches!((row.canonical_turn_id.as_deref(), canonical_turn), (Some(a), Some(b)) if a != b)
     }

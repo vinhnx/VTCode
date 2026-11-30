@@ -13,6 +13,11 @@ impl ToolRegistry {
         session_id: &str,
         session_exited: bool,
     ) -> Result<bool> {
+        if !session_exited {
+            // The tool call is yielding while the child is still running; hand
+            // asynchronous progress and exit observation to the session watcher.
+            self.exec_sessions.enable_detached_observation(session_id).await;
+        }
         let stats = match self.exec_sessions.output_stats(session_id).await {
             Ok(stats) => stats,
             // A session closed while its output was still being captured

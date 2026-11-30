@@ -422,6 +422,138 @@ fn numbered_output_lines(count: usize) -> String {
         .join("\n")
 }
 
+fn exec_item_context(turn_id: &str) -> vtcode_exec_events::ItemContext {
+    vtcode_exec_events::ItemContext {
+        task_id: "task".into(),
+        turn_id: turn_id.into(),
+        actor_id: "actor".into(),
+        parent_actor_id: None,
+        timestamp: "2026-11-30T04:00:00+00:00".into(),
+        activity: None,
+    }
+}
+
+fn exec_invocation(status: vtcode_exec_events::ToolCallStatus) -> vtcode_exec_events::ThreadItem {
+    use vtcode_exec_events::*;
+    ThreadItem {
+        id: "launch".into(),
+        context: None,
+        details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
+            tool_name: "exec_command".into(),
+            arguments: Some(json!({"action": "run", "command": "cargo check"})),
+            tool_call_id: None,
+            status,
+            outcome: None,
+        })),
+    }
+}
+
+fn exec_output_item(
+    id: &str,
+    call_id: &str,
+    status: vtcode_exec_events::ToolCallStatus,
+    output: &str,
+    exit_code: Option<i32>,
+    turn_id: Option<&str>,
+) -> vtcode_exec_events::ThreadItem {
+    use vtcode_exec_events::*;
+    ThreadItem {
+        id: id.into(),
+        context: turn_id.map(exec_item_context).map(Box::new),
+        details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            call_id: call_id.into(),
+            tool_call_id: None,
+            spool_path: None,
+            output: output.into(),
+            is_delta: None,
+            exit_code,
+            status,
+            app_previews: Vec::new(),
+        })),
+    }
+}
+
+fn exec_notification(
+    event: vtcode_exec_events::ThreadEvent,
+    turn_id: &str,
+) -> vtcode_desktop_protocol::ThreadEventNotification {
+    vtcode_desktop_protocol::ThreadEventNotification {
+        session_id: "session".into(),
+        turn_id: Some(turn_id.into()),
+        event: vtcode_exec_events::VersionedThreadEvent::new(event),
+    }
+}
+
+#[gpui_kit::test]
+fn yielded_command_card_follows_detached_session_across_turns(cx: &mut TestAppContext) {
+    use vtcode_exec_events::*;
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        view.handle_thread_event(exec_notification(
+            ThreadEvent::ItemStarted(ItemStartedEvent { item: exec_invocation(ToolCallStatus::InProgress) }),
+            "turn-1",
+        ));
+        view.handle_thread_event(exec_notification(
+            ThreadEvent::ItemCompleted(ItemCompletedEvent { item: exec_invocation(ToolCallStatus::Completed) }),
+            "turn-1",
+        ));
+        view.handle_thread_event(exec_notification(
+            ThreadEvent::ItemCompleted(ItemCompletedEvent {
+                item: exec_output_item(
+                    "launch:output",
+                    "launch",
+                    ToolCallStatus::Completed,
+                    "Blocking waiting for file lock on build directory",
+                    None,
+                    None,
+                ),
+            }),
+            "turn-1",
+        ));
+        view.handle_thread_event(exec_notification(
+            ThreadEvent::ItemUpdated(ItemUpdatedEvent {
+                item: exec_output_item(
+                    "launch:exec-session-output",
+                    "launch",
+                    ToolCallStatus::InProgress,
+                    "Compiling aws-lc-sys v0.46.0",
+                    None,
+                    Some("turn-1"),
+                ),
+            }),
+            "turn-1",
+        ));
+
+        let rows: Vec<_> = view.transcript.items().filter(|row| row.is_tool()).collect();
+        assert_eq!(rows.len(), 1, "live progress must stay on the original command card");
+        assert_eq!(rows[0].id, "launch");
+        assert!(rows[0].text.starts_with("in progress"), "text: {}", rows[0].text);
+        assert_eq!(rows[0].output.as_deref(), Some("Compiling aws-lc-sys v0.46.0"));
+        assert!(view.transcript.position_by_id("launch:exec-session-output").is_none());
+
+        // The terminal result arrives while the user is in a later turn.
+        view.handle_thread_event(exec_notification(
+            ThreadEvent::ItemCompleted(ItemCompletedEvent {
+                item: exec_output_item(
+                    "launch:exec-session-output",
+                    "launch",
+                    ToolCallStatus::Completed,
+                    "Finished `dev` profile in 9m 08s",
+                    Some(0),
+                    Some("turn-1"),
+                ),
+            }),
+            "turn-2",
+        ));
+
+        let rows: Vec<_> = view.transcript.items().filter(|row| row.is_tool()).collect();
+        assert_eq!(rows.len(), 1, "the cross-turn completion must not create an orphan output row");
+        assert_eq!(rows[0].id, "launch");
+        assert!(rows[0].text.starts_with("completed"), "text: {}", rows[0].text);
+        assert_eq!(rows[0].output.as_deref(), Some("Finished `dev` profile in 9m 08s"));
+    });
+}
+
 /// Remaining scroll distance to the Output pane's live edge, read from the
 /// raw handle state (independent of the production pinned predicate).
 fn output_remaining_to_bottom(scroll: &gpui_kit::ScrollHandle) -> gpui_kit::Pixels {

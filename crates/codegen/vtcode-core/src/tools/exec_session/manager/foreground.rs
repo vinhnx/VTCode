@@ -83,6 +83,7 @@ impl ExecSessionManager {
         record.background_slot_reserved.store(true, Ordering::Release);
         self.release_foreground_pty_count(&record);
         record.background.store(true, Ordering::Release);
+        record.detached_observation.store(true, Ordering::Release);
         record.show_in_background_drawer.store(true, Ordering::Release);
         self.clear_foreground_session(session_id);
         let promotion_marker = Arc::clone(&record);
@@ -179,38 +180,122 @@ impl ExecSessionManager {
         }
     }
 
+    /// Hand a running session over to asynchronous progress and exit
+    /// observation after a foreground tool call yields without an exit code.
+    ///
+    /// Race-safe: if the child exited between the yield loop returning and
+    /// this handoff, completion is captured and published immediately through
+    /// the same at-most-once guard the watchers use.
+    pub(crate) async fn enable_detached_observation(&self, session_id: &str) {
+        let Ok(record) = self.session_record(session_id).await else {
+            return;
+        };
+        record.seed_progress_fingerprint(EXEC_SESSION_DETACHED_PREVIEW_MAX_BYTES);
+        record.detached_observation.store(true, Ordering::Release);
+        if let Ok(Some(exit_code)) = self.is_session_completed(session_id).await {
+            self.publish_completion_once(&record, session_id, exit_code).await;
+        }
+    }
+
+    pub(super) async fn publish_completion_once(
+        &self,
+        record: &Arc<ExecSessionRecord>,
+        session_id: &str,
+        exit_code: i32,
+    ) {
+        record.completed_at.lock().get_or_insert_with(Utc::now);
+        self.capture_background_completion_output(session_id).await;
+        self.progress_updates.lock().remove(session_id);
+        if record
+            .background_completion_published
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            let background = record.background.load(Ordering::Acquire);
+            let managed_background = background && !record.show_in_background_drawer.load(Ordering::Acquire);
+            let command = bounded_completion_command(&record.metadata.command_label());
+            let output_preview = sanitize_detached_preview(&record.preview(), EXEC_SESSION_DETACHED_PREVIEW_MAX_BYTES);
+            let spool_path = self
+                .output_stats(session_id)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|stats| (stats.spool_available && stats.spool_complete).then_some(stats.spool_path));
+            let _ = self.completion_tx.send(ExecSessionCompletionEvent {
+                session_id: ExecSessionId::new(session_id.to_owned()),
+                command,
+                background,
+                managed_background,
+                termination_requested: record.termination_requested.load(Ordering::Acquire),
+                exit_code,
+                output_preview,
+                spool_path,
+            });
+            // Keep one wake permit when the idle loop has not entered its wait
+            // yet; the broadcast receiver drains every completion that
+            // accumulated behind the single permit.
+            self.completion_notify.notify_one();
+        }
+        self.release_background_slot(record);
+    }
+
+    pub(super) async fn maybe_publish_detached_progress(
+        &self,
+        record: &Arc<ExecSessionRecord>,
+        session_id: &str,
+        last_published_at: &mut Option<tokio::time::Instant>,
+    ) {
+        if !record.detached_observation.load(Ordering::Acquire)
+            || record.background_completion_published.load(Ordering::Acquire)
+        {
+            return;
+        }
+        let now = tokio::time::Instant::now();
+        if last_published_at
+            .is_some_and(|previous| now.saturating_duration_since(previous) < EXEC_SESSION_DETACHED_PROGRESS_THROTTLE)
+        {
+            return;
+        }
+        // Non-draining peek updates `record.preview()` without consuming bytes
+        // that a later `write_stdin` poll or wait still owns.
+        let _ = self.read_session_output(session_id, false).await;
+        if let Some(preview) = record.take_changed_progress_preview(EXEC_SESSION_DETACHED_PREVIEW_MAX_BYTES) {
+            if record.background_completion_published.load(Ordering::Acquire) {
+                return;
+            }
+            self.progress_updates.lock().insert(record.metadata.id.clone(), preview);
+            self.completion_notify.notify_one();
+            *last_published_at = Some(now);
+        }
+    }
+
     pub(super) fn start_background_watcher(&self, record: Arc<ExecSessionRecord>, session_id: String) {
         let manager = self.clone();
         let record_for_task = Arc::clone(&record);
         let task = tokio::spawn(async move {
+            let mut activity_rx = manager.activity_receiver(session_id.as_str()).await.ok().flatten();
+            let mut last_progress_at = None;
             loop {
+                let observed_activity = activity_rx.as_mut().map(|rx| *rx.borrow_and_update());
                 match manager.is_session_completed(session_id.as_str()).await {
                     Ok(Some(exit_code)) => {
-                        record_for_task.completed_at.lock().get_or_insert_with(Utc::now);
-                        manager.capture_background_completion_output(session_id.as_str()).await;
-                        if record_for_task
-                            .background_completion_published
-                            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                            .is_ok()
-                        {
-                            let command = bounded_completion_command(&record_for_task.metadata.command_label());
-                            let _ = manager.completion_tx.send(ExecSessionCompletionEvent {
-                                session_id: ExecSessionId::new(session_id.clone()),
-                                command,
-                                managed_background: !record_for_task.show_in_background_drawer.load(Ordering::Acquire),
-                                termination_requested: record_for_task.termination_requested.load(Ordering::Acquire),
-                                exit_code,
-                            });
-                            // Keep one wake permit when the idle loop has not
-                            // entered its wait yet; the broadcast receiver
-                            // drains every completion that accumulated behind
-                            // the single permit.
-                            manager.completion_notify.notify_one();
-                        }
-                        manager.release_background_slot(&record_for_task);
+                        manager
+                            .publish_completion_once(&record_for_task, session_id.as_str(), exit_code)
+                            .await;
                         break;
                     }
-                    Ok(None) => tokio::time::sleep(tokio::time::Duration::from_millis(50)).await,
+                    Ok(None) => {
+                        if record_for_task.show_in_background_drawer.load(Ordering::Acquire) {
+                            manager
+                                .maybe_publish_detached_progress(
+                                    &record_for_task,
+                                    session_id.as_str(),
+                                    &mut last_progress_at,
+                                )
+                                .await;
+                        }
+                        wait_for_watcher_tick(&mut activity_rx, observed_activity).await;
+                    }
                     Err(_) => {
                         // A transient status error must not release the live
                         // background reservation. Only a removed session ends
@@ -246,7 +331,10 @@ impl ExecSessionManager {
         let manager = self.clone();
         let record_for_task = Arc::clone(&record);
         let task = tokio::spawn(async move {
+            let mut activity_rx = manager.activity_receiver(session_id.as_str()).await.ok().flatten();
+            let mut last_progress_at = None;
             loop {
+                let observed_activity = activity_rx.as_mut().map(|rx| *rx.borrow_and_update());
                 if manager.promote_requested_session(session_id.as_str()).await.unwrap_or(false) {
                     break;
                 }
@@ -254,12 +342,28 @@ impl ExecSessionManager {
                     break;
                 }
                 match manager.is_session_completed(session_id.as_str()).await {
-                    Ok(Some(_)) => {
+                    Ok(Some(exit_code)) => {
                         manager.release_foreground_pty_count(&record_for_task);
                         manager.release_pending_background_request(session_id.as_str());
+                        if record_for_task.detached_observation.load(Ordering::Acquire) {
+                            manager
+                                .publish_completion_once(&record_for_task, session_id.as_str(), exit_code)
+                                .await;
+                        }
                         break;
                     }
-                    Ok(None) => tokio::time::sleep(tokio::time::Duration::from_millis(50)).await,
+                    Ok(None) => {
+                        if record_for_task.detached_observation.load(Ordering::Acquire) {
+                            manager
+                                .maybe_publish_detached_progress(
+                                    &record_for_task,
+                                    session_id.as_str(),
+                                    &mut last_progress_at,
+                                )
+                                .await;
+                        }
+                        wait_for_watcher_tick(&mut activity_rx, observed_activity).await;
+                    }
                     Err(_) => {
                         if manager.session_record(session_id.as_str()).await.is_err() {
                             break;
@@ -290,5 +394,20 @@ impl ExecSessionManager {
         if focused.as_deref().is_some_and(|id| id == session_id) {
             *focused = None;
         }
+    }
+}
+
+async fn wait_for_watcher_tick(activity_rx: &mut Option<watch::Receiver<u64>>, observed_activity: Option<u64>) {
+    let poll_interval = tokio::time::Duration::from_millis(50);
+    if let (Some(rx), Some(observed)) = (activity_rx.as_mut(), observed_activity) {
+        if *rx.borrow() != observed {
+            return;
+        }
+        tokio::select! {
+            _ = rx.changed() => {}
+            _ = tokio::time::sleep(poll_interval) => {}
+        }
+    } else {
+        tokio::time::sleep(poll_interval).await;
     }
 }

@@ -463,8 +463,32 @@ impl ExecutionContextTracker {
         )
     }
 
+    /// Emit a live non-delta progress snapshot on `{call_item_id}:exec-session-output`
+    /// for a detached/background session that is still running.
+    pub fn detached_exec_progress_event(&mut self, session_id: &str, output: String) -> Option<ThreadEvent> {
+        if session_id.is_empty() || session_id.len() > MAX_EXEC_ID_BYTES {
+            return None;
+        }
+        let current = self.current.as_ref()?;
+        let position = self.exec_launches.iter().position(|launch| {
+            launch.context.actor_id == current.actor_id && launch.session_id.as_deref() == Some(session_id)
+        })?;
+        self.exec_session_completion_event(position, None, None, output)
+    }
+
     /// Resolve raw subprocess completion facts through the same launch mapping.
     pub fn background_exec_output_event(&mut self, event: &mut ThreadEvent) -> Option<ThreadEvent> {
+        self.background_exec_output_event_with_output(event, None, None)
+    }
+
+    /// Resolve raw subprocess completion facts through the same launch mapping,
+    /// preferring captured command output and spool metadata when available.
+    pub fn background_exec_output_event_with_output(
+        &mut self,
+        event: &mut ThreadEvent,
+        output_override: Option<&str>,
+        spool_path: Option<&str>,
+    ) -> Option<ThreadEvent> {
         let ThreadEvent::ItemCompleted(completed) = event else {
             return None;
         };
@@ -486,12 +510,12 @@ impl ExecutionContextTracker {
         let position = self.exec_launches.iter().position(|launch| {
             launch.context.actor_id == current.actor_id && launch.session_id.as_deref() == Some(session_id)
         })?;
-        let output = self.exec_session_completion_event(
-            position,
-            harness.exit_code,
-            None,
-            harness.message.clone().unwrap_or_default(),
-        )?;
+        let rendered_output = output_override
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| harness.message.clone().unwrap_or_default());
+        let output = self.exec_session_completion_event(position, harness.exit_code, spool_path, rendered_output)?;
         if let ThreadEvent::ItemCompleted(crate::exec::events::ItemCompletedEvent { item })
         | ThreadEvent::ItemUpdated(crate::exec::events::ItemUpdatedEvent { item }) = &output
         {

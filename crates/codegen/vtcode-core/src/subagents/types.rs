@@ -95,6 +95,16 @@ pub struct BackgroundCompletionEvent {
     pub exit_code: Option<i32>,
     #[serde(default)]
     pub termination_requested: bool,
+    /// `true` when this completion came from a foreground exec session that
+    /// yielded still running and later exited under detached observation.
+    #[serde(default)]
+    pub foreground_detached: bool,
+    /// Bounded, redacted tail of command output captured at exit, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_preview: Option<String>,
+    /// Complete spool file path for the exited pipe session, if available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spool_path: Option<String>,
 }
 
 // ─── Public DTOs ────────────────────────────────────────────────────────────
