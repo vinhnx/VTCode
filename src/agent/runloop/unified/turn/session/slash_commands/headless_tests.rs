@@ -8,7 +8,7 @@
 //! hanging the suite.
 
 use super::handlers::{
-    handle_clear_screen, handle_manage_skills, handle_oauth_login, handle_open_donate_links,
+    handle_clear_screen, handle_goal_command, handle_manage_skills, handle_oauth_login, handle_open_donate_links,
     handle_run_instruction_audit, handle_show_log_viewer, handle_show_memory_config, handle_show_permissions,
     handle_show_settings_reset, handle_show_transcript_stats, handle_start_mode_palette, handle_start_session_palette,
     handle_start_theme_palette, handle_toggle_planning_workflow,
@@ -31,6 +31,7 @@ use tokio::time::timeout;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::skills::types::Skill;
+use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::InlineHeaderContext;
 
@@ -149,6 +150,33 @@ async fn expect_continue(
         .unwrap_or_else(|_| panic!("{what} must not wait on a headless modal"))
         .expect(what);
     assert!(matches!(control, SlashCommandControl::Continue), "{what} must continue");
+}
+
+#[tokio::test]
+async fn headless_goal_replacement_refuses_without_parking_a_modal() {
+    let mut harness = HeadlessHarness::new().await;
+    harness.goal_tracker.lock().await.create_goal(
+        "goal-1".into(),
+        "Ship it".into(),
+        None,
+        0,
+        "2026-01-01T00:00:00Z".into(),
+        None,
+    );
+
+    let control = timeout(
+        HEADLESS_TEST_TIMEOUT,
+        handle_goal_command(harness.ctx(), GoalSlashCommand::Set { objective: "Write docs".into() }),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("headless goal replacement must not wait on a modal"))
+    .expect("goal command");
+    assert!(matches!(control, SlashCommandControl::Continue));
+    assert_eq!(
+        harness.goal_tracker.lock().await.objective(),
+        Some("Ship it"),
+        "unconfirmed headless replace must fail closed"
+    );
 }
 
 #[tokio::test]

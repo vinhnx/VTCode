@@ -57,6 +57,11 @@ pub async fn shutdown_current_session(context: &ServiceContext, cancel_active: b
                     && let Some(stop) = stop.as_ref()
                 {
                     signal_runloop_stop(stop).await;
+                    // An aborted runloop may never reach its turn tail, so
+                    // freeze the goal here as well.
+                    if let Some(handles) = stop_requests::host_goal_handles(stop) {
+                        goal::pause_goal_at_stop(handles);
+                    }
                 }
                 let _ = input.send(InlineEvent::Cancel);
             }

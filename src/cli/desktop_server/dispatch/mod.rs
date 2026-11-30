@@ -634,6 +634,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
         method::TURN_UNDO => turn_undo::handle_undo_turn(context, request).await,
         method::TURN_CANCEL => {
             let params: protocol::TurnCancelParams = parse_params(&request.params)?;
+            let goal_handles;
             let queue_status = {
                 let mut state = context.state.lock().await;
                 if state.session_id.as_deref() != Some(params.session_id.as_str())
@@ -647,6 +648,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                     .ok_or_else(|| anyhow!("selected session is not running"))?;
                 let input = runtime.input.clone();
                 let stop = runtime.stop.clone();
+                goal_handles = stop_requests::host_goal_handles(&stop);
                 let should_send = state.cancel_requested_turn.as_deref() != Some(params.turn_id.as_str());
                 if should_send {
                     state.cancel_requested_turn = Some(params.turn_id.clone());
@@ -731,6 +733,11 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                     None
                 }
             };
+            // Freeze the goal before the watchdog grace period; the turn-tail
+            // observation repeats the pause idempotently if this loses a race.
+            if let Some(goal) = goal_handles {
+                goal::pause_goal_at_stop(goal);
+            }
             if let Some(status) = &queue_status {
                 publish_queue_status_sync(&context.notifications, status);
             }

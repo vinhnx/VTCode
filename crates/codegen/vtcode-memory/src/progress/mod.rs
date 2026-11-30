@@ -338,6 +338,9 @@ pub enum GoalPauseReason {
     ModelBlocked,
     /// Paused because the driving session ended. Resume clears it.
     SessionEnd,
+    /// Paused because the user stopped or interrupted the driving turn.
+    /// Resume clears it and restarts a fresh turn.
+    TurnStopped,
 }
 
 impl GoalPauseReason {
@@ -350,6 +353,7 @@ impl GoalPauseReason {
             Self::Infra => GoalStatus::InfraPaused,
             Self::ModelBlocked => GoalStatus::Blocked,
             Self::SessionEnd => GoalStatus::UserPaused,
+            Self::TurnStopped => GoalStatus::UserPaused,
         }
     }
 
@@ -362,6 +366,7 @@ impl GoalPauseReason {
             Self::Infra => "infra",
             Self::ModelBlocked => "model_blocked",
             Self::SessionEnd => "session_end",
+            Self::TurnStopped => "turn_stopped",
         }
     }
 }

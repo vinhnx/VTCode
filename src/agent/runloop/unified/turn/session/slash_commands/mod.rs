@@ -35,8 +35,9 @@ mod handlers;
 mod outcome_router;
 pub mod secrets;
 pub(crate) use handlers::{
-    GOAL_AUTO_CONTINUE_PREFIX, GOAL_COMPLETION_CONTRACT, SharedGoalTracker, commit_goal_command,
-    goal_activation_for_input, goal_indicator_line, goal_prompt_activation, pause_goal_at_session_end,
+    GOAL_AUTO_CONTINUE_PREFIX, GOAL_COMPLETION_CONTRACT, GoalOverrideConsent, SharedGoalTracker,
+    TURN_STOP_PAUSE_MESSAGE, commit_goal_command, goal_activation_for_input, goal_indicator_line,
+    goal_prompt_activation, pause_goal_at_session_end, pause_goal_at_turn_stop,
 };
 
 #[cfg(test)]

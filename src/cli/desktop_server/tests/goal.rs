@@ -6,6 +6,7 @@ struct GoalHarness {
     context: ServiceContext,
     events_path: PathBuf,
     stats: crate::agent::runloop::unified::state::SessionStats,
+    tracker: Arc<Mutex<vtcode_memory::GoalTracker>>,
     _runtime_task: tokio::task::JoinHandle<()>,
     _workspace_guard: tempfile::TempDir,
 }
@@ -39,30 +40,63 @@ impl GoalHarness {
         let emitter = stop_requests::HarnessEventEmitter::new(events_path.clone()).unwrap();
         stop_requests::publish_goal_handles(
             &stop,
-            stop_requests::HostGoalHandles { tracker, token_total, emitter: Some(emitter) },
+            stop_requests::HostGoalHandles {
+                tracker: tracker.clone(),
+                token_total,
+                emitter: Some(emitter),
+            },
         );
         Self {
             context,
             events_path,
             stats,
+            tracker,
             _runtime_task: runtime_task,
             _workspace_guard: workspace_guard,
         }
     }
 
     fn request(&self, session_id: &str, args: &str) -> Request {
+        self.request_with_override(session_id, args, false)
+    }
+
+    fn request_with_override(&self, session_id: &str, args: &str, override_confirmed: bool) -> Request {
+        let mut params = serde_json::json!({
+            "sessionId": session_id,
+            "args": args,
+            "overrideConfirmed": override_confirmed,
+        });
+        if override_confirmed
+            && let Ok(tracker) = self.tracker.try_lock()
+            && let Some(goal_id) = tracker.goal_id()
+        {
+            params["overrideGoalId"] = serde_json::json!(goal_id);
+        }
         Request {
             jsonrpc: "2.0".into(),
             id: RequestId::Number(1),
             method: protocol::method::GOAL_EXECUTE.into(),
-            params: serde_json::json!({ "sessionId": session_id, "args": args }),
+            params,
         }
     }
 
     async fn execute(&self, session_id: &str, args: &str) -> protocol::GoalExecuteResult {
-        let request = self.request(session_id, args);
-        let (value, _) = handle_request(&self.context, &request).await.expect("goal execute");
-        serde_json::from_value(value).expect("goal result")
+        self.execute_with_override(session_id, args, false).await.expect("goal execute")
+    }
+
+    async fn execute_confirmed(&self, session_id: &str, args: &str) -> protocol::GoalExecuteResult {
+        self.execute_with_override(session_id, args, true).await.expect("goal execute")
+    }
+
+    async fn execute_with_override(
+        &self,
+        session_id: &str,
+        args: &str,
+        override_confirmed: bool,
+    ) -> Result<protocol::GoalExecuteResult> {
+        let request = self.request_with_override(session_id, args, override_confirmed);
+        let (value, _) = handle_request(&self.context, &request).await?;
+        Ok(serde_json::from_value(value).expect("goal result"))
     }
 }
 
@@ -110,7 +144,7 @@ async fn failed_goal_persist_keeps_the_current_goal_and_allows_retry() {
     std::fs::rename(&path, &backup).unwrap();
     std::fs::create_dir(&path).unwrap();
 
-    let request = harness.request("session", "Write release notes");
+    let request = harness.request_with_override("session", "Write release notes", true);
     let error = handle_request(&harness.context, &request).await.unwrap_err();
     assert!(error.to_string().contains("goal snapshot persist failed"));
     let current = harness.execute("session", "").await.goal.unwrap();
@@ -119,7 +153,7 @@ async fn failed_goal_persist_keeps_the_current_goal_and_allows_retry() {
 
     std::fs::remove_dir(&path).unwrap();
     std::fs::rename(backup, &path).unwrap();
-    let updated = harness.execute("session", "Write release notes").await.goal.unwrap();
+    let updated = harness.execute_confirmed("session", "Write release notes").await.goal.unwrap();
     assert_ne!(updated.goal_id, original.goal_id);
     let restored = vtcode_memory::GoalTracker::restore(harness._workspace_guard.path().join("session-1")).unwrap();
     assert_eq!(restored.objective(), Some("Write release notes"));
@@ -234,4 +268,102 @@ async fn goal_execute_rejects_unknown_session_and_unready_runtime() {
     };
     let err = handle_request(&context, &request).await.expect_err("missing runtime must fail");
     assert!(err.to_string().contains("not running"), "{err:#}");
+}
+
+#[tokio::test]
+async fn goal_execute_refuses_unconfirmed_replacement_while_active() {
+    let harness = GoalHarness::new().await;
+    let first = harness.execute("session", "Ship it").await.goal.unwrap();
+
+    let err = harness
+        .execute_with_override("session", "Write docs", false)
+        .await
+        .expect_err("an active goal must not be replaced silently");
+    assert!(format!("{err:#}").contains("confirm"), "{err:#}");
+    let current = harness.execute("session", "").await.goal.unwrap();
+    assert_eq!(current.goal_id, first.goal_id);
+    assert_eq!(current.objective, "Ship it");
+}
+
+#[tokio::test]
+async fn goal_execute_refuses_unconfirmed_replacement_while_paused() {
+    let harness = GoalHarness::new().await;
+    let first = harness.execute("session", "Ship it").await.goal.unwrap();
+    let paused = harness.execute("session", "pause").await;
+    assert_eq!(paused.goal.unwrap().state, vtcode_core::exec::events::goal::GoalState::Paused);
+
+    assert!(
+        harness.execute_with_override("session", "Write docs", false).await.is_err(),
+        "a paused goal must not be replaced silently"
+    );
+    let current = harness.execute("session", "").await.goal.unwrap();
+    assert_eq!(current.goal_id, first.goal_id);
+}
+
+#[tokio::test]
+async fn goal_execute_confirmed_replacement_starts_a_fresh_goal() {
+    let harness = GoalHarness::new().await;
+    let first = harness.execute("session", "Ship it").await.goal.unwrap();
+
+    let replaced = harness.execute_with_override("session", "Write docs", true).await.unwrap();
+    assert!(replaced.mutated);
+    let goal = replaced.goal.unwrap();
+    assert_ne!(goal.goal_id, first.goal_id);
+    assert_eq!(goal.objective, "Write docs");
+    assert_eq!(goal.state, vtcode_core::exec::events::goal::GoalState::Active);
+}
+
+#[tokio::test]
+async fn goal_execute_rejects_a_confirmation_bound_to_a_stale_goal() {
+    let harness = GoalHarness::new().await;
+    let first = harness.execute("session", "Ship it").await.goal.unwrap();
+
+    let mut request = harness.request_with_override("session", "Write docs", true);
+    request.params["overrideGoalId"] = json!("stale-goal");
+    let err = handle_request(&harness.context, &request)
+        .await
+        .expect_err("a confirmation for a different goal must be refused");
+    assert!(format!("{err:#}").contains("changed"), "{err:#}");
+    assert_eq!(harness.execute("session", "").await.goal.unwrap().goal_id, first.goal_id);
+}
+
+#[tokio::test]
+async fn goal_execute_allows_unconfirmed_replacement_of_settled_goals() {
+    use vtcode_memory::GoalPauseReason;
+
+    let harness = GoalHarness::new().await;
+    harness.execute("session", "Ship it").await;
+
+    assert!(
+        harness
+            .tracker
+            .lock()
+            .await
+            .pause_with_message(GoalPauseReason::ModelBlocked, "keys".into())
+    );
+    assert!(
+        harness
+            .execute_with_override("session", "After block", false)
+            .await
+            .unwrap()
+            .mutated
+    );
+
+    assert!(harness.tracker.lock().await.complete());
+    assert!(
+        harness
+            .execute_with_override("session", "After complete", false)
+            .await
+            .unwrap()
+            .mutated
+    );
+
+    assert!(harness.tracker.lock().await.budget_limit());
+    assert!(
+        harness
+            .execute_with_override("session", "After budget", false)
+            .await
+            .unwrap()
+            .mutated
+    );
 }

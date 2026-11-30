@@ -18,6 +18,15 @@ pub struct GoalExecuteParams {
     pub session_id: String,
     /// Raw arguments after `/goal` (empty shows status).
     pub args: String,
+    /// One-shot attestation from a client confirmation that the user agreed
+    /// to replace an unfinished goal. The service ignores it for every other
+    /// command and refuses an unconfirmed replacement.
+    #[serde(default)]
+    pub override_confirmed: bool,
+    /// Id of the goal the user actually confirmed replacing. The service
+    /// rejects an attestation bound to a different (stale) goal id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub override_goal_id: Option<String>,
 }
 
 /// Result of a `/goal` execution.
@@ -42,14 +51,28 @@ pub struct GoalExecuteResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use vtcode_exec_events::goal::GoalState;
 
     #[test]
     fn goal_execute_params_use_camel_case_keys() {
-        let params = GoalExecuteParams { session_id: "s".into(), args: "pause".into() };
+        let params = GoalExecuteParams {
+            session_id: "s".into(),
+            args: "pause".into(),
+            override_confirmed: false,
+            override_goal_id: None,
+        };
         let json = serde_json::to_value(&params).unwrap();
         assert_eq!(json["sessionId"], "s");
         assert_eq!(json["args"], "pause");
+        assert_eq!(json["overrideConfirmed"], false);
+        assert!(json.get("overrideGoalId").is_none());
+
+        // Older clients omit the attestation; they must still be able to run
+        // non-replacing commands.
+        let legacy: GoalExecuteParams = serde_json::from_value(json!({ "sessionId": "s", "args": "status" })).unwrap();
+        assert!(!legacy.override_confirmed);
+        assert_eq!(legacy.override_goal_id, None);
     }
 
     #[test]

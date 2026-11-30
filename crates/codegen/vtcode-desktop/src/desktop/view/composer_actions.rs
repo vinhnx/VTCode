@@ -226,7 +226,7 @@ impl DesktopView {
             }
             DesktopSlashAction::Goal(args) => {
                 self.clear_submitted_command(window, cx);
-                self.execute_goal_command(args, cx)
+                self.execute_goal_command(args, window, cx)
             }
             DesktopSlashAction::Go(target) => {
                 if target.trim().is_empty() {

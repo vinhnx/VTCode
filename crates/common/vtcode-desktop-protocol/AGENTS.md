@@ -28,6 +28,7 @@
   so the service and client reference one definition.
 - `session_lock` owns the session-busy text: the service builds it, the app detects it; never retype the marker.
 - Bump `PROTOCOL_VERSION` minor for additive methods/fields (range-negotiated); major only for breaking changes.
+- `goal/execute` carries `overrideConfirmed` bound to `overrideGoalId`; the service rechecks both at commit.
 - `session/recent_prompts` returns newest-first prompts bounded by `MAX_RECENT_PROMPTS`,
   echoing the scope so clients discard stale responses.
 - The live event channel (`live_event_channel`) coalesces under saturation: snapshots replace per item,

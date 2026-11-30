@@ -52,6 +52,10 @@ pub(super) mod keys {
     pub const QUEUE_STATUS: &str = "queueStatus";
     /// Positional args key on `goal/execute`.
     pub const ARGS: &str = "args";
+    /// One-shot replacement attestation key on `goal/execute`.
+    pub const OVERRIDE_CONFIRMED: &str = "overrideConfirmed";
+    /// Goal id the replacement attestation is bound to.
+    pub const OVERRIDE_GOAL_ID: &str = "overrideGoalId";
 }
 
 /// App identity strings shown in menus, window chrome, notifications, and

@@ -9,6 +9,7 @@
 
 use super::*;
 use serde_json::{Value, json};
+use vtcode_desktop_protocol::slash_command::{GoalSlashCommand, parse_goal_slash_command};
 use vtcode_exec_events::goal::{GoalSnapshot, GoalState};
 
 /// Max objective chars shown before a goal surface truncates with `…`.
@@ -146,11 +147,80 @@ impl DesktopView {
     }
 
     /// Execute a `/goal` command quietly against the selected session.
-    pub(super) fn execute_goal_command(&mut self, args: String, cx: &mut Context<Self>) -> bool {
+    ///
+    /// Replacing an unfinished goal first asks for a native confirmation;
+    /// only the confirmed retry carries the server-checked attestation.
+    pub(super) fn execute_goal_command(&mut self, args: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let proposed = match parse_goal_slash_command(&args) {
+            Ok(GoalSlashCommand::Set { objective }) => Some(objective),
+            _ => None,
+        };
+        let current = proposed.as_deref().and_then(|_| {
+            self.goal_bar
+                .goal_snapshot
+                .as_ref()
+                .filter(|snapshot| matches!(snapshot.state, GoalState::Active | GoalState::Paused))
+        });
+        if let (Some(proposed), Some(snapshot)) = (proposed.as_deref(), current) {
+            let detail = format!(
+                "Current goal: {}\nNew goal: {proposed}\nThe current goal is still being pursued; its progress will be lost.",
+                snapshot.objective
+            );
+            let args = args.clone();
+            let goal_id = snapshot.goal_id.clone();
+            let session_id = self.selected_session_id.clone();
+            prompt_confirm::spawn_destructive_confirm(
+                "Replace unfinished goal?".to_string(),
+                detail,
+                "Replace goal".to_string(),
+                "Cancel".to_string(),
+                window,
+                cx,
+                move |view, _, cx| {
+                    if view.selected_session_id != session_id {
+                        view.status = "Goal not replaced; the selected session changed.".to_string();
+                        cx.notify();
+                        return;
+                    }
+                    let _ = view.send_confirmed_goal_execute(args.clone(), goal_id.clone(), cx);
+                },
+            );
+            return true;
+        }
+        self.send_goal_execute(args, cx)
+    }
+
+    /// Send the quiet goal RPC without a replacement attestation.
+    fn send_goal_execute(&mut self, args: String, cx: &mut Context<Self>) -> bool {
+        self.send_goal_execute_inner(args, false, None, cx)
+    }
+
+    /// Send a replacement bound to the exact goal shown in the confirm dialog.
+    fn send_confirmed_goal_execute(&mut self, args: String, goal_id: String, cx: &mut Context<Self>) -> bool {
+        self.send_goal_execute_inner(args, true, Some(goal_id), cx)
+    }
+
+    fn send_goal_execute_inner(
+        &mut self,
+        args: String,
+        override_confirmed: bool,
+        override_goal_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(session_id) = self.selected_session_id.clone() else {
             return false;
         };
-        if !self.request(protocol::method::GOAL_EXECUTE, json!({ keys::SESSION_ID: session_id, keys::ARGS: args })) {
+        let mut params = json!({
+            keys::SESSION_ID: session_id,
+            keys::ARGS: args,
+            keys::OVERRIDE_CONFIRMED: override_confirmed,
+        });
+        if let Some(goal_id) = override_goal_id
+            && let Some(object) = params.as_object_mut()
+        {
+            let _ = object.insert(keys::OVERRIDE_GOAL_ID.to_string(), json!(goal_id));
+        }
+        if !self.request(protocol::method::GOAL_EXECUTE, params) {
             self.error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
             cx.notify();
             return false;
@@ -268,8 +338,8 @@ impl DesktopView {
                     .accessibility_label(rust_i18n::t!("app.composer.goal_clear").to_string())
                     .tooltip(rust_i18n::t!("app.composer.goal_clear").to_string())
                     .xsmall()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let _ = this.execute_goal_command("clear".to_string(), cx);
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.execute_goal_command("clear".to_string(), window, cx);
                     })),
             ),
         );
@@ -280,8 +350,8 @@ impl DesktopView {
                     .accessibility_label(rust_i18n::t!("app.composer.goal_pause").to_string())
                     .tooltip(rust_i18n::t!("app.composer.goal_pause").to_string())
                     .xsmall()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let _ = this.execute_goal_command("pause".to_string(), cx);
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.execute_goal_command("pause".to_string(), window, cx);
                     })),
             );
         } else if matches!(snapshot.state, GoalState::Paused | GoalState::Unknown) {
@@ -291,8 +361,8 @@ impl DesktopView {
                     .accessibility_label(rust_i18n::t!("app.composer.goal_resume").to_string())
                     .tooltip(rust_i18n::t!("app.composer.goal_resume").to_string())
                     .xsmall()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let _ = this.execute_goal_command("resume".to_string(), cx);
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.execute_goal_command("resume".to_string(), window, cx);
                     })),
             );
         }

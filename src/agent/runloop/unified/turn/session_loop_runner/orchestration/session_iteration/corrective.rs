@@ -17,7 +17,8 @@ use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
-use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
+use crate::agent::runloop::unified::turn::session::slash_commands::{SharedGoalTracker, TURN_STOP_PAUSE_MESSAGE};
+use vtcode_memory::GoalPauseReason;
 
 /// Mutable corrective-gate state threaded through auto-continue scheduling.
 pub(super) struct CorrectiveGate<'a> {
@@ -369,6 +370,11 @@ fn auto_continue_kill_switch(
 }
 
 /// Settle goal accounting before any handoff or recovery can schedule more work.
+///
+/// A cancelled, aborted, or exited turn pauses the goal (freezing its elapsed
+/// timer) instead of leaving it Active with no work driving it. Usage is
+/// observed while the goal is still Active so tokens already produced by the
+/// interrupted turn are charged before the pause.
 pub(super) async fn settle_goal_turn(
     goal_tracker: &SharedGoalTracker,
     session_stats: &SessionStats,
@@ -376,6 +382,7 @@ pub(super) async fn settle_goal_turn(
     emitter: Option<&HarnessEventEmitter>,
     completion_response: Option<&str>,
     turn_activation_id: Option<uuid::Uuid>,
+    interrupted: bool,
 ) -> Option<uuid::Uuid> {
     let mut tracker = goal_tracker.lock().await;
     if !tracker.is_active() {
@@ -384,9 +391,23 @@ pub(super) async fn settle_goal_turn(
     tracker.account_elapsed();
     tracker.record_token_observation(session_stats.total_tokens_i64());
 
-    let completed = turn_activation_id == tracker.active_activation_id() && goal_claims_completion(completion_response);
-    let budget_reached = tracker.token_budget().is_some_and(|budget| tracker.tokens_used() >= budget);
-    let result = if completed || budget_reached {
+    let completed = !interrupted
+        && turn_activation_id == tracker.active_activation_id()
+        && goal_claims_completion(completion_response);
+    let budget_reached = !interrupted && tracker.token_budget().is_some_and(|budget| tracker.tokens_used() >= budget);
+    let result = if interrupted {
+        // A stale turn tail must not pause a goal that was resumed or
+        // replaced while the stop was still being processed: that would
+        // discard the fresh activation and its queued continuation.
+        let mut staged = tracker.clone();
+        if turn_activation_id == tracker.active_activation_id()
+            && staged.pause_with_message(GoalPauseReason::TurnStopped, TURN_STOP_PAUSE_MESSAGE.to_string())
+        {
+            tracker.commit(staged)
+        } else {
+            tracker.persist()
+        }
+    } else if completed || budget_reached {
         let mut staged = tracker.clone();
         if completed {
             staged.complete();
@@ -401,7 +422,12 @@ pub(super) async fn settle_goal_turn(
         tracing::warn!("goal snapshot persist failed: {err:#}");
         return None;
     }
-    if completed {
+    if interrupted {
+        if let Some(line) = crate::agent::runloop::unified::turn::session::slash_commands::goal_indicator_line(&tracker)
+        {
+            let _ = renderer.line(MessageStyle::Info, &line);
+        }
+    } else if completed {
         let done = format!("[i] Goal complete: {}", tracker.objective().unwrap_or_default());
         let _ = renderer.line(MessageStyle::Info, &done);
     } else if budget_reached {

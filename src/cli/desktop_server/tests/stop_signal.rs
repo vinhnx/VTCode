@@ -203,6 +203,60 @@ async fn turn_cancel_fires_stop_signal_and_queues_cancel_event() {
 }
 
 #[tokio::test]
+async fn turn_cancel_pauses_an_active_goal_and_stops_its_timer() {
+    let harness = StopHarness::new().await;
+    harness.publish();
+    let workspace = tempfile::tempdir().unwrap();
+    let session_dir = workspace.path().join("session-goal");
+    let tracker = Arc::new(Mutex::new(vtcode_memory::GoalTracker::new(session_dir.clone())));
+    tracker
+        .lock()
+        .await
+        .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+    use std::sync::atomic::Ordering;
+
+    let mut stats = crate::agent::runloop::unified::state::SessionStats::default();
+    let token_total = stats.share_goal_token_total();
+    token_total.store(137, Ordering::Relaxed);
+    stop_requests::publish_goal_handles(
+        &harness.stop,
+        stop_requests::HostGoalHandles {
+            tracker: tracker.clone(),
+            token_total,
+            emitter: None,
+        },
+    );
+    std::thread::sleep(Duration::from_millis(20));
+    let active_elapsed = tracker.lock().await.elapsed_ms();
+    assert!(active_elapsed > 0, "the goal must be accruing time before the stop");
+
+    let request = harness.cancel_request("session", "turn-1");
+    let started = Instant::now();
+    let (result, _) = timeout(Duration::from_secs(5), handle_request(&harness.context, &request))
+        .await
+        .expect("cancel must not hang")
+        .expect("cancel accepted");
+    assert_eq!(result["cancelRequested"], true);
+    assert!(started.elapsed() < Duration::from_secs(1), "goal persistence must not delay the cancel ack");
+
+    let frozen = {
+        let guard = tracker.lock().await;
+        assert_eq!(guard.status(), Some(vtcode_memory::GoalStatus::UserPaused));
+        assert_eq!(guard.pause_message(), Some("Turn stopped; resume to continue."));
+        assert_eq!(guard.active_activation_id(), None);
+        assert_eq!(guard.tokens_used(), 137, "usage already produced by the stopped turn must be charged");
+        let frozen = guard.elapsed_ms();
+        assert!(frozen >= active_elapsed);
+        frozen
+    };
+    let persisted = std::fs::read_to_string(session_dir.join("goal/goal.json")).unwrap();
+    assert!(persisted.contains("\"status\":\"user_paused\""), "the pause must be durable: {persisted}");
+    assert!(persisted.contains("\"detail\":\"turn_stopped\""), "the reason must be durable: {persisted}");
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(tracker.lock().await.elapsed_ms(), frozen, "the timer must freeze on stop");
+}
+
+#[tokio::test]
 async fn turn_cancel_waits_for_late_stop_handles() {
     let mut harness = StopHarness::new().await;
     let stop = harness.stop.clone();

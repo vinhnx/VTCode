@@ -10,7 +10,18 @@ use super::*;
 use vtcode_desktop_protocol::slash_command::{GoalSlashCommandParseError, parse_goal_slash_command};
 
 use crate::agent::runloop::unified::stop_requests;
-use crate::agent::runloop::unified::turn::session::slash_commands::commit_goal_command;
+use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
+
+/// Freeze an Active goal as soon as a stop is accepted, without waiting for
+/// the turn tail or a cancellation watchdog. The try-locked helper skips a
+/// contended tracker; the turn-tail observation repeats the pause.
+pub(super) fn pause_goal_at_stop(goal: stop_requests::HostGoalHandles) {
+    crate::agent::runloop::unified::turn::session::slash_commands::pause_goal_at_turn_stop(
+        &goal.tracker,
+        goal.token_total.load(std::sync::atomic::Ordering::Relaxed),
+        goal.emitter.as_ref(),
+    );
+}
 
 /// Identity bound for session ids, mirroring turn undo.
 const MAX_ID_BYTES: usize = 256;
@@ -44,7 +55,22 @@ pub(super) async fn handle_goal_execute(context: &ServiceContext, request: &Requ
     };
     let mut guard = goal.tracker.lock().await;
     let session_tokens = goal.token_total.load(std::sync::atomic::Ordering::Relaxed);
-    let effect = commit_goal_command(&mut guard, &command, session_tokens).context("goal snapshot persist failed")?;
+    let consent = if params.override_confirmed {
+        GoalOverrideConsent::Confirmed
+    } else {
+        GoalOverrideConsent::Unconfirmed
+    };
+    if matches!(command, vtcode_desktop_protocol::slash_command::GoalSlashCommand::Set { .. }) {
+        // Bind the attestation to the goal the user actually saw. A stale
+        // confirm must never replace a different goal that arrived meanwhile.
+        if consent == GoalOverrideConsent::Confirmed
+            && let Some(current_id) = guard.goal_id()
+            && params.override_goal_id.as_deref() != Some(current_id)
+        {
+            bail!("the confirmed goal changed; read the current goal and confirm again");
+        }
+    }
+    let effect = commit_goal_command(&mut guard, &command, session_tokens, consent)?;
     if effect.mutated {
         if let Some(emitter) = &goal.emitter
             && let Err(err) = emitter.emit(guard.to_goal_updated_event())

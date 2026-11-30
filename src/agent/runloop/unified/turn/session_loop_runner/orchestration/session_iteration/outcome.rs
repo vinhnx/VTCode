@@ -306,10 +306,15 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
     if executing_approved_plan {
         handle.set_activity_state(ActivityState::Idle);
     }
+    let stop_signalled = crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_some();
+    // `Aborted` is an ordinary provider/request failure, not a user stop;
+    // infra handling owns that path. Only cancellation and exit freeze the goal.
+    let goal_interrupted =
+        stop_signalled || matches!(outcome_result, RunLoopTurnLoopResult::Cancelled | RunLoopTurnLoopResult::Exit);
     let goal_completion_response = if matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. })
         && !turn_refused
         && !tool_registry.is_planning_active()
-        && crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_none()
+        && !stop_signalled
     {
         goal_final_text.as_deref()
     } else {
@@ -322,6 +327,7 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
         harness_emitter.as_ref(),
         goal_completion_response,
         goal_turn_activation,
+        goal_interrupted,
     )
     .await;
     // Plan-mode "switch to build/auto agent" handoff: perform the

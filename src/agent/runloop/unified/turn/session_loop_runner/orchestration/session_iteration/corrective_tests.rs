@@ -75,7 +75,18 @@ async fn settle_test_goal(
     response: Option<&str>,
 ) -> Option<uuid::Uuid> {
     let activation_id = tracker.lock().await.active_activation_id();
-    settle_goal_turn(tracker, stats, renderer, emitter, response, activation_id).await
+    settle_goal_turn(tracker, stats, renderer, emitter, response, activation_id, false).await
+}
+
+async fn settle_test_interrupted_goal(
+    tracker: &SharedGoalTracker,
+    stats: &SessionStats,
+    renderer: &mut AnsiRenderer,
+    emitter: Option<&HarnessEventEmitter>,
+) -> Option<uuid::Uuid> {
+    let activation_id = tracker.lock().await.active_activation_id();
+    settle_goal_turn(tracker, stats, renderer, emitter, Some("GOAL ACHIEVED: should be ignored"), activation_id, true)
+        .await
 }
 
 async fn active_goal_tracker(objective: &str) -> (tempfile::TempDir, SharedGoalTracker) {
@@ -211,7 +222,7 @@ async fn inactive_goal_or_busy_thread_never_auto_continues() {
     );
 
     let (_dir, paused) = active_goal_tracker("Ship it").await;
-    assert!(paused.lock().await.pause(vtcode_memory::GoalPauseReason::User));
+    assert!(paused.lock().await.pause(GoalPauseReason::User));
     assert_eq!(
         goal_gate_queues(&registry, &paused, completed_turn(), "", false, false).await,
         (false, false),
@@ -384,7 +395,7 @@ async fn rejected_goal_continuation_does_not_consume_a_turn() {
 
 #[tokio::test]
 async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget() {
-    use crate::agent::runloop::unified::turn::session::slash_commands::commit_goal_command;
+    use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
     use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
@@ -393,8 +404,16 @@ async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget(
     let initial = tracker.lock().await.active_activation_id().unwrap();
     let resumed = {
         let mut guard = tracker.lock().await;
-        assert!(commit_goal_command(&mut guard, &GoalSlashCommand::Pause, 20).unwrap().mutated);
-        assert!(commit_goal_command(&mut guard, &GoalSlashCommand::Resume, 93).unwrap().mutated);
+        assert!(
+            commit_goal_command(&mut guard, &GoalSlashCommand::Pause, 20, GoalOverrideConsent::Unconfirmed)
+                .unwrap()
+                .mutated
+        );
+        assert!(
+            commit_goal_command(&mut guard, &GoalSlashCommand::Resume, 93, GoalOverrideConsent::Unconfirmed)
+                .unwrap()
+                .mutated
+        );
         guard.active_activation_id().unwrap()
     };
     assert!(
@@ -405,7 +424,11 @@ async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget(
     {
         let mut guard = tracker.lock().await;
         let change = GoalSlashCommand::Budget { limit: Some(20) };
-        assert!(commit_goal_command(&mut guard, &change, 93).unwrap().mutated);
+        assert!(
+            commit_goal_command(&mut guard, &change, 93, GoalOverrideConsent::Unconfirmed)
+                .unwrap()
+                .mutated
+        );
         assert_eq!(guard.status(), Some(vtcode_memory::GoalStatus::BudgetLimited));
     }
     assert!(
@@ -419,7 +442,7 @@ async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget(
 
 #[tokio::test]
 async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
-    use crate::agent::runloop::unified::turn::session::slash_commands::commit_goal_command;
+    use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
     use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     let workspace = tempfile::tempdir().unwrap();
@@ -431,9 +454,14 @@ async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
     {
         let mut guard = tracker.lock().await;
         assert!(
-            commit_goal_command(&mut guard, &GoalSlashCommand::Set { objective: "Write release notes".into() }, 0)
-                .unwrap()
-                .mutated
+            commit_goal_command(
+                &mut guard,
+                &GoalSlashCommand::Set { objective: "Write release notes".into() },
+                0,
+                GoalOverrideConsent::Confirmed,
+            )
+            .unwrap()
+            .mutated
         );
         assert_ne!(guard.active_activation_id(), prior_goal);
     }
@@ -458,7 +486,7 @@ async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
     assert!(matches!(flow, CorrectiveFlow::Proceed { .. }));
     assert!(!runtime.has_pending_follow_up_inputs());
     assert!(
-        settle_goal_turn(&tracker, &stats, &mut renderer, None, Some("GOAL ACHIEVED: shipped"), prior_goal)
+        settle_goal_turn(&tracker, &stats, &mut renderer, None, Some("GOAL ACHIEVED: shipped"), prior_goal, false)
             .await
             .is_none()
     );
@@ -516,4 +544,73 @@ async fn goal_completion_claim_completes_and_idles_without_queueing() {
     let log = std::fs::read_to_string(&events_path).unwrap();
     assert!(log.contains("\"goal.updated\""), "completion must emit: {log}");
     assert!(log.contains("\"complete\""), "emitted state must be complete: {log}");
+}
+
+#[tokio::test]
+async fn stale_interrupted_turn_tail_does_not_pause_a_resumed_goal() {
+    let (_session_guard, tracker) = active_goal_tracker("Ship it").await;
+    let stale_activation = tracker.lock().await.active_activation_id();
+    {
+        let mut guard = tracker.lock().await;
+        assert!(guard.pause_with_message(GoalPauseReason::TurnStopped, TURN_STOP_PAUSE_MESSAGE.to_string()));
+        assert!(guard.resume(), "the user resumed while the cancelled turn was still finishing");
+    }
+    let fresh_activation = tracker.lock().await.active_activation_id();
+    assert_ne!(fresh_activation, stale_activation);
+
+    let stats = SessionStats::default();
+    let mut renderer = AnsiRenderer::stdout();
+    assert!(
+        settle_goal_turn(&tracker, &stats, &mut renderer, None, None, stale_activation, true)
+            .await
+            .is_none(),
+        "a stale tail must not reserve a continuation for the fresh goal"
+    );
+    let guard = tracker.lock().await;
+    assert_eq!(guard.status(), Some(vtcode_memory::GoalStatus::Active), "the resumed goal must stay Active");
+    assert_eq!(guard.active_activation_id(), fresh_activation);
+}
+
+#[tokio::test]
+async fn stopped_turn_pauses_the_goal_ignores_completion_and_freezes_the_timer() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_session_guard, tracker) = active_goal_tracker("Ship it").await;
+    let stats = SessionStats::default();
+    let mut renderer = AnsiRenderer::stdout();
+    let events_path = dir.path().join("events.jsonl");
+    let emitter = HarnessEventEmitter::new(events_path.clone()).unwrap();
+    let activation = tracker.lock().await.active_activation_id();
+    assert!(activation.is_some(), "the goal must be active before the turn is stopped");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let active_elapsed = tracker.lock().await.elapsed_ms();
+    assert!(active_elapsed > 0, "an active goal must accrue time");
+
+    // The helper deliberately supplies a completion sentinel: a stop must
+    // win over it, otherwise a cancelled turn could silently complete a goal.
+    assert!(
+        settle_test_interrupted_goal(&tracker, &stats, &mut renderer, Some(&emitter))
+            .await
+            .is_none()
+    );
+    let frozen = {
+        let guard = tracker.lock().await;
+        assert_eq!(guard.status(), Some(vtcode_memory::GoalStatus::UserPaused));
+        assert_eq!(guard.pause_message(), Some(TURN_STOP_PAUSE_MESSAGE));
+        assert_eq!(guard.active_activation_id(), None, "paused goals cannot authorize turns");
+        let frozen = guard.elapsed_ms();
+        assert!(frozen >= active_elapsed, "the elapsed high-water mark must not move backwards");
+        frozen
+    };
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assert_eq!(tracker.lock().await.elapsed_ms(), frozen, "a stopped goal must not keep ticking");
+
+    let log = std::fs::read_to_string(&events_path).unwrap();
+    assert!(log.contains("\"goal.updated\""), "the stop must emit: {log}");
+    assert!(log.contains("\"paused\""), "the emitted state must be paused: {log}");
+    assert!(log.contains(TURN_STOP_PAUSE_MESSAGE), "the pause reason must reach the UI: {log}");
+
+    // Manual resume restarts a fresh activation and a fresh timer.
+    assert!(tracker.lock().await.resume());
+    assert_ne!(tracker.lock().await.active_activation_id(), activation);
+    assert!(tracker.lock().await.elapsed_ms() >= frozen);
 }

@@ -173,14 +173,50 @@ fn goal_snapshot_seeds_from_newest_restored_checkpoint(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn replacing_an_unfinished_goal_waits_for_confirmation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+
+    for (existing, must_confirm) in [
+        (None, false),
+        (Some(snapshot("Ship it", GoalState::Active)), true),
+        (Some(snapshot("Ship it", GoalState::Paused)), true),
+        (Some(snapshot("Ship it", GoalState::Complete)), false),
+        (Some(snapshot("Ship it", GoalState::Blocked)), false),
+    ] {
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, _cx| {
+                view.backend = Some(BackendHandle { commands: commands.clone() });
+                view.selected_session_id = Some("session".into());
+                view.set_goal_snapshot(existing.clone());
+            });
+            view.update(cx, |view, cx| {
+                assert!(view.execute_goal_command("Write docs".into(), window, cx));
+            });
+        })
+        .expect("update desktop window");
+        if must_confirm {
+            assert!(requests.try_recv().is_err(), "an unfinished goal must be confirmed before any RPC is sent");
+        } else {
+            let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
+                panic!("a settled goal must be replaceable immediately");
+            };
+            assert_eq!(method, vtcode_desktop_protocol::method::GOAL_EXECUTE);
+            assert_eq!(params["args"], "Write docs");
+            assert_eq!(params["overrideConfirmed"], false);
+        }
+    }
+}
+
+#[gpui_kit::test]
 fn goal_execute_sends_rpc_and_applies_response(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
-    cx.update_window(window, |_, _window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".into());
-            assert!(view.execute_goal_command("pause".into(), cx));
+            assert!(view.execute_goal_command("pause".into(), window, cx));
         });
         let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
             panic!("goal command must send a request");
@@ -188,6 +224,8 @@ fn goal_execute_sends_rpc_and_applies_response(cx: &mut TestAppContext) {
         assert_eq!(method, vtcode_desktop_protocol::method::GOAL_EXECUTE);
         assert_eq!(params["sessionId"], "session");
         assert_eq!(params["args"], "pause");
+        assert_eq!(params["overrideConfirmed"], false);
+        assert!(params.get("overrideGoalId").is_none());
 
         // A mutating response refreshes the bar without a notice or a turn.
         let response = vtcode_desktop_protocol::GoalExecuteResult {

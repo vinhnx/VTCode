@@ -155,6 +155,30 @@ fn pause_reason_maps_to_correct_status() {
 }
 
 #[test]
+fn turn_stop_pause_freezes_the_timer_and_resume_restarts_it() {
+    let mut t = make_tracker();
+    activate_tracker(&mut t);
+    let original_activation = t.active_activation_id();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assert!(t.elapsed_ms() > 0, "active goal must accrue time");
+
+    assert!(t.pause_with_message(GoalPauseReason::TurnStopped, "Turn stopped; resume to continue.".into()));
+    assert_eq!(t.status(), Some(GoalStatus::UserPaused));
+    assert_eq!(t.pause_message(), Some("Turn stopped; resume to continue."));
+    assert_eq!(t.active_activation_id(), None, "a stopped goal cannot authorize stale turns");
+    let frozen = t.elapsed_ms();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assert_eq!(t.elapsed_ms(), frozen, "a stopped goal must not accrue time");
+
+    assert!(t.resume());
+    assert_eq!(t.status(), Some(GoalStatus::Active));
+    assert_eq!(t.pause_message(), None);
+    assert_ne!(t.active_activation_id(), original_activation, "resume needs a fresh activation id");
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assert!(t.elapsed_ms() > frozen, "resume must restart the timer");
+}
+
+#[test]
 fn is_paused_matches_all_paused_variants() {
     assert!(GoalStatus::UserPaused.is_paused());
     assert!(GoalStatus::BackOffPaused.is_paused());

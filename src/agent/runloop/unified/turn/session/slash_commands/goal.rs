@@ -6,13 +6,17 @@
 
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use tokio::sync::Mutex;
 
+use crate::agent::runloop::ui_list;
+use crate::agent::runloop::ui_list::Tone;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
+use vtcode_core::exec::events::goal::GoalState;
 use vtcode_desktop_protocol::slash_command::{GOAL_SLASH_HELP, GoalSlashCommand};
 use vtcode_memory::{GoalPauseReason, GoalTracker};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
+use vtcode_ui::tui::app::InlineListSelection;
 
 use super::{SlashCommandContext, SlashCommandControl};
 
@@ -176,12 +180,48 @@ pub(crate) fn apply_goal_command(
     }
 }
 
+/// Explicit user attestation for replacing an unfinished goal.
+///
+/// Raw slash/RPC input starts unconfirmed; only a surface that actually
+/// presented a confirmation passes [`Self::Confirmed`]. The shared command
+/// core refuses an unconfirmed replacement so no client can bypass the gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GoalOverrideConsent {
+    /// No confirmation was presented to the user.
+    Unconfirmed,
+    /// The user explicitly approved replacing the unfinished goal.
+    Confirmed,
+}
+
+/// Whether applying `Set` would discard a goal that is still being pursued.
+///
+/// The wire `Paused` state covers every resumable pause reason. `Blocked`,
+/// `Complete`, and `BudgetLimited` are deliberately excluded: they are
+/// terminal-looking to users and can be replaced without a prompt.
+#[must_use]
+pub(crate) fn goal_replacement_needs_confirmation(tracker: &GoalTracker) -> bool {
+    tracker
+        .goal_snapshot()
+        .is_some_and(|snapshot| matches!(snapshot.state, GoalState::Active | GoalState::Paused))
+}
+
 /// Apply an explicit command, retaining the live state if persistence fails.
+///
+/// # Errors
+/// Returns an error when replacing an unfinished goal without user consent,
+/// or when the goal snapshot cannot be persisted.
 pub(crate) fn commit_goal_command(
     tracker: &mut GoalTracker,
     command: &GoalSlashCommand,
     session_tokens: i64,
+    consent: GoalOverrideConsent,
 ) -> Result<GoalCommandEffect> {
+    if consent == GoalOverrideConsent::Unconfirmed
+        && matches!(command, GoalSlashCommand::Set { .. })
+        && goal_replacement_needs_confirmation(tracker)
+    {
+        bail!("an unfinished goal is active; confirm the replacement or clear it with `/goal clear` first");
+    }
     if matches!(
         command,
         GoalSlashCommand::Status | GoalSlashCommand::Edit | GoalSlashCommand::Budget { limit: None }
@@ -191,7 +231,7 @@ pub(crate) fn commit_goal_command(
     let mut staged = tracker.clone();
     let effect = apply_goal_command(&mut staged, command, session_tokens);
     if effect.mutated {
-        tracker.commit(staged)?;
+        tracker.commit(staged).context("goal snapshot persist failed")?;
     }
     Ok(effect)
 }
@@ -248,20 +288,95 @@ fn status_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
     lines
 }
 
-/// Execute `/goal`: lock the shared tracker, apply, persist, emit, render.
+/// Ask the user before discarding a goal that is still being pursued.
+///
+/// Mirrors `confirm_delete_agent`: a two-option list modal with Cancel
+/// preselected, so Enter and Escape both preserve the current goal. When no
+/// selection UI is available (headless), this fails closed.
+async fn confirm_goal_replacement(ctx: &mut SlashCommandContext<'_>, command: &GoalSlashCommand) -> Result<bool> {
+    if !super::ui::ensure_selection_ui_available(ctx, "replace an unfinished goal")? {
+        return Ok(false);
+    }
+    // The desktop service runs the shared runloop without inline UI. Parking
+    // a modal there would wedge the turn waiting for a selection nobody can
+    // make, so fail closed with a text path to the same outcome.
+    if !ctx.renderer.supports_inline_ui() {
+        ctx.renderer.line(
+            MessageStyle::Info,
+            "Replacing an unfinished goal needs inline UI confirmation; run `/goal clear` first, then set the new goal.",
+        )?;
+        return Ok(false);
+    }
+    let GoalSlashCommand::Set { objective } = command else {
+        return Ok(true);
+    };
+    let current = {
+        let tracker = ctx.goal_tracker.lock().await;
+        tracker.objective().unwrap_or("(no objective)").to_string()
+    };
+    ctx.handle.show_list_modal(
+        "Replace unfinished goal?".to_string(),
+        vec![
+            format!("Current goal: {current}"),
+            format!("New goal: {objective}"),
+            "The current goal is still being pursued; its progress will be lost.".to_string(),
+        ],
+        vec![
+            ui_list::action(
+                "Replace goal",
+                "Clear the current goal and start the new one".to_string(),
+                Some("Confirm".to_string()),
+                Tone::Accent,
+                Some(InlineListSelection::ConfigAction("goal:confirm-replace".to_string())),
+            )
+            .with_search_value("confirm replace".to_string()),
+            ui_list::action(
+                "Cancel",
+                "Keep the current goal".to_string(),
+                None,
+                Tone::Neutral,
+                Some(InlineListSelection::ConfigAction("goal:cancel-replace".to_string())),
+            )
+            .with_search_value("cancel".to_string()),
+        ],
+        Some(InlineListSelection::ConfigAction("goal:cancel-replace".to_string())),
+        None,
+    );
+    let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+        return Ok(false);
+    };
+    Ok(matches!(selection, InlineListSelection::ConfigAction(action) if action == "goal:confirm-replace"))
+}
+
+/// Execute `/goal`: confirm a replacement when needed, then lock the shared
+/// tracker, apply, persist, emit, and render.
 pub(crate) async fn handle_goal_command(
-    ctx: SlashCommandContext<'_>,
+    mut ctx: SlashCommandContext<'_>,
     command: GoalSlashCommand,
 ) -> Result<SlashCommandControl> {
-    let session_tokens = ctx.session_stats.total_tokens_i64();
+    let needs_confirmation = {
+        let tracker = ctx.goal_tracker.lock().await;
+        matches!(command, GoalSlashCommand::Set { .. }) && goal_replacement_needs_confirmation(&tracker)
+    };
+    let consent = if needs_confirmation && !confirm_goal_replacement(&mut ctx, &command).await? {
+        ctx.renderer.line(MessageStyle::Info, "Goal unchanged.")?;
+        return Ok(SlashCommandControl::Continue);
+    } else if needs_confirmation {
+        GoalOverrideConsent::Confirmed
+    } else {
+        GoalOverrideConsent::Unconfirmed
+    };
 
+    // Sample usage after any confirmation wait so tokens produced while the
+    // prompt was open are still charged to the goal being replaced.
+    let session_tokens = ctx.session_stats.total_tokens_i64();
     let mut tracker = ctx.goal_tracker.lock().await;
-    let effect = match commit_goal_command(&mut tracker, &command, session_tokens) {
+    let effect = match commit_goal_command(&mut tracker, &command, session_tokens, consent) {
         Ok(effect) => effect,
         Err(err) => {
             drop(tracker);
             ctx.renderer
-                .line(MessageStyle::Error, &format!("Could not persist goal: {err:#}"))?;
+                .line(MessageStyle::Error, &format!("Could not apply goal: {err:#}"))?;
             return Ok(SlashCommandControl::Continue);
         }
     };
@@ -286,20 +401,24 @@ pub(crate) async fn handle_goal_command(
 /// Pause message left on the goal when its driving session ends.
 const SESSION_END_PAUSE_MESSAGE: &str = "Session ended; resume to continue.";
 
-/// Pause an Active goal at session teardown so neither the persisted
-/// snapshot nor the live UI claims a dead session is still pursuing it.
-/// Non-Active goals and lock contention fail closed (`false`): restore
-/// demotes any leftover Active goal to paused anyway.
-pub(crate) fn pause_goal_at_session_end(
+/// Pause an Active goal, persist the snapshot, and publish the transition.
+///
+/// Non-Active goals and lock contention fail closed (`false`): the turn-tail
+/// observation (or restore, at session start) handles the goal later. The
+/// token cursor is recorded while the goal is still Active so usage already
+/// produced by the interrupted turn is charged before the timer freezes.
+pub(crate) fn pause_goal_for_stop(
     tracker: &SharedGoalTracker,
     session_tokens: i64,
     emitter: Option<&HarnessEventEmitter>,
+    reason: GoalPauseReason,
+    message: &str,
 ) -> bool {
     let Ok(mut guard) = tracker.try_lock() else {
         return false;
     };
     guard.record_token_observation(session_tokens);
-    if !guard.pause_with_message(GoalPauseReason::SessionEnd, SESSION_END_PAUSE_MESSAGE.to_string()) {
+    if !guard.pause_with_message(reason, message.to_string()) {
         return false;
     }
     if let Err(err) = guard.persist() {
@@ -311,6 +430,30 @@ pub(crate) fn pause_goal_at_session_end(
         tracing::warn!("goal event emit failed: {err:#}");
     }
     true
+}
+
+/// Pause an Active goal at session teardown so neither the persisted
+/// snapshot nor the live UI claims a dead session is still pursuing it.
+pub(crate) fn pause_goal_at_session_end(
+    tracker: &SharedGoalTracker,
+    session_tokens: i64,
+    emitter: Option<&HarnessEventEmitter>,
+) -> bool {
+    pause_goal_for_stop(tracker, session_tokens, emitter, GoalPauseReason::SessionEnd, SESSION_END_PAUSE_MESSAGE)
+}
+
+/// Pause note left on a goal whose driving turn was stopped or interrupted.
+pub(crate) const TURN_STOP_PAUSE_MESSAGE: &str = "Turn stopped; resume to continue.";
+
+/// Freeze a goal immediately when the user stops its driving turn, before a
+/// slow cancellation escalation can finish. The turn-tail observation repeats
+/// the pause idempotently if this fast path loses a lock race.
+pub(crate) fn pause_goal_at_turn_stop(
+    tracker: &SharedGoalTracker,
+    session_tokens: i64,
+    emitter: Option<&HarnessEventEmitter>,
+) -> bool {
+    pause_goal_for_stop(tracker, session_tokens, emitter, GoalPauseReason::TurnStopped, TURN_STOP_PAUSE_MESSAGE)
 }
 
 #[cfg(test)]
@@ -372,6 +515,54 @@ mod tests {
         assert_ne!(tracker.goal_id(), Some(first_id.as_str()));
         assert!(second.mutated);
         assert!(texts(&second).iter().any(|l| l.contains("Replaced previous goal")));
+    }
+
+    #[test]
+    fn replacement_confirmation_gate_distinguishes_unfinished_from_terminal_goals() {
+        let (_dir, mut tracker) = test_tracker();
+        let replacement = GoalSlashCommand::Set { objective: "Write docs".into() };
+        let unconfirmed = GoalOverrideConsent::Unconfirmed;
+        let confirmed = GoalOverrideConsent::Confirmed;
+
+        // No goal: there is nothing to override.
+        assert!(!goal_replacement_needs_confirmation(&tracker));
+        assert!(commit_goal_command(&mut tracker, &replacement, 0, unconfirmed).unwrap().mutated);
+        assert_eq!(tracker.objective(), Some("Write docs"));
+
+        // Active and resumable paused goals both need an attestation, and a
+        // refused command must leave the objective and state untouched.
+        apply_goal_command(&mut tracker, &GoalSlashCommand::Set { objective: "Ship it".into() }, 0);
+        assert!(goal_replacement_needs_confirmation(&tracker));
+        let err = commit_goal_command(&mut tracker, &replacement, 0, unconfirmed)
+            .err()
+            .expect("an active goal must refuse an unconfirmed replacement");
+        assert!(err.to_string().contains("confirm"), "{err:#}");
+        assert_eq!(tracker.objective(), Some("Ship it"));
+
+        assert!(tracker.pause(GoalPauseReason::User));
+        assert!(goal_replacement_needs_confirmation(&tracker));
+        assert!(commit_goal_command(&mut tracker, &replacement, 0, unconfirmed).is_err());
+        assert_eq!(tracker.objective(), Some("Ship it"));
+
+        let replaced = commit_goal_command(&mut tracker, &replacement, 0, confirmed).unwrap();
+        assert!(replaced.mutated);
+        assert_eq!(tracker.objective(), Some("Write docs"));
+        assert_eq!(tracker.status(), Some(vtcode_memory::GoalStatus::Active));
+
+        // Blocked, complete, and budget-limited goals read as settled to the
+        // user and can be replaced without a prompt.
+        assert!(tracker.pause_with_message(GoalPauseReason::ModelBlocked, "missing keys".into()));
+        assert_eq!(tracker.goal_snapshot().unwrap().state, GoalState::Blocked);
+        assert!(!goal_replacement_needs_confirmation(&tracker));
+        assert!(commit_goal_command(&mut tracker, &replacement, 0, unconfirmed).unwrap().mutated);
+
+        assert!(tracker.complete());
+        assert!(!goal_replacement_needs_confirmation(&tracker));
+        assert!(commit_goal_command(&mut tracker, &replacement, 0, unconfirmed).unwrap().mutated);
+
+        assert!(tracker.budget_limit());
+        assert!(!goal_replacement_needs_confirmation(&tracker));
+        assert!(commit_goal_command(&mut tracker, &replacement, 0, unconfirmed).unwrap().mutated);
     }
 
     #[test]

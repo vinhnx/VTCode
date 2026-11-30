@@ -78,7 +78,7 @@ elapsed time and token usage while active.
 | Command | Purpose |
 | --- | --- |
 | `/goal` | Show the thread goal (status, objective, elapsed time, token usage) |
-| `/goal <objective>` | Set (or replace) the goal and start working on it immediately |
+| `/goal <objective>` | Set a goal and start working; replacing an unfinished goal asks for confirmation |
 | `/goal pause` | Pause the loop (the clock stops) |
 | `/goal resume` | Resume a paused goal and continue working |
 | `/goal edit` | Show the saved objective (`/goal <text>` replaces it) |
@@ -87,10 +87,17 @@ elapsed time and token usage while active.
 
 While a goal is active, completed turns automatically continue toward the objective (up to the
 cross-turn budget; type `continue` to resume after it exhausts). Pausing, clearing, stopping, hard
-budget stops, and turns that ask for input all idle the loop instead of continuing. Pause prevents
+budget stops, and turns that ask for input all idle the loop instead of continuing. Stopping or
+interrupting a turn pauses the goal and freezes its elapsed timer; resume (`/goal resume` or the
+bar's Resume button) restarts the timer and submits a fresh continuation turn. Pause prevents
 the next automatic goal turn from starting. An already admitted turn can finish. The agent can
 complete the goal with `update_goal` using the activation ID from `get_goal`, or with
 `GOAL ACHIEVED:` followed by a same-line summary in the goal turn's verified final response.
+
+A goal that is still `Active` or `Paused` counts as unfinished: setting a new objective asks for
+confirmation before replacing it, in both the CLI and Desktop. Goals in `Complete`, `Blocked`, or
+budget-limited states can be replaced directly. In a headless session without an interactive
+picker, clear the current goal with `/goal clear` before setting a different one.
 
 A token budget set via `/goal budget` stops automatic goal continuations when usage reaches the
 cap at a turn boundary. Lowering the cap to recorded usage or below takes effect immediately.
