@@ -268,6 +268,67 @@ fn tracker_snapshots_prefer_explicit_counts_and_skip_malformed_rows() {
 }
 
 #[test]
+fn detached_activity_follows_a_non_verification_launch_without_a_poll() {
+    // The reported blocked-command shape is a verification command, but every
+    // yielded command must follow its own card. An inspection/run command must
+    // get live progress and one terminal update without broadening the
+    // verification-only result mapping (which would duplicate result rows).
+    let mut tracker = ExecutionContextTracker::default();
+    tracker.begin("session", "turn", "Follow", InputOrigin::User);
+    let args = json!({"command": "sleep 300"});
+    let mut started =
+        super::super::tool_started_event("inspect-call".into(), "exec_command", Some(&args), Some("inspect-call"));
+    tracker.annotate(&mut started);
+    assert!(tracker.exec_launches.is_empty(), "inspection must not enter the verifier mapping");
+    assert_eq!(tracker.detached_launches.len(), 1);
+
+    // The yield result only links the session: no duplicate result event.
+    assert!(
+        tracker
+            .exec_session_output_event(
+                "inspect-call",
+                "exec_command",
+                &args,
+                &json!({"session_id":"run-inspect","lifecycle_state":"running"}),
+            )
+            .is_none()
+    );
+    let output_item = format!("inspect-call{}", crate::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
+    let progress = tracker
+        .detached_exec_progress_event("run-inspect", "while-blocked\n".into())
+        .expect("live progress with no poll");
+    let ThreadEvent::ItemUpdated(updated) = progress else {
+        panic!("still-running progress must be item.updated")
+    };
+    assert_eq!(updated.item.id, output_item);
+    let ThreadItemDetails::ToolOutput(output) = updated.item.details else {
+        panic!("tool output expected")
+    };
+    assert_eq!(output.status, crate::exec::events::ToolCallStatus::InProgress);
+    assert!(output.output.contains("while-blocked"), "blocked line missing: {output:?}");
+
+    let terminal = tracker
+        .background_exec_output_event(&mut background("run-inspect", "exec:run-inspect", Some(0)))
+        .expect("terminal update with no poll");
+    let ThreadEvent::ItemCompleted(completed) = terminal else {
+        panic!("terminal output must be item.completed")
+    };
+    assert_eq!(completed.item.id, output_item);
+    let ThreadItemDetails::ToolOutput(output) = completed.item.details else {
+        panic!("tool output expected")
+    };
+    assert_eq!(output.exit_code, Some(0));
+    assert_eq!(output.status, crate::exec::events::ToolCallStatus::Completed);
+    assert!(tracker.detached_launches.is_empty(), "terminal must consume the detached mapping");
+    assert!(
+        tracker
+            .background_exec_output_event(&mut background("run-inspect", "exec:run-inspect", Some(0)))
+            .is_none(),
+        "a second terminal notice must not replay"
+    );
+}
+
+#[test]
 fn exec_session_mapping_is_bounded_and_isolates_actors_and_unrelated_sessions() {
     let mut tracker = ExecutionContextTracker::default();
     let original = tracker.begin("root", "turn-1", "Verify", InputOrigin::User);

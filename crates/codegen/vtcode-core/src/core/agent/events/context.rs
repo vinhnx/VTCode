@@ -138,8 +138,42 @@ pub fn decision_completed_event(event: &ThreadEvent) -> Option<ThreadEvent> {
 #[derive(Default)]
 pub struct ExecutionContextTracker {
     current: Option<ExecutionContext>,
+    /// Verifier launches: authoritative exec results are folded back onto the
+    /// original verification card. Deliberately verification-only — broadening
+    /// this list would make `record_exec_session_output` emit extra rows for
+    /// every command.
     exec_launches: VecDeque<ExecSessionLaunch>,
+    /// Every command launch, used only by detached observation. Keeps live
+    /// progress and terminal notices on the original card regardless of the
+    /// command's activity class, without changing the result-event fan-out.
+    detached_launches: VecDeque<ExecSessionLaunch>,
     lifecycle: crate::exec::events::LifecycleGuard,
+}
+
+/// Append a launch identity to one bounded index, deduplicating by call item
+/// and task/actor so re-annotated events cannot create a second mapping.
+fn track_exec_launch(
+    launches: &mut VecDeque<ExecSessionLaunch>,
+    call_item_id: String,
+    tool_call_id: Option<String>,
+    context: &ItemContext,
+) {
+    if launches.iter().any(|launch| {
+        launch.call_item_id == call_item_id
+            && launch.context.task_id == context.task_id
+            && launch.context.actor_id == context.actor_id
+    }) {
+        return;
+    }
+    if launches.len() == MAX_TRACKED_EXEC_LAUNCHES {
+        launches.pop_front();
+    }
+    launches.push_back(ExecSessionLaunch {
+        session_id: None,
+        call_item_id,
+        tool_call_id,
+        context: Box::new(context.clone()),
+    });
 }
 
 impl ExecutionContextTracker {
@@ -370,44 +404,38 @@ impl ExecutionContextTracker {
             return;
         };
         let Some(context) = item.context.as_ref() else { return };
-        if invocation.status == crate::exec::events::ToolCallStatus::Failed {
-            self.exec_launches.retain(|launch| {
+        let forget_launch = |launches: &mut VecDeque<ExecSessionLaunch>| {
+            launches.retain(|launch| {
                 launch.call_item_id != item.id
                     || launch.context.task_id != context.task_id
                     || launch.context.actor_id != context.actor_id
             });
+        };
+        if invocation.status == crate::exec::events::ToolCallStatus::Failed {
+            forget_launch(&mut self.exec_launches);
+            forget_launch(&mut self.detached_launches);
             return;
         }
-        if context.activity != Some(CommandActivity::Verification)
-            || !crate::tools::tool_intent::is_command_run_tool_call(&invocation.tool_name, args)
-            || item.id.len() > MAX_EXEC_ID_BYTES
-            || invocation.tool_call_id.as_ref().is_some_and(|id| id.len() > MAX_EXEC_ID_BYTES)
-            || [
+        let ids_within_bounds = item.id.len() <= MAX_EXEC_ID_BYTES
+            && !invocation.tool_call_id.as_ref().is_some_and(|id| id.len() > MAX_EXEC_ID_BYTES)
+            && [
                 &context.task_id,
                 &context.turn_id,
                 &context.actor_id,
                 &context.timestamp,
             ]
             .into_iter()
-            .any(|id| id.len() > MAX_EXEC_ID_BYTES)
-            || context.parent_actor_id.as_ref().is_some_and(|id| id.len() > MAX_EXEC_ID_BYTES)
-            || self.exec_launches.iter().any(|launch| {
-                launch.call_item_id == item.id
-                    && launch.context.task_id == context.task_id
-                    && launch.context.actor_id == context.actor_id
-            })
-        {
+            .all(|id| id.len() <= MAX_EXEC_ID_BYTES)
+            && !context.parent_actor_id.as_ref().is_some_and(|id| id.len() > MAX_EXEC_ID_BYTES);
+        if !ids_within_bounds || !crate::tools::tool_intent::is_command_run_tool_call(&invocation.tool_name, args) {
             return;
         }
-        if self.exec_launches.len() == MAX_TRACKED_EXEC_LAUNCHES {
-            self.exec_launches.pop_front();
+        // Detached observation follows every yielded command, whatever its
+        // activity class; verifier result folding stays verification-only.
+        track_exec_launch(&mut self.detached_launches, item.id.clone(), invocation.tool_call_id.clone(), context);
+        if context.activity == Some(CommandActivity::Verification) {
+            track_exec_launch(&mut self.exec_launches, item.id.clone(), invocation.tool_call_id.clone(), context);
         }
-        self.exec_launches.push_back(ExecSessionLaunch {
-            session_id: None,
-            call_item_id: item.id.clone(),
-            tool_call_id: invocation.tool_call_id.clone(),
-            context: context.clone(),
-        });
     }
 
     /// Link authoritative exec results to their original verifier invocation.
@@ -429,6 +457,27 @@ impl ExecutionContextTracker {
         {
             return None;
         }
+        let exit_code = output
+            .get("exit_code")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|code| i32::try_from(code).ok());
+        if is_launch {
+            // Link the live session for detached observation in every activity
+            // class. This emits no event, so non-verification commands do not
+            // gain a duplicate `record_exec_session_output` row.
+            let launch_position = self.detached_launches.iter().position(|launch| {
+                launch.context.actor_id == current.actor_id
+                    && launch.context.task_id == current.task_id
+                    && launch.call_item_id == call_item_id
+            });
+            if let Some(position) = launch_position {
+                if exit_code.is_some() || response_session.is_none() {
+                    self.detached_launches.remove(position);
+                } else {
+                    self.detached_launches[position].session_id = response_session.map(str::to_owned);
+                }
+            }
+        }
         let position = self.exec_launches.iter().position(|launch| {
             launch.context.actor_id == current.actor_id
                 && if is_launch {
@@ -437,10 +486,6 @@ impl ExecutionContextTracker {
                     requested_session.is_some() && launch.session_id.as_deref() == requested_session
                 }
         })?;
-        let exit_code = output
-            .get("exit_code")
-            .and_then(serde_json::Value::as_i64)
-            .and_then(|code| i32::try_from(code).ok());
         if exit_code == Some(0)
             && (output.get("success").and_then(serde_json::Value::as_bool) == Some(false)
                 || output.get("error").is_some_and(|error| !error.is_null()))
@@ -455,7 +500,8 @@ impl ExecutionContextTracker {
             self.exec_launches.get_mut(position)?.session_id = response_session.map(str::to_owned);
         }
         let payload = super::tool_output_payload_from_value(output);
-        self.exec_session_completion_event(
+        Self::exec_session_completion_event(
+            &mut self.exec_launches,
             position,
             exit_code,
             payload.spool_path.as_deref(),
@@ -470,10 +516,10 @@ impl ExecutionContextTracker {
             return None;
         }
         let current = self.current.as_ref()?;
-        let position = self.exec_launches.iter().position(|launch| {
+        let position = self.detached_launches.iter().position(|launch| {
             launch.context.actor_id == current.actor_id && launch.session_id.as_deref() == Some(session_id)
         })?;
-        self.exec_session_completion_event(position, None, None, output)
+        Self::exec_session_completion_event(&mut self.detached_launches, position, None, None, output)
     }
 
     /// Resolve raw subprocess completion facts through the same launch mapping.
@@ -507,7 +553,7 @@ impl ExecutionContextTracker {
             return None;
         }
         let current = self.current.as_ref()?;
-        let position = self.exec_launches.iter().position(|launch| {
+        let position = self.detached_launches.iter().position(|launch| {
             launch.context.actor_id == current.actor_id && launch.session_id.as_deref() == Some(session_id)
         })?;
         let rendered_output = output_override
@@ -515,7 +561,13 @@ impl ExecutionContextTracker {
             .filter(|text| !text.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(|| harness.message.clone().unwrap_or_default());
-        let output = self.exec_session_completion_event(position, harness.exit_code, spool_path, rendered_output)?;
+        let output = Self::exec_session_completion_event(
+            &mut self.detached_launches,
+            position,
+            harness.exit_code,
+            spool_path,
+            rendered_output,
+        )?;
         if let ThreadEvent::ItemCompleted(crate::exec::events::ItemCompletedEvent { item })
         | ThreadEvent::ItemUpdated(crate::exec::events::ItemUpdatedEvent { item }) = &output
         {
@@ -525,13 +577,13 @@ impl ExecutionContextTracker {
     }
 
     fn exec_session_completion_event(
-        &mut self,
+        launches: &mut VecDeque<ExecSessionLaunch>,
         position: usize,
         exit_code: Option<i32>,
         spool_path: Option<&str>,
         output: String,
     ) -> Option<ThreadEvent> {
-        let launch = self.exec_launches.get(position)?;
+        let launch = launches.get(position)?;
         let status = match exit_code {
             Some(0) => crate::exec::events::ToolCallStatus::Completed,
             Some(_) => crate::exec::events::ToolCallStatus::Failed,
@@ -554,7 +606,7 @@ impl ExecutionContextTracker {
             completed.item.context = Some(context);
         }
         if exit_code.is_some() {
-            self.exec_launches.remove(position);
+            launches.remove(position);
             return Some(event);
         }
         // Still running: a progress snapshot is `item.updated`. Emitting

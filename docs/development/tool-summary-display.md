@@ -106,6 +106,12 @@ web search, file changes) and MCP calls; the tool phrases themselves are English
 transcript's completed-row headlines. CLI shimmer detection recognizes these present-continuous
 verbs so `Updating task tracker` animates like the old `Running …` labels.
 
+A command that yields while still running (for example one blocked on another process's Cargo lock)
+is observed without a user-initiated poll: coalesced live progress and one terminal notice land on
+the original command card. This applies to every yielded command, not just verification commands;
+a separate bounded index keeps that mapping off the verification-only result fan-out so ordinary
+commands do not gain duplicate result rows.
+
 ## Exec-session calls (`write_stdin` and the session readers)
 
 Exec-session calls repeat on every poll or wait of a long command, so their transcript rows stay minimal: the session
