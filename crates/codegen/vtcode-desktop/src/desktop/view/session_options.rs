@@ -45,7 +45,10 @@ impl DesktopView {
             && let Some(key) = self.permission_workspace_key()
             && self.preferences.note_onboarding_choice(&key, permission, agent_mode)
         {
-            self.preferences.save();
+            if let Err(error) = self.preferences.try_save() {
+                self.error =
+                    Some(rust_i18n::t!("app.welcome.onboarding_save_failed", error = error.to_string()).to_string());
+            }
             cx.notify();
         }
         applied

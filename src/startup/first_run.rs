@@ -18,13 +18,22 @@ use vtcode_core::{initialize_dot_folder, update_model_preference};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::first_run_prompts::{
-    default_model_for_provider, prompt_agent_mode, prompt_api_key_interactive, prompt_bundled_skills_consent,
-    prompt_lightweight_model, prompt_model, prompt_permission_mode, prompt_persistent_memory, prompt_provider,
-    prompt_reasoning_effort, prompt_trust, resolve_bundled_skills_answer, resolve_initial_persistent_memory_enabled,
-    resolve_initial_provider,
+    default_model_for_provider, is_setup_interrupted, prompt_agent_mode, prompt_api_key_interactive,
+    prompt_bundled_skills_consent, prompt_lightweight_model, prompt_model, prompt_permission_mode,
+    prompt_persistent_memory, prompt_provider, prompt_reasoning_effort, prompt_trust, resolve_bundled_skills_answer,
+    resolve_initial_persistent_memory_enabled, resolve_initial_provider,
 };
 use vtcode_config::consent::BUNDLED_SKILLS_SETTING_PATH;
 use vtcode_config::core::permissions::DefaultPermissionMode;
+
+/// Whether the wizard finished and wrote its configuration, or the user
+/// paused it. Cancellation is not a startup error: no workspace state has
+/// been committed and `vtcode setup` can resume at any time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SetupOutcome {
+    Completed,
+    Paused,
+}
 
 /// Drive the first-run interactive setup wizard when a workspace lacks VT Code artifacts.
 pub(crate) async fn maybe_run_first_run_setup(args: &Cli, workspace: &Path, config: &mut VTCodeConfig) -> Result<bool> {
@@ -36,12 +45,13 @@ pub(crate) async fn maybe_run_first_run_setup(args: &Cli, workspace: &Path, conf
         return Ok(false);
     }
 
-    // If the user has a configuration file, they are configured: do not run
-    // first-run setup even if this workspace lacks vtcode.toml. (Checking the
-    // effective provider/model fields cannot work here — struct defaults fill
-    // them on every fresh install, which previously made this wizard
-    // unreachable.)
-    if user_config_exists() {
+    // A user config file alone does not mean the user is configured: a theme
+    // preference or a partial repair can create it without any provider
+    // choice. The wizard is unreachable when we check effective fields
+    // (struct defaults fill them on every install), so check for an explicit
+    // provider choice in any enabled layer instead. This is also the signal
+    // the Desktop client receives as `setupCompleted`.
+    if provider_choice_recorded(workspace) {
         return Ok(false);
     }
 
@@ -64,40 +74,49 @@ pub(crate) async fn maybe_run_first_run_setup(args: &Cli, workspace: &Path, conf
     let full_auto_requested = args.full_auto.is_some();
     let non_interactive = args.skip_confirmations || full_auto_requested;
     let mode = if non_interactive {
-        SetupMode::NonInteractive {
-            full_auto: full_auto_requested,
-            skip_confirmations: args.skip_confirmations,
-        }
+        SetupMode::NonInteractive
     } else {
         SetupMode::Interactive
     };
 
-    run_first_run_setup(workspace, config, mode).await?;
-    Ok(true)
+    let outcome = run_first_run_setup(workspace, config, mode).await?;
+    Ok(outcome == SetupOutcome::Completed)
 }
 
 enum SetupMode {
     Interactive,
-    NonInteractive { full_auto: bool, skip_confirmations: bool },
+    NonInteractive,
 }
 
-/// Interactive wizard steps, in prompt order. The consent step keeps its
-/// number even when a prior answer short-circuits it, so progress stays
-/// truthful across reruns.
-const TOTAL_SETUP_STEPS: u8 = 10;
+/// Interactive wizard steps, in prompt order. Kept as one table so the
+/// progress counter cannot drift from the prompts when steps are added or
+/// reordered. Steps whose answer is discovered rather than asked still render
+/// a confirmation line, so their number remains truthful.
+const SETUP_STEP_TITLES: [&str; 10] = [
+    "Provider",
+    "API key",
+    "Model",
+    "Lightweight model",
+    "Reasoning effort",
+    "Persistent memory",
+    "Workspace trust",
+    "Permission mode",
+    "Agent mode",
+    "Bundled skills",
+];
 
 fn step_header(current: u8, title: &str) -> String {
-    format!("Step {current} of {TOTAL_SETUP_STEPS} — {title}")
+    format!("Step {current} of {} — {title}", SETUP_STEP_TITLES.len())
 }
 
-/// Whether the user layer has a configuration file. Absent on a truly fresh
-/// install; present once the user has configured anything (including a prior
-/// wizard run, which records the chosen provider/model there).
-fn user_config_exists() -> bool {
-    match vtcode_commons::VtCodePaths::resolve() {
-        Ok(paths) => paths.config_file().exists(),
+/// Whether the user already made an explicit provider choice in any enabled
+/// config layer. Struct defaults always populate `agent.provider`, so only
+/// an explicit key counts; resolving failures fail closed (skip the wizard).
+fn provider_choice_recorded(workspace: &Path) -> bool {
+    match ConfigManager::load_from_workspace(workspace) {
+        Ok(manager) => manager.has_explicit_dotted_key("agent.provider"),
         Err(error) => {
-            tracing::warn!(%error, "Could not resolve user config path; skipping first-run setup");
+            tracing::warn!(%error, "Could not load configuration; skipping first-run setup");
             true
         }
     }
@@ -116,21 +135,18 @@ fn is_fresh_workspace(workspace: &Path) -> bool {
     !config_path.exists() && !dot_dir.exists()
 }
 
-async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: SetupMode) -> Result<()> {
+async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: SetupMode) -> Result<SetupOutcome> {
     initialize_dot_folder().await.ok();
 
     if !workspace.exists() {
         return Err(anyhow!("Workspace '{}' does not exist for setup", workspace.display()));
     }
 
-    let workspace_dot_dir = workspace.join(".vtcode");
-    ensure_dir_exists_sync(&workspace_dot_dir)
-        .with_context(|| format!("Failed to create workspace .vtcode directory at {}", workspace_dot_dir.display()))?;
-
+    // Do not create workspace artifacts before answers are committed. A
+    // cancelled or failed wizard must leave the workspace fresh so the
+    // automatic first-run path can offer setup again on the next launch.
     let mut renderer = AnsiRenderer::stdout();
-    renderer.line(MessageStyle::Info, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")?;
-    renderer.line(MessageStyle::Info, "  VT Code - First-time setup wizard")?;
-    renderer.line(MessageStyle::Info, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")?;
+    renderer.line(MessageStyle::Status, "VT Code — First-time setup wizard")?;
 
     // Discover providers that already have a usable credential (shell-exported
     // env vars, loaded .env, OS keyring, OAuth, managed auth, or local). This
@@ -159,7 +175,19 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
     .await
     .unwrap_or_default();
 
-    let (provider, model, lightweight_model, reasoning, persistent_memory, trust, permission_mode, agent_name, consent) =
+    type SetupAnswers = (
+        Provider,
+        String,
+        String,
+        ReasoningEffortLevel,
+        bool,
+        WorkspaceTrustLevel,
+        DefaultPermissionMode,
+        String,
+        Option<bool>,
+        bool,
+    );
+    let answers = (|| -> Result<SetupAnswers> {
         match mode {
             SetupMode::Interactive => {
                 renderer.line(
@@ -169,49 +197,60 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 renderer.line(MessageStyle::Status, "Press Enter to accept the suggested value in brackets.")?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(1, "Provider"))?;
-                let provider = resolve_initial_provider(config, &discovered);
-                let provider = prompt_provider(&mut renderer, provider, &discovered, &config.providers_whitelist)?;
+                renderer.line(MessageStyle::Status, &step_header(1, SETUP_STEP_TITLES[0]))?;
+                let initial_provider = resolve_initial_provider(config, &discovered);
+                let custom_provider = config
+                    .custom_provider(config.agent.provider.trim())
+                    .map(|provider| provider.name.clone());
+                let provider_choice = prompt_provider(
+                    &mut renderer,
+                    initial_provider,
+                    &discovered,
+                    &config.providers_whitelist,
+                    custom_provider.as_deref(),
+                )?;
+                let keep_custom_provider = provider_choice.is_none();
+                let provider = provider_choice.unwrap_or(initial_provider);
                 renderer.line(MessageStyle::Info, "")?;
 
                 // Interactive API key entry — skips the paste prompt when the key is
                 // already in the environment or OS keyring; stores pasted keys in
                 // the OS keyring (not workspace .env).
-                renderer.line(MessageStyle::Status, &step_header(2, "API key"))?;
+                renderer.line(MessageStyle::Status, &step_header(2, SETUP_STEP_TITLES[1]))?;
                 prompt_api_key_interactive(&mut renderer, provider, storage_mode)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(3, "Model"))?;
+                renderer.line(MessageStyle::Status, &step_header(3, SETUP_STEP_TITLES[2]))?;
                 let default_model = default_model_for_provider(provider);
                 let model = prompt_model(&mut renderer, provider, default_model)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(4, "Lightweight model"))?;
+                renderer.line(MessageStyle::Status, &step_header(4, SETUP_STEP_TITLES[3]))?;
                 let lightweight_model = prompt_lightweight_model(&mut renderer, provider, &model)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(5, "Reasoning effort"))?;
+                renderer.line(MessageStyle::Status, &step_header(5, SETUP_STEP_TITLES[4]))?;
                 let reasoning = prompt_reasoning_effort(&mut renderer, config.agent.reasoning_effort)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(6, "Persistent memory"))?;
+                renderer.line(MessageStyle::Status, &step_header(6, SETUP_STEP_TITLES[5]))?;
                 let persistent_memory =
                     prompt_persistent_memory(&mut renderer, resolve_initial_persistent_memory_enabled(config))?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(7, "Workspace trust"))?;
+                renderer.line(MessageStyle::Status, &step_header(7, SETUP_STEP_TITLES[6]))?;
                 let trust = prompt_trust(&mut renderer, WorkspaceTrustLevel::ToolsPolicy)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(8, "Permission mode"))?;
+                renderer.line(MessageStyle::Status, &step_header(8, SETUP_STEP_TITLES[7]))?;
                 let permission_mode = prompt_permission_mode(&mut renderer, config.permissions.default_mode)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(9, "Agent mode"))?;
+                renderer.line(MessageStyle::Status, &step_header(9, SETUP_STEP_TITLES[8]))?;
                 let agent_name = prompt_agent_mode(&mut renderer, &agent_specs, &config.default_primary_agent)?;
                 renderer.line(MessageStyle::Info, "")?;
 
-                renderer.line(MessageStyle::Status, &step_header(10, "Bundled skills"))?;
+                renderer.line(MessageStyle::Status, &step_header(10, SETUP_STEP_TITLES[9]))?;
                 let consent = match prior_consent {
                     Some(allowed) => {
                         renderer.line(
@@ -228,7 +267,7 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                     }
                 };
 
-                (
+                Ok((
                     provider,
                     model,
                     lightweight_model,
@@ -238,12 +277,17 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                     permission_mode,
                     agent_name,
                     Some(consent),
-                )
+                    keep_custom_provider,
+                ))
             }
-            SetupMode::NonInteractive { full_auto, skip_confirmations } => {
+            SetupMode::NonInteractive => {
                 renderer.line(
                     MessageStyle::Status,
                     "Non-interactive setup flags detected. Applying defaults without prompts.",
+                )?;
+                renderer.line(
+                    MessageStyle::Info,
+                    "Flags apply to this run only; persisted defaults are not weakened by them.",
                 )?;
                 renderer.line(MessageStyle::Info, "")?;
 
@@ -253,18 +297,10 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 let lightweight_model = String::new();
                 let reasoning = config.agent.reasoning_effort;
                 let persistent_memory = resolve_initial_persistent_memory_enabled(config);
-                let trust = if full_auto {
-                    WorkspaceTrustLevel::FullAuto
-                } else {
-                    WorkspaceTrustLevel::ToolsPolicy
-                };
-                // Honor the flags that selected non-interactive setup so the
-                // persisted default matches this run's behavior.
-                let permission_mode = if full_auto || skip_confirmations {
-                    DefaultPermissionMode::AutoApprove
-                } else {
-                    DefaultPermissionMode::Ask
-                };
+                // One-shot CLI flags change this run's policy through
+                // `StartupPolicy`; they must never become the user's durable
+                // trust or permission default for later sessions/workspaces.
+                let (trust, permission_mode) = resolve_non_interactive_defaults(config);
                 let agent_name = config.default_primary_agent.clone();
 
                 renderer.line(MessageStyle::Info, &format!("Provider: {}", provider.label()))?;
@@ -294,7 +330,7 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 }
                 renderer.line(MessageStyle::Info, "")?;
 
-                (
+                Ok((
                     provider,
                     model,
                     lightweight_model,
@@ -304,9 +340,34 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                     permission_mode,
                     agent_name,
                     prior_consent,
-                )
+                    false,
+                ))
             }
-        };
+        }
+    })();
+    let (
+        provider,
+        model,
+        lightweight_model,
+        reasoning,
+        persistent_memory,
+        trust,
+        permission_mode,
+        agent_name,
+        consent,
+        keep_custom_provider,
+    ) = match answers {
+        Ok(answers) => answers,
+        Err(error) if is_setup_interrupted(&error) => {
+            renderer.line(MessageStyle::Status, "Setup paused — nothing was saved. Run `vtcode setup` to continue.")?;
+            return Ok(SetupOutcome::Paused);
+        }
+        Err(error) => return Err(error),
+    };
+
+    let workspace_dot_dir = workspace.join(".vtcode");
+    ensure_dir_exists_sync(&workspace_dot_dir)
+        .with_context(|| format!("Failed to create workspace .vtcode directory at {}", workspace_dot_dir.display()))?;
 
     let selected_config_path = vtcode_config::loader::explicit_config_path();
     let is_explicit_config = selected_config_path.is_some();
@@ -314,9 +375,18 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
     renderer.line(MessageStyle::Status, &format!("Saving your configuration to {} ...", config_path.display()))?;
 
     // Compute provider key once to avoid repeated allocations from `to_string()`.
-    let provider_key = provider.to_string();
-    // Set API key environment name from provider defaults; do this once to avoid recomputing.
-    config.agent.api_key_env = provider.default_api_key_env().to_owned();
+    // A kept custom provider is opaque to the built-in picker: restore its
+    // exact name after apply_selection so an explicit rerun cannot clobber it.
+    let original_provider = config.agent.provider.clone();
+    let provider_key = resolve_provider_key(provider, &original_provider, keep_custom_provider);
+    if keep_custom_provider {
+        renderer.line(
+            MessageStyle::Info,
+            &format!("Keeping custom provider '{original_provider}'. Change its model in vtcode.toml if needed."),
+        )?;
+    } else {
+        config.agent.api_key_env = provider.default_api_key_env().to_owned();
+    }
     apply_selection(
         config,
         &provider_key,
@@ -327,6 +397,9 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
         permission_mode,
         &agent_name,
     );
+    if keep_custom_provider {
+        config.agent.provider = original_provider;
+    }
 
     let save_result = if is_explicit_config {
         ConfigManager::save_config_to_path(&config_path, config)
@@ -393,13 +466,10 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
         bundled_skills_consent: consent,
     };
     render_setup_summary(&mut renderer, &summary)?;
-    renderer.line(
-        MessageStyle::Status,
-        "Tip: run `vtcode setup` anytime to rerun this setup and refresh other workspace defaults.",
-    )?;
+    renderer.line(MessageStyle::Status, super::SETUP_RERUN_HINT)?;
     renderer.line(MessageStyle::Info, "")?;
 
-    Ok(())
+    Ok(SetupOutcome::Completed)
 }
 
 fn apply_selection(
@@ -449,51 +519,32 @@ fn render_setup_summary(renderer: &mut AnsiRenderer, summary: &SetupSummary) -> 
 }
 
 fn setup_summary_lines(summary: &SetupSummary) -> Vec<(MessageStyle, String)> {
-    let mut lines = Vec::with_capacity(16);
-    lines.push((
-        MessageStyle::Status,
-        format!(
-            "Setup complete. Provider: {} • Model: {} • Lightweight: {} • Reasoning: {}",
-            summary.provider.label(),
-            summary.model,
-            lightweight_model_label(summary.lightweight_model, summary.model),
-            summary.reasoning.as_str()
-        ),
-    ));
-    lines.push((
-        MessageStyle::Info,
-        format!(
-            "Primary agent: {} • Persistent memory: {} • Trust: {} • Permissions: {}",
-            summary.agent_name,
-            persistent_memory_label(summary.persistent_memory_enabled),
-            trust_label(summary.trust),
-            permission_mode_label(summary.permission_mode),
-        ),
-    ));
-    lines.push((MessageStyle::Status, format!("Auth: {}", api_key_hint(summary.provider, summary.storage_mode))));
-    lines.push((MessageStyle::Info, format!("Bundled skills: {}", consent_label(summary.bundled_skills_consent))));
-    lines.push((MessageStyle::Info, vtcode_config::consent::CONSENT_MCP_DISCLOSURE.to_string()));
-    lines.push((MessageStyle::Status, "What's available now:".to_string()));
-    lines.extend(
-        capability_highlight_lines(summary.persistent_memory_enabled)
-            .into_iter()
-            .map(|line| (MessageStyle::Info, line)),
-    );
-    lines
-}
-
-fn capability_highlight_lines(persistent_memory_enabled: bool) -> Vec<String> {
+    // The capability tour lives in the session's welcome highlights; a wall
+    // of tips after ten prompts only buries the decisions the user just made.
     vec![
-        "- Use `/plan` for read-only planning, then finish planning before implementation.".to_string(),
-        "- Auto permission review uses classifier-backed checks inside the normal session. `--full-auto` is separate and uses the explicit `[automation.full_auto]` allow-list.".to_string(),
-        format!(
-            "- Persistent repository memory is {} for this workspace. Change `[features].memories` or `agent.persistent_memory.enabled` later in `vtcode.toml` if you want a different default.",
-            persistent_memory_label(persistent_memory_enabled).to_ascii_lowercase()
+        (
+            MessageStyle::Status,
+            format!(
+                "Setup complete. Provider: {} • Model: {} • Lightweight: {} • Reasoning: {}",
+                summary.provider.label(),
+                summary.model,
+                lightweight_model_label(summary.lightweight_model, summary.model),
+                summary.reasoning.as_str()
+            ),
         ),
-        "- Subagents let you delegate bounded work; use `/agent` or the Local Agents drawer.".to_string(),
-        "- Skills add reusable capabilities; browse them with `/skills` or the CLI skills commands.".to_string(),
-        "- Prompt suggestions and the lightweight model route help with faster suggestions, memory triage, and smaller delegated tasks.".to_string(),
-        "- Granular permissions are configured with `[permissions]` defaults and allow/ask/auto/deny lists in `vtcode.toml`.".to_string(),
+        (
+            MessageStyle::Info,
+            format!(
+                "Primary agent: {} • Persistent memory: {} • Trust: {} • Permissions: {}",
+                summary.agent_name,
+                persistent_memory_label(summary.persistent_memory_enabled),
+                trust_label(summary.trust),
+                permission_mode_label(summary.permission_mode),
+            ),
+        ),
+        (MessageStyle::Status, format!("Auth: {}", api_key_hint(summary.provider, summary.storage_mode))),
+        (MessageStyle::Info, format!("Bundled skills: {}", consent_label(summary.bundled_skills_consent))),
+        (MessageStyle::Info, vtcode_config::consent::CONSENT_MCP_DISCLOSURE.to_string()),
     ]
 }
 
@@ -578,7 +629,7 @@ fn render_discovery_summary(renderer: &mut AnsiRenderer, discovered: &[Discovere
         renderer.line(
             MessageStyle::Info,
             &format!(
-                "No provider API keys found in your environment or OS keyring. You can add one with `/secret`, export one (e.g. in ~/.zshrc) and re-run /init, or press Enter to skip.{local_hint}"
+                "No provider API keys found in your environment or OS keyring. You can add one with `/secret`, export one (e.g. in ~/.zshrc) and rerun `vtcode setup`, or press Enter to skip.{local_hint}"
             ),
         )?;
     } else {
@@ -600,6 +651,23 @@ fn render_discovery_summary(renderer: &mut AnsiRenderer, discovered: &[Discovere
     Ok(())
 }
 
+/// Non-interactive setup records the user's configured defaults, not the
+/// one-shot flags that selected this mode. Keeping this pure makes the
+/// "flags are session-only" contract directly testable.
+fn resolve_non_interactive_defaults(config: &VTCodeConfig) -> (WorkspaceTrustLevel, DefaultPermissionMode) {
+    (WorkspaceTrustLevel::ToolsPolicy, config.permissions.default_mode)
+}
+
+/// The provider string written to config. A kept custom provider is opaque to
+/// the built-in picker, so its original name wins over the picker's default.
+fn resolve_provider_key(provider: Provider, original: &str, keep_custom: bool) -> String {
+    if keep_custom {
+        original.to_owned()
+    } else {
+        provider.to_string()
+    }
+}
+
 fn trust_label(level: WorkspaceTrustLevel) -> &'static str {
     match level {
         WorkspaceTrustLevel::ToolsPolicy => "Tools policy",
@@ -616,7 +684,8 @@ fn permission_mode_label(mode: DefaultPermissionMode) -> &'static str {
 
 /// Explicit re-run entry for `vtcode setup`: same wizard, no freshness gate.
 pub(crate) async fn run_setup_wizard(workspace: &Path, config: &mut VTCodeConfig) -> Result<()> {
-    run_first_run_setup(workspace, config, SetupMode::Interactive).await
+    let _outcome = run_first_run_setup(workspace, config, SetupMode::Interactive).await?;
+    Ok(())
 }
 
 fn consent_label(consent: Option<bool>) -> &'static str {

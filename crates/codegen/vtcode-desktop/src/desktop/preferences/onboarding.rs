@@ -33,6 +33,16 @@ impl Preferences {
         self.workspace_onboarding.get(key).is_some_and(|state| state.done)
     }
 
+    /// How many of the two actionable recommendations this workspace has
+    /// confirmed, for visible progress on the panel.
+    pub(in crate::desktop) fn onboarding_progress(&self, key: &str) -> (usize, usize) {
+        let chosen = self
+            .workspace_onboarding
+            .get(key)
+            .map_or(0, |state| usize::from(state.permission_confirmed) + usize::from(state.agent_mode_confirmed));
+        (chosen, 2)
+    }
+
     /// Record an explicit recommendation choice made while the onboarding
     /// panel is visible. Returns whether persistence is needed so callers
     /// only write when the state actually changed.

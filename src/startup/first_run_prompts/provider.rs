@@ -97,12 +97,17 @@ pub(crate) fn resolve_initial_provider(config: &VTCodeConfig, discovered: &[Disc
     whitelisted.into_iter().next().unwrap_or(hardcoded_default)
 }
 
+/// Prompt for the default provider. `custom_provider` is the name of an
+/// explicitly configured custom provider; when present the picker offers a
+/// "keep" choice so an explicit `vtcode setup` rerun cannot silently replace
+/// it with a built-in default. `Ok(None)` means "keep the custom provider".
 pub(crate) fn prompt_provider(
     renderer: &mut AnsiRenderer,
     default: Provider,
     discovered: &[DiscoveredProvider],
     whitelist: &[String],
-) -> Result<Provider> {
+    custom_provider: Option<&str>,
+) -> Result<Option<Provider>> {
     renderer.line(MessageStyle::Status, "Choose your default provider:")?;
     let all = Provider::all_providers();
     let available: Vec<Provider> = if whitelist.is_empty() {
@@ -114,14 +119,14 @@ pub(crate) fn prompt_provider(
     };
     let providers = sort_providers_by_readiness(available, discovered);
 
-    match select_provider_with_ratatui(&providers, default, discovered) {
+    match select_provider_with_ratatui(&providers, default, discovered, custom_provider) {
         Ok(provider) => Ok(provider),
         Err(error) => {
             renderer.line(
                 MessageStyle::Warning,
                 &format!("Interactive setup could not continue. Enter the value manually.\n{error}"),
             )?;
-            prompt_provider_text(renderer, &providers, default, discovered)
+            prompt_provider_text(renderer, &providers, default, discovered, custom_provider)
         }
     }
 }
@@ -167,6 +172,34 @@ fn provider_entries(providers: &[Provider], discovered: &[DiscoveredProvider]) -
         .collect()
 }
 
+/// Where the picker's cursor starts. A custom provider's "keep" row is the
+/// announced default, so it must own the cursor; otherwise the cursor follows
+/// the first ready (env/workspace/keyring/OAuth) provider so Enter accepts a
+/// key the user already exported. Pure so both branches can be pinned.
+fn provider_default_index(
+    providers: &[Provider],
+    default: Provider,
+    discovered: &[DiscoveredProvider],
+    keep_custom: bool,
+) -> usize {
+    if keep_custom {
+        return 0;
+    }
+    discovered
+        .iter()
+        .find(|d| {
+            matches!(
+                d.source,
+                CredentialSource::Env
+                    | CredentialSource::Workspace
+                    | CredentialSource::SecureStorage
+                    | CredentialSource::OAuth
+            )
+        })
+        .and_then(|d| providers.iter().position(|p| *p == d.provider))
+        .unwrap_or_else(|| providers.iter().position(|provider| *provider == default).unwrap_or(0))
+}
+
 /// Build the per-provider readiness marker shown under the provider name.
 /// Surfaces the *specific* env var that was discovered so the user knows
 /// exactly what vtcode read (e.g. `GOOGLE_API_KEY` vs `GEMINI_API_KEY`).
@@ -197,7 +230,11 @@ fn prompt_provider_text(
     providers: &[Provider],
     default: Provider,
     discovered: &[DiscoveredProvider],
-) -> Result<Provider> {
+    custom_provider: Option<&str>,
+) -> Result<Option<Provider>> {
+    if let Some(name) = custom_provider {
+        renderer.line(MessageStyle::Info, &format!("   0. Keep current custom provider ({name})"))?;
+    }
     for (index, provider) in providers.iter().enumerate() {
         let marker = match find_discovered(discovered, *provider).map(|d| d.source) {
             Some(
@@ -212,21 +249,24 @@ fn prompt_provider_text(
         renderer.line(MessageStyle::Info, &format!("  {:>2}. {}{marker}", index + 1, provider.label()))?;
     }
 
-    let default_label = default.to_string();
+    let default_label = custom_provider.map_or_else(|| default.to_string(), |name| format!("keep {name}"));
 
     loop {
         let input = prompt_with_placeholder(&format!("Provider [{default_label}]"))?;
         let trimmed = input.trim();
         if trimmed.is_empty() {
-            return Ok(default);
+            return Ok(if custom_provider.is_some() { None } else { Some(default) });
+        }
+        if custom_provider.is_some() && matches!(trimmed, "0" | "k" | "keep") {
+            return Ok(None);
         }
 
         if let Some(provider) = select_numbered_option(providers, trimmed) {
-            return Ok(*provider);
+            return Ok(Some(*provider));
         }
 
         match Provider::from_str(trimmed) {
-            Ok(provider) => return Ok(provider),
+            Ok(provider) => return Ok(Some(provider)),
             Err(err) => {
                 renderer.line(MessageStyle::Error, &format!("{err}. Please choose a valid provider."))?;
             }
@@ -238,33 +278,30 @@ fn select_provider_with_ratatui(
     providers: &[Provider],
     default: Provider,
     discovered: &[DiscoveredProvider],
-) -> Result<Provider> {
-    let entries = provider_entries(providers, discovered);
+    custom_provider: Option<&str>,
+) -> Result<Option<Provider>> {
+    let keep_offset = usize::from(custom_provider.is_some());
+    let mut entries = Vec::with_capacity(providers.len() + keep_offset);
+    if let Some(name) = custom_provider {
+        entries.push(SelectionEntry::new(
+            format!("Keep current custom provider ({name})"),
+            Some("No provider change".to_owned()),
+        ));
+    }
+    entries.extend(provider_entries(providers, discovered));
 
-    // Default the cursor to the first ready (env/workspace/keyring/OAuth) provider so the
-    // user can just press Enter when their key is already exported. After
-    // `sort_providers_by_readiness` this is typically index 0, but search
-    // explicitly in case the reordered list's first entry is tier 1/2.
-    let default_index = discovered
-        .iter()
-        .find(|d| {
-            matches!(
-                d.source,
-                CredentialSource::Env
-                    | CredentialSource::Workspace
-                    | CredentialSource::SecureStorage
-                    | CredentialSource::OAuth
-            )
-        })
-        .and_then(|d| providers.iter().position(|p| *p == d.provider))
-        .unwrap_or_else(|| providers.iter().position(|provider| *provider == default).unwrap_or(0));
-
+    let default_index = provider_default_index(providers, default, discovered, custom_provider.is_some());
+    let default_label = custom_provider
+        .map(|name| format!("keep {name}"))
+        .unwrap_or_else(|| default.label().to_owned());
     let instructions = format!(
-        "Default: {}. Use ↑/↓ or j/k to choose, Enter to confirm, Esc to keep the default. ✓ = ready to use, • = ready (local/managed).",
-        default.label()
+        "Default: {default_label}. Use ↑/↓ or j/k to choose, Enter to confirm, Esc to keep the default. ✓ = ready to use, • = ready (local/managed)."
     );
     let selected_index = run_selection("Providers", &instructions, &entries, default_index)?;
-    Ok(providers[selected_index])
+    if keep_offset == 1 && selected_index == 0 {
+        return Ok(None);
+    }
+    Ok(providers.get(selected_index - keep_offset).copied())
 }
 
 #[cfg(test)]
@@ -305,6 +342,20 @@ mod tests {
         assert_eq!(entries[2].title, "Ollama");
         let ollama_desc = entries[2].description.as_ref().expect("Ollama should be marked");
         assert!(ollama_desc.starts_with("•"), "Ollama (local) description should start with •: {ollama_desc}");
+    }
+
+    #[test]
+    fn custom_provider_keep_row_owns_the_default_cursor() {
+        let providers = [Provider::Anthropic, Provider::OpenAI, Provider::Ollama];
+        let ready = vec![DiscoveredProvider {
+            provider: Provider::OpenAI,
+            source: CredentialSource::Env,
+            env_var: Some("OPENAI_API_KEY"),
+        }];
+
+        assert_eq!(provider_default_index(&providers, Provider::Anthropic, &ready, true), 0);
+        assert_eq!(provider_default_index(&providers, Provider::Anthropic, &ready, false), 1);
+        assert_eq!(provider_default_index(&providers, Provider::Anthropic, &[], false), 0);
     }
 
     #[test]

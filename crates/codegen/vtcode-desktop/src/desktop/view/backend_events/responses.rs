@@ -82,6 +82,7 @@ impl DesktopView {
             protocol::method::CONFIG_DISCOVER => {
                 self.configuration = serde_json::from_value::<ConfigurationSnapshot>(result).ok();
                 self.sync_cli_theme(cx);
+                self.sync_onboarding_with_cli_setup(cx);
                 self.restore_workspace_permission(cx);
                 if self.credentials_missing() {
                     self.set_provider_auth_error();

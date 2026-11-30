@@ -271,6 +271,16 @@ desktop `diagnostics/checkup` + `diagnostics/apply` methods are thin renderers o
 to native UI and must never reach `apply_setup_repair`, which bails on them. Detection fails closed (unknown states
 yield no repairs); file repairs skip symlinks and explicit-override sessions.
 
+## First-run wizard commits last and flags stay session-only
+
+`maybe_run_first_run_setup` gates on an explicit provider choice in any enabled config layer, not on the mere
+existence of a user config file (a theme-only file must not suppress setup). `run_first_run_setup` creates the
+workspace `.vtcode` directory only after every answer is collected, and maps Ctrl+C to a paused outcome, so a
+cancelled run leaves the workspace fresh and retryable. `--full-auto`/`--skip-confirmations` select a
+non-interactive wizard run but never persist `AutoApprove` or `FullAuto` trust: those flags affect only that
+session through `StartupPolicy`. An explicit custom provider gets a "keep" choice in the picker; accepting it
+preserves the exact configured provider name.
+
 ## First-run consent answers live in the user layer
 
 The bundled-skills consent answer is home-scoped, so the first-run wizard persists it via `ConfigService::write`

@@ -40,6 +40,14 @@ fn bundled_skills_consent(workspace: &Path) -> Option<protocol::BundledSkillsCon
     })
 }
 
+/// Whether the CLI setup wizard already completed for this workspace. The
+/// wizard writes an explicit workspace-layer `agent.provider`; deriving state
+/// from it avoids a second marker that could drift from the real config.
+fn setup_completed(workspace: &Path) -> bool {
+    ConfigManager::load_from_workspace(workspace)
+        .is_ok_and(|manager| manager.has_explicit_dotted_key_in_workspace("agent.provider"))
+}
+
 /// Credentials resolved when a `config/select` override was applied. A provider
 /// switch must re-resolve: reusing the boot provider's key would authenticate
 /// every later turn as the wrong provider (or with an empty key when the
@@ -216,6 +224,7 @@ pub(super) async fn configuration_snapshot(
     );
     Ok(ConfigurationSnapshot {
         bundled_skills_consent: bundled_skills_consent(&context.workspace),
+        setup_completed: setup_completed(&context.workspace),
         workspace_trust: workspace_trust::snapshot(&context.workspace).await,
         session_options: Some(protocol::SessionOptionsSnapshot {
             permission_mode: if options.permission_mode == Some(protocol::PermissionMode::FullAccess) {

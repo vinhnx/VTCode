@@ -216,6 +216,18 @@ impl ConfigManager {
     /// e.g. `skills.bundled.enabled`), used to distinguish "never asked"
     /// from an explicit answer for ask-first consent state.
     pub fn has_explicit_dotted_key(&self, path: &str) -> bool {
+        self.has_explicit_dotted_key_matching(path, |_| true)
+    }
+
+    /// Return whether the workspace layer explicitly sets a dotted path.
+    ///
+    /// Used to derive setup-completion state from the workspace config the
+    /// first-run wizard writes, without introducing a second persisted marker.
+    pub fn has_explicit_dotted_key_in_workspace(&self, path: &str) -> bool {
+        self.has_explicit_dotted_key_matching(path, |source| matches!(source, ConfigLayerSource::Workspace { .. }))
+    }
+
+    fn has_explicit_dotted_key_matching(&self, path: &str, accept: impl Fn(&ConfigLayerSource) -> bool) -> bool {
         let mut segments = path.split('.');
         let Some(first) = segments.next() else {
             return false;
@@ -230,7 +242,7 @@ impl ConfigManager {
         self.layer_stack
             .layers()
             .iter()
-            .filter(|layer| layer.is_enabled())
+            .filter(|layer| layer.is_enabled() && accept(&layer.source))
             .filter_map(|layer| layer.config.as_table())
             .any(|table| {
                 let mut current = table.get(first);

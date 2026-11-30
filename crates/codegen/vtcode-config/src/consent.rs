@@ -203,4 +203,23 @@ mod tests {
         assert!(description.contains("skills"), "description: {description}");
         assert!(description.contains(".system"), "description: {description}");
     }
+
+    #[test]
+    #[serial]
+    fn workspace_scoped_explicit_key_detection() {
+        with_hermetic_manager(Some("agent.provider = 'openai'\n"), Some("agent.provider = 'anthropic'\n"), |manager| {
+            assert!(manager.has_explicit_dotted_key("agent.provider"));
+            assert!(manager.has_explicit_dotted_key_in_workspace("agent.provider"));
+        });
+        with_hermetic_manager(Some("agent.provider = 'openai'\n"), None, |manager| {
+            assert!(manager.has_explicit_dotted_key("agent.provider"));
+            assert!(
+                !manager.has_explicit_dotted_key_in_workspace("agent.provider"),
+                "user-layer choice must not count as workspace setup"
+            );
+        });
+        with_hermetic_manager(None, None, |manager| {
+            assert!(!manager.has_explicit_dotted_key("agent.provider"));
+        });
+    }
 }

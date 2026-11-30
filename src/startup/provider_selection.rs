@@ -281,7 +281,8 @@ pub(super) fn missing_api_key_message_body(
         let custom_config_hint = "configure it in vtcode.toml under [[custom_providers]]";
         let base = if first_run_occurred {
             format!(
-                "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. {custom_env_hint} or\n  3. {custom_config_hint}\n\nRun `/init` anytime to reconfigure."
+                "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. {custom_env_hint} or\n  3. {custom_config_hint}\n\n{}",
+                SETUP_RERUN_HINT
             )
         } else {
             format!(
@@ -309,7 +310,8 @@ pub(super) fn missing_api_key_message_body(
 
     if first_run_occurred {
         let base = format!(
-            "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. {env_hint} or\n  3. {config_hint}\n\nRun `/init` anytime to reconfigure."
+            "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. {env_hint} or\n  3. {config_hint}\n\n{}",
+            SETUP_RERUN_HINT
         );
         if migrate_hint.is_empty() {
             base

@@ -167,6 +167,13 @@ The first-run wizard auto-discovers any key already in your shell environment (e
 and skips re-prompting. It tells you exactly which source it found — e.g. "Found OPENAI_API_KEY in environment" or
 "Found stored Gemini key in OS keyring."
 
+The wizard starts automatically in a fresh workspace that has no explicit provider choice in any config layer. A
+user config containing only unrelated preferences (for example a theme) no longer suppresses it. Cancelling with
+Ctrl+C pauses setup without writing workspace state, so the next launch offers it again; run `vtcode setup` to resume
+immediately. One-shot flags such as `--full-auto` and `--skip-confirmations` apply to that run only — they never
+change your persisted permission or trust defaults. Desktop reads the same setup-completion signal from the CLI and
+will not repeat the wizard's questions in a workspace already set up there.
+
 If you prefer env vars or `.env`, those still work — export them in your shell or add them to a workspace `.env` and the
 app reads them automatically.
 

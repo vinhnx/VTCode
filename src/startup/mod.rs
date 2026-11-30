@@ -12,6 +12,10 @@ mod provider_selection;
 mod resume;
 mod theme;
 pub(crate) mod validation;
+
+/// Shared recovery hint for setup-related messages. `/init` scaffolds a
+/// workspace; it does not rerun the setup wizard, so never suggest it here.
+pub(crate) const SETUP_RERUN_HINT: &str = "Run `vtcode setup` to reconfigure, or `/doctor` to diagnose and fix setup.";
 #[cfg(test)]
 use provider_selection::missing_api_key_message;
 pub(crate) use provider_selection::resolve_runtime_provider_auth;

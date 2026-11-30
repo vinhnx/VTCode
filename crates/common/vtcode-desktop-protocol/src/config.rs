@@ -40,6 +40,12 @@ pub struct ConfigurationSnapshot {
     /// Shared CLI workspace trust state, restricted when absent on older services.
     #[serde(default)]
     pub workspace_trust: super::trust::WorkspaceTrustSnapshot,
+    /// Whether the CLI setup wizard already wrote an explicit provider choice
+    /// for this workspace. Absent on older services (treated as false) so the
+    /// Desktop setup panel keeps its existing behaviour until it sees a
+    /// completed setup.
+    #[serde(default)]
+    pub setup_completed: bool,
 }
 
 /// Ask-first consent state for installing bundled system skills.

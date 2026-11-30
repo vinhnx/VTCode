@@ -31,9 +31,32 @@ impl DesktopView {
         if let Some(key) = self.permission_workspace_key()
             && self.preferences.complete_onboarding(&key)
         {
-            self.preferences.save();
+            if let Err(error) = self.preferences.try_save() {
+                self.error =
+                    Some(rust_i18n::t!("app.welcome.onboarding_save_failed", error = error.to_string()).to_string());
+            }
             cx.notify();
         }
+    }
+
+    /// The CLI wizard owns global setup. When its config snapshot reports a
+    /// completed setup for this workspace, the local panel would ask the same
+    /// questions a second time, so retire it from the shared signal. Older
+    /// services omit the field (deserialized as false) and keep the panel.
+    pub(in crate::desktop::view) fn sync_onboarding_with_cli_setup(&mut self, cx: &mut Context<Self>) {
+        if !self.configuration.as_ref().is_some_and(|config| config.setup_completed) {
+            return;
+        }
+        let Some(key) = self.permission_workspace_key() else {
+            return;
+        };
+        if self.preferences.complete_onboarding(&key)
+            && let Err(error) = self.preferences.try_save()
+        {
+            self.error =
+                Some(rust_i18n::t!("app.welcome.onboarding_save_failed", error = error.to_string()).to_string());
+        }
+        cx.notify();
     }
 
     pub(super) fn render_onboarding_panel(&self, cx: &App) -> AnyElement {
@@ -76,6 +99,20 @@ impl DesktopView {
                 cx,
             ));
 
+        let (chosen, total) = self
+            .permission_workspace_key()
+            .map_or((0, 2), |key| self.preferences.onboarding_progress(&key));
+        panel = panel.child(
+            div()
+                .id("onboarding-progress")
+                .test_support()
+                .role(gpui_kit::Role::Status)
+                .aria_label(rust_i18n::t!("app.welcome.onboarding_progress", count = chosen, total = total).to_string())
+                .text_xs()
+                .text_color(colors.muted_foreground)
+                .child(rust_i18n::t!("app.welcome.onboarding_progress", count = chosen, total = total).to_string()),
+        );
+
         if let Some(auth) = self.render_onboarding_auth(cx) {
             panel = panel.child(auth);
         }
@@ -91,7 +128,7 @@ impl DesktopView {
                     .child(rust_i18n::t!("app.welcome.onboarding_trust_note").to_string()),
             )
             .child(
-                desktop_ghost_button("onboarding-ready-button")
+                desktop_secondary_button("onboarding-ready-button")
                     .small()
                     .accessibility_label(ready_label.clone())
                     .tooltip_with_action(ready_label.clone(), &OnboardingReady, Some(key_context::DESKTOP))
@@ -218,16 +255,20 @@ impl DesktopView {
             )
             .to_string()
         } else {
-            format!(
-                "{} {}",
-                rust_i18n::t!("app.welcome.onboarding_auth_setup_prefix"),
-                configuration.credential_setup_command
+            rust_i18n::t!(
+                "app.welcome.onboarding_auth_command",
+                command = configuration.credential_setup_command.as_str()
             )
+            .to_string()
         };
         Some(
             div()
                 .id("onboarding-auth")
                 .test_support()
+                .role(gpui_kit::Role::Status)
+                .aria_label(text.clone())
+                .min_w_0()
+                .truncate()
                 .text_xs()
                 .text_color(colors.muted_foreground)
                 .child(text)

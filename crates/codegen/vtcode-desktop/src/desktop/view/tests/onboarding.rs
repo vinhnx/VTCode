@@ -200,6 +200,42 @@ fn onboarding_panel_stays_hidden_for_completed_workspace_but_shows_for_another(c
 }
 
 #[gpui_kit::test]
+fn cli_completed_setup_retires_the_local_panel(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_some());
+
+        view.update(cx, |view, cx| {
+            let mut config = trusted_config();
+            config.setup_completed = true;
+            view.configuration = Some(config);
+            view.sync_onboarding_with_cli_setup(cx);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_none());
+        assert!(view.read(cx).preferences.onboarding_done("/work/first-project"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn onboarding_progress_tracks_each_confirmation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        window.render_frame(cx);
+        assert_eq!(window.find("onboarding-progress").label(), Some("0 of 2 recommendations chosen"));
+
+        select_permission(&view, cx, protocol::PermissionMode::Ask);
+        window.render_frame(cx);
+        assert_eq!(window.find("onboarding-progress").label(), Some("1 of 2 recommendations chosen"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn onboarding_auth_row_falls_back_to_setup_command(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
