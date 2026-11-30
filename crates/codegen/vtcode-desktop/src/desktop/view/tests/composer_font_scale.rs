@@ -307,6 +307,52 @@ fn composer_follows_settings_stepper_clicks(cx: &mut TestAppContext) {
     );
 }
 
+/// A persisted Zen choice plus a saved UI scale must be in force on the very
+/// first painted launch frame. The rem drives every rem-based composer
+/// measurement, so applying typography after the view is built leaves the
+/// first frame at the default scale and makes the composer jump once the
+/// saved one lands. Drive the real production entry point so the ordering of
+/// `apply_initial_theme` and view construction is under test.
+#[gpui_kit::test]
+fn saved_scale_is_applied_on_the_first_launch_frame(cx: &mut TestAppContext) {
+    use crate::desktop::preferences::Preferences;
+
+    let path = isolate_preferences();
+    std::fs::write(&path, r#"{"uiFontSize":24,"zenMode":true}"#).expect("seed preferences file");
+    crate::desktop::preferences::set_test_preferences_path(path);
+    crate::desktop::localization::initialize(crate::desktop::localization::UiLanguage::English);
+    cx.update(gpui_kit::init);
+    cx.update(crate::desktop::notifications::initialize);
+    let preferences = Preferences::load();
+    cx.update(|cx| super::super::init_keybindings(cx, &preferences));
+    cx.update(super::super::menu_bar::init_native_menus);
+    let window = cx.update(|cx| super::super::open_or_activate_main_window(cx, Some(preferences), None).unwrap());
+    assert_eq!(
+        super::super::bootstrap::view_construction_theme_scale(),
+        Some(24.),
+        "saved UI scale must be on the Kit theme before the view (and its composer) is built"
+    );
+
+    let first = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find("zen-drag-strip").is_some(), "persisted zen must restore");
+            assert_eq!(cx.theme().font_size, px(24.), "saved font size must be live before first paint");
+            assert_eq!(window.rem_size(), px(24.), "window rem must match the saved scale on first paint");
+            let label = window.find("composer-policy-label").bounds().size.height;
+            assert!(label > px(14.), "composer labels must use the saved scale on first paint: {label:?}");
+            window.find("message-composer-frame").bounds().size.height
+        })
+        .unwrap();
+    let settled = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find("message-composer-frame").bounds().size.height
+        })
+        .unwrap();
+    assert_eq!(first, settled, "composer must not jump between launch frames: {first:?} -> {settled:?}");
+}
+
 /// Production frames draw WITHOUT `refresh()`, so element reuse stays active
 /// (unlike `render_frame`, which forces a full re-render). A typography
 /// change must still sync `rem_size` and move composer geometry on such a

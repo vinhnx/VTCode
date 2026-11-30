@@ -36,10 +36,26 @@ use super::workspace_files_state::WorkspaceFilesState;
 use super::workspace_selection_state::WorkspaceSelectionState;
 use super::*;
 use gpui_kit::WindowBounds;
+#[cfg(test)]
+use std::cell::Cell;
 use std::{cell::RefCell, rc::Rc};
 
 /// Documentation and issue tracker opened by the Help menu and About dialog.
 pub(super) const HELP_URL: &str = "https://github.com/vinhnx/vtcode";
+
+// Test-only record of the shared theme scale observed when the view is
+// constructed. Guards the startup ordering: the saved UI scale must already
+// be on the Kit theme before rem-cached children (notably the composer
+// editor) are built, or the first painted frame uses the default size.
+#[cfg(test)]
+std::thread_local! {
+    static VIEW_CONSTRUCTION_THEME_SCALE: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(in crate::desktop::view) fn view_construction_theme_scale() -> Option<f32> {
+    VIEW_CONSTRUCTION_THEME_SCALE.get()
+}
 
 mod keybindings;
 pub(super) use keybindings::{FIXED_RESERVED_CHORDS, apply_vim_navigation, init_keybindings, reinstall_shortcuts};
@@ -81,6 +97,8 @@ impl DesktopView {
         start_theme: String,
         mut preferences: preferences::Preferences,
     ) -> Self {
+        #[cfg(test)]
+        VIEW_CONSTRUCTION_THEME_SCALE.set(Some(cx.theme().font_size.as_f32()));
         let (event_tx, event_rx) = BackendEventSender::channel(UI_EVENT_CAPACITY);
         let focus_handle = cx.focus_handle();
         // One retained scroll position per theme mode, shared with the child

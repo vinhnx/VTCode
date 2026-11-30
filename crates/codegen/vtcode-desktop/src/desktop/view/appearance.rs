@@ -67,6 +67,43 @@ impl AppearanceSettingsProps {
     }
 }
 
+/// Write the saved typography onto the shared Kit theme. Kit derives the
+/// window rem from `theme.font_size` on every frame, so a window must apply
+/// this BEFORE constructing its view: child editors, textareas, and sliders
+/// cache rem-derived geometry when they are built, and a later write makes
+/// the first painted frame jump from the default scale to the saved one.
+/// Returns the resolved Terminal family for the view-owned terminal field.
+pub(super) fn apply_typography_to_theme(
+    preferences: &preferences::Preferences,
+    mode: ThemeMode,
+    default_code_font: &str,
+    cx: &mut App,
+) -> String {
+    let typography = preferences.typography_for(mode);
+    let installed = if typography.ui_font_family.is_some()
+        || typography.code_font_family.is_some()
+        || preferences.terminal_font_family().is_some()
+    {
+        typography::installed_fonts(cx)
+    } else {
+        Vec::new()
+    };
+    let ui_family = typography::resolve_font(typography.ui_font_family, ".SystemUIFont", &installed);
+    let code_family = typography::resolve_font(typography.code_font_family, default_code_font, &installed);
+    let terminal_family = typography::resolve_font(preferences.terminal_font_family(), &code_family, &installed);
+    Theme::update(cx, |theme| {
+        theme.font_family = ui_family.into();
+        theme.mono_font_family = code_family.clone().into();
+        theme.font_size = px(f32::from(typography.ui_font_size));
+        theme.mono_font_size = px(f32::from(typography.code_font_size));
+        // Kit derives the window rem from `font_size`; the shared radius
+        // tokens must be rebuilt here too or Kit surfaces keep the old
+        // pixel radii while every named `.rounded_*()` helper zooms.
+        themes::apply_desktop_radii(theme);
+    });
+    terminal_family
+}
+
 impl DesktopView {
     pub(super) fn set_contrast(&mut self, value: f32, window: &mut Window, cx: &mut Context<Self>) {
         if !value.is_finite() {
@@ -512,36 +549,12 @@ impl DesktopView {
     }
 
     pub(super) fn apply_typography(&mut self, cx: &mut Context<Self>) {
-        let typography = self.preferences.typography_for(self.theme_mode);
-        let ui = typography.ui_font_size;
-        let code = typography.code_font_size;
-        let installed = if typography.ui_font_family.is_some()
-            || typography.code_font_family.is_some()
-            || self.preferences.terminal_font_family().is_some()
-        {
-            typography::installed_fonts(cx)
-        } else {
-            Vec::new()
-        };
-        let ui_family = typography::resolve_font(typography.ui_font_family, ".SystemUIFont", &installed);
-        let code_family =
-            typography::resolve_font(typography.code_font_family, self.default_code_font.as_str(), &installed);
         // Terminal overrides are resolved against the effective Code font, so
         // clearing the override never leaves a stale family behind.
         let terminal_family =
-            typography::resolve_font(self.preferences.terminal_font_family(), &code_family, &installed);
+            apply_typography_to_theme(&self.preferences, self.theme_mode, self.default_code_font.as_str(), cx);
         self.terminal_panel.terminal_font_family = terminal_family.into();
         self.terminal_panel.terminal_font_size = px(f32::from(self.preferences.terminal_font_size()));
-        Theme::update(cx, |theme| {
-            theme.font_family = ui_family.into();
-            theme.mono_font_family = code_family.into();
-            theme.font_size = px(f32::from(ui));
-            theme.mono_font_size = px(f32::from(code));
-            // Kit derives the window rem from `font_size`; the shared radius
-            // tokens must be rebuilt here too or Kit surfaces keep the old
-            // pixel radii while every named `.rounded_*()` helper zooms.
-            themes::apply_desktop_radii(theme);
-        });
         self.transcript.remeasure();
         // Mono size/family feed the terminal grid's column math; force the
         // next pump tick to resize the PTY instead of reusing stale geometry.
