@@ -248,7 +248,6 @@ impl ModelId {
                 | ModelId::ClaudeHaiku55
                 | ModelId::MergeGatewayAnthropicClaudeHaiku4520251001
                 | ModelId::MergeGatewayAnthropicClaudeHaiku55
-                | ModelId::StepFun37Flash
                 | ModelId::MergeGatewayDeepseekFlash
                 | ModelId::DeepSeekFlash
                 | ModelId::OllamaDeepSeekV41FlashCloud
@@ -372,7 +371,7 @@ impl ModelId {
                 | ModelId::HuggingFaceGlm53FlashTogether
                 | ModelId::HuggingFaceGlm53Together
                 | ModelId::HuggingFaceMinimaxM3Novita
-                | ModelId::StepFun5Preview
+                | ModelId::StepFun5
                 | ModelId::OpenRouterMoonshotaiKimiK3
                 | ModelId::MoonshotKimiK31Pro
                 | ModelId::MoonshotKimiK3
@@ -504,8 +503,7 @@ impl ModelId {
             ModelId::MinimaxM3 => "M3",
             ModelId::MinimaxM31Flash | ModelId::MergeGatewayMinimaxM31Flash => "M3.1",
             // StepFun models
-            ModelId::StepFun37Flash => "3.7",
-            ModelId::StepFun5Preview => "5",
+            ModelId::StepFun5 => "5",
             // Moonshot models
             ModelId::MoonshotKimiK31Pro => "k3.1",
             ModelId::MoonshotKimiK3 => "k3",

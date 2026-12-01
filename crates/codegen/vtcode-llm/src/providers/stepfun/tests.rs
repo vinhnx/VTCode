@@ -18,7 +18,7 @@ fn mock_provider(base_url: &str) -> StepFunProvider {
     let http_client = reqwest::Client::builder().no_proxy().build().expect("test client should build");
     StepFunProvider::new_with_client(
         "test-key".to_string(),
-        models::stepfun::STEP_3_7_FLASH.to_string(),
+        models::stepfun::STEP_5.to_string(),
         http_client,
         base_url.to_string(),
         TimeoutsConfig::default(),
@@ -33,7 +33,7 @@ fn completed_response_body() -> Value {
         "object": "response",
         "created_at": 1772624997,
         "completed_at": 1772624998,
-        "model": models::stepfun::STEP_3_7_FLASH,
+        "model": models::stepfun::STEP_5,
         "status": "completed",
         "error": null,
         "incomplete_details": null,
@@ -81,7 +81,7 @@ async fn generate_posts_responses_request_and_parses_output() {
     Mock::given(method("POST"))
         .and(path("/v1/responses"))
         .and(body_partial_json(json!({
-            "model": models::stepfun::STEP_3_7_FLASH,
+            "model": models::stepfun::STEP_5,
             "instructions": "system guidance",
             "stream": false,
             "max_output_tokens": 512,
@@ -98,7 +98,7 @@ async fn generate_posts_responses_request_and_parses_output() {
     let provider = mock_provider(&format!("{}/v1", server.uri()));
     let response = provider
         .generate(LLMRequest {
-            model: models::stepfun::STEP_3_7_FLASH.to_string(),
+            model: models::stepfun::STEP_5.to_string(),
             messages: vec![Message::user("hello".to_string())].into(),
             system_prompt: Some(Arc::from("system guidance")),
             max_tokens: Some(512),
@@ -144,7 +144,7 @@ async fn generate_surfaces_provider_error_body() {
     let provider = mock_provider(&format!("{}/v1", server.uri()));
     let error = provider
         .generate(LLMRequest {
-            model: models::stepfun::STEP_3_7_FLASH.to_string(),
+            model: models::stepfun::STEP_5.to_string(),
             messages: vec![Message::user("hello".to_string())].into(),
             ..Default::default()
         })
@@ -165,7 +165,7 @@ async fn stream_normalized_tolerates_stepfun_reasoning_boundaries() {
     // `response.reasoning_part.added`/`.done` boundaries.
     let sse_body = concat!(
         "event: response.created\n",
-        "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_step\",\"object\":\"response\",\"created_at\":1772624997,\"model\":\"step-3.7-flash\",\"status\":\"in_progress\",\"output\":[]}}\n\n",
+        "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_step\",\"object\":\"response\",\"created_at\":1772624997,\"model\":\"step-5\",\"status\":\"in_progress\",\"output\":[]}}\n\n",
         "event: response.output_item.added\n",
         "data: {\"type\":\"response.output_item.added\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"rs_1\",\"type\":\"reasoning\",\"summary\":[],\"content\":null,\"encrypted_content\":null,\"status\":\"in_progress\"}}\n\n",
         "event: response.reasoning_part.added\n",
@@ -204,7 +204,7 @@ async fn stream_normalized_tolerates_stepfun_reasoning_boundaries() {
     let provider = mock_provider(&format!("{}/v1", server.uri()));
     let mut stream = provider
         .stream_normalized(LLMRequest {
-            model: models::stepfun::STEP_3_7_FLASH.to_string(),
+            model: models::stepfun::STEP_5.to_string(),
             messages: vec![Message::user("hello".to_string())].into(),
             ..Default::default()
         })
@@ -254,7 +254,7 @@ async fn stream_normalized_fails_closed_on_boundary_less_tail() {
     let provider = mock_provider(&format!("{}/v1", server.uri()));
     let mut stream = provider
         .stream_normalized(LLMRequest {
-            model: models::stepfun::STEP_3_7_FLASH.to_string(),
+            model: models::stepfun::STEP_5.to_string(),
             messages: vec![Message::user("hello".to_string())].into(),
             ..Default::default()
         })
@@ -272,19 +272,18 @@ async fn stream_normalized_fails_closed_on_boundary_less_tail() {
 }
 
 #[test]
-fn step_5_preview_uses_1m_context_and_reasoning_effort() {
+fn step_5_uses_1m_context_and_reasoning_effort() {
     let provider = StepFunProvider::new("test-key".to_string());
-    assert_eq!(provider.effective_context_size(models::stepfun::STEP_5_PREVIEW), 1_048_576);
-    assert_eq!(provider.effective_context_size(models::stepfun::STEP_3_7_FLASH), 262_144);
-    assert!(provider.supports_reasoning(models::stepfun::STEP_5_PREVIEW));
-    assert!(provider.supports_reasoning_effort(models::stepfun::STEP_5_PREVIEW));
-    assert!(provider.supports_vision(models::stepfun::STEP_5_PREVIEW));
+    assert_eq!(provider.effective_context_size(models::stepfun::STEP_5), 1_048_576);
+    assert!(provider.supports_reasoning(models::stepfun::STEP_5));
+    assert!(provider.supports_reasoning_effort(models::stepfun::STEP_5));
+    assert!(provider.supports_vision(models::stepfun::STEP_5));
 }
 
 #[test]
 fn payload_maps_reasoning_effort_and_suppresses_sampling() {
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![Message::user("hello".to_string())].into(),
         reasoning_effort: Some(ReasoningEffortLevel::XHigh),
         temperature: Some(0.5),
@@ -299,7 +298,7 @@ fn payload_maps_reasoning_effort_and_suppresses_sampling() {
 #[test]
 fn unknown_effort_omits_reasoning_but_still_suppresses_sampling() {
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![Message::user("hello".to_string())].into(),
         temperature: Some(0.5),
         reasoning_effort: Some(ReasoningEffortLevel::Unknown),
@@ -310,7 +309,7 @@ fn unknown_effort_omits_reasoning_but_still_suppresses_sampling() {
     assert!(payload.get("temperature").is_none());
 
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![Message::user("hello".to_string())].into(),
         temperature: Some(0.5),
         reasoning_effort: Some(ReasoningEffortLevel::Low),
@@ -326,7 +325,7 @@ fn golden_payload_basic_shape() {
     use crate::provider::ToolChoice;
 
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![Message::user("hello".to_string())].into(),
         system_prompt: Some(Arc::from("system guidance")),
         max_tokens: Some(512),
@@ -338,7 +337,7 @@ fn golden_payload_basic_shape() {
         ..Default::default()
     });
 
-    assert_eq!(payload["model"], models::stepfun::STEP_3_7_FLASH);
+    assert_eq!(payload["model"], models::stepfun::STEP_5);
     assert_eq!(payload["instructions"], "system guidance");
     let input = payload["input"].as_array().unwrap();
     assert_eq!(input.len(), 1);
@@ -360,7 +359,7 @@ fn payload_inlines_vision_parts_as_input_images() {
     use crate::provider::ContentPart;
 
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![Message {
             role: crate::provider::MessageRole::User,
             content: crate::provider::MessageContent::Parts(vec![
@@ -388,7 +387,7 @@ fn payload_inlines_vision_parts_as_input_images() {
 #[test]
 fn payload_flattens_tools_into_responses_shape() {
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![Message::user("hello".to_string())].into(),
         tools: Some(Arc::new(vec![ToolDefinition::function(
             "get_weather".to_string(),
@@ -411,7 +410,7 @@ fn payload_flattens_tools_into_responses_shape() {
 fn payload_omits_callable_tools_for_tool_choice_none() {
     for stream in [false, true] {
         let mut request = LLMRequest {
-            model: models::stepfun::STEP_3_7_FLASH.to_string(),
+            model: models::stepfun::STEP_5.to_string(),
             messages: vec![Message::user("hello".to_string())].into(),
             tools: Some(Arc::new(vec![ToolDefinition::function(
                 "get_weather".to_string(),
@@ -436,7 +435,7 @@ fn payload_omits_callable_tools_for_tool_choice_none() {
 #[test]
 fn payload_replays_tool_calls_and_outputs() {
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![
             Message::user("weather?".to_string()),
             Message::assistant_with_tools(
@@ -467,7 +466,7 @@ fn payload_replays_tool_calls_and_outputs() {
 #[test]
 fn payload_synthesizes_aborted_output_for_orphan_call() {
     let payload = build_payload(&LLMRequest {
-        model: models::stepfun::STEP_3_7_FLASH.to_string(),
+        model: models::stepfun::STEP_5.to_string(),
         messages: vec![
             Message::user("weather?".to_string()),
             Message::assistant_with_tools(
@@ -511,8 +510,8 @@ fn parse_response_extracts_reasoning_text_and_tool_calls() {
         }
     });
 
-    let parsed = StepFunProvider::parse_response(response, models::stepfun::STEP_3_7_FLASH.to_string())
-        .expect("response should parse");
+    let parsed =
+        StepFunProvider::parse_response(response, models::stepfun::STEP_5.to_string()).expect("response should parse");
 
     assert_eq!(parsed.content.as_deref(), Some("done"));
     assert_eq!(parsed.request_id.as_deref(), Some("resp_1"));
@@ -538,8 +537,8 @@ fn parse_response_maps_incomplete_status_to_length() {
         ]
     });
 
-    let parsed = StepFunProvider::parse_response(response, models::stepfun::STEP_3_7_FLASH.to_string())
-        .expect("response should parse");
+    let parsed =
+        StepFunProvider::parse_response(response, models::stepfun::STEP_5.to_string()).expect("response should parse");
     assert_eq!(parsed.finish_reason, crate::provider::FinishReason::Length);
     assert_eq!(parsed.reasoning.as_deref(), Some("thinking"));
 }
@@ -553,7 +552,7 @@ fn parse_response_surfaces_failed_status() {
         "output": []
     });
 
-    let error = StepFunProvider::parse_response(response, models::stepfun::STEP_3_7_FLASH.to_string())
+    let error = StepFunProvider::parse_response(response, models::stepfun::STEP_5.to_string())
         .expect_err("failed response should error");
     assert!(error.to_string().contains("backend failed"));
 }

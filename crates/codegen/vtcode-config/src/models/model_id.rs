@@ -227,10 +227,8 @@ pub enum ModelId {
     HuggingFaceMuseSparkOpenBaseten,
 
     // StepFun models
-    /// Step 3.7 Flash - StepFun's flagship multimodal reasoning model with tool calling
-    StepFun37Flash,
-    /// Step 5 Preview - StepFun's frontier model for production-scale Agent applications with 1M context
-    StepFun5Preview,
+    /// Step 5 - StepFun's flagship agentic model with 1M context and native multimodal input
+    StepFun5,
 
     // Evolink gateway models (namespaced as `evolink/<model>`)
     /// GPT-5.2 served through the Evolink gateway
@@ -372,8 +370,8 @@ pub enum ModelId {
     OpenRouterXiaomiMimoV26Flash,
     /// MiMo-V2.6-Pro-UltraSpeed - Xiaomi's fastest flagship variant via OpenRouter
     OpenRouterXiaomiMimoV26ProUltraspeed,
-    /// Step 5 Preview - StepFun's flagship agentic model via OpenRouter
-    OpenRouterStepfunStep5Preview,
+    /// Step 5 - StepFun's flagship agentic model via OpenRouter
+    OpenRouterStepfunStep5,
 
     // Vercel AI Gateway models (namespaced as `vendor/model` on the gateway)
     /// Claude Sonnet 5 served through the Vercel AI Gateway

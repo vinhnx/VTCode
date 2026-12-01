@@ -670,9 +670,8 @@ including tools like Claude Code.
   as `instructions`, reasoning uses `reasoning.effort`, and the output budget uses `max_output_tokens`
 - **Setup:** Set `STEPFUN_API_KEY` from StepFun platform, then configure `provider = "stepfun"` in `vtcode.toml`
 - **Models:**
-  - `step-3.7-flash` — efficient reasoning model based on sparse MoE architecture, 256K context
-  - `step-5-preview` — frontier agent model with 1M context and native image input
-- **Default:** `step-3.7-flash`
+  - `step-5` — flagship agent model with 1M context, native image/video input, and 64K max output
+- **Default:** `step-5`
 - **Features:** Streaming, tool calling, reasoning with `low`/`medium`/`high` effort, image input, structured output
   (`text.format`)
 

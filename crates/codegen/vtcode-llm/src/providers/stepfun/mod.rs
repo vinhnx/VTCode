@@ -476,7 +476,7 @@ impl LLMProvider for StepFunProvider {
     }
 
     fn effective_context_size(&self, model: &str) -> usize {
-        crate::provider::catalog_context_window(PROVIDER_KEY, model, 262_144)
+        crate::provider::catalog_context_window(PROVIDER_KEY, model, 1_048_576)
     }
 
     fn supported_models(&self) -> Vec<String> {

@@ -189,7 +189,7 @@ mod tests {
             (Provider::OpenCodeZen, "gpt-5.6-sol"),
             (Provider::OpenCodeGo, "glm-5.2"),
             (Provider::Qwen, "deepseek-flash"),
-            (Provider::StepFun, "step-3.7-flash"),
+            (Provider::StepFun, "step-5"),
             (Provider::Evolink, "deepseek-flash"),
             (Provider::Poolside, "laguna-xs2"),
             (Provider::XAI, "grok-4-6"),

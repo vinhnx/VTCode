@@ -561,17 +561,11 @@ model_id_table! {
         description: "Meta Muse Spark Open 816B-A42B open-weight flagship for coding and agentic work with 1M context via Baseten on HuggingFace router.",
     },
     // StepFun models
-    StepFun37Flash {
+    StepFun5 {
         provider: StepFun,
-        id: models::stepfun::STEP_3_7_FLASH,
-        display: "Step 3.7 Flash",
-        description: "StepFun's flagship multimodal reasoning model with 256K context, native image/video input, and tool calling.",
-    },
-    StepFun5Preview {
-        provider: StepFun,
-        id: models::stepfun::STEP_5_PREVIEW,
-        display: "Step 5 Preview",
-        description: "StepFun's frontier model for production-scale Agent applications with 1M context, native image/video input, and tool calling.",
+        id: models::stepfun::STEP_5,
+        display: "Step 5",
+        description: "StepFun's flagship agentic model with 1M context, native image/video input, and tool calling.",
     },
     // Evolink gateway models (namespaced; the provider strips the `evolink/` prefix)
     EvolinkGemini31Pro {

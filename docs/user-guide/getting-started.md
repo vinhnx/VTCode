@@ -76,8 +76,8 @@ Choose one of the supported LLM providers:
 
 - **StepFun**: `export STEPFUN_API_KEY=your_key_here`
   - Get from [StepFun Platform](https://platform.stepfun.ai/docs)
-  - Models: Step-3.7-Flash
-  - Default model: `step-3.7-flash`
+  - Models: Step 5
+  - Default model: `step-5`
 
 - **MiniMax**: `export MINIMAX_API_KEY=your_key_here`
   - Get from [MiniMax Platform](https://platform.minimax.io/docs)

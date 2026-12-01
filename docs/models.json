@@ -3176,10 +3176,10 @@
           "doc_comment": "GPT-6 Luna - Fast cost-efficient model in the GPT-6 series via OpenRouter"
         }
       },
-      "stepfun/step-5-preview": {
-        "id": "stepfun/step-5-preview",
-        "name": "StepFun: Step 5 Preview",
-        "description": "Step 5 Preview is StepFun's flagship model for agentic work, built on a sparse Mixture-of-Experts architecture (27B active / 600B total parameters). It performs strongly in software engineering and professional scenarios with 1M context and native multimodal capabilities.",
+      "stepfun/step-5": {
+        "id": "stepfun/step-5",
+        "name": "StepFun: Step 5",
+        "description": "Step 5 is StepFun's flagship model for agentic work, built on a sparse Mixture-of-Experts architecture (27B active / 600B total parameters). It performs strongly in software engineering and professional scenarios with 1M context and native multimodal capabilities.",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
@@ -3200,15 +3200,15 @@
           "cache_read": 5e-08
         },
         "vtcode": {
-          "variant": "OpenRouterStepfunStep5Preview",
-          "constant": "STEPFUN_STEP_5_PREVIEW",
+          "variant": "OpenRouterStepfunStep5",
+          "constant": "STEPFUN_STEP_5",
           "vendor": "stepfun",
-          "display": "Step 5 Preview",
-          "description": "StepFun Step 5 Preview flagship agentic model via OpenRouter",
+          "display": "Step 5",
+          "description": "StepFun Step 5 flagship agentic model via OpenRouter",
           "efficient": false,
           "top_tier": true,
           "generation": "5",
-          "doc_comment": "Step 5 Preview - StepFun's flagship agentic model via OpenRouter"
+          "doc_comment": "Step 5 - StepFun's flagship agentic model via OpenRouter"
         }
       }
     },
@@ -4130,42 +4130,13 @@
     ],
     "api": "https://api.stepfun.ai/v1",
     "name": "StepFun",
-    "doc": "https://platform.stepfun.ai/docs/en/guides/models/step-3.7-flash-quickstart",
-    "default_model": "step-3.7-flash",
+    "doc": "https://platform.stepfun.ai/docs/en/quickstart/overview.md",
+    "default_model": "step-5",
     "models": {
-      "step-3.7-flash": {
-        "id": "step-3.7-flash",
-        "name": "Step 3.7 Flash",
-        "description": "StepFun's flagship multimodal reasoning model with 256K context, native image/video input, and tool calling.",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text",
-            "image",
-            "video"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 262144,
-        "capabilities": {
-          "thinking": true,
-          "streaming": true,
-          "function_calling": true,
-          "structured_output": true
-        },
-        "reasoning_efforts": [
-          "low",
-          "medium",
-          "high"
-        ]
-      },
-      "step-5-preview": {
-        "id": "step-5-preview",
-        "name": "Step 5 Preview",
-        "description": "StepFun's frontier model for production-scale Agent applications with 1M context, native image/video input, and tool calling.",
+      "step-5": {
+        "id": "step-5",
+        "name": "Step 5",
+        "description": "StepFun's flagship agentic model with 1M context, native image/video input, and tool calling.",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
@@ -4192,7 +4163,6 @@
           "cache_read": 5e-08
         },
         "is_pro": true,
-        "lightweight_model": "step-3.7-flash",
         "reasoning_efforts": [
           "low",
           "medium",

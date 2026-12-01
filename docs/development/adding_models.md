@@ -138,12 +138,12 @@ assignment. Add exactly one row for the new variant — never add per-model matc
 delegate everything else to the table:
 
 ```rust
-StepFun5Preview {
+StepFun5 {
     provider: StepFun,
-    id: models::stepfun::STEP_5_PREVIEW,
-    parse: [models::stepfun::STEP_5_PREVIEW],
-    display: "Step 5 Preview",
-    description: "StepFun's frontier model for production-scale Agent applications with 1M context, native image/video input, and tool calling.",
+    id: models::stepfun::STEP_5,
+    parse: [models::stepfun::STEP_5],
+    display: "Step 5",
+    description: "StepFun's flagship agentic model with 1M context, native image/video input, and tool calling.",
 },
 ```
 
