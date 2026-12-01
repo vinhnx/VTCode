@@ -5,6 +5,43 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.186.0 - 2026-12-01
+
+### Highlights
+
+#### Bug Fixes
+
+- Keep transcript disclosures open across streaming updates (e45a5c93)
+- Redact secrets at log, storage, event, and transmit boundaries (25e12abe)
+- Extend event redaction, harden stores, verify defaults (38dfab22)
+- Scope sidebar filters and honor grouping in browser (c02d6f0c)
+- Cache stable GPT-6.2 prompts on compatible Responses routes (eb6d760c)
+- Generalize GPT-6.2 prompt relocation and restore request validation (681dc925)
+- Apply saved UI scale before the view is built (ad95f0a2)
+- Observe yielded commands without requiring a poll (4556fa27)
+- Restore full release quality gate (894dd76f)
+- Map detached updates for every yielded command (85167376)
+- Settle ordinary command cards from awaited exec results (3a8261cf)
+- Pause goals on stopped turns and gate replacements (a0fe2f14)
+
+#### Documentation
+
+- Streamline overview, quick start, usage, and development (1fa619a4)
+
+#### Features
+
+- Render transcript commands as a shell-style card (06132229)
+- Revamp thread filters, grouping, and sidebar pinning (e5d28b56)
+- Humanize running tool callouts in CLI and desktop shimmer (6bdaa6f0)
+- Harden setup flow and share completion with desktop (effc224e)
+- Replace StepFun preview and 3.7 with GA step-5 (a710251d)
+
+### Other Changes
+
+#### Tests
+
+- Prevent first-run wizard harness PTY deadlock (0bd8e117)
+
 ## 0.185.5 - 2026-11-29
 
 ### Highlights
