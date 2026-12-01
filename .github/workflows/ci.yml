@@ -146,7 +146,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install nextest
-        uses: taiki-e/install-action@v2.90.5
+        uses: taiki-e/install-action@v2.90.8
         with:
           # Pinned to the repo requirement: unpinned `nextest` resolves via the
           # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
@@ -155,7 +155,7 @@ jobs:
       # The ubuntu-26.04 runner image does not ship ripgrep; agent-loop tests
       # shell out to `rg` and assert on its exit codes.
       - name: Install ripgrep
-        uses: taiki-e/install-action@v2.90.5
+        uses: taiki-e/install-action@v2.90.8
         with:
           # Pinned (cargo-binstall fallback: TLS only, no checksum to verify).
           # Unpinned tools resolve to latest at CI time; bump deliberately.
@@ -262,7 +262,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install nextest
-        uses: taiki-e/install-action@v2.90.5
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: nextest@${{ steps.nextest.outputs.version }}
 
@@ -270,7 +270,7 @@ jobs:
       # No sandbox launcher is configured here — VTCODE_LINUX_SANDBOX_EXECUTABLE is
       # a Linux-only hook and the selected tests do not depend on it.
       - name: Install ripgrep
-        uses: taiki-e/install-action@v2.90.5
+        uses: taiki-e/install-action@v2.90.8
         with:
           # Pinned like the Linux job (binstall fallback: TLS only, no checksum).
           tool: ripgrep@15.2.0
