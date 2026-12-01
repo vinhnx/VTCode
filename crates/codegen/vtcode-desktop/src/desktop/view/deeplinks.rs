@@ -308,7 +308,8 @@ fn action_path(action: &PaletteAction) -> Option<String> {
         | PaletteAction::InsertDraft(_)
         | PaletteAction::InsertHistoryPrompt(_)
         | PaletteAction::OpenDeepLink(_)
-        | PaletteAction::OpenGoTo => None,
+        | PaletteAction::OpenGoTo
+        | PaletteAction::OpenOptionsSearch => None,
     }
 }
 

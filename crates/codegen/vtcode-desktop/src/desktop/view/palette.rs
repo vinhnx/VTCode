@@ -7,6 +7,7 @@ use vtcode_commons::provider::Provider;
 mod provider_identity;
 use provider_identity::{model_route_matches, provider_display_label, provider_group_key, provider_picker_rank};
 mod icons;
+pub(super) mod options_search;
 mod search;
 pub(super) use icons::palette_action_icon;
 mod model_helpers;
@@ -76,6 +77,7 @@ pub(super) fn share_palette_commands(groups: Vec<(String, Vec<PaletteCommand>)>)
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PaletteKind {
     Commands,
+    OptionsSearch,
     GoTo,
     ConversationSearch,
     ConfigSettings,
@@ -96,6 +98,7 @@ pub(super) enum PaletteKind {
 /// palette and toolbar stay behaviorally identical.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PaletteAction {
+    OpenOptionsSearch,
     NewSession,
     CloseSession,
     CopyThreadTitle,
@@ -238,6 +241,24 @@ impl DesktopView {
         groups.push((
             rust_i18n::t!("app.settings.search.group_settings").to_string(),
             vec![
+                {
+                    // English literal until full translations ship, matching
+                    // the command-palette precedent above.
+                    let mut entry = command("Search all options…".to_string(), PaletteAction::OpenOptionsSearch);
+                    entry.description =
+                        Some("Find models, agent modes, permissions, reasoning effort, and CLI settings.".into());
+                    entry.keywords = vec![
+                        "options".to_string(),
+                        "search".to_string(),
+                        "settings".to_string(),
+                        "config".to_string(),
+                        "model".to_string(),
+                        "permission".to_string(),
+                        "mode".to_string(),
+                        "effort".to_string(),
+                    ];
+                    entry
+                },
                 {
                     let mut entry = command(
                         settings::SettingsTab::Shortcuts.label(),
@@ -529,6 +550,7 @@ impl DesktopView {
                 PaletteKind::Models
                     | PaletteKind::Permissions
                     | PaletteKind::Modes
+                    | PaletteKind::OptionsSearch
                     | PaletteKind::Fonts(_)
                     | PaletteKind::SettingsSearch
                     | PaletteKind::ReviewFiles
@@ -578,6 +600,7 @@ impl DesktopView {
         let palette_query = self.palette_panel.palette_query.clone();
         self.close_palette(window, cx);
         match action {
+            PaletteAction::OpenOptionsSearch => self.open_options_search(window, cx),
             PaletteAction::NewSession => {
                 self.close_active_route(window, cx);
                 let _ = self.create_session_from_ui(window, cx);
@@ -716,6 +739,7 @@ impl DesktopView {
 
     pub(super) fn palette_action_available(&self, action: &PaletteAction, cx: &App) -> bool {
         match action {
+            PaletteAction::OpenOptionsSearch => true,
             PaletteAction::NewSession => self.new_thread_available(),
             PaletteAction::ChooseModel => self.session_change_allowed(None),
             PaletteAction::OpenConversationSearch { session_id } => {

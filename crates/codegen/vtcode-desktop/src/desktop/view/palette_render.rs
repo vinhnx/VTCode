@@ -57,6 +57,11 @@ impl DesktopView {
         let inline_completion =
             matches!(self.palette_panel.palette_kind, PaletteKind::FileMentions | PaletteKind::SlashCommands);
         let title = match self.palette_panel.palette_kind {
+            PaletteKind::OptionsSearch => {
+                // English literal until full translations ship, matching the
+                // command-palette entry that opens this surface.
+                "Search all options".to_string()
+            }
             PaletteKind::Models => rust_i18n::t!(i18n::COMPOSER_CHOOSE_MODEL).to_string(),
             PaletteKind::ConversationSearch => rust_i18n::t!("app.palette.title.conversation_search").to_string(),
             PaletteKind::ModelOptions => rust_i18n::t!("app.composer.select_model").to_string(),
@@ -85,7 +90,10 @@ impl DesktopView {
         } else {
             confirm_groups.is_empty()
         };
-        let placeholder = if self.palette_panel.palette_kind == PaletteKind::SettingsSearch {
+        let placeholder = if self.palette_panel.palette_kind == PaletteKind::OptionsSearch {
+            // English literal until full translations ship (see title above).
+            "Search models, modes, permissions, effort, and CLI settings…".to_string()
+        } else if self.palette_panel.palette_kind == PaletteKind::SettingsSearch {
             rust_i18n::t!("app.settings.search.placeholder").to_string()
         } else if self.palette_panel.palette_kind == PaletteKind::ConfigSettings {
             rust_i18n::t!("app.palette.placeholder.configuration").to_string()
@@ -737,7 +745,8 @@ pub(super) fn palette_entry_element_id(action: &PaletteAction) -> String {
         | PaletteAction::ToggleTheme
         | PaletteAction::ToggleComputerUse
         | PaletteAction::AttachFiles
-        | PaletteAction::OpenGoTo => {}
+        | PaletteAction::OpenGoTo
+        | PaletteAction::OpenOptionsSearch => {}
     }
     format!("palette-label-{:016x}", hasher.finish())
 }

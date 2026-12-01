@@ -121,39 +121,12 @@ impl DesktopView {
         if !self.can_select_session_options() {
             return;
         }
-        let entries = [
-            (
-                protocol::PermissionMode::Ask,
-                permission_mode_label(protocol::PermissionMode::Ask),
-                rust_i18n::t!(protocol::PermissionMode::Ask.description_key()).to_string(),
-            ),
-            (
-                protocol::PermissionMode::AutoApproveCommands,
-                permission_mode_label(protocol::PermissionMode::AutoApproveCommands),
-                rust_i18n::t!(protocol::PermissionMode::AutoApproveCommands.description_key()).to_string(),
-            ),
-            (
-                protocol::PermissionMode::FullAccess,
-                permission_mode_label(protocol::PermissionMode::FullAccess),
-                rust_i18n::t!(protocol::PermissionMode::FullAccess.description_key()).to_string(),
-            ),
-        ]
-        .into_iter()
-        .map(|(permission_mode, label, description)| {
-            let mut entry = command(
-                label,
-                PaletteAction::SelectSessionOptions(protocol::SessionOptionsSelectParams {
-                    permission_mode: Some(permission_mode),
-                    ..Default::default()
-                }),
-            );
-            entry.description = Some(description.into());
-            entry
-        })
-        .collect();
         self.show_palette(
             PaletteKind::Permissions,
-            vec![(rust_i18n::t!("app.permissions.group_next_session").to_string(), entries)],
+            vec![(
+                rust_i18n::t!("app.permissions.group_next_session").to_string(),
+                options_search::permission_palette_entries(),
+            )],
             window,
             cx,
         );
@@ -199,18 +172,7 @@ impl DesktopView {
         let entries = self
             .session_options()
             .into_iter()
-            .flat_map(|options| &options.available_modes)
-            .map(|mode| {
-                let mut entry = command(
-                    capitalize_agent_label(&mode.display_name),
-                    PaletteAction::SelectSessionOptions(protocol::SessionOptionsSelectParams {
-                        mode: Some(mode.name.clone()),
-                        ..Default::default()
-                    }),
-                );
-                entry.description = Some(mode.description.clone().into());
-                entry
-            })
+            .flat_map(options_search::mode_palette_entries)
             .collect();
         self.show_palette(
             PaletteKind::Modes,

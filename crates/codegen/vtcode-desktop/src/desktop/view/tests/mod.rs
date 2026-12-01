@@ -735,6 +735,7 @@ mod notifications_install;
 mod onboarding;
 mod option_popups;
 mod options_misc;
+mod options_search;
 mod output_load;
 mod output_surfaces;
 mod overlay_toggles;
