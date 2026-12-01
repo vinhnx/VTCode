@@ -477,17 +477,22 @@ fn exec_notification(
     event: vtcode_exec_events::ThreadEvent,
     turn_id: &str,
 ) -> vtcode_desktop_protocol::ThreadEventNotification {
+    exec_notification_with_turn(event, Some(turn_id))
+}
+
+fn exec_notification_with_turn(
+    event: vtcode_exec_events::ThreadEvent,
+    turn_id: Option<&str>,
+) -> vtcode_desktop_protocol::ThreadEventNotification {
     vtcode_desktop_protocol::ThreadEventNotification {
         session_id: "session".into(),
-        turn_id: Some(turn_id.into()),
+        turn_id: turn_id.map(str::to_owned),
         event: vtcode_exec_events::VersionedThreadEvent::new(event),
     }
 }
 
-#[gpui_kit::test]
-fn yielded_command_card_follows_detached_session_across_turns(cx: &mut TestAppContext) {
+fn seed_yielded_command_card(view: &Entity<DesktopView>, cx: &mut TestAppContext) {
     use vtcode_exec_events::*;
-    let (_window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.handle_thread_event(exec_notification(
             ThreadEvent::ItemStarted(ItemStartedEvent { item: exec_invocation(ToolCallStatus::InProgress) }),
@@ -523,7 +528,15 @@ fn yielded_command_card_follows_detached_session_across_turns(cx: &mut TestAppCo
             }),
             "turn-1",
         ));
+    });
+}
 
+#[gpui_kit::test]
+fn yielded_command_card_follows_detached_session_across_turns(cx: &mut TestAppContext) {
+    use vtcode_exec_events::*;
+    let (_window, view) = open_desktop(cx);
+    seed_yielded_command_card(&view, cx);
+    view.update(cx, |view, _| {
         let rows: Vec<_> = view.transcript.items().filter(|row| row.is_tool()).collect();
         assert_eq!(rows.len(), 1, "live progress must stay on the original command card");
         assert_eq!(rows[0].id, "launch");
@@ -548,6 +561,36 @@ fn yielded_command_card_follows_detached_session_across_turns(cx: &mut TestAppCo
 
         let rows: Vec<_> = view.transcript.items().filter(|row| row.is_tool()).collect();
         assert_eq!(rows.len(), 1, "the cross-turn completion must not create an orphan output row");
+        assert_eq!(rows[0].id, "launch");
+        assert!(rows[0].text.starts_with("completed"), "text: {}", rows[0].text);
+        assert_eq!(rows[0].output.as_deref(), Some("Finished `dev` profile in 9m 08s"));
+    });
+}
+
+#[gpui_kit::test]
+fn yielded_command_card_follows_idle_detached_completion(cx: &mut TestAppContext) {
+    use vtcode_exec_events::*;
+    let (_window, view) = open_desktop(cx);
+    seed_yielded_command_card(&view, cx);
+    view.update(cx, |view, _| {
+        // The watcher can observe exit after the launch turn ended, with no
+        // active turn id on the notification.
+        view.handle_thread_event(exec_notification_with_turn(
+            ThreadEvent::ItemCompleted(ItemCompletedEvent {
+                item: exec_output_item(
+                    "launch:exec-session-output",
+                    "launch",
+                    ToolCallStatus::Completed,
+                    "Finished `dev` profile in 9m 08s",
+                    Some(0),
+                    Some("turn-1"),
+                ),
+            }),
+            None,
+        ));
+
+        let rows: Vec<_> = view.transcript.items().filter(|row| row.is_tool()).collect();
+        assert_eq!(rows.len(), 1, "idle completion must not create an orphan output row");
         assert_eq!(rows[0].id, "launch");
         assert!(rows[0].text.starts_with("completed"), "text: {}", rows[0].text);
         assert_eq!(rows[0].output.as_deref(), Some("Finished `dev` profile in 9m 08s"));

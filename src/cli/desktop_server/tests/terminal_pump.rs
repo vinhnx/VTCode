@@ -59,6 +59,55 @@ async fn terminal_events_release_accepted_turns_without_a_start_event() {
         assert_eq!(status.params["status"], expected_status);
     }
 }
+
+#[tokio::test]
+async fn idle_exec_session_completion_is_forwarded_without_a_turn() {
+    use vtcode_core::exec::events::{
+        ItemCompletedEvent, ItemContext, ThreadEvent, ThreadItem, ThreadItemDetails, ToolCallStatus, ToolOutputItem,
+        VersionedThreadEvent,
+    };
+
+    let state = Mutex::new(ServerState {
+        session_id: Some("session".into()),
+        active_turn_id: None,
+        ..Default::default()
+    });
+    let (notifications, mut received) = mpsc::channel(4);
+    let finished = Notify::new();
+    let event = ThreadEvent::ItemCompleted(ItemCompletedEvent {
+        item: ThreadItem {
+            id: "launch:exec-session-output".into(),
+            context: Some(Box::new(ItemContext {
+                task_id: "task-1".into(),
+                turn_id: "turn-1".into(),
+                actor_id: "session".into(),
+                parent_actor_id: None,
+                timestamp: "2026-11-30T04:05:52Z".into(),
+                activity: Some(vtcode_core::exec::events::CommandActivity::Verification),
+            })),
+            details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                call_id: "launch".into(),
+                tool_call_id: Some("launch-call".into()),
+                spool_path: None,
+                output: "Finished `dev` profile".into(),
+                is_delta: None,
+                exit_code: Some(0),
+                status: ToolCallStatus::Completed,
+                app_previews: Vec::new(),
+            })),
+        },
+    });
+    publish_thread_event("session", VersionedThreadEvent::new(event), &state, &notifications, &finished)
+        .await
+        .unwrap();
+
+    let notification = received.try_recv().expect("idle completion notification");
+    assert_eq!(notification.method, protocol::method::THREAD_EVENT);
+    assert!(notification.params["turnId"].is_null(), "idle watcher events are not turn scoped");
+    assert_eq!(notification.params["event"]["event"]["item"]["id"], "launch:exec-session-output");
+    assert_eq!(notification.params["event"]["event"]["item"]["exit_code"], 0);
+}
+
 #[tokio::test]
 async fn terminal_cleanup_wakes_when_notification_queue_is_full_or_closed() {
     use vtcode_core::exec::events::{ThreadEvent, TurnFailedEvent, VersionedThreadEvent};

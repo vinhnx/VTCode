@@ -65,6 +65,111 @@ fn detached_exec_progress_and_completion_follow_the_launch_item() {
     assert_eq!(completed_lines, 1, "the detached session must close its output item exactly once");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn yielded_verification_exit_reaches_live_events_without_a_poll() {
+    use crate::agent::runloop::unified::turn::background_completion::{
+        PendingBackgroundCompletions, background_completion_thread_event, drain_exec_session_completions,
+    };
+    use std::os::unix::fs::PermissionsExt;
+    use vtcode_core::exec::events::{InputOrigin, ToolCallStatus};
+    use vtcode_core::tools::ToolRegistry;
+
+    let workspace = tempfile::tempdir().expect("workspace");
+    let bin_dir = workspace.path().join("bin");
+    fs::create_dir_all(&bin_dir).expect("bin dir");
+    let lock_file = workspace.path().join("cargo.lock");
+    fs::write(&lock_file, "held by another process\n").expect("lock file");
+    let fake_cargo = bin_dir.join("cargo");
+    fs::write(
+        &fake_cargo,
+        "#!/bin/sh\nwhile [ -f \"$VTCODE_TEST_LOCK_FILE\" ]; do\n  echo 'Blocking waiting for file lock on build directory'\n  sleep 0.05\ndone\necho 'Finished dev profile'\nexit 0\n",
+    )
+    .expect("fake cargo");
+    fs::set_permissions(&fake_cargo, fs::Permissions::from_mode(0o755)).expect("chmod cargo");
+    let path_env = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap_or_default());
+    let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    registry.allow_all_tools().await.expect("allow tools");
+    let mut completions = registry.exec_session_manager().subscribe_completion();
+    let (live_sender, live_events) = vtcode_desktop_protocol::live_event_channel(64);
+    let emitter = HarnessEventEmitter::new_async(workspace.path(), "detached-live", None)
+        .await
+        .expect("emitter");
+    emitter.attach_live_event_stream(live_sender).expect("live stream");
+    emitter
+        .begin_task_turn("turn-1", "run cargo check", InputOrigin::User)
+        .expect("begin turn");
+    emitter.emit(turn_started_event()).expect("turn started");
+
+    let args = json!({
+        "cmd": "cargo check",
+        "yield_time_ms": 250,
+        "env": {"PATH": path_env, "VTCODE_TEST_LOCK_FILE": lock_file},
+    });
+    emitter
+        .emit(tool_started_event("launch".into(), "exec_command", Some(&args), Some("launch-call")))
+        .expect("launch invocation");
+    let output = registry
+        .execute_tool("exec_command", args.clone())
+        .await
+        .expect("yielded command");
+    assert!(output.get("exit_code").is_none(), "command must still be running at yield: {output}");
+    let session_id = output["session_id"].as_str().expect("live session id").to_owned();
+    emitter
+        .emit_exec_session_output("launch", "exec_command", &args, &output)
+        .expect("link live session");
+
+    // Another process releases the lock after VT Code yielded. No write_stdin
+    // call follows: the watcher is the only terminal observer.
+    fs::remove_file(&lock_file).expect("release external lock");
+    let completion_notify = registry.exec_session_manager().completion_notify();
+    let mut pending = PendingBackgroundCompletions::default();
+    let drained = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            completion_notify.notified().await;
+            pending.observe_terminal_exec_results(&registry);
+            let drained = drain_exec_session_completions(Some(&mut completions), &mut pending);
+            if drained.added > 0 {
+                return drained;
+            }
+        }
+    })
+    .await
+    .expect("watcher completion deadline");
+    assert_eq!(drained.added, 1, "unobserved detached completion must be delivered");
+    let event = drained.events.first().expect("completion event");
+    assert_eq!(event.exec_session_id, session_id);
+    assert!(event.foreground_detached, "a yielded foreground run stays foreground-detached");
+    assert_eq!(event.exit_code, Some(0));
+    emitter
+        .emit_background_completion_with_output(
+            background_completion_thread_event(event),
+            event.output_preview.as_deref(),
+            event.spool_path.as_deref(),
+        )
+        .expect("emit detached completion");
+
+    let output_item_id = format!("launch{}", vtcode_core::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let event = live_events.recv().await.expect("live event stream");
+            if let ThreadEvent::ItemCompleted(completed) = event.event()
+                && completed.item.id == output_item_id
+            {
+                let ThreadItemDetails::ToolOutput(output) = &completed.item.details else {
+                    panic!("exec session completion must carry tool output");
+                };
+                assert_eq!(output.status, ToolCallStatus::Completed);
+                assert_eq!(output.exit_code, Some(0));
+                return;
+            }
+        }
+    })
+    .await
+    .expect("live stream must close the original command card without a poll");
+    emitter.finish().await.expect("finish emitter");
+}
+
 #[test]
 fn resolve_event_log_path_appends_jsonl_when_directory() {
     let tmp = TempDir::new().expect("temp dir");

@@ -127,7 +127,9 @@ Every package writes Gatekeeper first-launch steps next to the bundle (`FIRST-LA
 `ACTION REQUIRED` banner: allow the app once in System Settings › Privacy & Security (Open Anyway), then open it again.
 The packaged GUI uses only its bundled `Contents/Helpers/vtcode`; if that helper is missing, it asks you to rebuild or
 reinstall instead of starting an unrelated workspace binary. Development runs prefer an adjacent `vtcode` binary, then
-check the workspace `target/release` and `target/debug` outputs.
+check the workspace `target/release` and `target/debug` outputs. The GUI and helper must come from the same build: a
+protocol-compatible but older helper can miss newer runtime behavior such as detached completion updates for long-running
+commands. Settings → Connections shows the helper version; rebuild or reinstall the pair together when they differ.
 
 Launch a packaged build by its exact path with `scripts/open-desktop-macos.sh "dist/VT Code.app"`. The launcher asks
 macOS to open a new instance of that bundle; this avoids selecting a different local copy when several development apps
