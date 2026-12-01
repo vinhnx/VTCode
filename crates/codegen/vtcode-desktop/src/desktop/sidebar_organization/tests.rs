@@ -29,6 +29,14 @@ fn pinned() -> PinnedState {
     pins
 }
 
+fn context<'a>(
+    pins: &'a PinnedState,
+    tags: &'a ProjectTagsState,
+    current: Option<&'a str>,
+) -> SidebarSectionContext<'a> {
+    SidebarSectionContext { pins, tags, current_workspace: current }
+}
+
 #[test]
 fn default_projection_leads_pins_in_pin_order_and_borrows_without_pins() {
     let all = sessions();
@@ -63,7 +71,7 @@ fn last_updated_sort_reorders_pins_without_changing_the_pin_section() {
     let ids = visible.iter().map(|session| session.session_id.as_str()).collect::<Vec<_>>();
     assert_eq!(&ids[..2], &["pinned-two", "pinned-one"], "pinned threads stay in one section but follow recency");
     assert_eq!(ids[2], "fresh-unpinned", "unpinned threads still follow the pins");
-    let rows = sidebar_rows(&visible, &pins, &organization);
+    let rows = sidebar_rows(&visible, &context(&pins, &tags, None), &organization);
     assert!(
         rows.first()
             .is_some_and(|row| matches!(row, SidebarRow::PinnedSection { count: 2, start: 0 })),
@@ -110,7 +118,7 @@ fn by_project_puts_current_workspace_first_and_flat_has_no_headers() {
     };
 
     let visible = visible_sessions(&all, &pins, &tags, Some("alpha"), &organization);
-    let rows = sidebar_rows(&visible, &pins, &organization);
+    let rows = sidebar_rows(&visible, &context(&pins, &tags, None), &organization);
     let sections = rows.iter().filter_map(|row| match row {
         SidebarRow::ProjectSection { workspace, count, .. } => Some((workspace.as_str(), *count)),
         _ => None,
@@ -129,7 +137,7 @@ fn by_project_puts_current_workspace_first_and_flat_has_no_headers() {
 
     organization.grouping = ThreadGrouping::Flat;
     let visible = visible_sessions(&all, &pins, &tags, Some("alpha"), &organization);
-    let rows = sidebar_rows(&visible, &pins, &organization);
+    let rows = sidebar_rows(&visible, &context(&pins, &tags, None), &organization);
     assert!(rows.iter().all(|row| matches!(row, SidebarRow::Session { .. })));
 }
 
@@ -140,9 +148,78 @@ fn section_headers_keep_keyboard_scroll_alignment() {
     let tags = ProjectTagsState::default();
     let organization = SidebarOrganization::default();
     let visible = visible_sessions(&all, &pins, &tags, None, &organization);
-    let rows = sidebar_rows(&visible, &pins, &organization);
+    let rows = sidebar_rows(&visible, &context(&pins, &tags, None), &organization);
     assert_eq!(rows.len(), visible.len() + 2, "pinned and recent headers are interleaved");
     assert_eq!(row_index_for_session(&rows, 0), 1, "first session starts after the pinned header");
     assert_eq!(row_index_for_session(&rows, 2), 4, "recent section adds another header");
     assert_eq!(rows[4].element_id(), "sidebar-session-2");
+}
+
+#[test]
+fn custom_sections_partition_sessions_and_keep_keyboard_alignment() {
+    let all = sessions();
+    let pins = pinned();
+    let tags = ProjectTagsState::default();
+    let organization = SidebarOrganization {
+        custom_sections: vec![
+            CustomSection {
+                id: "pins".to_owned(),
+                label: "Pinned".to_owned(),
+                filter: CustomSectionFilter::Pinned,
+            },
+            CustomSection {
+                id: "current".to_owned(),
+                label: "Current".to_owned(),
+                filter: CustomSectionFilter::CurrentWorkspace,
+            },
+        ],
+        ..Default::default()
+    };
+    let visible = visible_sessions(&all, &pins, &tags, None, &organization);
+    let ctx = context(&pins, &tags, Some("beta"));
+    let rows = sidebar_rows(&visible, &ctx, &organization);
+
+    let session_rows = rows
+        .iter()
+        .filter_map(|row| match row {
+            SidebarRow::Session { index, ordinal } => Some((*index, *ordinal)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(session_rows.len(), visible.len(), "every session appears exactly once");
+    assert_eq!(
+        session_rows.iter().map(|(_, ordinal)| *ordinal).collect::<Vec<_>>(),
+        (0..visible.len()).collect::<Vec<_>>(),
+        "aria ordinals remain contiguous across section headers"
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|row| matches!(row, SidebarRow::CustomSection { .. }))
+            .count(),
+        2
+    );
+    for (index, _) in session_rows {
+        assert!(row_index_for_session(&rows, index) < rows.len());
+    }
+    assert!(rows.iter().any(|row| matches!(
+        row,
+        SidebarRow::CustomSection { id, count: 2, .. } if id == "pins"
+    )));
+    assert!(rows.iter().any(|row| matches!(
+        row,
+        SidebarRow::CustomSection { id, count: 1, .. } if id == "current"
+    )));
+}
+
+#[test]
+fn existing_preferences_without_custom_sections_keep_their_defaults() {
+    let organization: SidebarOrganization = serde_json::from_str(
+        r#"{"pinned_only":true,"current_workspace_only":false,"grouping":"flat","sort":"last_updated"}"#,
+    )
+    .expect("older preferences deserialize");
+    assert!(organization.pinned_only);
+    assert!(!organization.current_workspace_only);
+    assert_eq!(organization.grouping, ThreadGrouping::Flat);
+    assert_eq!(organization.sort, ThreadSort::LastUpdated);
+    assert!(organization.custom_sections.is_empty());
 }

@@ -84,7 +84,8 @@ use super::markdown::{
     render_selectable_output_text,
 };
 use super::sidebar_organization::{
-    SidebarOrganization, SidebarRow, ThreadGrouping, ThreadSort, row_index_for_session, sidebar_rows, visible_sessions,
+    CustomSection, CustomSectionFilter, MAX_CUSTOM_SECTIONS, SidebarOrganization, SidebarRow, SidebarSectionContext,
+    ThreadGrouping, ThreadSort, row_index_for_session, sidebar_rows, visible_sessions,
 };
 use super::strings::{app, bundle, display, i18n, key, key_context, keys};
 use super::transcript::{
@@ -100,6 +101,7 @@ use super::transport::{
 };
 use super::{app_icon, build_info, diff_preferences, preferences, themes};
 use cli_handoff::CliHandoff;
+use custom_section_dialog::{CustomSectionDraft, SidebarRemoveSection};
 use full_access_confirm::FullAccessConfirmState;
 use ids::{opaque_path_element_id, uuid_like_id};
 use navigation_history::{NavigationHistory, NavigationLocation, PendingNavigation};
@@ -132,6 +134,7 @@ mod configuration;
 mod configuration_render;
 mod context_format;
 mod curated;
+mod custom_section_dialog;
 mod deeplinks;
 mod diagnostics;
 mod exec_controls;
@@ -188,6 +191,7 @@ mod tabs;
 mod terminal_panel;
 use inspector_state::InspectorState;
 mod session_list_state;
+mod sidebar;
 mod sidebar_organization_ui;
 use session_list_state::SessionListState;
 mod interaction_panel_state;
@@ -394,6 +398,8 @@ pub(super) use actions::*;
 struct DesktopView {
     focus_handle: FocusHandle,
     _focus_lost_subscription: Subscription,
+    _home_focus_in_subscription: Subscription,
+    _home_focus_out_subscription: Subscription,
     _window_bounds_subscription: Subscription,
     _welcome_activation_subscription: Subscription,
     welcome_period: welcome_copy::WelcomePeriod,

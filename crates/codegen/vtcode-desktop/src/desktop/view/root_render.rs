@@ -464,6 +464,12 @@ impl Render for DesktopView {
             .on_action(cx.listener(|view, _: &SidebarClearFilters, _, cx| {
                 view.apply_sidebar_change(SidebarChange::ClearFilters, cx)
             }))
+            .on_action(
+                cx.listener(|view, _: &SidebarNewSection, window, cx| view.open_custom_section_dialog(window, cx)),
+            )
+            .on_action(cx.listener(|view, action: &SidebarRemoveSection, _, cx| {
+                view.remove_custom_section(action.section_id.clone(), cx)
+            }))
             .on_action(cx.listener(|view, _: &ToggleTerminal, window, cx| {
                 view.toggle_terminal(window, cx);
             }))
@@ -670,6 +676,9 @@ impl Render for DesktopView {
         }
         if self.confirm_dialogs.running_confirm.is_some() {
             body = body.child(self.render_running_confirm(cx));
+        }
+        if self.confirm_dialogs.custom_section_dialog.is_some() {
+            body = body.child(self.render_custom_section_dialog(cx));
         }
         if self.confirm_dialogs.skills_consent_open {
             body = body.child(self.render_skills_consent(cx));

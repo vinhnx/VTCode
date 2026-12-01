@@ -379,6 +379,30 @@ impl DesktopView {
         let _ = preferences.workspace_tags.prune_active();
         // Read before `preferences` moves into the struct below.
         let zen_mode = preferences.zen_mode();
+        let pane_layout = PaneLayoutState::new(cx, zen_mode);
+        let home_focus = pane_layout.home_focus.clone();
+        let navigation_focus = pane_layout.navigation_focus.clone();
+        // Keyboard parity with hover: focusing the Home/Workspace icon reveals
+        // the sidebar as a transient peek. Focus may then move inside the nav
+        // panel; only leaving the whole panel retires the peek.
+        let home_focus_in_subscription = cx.on_focus(&home_focus, window, |view, _, cx| {
+            if !view.pane_layout.sidebar_open && !view.pane_layout.navigation_peek {
+                view.pane_layout.navigation_peek = true;
+                cx.notify();
+            }
+        });
+        let home_focus_out_subscription = cx.on_blur(&home_focus, window, move |view, window, cx| {
+            if window
+                .focused(cx)
+                .is_some_and(|focused| navigation_focus.contains(&focused, window))
+            {
+                return;
+            }
+            if view.pane_layout.navigation_peek {
+                view.pane_layout.navigation_peek = false;
+                cx.notify();
+            }
+        });
         Self {
             shortcut_editor: ShortcutEditorState::new(
                 shortcut_draft,
@@ -389,6 +413,8 @@ impl DesktopView {
             default_code_font: typography::default_code_font(cx),
             focus_handle,
             _focus_lost_subscription: focus_lost_subscription,
+            _home_focus_in_subscription: home_focus_in_subscription,
+            _home_focus_out_subscription: home_focus_out_subscription,
             _window_bounds_subscription: window_bounds_subscription,
             _welcome_activation_subscription: welcome_activation_subscription,
             welcome_period: welcome_copy::WelcomePeriod::current(),
@@ -462,7 +488,7 @@ impl DesktopView {
                 file_filter_subscription,
             ),
             palette_panel: PalettePanelState::new(cx),
-            pane_layout: PaneLayoutState::new(cx, zen_mode),
+            pane_layout,
             inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
             routes: RouteNavigationState::default(),
             settings_page: SettingsPageState::new(cx),

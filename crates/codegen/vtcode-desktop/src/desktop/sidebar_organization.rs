@@ -40,6 +40,49 @@ pub(super) enum ThreadSort {
     ManualOrder,
 }
 
+/// What a user-created section shows. It deliberately reuses the same three
+/// filter predicates as the global filters: no second filter vocabulary and no
+/// tag names stored in the section, so tag rename/delete cannot leave a stale
+/// section behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum CustomSectionFilter {
+    /// Threads pinned in their own workspace.
+    Pinned,
+    /// Threads in the workspace currently open in the app.
+    CurrentWorkspace,
+    /// Threads whose workspace has any active tag.
+    ActiveTags,
+}
+
+/// One saved sidebar section, ordered by creation time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct CustomSection {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) filter: CustomSectionFilter,
+}
+
+/// Keep room for the built-in sections and the scrolling thread list.
+pub(super) const MAX_CUSTOM_SECTIONS: usize = 6;
+
+/// Domain inputs a custom section needs to decide which threads it owns.
+pub(super) struct SidebarSectionContext<'a> {
+    pub(super) pins: &'a PinnedState,
+    pub(super) tags: &'a ProjectTagsState,
+    pub(super) current_workspace: Option<&'a str>,
+}
+
+impl SidebarSectionContext<'_> {
+    fn section_matches(&self, filter: CustomSectionFilter, session: &SessionSummary, active: &[&str]) -> bool {
+        match filter {
+            CustomSectionFilter::Pinned => self.pins.is_thread_pinned(&session.workspace, &session.session_id),
+            CustomSectionFilter::CurrentWorkspace => self.current_workspace == Some(session.workspace.as_str()),
+            CustomSectionFilter::ActiveTags => self.tags.matches_active(&session.workspace, active),
+        }
+    }
+}
+
 /// Persisted sidebar organization choices. Defaults match the previous fixed
 /// sidebar order, so an existing install does not silently change its list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +94,8 @@ pub(super) struct SidebarOrganization {
     pub(super) current_workspace_only: bool,
     pub(super) grouping: ThreadGrouping,
     pub(super) sort: ThreadSort,
+    /// User-created sections, each a saved filter over the same thread set.
+    pub(super) custom_sections: Vec<CustomSection>,
 }
 
 impl SidebarOrganization {
@@ -84,6 +129,8 @@ pub(super) enum SidebarRow {
     },
     /// Unpinned remainder in `PinnedFirst` mode.
     RecentSection { count: usize, start: usize },
+    /// A user-created section. `id` is the persisted domain identity.
+    CustomSection { id: String, count: usize, start: usize },
     /// A session at `index` in the [`visible_sessions`] projection. `ordinal`
     /// counts sessions only, so headers never distort `aria_position_in_set`.
     Session { index: usize, ordinal: usize },
@@ -98,63 +145,143 @@ impl SidebarRow {
             Self::PinnedSection { start, .. } => format!("sidebar-section-pinned-{start}"),
             Self::ProjectSection { workspace, start, .. } => format!("sidebar-section-project-{start}-{workspace}"),
             Self::RecentSection { start, .. } => format!("sidebar-section-recent-{start}"),
+            Self::CustomSection { id, start, .. } => format!("sidebar-section-custom-{id}-{start}"),
             Self::Session { index, .. } => format!("sidebar-session-{index}"),
         }
     }
 }
 
-/// Flatten the ordered sessions into sidebar rows. Pure over the projection,
-/// so unit tests can pin section boundaries without a window.
+/// Flatten the ordered sessions into sidebar rows. Custom sections take their
+/// threads first (first matching section wins), then the built-in grouping
+/// handles the remainder. Every session appears exactly once, so keyboard
+/// highlight and `aria_position_in_set` cannot drift from the painted list.
+/// Pure over the projection, so unit tests can pin boundaries without a window.
 pub(super) fn sidebar_rows(
+    sessions: &[SessionSummary],
+    ctx: &SidebarSectionContext<'_>,
+    organization: &SidebarOrganization,
+) -> Vec<SidebarRow> {
+    if organization.custom_sections.is_empty() {
+        let mut ordinal = 0;
+        return rows_for_remaining(sessions.len(), |index| index, sessions, ctx.pins, organization, &mut ordinal);
+    }
+
+    let active = ctx.tags.effective_active();
+    let mut matched: Vec<Vec<usize>> = organization.custom_sections.iter().map(|_| Vec::new()).collect();
+    let mut remaining = Vec::with_capacity(sessions.len());
+    for (index, session) in sessions.iter().enumerate() {
+        let mut owner = None;
+        for (position, section) in organization.custom_sections.iter().enumerate() {
+            if ctx.section_matches(section.filter, session, &active) {
+                owner = Some(position);
+                break;
+            }
+        }
+        match owner {
+            Some(position) => match matched.get_mut(position) {
+                Some(bucket) => bucket.push(index),
+                None => remaining.push(index),
+            },
+            None => remaining.push(index),
+        }
+    }
+
+    let mut rows = Vec::with_capacity(sessions.len() + organization.custom_sections.len() + 4);
+    let mut ordinal = 0usize;
+    for (section, indices) in organization.custom_sections.iter().zip(matched) {
+        if indices.is_empty() {
+            continue;
+        }
+        rows.push(SidebarRow::CustomSection {
+            id: section.id.clone(),
+            count: indices.len(),
+            start: ordinal,
+        });
+        for index in indices {
+            rows.push(SidebarRow::Session { index, ordinal });
+            ordinal += 1;
+        }
+    }
+    rows.extend(rows_for_remaining(
+        remaining.len(),
+        |position| remaining.get(position).copied().unwrap_or(position),
+        sessions,
+        ctx.pins,
+        organization,
+        &mut ordinal,
+    ));
+    rows
+}
+
+/// Apply the built-in grouping to a logical index sequence. The closure keeps
+/// the no-custom-section path allocation-free while the custom-section path
+/// can skip claimed sessions without building a second session list.
+fn rows_for_remaining(
+    len: usize,
+    index_at: impl Fn(usize) -> usize,
     sessions: &[SessionSummary],
     pins: &PinnedState,
     organization: &SidebarOrganization,
+    ordinal: &mut usize,
 ) -> Vec<SidebarRow> {
+    let mut rows = Vec::with_capacity(len + 3);
+    fn push_session(rows: &mut Vec<SidebarRow>, ordinal: &mut usize, index: usize) {
+        rows.push(SidebarRow::Session { index, ordinal: *ordinal });
+        *ordinal += 1;
+    }
     match organization.grouping {
-        ThreadGrouping::Flat => (0..sessions.len())
-            .map(|index| SidebarRow::Session { index, ordinal: index })
-            .collect(),
+        ThreadGrouping::Flat => {
+            for position in 0..len {
+                push_session(&mut rows, ordinal, index_at(position));
+            }
+        }
         ThreadGrouping::ByProject => {
-            let mut rows = Vec::with_capacity(sessions.len() + 4);
-            let mut start = 0;
-            while start < sessions.len() {
-                let Some(workspace) = sessions.get(start).map(|session| session.workspace.as_str()) else {
+            let mut cursor = 0;
+            while cursor < len {
+                let first = index_at(cursor);
+                let Some(session) = sessions.get(first) else {
                     break;
                 };
-                let mut end = start + 1;
-                while end < sessions.len() && sessions.get(end).is_some_and(|session| session.workspace == workspace) {
+                let workspace = session.workspace.as_str();
+                let mut end = cursor + 1;
+                while end < len && sessions.get(index_at(end)).is_some_and(|next| next.workspace == workspace) {
                     end += 1;
                 }
                 rows.push(SidebarRow::ProjectSection {
                     workspace: workspace.to_owned(),
-                    count: end - start,
-                    start,
+                    count: end - cursor,
+                    start: *ordinal,
                 });
-                rows.extend((start..end).map(|index| SidebarRow::Session { index, ordinal: index }));
-                start = end;
+                for position in cursor..end {
+                    push_session(&mut rows, ordinal, index_at(position));
+                }
+                cursor = end;
             }
-            rows
         }
         ThreadGrouping::PinnedFirst => {
-            let pinned_count = sessions
-                .iter()
-                .take_while(|session| pins.is_thread_pinned(&session.workspace, &session.session_id))
+            let pinned_count = (0..len)
+                .take_while(|&position| {
+                    let Some(session) = sessions.get(index_at(position)) else {
+                        return false;
+                    };
+                    pins.is_thread_pinned(&session.workspace, &session.session_id)
+                })
                 .count();
-            let mut rows = Vec::with_capacity(sessions.len() + 2);
             if pinned_count > 0 {
-                rows.push(SidebarRow::PinnedSection { count: pinned_count, start: 0 });
-                rows.extend((0..pinned_count).map(|index| SidebarRow::Session { index, ordinal: index }));
+                rows.push(SidebarRow::PinnedSection { count: pinned_count, start: *ordinal });
+                for position in 0..pinned_count {
+                    push_session(&mut rows, ordinal, index_at(position));
+                }
             }
-            if pinned_count < sessions.len() {
-                rows.push(SidebarRow::RecentSection {
-                    count: sessions.len() - pinned_count,
-                    start: pinned_count,
-                });
-                rows.extend((pinned_count..sessions.len()).map(|index| SidebarRow::Session { index, ordinal: index }));
+            if pinned_count < len {
+                rows.push(SidebarRow::RecentSection { count: len - pinned_count, start: *ordinal });
+                for position in pinned_count..len {
+                    push_session(&mut rows, ordinal, index_at(position));
+                }
             }
-            rows
         }
     }
+    rows
 }
 
 /// Virtual-list row index for a session in the projection. Used to keep

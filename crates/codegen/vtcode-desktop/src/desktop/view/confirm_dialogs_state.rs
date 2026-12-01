@@ -1,7 +1,8 @@
 //! Confirmation dialog state: the full-access consent modal, the
-//! bundled-skills consent card, and the running-switch confirmation, each
-//! with the focus handle its dialog traps. The armed running switch stays on
-//! the root view: every `running = false` writer must drain or drop it.
+//! bundled-skills consent card, the running-switch confirmation, and the new
+//! sidebar-section draft, each with the focus handle its dialog traps. The
+//! armed running switch stays on the root view: every `running = false` writer
+//! must drain or drop it.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;
@@ -22,6 +23,10 @@ pub(crate) struct ConfirmDialogsState {
     /// Session change requested during a running turn, awaiting confirmation.
     pub(super) running_confirm: Option<RunningSwitch>,
     pub(super) running_confirm_focus: FocusHandle,
+    /// New sidebar section draft: name plus one of the existing filters.
+    pub(super) custom_section_dialog: Option<CustomSectionDraft>,
+    pub(super) custom_section_focus: FocusHandle,
+    pub(super) custom_section_return_focus: Option<FocusHandle>,
 }
 
 impl ConfirmDialogsState {
@@ -34,6 +39,9 @@ impl ConfirmDialogsState {
             skills_consent_focus: cx.focus_handle(),
             running_confirm: None,
             running_confirm_focus: cx.focus_handle(),
+            custom_section_dialog: None,
+            custom_section_focus: cx.focus_handle(),
+            custom_section_return_focus: None,
         }
     }
 }

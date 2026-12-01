@@ -20,22 +20,36 @@ pub(super) enum SidebarChange {
     ClearFilters,
 }
 
+/// Which section owns a sliders trigger. Every menu edits the same shared
+/// organization state; each section shows only the choices that affect it.
+#[derive(Clone, Copy)]
+pub(super) enum SectionMenuKind {
+    Pinned,
+    Projects,
+    Recents,
+}
+
 impl DesktopView {
-    /// One Kit dropdown with Filters, Groups, and Sort submenus. Checkmarks
-    /// keep the current choice visible; Kit owns submenu keyboard navigation,
-    /// Escape dismissal, and focus restoration.
-    pub(super) fn render_organize_button(&self, _cx: &mut Context<Self>) -> AnyElement {
-        let label = rust_i18n::t!("app.workspace.organize").to_string();
-        let organization = &self.preferences.sidebar_organization;
-        let pinned_only = organization.pinned_only;
-        let current_only = organization.current_workspace_only;
-        let tags_active = !self.preferences.workspace_tags.effective_active().is_empty();
-        let has_workspace = self.workspace.is_some();
-        let grouping = organization.grouping;
-        let sort = organization.sort;
-        let filters_label = rust_i18n::t!("app.workspace.filters").to_string();
-        let groups_label = rust_i18n::t!("app.workspace.groups").to_string();
-        let sort_label = rust_i18n::t!("app.workspace.sort_by").to_string();
+    /// One Kit dropdown per section: Organize sidebar (new/remove sections and
+    /// clear filters), the relevant sort or grouping choices, and Show filters.
+    /// Checkmarks keep the shared state visible; Kit owns submenu keyboard
+    /// navigation, Escape dismissal, and focus restoration.
+    pub(super) fn render_section_menu(&self, id: &'static str, kind: SectionMenuKind) -> AnyElement {
+        let section_label = rust_i18n::t!(match kind {
+            SectionMenuKind::Pinned => "app.workspace.pinned_section",
+            SectionMenuKind::Projects => "app.workspace.projects",
+            SectionMenuKind::Recents => "app.workspace.recent_threads",
+        })
+        .to_string();
+        let organize_label = rust_i18n::t!("app.workspace.organize").to_string();
+        let new_section_label = rust_i18n::t!("app.workspace.new_section").to_string();
+        let sort_label = rust_i18n::t!(if matches!(kind, SectionMenuKind::Projects) {
+            "app.workspace.sort_chats_by"
+        } else {
+            "app.workspace.sort_by"
+        })
+        .to_string();
+        let filters_label = rust_i18n::t!("app.workspace.show").to_string();
         let all_label = rust_i18n::t!("app.workspace.all_threads").to_string();
         let pinned_label = rust_i18n::t!("app.workspace.pinned_only").to_string();
         let current_label = rust_i18n::t!("app.workspace.current_workspace_only").to_string();
@@ -46,17 +60,43 @@ impl DesktopView {
         let last_updated_label = rust_i18n::t!("app.workspace.last_updated").to_string();
         let manual_order_label = rust_i18n::t!("app.workspace.manual_order").to_string();
         let clear_label = rust_i18n::t!("app.workspace.clear_filters").to_string();
+        let sections = self
+            .preferences
+            .sidebar_organization
+            .custom_sections
+            .iter()
+            .map(|section| {
+                (
+                    gpui_kit::SharedString::from(section.id.clone()),
+                    gpui_kit::SharedString::from(section.label.clone()),
+                )
+            })
+            .collect::<Vec<_>>();
+        let organization = &self.preferences.sidebar_organization;
+        let pinned_only = organization.pinned_only;
+        let current_only = organization.current_workspace_only;
+        let tags_active = !self.preferences.workspace_tags.effective_active().is_empty();
+        let has_workspace = self.workspace.is_some();
+        let grouping = organization.grouping;
+        let sort = organization.sort;
         let any_filter = pinned_only || current_only || tags_active;
+        let accessible_label = format!("{section_label} · {organize_label}");
 
-        desktop_ghost_button("sidebar-organize")
+        desktop_ghost_button(id)
             .icon(IconName::SlidersHorizontal)
             .small()
             .rounded_lg()
-            .accessibility_label(label.clone())
-            .tooltip(label)
+            .accessibility_label(accessible_label.clone())
+            .tooltip(accessible_label)
             .dropdown_menu(move |menu, window, cx| {
                 // Rebind inside the `Fn` so nested `move` closures own their
                 // labels instead of consuming the outer captured values.
+                let new_section_label = new_section_label.clone();
+                let sections = sections.clone();
+                let at_cap = sections.len() >= MAX_CUSTOM_SECTIONS;
+                let clear_label = clear_label.clone();
+                let sort_label = sort_label.clone();
+                let filters_label = filters_label.clone();
                 let all_label = all_label.clone();
                 let pinned_label = pinned_label.clone();
                 let current_label = current_label.clone();
@@ -66,7 +106,64 @@ impl DesktopView {
                 let one_list_label = one_list_label.clone();
                 let last_updated_label = last_updated_label.clone();
                 let manual_order_label = manual_order_label.clone();
-                menu.submenu(filters_label.clone(), window, cx, move |submenu, _, _| {
+                menu.submenu(organize_label.clone(), window, cx, move |submenu, _, _| {
+                    let mut submenu = submenu;
+                    for (section_id, name) in &sections {
+                        let remove_label =
+                            rust_i18n::t!("app.workspace.remove_section", section = name.as_ref()).to_string();
+                        submenu = submenu
+                            .menu(remove_label, Box::new(SidebarRemoveSection { section_id: section_id.clone() }));
+                    }
+                    if sections.is_empty() {
+                        submenu.menu_with_disabled(clear_label.clone(), Box::new(SidebarClearFilters), !any_filter)
+                    } else {
+                        submenu.separator().menu_with_disabled(
+                            clear_label.clone(),
+                            Box::new(SidebarClearFilters),
+                            !any_filter,
+                        )
+                    }
+                })
+                .submenu(sort_label.clone(), window, cx, move |submenu, _, _| {
+                    let mut submenu = submenu;
+                    if !matches!(kind, SectionMenuKind::Projects) {
+                        submenu = submenu
+                            .menu_with_check(
+                                last_updated_label.clone(),
+                                sort == ThreadSort::LastUpdated,
+                                Box::new(SidebarSortLastUpdated),
+                            )
+                            .menu_with_check(
+                                manual_order_label.clone(),
+                                sort == ThreadSort::ManualOrder,
+                                Box::new(SidebarSortManualOrder),
+                            );
+                    }
+                    if !matches!(kind, SectionMenuKind::Pinned) {
+                        if matches!(kind, SectionMenuKind::Recents) {
+                            submenu = submenu.separator();
+                        }
+                        submenu
+                            .menu_with_check(
+                                pinned_first_label.clone(),
+                                grouping == ThreadGrouping::PinnedFirst,
+                                Box::new(SidebarGroupPinnedFirst),
+                            )
+                            .menu_with_check(
+                                by_project_label.clone(),
+                                grouping == ThreadGrouping::ByProject,
+                                Box::new(SidebarGroupByProject),
+                            )
+                            .menu_with_check(
+                                one_list_label.clone(),
+                                grouping == ThreadGrouping::Flat,
+                                Box::new(SidebarGroupFlat),
+                            )
+                    } else {
+                        submenu
+                    }
+                })
+                .submenu(filters_label.clone(), window, cx, move |submenu, _, _| {
                     submenu
                         .menu_with_check(all_label.clone(), !any_filter, Box::new(SidebarFilterAll))
                         .menu_with_check(pinned_label.clone(), pinned_only, Box::new(SidebarFilterPinned))
@@ -83,39 +180,8 @@ impl DesktopView {
                             !tags_active,
                         )
                 })
-                .submenu(groups_label.clone(), window, cx, move |submenu, _, _| {
-                    submenu
-                        .menu_with_check(
-                            pinned_first_label.clone(),
-                            grouping == ThreadGrouping::PinnedFirst,
-                            Box::new(SidebarGroupPinnedFirst),
-                        )
-                        .menu_with_check(
-                            by_project_label.clone(),
-                            grouping == ThreadGrouping::ByProject,
-                            Box::new(SidebarGroupByProject),
-                        )
-                        .menu_with_check(
-                            one_list_label.clone(),
-                            grouping == ThreadGrouping::Flat,
-                            Box::new(SidebarGroupFlat),
-                        )
-                })
-                .submenu(sort_label.clone(), window, cx, move |submenu, _, _| {
-                    submenu
-                        .menu_with_check(
-                            last_updated_label.clone(),
-                            sort == ThreadSort::LastUpdated,
-                            Box::new(SidebarSortLastUpdated),
-                        )
-                        .menu_with_check(
-                            manual_order_label.clone(),
-                            sort == ThreadSort::ManualOrder,
-                            Box::new(SidebarSortManualOrder),
-                        )
-                })
                 .separator()
-                .menu_with_disabled(clear_label.clone(), Box::new(SidebarClearFilters), !any_filter)
+                .menu_with_disabled(new_section_label, Box::new(SidebarNewSection), at_cap)
             })
             .into_any_element()
     }

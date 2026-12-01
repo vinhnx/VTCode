@@ -48,3 +48,29 @@ pub(in crate::desktop::view) fn thread_section_header(
         .child(div().text_xs().text_color(colors.muted_foreground).child(count.to_string()))
         .into_any_element()
 }
+
+/// Static sidebar section header. Projects and Recent threads share one
+/// silhouette and label tier; the trailing lane owns the tag filter or the
+/// per-section sliders menu without moving the section's leading edge.
+pub(in crate::desktop::view) fn sidebar_section_header(
+    id: &'static str,
+    label: impl Into<gpui_kit::SharedString>,
+    trailing: Option<AnyElement>,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> AnyElement {
+    let label = label.into();
+    div()
+        .id(id)
+        .test_support()
+        .role(gpui_kit::Role::Group)
+        .aria_label(label.clone())
+        .w_full()
+        .min_h_7()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .child(eyebrow_label(label, colors))
+        .when_some(trailing, |header, trailing| header.child(trailing))
+        .into_any_element()
+}

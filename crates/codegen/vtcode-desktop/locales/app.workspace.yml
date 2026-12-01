@@ -27,6 +27,7 @@ app:
     thread_unavailable: {en: "This thread is no longer available in the selected workspace.", vi: "Chuỗi này không còn khả dụng trong workspace đã chọn.", es: "Este hilo ya no está disponible en el espacio de trabajo seleccionado.", fr: "Ce fil n'est plus disponible dans l'espace de travail sélectionné.", ja: "このスレッドは選択中のワークスペースで利用できなくなりました。", de: "Dieser Thread ist im ausgewählten Arbeitsbereich nicht mehr verfügbar.", it: "Questo thread non è più disponibile nell'area di lavoro selezionata.", zh-CN: "此话题在所选工作区中已不可用。", zh-TW: "此話題在所選工作區中已無法使用。", zh-HK: "此話題在所選工作區中已無法使用。", pt-BR: "Este thread não está mais disponível no workspace selecionado.", ko: "이 스레드는 선택한 작업 영역에서 더 이상 사용할 수 없습니다.", nl: "Deze thread is niet meer beschikbaar in de geselecteerde werkruimte.", sv: "Den här tråden är inte längre tillgänglig i den valda arbetsytan.", uk: "Ця гілка більше недоступна у вибраній робочій області.", hi: "यह थ्रेड चयनित कार्यक्षेत्र में अब उपलब्ध नहीं है।", pl: "Ten wątek nie jest już dostępny w wybranym obszarze roboczym.", tr: "Bu başlık, seçili çalışma alanında artık kullanılamıyor.", ru: "Эта ветка больше недоступна в выбранной рабочей области.", id: "Utas ini tidak lagi tersedia di ruang kerja yang dipilih."}
     organize: {en: "Organize sidebar"}
     filters: {en: "Filters"}
+    show: {en: "Show"}
     groups: {en: "Groups"}
     sort_by: {en: "Sort by"}
     all_threads: {en: "All threads"}
@@ -45,3 +46,13 @@ app:
     no_threads_match_description: {en: "Clear a filter or start a new thread."}
     pin_sidebar: {en: "Pin sidebar"}
     unpin_sidebar: {en: "Unpin sidebar"}
+    new_section: {en: "New section…"}
+    cancel: {en: "Cancel"}
+    section_name: {en: "Section name"}
+    show_threads: {en: "Show threads"}
+    section_pinned: {en: "Pinned threads"}
+    section_current: {en: "This workspace"}
+    section_tags: {en: "Active tags"}
+    create_section: {en: "Create section"}
+    sort_chats_by: {en: "Sort chats by"}
+    remove_section: {en: "Remove “%{section}”"}

@@ -157,6 +157,7 @@ impl DesktopView {
         .to_string();
         let colors = cx.theme().colors;
         desktop_ghost_button("nav-home")
+            .track_focus(&self.pane_layout.home_focus)
             .icon(IconName::House)
             .rounded_lg()
             .accessibility_label(format!("{label} · {pin_label}"))
@@ -235,6 +236,7 @@ impl DesktopView {
         let navigation = div()
             .id("primary-navigation")
             .test_support()
+            .track_focus(&self.pane_layout.navigation_focus)
             .role(gpui_kit::Role::Navigation)
             .aria_label(rust_i18n::t!("app.navigation.navigation_label").to_string())
             .aria_description(rust_i18n::t!("app.navigation.navigation_description").to_string())
@@ -242,8 +244,12 @@ impl DesktopView {
             .flex_shrink_0()
             .flex()
             .gap_1()
-            .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
-                if !hovered && view.pane_layout.navigation_peek {
+            .on_hover(cx.listener(|view, hovered: &bool, window, cx| {
+                // A keyboard peek must survive the pointer leaving the rail:
+                // focus is now the reason the panel is visible.
+                let keyboard_peek = view.pane_layout.home_focus.is_focused(window)
+                    || view.pane_layout.navigation_focus.contains_focused(window, cx);
+                if !hovered && !keyboard_peek && view.pane_layout.navigation_peek {
                     view.pane_layout.navigation_peek = false;
                     cx.notify();
                 }

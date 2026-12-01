@@ -26,10 +26,17 @@ fn organize_actions_change_the_shared_projection(cx: &mut TestAppContext) {
                 summary("old", "/work/a", Some(5)),
             ];
             view.workspace = Some(PathBuf::from("/work/a"));
+            view.pane_layout.sidebar_open = true;
             assert!(view.preferences.pinned.toggle_thread("/work/a", "pinned"));
         });
         window.render_frame(cx);
-        assert!(window.try_find("sidebar-organize").is_some());
+        assert!(window.try_find("sidebar-menu-pinned").is_some());
+        assert!(window.try_find("sidebar-menu-projects").is_some());
+        assert!(window.try_find("sidebar-menu-recents").is_some());
+        assert_eq!(window.find("projects-section-header").role(), Some(gpui_kit::Role::Group));
+        assert_eq!(window.find("projects-section-header").label(), Some("Projects"));
+        assert_eq!(window.find("recents-section-header").role(), Some(gpui_kit::Role::Group));
+        assert_eq!(window.find("recents-section-header").label(), Some("Recent threads"));
     })
     .unwrap();
 
@@ -62,6 +69,149 @@ fn organize_actions_change_the_shared_projection(cx: &mut TestAppContext) {
             assert!(!view.preferences.sidebar_organization.pinned_only);
             assert_eq!(view.context_sessions().len(), 3);
         });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn section_menus_expose_organize_sort_show_and_new_section(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        view.pane_layout.sidebar_open = true;
+        view.workspace = Some(PathBuf::from("/work/a"));
+        view.session_list.sessions = vec![summary("pinned", "/work/a", Some(10))];
+        assert!(view.preferences.pinned.toggle_thread("/work/a", "pinned"));
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sidebar-menu-recents", cx);
+        window.render_frame(cx);
+        let menu = window.within("dropdown-menu:Name(\"sidebar-menu-recents\")");
+        assert_eq!(menu.find("popup-menu").role(), Some(gpui_kit::Role::Menu));
+        assert_eq!(menu.find(0usize).label(), Some("Organize sidebar"));
+        assert_eq!(menu.find(1usize).label(), Some("Sort by"));
+        assert_eq!(menu.find(2usize).label(), Some("Show"));
+        assert_eq!(menu.find(4usize).label(), Some("New section…"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn custom_sections_are_created_rendered_and_removed(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = true;
+            view.workspace = Some(PathBuf::from("/work/a"));
+            view.session_list.sessions = vec![
+                summary("pinned", "/work/a", Some(10)),
+                summary("other", "/work/b", Some(5)),
+            ];
+            assert!(view.preferences.pinned.toggle_thread("/work/a", "pinned"));
+        });
+        window.dispatch_action(Box::new(super::super::SidebarNewSection), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            let input = view
+                .confirm_dialogs
+                .custom_section_dialog
+                .as_ref()
+                .expect("new-section dialog")
+                .name_input
+                .clone();
+            input.update(cx, |input, cx| input.set_value("Review", window, cx));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("custom-section-dialog").is_some());
+        assert_eq!(window.find("custom-section-dialog").role(), Some(gpui_kit::Role::Dialog));
+        assert_eq!(window.find("custom-section-dialog").label(), Some("New section…"));
+        assert_eq!(window.find("custom-section-name").focused(), Some(true));
+        window.click("custom-section-create", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        view.update(cx, |view, _| {
+            let sections = &view.preferences.sidebar_organization.custom_sections;
+            assert_eq!(sections.len(), 1);
+            assert_eq!(sections[0].label, "Review");
+            assert_eq!(sections[0].filter, crate::desktop::sidebar_organization::CustomSectionFilter::Pinned);
+        });
+        assert!(window.try_find("custom-section-dialog").is_none());
+    })
+    .unwrap();
+
+    let section_id = cx.update(|cx| view.read(cx).preferences.sidebar_organization.custom_sections[0].id.clone());
+    cx.update_window(window, |_, window, cx| {
+        window.dispatch_action(Box::new(super::super::SidebarRemoveSection { section_id: section_id.into() }), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    view.update(cx, |view, _| {
+        assert!(view.preferences.sidebar_organization.custom_sections.is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn tab_reaches_the_workspace_trigger(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.pane_layout.sidebar_open = false;
+            view.focus_handle.focus(window, cx);
+        });
+        focus_element_by_tab(window, "nav-home", cx);
+        assert!(view.read(cx).pane_layout.home_focus.is_focused(window), "Tab reaches Home");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn keyboard_focus_peeks_and_enter_pins_with_ctrl_b_parity(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.activate_window();
+        view.update(cx, |view, cx| {
+            view.pane_layout.sidebar_open = false;
+            view.pane_layout.navigation_peek = false;
+            view.focus_handle.focus(window, cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.pane_layout.home_focus.clone().focus(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(view.read(cx).pane_layout.home_focus.is_focused(window), "Home is focused");
+        assert!(view.read(cx).pane_layout.navigation_peek, "focus observer peeks immediately");
+        assert!(!view.read(cx).pane_layout.sidebar_open, "focus alone is transient");
+
+        window.press("enter", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).pane_layout.sidebar_open, "Enter pins the focused trigger");
+        assert!(!view.read(cx).pane_layout.navigation_peek);
+
+        window.press("ctrl-b", cx);
+        window.render_frame(cx);
+        assert!(!view.read(cx).pane_layout.sidebar_open, "Ctrl+B uses the same toggle state");
+
+        view.update(cx, |view, cx| view.focus_handle.focus(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(!view.read(cx).pane_layout.navigation_peek, "leaving navigation retires the peek");
     })
     .unwrap();
 }

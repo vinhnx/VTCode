@@ -55,7 +55,7 @@ impl DesktopView {
     /// Collapsible Pinned block above the normal workspace sections. Hidden
     /// entirely when nothing is pinned, so it costs no sidebar height on a
     /// fresh installation.
-    pub(super) fn render_pinned_section(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_pinned_section(&self, menu: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let tags = self.preferences.workspace_tags.all_tags();
         let active = self.preferences.workspace_tags.active.clone();
@@ -128,7 +128,15 @@ impl DesktopView {
             .flex()
             .flex_col()
             .gap_1()
-            .child(header);
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(header.flex_1())
+                    .when_some(menu, |row, menu| row.child(menu)),
+            );
         if !expanded {
             return section.into_any_element();
         }

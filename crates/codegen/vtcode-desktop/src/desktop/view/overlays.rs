@@ -511,6 +511,9 @@ impl DesktopView {
         } else if self.tag_panel.tag_manager_open {
             self.disarm_double_escape();
             self.close_tag_manager(window, cx);
+        } else if self.confirm_dialogs.custom_section_dialog.is_some() {
+            self.disarm_double_escape();
+            self.cancel_custom_section_dialog(window, cx);
         } else if self.confirm_dialogs.running_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_running_confirm(window, cx);

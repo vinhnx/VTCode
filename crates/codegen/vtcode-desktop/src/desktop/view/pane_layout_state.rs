@@ -30,6 +30,12 @@ pub(crate) struct PaneLayoutState {
     pub(super) layout_save_pending: bool,
     /// Tab stop for keyboard resizing of the sidebar splitter.
     pub(super) sidebar_resize_focus: FocusHandle,
+    /// Tab stop for the Home/Workspace button. Focusing it reveals the same
+    /// transient peek as hovering; Enter/Space pins through its click handler.
+    pub(super) home_focus: FocusHandle,
+    /// Focus anchor for the whole navigation panel, so a keyboard peek stays
+    /// open while focus moves from the rail into the revealed sidebar.
+    pub(super) navigation_focus: FocusHandle,
 }
 
 impl PaneLayoutState {
@@ -69,6 +75,8 @@ impl PaneLayoutState {
             resizing: None,
             layout_save_pending: false,
             sidebar_resize_focus: cx.focus_handle().tab_stop(true),
+            home_focus: cx.focus_handle().tab_stop(true),
+            navigation_focus: cx.focus_handle(),
         }
     }
 }

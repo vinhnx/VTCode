@@ -70,7 +70,12 @@ impl DesktopView {
             };
             // Section headers occupy virtual-list rows, so scrolling to the
             // session index would drift by one row per visible header.
-            let rows = sidebar_rows(&sessions, &self.preferences.pinned, &self.preferences.sidebar_organization);
+            let ctx = SidebarSectionContext {
+                pins: &self.preferences.pinned,
+                tags: &self.preferences.workspace_tags,
+                current_workspace: self.workspace.as_ref().and_then(|path| path.to_str()),
+            };
+            let rows = sidebar_rows(&sessions, &ctx, &self.preferences.sidebar_organization);
             (session.session_id.clone(), row_index_for_session(&rows, index))
         };
         self.session_list.keyboard_focused_session = Some(next.0);

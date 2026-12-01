@@ -44,6 +44,7 @@ actions!(
         SidebarSortLastUpdated,
         SidebarSortManualOrder,
         SidebarClearFilters,
+        SidebarNewSection,
         ToggleZenMode,
         ToggleStatusBar,
         ToggleFullScreen,
