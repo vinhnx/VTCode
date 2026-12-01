@@ -104,7 +104,7 @@ quote = "1"
 syn = "3"
 linkme = "0.3"
 webbrowser = "1.2"
-tiktoken = "5.2"
+tiktoken = { version = "5.2", default-features = false, features = ["vocab-cl100k_base"] }
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics"] }
 axum = { version = "0.8", features = ["ws"] }
 tower = "0.5"

@@ -1,5 +1,6 @@
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, Window,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
+    Pixels, Window,
 };
 
 use super::InputGroupButton;
@@ -13,7 +14,10 @@ pub(super) struct InputGroupButtonElement {
 
 impl InputGroupButtonElement {
     pub(super) fn new(button: InputGroupButton) -> Self {
-        Self { button: Some(button), disabled: false }
+        Self {
+            button: Some(button),
+            disabled: false,
+        }
     }
 
     pub(super) fn disable(&mut self, disabled: bool) {
@@ -33,15 +37,6 @@ pub(super) fn unwrapped_element(mut element: &mut AnyElement) -> &mut AnyElement
         element = element.downcast_mut::<AnyElement>().unwrap();
     }
     element
-}
-
-#[cfg(not(feature = "gpui-fast"))]
-impl gpui::IntoElement for InputGroupButtonElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for InputGroupButtonElement {

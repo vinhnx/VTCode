@@ -4105,8 +4105,6 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cdfec0424e4d9d78dcec4b4410e310b43ac1c4ef3efb971cfb63f5855754798b"
 dependencies = [
  "anyhow",
  "core-text",
@@ -4764,8 +4762,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-macos"
 version = "0.3.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23eeb64494000782e17b0ae0ec2c402ba7d76e5918a6af4759e60094fc8d6dcf"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -11064,63 +11060,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f85eb8b085745bf6fdb4fad0aa0aff05dec3ad06fa35f711d10235508571e336"
 dependencies = [
  "ruzstd",
- "tiktoken-vocab-deepseek",
- "tiktoken-vocab-meta",
- "tiktoken-vocab-minimax",
- "tiktoken-vocab-mistral",
- "tiktoken-vocab-moonshot",
  "tiktoken-vocab-openai",
- "tiktoken-vocab-qwen",
- "tiktoken-vocab-zhipu",
 ]
-
-[[package]]
-name = "tiktoken-vocab-deepseek"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fa0be18a9f18f6f8af994c4d46fd88a318f50446baa1091480767f1979ac446"
-
-[[package]]
-name = "tiktoken-vocab-meta"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c560ae796f58896a180f5464e403c39293fac61642c1329c048f9a6a767cdf0c"
-
-[[package]]
-name = "tiktoken-vocab-minimax"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8f0d43a9194d4eb81955f3ef0b48615a854ea0a1018b4c8ab8e036e5f342f6f"
-
-[[package]]
-name = "tiktoken-vocab-mistral"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a11c7ee8d929cead52c194e71c158155e84d4f4a51e8473403b7a01023d5cd6"
-
-[[package]]
-name = "tiktoken-vocab-moonshot"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1f27072ad50a2f2af0fb66dc94c0a9430951408d56e9bf7e314a23a499a0f25"
 
 [[package]]
 name = "tiktoken-vocab-openai"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85976400a4532e23985f1107744c683cd02352bbb1e99d95eabef86706800953"
-
-[[package]]
-name = "tiktoken-vocab-qwen"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "894944f512da3ce1216ea227537f0d0f9e772e2962e4a0cf28415359da162ccd"
-
-[[package]]
-name = "tiktoken-vocab-zhipu"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "abd4e387cdf2cd130c1ba1e0db4e967f58dddafb2e367c4124d6a2ab4a4c0f68"
 
 [[package]]
 name = "tikv-jemalloc-sys"
@@ -14987,11 +14934,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.4",
 ]
-
-[[patch.unused]]
-name = "gpui-component"
-version = "0.10.0"
-
-[[patch.unused]]
-name = "gpui-pre-macos"
-version = "0.3.12"

@@ -1,8 +1,11 @@
 # GPUI-Kit vendored component patch
 
-Vendored `gpui-component` 0.10.0 (Apache-2.0), re-exported through
-`gpui-kit` 0.10.0 (`gpui_kit::component`). Original copyright notices and
-`LICENSE-APACHE` are retained.
+Vendored `gpui-component` 0.11.0 (Apache-2.0), re-exported through
+`gpui-kit` 0.11.0 (`gpui_kit::component`). Original copyright notices and
+`LICENSE-APACHE` are retained. The 0.11.0 re-vendor carries forward all
+0.10.0 deltas; `Editor::into_input` now also forwards `gutter_style`
+(new in 0.11.0), and the `button_element.rs` / `group/tests.rs`
+formatting-only deltas were dropped (upstream 0.11.0 baseline kept).
 
 Changes are in `src/message_scroller.rs`:
 
@@ -88,7 +91,15 @@ and `src/input/group.rs` (cursor fade contract):
   with a bounded GPUI animation for a soft caret fade; the framework still
   owns caret geometry, focus gating, and the actual paint.
 
-Re-vendor procedure (per `=0.10.0` bump): copy the new registry source
+And in `src/command/state.rs` (palette selection timing):
+
+- `CommandState` remembers a `set_selected_index` request that arrives
+  before the model is installed (`pending_selection_index`) and applies
+  it in `install_model` once rows exist. GPUI runs host `on_next_frame`
+  callbacks before the first draw, when `matched` is still empty; without
+  this a palette that selects its current item on open loses the request.
+
+Re-vendor procedure (per `=0.11.0` bump): copy the new registry source
 over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
 and `.cargo_vcs_info.json`, remove the `[package.metadata.cargo-machete]`
@@ -97,12 +108,13 @@ lint), re-apply the `pause_following_tail` addition, the
 `SidebarMenuItem` / `Tab` cursor changes, the `Select` trigger
 anchoring/width/outline contract, the `Button` open/selected paint
 separation, the `TabBar::keyboard_navigation` opt-out, the
-`Editor::into_input` addition, and the `caret_opacity` builder on
-`Input`/`Editor`/`Textarea`/`InputGroup`; then diff `src/message_scroller.rs`,
-`src/sidebar/menu.rs`, `src/tab/tab.rs`, `src/tab/tab_bar.rs`,
-`src/select.rs`, `src/button/button.rs`, `src/input/input.rs`,
-`src/input/textarea.rs`, `src/input/editor.rs`, and `src/input/group.rs`
-against the registry copy to confirm the deltas contain only these
-changes (`diff -u` each file; `Cargo.toml` must differ only by the
-machete stanza). See `.vtcode/memory/gotchas.md` for the general
-re-vendor checklist.
+`Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
+the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
+and the `CommandState::pending_selection_index` timing fix; then diff
+`src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,
+`src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,
+`src/command/state.rs`, `src/input/input.rs`, `src/input/textarea.rs`,
+`src/input/editor.rs`, and `src/input/group.rs` against the registry copy
+to confirm the deltas contain only these changes (`diff -u` each file;
+`Cargo.toml` must differ only by the machete stanza). See
+`.vtcode/memory/gotchas.md` for the general re-vendor checklist.
