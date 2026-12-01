@@ -58,7 +58,7 @@ jobs:
       # --locked keeps cargo-deny from re-resolving Cargo.lock during graph
       # generation, so the audit always reflects the committed lockfile.
       - name: Run cargo-deny
-        uses: EmbarkStudios/cargo-deny-action@v2.1.1
+        uses: EmbarkStudios/cargo-deny-action@v2.1.3
         with:
           command: check
           arguments: --locked
