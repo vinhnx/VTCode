@@ -317,6 +317,27 @@ fn tool_invocation_started_event_with_args(
     })
 }
 
+fn mcp_tool_call_started_event(session_id: &str, turn_id: &str, item_id: &str, tool_name: &str) -> BackendEvent {
+    use vtcode_exec_events::{ItemStartedEvent, McpToolCallItem, ThreadEvent, ThreadItem, ThreadItemDetails};
+
+    BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
+        session_id: session_id.into(),
+        turn_id: Some(turn_id.into()),
+        event: vtcode_exec_events::VersionedThreadEvent::new(ThreadEvent::ItemStarted(ItemStartedEvent {
+            item: ThreadItem {
+                context: None,
+                id: item_id.into(),
+                details: ThreadItemDetails::McpToolCall(Box::new(McpToolCallItem {
+                    tool_name: tool_name.into(),
+                    arguments: None,
+                    result: None,
+                    status: None,
+                })),
+            },
+        })),
+    })
+}
+
 fn plan_delta_notification(
     session_id: &str,
     turn_id: &str,

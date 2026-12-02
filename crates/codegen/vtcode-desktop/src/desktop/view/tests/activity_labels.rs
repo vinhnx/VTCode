@@ -51,6 +51,14 @@ fn activity_label_uses_generic_running_tools(cx: &mut TestAppContext) {
 
         view.handle_backend_event(tool_invocation_started_event("session", "turn-1", "item-3", "DiagramCommand"), cx);
         assert_eq!(view.status, "Running tools");
+
+        view.handle_backend_event(
+            mcp_tool_call_started_event("session", "turn-1", "item-4", "some-server__do_thing"),
+            cx,
+        );
+        // MCP names are open-ended and caller-chosen; never leak them into
+        // the shimmer.
+        assert_eq!(view.status, "Running tools");
     });
 }
 

@@ -4,9 +4,7 @@
 use super::*;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::formatting::collapse_whitespace;
-use vtcode_commons::tool_headlines::{
-    command_headline_single_line, command_text, humanize_tool_name, relativize_to_workspace, strip_mcp_prefix,
-};
+use vtcode_commons::tool_headlines::{command_headline_single_line, command_text, relativize_to_workspace};
 
 /// Spool directory marker shared with the runloop spooler
 /// (`.vtcode/context/tool_outputs`).
@@ -812,11 +810,11 @@ pub(super) fn turn_activity_status(details: &vtcode_exec_events::ThreadItemDetai
             }
             rust_i18n::t!("app.activity.tools").to_string()
         }
-        ThreadItemDetails::McpToolCall(call) => {
-            // MCP names are open-ended; prettify the bare id while keeping the
-            // localized wrapper ("Running MCP …").
-            let bare = humanize_tool_name(strip_mcp_prefix(&call.tool_name));
-            rust_i18n::t!("app.activity.mcp_tool", tool = bare.as_str()).to_string()
+        ThreadItemDetails::McpToolCall(_) => {
+            // Loading shimmer mirrors CLI progress phases ("Running tools"):
+            // MCP names are open-ended and caller-chosen, so they never leak
+            // into the status line. Detailed names stay in transcript rows.
+            rust_i18n::t!("app.activity.tools").to_string()
         }
         ThreadItemDetails::WebSearch(_) => rust_i18n::t!("app.activity.web_search").to_string(),
         ThreadItemDetails::FileChange(_) => rust_i18n::t!("app.activity.file_change").to_string(),

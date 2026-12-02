@@ -353,13 +353,6 @@ fn activity_status_copy_is_localized_for_every_language() {
         ],
         &[],
     );
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        let tool = rust_i18n::t!("app.activity.tool", locale = locale, tool = "demo").to_string();
-        assert!(tool.contains("demo"), "{locale}/{tool} dropped the tool name");
-        let mcp = rust_i18n::t!("app.activity.mcp_tool", locale = locale, tool = "demo").to_string();
-        assert!(mcp.contains("demo"), "{locale}/{mcp} dropped the tool name");
-    }
 }
 
 #[test]
