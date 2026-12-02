@@ -133,6 +133,18 @@ impl_openai_compat_provider!(MetaProvider, MetaSpec, {
     fn effective_context_size(&self, _model: &str) -> usize {
         1_048_576
     }
+
+    // Meta AI Chat Completions is OpenAI-protocol: parallel tool_calls are
+    // API-native (the payload builder forwards `parallel_tool_calls`, which
+    // Meta defaults to auto, and multi-call batches execute end to end).
+    // Declaring this surfaces the runloop's batch-independent-calls
+    // guidance; without it models default to serial calls and each round
+    // re-pays full history (session ...22559: 7% batching over 221 rounds).
+    // The openai_compat core ignores `parallel_tool_config`, so this
+    // changes guidance only.
+    fn supports_parallel_tool_config(&self, _model: &str) -> bool {
+        true
+    }
 });
 
 #[cfg(test)]
@@ -270,6 +282,15 @@ mod tests {
         assert_eq!(payload["response_format"]["type"], "json_schema");
         assert_eq!(payload["parallel_tool_calls"], true);
         assert_eq!(payload["tool_choice"], "auto");
+    }
+
+    #[test]
+    fn parallel_tool_config_is_advertised_for_batch_guidance() {
+        // The runloop withholds its batch-independent-calls guidance unless
+        // the provider declares parallel support; serial-by-default models
+        // then re-pay full history every round. Meta's Chat Completions is
+        // OpenAI-protocol, so parallel tool_calls are API-native.
+        assert!(provider().supports_parallel_tool_config(models::meta::DEFAULT_MODEL));
     }
 
     #[test]

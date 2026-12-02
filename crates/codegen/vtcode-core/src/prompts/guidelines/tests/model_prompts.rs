@@ -51,7 +51,7 @@ fn web_fetch_guidance_has_presence_and_budget_in_both_densities_and_planning() {
 fn model_tool_prompt_reuse_matches_rebuild_across_density_and_capabilities() {
     use crate::config::constants::models;
     use crate::llm::provider::LLMProvider;
-    use crate::llm::providers::{AnthropicProvider, HuggingFaceProvider};
+    use crate::llm::providers::{AnthropicProvider, HuggingFaceProvider, MetaProvider};
 
     struct ProviderCase {
         provider: Box<dyn LLMProvider>,
@@ -68,6 +68,15 @@ fn model_tool_prompt_reuse_matches_rebuild_across_density_and_capabilities() {
             provider: Box::new(HuggingFaceProvider::new("offline-fixture".into())),
             model: "offline-fixture",
             parallel: false,
+        },
+        // Meta AI Chat Completions is OpenAI-protocol: parallel tool_calls
+        // are API-native, so the batch-independent-calls guidance must be
+        // present. A session measured at 7% batching over 221 serial rounds
+        // while the flag was false.
+        ProviderCase {
+            provider: Box::new(MetaProvider::new("offline-fixture".into())),
+            model: models::meta::DEFAULT_MODEL,
+            parallel: true,
         },
     ];
     let initial = "Base prompt\n\n## Active Tools\nold guidance\n\n# PLANNING WORKFLOW (READ-ONLY)\nKeep the canonical contract.\n\n[Runtime Tool Catalog]\nold metadata\n\n## Tail\nKeep this section.\n\n";
