@@ -342,6 +342,27 @@ fn runtime_control_recovery_copy_is_localized_for_every_language() {
 }
 
 #[test]
+fn activity_status_copy_is_localized_for_every_language() {
+    assert_localized(
+        &[
+            "app.activity.thinking",
+            "app.activity.command",
+            "app.activity.tools",
+            "app.activity.web_search",
+            "app.activity.file_change",
+        ],
+        &[],
+    );
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        let tool = rust_i18n::t!("app.activity.tool", locale = locale, tool = "demo").to_string();
+        assert!(tool.contains("demo"), "{locale}/{tool} dropped the tool name");
+        let mcp = rust_i18n::t!("app.activity.mcp_tool", locale = locale, tool = "demo").to_string();
+        assert!(mcp.contains("demo"), "{locale}/{mcp} dropped the tool name");
+    }
+}
+
+#[test]
 fn webmcp_notice_copy_is_translated_for_every_language() {
     assert_localized(
         &[

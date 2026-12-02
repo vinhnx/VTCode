@@ -1,5 +1,4 @@
 use super::*;
-use vtcode_commons::tool_headlines::tool_activity;
 
 #[gpui_kit::test]
 fn desktop_view_uses_the_supplied_startup_preferences(cx: &mut TestAppContext) {
@@ -828,8 +827,8 @@ fn turn_activity_row_tracks_running_turn_until_end(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find("turn-pending").is_some());
         assert!(window.try_find("transcript-row-item-1").is_some());
-        let running = tool_activity("read_file", &serde_json::Value::Null, None).callout();
-        assert_eq!(window.find("turn-pending").label(), Some(running.as_str()));
+        // Shimmer mirrors CLI progress phases: generic "Running tools".
+        assert_eq!(window.find("turn-pending").label(), Some("Running tools"));
 
         // Turn end clears it: idle hides the shimmer.
         view.update(cx, |view, cx| {
@@ -848,16 +847,16 @@ fn tool_invocation_started_updates_activity_label(cx: &mut TestAppContext) {
     running_turn_without_content(cx, &view);
     view.update(cx, |view, cx| {
         view.handle_backend_event(tool_invocation_started_event("session", "turn-1", "item-1", "read_file"), cx);
-        let running = tool_activity("read_file", &serde_json::Value::Null, None).callout();
-        assert_eq!(view.status, running);
+        // Shimmer mirrors CLI progress phases: generic "Running tools",
+        // never raw tool arguments.
+        assert_eq!(view.status, "Running tools");
         // Non-activity items leave the current label untouched.
         view.handle_backend_event(agent_message_update_event("session", "turn-1", "item-2", "hello"), cx);
-        assert_eq!(view.status, running);
+        assert_eq!(view.status, "Running tools");
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let running = tool_activity("read_file", &serde_json::Value::Null, None).callout();
-        assert_eq!(window.find("turn-pending").label(), Some(running.as_str()));
+        assert_eq!(window.find("turn-pending").label(), Some("Running tools"));
     })
     .unwrap();
 }

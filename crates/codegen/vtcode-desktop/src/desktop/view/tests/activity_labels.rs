@@ -1,9 +1,10 @@
-//! Turn activity shimmer labels for tool calls.
+//! Turn activity shimmer labels for tool calls. The loading shimmer mirrors
+//! CLI progress phases ("Running tools") and never leaks raw tool arguments.
 
 use super::*;
 
 #[gpui_kit::test]
-fn activity_label_humanizes_tool_calls(cx: &mut TestAppContext) {
+fn activity_label_uses_generic_running_tools(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     running_turn_without_content(cx, &view);
     view.update(cx, |view, cx| {
@@ -17,7 +18,7 @@ fn activity_label_humanizes_tool_calls(cx: &mut TestAppContext) {
             ),
             cx,
         );
-        assert_eq!(view.status, "Updating task tracker");
+        assert_eq!(view.status, "Running tools");
 
         view.handle_backend_event(
             tool_invocation_started_event_with_args(
@@ -29,9 +30,11 @@ fn activity_label_humanizes_tool_calls(cx: &mut TestAppContext) {
             ),
             cx,
         );
-        assert_eq!(view.status, "Running command: cargo check --locked");
+        // Raw commands (including spool paging like `sed -n ... tool_outputs/`)
+        // must not leak into the shimmer.
+        assert_eq!(view.status, "Running tools");
 
         view.handle_backend_event(tool_invocation_started_event("session", "turn-1", "item-3", "DiagramCommand"), cx);
-        assert_eq!(view.status, "Running Diagram Command");
+        assert_eq!(view.status, "Running tools");
     });
 }

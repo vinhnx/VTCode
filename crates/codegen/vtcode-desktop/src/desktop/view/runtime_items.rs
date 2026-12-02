@@ -6,7 +6,6 @@ use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::formatting::collapse_whitespace;
 use vtcode_commons::tool_headlines::{
     command_headline_single_line, command_text, humanize_tool_name, relativize_to_workspace, strip_mcp_prefix,
-    tool_activity,
 };
 
 /// Retain a bounded, UTF-8-safe tail of live deltas. Completion replaces this
@@ -759,10 +758,11 @@ pub(super) fn turn_activity_status(details: &vtcode_exec_events::ThreadItemDetai
     let status = match details {
         ThreadItemDetails::Reasoning(_) => rust_i18n::t!("app.activity.thinking").to_string(),
         ThreadItemDetails::CommandExecution(_) => rust_i18n::t!("app.activity.command").to_string(),
-        ThreadItemDetails::ToolInvocation(tool) => {
-            let empty = Value::Null;
-            let args = tool.arguments.as_ref().unwrap_or(&empty);
-            tool_activity(&tool.tool_name, args, None).callout()
+        ThreadItemDetails::ToolInvocation(_) => {
+            // Loading shimmer mirrors CLI progress phases ("Running tools"):
+            // never leak raw tool arguments (e.g. spool paging commands)
+            // into the status line. Detailed headlines stay in transcript rows.
+            rust_i18n::t!("app.activity.tools").to_string()
         }
         ThreadItemDetails::McpToolCall(call) => {
             // MCP names are open-ended; prettify the bare id while keeping the
