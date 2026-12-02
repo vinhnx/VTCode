@@ -3,6 +3,13 @@
 Welcome to the comprehensive documentation for **VT Code**, a Rust-based terminal coding agent with modular architecture
 supporting multiple LLM providers and advanced code analysis capabilities.
 
+The default model surface is deliberately small: five tools
+(`apply_patch`, `exec_command`, `write_stdin`, `search_tools`, `record_decision`;
+plus `code_search` in the advanced profile) backed by 32 builtin registrations across 9 packs.
+Skills, MCP servers, subagents, planning, and web research load on demand through `search_tools`,
+so the prompt stays lean while the registry stays complete. See the
+[Tool Reference](./tools/tool_specs.md).
+
 ## Quick Installation
 
 [![Crates.io](https://img.shields.io/crates/v/vtcode.svg)](https://crates.io/crates/vtcode)
@@ -220,6 +227,11 @@ Deploying VT Code in production? Focus on enterprise features:
 
 ### Comprehensive Tool Suite
 
+- **Lean default surface** - Five model tools by default (`apply_patch`, `exec_command`, `write_stdin`,
+  `search_tools`, `record_decision`); the advanced profile adds `code_search`. Internal file, PTY, and dispatch
+  helpers stay behind `exec_command` / `apply_patch` instead of crowding the prompt
+- **Progressive discovery** - Skills (`list_skills`), MCP servers (`mcp_*`), subagents, planning
+  (`start_planning`, `task_tracker`), and web research (`web_search`, `web_fetch`) resolve through `search_tools`
 - **File Operations** - Safe, validated file system operations
 - **Terminal Integration** - Enhanced PTY support with color-coded tool/MCP status banners and interactive commands
 - **Search & Analysis** - Fast shell search through `rg`, plus advanced bounded code search through `code_search`

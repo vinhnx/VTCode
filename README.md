@@ -29,6 +29,13 @@ VT Code is an open-source coding agent: one shared runloop powers the terminal T
 native macOS app, under **MIT OR Apache-2.0** (see [License](#license)).
 Start with [Quick start](#quick-start); the full map is in [Documentation](#documentation).
 
+The default model surface stays lean on purpose: five tools
+(`apply_patch`, `exec_command`, `write_stdin`, `search_tools`, `record_decision`;
+plus `code_search` in the advanced profile) backed by 32 builtin registrations.
+Everything else — skills, MCP servers, subagents, planning, web research — is
+discovered on demand through `search_tools`, so the prompt stays small while the
+registry stays complete. See [Tool Specifications](./docs/tools/tool_specs.md).
+
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
 | At a glance   | What you get |
