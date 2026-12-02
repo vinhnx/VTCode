@@ -71,7 +71,7 @@ use facts::{
     detect_memory_cleanup_status, detect_memory_cleanup_status_async, ensure_memory_layout, is_regular_file,
     looks_like_legacy_prompt, memory_plan_facts, persist_memory_internal, remove_rollout_markdown_files,
     rewrite_topic_without_selected, scrub_rollout_file_by_selection, selected_memory_candidates,
-    truncate_memory_excerpt,
+    trim_excerpt_tail_to_token_budget, truncate_memory_excerpt,
 };
 
 pub const MEMORY_FILENAME: &str = "MEMORY.md";
@@ -163,30 +163,59 @@ pub struct PersistentMemoryCleanupReport {
     pub removed_rollout_files: usize,
 }
 
+/// Normalize one candidate highlight line: skip blanks and `#` headers, strip
+/// one bullet marker. Shared by head- and tail-selection so the two cannot
+/// drift.
+fn normalize_highlight_line(line: &str) -> Option<&str> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return None;
+    }
+    let normalized = trimmed
+        .strip_prefix("- ")
+        .or_else(|| trimmed.strip_prefix("* "))
+        .or_else(|| trimmed.strip_prefix("+ "))
+        .unwrap_or(trimmed);
+    (!normalized.is_empty()).then_some(normalized)
+}
+
 pub fn extract_memory_highlights(contents: &str, limit: usize) -> Vec<String> {
     if limit == 0 {
         return Vec::new();
     }
     let mut highlights = Vec::with_capacity(limit);
-    for line in contents.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+    for line in contents.lines().filter_map(normalize_highlight_line) {
+        if highlights.iter().any(|e| e == line) {
             continue;
         }
-        let normalized = trimmed
-            .strip_prefix("- ")
-            .or_else(|| trimmed.strip_prefix("* "))
-            .or_else(|| trimmed.strip_prefix("+ "))
-            .unwrap_or(trimmed);
-        if normalized.is_empty() || highlights.iter().any(|e| e == normalized) {
-            continue;
-        }
-        highlights.push(normalized.to_string());
+        highlights.push(line.to_string());
         if highlights.len() >= limit {
             break;
         }
     }
     highlights
+}
+
+/// Tail-first variant of [`extract_memory_highlights`] for newest-last fact
+/// logs (e.g. `memory_summary.md`): keeps the most recent `limit` bullets in
+/// chronological order, with duplicates resolved in favor of the last
+/// occurrence. Prose notes keep the head-first variant (the lede wins).
+pub fn extract_latest_memory_highlights(contents: &str, limit: usize) -> Vec<String> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mut reversed = Vec::with_capacity(limit);
+    for line in contents.lines().rev().filter_map(normalize_highlight_line) {
+        if reversed.iter().any(|e| e == line) {
+            continue;
+        }
+        reversed.push(line.to_string());
+        if reversed.len() >= limit {
+            break;
+        }
+    }
+    reversed.reverse();
+    reversed
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -385,8 +414,10 @@ pub async fn read_persistent_memory_excerpt(
         truncate_memory_excerpt(&raw, config.startup_line_limit, config.startup_byte_limit);
     // Apply the token budget last (it sees the already line/byte-truncated
     // text) so the injected excerpt always fits the configured prompt budget.
+    // The trim is tail-first like the line/byte layer above: newest facts win,
+    // and whole lines are dropped so a bullet is never split mid-line.
     let (contents, truncated, tokens_estimated) = if config.startup_token_budget > 0 {
-        let trimmed = crate::llm::utils::truncate_to_token_limit(&contents, config.startup_token_budget);
+        let trimmed = trim_excerpt_tail_to_token_budget(&contents, config.startup_token_budget);
         let truncated = truncated || trimmed != contents;
         // Estimate AFTER truncation so the count describes the excerpt that is
         // actually injected, not the pre-truncation text.

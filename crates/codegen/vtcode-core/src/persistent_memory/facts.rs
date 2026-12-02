@@ -188,36 +188,112 @@ pub(super) fn is_regular_file(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
 }
 
+/// Select a line/byte-bounded excerpt of `contents`, preferring the tail.
+///
+/// Memory files list newest entries last (every writer tail-caps: topic files
+/// keep the last 32 facts, the summary keeps the last 10 bullets), so under
+/// pressure the newest lines win. A leading `#` header line is kept whenever
+/// it fits the budget so the excerpt stays self-describing.
+///
+/// Returns `(excerpt, truncated, bytes_read, lines_read)` where the counts
+/// describe the emitted excerpt and `truncated` is set only when a line was
+/// dropped (a trimmed trailing newline alone does not count).
 pub(super) fn truncate_memory_excerpt(
     contents: &str,
     line_limit: usize,
     byte_limit: usize,
 ) -> (String, bool, usize, usize) {
     let all_lines = contents.lines().collect::<Vec<_>>();
-    let mut selected = String::new();
-    let mut bytes_read = 0usize;
-    let mut lines_read = 0usize;
-    let mut truncated = false;
-    for (index, line) in all_lines.iter().enumerate() {
-        if lines_read >= line_limit {
-            truncated = true;
+    if line_limit == 0 || byte_limit == 0 || all_lines.is_empty() {
+        return (String::new(), !all_lines.is_empty(), 0, 0);
+    }
+    let (header, body) = match all_lines.first() {
+        Some(first) if first.starts_with('#') => (Some(*first), &all_lines[1..]),
+        _ => (None, &all_lines[..]),
+    };
+    // Emitted text is `selected.join("\n")`: appending a line to a non-empty
+    // selection costs its bytes plus one separator newline.
+    let mut selected: Vec<&str> = Vec::new();
+    let mut bytes_used = 0usize;
+    if let Some(header) = header
+        && header.len() <= byte_limit
+    {
+        selected.push(header);
+        bytes_used = header.len();
+    }
+    let mut body_start = body.len();
+    for line in body.iter().rev() {
+        // `selected` holds only the header so far; body lines join after the
+        // loop, so both budgets must count header plus accepted body lines.
+        let taken = selected.len() + (body.len() - body_start);
+        if taken >= line_limit {
             break;
         }
-        let line_bytes = line.len();
-        let trailing_newline = usize::from(index + 1 < all_lines.len());
-        if bytes_read + line_bytes + trailing_newline > byte_limit {
-            truncated = true;
+        let cost = line.len().saturating_add(usize::from(taken > 0));
+        if bytes_used.saturating_add(cost) > byte_limit {
             break;
         }
-        selected.push_str(line);
-        selected.push('\n');
-        bytes_read += line_bytes + trailing_newline;
-        lines_read += 1;
+        bytes_used = bytes_used.saturating_add(cost);
+        body_start -= 1;
     }
-    if !truncated && contents.len() > bytes_read {
-        truncated = true;
+    selected.extend_from_slice(&body[body_start..]);
+    let excerpt = selected.join("\n");
+    let excerpt = excerpt.trim_end().to_string();
+    let truncated = selected.len() < all_lines.len();
+    let lines_read = selected.len();
+    let bytes_read = excerpt.len();
+    (excerpt, truncated, bytes_read, lines_read)
+}
+
+/// Trim `excerpt` to `token_budget` estimated tokens, preferring the tail.
+///
+/// Line-granular counterpart to [`truncate_memory_excerpt`]: whole head lines
+/// are dropped (a leading `#` header is kept) so a bullet is never split
+/// mid-line. A greedy per-line pass drops the bulk, then a whole-text
+/// verification loop keeps dropping head lines until the emitted text truly
+/// fits: per-line sums ignore join separators, so blank-heavy excerpts could
+/// otherwise slip through over budget. Callers compare the result against the
+/// input to detect truncation.
+pub(super) fn trim_excerpt_tail_to_token_budget(excerpt: &str, token_budget: usize) -> String {
+    use crate::llm::utils::estimate_token_count;
+    if estimate_token_count(excerpt) <= token_budget {
+        return excerpt.to_string();
     }
-    (selected.trim_end().to_string(), truncated, bytes_read, lines_read)
+    let lines: Vec<&str> = excerpt.lines().collect();
+    let header_len = usize::from(lines.first().is_some_and(|line| line.starts_with('#')));
+    let (header, body) = lines.split_at(header_len.min(lines.len()));
+    let header_estimate: usize = header.iter().map(|line| estimate_token_count(line)).sum();
+    if header_estimate > token_budget {
+        // Degenerate: even the header alone exceeds the budget. Fall back to
+        // a head cut of the header so the result stays bounded.
+        return crate::llm::utils::truncate_to_token_limit(&header.join("\n"), token_budget);
+    }
+    let join_from = |start: usize| {
+        let mut out = header.join("\n");
+        for line in &body[start..] {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(line);
+        }
+        out
+    };
+    let body_estimates: Vec<usize> = body.iter().map(|line| estimate_token_count(line)).collect();
+    let mut total = header_estimate.saturating_add(body_estimates.iter().sum::<usize>());
+    let mut start = 0usize;
+    while start < body.len() && total > token_budget {
+        total = total.saturating_sub(body_estimates[start]);
+        start += 1;
+    }
+    // The greedy pass ignores newline separators; verify the emitted text and
+    // keep dropping head lines until it fits. Header-only always fits:
+    // reaching here means the header estimate is within budget.
+    let mut out = join_from(start);
+    while start < body.len() && estimate_token_count(&out) > token_budget {
+        start += 1;
+        out = join_from(start);
+    }
+    out
 }
 
 async fn read_existing_memory_lines(directory: &Path) -> Result<BTreeSet<String>> {

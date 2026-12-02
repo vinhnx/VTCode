@@ -10,7 +10,7 @@ use crate::instructions::{
     read_instruction_bundle, render_instruction_markdown,
 };
 use crate::persistent_memory::{
-    MEMORY_FILENAME, MEMORY_SUMMARY_FILENAME, PersistentMemoryExcerpt, extract_memory_highlights,
+    MEMORY_FILENAME, MEMORY_SUMMARY_FILENAME, PersistentMemoryExcerpt, extract_latest_memory_highlights,
     read_persistent_memory_excerpt,
 };
 use crate::skills::model::SkillMetadata;
@@ -225,7 +225,8 @@ pub fn render_instruction_appendix(
 }
 
 fn render_persistent_memory_summary_markdown(memory: &PersistentMemoryExcerpt) -> Option<String> {
-    let highlights = extract_memory_highlights(&memory.contents, PERSISTENT_MEMORY_HIGHLIGHT_LIMIT);
+    // The summary lists newest facts last, so highlights prefer the tail.
+    let highlights = extract_latest_memory_highlights(&memory.contents, PERSISTENT_MEMORY_HIGHLIGHT_LIMIT);
     if highlights.is_empty() && memory.contents.trim().is_empty() {
         return None;
     }

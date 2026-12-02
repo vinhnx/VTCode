@@ -255,6 +255,7 @@ async fn collect_all_memory_matches_dedup_keeps_last_occurrence_and_order() {
 }
 
 mod cleanup_migration_locks;
+mod excerpt_recency;
 mod extraction_planner;
 mod fallback_rebuild;
 mod reads_persist;
