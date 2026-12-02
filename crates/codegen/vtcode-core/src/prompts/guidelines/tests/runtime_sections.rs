@@ -89,6 +89,22 @@ fn shell_browse_guidance_lists_rg_only_without_code_search() {
     assert!(with_search.contains("Prefer `code_search` over `rg`/`grep` for code"));
 }
 #[test]
+fn shell_browse_guidance_advises_wide_windows_first() {
+    // Both profiles and both search states must steer the first read
+    // wide up front: sessions otherwise degrade into overlapping
+    // narrow slices that only the read-cap block coaches against.
+    for profile in [
+        ResolvedShellPromptProfile::UnixLike,
+        ResolvedShellPromptProfile::PowerShell,
+    ] {
+        for has_search in [false, true] {
+            let line = shell_browse_guidance(profile, has_search);
+            assert!(line.contains("wide range covering the whole region of interest"), "{line}");
+            assert!(line.contains("reuse visible evidence instead of re-slicing"), "{line}");
+        }
+    }
+}
+#[test]
 fn runtime_tool_prompt_sections_use_explicit_profile_for_active_tools() {
     let mut powershell_prompt = "Base prompt".to_string();
     let mut unix_prompt = "Base prompt".to_string();

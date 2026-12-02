@@ -96,7 +96,8 @@ fn index_display_path(path: &Path, workspace: &Path, home: Option<&Path>) -> Str
 pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std::path::PathBuf> {
     use std::fmt::Write;
     use vtcode_core::exec::skill_manager::{
-        SKILLS_INDEX_LINT_DIRECTIVE, SkillManager, finish_skills_index, push_index_table_header,
+        SKILLS_INDEX_LINT_DIRECTIVE, SKILLS_INDEX_READ_DIRECTIVE, SkillManager, finish_skills_index,
+        push_index_table_header,
     };
     use vtcode_core::skills::loader::EnhancedSkillLoader;
 
@@ -107,7 +108,7 @@ pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std
     let mut content = String::from(SKILLS_INDEX_LINT_DIRECTIVE);
     content.push_str("# Skills Index\n\n");
     content.push_str("This file lists all available skills for dynamic discovery.\n");
-    content.push_str("Use `read_file` on individual skill directories for full documentation.\n\n");
+    content.push_str(SKILLS_INDEX_READ_DIRECTIVE);
 
     let total_skills = discovery_result.skills.len() + discovery_result.tools.len();
 

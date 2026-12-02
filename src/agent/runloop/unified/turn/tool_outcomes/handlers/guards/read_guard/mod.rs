@@ -106,6 +106,19 @@ pub(crate) fn read_family_target(family_key: &str) -> String {
         .to_string()
 }
 
+/// Recovery hint for a tripped read cap, naming only the tool family of the
+/// blocked call. The blocked call proves that family is in the session
+/// toolset, so the advice can never point at an unavailable tool (e.g.
+/// `read_file` in exec-only sessions). `code_search` never reaches the
+/// per-path cap, so the only arms are shell reads and file-tool reads.
+fn read_cap_recovery_hint(canonical_tool_name: &str) -> &'static str {
+    if is_command_launch_tool_name(canonical_tool_name) {
+        "Prefer one wide window (e.g. sed -n '1,200p') over overlapping slices and reuse spooled evidence"
+    } else {
+        "Prefer one wide read (a larger limit covering every needed line) over overlapping slices and reuse spooled evidence"
+    }
+}
+
 /// Pure decision: does this read-family streak trip the per-turn cap?
 pub(crate) fn check_read_family_cap(
     canonical_tool_name: &str,
@@ -552,7 +565,8 @@ pub(crate) fn enforce_repeated_read_only_call_guard(
         let path_count = ctx.harness_state.record_file_read_path_call(normalized);
         if path_count > path_cap && !recovery_allowed {
             let block_reason = format!(
-                "Repeated reads of '{path}' hit the per-file-path cap ({path_cap}), so further reads of this path are blocked for the rest of this turn. Prefer wider windows (e.g. sed -n '1,200p' or read_file) over overlapping slices and reuse spooled evidence; reads of other paths, edits, and other useful actions remain available."
+                "Repeated reads of '{path}' hit the per-file-path cap ({path_cap}), so further reads of this path are blocked for the rest of this turn. {}; reads of other paths, edits, and other useful actions remain available.",
+                read_cap_recovery_hint(canonical_tool_name)
             );
             let error_content = super::super::super::execution_result::build_error_content(
                 block_reason.clone(),

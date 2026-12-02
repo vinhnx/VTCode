@@ -250,7 +250,7 @@ impl SkillManager {
         let mut content = String::from(SKILLS_INDEX_LINT_DIRECTIVE);
         content.push_str("# Skills Index\n\n");
         content.push_str("This file lists all available skills for dynamic discovery.\n");
-        content.push_str("Use `read_file` on individual skill directories for full documentation.\n\n");
+        content.push_str(SKILLS_INDEX_READ_DIRECTIVE);
         if skills.iter().any(|entry| matches!(entry.origin, SkillOrigin::Legacy)) {
             content.push_str(
                 "Legacy skills from `.vtcode/skills/` are included but deprecated. Move them to `.agents/skills/`.\n\n",
@@ -444,6 +444,12 @@ impl SkillManager {
 /// generator must not rewrite; every other rule stays enforced.
 pub const SKILLS_INDEX_LINT_DIRECTIVE: &str = "<!-- markdownlint-disable MD013 MD033 -->\n\n";
 
+/// How a generated skills index tells the model to read a full skill doc.
+/// Names only the universal shell-read surface: `read_file` is a removed
+/// public tool name, so indexes must never advise it.
+pub const SKILLS_INDEX_READ_DIRECTIVE: &str =
+    "Use `exec_command.cmd` with `find`, `sed`, or `cat` on individual skill directories for full documentation.\n\n";
+
 /// Append a table header whose delimiter row uses the same spaced `| x |`
 /// style as the generated body rows, as markdownlint MD060 requires.
 pub fn push_index_table_header(content: &mut String, columns: &[&str]) {
@@ -520,5 +526,9 @@ mod tests {
         assert!(content.starts_with(SKILLS_INDEX_LINT_DIRECTIVE));
         assert!(content.contains("save_skill` tool.\n\n---\n"), "{content}");
         assert!(!content.contains("\n\n\n"), "{content}");
+        assert!(content.contains(SKILLS_INDEX_READ_DIRECTIVE), "{content}");
+        // `read_file` is a removed public tool name: generated indexes
+        // must steer the model to the shell-read surface instead.
+        assert!(!content.contains("read_file"), "{content}");
     }
 }

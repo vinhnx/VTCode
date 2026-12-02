@@ -114,7 +114,7 @@ Use a skill only when the user names it or the task clearly matches. Load detail
 
 ## Active Tools
 - `verify: [skip Markdown lint if unavailable]`: report skipped; review diff/links without installing tools. Lint errors remain failures.
-- Browse the repository with `exec_command.cmd`. Prefer `code_search` over `rg`/`grep` for code.
+- Browse the repository with `exec_command.cmd`. Prefer `code_search` over `rg`/`grep` for code. Start reads with a wide range covering the whole region of interest; reuse visible evidence instead of re-slicing overlapping ranges.
 - Batch independent read-only calls; order dependent reads, and serialize mutations.
 - In one-shot `exec_command` calls, do not use `!!`, `!$`, `!ssh`, or `fc`; write full command arguments explicitly from conversation or tool results. Interactive shells: review-safe history expansion (Bash `histverify`, zsh `HIST_VERIFY`).
 - For long-lived commands, start them in the background rather than blocking a turn.

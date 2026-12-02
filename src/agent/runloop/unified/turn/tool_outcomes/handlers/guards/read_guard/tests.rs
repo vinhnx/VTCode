@@ -467,3 +467,26 @@ fn plan_artifact_read_is_scoped_to_runtime_owned_paths() {
     let code = serde_json::json!({"action": "read", "path": "src/agent/runloop/unified/planning_workflow_state.rs"});
     assert!(is_plan_artifact_read(tool_names::UNIFIED_FILE, &code).is_none());
 }
+
+#[test]
+fn read_cap_recovery_hint_names_only_the_blocked_tool_family() {
+    // Asymmetric pair: shell reads get a `sed` window hint, file-tool
+    // reads get an offset/limit hint. Neither may name a tool outside
+    // the blocked call's family: `read_file` is a removed public name,
+    // so advising it in exec-only sessions misleads the model.
+    for exec_name in [
+        tool_names::EXEC_COMMAND,
+        tool_names::UNIFIED_EXEC,
+        tool_names::LEGACY_COMMAND_SESSION,
+    ] {
+        let hint = read_cap_recovery_hint(exec_name);
+        assert!(hint.contains("sed -n '1,200p'"), "{hint}");
+        assert!(!hint.contains("read_file"), "{hint}");
+    }
+    for file_name in [tool_names::READ_FILE, tool_names::UNIFIED_FILE] {
+        let hint = read_cap_recovery_hint(file_name);
+        assert!(hint.contains("larger limit"), "{hint}");
+        assert!(!hint.contains("read_file"), "{hint}");
+        assert!(!hint.contains("sed -n"), "{hint}");
+    }
+}

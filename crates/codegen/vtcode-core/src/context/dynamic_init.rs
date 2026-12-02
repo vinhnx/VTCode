@@ -8,6 +8,8 @@ use std::path::Path;
 use tokio::fs;
 use tracing::{debug, trace, warn};
 
+use crate::exec::skill_manager::SKILLS_INDEX_READ_DIRECTIVE;
+
 /// Directory structure for dynamic context discovery
 pub struct DynamicContextDirs {
     /// Root .vtcode directory
@@ -194,18 +196,9 @@ async fn create_initial_skills_index(skills_dir: &Path) {
         return;
     }
 
-    let content = r#"# Skills Index
-
-This file lists all available skills for dynamic discovery.
-Use `exec_command.cmd` with `find`, `sed`, or `cat` on individual skill directories for full documentation.
-
-*No skills available yet.*
-
-Create skills using the `save_skill` tool.
-
----
-*Generated automatically. Do not edit manually.*
-"#;
+    let content = format!(
+        "# Skills Index\n\nThis file lists all available skills for dynamic discovery.\n{SKILLS_INDEX_READ_DIRECTIVE}*No skills available yet.*\n\nCreate skills using the `save_skill` tool.\n\n---\n*Generated automatically. Do not edit manually.*\n"
+    );
 
     if let Err(e) = fs::write(&index_path, content).await {
         warn!(error = %e, "Failed to create initial skills index");

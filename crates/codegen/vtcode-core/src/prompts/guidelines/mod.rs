@@ -683,12 +683,17 @@ fn shell_browse_guidance(shell_profile: ResolvedShellPromptProfile, has_search: 
     // code search to the dedicated tool whenever it is available.
     const SEARCH_PREFERENCE_UNIX: &str = " Prefer `code_search` over `rg`/`grep` for code.";
     const SEARCH_PREFERENCE_POWERSHELL: &str = " Prefer `code_search` over `Select-String` for code.";
+    // Sessions show shell reads degrading into overlapping narrow slices
+    // (observed 45 re-reads of one file in a single run): steer the first
+    // read wide up front instead of only coaching after the read cap trips.
+    const WIDE_WINDOW_SUFFIX: &str = " Start reads with a wide range covering the whole region of interest; reuse visible evidence instead of re-slicing overlapping ranges.";
     match shell_profile {
         ResolvedShellPromptProfile::UnixLike => {
             let mut line = String::from("- Browse the repository with `exec_command.cmd`.");
             if has_search {
                 line.push_str(SEARCH_PREFERENCE_UNIX);
             }
+            line.push_str(WIDE_WINDOW_SUFFIX);
             line
         }
         ResolvedShellPromptProfile::PowerShell => {
@@ -696,6 +701,7 @@ fn shell_browse_guidance(shell_profile: ResolvedShellPromptProfile, has_search: 
             if has_search {
                 line.push_str(SEARCH_PREFERENCE_POWERSHELL);
             }
+            line.push_str(WIDE_WINDOW_SUFFIX);
             line
         }
     }
