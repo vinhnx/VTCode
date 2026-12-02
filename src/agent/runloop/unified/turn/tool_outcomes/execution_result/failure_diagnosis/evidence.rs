@@ -49,6 +49,18 @@ pub(super) fn build_error_evidence(
     );
     error_payload.insert("partial_state_possible".to_owned(), Value::Bool(error.partial_state_possible));
     error_payload.insert("rollback_performed".to_owned(), Value::Bool(error.rollback_performed));
+    // The TUI renders `original_error` as the Details line; the model-facing
+    // diagnosis must see the same actionable detail (e.g. which
+    // request_user_input field violated its schema) or it concludes no
+    // specific cause is established while the user stares at one.
+    if let Some(original) = error
+        .original_error
+        .as_deref()
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty())
+    {
+        error_payload.insert("original_error".to_owned(), Value::String(bounded_field(original)));
+    }
     build_value_evidence(tool_name, args, &Value::Object(error_payload))
 }
 

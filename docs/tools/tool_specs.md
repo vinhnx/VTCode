@@ -28,6 +28,11 @@ File edits belong in `apply_patch` rather than shell redirection or in-place edi
 `sandbox_permissions` modes trigger an approval check before the command runs; `require_escalated` and `bypass_sandbox`
 also need a non-empty `justification`.
 
+Keep commands static: backticks, `$(...)`, and variable/brace expansion are rejected by command safety. Backticks
+inside double quotes still substitute, so use single quotes for literal patterns (for example
+`grep -n '```mermaid'`). Quote `=`-leading arguments such as `'==='`: the login shell may be zsh, which expands an
+unquoted `=cmd` word to a command path and fails the run.
+
 Required:
 
 - `cmd`: command text.

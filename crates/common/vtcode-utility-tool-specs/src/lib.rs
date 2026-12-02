@@ -256,7 +256,7 @@ pub fn cron_delete_parameters() -> Value {
 
 /// Model-visible description of the `exec_command` tool. The escalation
 /// justification requirement is stated once, on the `justification` field.
-pub const EXEC_COMMAND_DESCRIPTION: &str = "Run a shell command through the active sandbox policy and permission checks. Put normal shell tools such as ls, rg, find, cat, sed, awk, build tools, and test tools in cmd. Returns output, exit status, and a reusable session id when the command is still running. Inspect current target source before edits, then verify the bounded change. For file edits, use apply_patch instead of shell redirection or in-place editors such as `sed -i`. Use computer_use for the isolated browser preview when available. Expanded sandbox_permissions modes trigger an approval check before the command runs.";
+pub const EXEC_COMMAND_DESCRIPTION: &str = "Run a shell command through the active sandbox policy and permission checks. Put normal shell tools such as ls, rg, find, cat, sed, awk, build tools, and test tools in cmd. Returns output, exit status, and a reusable session id when the command is still running. Inspect current target source before edits, then verify the bounded change. For file edits, use apply_patch instead of shell redirection or in-place editors such as `sed -i`. Keep commands static: no backticks, $(...), or variable/brace expansion; use single quotes for literal patterns (backticks inside double quotes still substitute) and quote `=`-leading arguments such as '==='. Use computer_use for the isolated browser preview when available. Expanded sandbox_permissions modes trigger an approval check before the command runs.";
 
 #[must_use]
 pub fn exec_command_parameters() -> Value {
@@ -721,6 +721,19 @@ mod tests {
                 "{mode} must stay a real sandbox_permissions value"
             );
         }
+    }
+
+    #[test]
+    fn exec_command_description_states_static_command_and_quoting_rules() {
+        // Session 20261202T043557Z: the model learned the backtick/`$()`
+        // ban and the zsh `=` expansion footgun only after a preflight
+        // rejection and a failed run. State both upfront so the first call
+        // is shaped correctly.
+        assert!(EXEC_COMMAND_DESCRIPTION.contains("Keep commands static"), "{EXEC_COMMAND_DESCRIPTION}");
+        assert!(EXEC_COMMAND_DESCRIPTION.contains("no backticks, $(...), or variable/brace expansion"));
+        assert!(EXEC_COMMAND_DESCRIPTION.contains("use single quotes for literal patterns"));
+        assert!(EXEC_COMMAND_DESCRIPTION.contains("backticks inside double quotes still substitute"));
+        assert!(EXEC_COMMAND_DESCRIPTION.contains("quote `=`-leading arguments such as '==='"));
     }
 
     #[test]

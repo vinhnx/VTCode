@@ -298,6 +298,13 @@ pub(crate) fn deterministic_output_diagnosis(tool_name: &str, args: &Value, outp
     let apply_patch_collision = command.as_deref().is_some_and(is_apply_patch_shell_collision_command)
         && (exit_code == Some(127) || command_not_found);
 
+    // Both sides must agree: the zsh EQUALS stderr shape plus an `=`-leading
+    // word in the issued command. Either side alone (a quoted separator next
+    // to an unrelated failure, or an EQUALS-shaped line the command cannot
+    // explain) keeps the generic guidance.
+    let zsh_equals_expansion = stderr.as_deref().is_some_and(is_zsh_equals_not_found)
+        && command.as_deref().is_some_and(has_equals_leading_word);
+
     let mismatch_kind = output_mismatch(&tool_name, args, output);
 
     let mut observed = match exit_code {
@@ -321,6 +328,8 @@ pub(crate) fn deterministic_output_diagnosis(tool_name: &str, args: &Value, outp
         "The search command completed with no matching results; grep-style tools use exit code 1 for no matches."
     } else if apply_patch_collision {
         "`apply_patch` is not a shell binary; it is a core tool. The command was run via `exec_command` instead of calling the `apply_patch` tool."
+    } else if zsh_equals_expansion {
+        "zsh expands an unquoted `=...` word to a command path (EQUALS option), so the separator or argument was read as a command lookup instead of literal text."
     } else if exit_code == Some(127) || command_not_found {
         "The command or executable was not found in the runtime PATH."
     } else if exit_code.is_some() {
@@ -332,6 +341,8 @@ pub(crate) fn deterministic_output_diagnosis(tool_name: &str, args: &Value, outp
         "Treat this as an empty search result within the queried scope. Search again only for a new scope or question; otherwise continue the task."
     } else if apply_patch_collision {
         "Call the `apply_patch` tool with `input` containing the patch (run `search_tools` first if it is deferred); do not run `apply_patch` via `exec_command`."
+    } else if zsh_equals_expansion {
+        "Quote the `=`-leading word with single quotes (for example `echo '==='`), then retry."
     } else if exit_code == Some(127) || command_not_found {
         "Check the command name and PATH, then retry."
     } else if exit_code.is_some() {
@@ -354,12 +365,24 @@ pub(crate) fn deterministic_error_diagnosis(error: &ToolExecutionError, failure_
     let tool_name = bounded_field(&error.tool_name);
     let failure_kind = bounded_field(failure_kind);
     let error_message = bounded_field(&error.message);
-    let observed = format!(
+    let mut observed = format!(
         "The '{}' tool reported a {failure_kind} failure ({}): {}",
         tool_name,
         error.category.user_label(),
         error_message
     );
+    // Surface the same actionable detail the TUI shows as its Details line.
+    // Skipped when it merely repeats the message so the observation stays
+    // deduplicated; `ToolFailureDiagnosis::new` still bounds the whole field.
+    if let Some(detail) = error
+        .original_error
+        .as_deref()
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty() && *detail != error.message.trim())
+    {
+        observed.push_str(" Detail: ");
+        observed.push_str(&bounded_field(detail));
+    }
     let mismatch_kind = error_mismatch(error);
     if error.is_redacted_patch_context() {
         return ToolFailureDiagnosis::new(
@@ -536,6 +559,27 @@ fn is_aborted_grep_chain(command: Option<&str>, output: &Value) -> bool {
         return false;
     }
     first_text_field(output, &["stderr", "stderr_preview", "error", "message"]).is_none()
+}
+
+/// zsh EQUALS-expansion failure (session 20261202T043557Z: unquoted
+/// `echo ===`): zsh resolves an unquoted `=...` word as a command path and
+/// prints `zsh:<n>: <name> not found` with exit 1. A plain missing command
+/// instead prints `zsh:<n>: command not found: <name>` with exit 127, so the
+/// exclusion below is what keeps the two shapes apart.
+fn is_zsh_equals_not_found(stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+    lower.contains("zsh:") && lower.contains("not found") && !lower.contains("command not found")
+}
+
+/// Whether `command` mentions a word starting with `=` (e.g. an unquoted
+/// `===` separator). Word splitting strips quotes, so a quoted `'==='` also
+/// matches here — the stderr side of the caller is what disambiguates, since
+/// a properly quoted separator never produces the EQUALS failure shape.
+/// `FOO=bar` assignments and `2>&1` plumbing do not start with `=`.
+fn has_equals_leading_word(command: &str) -> bool {
+    let is_trigger = |word: &str| word.len() > 1 && word.starts_with('=');
+    shell_words::split(command)
+        .map_or_else(|_| command.split_whitespace().any(is_trigger), |words| words.iter().any(|word| is_trigger(word)))
 }
 
 fn diagnostic_fields(value: &Value) -> impl Iterator<Item = &str> {

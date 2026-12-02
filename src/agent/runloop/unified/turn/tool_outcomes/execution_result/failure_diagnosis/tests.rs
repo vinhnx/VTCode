@@ -520,6 +520,67 @@ fn apply_patch_shell_collision_points_to_tool_instead_of_path() {
 }
 
 #[test]
+fn zsh_equals_expansion_names_the_quoting_fix() {
+    // Session 20261202T043557Z: unquoted `echo ===` fails under zsh with
+    // `zsh:1: == not found` (exit 1). Both the stderr shape and the
+    // `=`-leading word must agree before the EQUALS cause is claimed.
+    let output = json!({
+        "command": "pwd; ls; echo ===",
+        "stderr": "zsh:1: == not found",
+        "exit_code": 1
+    });
+    let diagnosis =
+        deterministic_output_diagnosis(tool_names::EXEC_COMMAND, &json!({"cmd": "pwd; ls; echo ==="}), &output);
+
+    assert!(diagnosis.likely_cause.contains("EQUALS"), "{}", diagnosis.likely_cause);
+    assert!(diagnosis.next_action.contains("echo '==='"), "{}", diagnosis.next_action);
+}
+
+#[test]
+fn zsh_equals_lookalikes_keep_generic_guidance() {
+    // A plain missing command prints `command not found` (exit 127): the
+    // exclusion that keeps the two zsh shapes apart.
+    let missing = json!({
+        "command": "nonexistentcmd_xyz",
+        "stderr": "zsh:1: command not found: nonexistentcmd_xyz",
+        "exit_code": 127
+    });
+    let diagnosis = deterministic_output_diagnosis(tool_names::EXEC_COMMAND, &json!({}), &missing);
+    assert!(diagnosis.likely_cause.contains("not found in the runtime PATH"), "{}", diagnosis.likely_cause);
+    assert!(!diagnosis.likely_cause.contains("EQUALS"), "{}", diagnosis.likely_cause);
+
+    // A quoted separator next to an unrelated failure: the stderr side alone
+    // must not trigger the EQUALS cause.
+    let quoted = json!({
+        "command": "echo '==='; nonexistentcmd_xyz",
+        "stderr": "zsh:1: command not found: nonexistentcmd_xyz",
+        "exit_code": 127
+    });
+    let diagnosis = deterministic_output_diagnosis(tool_names::EXEC_COMMAND, &json!({}), &quoted);
+    assert!(!diagnosis.likely_cause.contains("EQUALS"), "{}", diagnosis.likely_cause);
+
+    // An EQUALS-shaped line the command cannot explain (no `=`-leading word):
+    // the command side alone must not trigger it either.
+    let unexplained = json!({
+        "command": "make foo",
+        "stderr": "zsh:1: foo not found",
+        "exit_code": 1
+    });
+    let diagnosis = deterministic_output_diagnosis(tool_names::EXEC_COMMAND, &json!({}), &unexplained);
+    assert!(diagnosis.likely_cause.contains("non-zero exit status"), "{}", diagnosis.likely_cause);
+    assert!(!diagnosis.likely_cause.contains("EQUALS"), "{}", diagnosis.likely_cause);
+
+    // Assignments and stderr plumbing do not start with `=`.
+    let assignment = json!({
+        "command": "FOO=bar make foo 2>&1",
+        "stderr": "zsh:1: foo not found",
+        "exit_code": 1
+    });
+    let diagnosis = deterministic_output_diagnosis(tool_names::EXEC_COMMAND, &json!({}), &assignment);
+    assert!(!diagnosis.likely_cause.contains("EQUALS"), "{}", diagnosis.likely_cause);
+}
+
+#[test]
 fn diagnosis_schema_is_strict_and_portable() {
     let schema = diagnosis_json_schema();
 
@@ -736,4 +797,54 @@ fn typed_safeguard_denials_classify_without_message_markers() {
         classify_error_failure(tool_names::EXEC_COMMAND, &json!({"cmd": "ls"}), &path_only),
         ToolFailureClass::Policy
     );
+}
+
+/// Session 20261202T043557Z: `request_user_input` failed with the generic
+/// message "Invalid request_user_input arguments" while the actionable cause
+/// ("question header 'Diagram style' must be 12 characters or fewer") lived
+/// only in `original_error`. The TUI renders that field as its Details line;
+/// the model-facing diagnosis dropped it and concluded no specific cause was
+/// established. Both surfaces must see the same detail.
+#[test]
+fn original_error_detail_reaches_diagnosis_evidence_and_observation() {
+    use vtcode_core::tools::registry::ToolErrorType;
+
+    let args = json!({"questions": [{"id": "diagram_style", "header": "Diagram style"}]});
+    let error = ToolExecutionError::with_original_error(
+        "request_user_input",
+        ToolErrorType::ExecutionError,
+        "Invalid request_user_input arguments",
+        "Invalid request_user_input arguments: question header 'Diagram style' must be 12 characters or fewer",
+    );
+
+    let evidence = bounded_error_evidence("request_user_input", &args, &error, "execution");
+    assert!(evidence.contains("original_error"), "{evidence}");
+    assert!(evidence.contains("12 characters or fewer"), "{evidence}");
+
+    let diagnosis = deterministic_error_diagnosis(&error, "execution");
+    assert!(diagnosis.observed.contains("Detail:"), "{}", diagnosis.observed);
+    assert!(diagnosis.observed.contains("12 characters or fewer"), "{}", diagnosis.observed);
+}
+
+/// Boundaries: absent, blank, or message-duplicating `original_error` must
+/// leave the observation unchanged (no empty "Detail:" suffix, no duplication).
+#[test]
+fn original_error_boundaries_leave_observation_unchanged() {
+    use vtcode_core::tools::registry::ToolErrorType;
+
+    let message = "Invalid request_user_input arguments";
+    let bare = ToolExecutionError::new("request_user_input", ToolErrorType::ExecutionError, message);
+    let bare_observed = deterministic_error_diagnosis(&bare, "execution").observed;
+    assert!(!bare_observed.contains("Detail:"), "{bare_observed}");
+
+    for original in [message, "   ", "\t\n "] {
+        let mut error = ToolExecutionError::new("request_user_input", ToolErrorType::ExecutionError, message);
+        error.original_error = Some(original.to_string());
+        let observed = deterministic_error_diagnosis(&error, "execution").observed;
+        assert_eq!(observed, bare_observed, "original_error={original:?}");
+        let evidence = bounded_error_evidence("request_user_input", &json!({}), &error, "execution");
+        if original.trim().is_empty() {
+            assert!(!evidence.contains("original_error"), "{evidence}");
+        }
+    }
 }

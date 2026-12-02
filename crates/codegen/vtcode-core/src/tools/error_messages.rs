@@ -96,6 +96,15 @@ pub mod agent_execution {
         }
         let lowered = error.to_ascii_lowercase();
         if lowered.contains("command security check failed") || lowered.contains("command injection pattern detected") {
+            // Backticks inside double quotes still substitute in the shell, so
+            // a grep for a literal fence (`grep -n "```mermaid"`) is a genuine
+            // rejection, not a false positive. Name the quoting fix directly;
+            // the generic correction otherwise leaves the model guessing.
+            if lowered.contains("backtick") {
+                return Some(
+                    "The shell command was rejected by security policy, not JSON validation. Do not retry it unchanged or bypass the policy. Backticks inside double quotes still run as command substitution: rewrite the pattern with single quotes (for example grep -n '```mermaid'), use a literal command without dynamic expansion, or an approved dedicated tool; report the blocker if no permitted form satisfies the task.",
+                );
+            }
             return Some(
                 "The shell command was rejected by security policy, not JSON validation. Do not retry it unchanged or bypass the policy. Use a simpler literal command without dynamic expansion, or an approved dedicated tool; report the blocker if no permitted form satisfies the task.",
             );
@@ -154,6 +163,30 @@ mod tests {
         assert!(loop_msg.contains(agent_execution::LOOP_RETRY_BLOCKED_LINE));
         assert!(loop_msg.contains("Original error: base error"));
         assert!(agent_execution::is_loop_detection_block_message(&loop_msg));
+    }
+
+    #[test]
+    fn backtick_rejection_names_the_single_quote_remedy() {
+        use agent_execution::preflight_policy_correction;
+
+        // Session 20261202T043557Z: `grep -n "```mermaid"` is a genuine
+        // rejection (backticks substitute inside double quotes), so the
+        // correction must name the quoting fix instead of the generic remedy.
+        let backtick =
+            preflight_policy_correction("Command security check failed: Command injection pattern detected: backtick command substitution at byte 18; rewrite without dynamic expansion")
+                .expect("backtick rejection is a policy correction");
+        assert!(backtick.contains("Do not retry it unchanged"), "{backtick}");
+        assert!(backtick.contains("single quotes"), "{backtick}");
+
+        // Asymmetric boundary: `$()` and non-security errors keep their
+        // existing routing.
+        let dollar = preflight_policy_correction(
+            "Command security check failed: Command injection pattern detected: '$(' command substitution at byte 5",
+        )
+        .expect("dollar-paren rejection is a policy correction");
+        assert!(dollar.contains("simpler literal command"), "{dollar}");
+        assert!(!dollar.contains("single quotes"), "{dollar}");
+        assert!(preflight_policy_correction("Missing required argument: cmd").is_none());
     }
 
     #[test]
