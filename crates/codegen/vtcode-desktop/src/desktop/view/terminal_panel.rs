@@ -593,13 +593,9 @@ impl Element for TerminalOriginProbe {
     }
 }
 
-impl IntoElement for TerminalOriginProbe {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
+// `TerminalOriginProbe` implements `Element`, and gpui 0.3.14 provides a
+// blanket `impl<T: Element> IntoElement for T`, so no manual impl is needed
+// (it conflicts with the blanket impl, E0119).
 
 /// Monospace column width from the text system (`M` advance). Falls back
 /// to the 0.6 ratio (the headless platform's exact advance) when the font

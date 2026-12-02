@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-component"
-version = "0.10.0"
+version = "0.11.0"
 build = "build.rs"
 publish = true
 autolib = false
@@ -270,33 +270,30 @@ path = "tests/table_bench.rs"
 [dependencies.anyhow]
 version = "1"
 
-[dependencies.chrono]
-version = "0.4.38"
-
 [dependencies.enum-iterator]
 version = "2.1.0"
 
 [dependencies.gpui]
-version = "=0.3.12"
+version = "=0.3.14"
 package = "gpui-pre"
 
 [dependencies.gpui-base]
-version = "0.10.0"
+version = "0.11.0"
 
 [dependencies.gpui-component-macros]
-version = "0.10.0"
+version = "0.11.0"
 
 [dependencies.gpui-fast]
-version = "0.1.16"
+version = "0.1.19"
 features = ["windows-manifest-provided-by-host"]
 optional = true
 package = "gpui-fast"
 
 [dependencies.gpui-kit-assets]
-version = "0.10.0"
+version = "0.11.0"
 
 [dependencies.gpui_macros]
-version = "=0.3.12"
+version = "=0.3.14"
 package = "gpui-pre-macros"
 
 [dependencies.instant]
@@ -305,6 +302,9 @@ features = ["wasm-bindgen"]
 
 [dependencies.itertools]
 version = "0.13.0"
+
+[dependencies.jiff]
+version = "1.0"
 
 [dependencies.log]
 version = "0.4"
@@ -364,7 +364,7 @@ features = ["unicode"]
 version = "1"
 
 [dependencies.sum-tree]
-version = "=0.3.12"
+version = "=0.3.14"
 package = "gpui-pre-sum-tree"
 
 [dependencies.syntect]
@@ -396,12 +396,12 @@ version = "0.2"
 version = "1.10"
 
 [dev-dependencies.gpui]
-version = "=0.3.12"
+version = "=0.3.14"
 features = ["test-support"]
 package = "gpui-pre"
 
 [dev-dependencies.gpui-fast]
-version = "0.1.16"
+version = "0.1.19"
 features = [
     "windows-manifest-provided-by-host",
     "test-support",

@@ -6,19 +6,31 @@ use super::*;
 /// does not add locale keys without full native-quality translations.
 const TERMINAL_CTA_LABEL: gpui_kit::SharedString = gpui_kit::SharedString::new_static("Monitor in bottom terminal");
 
+/// The dotted rule's centerline segment in window coordinates.
+///
+/// Pure geometry for the canvas prepaint phase: the stroke runs from the
+/// resolved left edge to `right()` at a half-pixel y offset for 1 px
+/// alignment. Kept separate from [`dotted_rule_path`] so the coordinates
+/// stay testable now that `gpui::Path` is opaque (0.3.14 removed the
+/// generic `Path<P>` tessellated-vertex API and its public `bounds`).
+fn dotted_rule_segment(bounds: gpui_kit::Bounds<Pixels>) -> (gpui_kit::Point<Pixels>, gpui_kit::Point<Pixels>) {
+    let y = bounds.origin.y + px(0.5);
+    (point(bounds.origin.x, y), point(bounds.right(), y))
+}
+
 /// Prepare the dotted rule's geometry from resolved frame bounds.
 ///
 /// Called by the canvas prepaint phase; the resulting path is passed to paint
 /// unchanged. A single dashed stroke replaces the old loop of up to 1024
 /// filled quads built during paint, and does not truncate rows wider than
 /// 3072 px. The half-pixel offset keeps the 1 px stroke pixel-aligned.
-/// Collapsed bounds tessellate to an empty path that paints nothing; a failed
+/// Collapsed bounds build an empty path that paints nothing; a failed
 /// build degrades the same way instead of panicking inside prepaint.
-fn dotted_rule_path(bounds: gpui_kit::Bounds<Pixels>) -> Option<gpui_kit::Path<Pixels>> {
+fn dotted_rule_path(bounds: gpui_kit::Bounds<Pixels>) -> Option<gpui_kit::Path> {
     let mut builder = gpui_kit::PathBuilder::stroke(px(1.0)).dash_array(&[px(1.0), px(2.0)]);
-    let y = bounds.origin.y + px(0.5);
-    builder.move_to(point(bounds.origin.x, y));
-    builder.line_to(point(bounds.right(), y));
+    let (start, end) = dotted_rule_segment(bounds);
+    builder.move_to(start);
+    builder.line_to(end);
     builder.build().ok()
 }
 
@@ -308,17 +320,16 @@ mod tests {
             origin: point(px(10.), px(20.)),
             size: size(px(4000.), px(1.)),
         };
-        let path = dotted_rule_path(wide).expect("the dashed rule must build from resolved bounds");
+        let (start, end) = dotted_rule_segment(wide);
         assert!(
-            path.bounds.size.width >= px(3998.),
-            "the rule follows the full resolved width, with no 1024-dot cap: {:?}",
-            path.bounds
+            (end.x - start.x) >= px(3998.),
+            "the rule follows the full resolved width, with no 1024-dot cap: {start:?} -> {end:?}",
         );
         assert!(
-            (px(19.9)..=px(20.1)).contains(&path.bounds.origin.y),
-            "the 1 px stroke stays pixel-aligned on the half pixel: {:?}",
-            path.bounds
+            (px(20.4)..=px(20.6)).contains(&start.y),
+            "the 1 px stroke stays pixel-aligned on the half pixel: {start:?} -> {end:?}",
         );
+        assert!(dotted_rule_path(wide).is_some(), "the dashed rule must build from resolved bounds",);
         // A non-zero origin pins the canvas path to window coordinates: the
         // stroke starts at the resolved left edge and ends at `right()`, with
         // no origin applied a second time during paint.
@@ -326,40 +337,35 @@ mod tests {
             origin: point(px(13.), px(7.)),
             size: size(px(30.), px(1.)),
         };
-        let short_path = dotted_rule_path(short).expect("short rule must build from resolved bounds");
+        let (short_start, short_end) = dotted_rule_segment(short);
         assert!(
-            (px(12.4)..=px(13.6)).contains(&short_path.bounds.origin.x),
-            "the stroke starts at the resolved window-space left edge: {:?}",
-            short_path.bounds
+            (px(12.9)..=px(13.1)).contains(&short_start.x),
+            "the stroke starts at the resolved window-space left edge: {short_start:?} -> {short_end:?}",
         );
-        // A dashed stroke ends on its last dash, which is not necessarily the
-        // resolved right edge; it must still stay inside that edge.
+        // The segment ends exactly at the resolved right edge; the dashed
+        // paint may end on its last dash inside that edge (upstream's call).
         assert!(
-            short_path.bounds.right() > px(38.) && short_path.bounds.right() <= short.right() + px(1.),
-            "the stroke stays within the resolved window-space bounds: {:?}",
-            short_path.bounds
+            short_end.x == short.right() && short_end.x > px(38.),
+            "the stroke stays within the resolved window-space bounds: {short_start:?} -> {short_end:?}",
         );
         assert!(
-            (px(6.9)..=px(7.1)).contains(&short_path.bounds.origin.y),
-            "the half-pixel stroke stays on the resolved row: {:?}",
-            short_path.bounds
+            (px(7.4)..=px(7.6)).contains(&short_start.y),
+            "the half-pixel stroke stays on the resolved row: {short_start:?} -> {short_end:?}",
         );
+        assert!(dotted_rule_path(short).is_some(), "short rule must build from resolved bounds",);
     }
 
     #[test]
     fn dotted_rule_degenerate_bounds_never_tessellate_a_wide_rule() {
         // A path is built in prepaint from resolved bounds, which can collapse
         // to zero width before layout settles. Asymmetric boundary widths:
-        // pinned lyon tessellates zero width to an empty path and a sub-pixel
-        // width to a real narrow path; neither may become a stray wide rule.
+        // zero width builds an empty path and a sub-pixel width a real
+        // narrow path; neither may become a stray wide rule.
         for size in [size(px(0.), px(1.)), size(px(0.5), px(1.))] {
             let bounds = gpui_kit::Bounds { origin: point(px(13.), px(7.)), size };
-            let path = dotted_rule_path(bounds).expect("a narrow rule still tessellates");
-            assert!(
-                path.bounds.size.width <= px(1.),
-                "a collapsed rule must not tessellate into a wide shape: {:?}",
-                path.bounds
-            );
+            let (start, end) = dotted_rule_segment(bounds);
+            assert!((end.x - start.x) <= px(1.), "a collapsed rule must not become a wide shape: {start:?} -> {end:?}",);
+            assert!(dotted_rule_path(bounds).is_some(), "a narrow rule still builds",);
         }
     }
 
