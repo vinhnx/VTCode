@@ -281,9 +281,9 @@ impl DesktopView {
     }
 
     /// Live shimmer label: the owned turn status plus the turn elapsed time
-    /// (`Running tools · 42s`), mirroring the CLI progress suffix. The
-    /// shimmer already repaints on every backend event; the label only
-    /// changes once per elapsed minute tier, so no tick timer is needed.
+    /// (`Running tools · 42s`), mirroring the CLI progress suffix. A 1s
+    /// tick timer (see `start_shimmer_ticker`) repaints while a turn runs so
+    /// the suffix stays live between backend events.
     pub(super) fn turn_activity_label(&self) -> String {
         let Some(started_at) = self.turn_lifecycle.active_turn_started_at else {
             return self.status.clone();
@@ -293,6 +293,31 @@ impl DesktopView {
             return self.status.clone();
         }
         format!("{} · {}", self.status, humanize_elapsed(elapsed.cast_signed()))
+    }
+
+    /// Start the always-on 1s ticker that re-renders only while a turn is
+    /// running, so the shimmer elapsed suffix ticks between backend events
+    /// without any per-event task lifecycle. Idempotent, mirroring the goal
+    /// ticker and the event drain starter.
+    pub(super) fn start_shimmer_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.turn_lifecycle.shimmer_tick_task.is_some() {
+            return;
+        }
+        self.turn_lifecycle.shimmer_tick_task = Some(cx.spawn(async move |weak_view, cx| {
+            loop {
+                let alive = weak_view
+                    .update(cx, |view, cx| {
+                        if view.running {
+                            cx.notify();
+                        }
+                    })
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+            }
+        }));
     }
 
     /// Compact loading status shown above the transcript while a history

@@ -30,4 +30,8 @@ pub(crate) struct TurnLifecycleState {
     /// reconcile a newer turn that started since. Overwritten on every send;
     /// self-invalidating as `active_turn_id` moves on.
     pub(super) cancel_sent_turn_id: Option<String>,
+    /// Retained 1s shimmer-timer loop. Dropping a GPUI `Task` cancels it, so
+    /// a missing retention would freeze the elapsed suffix exactly like the
+    /// goal bar freezes without its tick task.
+    pub(super) shimmer_tick_task: Option<Task<()>>,
 }

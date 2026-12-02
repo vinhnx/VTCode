@@ -138,6 +138,7 @@ pub(crate) fn open_or_activate_main_window(
     view.update(cx, |view, cx| {
         view.start_event_drain(cx);
         view.start_goal_ticker(cx);
+        view.start_shimmer_ticker(cx);
         view.start_login_item_reconciliation(cx);
     });
     cx.activate(true);
