@@ -14,6 +14,7 @@ use super::{
     update_thread_context,
 };
 use vtcode_core::config::StatusLineConfig;
+use vtcode_core::exec::events::goal::{GoalSnapshot, GoalState};
 use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
 
 fn drain_commands(receiver: &mut tokio::sync::mpsc::UnboundedReceiver<InlineCommand>) -> Vec<InlineCommand> {
@@ -376,4 +377,125 @@ fn blocked_status_indicator_appears_when_blocked() {
     state.is_blocked = true;
     let blocked_components = auto_status_components(Some("main"), false, None, &state);
     assert!(blocked_components.contains(&"[BLOCKED]".to_string()));
+}
+
+fn goal_snapshot(state: GoalState) -> GoalSnapshot {
+    GoalSnapshot {
+        goal_id: "goal-1".to_string(),
+        state,
+        objective: "Ship the release".to_string(),
+        elapsed_ms: 65_000,
+        tokens_used: 250,
+        token_budget: Option::from(1000),
+        pause_message: None,
+    }
+}
+
+#[test]
+fn status_line_shows_active_goal_with_compact_budget_usage() {
+    let mut state = InputStatusState::default();
+    super::update_goal_status(&mut state, Some(&goal_snapshot(GoalState::Active)));
+    assert!(state.status_dirty, "new goal must mark dirty");
+
+    let components = auto_status_components(None, false, None, &state);
+    let segment = components
+        .iter()
+        .find(|part| part.starts_with("Pursuing goal"))
+        .expect("goal segment shown");
+    assert_eq!(segment, "Pursuing goal (250 / 1.0K)");
+}
+
+#[test]
+fn status_line_shows_active_goal_elapsed_without_budget() {
+    let snapshot = GoalSnapshot {
+        token_budget: None,
+        ..goal_snapshot(GoalState::Active)
+    };
+    let mut state = InputStatusState::default();
+    super::update_goal_status(&mut state, Some(&snapshot));
+
+    let components = auto_status_components(None, false, None, &state);
+    let segment = components
+        .iter()
+        .find(|part| part.starts_with("Pursuing goal"))
+        .expect("active segment shown");
+    assert_eq!(segment, "Pursuing goal (1m 5s)");
+}
+
+#[test]
+fn status_line_shows_paused_goal_with_resume_hint() {
+    let snapshot = GoalSnapshot {
+        token_budget: None,
+        ..goal_snapshot(GoalState::Paused)
+    };
+    let mut state = InputStatusState::default();
+    super::update_goal_status(&mut state, Some(&snapshot));
+
+    let components = auto_status_components(None, false, None, &state);
+    let segment = components
+        .iter()
+        .find(|part| part.starts_with("Goal paused"))
+        .expect("paused segment shown");
+    assert_eq!(segment, "Goal paused (/goal resume)");
+}
+
+#[test]
+fn status_line_shows_terminal_goal_outcomes() {
+    for (state, expected) in [
+        (GoalState::Complete, "Goal achieved (250 tokens)"),
+        (GoalState::Blocked, "Goal stalled (/goal resume)"),
+        (GoalState::BudgetLimited, "Goal unmet (250 / 1.0K tokens)"),
+    ] {
+        let mut status = InputStatusState::default();
+        super::update_goal_status(&mut status, Some(&goal_snapshot(state)));
+        assert!(status.goal.is_some(), "terminal state {state:?} must persist");
+        let components = auto_status_components(None, false, None, &status);
+        assert!(
+            components.iter().any(|part| part == expected),
+            "terminal state {state:?} renders {expected}: {components:?}"
+        );
+    }
+
+    let mut unknown = InputStatusState::default();
+    super::update_goal_status(&mut unknown, Some(&goal_snapshot(GoalState::Unknown)));
+    assert!(unknown.goal.is_some(), "unknown state persists in state");
+    let components = auto_status_components(None, false, None, &unknown);
+    assert!(
+        components
+            .iter()
+            .all(|part| !part.starts_with("Goal") && !part.starts_with("Pursuing")),
+        "unknown state must not render: {components:?}"
+    );
+
+    let blank = GoalSnapshot {
+        objective: "   ".to_string(),
+        ..goal_snapshot(GoalState::Active)
+    };
+    let mut status = InputStatusState::default();
+    super::update_goal_status(&mut status, Some(&blank));
+    assert!(status.goal.is_none(), "blank objective must not persist");
+}
+
+#[test]
+fn format_tokens_compact_matches_codex_buckets() {
+    assert_eq!(super::format_tokens_compact(0), "0");
+    assert_eq!(super::format_tokens_compact(999), "999");
+    assert_eq!(super::format_tokens_compact(1000), "1.0K");
+    assert_eq!(super::format_tokens_compact(12_500), "12.5K");
+    assert_eq!(super::format_tokens_compact(1_000_000), "1.0M");
+}
+
+#[test]
+fn update_goal_status_marks_dirty_only_on_change() {
+    let mut state = InputStatusState::default();
+    let snapshot = goal_snapshot(GoalState::Active);
+    super::update_goal_status(&mut state, Some(&snapshot));
+    assert!(state.status_dirty, "first set must mark dirty");
+
+    state.status_dirty = false;
+    super::update_goal_status(&mut state, Some(&snapshot));
+    assert!(!state.status_dirty, "unchanged snapshot must not mark dirty");
+
+    super::update_goal_status(&mut state, None);
+    assert!(state.status_dirty, "cleared goal must mark dirty");
 }

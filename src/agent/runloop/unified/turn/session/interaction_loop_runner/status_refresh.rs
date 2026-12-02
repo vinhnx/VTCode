@@ -5,6 +5,7 @@ use super::support::selected_model_supports_image_input;
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::status_line;
+use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
 use crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::llm::provider::LLMProvider;
@@ -45,6 +46,7 @@ pub(super) struct StatusRefreshContext<'a> {
     tool_registry: &'a ToolRegistry,
     active_thread_label: &'a str,
     session_stats: &'a SessionStats,
+    goal_tracker: SharedGoalTracker,
 }
 
 impl<'a> StatusRefreshContext<'a> {
@@ -63,6 +65,7 @@ impl<'a> StatusRefreshContext<'a> {
             tool_registry: ctx.tool_registry,
             active_thread_label: ctx.active_thread_label,
             session_stats: ctx.session_stats,
+            goal_tracker: ctx.goal_tracker.clone(),
         }
     }
 }
@@ -184,6 +187,13 @@ async fn refresh_status_line(
         status.cache_hit_pct = new_cache_pct;
         status.status_dirty = true;
     }
+
+    // Mirror the thread goal so the bottom status line carries the same
+    // progress the desktop goal bar shows. The lock is held only for the
+    // snapshot clone; `update_goal_status` marks the layout dirty only when
+    // the visible segment actually changes.
+    let goal_snapshot = ctx.goal_tracker.blocking_lock().goal_snapshot();
+    status_line::update_goal_status(status, goal_snapshot.as_ref());
 
     // Only rebuild the status line when something actually changed or the
     // displayed clock second ticked. This keeps idle ticks out of the status
