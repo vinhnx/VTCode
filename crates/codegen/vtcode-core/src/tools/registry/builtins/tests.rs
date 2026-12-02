@@ -779,9 +779,17 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
     // headroom), so any new parameter would have failed regardless of how
     // tersely it was documented — raise the cap only with a measured
     // number, never to silence a specific failure.
+    //
+    // Measured 2,541 after two deliberate, needle-pinned exec_command
+    // description additions: the static-command/quoting rules (+215 chars,
+    // ~+54 tokens; session 20261202T043557Z proved the model needs them
+    // upfront) and the computer_use routing pointer (+60 chars, ~+15
+    // tokens). Trimming them would weaken regression-tested guidance, so
+    // the ceiling moves to 2,570: measured 2,541 plus the same ~30-token
+    // headroom policy as the 2,500 cap.
     assert!(
-        total_tokens <= 2_500,
-        "emitted model tool schema tokens in Progressive mode is {total_tokens}; expected <= 2_500. \
+        total_tokens <= 2_570,
+        "emitted model tool schema tokens in Progressive mode is {total_tokens}; expected <= 2_570. \
          This is a harness-tax budget: trim or merge parameter descriptions instead of raising the cap \
          without a measured rationale."
     );

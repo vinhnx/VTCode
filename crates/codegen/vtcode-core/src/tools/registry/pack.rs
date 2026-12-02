@@ -187,9 +187,14 @@ mod tests {
                 payload.to_string().len() / 4
             })
             .sum();
+        // Measured 2,541: two deliberate, needle-pinned exec_command
+        // description additions (static-command/quoting rules and the
+        // computer_use routing pointer) account for the +71 tokens since the
+        // 2,500 ceiling. Same ~30-token headroom policy as the builtin
+        // envelope test — see its comment for the arithmetic.
         assert!(
-            total_tokens <= 2_500,
-            "the shipped Progressive schema envelope is {total_tokens} tokens; expected <= 2_500. \
+            total_tokens <= 2_570,
+            "the shipped Progressive schema envelope is {total_tokens} tokens; expected <= 2_570. \
              This is the harness-tax budget, measured through the runtime's access gate."
         );
     }
