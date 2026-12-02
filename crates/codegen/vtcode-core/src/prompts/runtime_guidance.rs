@@ -41,7 +41,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - User cancellation ends the task: do not retry, recover, or auto-continue it. Resume only on fresh input.
 - Prefer skills and tool search here; delegate only sizeable parallel work, discardable fresh-context tasks, or tool-choice conflicts to subagents.
 - Brief a subagent fully and reuse its findings; keep verification here.
-- State the next step in one sentence; update only on findings, direction changes, or blockers.
+- Stay silent on routine tool calls; one-sentence update only on findings, direction changes, or blockers.
 - Finish with the outcome, changes, checks, and blockers, and omit empty categories.
 - Write plain text without emojis.
 "#;
@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(RUNTIME_GUIDANCE_SECTION.matches(DELEGATION_RULE).count(), 1);
         // The coordinator variant replaces the whole block, so the block
         // must stay contiguous in the rendered section.
-        assert!(RUNTIME_GUIDANCE_SECTION.contains("keep verification here.\n- State the next step"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("keep verification here.\n- Stay silent on routine tool calls"));
     }
 
     #[test]
@@ -190,7 +190,11 @@ mod tests {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("keep verification here"));
 
         // Reporting contract.
-        assert!(RUNTIME_GUIDANCE_SECTION.contains("State the next step in one sentence"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("Stay silent on routine tool calls"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("one-sentence update only on findings"));
+        // No per-step narration mandate: "state the next step" every turn
+        // produced paraphrase repetition across transcript bubbles.
+        assert!(!RUNTIME_GUIDANCE_SECTION.contains("State the next step"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("update only on findings, direction changes, or blockers"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Finish with the outcome, changes, checks, and blockers"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("omit empty categories"));

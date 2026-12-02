@@ -108,18 +108,18 @@ the path or supplying a blank path still validates the preceding destination whe
 
 ## User-facing progress contract
 
-The compiled guidance tells the model that its text between tool calls is what the user reads. It says in one sentence
-what it will do before starting, updates only on findings, direction changes, or blockers, and finishes with the outcome
-first, then what changed, what it checked, and anything the user must do. Structured tool-call events remain the
-authoritative status signal. These are user-facing updates, not a transcript of every call.
+The compiled guidance tells the model that its text between tool calls is what the user reads. It stays silent
+on routine tool calls, emits a one-sentence update only on findings, direction changes, or blockers, and finishes
+with the outcome first, then what changed, what it checked, and anything the user must do. Structured tool-call events
+remain the authoritative status signal. These are user-facing updates, not a transcript of every call.
 
 Small tasks normally need one paragraph or up to four bullets. Empty categories are omitted; requested detail and
 necessary evidence take precedence over this default. Optional structure requests conclusions and supporting evidence,
 not private chain-of-thought.
 
-The UI reports runtime phases automatically. Compiled guidance tells the model to avoid echoing those labels or
-inventing percentages, leaving its updates for findings and decisions. The runtime guidance presence and size tests
-cover this rule in every prompt profile.
+The UI reports runtime phases automatically. Compiled guidance keeps the model silent on routine tool calls
+instead of echoing those labels or inventing percentages, leaving its updates for findings and decisions. The runtime
+guidance presence and size tests cover this rule in every prompt profile.
 
 Compact transcript mode may collapse successful command bodies while retaining complete output in Transcript Review. The
 model must not rerun commands merely to reveal hidden output; material findings belong in a visible progress update or
