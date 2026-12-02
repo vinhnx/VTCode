@@ -99,7 +99,8 @@ impl AboutSettingsProps {
 }
 
 /// Describe a non-idle install state for both the About row and the compact
-/// navigation action. Progress stays textual so disabled state remains clear.
+/// navigation action. The text carries the phase everywhere; the About row
+/// additionally renders a visual bar from [`update_install_progress_bar`].
 pub(super) fn update_install_status_description(state: &protocol::UpdateInstallState) -> Option<String> {
     match state {
         protocol::UpdateInstallState::Idle => None,
@@ -142,6 +143,37 @@ pub(super) fn update_install_status_description(state: &protocol::UpdateInstallS
             let fallback = rust_i18n::t!("app.settings.about.install_cli_fallback").to_string();
             Some(format!("{failure} {fallback}"))
         }
+    }
+}
+
+/// Visual progress spec for the About update row, mirroring the CLI's
+/// download bar: a determinate percentage while bytes stream with a known
+/// total, an indeterminate shimmer for unknown totals and fixed-length
+/// phases (verify/unpack/install), and no bar outside an install.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct UpdateProgressBar {
+    /// Percentage 0.0–100.0, or `None` for indeterminate shimmer.
+    pub(super) fraction_percent: Option<f32>,
+}
+
+pub(super) fn update_install_progress_bar(state: &protocol::UpdateInstallState) -> Option<UpdateProgressBar> {
+    match state {
+        protocol::UpdateInstallState::Downloading { downloaded, total } => match total {
+            // A determinate bar needs a real total; without one (or with a
+            // zero total) the byte-count text stands alone with a shimmer,
+            // never a fake percentage.
+            Some(total) if *total > 0 => {
+                let percent = (*downloaded as f32 / *total as f32 * 100.0).clamp(0.0, 100.0);
+                Some(UpdateProgressBar { fraction_percent: Some(percent) })
+            }
+            _ => Some(UpdateProgressBar { fraction_percent: None }),
+        },
+        protocol::UpdateInstallState::Verifying
+        | protocol::UpdateInstallState::Extracting
+        | protocol::UpdateInstallState::Installing => Some(UpdateProgressBar { fraction_percent: None }),
+        protocol::UpdateInstallState::Idle
+        | protocol::UpdateInstallState::Completed { .. }
+        | protocol::UpdateInstallState::Failed { .. } => None,
     }
 }
 
@@ -315,13 +347,35 @@ impl DesktopView {
                 )
             });
 
-        settings_row(
+        let description = props.update_row_description();
+        let row = settings_row(
             rust_i18n::t!("app.settings.about.update_status").to_string(),
-            props.update_row_description(),
+            description.clone(),
             controls,
             colors,
-        )
-        .into_any_element()
+        );
+        // The bar sits below the row (never beside the controls): it spans
+        // the full width like the CLI's download bar while the text keeps
+        // carrying the phase and byte counts.
+        match update_install_progress_bar(&props.update_install) {
+            Some(bar) => div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(row)
+                .child(
+                    div().id("about-update-progress").test_support().w_full().child(
+                        Progress::new("about-update-progress-bar")
+                            .small()
+                            .loading(bar.fraction_percent.is_none())
+                            .value(bar.fraction_percent.unwrap_or(0.0))
+                            .accessibility_label(description)
+                            .w_full(),
+                    ),
+                )
+                .into_any_element(),
+            None => row.into_any_element(),
+        }
     }
     pub(super) fn update_status_description(&self) -> String {
         let Some(status) = self.app_update.update_status.as_ref() else {
@@ -508,5 +562,67 @@ impl DesktopView {
             )
             .navigation_fade("about-fade", true, false, cx.theme())
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn percent(state: &protocol::UpdateInstallState) -> Option<f32> {
+        update_install_progress_bar(state).and_then(|bar| bar.fraction_percent)
+    }
+
+    #[test]
+    fn download_with_a_total_reports_a_determinate_percentage() {
+        let half = protocol::UpdateInstallState::Downloading { downloaded: 1024, total: Some(2048) };
+        assert_eq!(percent(&half), Some(50.0));
+
+        // Asymmetric totals must not round to a clean fraction.
+        let third = protocol::UpdateInstallState::Downloading { downloaded: 1, total: Some(3) };
+        let Some(value) = percent(&third) else {
+            panic!("a known total must be determinate");
+        };
+        assert!((value - 100.0 / 3.0).abs() < 0.001, "{value}");
+    }
+
+    #[test]
+    fn download_percentage_clamps_an_overflowing_byte_count() {
+        let over = protocol::UpdateInstallState::Downloading { downloaded: 3000, total: Some(2048) };
+        assert_eq!(percent(&over), Some(100.0));
+    }
+
+    #[test]
+    fn download_without_a_total_is_indeterminate_never_a_fake_percentage() {
+        let unknown = protocol::UpdateInstallState::Downloading { downloaded: 1024, total: None };
+        let bar = update_install_progress_bar(&unknown).expect("downloading must show a bar");
+        assert_eq!(bar.fraction_percent, None);
+
+        let zero = protocol::UpdateInstallState::Downloading { downloaded: 0, total: Some(0) };
+        let bar = update_install_progress_bar(&zero).expect("downloading must show a bar");
+        assert_eq!(bar.fraction_percent, None);
+    }
+
+    #[test]
+    fn fixed_phases_shimmer_while_idle_and_terminal_states_show_no_bar() {
+        for state in [
+            protocol::UpdateInstallState::Verifying,
+            protocol::UpdateInstallState::Extracting,
+            protocol::UpdateInstallState::Installing,
+        ] {
+            let bar = update_install_progress_bar(&state).expect("a fixed phase must show a bar");
+            assert_eq!(bar.fraction_percent, None);
+        }
+
+        for state in [
+            protocol::UpdateInstallState::Idle,
+            protocol::UpdateInstallState::Completed {
+                version: "0.181.8".into(),
+                needs_gatekeeper_approval: false,
+            },
+            protocol::UpdateInstallState::Failed { message: "boom".into() },
+        ] {
+            assert!(update_install_progress_bar(&state).is_none(), "no bar outside an install");
+        }
     }
 }

@@ -158,19 +158,6 @@ fn update_status_event(current: &str, latest: Option<&str>, available: bool) -> 
     }
 }
 
-/// The `update/status` / `update/check` snapshot body. Shared by the
-/// notification fixture and the About-row tests, which apply it directly.
-fn update_status_json(current: &str, latest: Option<&str>, available: bool) -> serde_json::Value {
-    json!({
-        "currentVersion": current,
-        "latestVersion": latest,
-        "updateAvailable": available,
-        "releaseUrl": latest.map(|version| format!("https://github.com/vinhnx/vtcode/releases/tag/v{version}")),
-        "channel": "stable",
-        "checkDue": false,
-    })
-}
-
 #[gpui_kit::test]
 fn notification_toggles_persist_to_preferences(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);

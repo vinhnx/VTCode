@@ -41,6 +41,48 @@ fn duplicate_install_progress_ticks_do_not_notify(cx: &mut TestAppContext) {
     });
 }
 
+/// The update row renders a visual progress bar only while an install
+/// runs: determinate download ticks and fixed phases show it, idle and
+/// terminal states do not.
+#[gpui_kit::test]
+fn install_progress_bar_appears_only_while_an_install_runs(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.apply_update_status(update_status_json("0.181.7", Some("0.181.8"), true));
+            view.open_settings(window, cx);
+            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("about-update-progress").is_none(), "idle installs show no bar");
+
+        view.update(cx, |view, _cx| {
+            view.handle_update_install_progress(vtcode_desktop_protocol::UpdateInstallState::Downloading {
+                downloaded: 1024,
+                total: Some(2048),
+            });
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("about-update-progress").is_some(), "downloading must show a bar");
+
+        view.update(cx, |view, _cx| {
+            view.handle_update_install_progress(vtcode_desktop_protocol::UpdateInstallState::Verifying);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("about-update-progress").is_some(), "fixed phases must shimmer");
+
+        view.update(cx, |view, _cx| {
+            view.handle_update_install_progress(vtcode_desktop_protocol::UpdateInstallState::Completed {
+                version: "0.181.8".into(),
+                needs_gatekeeper_approval: false,
+            });
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("about-update-progress").is_none(), "a finished install retires the bar");
+    })
+    .unwrap();
+}
+
 /// Every failed install must point at the reliable CLI path. An in-app
 /// install can lose its service while replacing the bundle, so the row is
 /// the only place left to explain how to finish the update.

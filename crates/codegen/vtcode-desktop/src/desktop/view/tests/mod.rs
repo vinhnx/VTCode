@@ -139,6 +139,20 @@ fn open_desktop(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<DesktopView
     open_desktop_sized(cx, 1280., 900.)
 }
 
+/// The `update/status` / `update/check` snapshot body. Shared by the
+/// notification fixture, the About-row tests, and the install-progress
+/// tests, which apply it directly.
+fn update_status_json(current: &str, latest: Option<&str>, available: bool) -> serde_json::Value {
+    json!({
+        "currentVersion": current,
+        "latestVersion": latest,
+        "updateAvailable": available,
+        "releaseUrl": latest.map(|version| format!("https://github.com/vinhnx/vtcode/releases/tag/v{version}")),
+        "channel": "stable",
+        "checkDue": false,
+    })
+}
+
 /// Open the desktop, prepare a real workspace, and toggle the terminal on.
 /// Returns the tempdir so the shell's cwd outlives the test.
 pub(super) fn open_workspace_terminal(
