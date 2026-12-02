@@ -102,6 +102,18 @@ impl SubstitutionKind {
             Self::DollarParen => "'$('",
         }
     }
+
+    /// Quoting remedy for the rejected construct. Backticks are literal only
+    /// inside single quotes (or quoted heredoc bodies); inside double quotes
+    /// the shell still substitutes them, which is the usual
+    /// looks-like-a-false-positive rejection (session 20261202T043557Z:
+    /// `grep -n "```mermaid"`).
+    fn remedy(self) -> &'static str {
+        match self {
+            Self::Backtick => "use single quotes for literal backticks",
+            Self::DollarParen => "use a literal value instead of $('...'",
+        }
+    }
 }
 
 /// Actionable injection error: names the construct and its byte offset so the
@@ -110,8 +122,9 @@ impl SubstitutionKind {
 /// (`preflight_policy_correction`) keep routing to the security-policy branch.
 pub(crate) fn substitution_error(kind: SubstitutionKind, byte_idx: usize) -> anyhow::Error {
     anyhow!(
-        "Command injection pattern detected: {} command substitution at byte {byte_idx}; rewrite without dynamic expansion",
-        kind.label()
+        "Command injection pattern detected: {} command substitution at byte {byte_idx}; rewrite without dynamic expansion ({})",
+        kind.label(),
+        kind.remedy()
     )
 }
 

@@ -307,6 +307,26 @@ mod tests {
     }
 
     #[test]
+    fn explicit_script_scopes_find_expansion_check_to_the_find_command() {
+        // Session 20261202T051141Z: static find chained with a glob search
+        // elsewhere in the script must pass; dynamic syntax in the find
+        // segment itself (unquoted glob, brace expansion) must still fail.
+        assert!(
+            validate_shell_script(
+                "find src -name '*.rs' 2>/dev/null | head; rg -ln \"x\" build/*/out/ 2>/dev/null | head"
+            )
+            .is_ok()
+        );
+        assert!(validate_shell_script("find src -name *.rs; echo done").is_err());
+        assert!(validate_shell_script("find src/{a,b} -name '*.rs'").is_err());
+        // End-to-end through the real gate: a smuggled `-exec` splice behind
+        // `sudo` must reject here — `$''` is not `$(...)`, so the later
+        // substitution scan cannot see it, and the option blacklist matches
+        // `-exec` exactly.
+        assert!(validate_shell_script("sudo find src -maxdepth 0 -exe$''c touch /tmp/VT_BYPASS_POC {} +").is_err());
+    }
+
+    #[test]
     fn argv_validation_preserves_explicit_shell_script_boundaries() {
         let benign = [
             "bash".to_string(),
@@ -538,6 +558,150 @@ mod tests {
             assert_eq!(find_command_substitution(clean), None, "must stay clean: {clean:?}");
             assert!(!contains_command_substitution(clean), "predicate must agree: {clean:?}");
         }
+    }
+
+    /// The preflight substitution scanner is a hand-rolled quote-state
+    /// machine; the bash grammar already parses the same scripts. Pin the two
+    /// to each other: on every clean parse the scanner must flag exactly the
+    /// scripts whose AST contains a `command_substitution` node. Either side
+    /// drifting — a scanner hole that misses a real substitution, or a
+    /// regression that over-rejects clean input — fails loudly here instead
+    /// of reaching the shell or blocking a legitimate command.
+    #[test]
+    fn substitution_scanner_agrees_with_bash_grammar() {
+        // Real substitutions the scanner must never miss (soundness).
+        let substitution = [
+            "echo $(whoami)",
+            "echo `whoami`",
+            "echo \"$(whoami)\"",
+            "echo \"a`b`c\"",
+            "echo $(echo $(nested))",
+            "echo $`id`",
+            "cat <<EOF\n$(whoami)\nEOF\n",
+            "echo a; echo `id`",
+            "echo x | grep `y`",
+            "$(touch /tmp/x)",
+            "echo \"${x:-$(fallback)}\"",
+            "echo foo$(bar)baz",
+        ];
+        // Clean scripts the scanner must not block (precision).
+        let clean = [
+            "echo 'single $(quoted)'",
+            "echo 'single `quoted`'",
+            // The session's fix: single quotes make the fence literal.
+            "grep -n '```mermaid' README.md",
+            "echo \\`escaped\\`",
+            "echo \"\\`escaped\\`\"",
+            "echo $((1 + 2))",
+            "echo $[1+2]",
+            "echo ${HOME}",
+            "echo $@ $$ $? $# $! $0",
+            "cat <<'EOF'\n$(whoami) `id`\nEOF\n",
+            "echo plain",
+            "ls -la /tmp",
+            "echo \"semi; colon\" 'and | pipe'",
+            "printf '%s' foo",
+            "echo $HOME",
+            "find src -name '*.rs'",
+            "diff <(ls a) <(ls b)",
+            "echo $((x * 2)) && echo done",
+            "[[ $x == foo ]] && echo yes",
+            "for f in a b; do echo \"$f\"; done",
+            "echo foo # bar",
+        ];
+        for script in substitution {
+            assert_eq!(
+                shell_parser::bash_grammar_has_command_substitution(script),
+                Some(true),
+                "grammar must flag the substitution in {script:?}"
+            );
+            assert!(
+                contains_command_substitution(script),
+                "scanner must never miss a grammar substitution: {script:?}"
+            );
+        }
+        for script in clean {
+            assert_eq!(
+                shell_parser::bash_grammar_has_command_substitution(script),
+                Some(false),
+                "grammar must clear {script:?}"
+            );
+            assert!(!contains_command_substitution(script), "scanner must not over-reject clean input: {script:?}");
+        }
+        // Malformed or unscannable input: the oracle abstains (error recovery
+        // makes a partial tree unreliable) and the scanner stays the
+        // fail-closed authority, so no agreement is asserted here.
+        for malformed in ["echo \"unclosed", "echo $(unclosed", "{\u{2FA8E}}"] {
+            assert_eq!(
+                shell_parser::bash_grammar_has_command_substitution(malformed),
+                None,
+                "oracle must abstain on malformed input: {malformed:?}"
+            );
+        }
+    }
+
+    /// Session 20261202T043557Z: the blocked `grep -n "```mermaid"` is
+    /// rejected for two independent reasons. The three fence backticks form
+    /// an empty substitution plus an unterminated one, so the grammar
+    /// reports a syntax error (and a real shell would too: `unexpected EOF
+    /// while looking for matching '`'`); the oracle therefore abstains.
+    /// The preflight scanner still flags the first backtick at byte 18, so
+    /// the gate rejects fail-closed with the quoting remedy instead of
+    /// letting a malformed substitution reach the shell.
+    #[test]
+    fn session_backtick_grep_is_malformed_and_rejected() {
+        let script = "grep -n \"mermaid\\|```mermaid\\|graph \\|flowchart\" README.md";
+        assert_eq!(
+            shell_parser::bash_grammar_has_command_substitution(script),
+            None,
+            "oracle must abstain on the unterminated substitution: {script:?}"
+        );
+        assert_eq!(
+            find_command_substitution(script).map(|(_, byte_idx)| byte_idx),
+            Some(18),
+            "scanner must flag the first backtick: {script:?}"
+        );
+        assert!(contains_command_substitution(script));
+    }
+
+    /// Upstream grammar blind spot, pinned honestly: tree-sitter-bash's
+    /// external heredoc scanner tokenizes an unquoted heredoc body containing
+    /// backticks as an opaque `(heredoc_body)` with no `command_substitution`
+    /// child (verified via the tree sexp), while real bash substitutes there.
+    /// The hand scanner is correct to reject; the oracle stays blind. If an
+    /// upstream grammar fix ever surfaces the node, this test fails and the
+    /// case moves into the agreement corpus above instead of being deleted.
+    #[test]
+    fn unquoted_heredoc_backticks_scanner_catches_grammar_gap() {
+        let script = "cat <<EOF\n`id`\nEOF\n";
+        assert_eq!(
+            shell_parser::bash_grammar_has_command_substitution(script),
+            Some(false),
+            "grammar external scanner swallows backtick heredoc bodies: {script:?}"
+        );
+        assert!(
+            contains_command_substitution(script),
+            "bash substitutes backticks in unquoted heredoc bodies; the scanner must flag them: {script:?}"
+        );
+    }
+
+    /// Known over-rejection, pinned honestly: `#` comments are literal text
+    /// to the shell, but the scanner has no comment handling and flags the
+    /// backtick. Fail-closed is the safe direction for a preflight gate; if
+    /// comment handling is ever added, move this case into the agreement
+    /// corpus above instead of deleting it.
+    #[test]
+    fn substitution_scanner_over_rejects_comment_backticks_fail_closed() {
+        let script = "echo hi # `not-substitution`";
+        assert_eq!(
+            shell_parser::bash_grammar_has_command_substitution(script),
+            Some(false),
+            "grammar sees a comment, not a substitution: {script:?}"
+        );
+        assert!(
+            contains_command_substitution(script),
+            "scanner has no comment handling and must stay fail-closed: {script:?}"
+        );
     }
 
     #[test]

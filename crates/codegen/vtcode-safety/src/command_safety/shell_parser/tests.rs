@@ -351,6 +351,46 @@ fn dynamic_find_syntax_is_detected_without_rejecting_quoted_globs() {
 }
 
 #[test]
+fn dynamic_find_syntax_is_scoped_to_the_find_command() {
+    // Session 20261202T051141Z: the find segment is fully static (literal
+    // path, quoted patterns); the glob lives in the `rg` tail. Only the
+    // find command's own text may implicate it.
+    assert!(!contains_dynamic_find_syntax(
+        "touch crates/codegen/vtcode-config/build.rs docs/models.json && cargo check --locked -p vtcode-config 2>&1 | tail -n 3; find target/debug/build -name \"*.rs\" -path \"*vtcode-config*\" -newer Cargo.toml 2>/dev/null | head; echo '==='; rg -ln \"glm-5.4\" target/debug/build/vtcode-config-*/out/ 2>/dev/null | head"
+    ));
+    assert!(!contains_dynamic_find_syntax("find src -name '*.rs'; rg foo dir-*/"));
+    // Mirror image: dynamic syntax inside the find segment still rejects,
+    // however clean the neighbors are.
+    assert!(contains_dynamic_find_syntax("find src -name *.rs; echo done"));
+    assert!(contains_dynamic_find_syntax("echo done; find $(evil) -name x"));
+    // Brace expansion never reaches extracted words (dropped node kind), so
+    // the raw-span scan is what catches it; quoted braces stay clean.
+    assert!(contains_dynamic_find_syntax("find src/{a,b} -name '*.rs'"));
+    assert!(!contains_dynamic_find_syntax("find 'src/{a,b}' -name '*.rs'"));
+    // Unparseable input keeps the conservative script-wide fallback.
+    assert!(contains_dynamic_find_syntax("find src -name *.rs && echo \"unclosed"));
+}
+
+#[test]
+fn dynamic_find_syntax_stays_conservative_for_wrapped_finds() {
+    // sudo/command/env wrappers and nested `sh -c` scripts escape the
+    // bare-command span walk: a smuggled `-exec` splice behind a wrapper must
+    // still reject. The exact-option blacklist cannot see `-exe$''c`, so this
+    // gate is the sole backstop — the residue fallback must not be dropped.
+    assert!(contains_dynamic_find_syntax("sudo find src -maxdepth 0 -exe$''c touch /tmp/VT_BYPASS_POC {} +"));
+    assert!(contains_dynamic_find_syntax("command find src -name *.rs"));
+    // Double-quoted nesting expands in the OUTER shell, so the residue
+    // fallback still sees it; single-quoted nesting is literal outside and
+    // keeps its historical verdict (inner shells stay under the approval
+    // gate via `command_requires_approval`).
+    assert!(contains_dynamic_find_syntax("sh -c \"find $DIR -name x\""));
+    assert!(!contains_dynamic_find_syntax("sh -c 'find $DIR -name x'"));
+    assert!(contains_dynamic_find_syntax("find src -name '*.rs'; sudo find $DIR -name x"));
+    // ...but a static wrapped find with no dynamic syntax anywhere stays clean.
+    assert!(!contains_dynamic_find_syntax("sudo find src -name '*.rs'"));
+}
+
+#[test]
 fn cached_tree_hit_still_fails_closed_on_malformed_scripts() {
     // The tree cache is keyed by exact source text. The second call takes a
     // cache hit, so `has_error` must be preserved across the cache or a
@@ -385,11 +425,11 @@ fn segment_split_rejection_names_substitution_construct_and_offset() {
     // Both quote states (unquoted, double-quoted) and both constructs
     // (backtick, `$()`) must name the construct and its byte offset so the
     // caller can locate the rejected span in its own command.
-    for (script, construct, byte_idx) in [
-        ("echo $(whoami)", "'$('", 5),
-        ("echo `whoami`", "backtick", 5),
-        ("echo \"$(whoami)\"", "'$('", 6),
-        ("echo \"a`b`\"", "backtick", 7),
+    for (script, construct, byte_idx, remedy) in [
+        ("echo $(whoami)", "'$('", 5, "literal value"),
+        ("echo `whoami`", "backtick", 5, "single quotes"),
+        ("echo \"$(whoami)\"", "'$('", 6, "literal value"),
+        ("echo \"a`b`\"", "backtick", 7, "single quotes"),
     ] {
         let err = split_shell_segments(script).expect_err("substitution must be rejected");
         let message = format!("{err:#}");
@@ -402,5 +442,6 @@ fn segment_split_rejection_names_substitution_construct_and_offset() {
             message.contains(&format!("byte {byte_idx}")),
             "rejection must carry the byte offset ({script:?}): {message}"
         );
+        assert!(message.contains(remedy), "rejection must name the quoting remedy ({script:?}): {message}");
     }
 }

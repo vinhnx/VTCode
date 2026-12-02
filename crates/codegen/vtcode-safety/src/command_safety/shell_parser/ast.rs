@@ -215,6 +215,32 @@ fn scanner_crash_shape(script: &str) -> bool {
     false
 }
 
+/// Grammar oracle for command substitution: whether the bash grammar finds a
+/// `command_substitution` node (`$(...)`, backticks, `` $`...` ``) in `script`.
+///
+/// Returns `None` when the script cannot be parsed (including the #337
+/// scanner-crash shape) or parses with syntax errors: tree-sitter applies
+/// error recovery, so a partial tree is not a reliable oracle, and malformed
+/// input stays the hand scanner's fail-closed responsibility. Arithmetic
+/// `$((...))`/`$[...]` parses as `arithmetic_expansion`, never as
+/// substitution, matching the scanner's `$( (` exclusion.
+///
+/// Test-only: it pins the preflight scanner to the grammar without growing
+/// the shipped AST surface (see the module docs).
+#[cfg(test)]
+pub(crate) fn bash_grammar_has_command_substitution(script: &str) -> Option<bool> {
+    let parsed = BashTree::parse(script).ok()?;
+    if parsed.has_error() {
+        return None;
+    }
+    Some(tree_contains_kind(parsed.root(), "command_substitution"))
+}
+
+#[cfg(test)]
+fn tree_contains_kind(node: BashNode<'_>, kind: &str) -> bool {
+    node.kind() == kind || node.children().into_iter().any(|child| tree_contains_kind(child, kind))
+}
+
 /// Lazy-initialized tree-sitter bash parser (wrapped in Mutex for mutation)
 static BASH_PARSER: OnceLock<Result<Mutex<tree_sitter::Parser>, String>> = OnceLock::new();
 
