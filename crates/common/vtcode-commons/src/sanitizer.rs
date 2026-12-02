@@ -97,25 +97,52 @@ fn strip_path_segment(rest: &str) -> Option<&str> {
     Some(rest)
 }
 
+/// Whether a dotted value positively validates as a JWT/JWE: the first
+/// dot-segment base64url-decodes (standard alphabet accepted too, fail
+/// closed) to a JSON object carrying an `alg` string, per RFC 7519/7516.
+/// Truncated prefixes (`eyJhbGciOi...`.`eyJzdWIiOi...`) validate the same
+/// way, so chunked secrets still redact. Anything undecodable, non-JSON,
+/// or missing `alg` is not a JWT.
+fn looks_like_jwt(value: &str) -> bool {
+    use base64::Engine as _;
+    let Some(first) = value.split('.').next().filter(|segment| !segment.is_empty()) else {
+        return false;
+    };
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(first)
+        .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(first));
+    let Ok(bytes) = bytes else {
+        return false;
+    };
+    let Ok(json) = serde_json::from_slice::<Value>(&bytes) else {
+        return false;
+    };
+    json.get("alg").and_then(Value::as_str).is_some()
+}
+
 /// Whether an unquoted assignment value is a code expression rather than an
-/// opaque credential: `[&*]* Segment ((:: | .) Segment | ::<Args> Segment?)*
-/// `!`? `(`/`[`, where `Segment` is `Ident` plus optional balanced `<...>`
-/// generic args. The trailing call/macro/index operation is what proves code:
-/// a bare
-/// dotted path alone (`config.auth_token`) is indistinguishable from a JWT, so
-/// it fails closed and still redacts.
+/// opaque credential: `[&*]* Segment ((:: | .) Segment | ::<Args> Segment?)*`
+/// (`!`? `(`/`[` | bare-path tail), where `Segment` is `Ident` plus optional
+/// balanced `<...>` generic args.
 ///
-/// Redacting values like `token_budget: Some(1000)` corrupts the agent's view
-/// of source (broken patches, copied `[REDACTED_SECRET]` markers), so these
-/// are preserved. Anything else — including paren-containing values without a
-/// leading call shape (`p@ss(w0rd)`) — returns false so the caller redacts
-/// (fail closed). Member access via `->`/`?.` and leading `!`/`-` operators
-/// are intentionally not covered: unobserved in this position, so they fail
-/// closed rather than widen the exclusion.
+/// A trailing call/macro/index operation proves code outright. A bare
+/// multi-segment path (`config.auth_token,`, `Option::None`) with only
+/// struct/statement punctuation (one trailing `,`/`;`, then `?`* for the
+/// try-operator) also proves code — except dotted paths must positively fail
+/// JWT validation first, since bare JWTs share the `Ident(.Ident)*` shape.
+/// Single-segment values without a call (`mysecretvalue`, `hunter2?,`)
+/// always fail closed and still redact, as do quoted values.
+///
+/// Accepted recall trade-off: non-JWT dotted secrets (an unquoted dotted
+/// lowercase passphrase like `correct.horse.battery`) now pass through.
+/// Real dotted-secret formats keep their protection — JWT/JWE via the
+/// positive check above, GitHub stateless tokens and Bearer tokens via the
+/// earlier dedicated patterns — and quoted values always redact.
 fn is_code_expression_value(value: &str) -> bool {
     let Some(mut rest) = strip_path_segment(value.trim_start_matches(['&', '*'])) else {
         return false;
     };
+    let mut had_join = false;
     loop {
         rest = rest.trim_start();
         if let Some(after_scopes) = rest.strip_prefix("::").map(str::trim_start) {
@@ -134,18 +161,37 @@ fn is_code_expression_value(value: &str) -> bool {
                 None if had_turbofish => rest = after_scopes,
                 None => return false,
             }
+            had_join = true;
         } else if let Some(after_dot) = rest.strip_prefix('.').map(str::trim_start) {
             let Some(after_segment) = strip_path_segment(after_dot) else {
                 return false;
             };
             rest = after_segment;
+            had_join = true;
         } else {
             break;
         }
     }
     let rest = rest.trim_start();
-    let rest = rest.strip_prefix('!').map(str::trim_start).unwrap_or(rest);
-    rest.starts_with('(') || rest.starts_with('[')
+    let after_bang = rest.strip_prefix('!').map(str::trim_start).unwrap_or(rest);
+    if after_bang.starts_with('(') || after_bang.starts_with('[') {
+        return true;
+    }
+    if !had_join {
+        return false;
+    }
+    // Bare path tail: tolerate struct/statement punctuation and try-operators,
+    // then require end of value. Anything else fails closed.
+    let bare = rest.strip_suffix([',', ';']).unwrap_or(rest).trim_end_matches('?');
+    if !bare.is_empty() {
+        return false;
+    }
+    // A `::` path cannot be a JWT; a dotted path must positively fail JWT
+    // validation (fail closed: truncated/chunked JWT prefixes still redact).
+    if !value.contains('.') {
+        return true;
+    }
+    !looks_like_jwt(value)
 }
 
 /// Maximum serialized size of a provider diagnostic after redaction.
@@ -527,17 +573,39 @@ mod tests {
         ] {
             assert_eq!(redact_secrets(input.to_string()), input, "{input}");
         }
-        // Asymmetric pairs: unbalanced angles and bare dotted paths fail closed.
+        // Asymmetric pair: unbalanced angles fail closed.
         assert_eq!(redact_secrets("token: abc<def(ghi)".to_string()), "token: [REDACTED_SECRET]");
-        assert_eq!(redact_secrets("token: config.auth_token".to_string()), "token: [REDACTED_SECRET]");
+    }
+
+    #[test]
+    fn preserves_bare_path_values() {
+        // Field and scope paths are code even without a trailing call; only
+        // values that positively validate as JWTs stay redacted (see below).
+        for input in [
+            "token: config.auth_token,",
+            "secret = self.vault.read_key;",
+            "auth: creds.store.load",
+            "token: Option::None,",
+            "secret: crate::auth::KEY,",
+            "token: resp.json?,",
+        ] {
+            assert_eq!(redact_secrets(input.to_string()), input, "{input}");
+        }
+        // Asymmetric pairs: single segments without a call still redact,
+        // even with trailing punctuation.
+        assert_eq!(redact_secrets("token: abcdefgh,".to_string()), "token: [REDACTED_SECRET]");
+        assert_eq!(redact_secrets("secret: hunter2?,".to_string()), "secret: [REDACTED_SECRET]");
+        // Accepted recall trade-off (see `is_code_expression_value`): a
+        // non-JWT dotted lowercase value passes through.
+        assert_eq!(redact_secrets("secret: correct.horse.battery".to_string()), "secret: correct.horse.battery");
     }
 
     #[test]
     fn still_redacts_jwt_shaped_values() {
-        // A dotted JWT must redact even though it parses as `Ident(.Ident)*`:
-        // only a trailing call/macro/index operation proves code. The jwt.io
-        // example token (John Doe fixture, not a real credential) is assembled
-        // at runtime so repository scans do not flag it.
+        // Bare dotted paths preserve, so JWTs are fenced by positive
+        // validation instead of shape alone. The jwt.io example token (John
+        // Doe fixture, not a real credential) is assembled at runtime so
+        // repository scans do not flag it.
         let jwt = concat!(
             "eyJhbGciOiJIUzI1NiJ9",
             ".",
@@ -546,6 +614,40 @@ mod tests {
             "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
         );
         assert_eq!(redact_secrets(format!("token: {jwt}")), "token: [REDACTED_SECRET]");
+    }
+
+    #[test]
+    fn still_redacts_jwe_and_truncated_jwt_prefixes() {
+        use base64::Engine as _;
+        let encode = |json: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json);
+        // JWE compact serialization: 5 segments, JSON header with `alg`.
+        let jwe = format!("{}.e30.e30.e30.e30", encode(r#"{"alg":"RSA-OAEP","enc":"A256GCM"}"#));
+        assert_eq!(redact_secrets(format!("token: {jwe}")), "token: [REDACTED_SECRET]");
+        // `alg:none` and truncated two-segment prefixes validate the same
+        // way, so streaming chunks of a secret still redact.
+        for header in [r#"{"alg":"none"}"#, r#"{"alg":"HS256","typ":"JWT"}"#] {
+            let prefix = format!("{}.e30", encode(header));
+            assert_eq!(redact_secrets(format!("token: {prefix}")), "token: [REDACTED_SECRET]");
+        }
+    }
+
+    #[test]
+    fn jwt_validation_requires_decodable_json_with_string_alg() {
+        // Not base64url / not JSON / no `alg` / non-string `alg`: not a JWT.
+        for value in ["config.auth_token", "e30.e30", "####.x", "a", ""] {
+            assert!(!looks_like_jwt(value), "{value}");
+        }
+        use base64::Engine as _;
+        let encode = |json: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json);
+        assert!(!looks_like_jwt(&format!("{}.e30", encode(r#"{"alg":1}"#))));
+        // Positive controls: HS256, none, and JWE headers validate.
+        for header in [
+            r#"{"alg":"HS256"}"#,
+            r#"{"alg":"none"}"#,
+            r#"{"alg":"ECDH-ES","enc":"A128CBC"}"#,
+        ] {
+            assert!(looks_like_jwt(&format!("{}.e30.e30", encode(header))), "{header}");
+        }
     }
 
     #[test]
@@ -580,6 +682,10 @@ mod tests {
             "a::<T>()",
             "Vec<u8>::new()",
             "a::<Vec<HashMap<String,u8>>>(),",
+            "config.auth_token,",
+            "a.b.c;",
+            "a::B::C",
+            "xxx.yyy.zzz",
         ] {
             assert!(is_code_expression_value(value), "{value}");
         }
@@ -595,8 +701,8 @@ mod tests {
             "a::<T(x",
             "a<T",
             "a::",
-            "config.auth_token",
-            "xxx.yyy.zzz",
+            "singleident,",
+            "hunter2?,",
         ] {
             assert!(!is_code_expression_value(value), "{value}");
         }
