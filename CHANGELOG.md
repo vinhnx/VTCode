@@ -5,6 +5,31 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.187.0 - 2026-12-02
+
+### Highlights
+
+#### Bug Fixes
+
+- Prefer newest facts in persistent memory startup excerpt (975c7c62)
+- Unstick request_user_input picker dead-ends (36c9c9a4)
+
+#### Documentation
+
+- Clarify lean default tool surface in introductions (e3b145b2)
+
+#### Features
+
+- Revamp workspace sidebar organization (e2e9901b)
+- Add unified options search (6638c411)
+- Add GLM-5.4 as default Z.ai model (490e2cca)
+
+### Other Changes
+
+#### Tests
+
+- Cover detached command completion without polling (212a19fd)
+
 ## 0.186.0 - 2026-12-01
 
 ### Highlights
