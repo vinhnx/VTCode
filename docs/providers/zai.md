@@ -1,7 +1,7 @@
 # Z.AI Provider Guide
 
-VT Code has a first-class Z.AI provider for GLM models. This guide covers setup, curated models, and the **GLM-5.3
-Flash** multimodal model plus its high-speed **GLM-5.3 FlashX** variant.
+VT Code has a first-class Z.AI provider for GLM models. This guide covers setup, curated models, and the default
+**GLM-5.4** flagship model plus the **GLM-5.3 Flash** multimodal model and its high-speed **GLM-5.3 FlashX** variant.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ required.
 Use the Z.AI provider with its default model:
 
 ```bash
-vtcode --provider zai --model glm-5.3 chat
+vtcode --provider zai --model glm-5.4 chat
 ```
 
 The equivalent persistent configuration is:
@@ -28,7 +28,7 @@ The equivalent persistent configuration is:
 ```toml
 [agent]
 provider = "zai"
-default_model = "glm-5.3"
+default_model = "glm-5.4"
 ```
 
 For the new Flash model:
@@ -94,7 +94,8 @@ reasoning_effort = "max"
 
 | Model            |   Context | Notes                                                                                                    |
 | ---------------- | --------: | -------------------------------------------------------------------------------------------------------- |
-| `glm-5.3`        | 1,000,000 | Default flagship coding model, frontier long-horizon agentic performance                                 |
+| `glm-5.4`        | 1,000,000 | Default flagship Loop Transformer model, generalized coding, native vision                               |
+| `glm-5.3`        | 1,000,000 | Previous flagship coding model, frontier long-horizon agentic performance                                |
 | `glm-5.3-flash`  | 1,000,000 | Efficient multimodal model, hybrid sparse+linear attention, native vision, vision-in-the-loop coding     |
 | `glm-5.3-flashx` | 1,000,000 | High-speed Flash variant, faster inference (up to 200 tok/s), same Flash multimodal stack, native vision |
 | `glm-5.2`        | 1,000,000 | Flagship for long-horizon tasks with truly usable 1M context                                             |
@@ -126,6 +127,30 @@ GLM-5.3 Flash is fully available on the [GLM Coding Plan](https://z.ai/subscribe
 (including all day on weekends) consumes 50% of standard points. See
 [Personal Plan](https://z.ai/subscribe?plantype=individual) and [Team Plan](https://z.ai/subscribe?plantype=team).
 
+## Model API — GLM-5.4
+
+- **Model code:** `glm-5.4` (canonical VT Code id `glm-5.4`, `ModelId::ZaiGlm54`)
+- **API docs:** [Chat Completion API](https://docs.z.ai/api-reference/introduction)
+- **Context:** 1M tokens (`context: 1_000_000`, `max_output_tokens: 128_000`)
+- **Architecture:** Loop Transformer — reuses 28 layers of the GLM-5 base across two iterations with gated progressive
+  updates, hybrid KV cache (global sharing + independent sliding window), and sparse attention index reuse. Reaches
+  2T-3T parameter intelligence levels without adding parameters.
+- **Modalities:** Native multimodal — text + image + video + file input, text output. First GLM model with video and
+  file input; drives Generalized Coding (video generation/editing, game building, 3D modeling, CAD/mechanical design).
+- **Capabilities:** Thinking (forced `enabled`; part of the reasoning shifts into the implicit depth of the loop),
+  streaming, function calling, context caching, structured output, tool streaming, vision
+
+### Recommended settings
+
+From [Z.AI GLM-5.4 guide](https://docs.z.ai/guides/llm/glm-5.4):
+
+- `temperature: 1`, `top_p: 0.95`, `reasoning_effort: max`
+- `thinking.type` only supports `enabled`; we recommend `thinking.clear_thinking: false`
+- For streaming, enable both `stream: true` and `tool_stream: true` (VT Code does this by default)
+
+GLM-5.4 is available to all GLM Coding Plan users with 1.5x the quota of GLM-5.3 (weekly quota plans). See
+[Personal Plan](https://z.ai/subscribe?plantype=individual) and [Team Plan](https://z.ai/subscribe?plantype=team).
+
 ## Key advancements (summary)
 
 - Competitive intelligence at flash cost: pushes the Pareto frontier on Artificial Analysis Intelligence Index v4.1.1
@@ -141,8 +166,8 @@ See the [announcement blog](https://z.ai/blog/glm-5.3-flash) for full evaluation
 | Symptom                 | Resolution                                                                                                       |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Missing credentials     | Set `ZAI_API_KEY`.                                                                                               |
-| Model rejected          | Use one of `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `glm-5.2` for the native Z.AI provider.                 |
-| Vision not working      | Use `glm-5.3-flash` or `glm-5.3-flashx` and send images as `image_url` blocks; other GLM-5 models are text-only. |
+| Model rejected          | Use one of `glm-5.4`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `glm-5.2` for the native Z.AI provider.      |
+| Vision not working      | Use `glm-5.4`, `glm-5.3-flash`, or `glm-5.3-flashx` and send images as `image_url` blocks.                      |
 | Custom endpoint failure | Confirm the endpoint implements `https://api.z.ai/api` Chat Completions protocol and set `ZAI_BASE_URL`.         |
 | Reasoning not disabling | Flash only supports `thinking.type: enabled`; this is expected.                                                  |
 

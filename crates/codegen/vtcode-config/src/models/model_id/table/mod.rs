@@ -605,6 +605,12 @@ model_id_table! {
         display: "GLM 5.3 FlashX",
         description: "Z.ai high-speed Flash variant with faster inference (up to 200 tok/s), 320B total / 18B active, 1M context and native vision",
     },
+    ZaiGlm54 {
+        provider: ZAI,
+        id: models::zai::GLM_5_4,
+        display: "GLM 5.4",
+        description: "Z.ai flagship Loop Transformer model with generalized coding, 1M context and native vision",
+    },
     // MiMo models
     MiMoV26Pro {
         provider: MiMo,

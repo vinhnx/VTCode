@@ -478,7 +478,7 @@ impl ModelsManager {
             Provider::Copilot => models::copilot::DEFAULT_MODEL.to_string(),
             Provider::DeepSeek => "deepseek-reasoner".to_string(),
             Provider::Meta => models::meta::DEFAULT_MODEL.to_string(),
-            Provider::ZAI => "glm-5.3".to_string(),
+            Provider::ZAI => models::zai::DEFAULT_MODEL.to_string(),
             Provider::Minimax => models::minimax::DEFAULT_MODEL.to_string(),
             Provider::Mistral => models::mistral::MISTRAL_LARGE_3.to_string(),
             Provider::OpenRouter => "xiaomi/mimo-v2.6-pro".to_string(),

@@ -7,11 +7,11 @@ use crate::config::types::ReasoningEffortLevel;
 pub(crate) fn zai_presets() -> Vec<ModelPreset> {
     vec![
         ModelPreset {
-            id: "glm-5.3".to_string(),
-            model: "glm-5.3".to_string(),
-            display_name: "GLM-5.3".to_string(),
+            id: "glm-5.4".to_string(),
+            model: "glm-5.4".to_string(),
+            display_name: "GLM-5.4".to_string(),
             description:
-                "Z.ai flagship coding model with frontier long-horizon agentic performance and 1M-token context"
+                "Z.ai flagship Loop Transformer model with generalized coding, 1M context and native vision"
                     .to_string(),
             provider: Provider::ZAI,
             default_reasoning_effort: ReasoningEffortLevel::Max,
@@ -20,7 +20,7 @@ pub(crate) fn zai_presets() -> Vec<ModelPreset> {
                 reasoning_preset(ReasoningEffortLevel::High, "Deep thinking"),
                 reasoning_preset(ReasoningEffortLevel::Max, "Maximum deep reasoning (default)"),
             ],
-            is_default: false,
+            is_default: true,
             upgrade: None,
             show_in_picker: true,
             supported_in_api: true,
@@ -40,7 +40,27 @@ pub(crate) fn zai_presets() -> Vec<ModelPreset> {
                 reasoning_preset(ReasoningEffortLevel::High, "Deep thinking"),
                 reasoning_preset(ReasoningEffortLevel::Max, "Maximum deep reasoning (default)"),
             ],
-            is_default: true,
+            is_default: false,
+            upgrade: None,
+            show_in_picker: true,
+            supported_in_api: true,
+            context_window: Some(1_000_000),
+        },
+        ModelPreset {
+            id: "glm-5.3".to_string(),
+            model: "glm-5.3".to_string(),
+            display_name: "GLM-5.3".to_string(),
+            description:
+                "Z.ai flagship coding model with frontier long-horizon agentic performance and 1M-token context"
+                    .to_string(),
+            provider: Provider::ZAI,
+            default_reasoning_effort: ReasoningEffortLevel::Max,
+            supported_reasoning_efforts: vec![
+                reasoning_preset(ReasoningEffortLevel::Low, "Fast, light reasoning"),
+                reasoning_preset(ReasoningEffortLevel::High, "Deep thinking"),
+                reasoning_preset(ReasoningEffortLevel::Max, "Maximum deep reasoning (default)"),
+            ],
+            is_default: false,
             upgrade: None,
             show_in_picker: true,
             supported_in_api: true,

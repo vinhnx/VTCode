@@ -107,6 +107,7 @@ impl ModelId {
             ModelId::ZaiGlm53,
             ModelId::ZaiGlm53Flash,
             ModelId::ZaiGlm53Flashx,
+            ModelId::ZaiGlm54,
             // MiMo models
             ModelId::MiMoV26Pro,
             ModelId::MiMoV26Flash,

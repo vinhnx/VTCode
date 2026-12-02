@@ -366,6 +366,7 @@ impl ModelId {
                 | ModelId::ZaiGlm53
                 | ModelId::ZaiGlm53Flash
                 | ModelId::ZaiGlm53Flashx
+                | ModelId::ZaiGlm54
                 | ModelId::MergeGatewayZaiGlm53Flash
                 | ModelId::MergeGatewayZaiGlm53Flashx
                 | ModelId::HuggingFaceGlm53FlashTogether
@@ -471,6 +472,7 @@ impl ModelId {
             | ModelId::ZaiGlm53Flashx
             | ModelId::MergeGatewayZaiGlm53Flash
             | ModelId::MergeGatewayZaiGlm53Flashx => "5.3",
+            ModelId::ZaiGlm54 => "5.4",
             ModelId::OllamaGlm53FlashCloud => "5.3",
             ModelId::Gemini38Flash => "3.8",
             ModelId::MergeGatewayGoogleGemini38Flash => "3.8",

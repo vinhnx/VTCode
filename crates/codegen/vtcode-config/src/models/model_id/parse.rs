@@ -15,6 +15,10 @@ impl FromStr for ModelId {
             return Ok(ModelId::ZaiGlm53);
         }
 
+        if trimmed == models::zai::GLM_5_4 {
+            return Ok(ModelId::ZaiGlm54);
+        }
+
         if trimmed == models::GPT_5_CODEX {
             return Ok(ModelId::GPT56Sol);
         }

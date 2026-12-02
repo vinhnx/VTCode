@@ -247,6 +247,8 @@ pub enum ModelId {
     ZaiGlm53Flash,
     /// GLM-5.3 FlashX - Z.ai high-speed Flash variant with faster inference (up to 200 tok/s), 320B total / 18B active, 1M context, native vision
     ZaiGlm53Flashx,
+    /// GLM-5.4 - Z.ai flagship Loop Transformer model with generalized coding, 1M context, native vision
+    ZaiGlm54,
 
     // MiMo models
     /// MiMo V2.6 Pro - Xiaomi's flagship reasoning model with 1M context

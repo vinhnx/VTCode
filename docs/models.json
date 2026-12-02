@@ -2077,9 +2077,53 @@
           "high",
           "max"
         ]
+      },
+      "glm-5.4": {
+        "id": "glm-5.4",
+        "name": "GLM-5.4",
+        "description": "Z.ai flagship Loop Transformer model with generalized coding, reaching 2T-3T parameter intelligence levels. Reuses 28 layers of the GLM-5 base across two iterations with optimized KV caching and sparse attention, 1M context, native vision, and deep reasoning with reasoning_effort up to max.",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image",
+            "video",
+            "file"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "max_output_tokens": 128000,
+        "capabilities": {
+          "thinking": true,
+          "streaming": true,
+          "function_calling": true,
+          "context_caching": true,
+          "structured_output": true,
+          "tool_streaming": true,
+          "vision": true
+        },
+        "vtcode": {
+          "variant": "ZaiGlm54",
+          "constant": "Z_AI_GLM_5_4",
+          "display": "GLM-5.4",
+          "description": "Z.ai flagship Loop Transformer model with generalized coding, 1M context and native vision.",
+          "efficient": true,
+          "top_tier": true,
+          "generation": "5.4",
+          "doc_comment": "GLM-5.4 - Z.ai flagship Loop Transformer model with generalized coding, 1M context, native vision"
+        },
+        "reasoning_efforts": [
+          "low",
+          "high",
+          "max"
+        ]
       }
     },
-    "default_model": "glm-5.3"
+    "default_model": "glm-5.4"
   },
   "opencode-zen": {
     "id": "opencode-zen",

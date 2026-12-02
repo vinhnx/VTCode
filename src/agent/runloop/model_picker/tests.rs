@@ -43,6 +43,7 @@ fn model_picker_lists_new_zai_models() {
     assert!(has_model(options, ModelId::ZaiGlm53));
     assert!(has_model(options, ModelId::ZaiGlm53Flash));
     assert!(has_model(options, ModelId::ZaiGlm53Flashx));
+    assert!(has_model(options, ModelId::ZaiGlm54));
     assert!(has_model(options, ModelId::MergeGatewayZaiGlm53Flash));
     assert!(has_model(options, ModelId::MergeGatewayZaiGlm53Flashx));
     assert!(has_model(options, ModelId::OpenRouterZaiGlm53Flash));
