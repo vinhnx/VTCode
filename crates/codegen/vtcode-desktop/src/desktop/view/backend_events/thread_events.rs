@@ -124,7 +124,9 @@ impl DesktopView {
                 self.turn_lifecycle.active_turn_id = notification.turn_id;
                 self.turn_lifecycle.active_turn_started_at = Some(Instant::now());
                 self.set_selected_session_completed(false);
-                self.status = rust_i18n::t!("app.service.running").to_string();
+                // The turn starts in the model phase; the shimmer mirrors the
+                // CLI "Waiting for model" label until the first tool call.
+                self.status = rust_i18n::t!("app.activity.model").to_string();
             }
             ThreadEvent::TurnCompleted(event) => {
                 let resolved_final = notification.turn_id.as_deref().and_then(|turn_id| {

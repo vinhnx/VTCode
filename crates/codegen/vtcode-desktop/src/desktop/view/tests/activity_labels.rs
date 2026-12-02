@@ -4,10 +4,15 @@
 use super::*;
 
 #[gpui_kit::test]
-fn activity_label_uses_generic_running_tools(cx: &mut TestAppContext) {
+fn activity_label_starts_waiting_for_model_then_runs_tools(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     running_turn_without_content(cx, &view);
     view.update(cx, |view, cx| {
+        // A fresh turn waits on the model; the shimmer mirrors the CLI
+        // "Waiting for model" phase until the first tool call.
+        view.handle_backend_event(turn_started_event("session", "turn-1"), cx);
+        assert_eq!(view.status, "Waiting for model");
+
         view.handle_backend_event(
             tool_invocation_started_event_with_args(
                 "session",

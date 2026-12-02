@@ -346,6 +346,7 @@ fn activity_status_copy_is_localized_for_every_language() {
     assert_localized(
         &[
             "app.activity.thinking",
+            "app.activity.model",
             "app.activity.tools",
             "app.activity.web_search",
             "app.activity.file_change",
