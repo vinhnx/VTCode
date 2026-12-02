@@ -500,6 +500,41 @@ fn reread_ranges_clear_on_mutation() {
 }
 
 #[test]
+fn reread_ranges_ignore_piped_reads_that_served_no_positioned_lines() {
+    // Piped stages transform output downstream, so the requested range is
+    // not positioned file evidence (mirrors the row-fingerprint verbatim
+    // gate): `| head` serves only a prefix, `| wc -l` serves zero lines.
+    // Crediting the full range flags later genuine reads of never-served
+    // lines and trips the turn balancer's early recovery.
+    let mut piped = LoopTracker::new();
+    for command in [
+        "sed -n '1,200p' README.md | head -n 60",
+        "sed -n '61,120p' README.md",
+        "sed -n '1,120p' README.md | wc -l",
+        "sed -n '1,60p' README.md",
+    ] {
+        let previous = piped.low_signal_tool_calls;
+        let (args, outcome) = ranged_read(command, command);
+        update_repetition_tracker(&mut piped, &outcome, tools::EXEC_COMMAND, &args);
+        assert_eq!(piped.low_signal_tool_calls, previous, "{command} must not flag");
+    }
+    assert!(!piped.take_redundant_navigation_notice());
+
+    // Control: the same ranges read bare still flag as redundant. `head`
+    // has no row fingerprint, so this latch proves the range path (bare
+    // sed narrowing with identical text flags via retained rows instead,
+    // covered by overlapping_sed_pages_only_count_as_redundant_when_all_lines_were_seen).
+    let mut bare = LoopTracker::new();
+    for (command, redundant) in [("sed -n '1,120p' README.md", false), ("head -n 60 README.md", true)] {
+        let previous = bare.low_signal_tool_calls;
+        let (args, outcome) = ranged_read(command, command);
+        update_repetition_tracker(&mut bare, &outcome, tools::EXEC_COMMAND, &args);
+        assert_eq!(bare.low_signal_tool_calls - previous, u32::from(redundant), "{command}");
+    }
+    assert!(bare.take_redundant_navigation_notice());
+}
+
+#[test]
 fn shell_read_coverage_handles_subset_partial_and_degenerate_ranges() {
     let mut tracker = LoopTracker::new();
     let r = |path: &str, start: usize, end: usize| (path.to_string(), start, end);

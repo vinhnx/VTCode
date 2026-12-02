@@ -480,7 +480,9 @@ pub(super) struct ShellReadCoverage {
 /// coverage tracking. Unlike row fingerprinting this covers `;`-chained
 /// multi-reads and `head` (shapes the bare-command parser cannot see), but
 /// only when the result is complete: truncated output may not have served
-/// every requested line. Returns `None` when the call is not a completed
+/// every requested line. Like row fingerprinting, piped (non-verbatim)
+/// reads establish no coverage: transformed output is not positioned file
+/// evidence. Returns `None` when the call is not a completed
 /// inspection read, or when a `cd`/`pushd`/`popd` segment makes the
 /// working directory (and therefore path identity) ambiguous.
 pub(super) fn shell_read_coverage(
@@ -521,7 +523,17 @@ pub(super) fn shell_read_coverage(
     let mut has_novel_segment = false;
     for segment in &segments {
         if let Some(read) = segment.read.as_ref() {
-            reads.push((read.path.clone(), read.start_line, read.end_line));
+            // Piped stages transform output downstream (`sed -n '1,200p' f |
+            // head -n 60`, `| wc -l`), so the requested range is not
+            // positioned file evidence the model received. Credit only
+            // verbatim reads, mirroring the row-fingerprint gate: crediting
+            // transformed ranges flags later genuine reads of never-served
+            // lines as re-reads and trips the turn balancer. Missed
+            // redundancy behind passthrough pipes is the accepted cost;
+            // false flags disable tools, missed flags do not.
+            if read.verbatim {
+                reads.push((read.path.clone(), read.start_line, read.end_line));
+            }
         } else if !IGNORABLE_SEPARATORS.contains(&segment.first_word.as_str()) {
             has_novel_segment = true;
         }
