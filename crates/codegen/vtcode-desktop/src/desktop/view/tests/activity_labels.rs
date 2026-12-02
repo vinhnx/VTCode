@@ -59,6 +59,18 @@ fn activity_label_uses_generic_running_tools(cx: &mut TestAppContext) {
         // MCP names are open-ended and caller-chosen; never leak them into
         // the shimmer.
         assert_eq!(view.status, "Running tools");
+
+        view.handle_backend_event(
+            command_execution_started_event(
+                "session",
+                "turn-1",
+                "item-5",
+                "sed -n '1,80p' .vtcode/context/tool_outputs/spool.txt",
+            ),
+            cx,
+        );
+        // Shell command lines are caller-supplied; the shimmer stays generic.
+        assert_eq!(view.status, "Running tools");
     });
 }
 

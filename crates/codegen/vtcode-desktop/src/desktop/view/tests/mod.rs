@@ -338,6 +338,30 @@ fn mcp_tool_call_started_event(session_id: &str, turn_id: &str, item_id: &str, t
     })
 }
 
+fn command_execution_started_event(session_id: &str, turn_id: &str, item_id: &str, command: &str) -> BackendEvent {
+    use vtcode_exec_events::{
+        CommandExecutionItem, CommandExecutionStatus, ItemStartedEvent, ThreadEvent, ThreadItem, ThreadItemDetails,
+    };
+
+    BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
+        session_id: session_id.into(),
+        turn_id: Some(turn_id.into()),
+        event: vtcode_exec_events::VersionedThreadEvent::new(ThreadEvent::ItemStarted(ItemStartedEvent {
+            item: ThreadItem {
+                context: None,
+                id: item_id.into(),
+                details: ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
+                    command: command.into(),
+                    arguments: None,
+                    aggregated_output: String::new(),
+                    exit_code: None,
+                    status: CommandExecutionStatus::InProgress,
+                })),
+            },
+        })),
+    })
+}
+
 fn plan_delta_notification(
     session_id: &str,
     turn_id: &str,

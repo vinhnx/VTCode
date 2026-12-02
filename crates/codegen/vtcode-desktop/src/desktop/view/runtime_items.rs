@@ -798,7 +798,10 @@ pub(super) fn turn_activity_status(details: &vtcode_exec_events::ThreadItemDetai
     use vtcode_exec_events::ThreadItemDetails;
     let status = match details {
         ThreadItemDetails::Reasoning(_) => rust_i18n::t!("app.activity.thinking").to_string(),
-        ThreadItemDetails::CommandExecution(_) => rust_i18n::t!("app.activity.command").to_string(),
+        // Command executions are shell/PTY processes whose command line is
+        // caller-supplied; the shimmer stays generic like every other tool
+        // call. Detailed commands stay in transcript rows.
+        ThreadItemDetails::CommandExecution(_) => rust_i18n::t!("app.activity.tools").to_string(),
         ThreadItemDetails::ToolInvocation(tool) => {
             // Loading shimmer mirrors CLI progress phases ("Running tools"):
             // never leak raw tool arguments (e.g. spool paging commands)
