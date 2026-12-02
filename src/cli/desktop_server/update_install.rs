@@ -187,24 +187,31 @@ async fn run_install(
         .context("could not resolve a desktop app install directory")?;
 
     let mut last_download = UpdateInstallState::Downloading { downloaded: 0, total: None };
-    let outcome = install_desktop_app_with_progress(&updater, &install_dir, expected_version.as_ref(), |progress| {
-        let state = match progress {
-            UpdateProgress::Downloading { downloaded, total } => UpdateInstallState::Downloading { downloaded, total },
-            UpdateProgress::VerifyingChecksum => UpdateInstallState::Verifying,
-            UpdateProgress::Extracting => UpdateInstallState::Extracting,
-            UpdateProgress::ReplacingBinary => UpdateInstallState::Installing,
-        };
-        // `download_asset` already throttles its callback (percent change or
-        // 100 ms), so every tick here is worth publishing. Dedupe exact
-        // repeats only; a slow client drops ticks at the bounded queue
-        // instead of slowing the install (see `publish_progress`).
-        if state != last_download {
-            last_download = state.clone();
-            set_install_state(state.clone());
-            publish_progress(notifications, state);
-        }
-    })
-    .await?;
+    // Quiet terminal progress: stdout is the JSON-RPC protocol stream, so raw
+    // `\r` byte counters would corrupt the next progress frame and the client
+    // would drop the connection mid-download. The callback below is the sole
+    // progress channel (like the TUI's `show_progress = false`).
+    let outcome =
+        install_desktop_app_with_progress(&updater, &install_dir, expected_version.as_ref(), false, |progress| {
+            let state = match progress {
+                UpdateProgress::Downloading { downloaded, total } => {
+                    UpdateInstallState::Downloading { downloaded, total }
+                }
+                UpdateProgress::VerifyingChecksum => UpdateInstallState::Verifying,
+                UpdateProgress::Extracting => UpdateInstallState::Extracting,
+                UpdateProgress::ReplacingBinary => UpdateInstallState::Installing,
+            };
+            // `download_asset` already throttles its callback (percent change or
+            // 100 ms), so every tick here is worth publishing. Dedupe exact
+            // repeats only; a slow client drops ticks at the bounded queue
+            // instead of slowing the install (see `publish_progress`).
+            if state != last_download {
+                last_download = state.clone();
+                set_install_state(state.clone());
+                publish_progress(notifications, state);
+            }
+        })
+        .await?;
 
     Ok(outcome)
 }

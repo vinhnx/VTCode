@@ -78,7 +78,7 @@ fn parse_macos_major(output: &str) -> Option<u32> {
 /// Re-checks the installed version against the live latest release so a stale
 /// prompt-time check never triggers a redundant download.
 pub(crate) async fn install_desktop_app(updater: &Updater, install_dir: &Path) -> Result<DesktopInstallOutcome> {
-    install_desktop_app_with_progress(updater, install_dir, None, |_| {}).await
+    install_desktop_app_with_progress(updater, install_dir, None, true, |_| {}).await
 }
 
 /// [`install_desktop_app`] with per-phase progress reporting.
@@ -91,10 +91,16 @@ pub(crate) async fn install_desktop_app(updater: &Updater, install_dir: &Path) -
 /// release resolved at install time must be exactly that version: a check and
 /// an install are separate requests, and silently upgrading to a release
 /// published in between would bypass the consent the UI obtained.
+///
+/// `show_progress` controls the raw `\r` byte counters on stdout. It must be
+/// false whenever stdout is not a terminal: the desktop service speaks
+/// newline-delimited JSON-RPC on stdout, so one progress line corrupts the
+/// first install-progress frame and the client drops the connection.
 pub(crate) async fn install_desktop_app_with_progress<F>(
     updater: &Updater,
     install_dir: &Path,
     expected_version: Option<&Version>,
+    show_progress: bool,
     mut on_progress: F,
 ) -> Result<DesktopInstallOutcome>
 where
@@ -145,7 +151,7 @@ where
         asset,
         &archive_path,
         timeout,
-        true,
+        show_progress,
         Some(&mut |downloaded, total| {
             on_progress(UpdateProgress::Downloading { downloaded, total });
         }),
