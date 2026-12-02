@@ -386,7 +386,7 @@ fn goal_snapshot(state: GoalState) -> GoalSnapshot {
         objective: "Ship the release".to_string(),
         elapsed_ms: 65_000,
         tokens_used: 250,
-        token_budget: Option::from(1000),
+        token_budget: Some(1000),
         pause_message: None,
     }
 }

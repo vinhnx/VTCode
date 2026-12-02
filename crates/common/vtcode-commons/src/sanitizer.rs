@@ -48,12 +48,105 @@ static GITHUB_TOKEN_REGEX: LazyLock<Regex> =
 static BEARER_TOKEN_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_regex(r"(?i)\bBearer\s+[A-Za-z0-9.\-_]{16,}\b"));
 
 /// Generic secret assignment pattern: key=value or key: value format
-/// Matches common secret key names like api_key, token, secret, password
+/// Matches common secret key names like api_key, token, secret, password.
+/// Group 4 captures the value so [`redact_secrets`] can spare code-shaped
+/// values (see [`is_code_expression_value`]); quoted values always redact.
 static SECRET_ASSIGNMENT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     compile_regex(
-        r#"(?i)\b((?:[a-z0-9][a-z0-9_-]*?)?(?:api[\-_]?key|access[\-_]?key|client[\-_]?secret|credential|private[\-_]?key|token|secret|password|auth)[a-z0-9_-]*)\b(\s*[:=]\s*)(["']?)[^\s"']{8,}"#,
+        r#"(?i)\b((?:[a-z0-9][a-z0-9_-]*?)?(?:api[\-_]?key|access[\-_]?key|client[\-_]?secret|credential|private[\-_]?key|token|secret|password|auth)[a-z0-9_-]*)\b(\s*[:=]\s*)(["']?)([^\s"']{8,})"#,
     )
 });
+
+/// Strip one `Ident` (`[A-Za-z_][A-Za-z0-9_]*`) prefix, returning the rest.
+fn strip_ident_prefix(rest: &str) -> Option<&str> {
+    let first = rest.chars().next()?;
+    if !(first == '_' || first.is_ascii_alphabetic()) {
+        return None;
+    }
+    rest.strip_prefix(first)
+        .map(|tail| tail.trim_start_matches(|c: char| c == '_' || c.is_ascii_alphanumeric()))
+}
+
+/// Skip one balanced `<...>` group (turbofish / generic args), returning the
+/// rest. Returns `None` when the angles never balance (unbalanced input fails
+/// closed). Depth counting handles nesting (`Vec<HashMap<String, u8>>`).
+fn strip_balanced_angles(rest: &str) -> Option<&str> {
+    let mut depth = 0u32;
+    for (byte_index, c) in rest.char_indices() {
+        match c {
+            '<' => depth += 1,
+            '>' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return rest.get(byte_index + 1..);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Strip one path segment — `Ident` plus optional balanced generic args
+/// (`Vec<u8>`, `f<T>`) — returning the rest.
+fn strip_path_segment(rest: &str) -> Option<&str> {
+    let rest = strip_ident_prefix(rest)?.trim_start();
+    if rest.starts_with('<') {
+        return strip_balanced_angles(rest).map(str::trim_start);
+    }
+    Some(rest)
+}
+
+/// Whether an unquoted assignment value is a code expression rather than an
+/// opaque credential: `[&*]* Segment ((:: | .) Segment | ::<Args> Segment?)*
+/// `!`? `(`/`[`, where `Segment` is `Ident` plus optional balanced `<...>`
+/// generic args. The trailing call/macro/index operation is what proves code:
+/// a bare
+/// dotted path alone (`config.auth_token`) is indistinguishable from a JWT, so
+/// it fails closed and still redacts.
+///
+/// Redacting values like `token_budget: Some(1000)` corrupts the agent's view
+/// of source (broken patches, copied `[REDACTED_SECRET]` markers), so these
+/// are preserved. Anything else — including paren-containing values without a
+/// leading call shape (`p@ss(w0rd)`) — returns false so the caller redacts
+/// (fail closed). Member access via `->`/`?.` and leading `!`/`-` operators
+/// are intentionally not covered: unobserved in this position, so they fail
+/// closed rather than widen the exclusion.
+fn is_code_expression_value(value: &str) -> bool {
+    let Some(mut rest) = strip_path_segment(value.trim_start_matches(['&', '*'])) else {
+        return false;
+    };
+    loop {
+        rest = rest.trim_start();
+        if let Some(after_scopes) = rest.strip_prefix("::").map(str::trim_start) {
+            // Optional turbofish: `::<Args>` carries generic args with no
+            // ident, and the segment after it is optional (`parse::<u32>()`).
+            let (after_scopes, had_turbofish) = if after_scopes.starts_with('<') {
+                match strip_balanced_angles(after_scopes).map(str::trim_start) {
+                    Some(after_args) => (after_args, true),
+                    None => return false,
+                }
+            } else {
+                (after_scopes, false)
+            };
+            match strip_path_segment(after_scopes) {
+                Some(after_segment) => rest = after_segment,
+                None if had_turbofish => rest = after_scopes,
+                None => return false,
+            }
+        } else if let Some(after_dot) = rest.strip_prefix('.').map(str::trim_start) {
+            let Some(after_segment) = strip_path_segment(after_dot) else {
+                return false;
+            };
+            rest = after_segment;
+        } else {
+            break;
+        }
+    }
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix('!').map(str::trim_start).unwrap_or(rest);
+    rest.starts_with('(') || rest.starts_with('[')
+}
 
 /// Maximum serialized size of a provider diagnostic after redaction.
 pub const PROVIDER_DIAGNOSTIC_MAX_BYTES: usize = 8 * 1024;
@@ -136,7 +229,13 @@ pub fn redact_secrets(input: String) -> String {
     let r3 = GITHUB_APP_TOKEN_REGEX.replace_all(&r2, "[REDACTED_SECRET]");
     let r4 = GITHUB_TOKEN_REGEX.replace_all(&r3, "[REDACTED_SECRET]");
     let r5 = BEARER_TOKEN_REGEX.replace_all(&r4, "Bearer [REDACTED_SECRET]");
-    let r6 = SECRET_ASSIGNMENT_REGEX.replace_all(&r5, "$1$2$3[REDACTED_SECRET]");
+    let r6 = SECRET_ASSIGNMENT_REGEX.replace_all(&r5, |caps: &regex::Captures| {
+        if !caps[3].is_empty() || !is_code_expression_value(&caps[4]) {
+            format!("{}{}{}[REDACTED_SECRET]", &caps[1], &caps[2], &caps[3])
+        } else {
+            caps[0].to_string()
+        }
+    });
     // `into_owned` clones only when the final result is `Borrowed` (no regex
     // matched at all); when any redaction occurred it moves the owned string
     // without an extra allocation. Do NOT short-circuit on `Cow::Borrowed` —
@@ -378,6 +477,129 @@ mod tests {
         let input = r#"token="abc123xyz789abcdef""#.to_string();
         let output = redact_secrets(input);
         assert_eq!(output, r#"token="[REDACTED_SECRET]""#);
+    }
+
+    #[test]
+    fn preserves_rust_option_constructor_values() {
+        // Session session-vtcode-20261202T131652Z_409402-22559: `token_budget:
+        // Some(1000)` was redacted, corrupting the agent's view of source and
+        // breaking apply_patch with redacted-context refusals.
+        for input in [
+            "token_budget: Some(1000),",
+            "token_budget: Option::from(1000),",
+            "let snapshot = GoalSnapshot { token_budget: Some(1000) };",
+        ] {
+            assert_eq!(redact_secrets(input.to_string()), input, "{input}");
+        }
+        // Asymmetric pair: an opaque value after the same key family still redacts.
+        assert_eq!(redact_secrets("token=abc123xyz789".to_string()), "token=[REDACTED_SECRET]");
+    }
+
+    #[test]
+    fn preserves_call_and_macro_shaped_values() {
+        for input in [
+            "secret: generate_key(),",
+            "auth: &authenticate(user),",
+            "token: self.refresh(),",
+            "secret: format!(",
+            "password: hash_password(pw)?,",
+        ] {
+            assert_eq!(redact_secrets(input.to_string()), input, "{input}");
+        }
+        // Asymmetric pair: a bare opaque value after the same keys still redacts.
+        assert_eq!(redact_secrets("secret: generatekeyvalue123".to_string()), "secret: [REDACTED_SECRET]");
+    }
+
+    #[test]
+    fn preserves_bracket_constructor_values() {
+        let input = "token: vec![1,2,3],";
+        assert_eq!(redact_secrets(input.to_string()), input);
+    }
+
+    #[test]
+    fn preserves_generic_and_turbofish_call_values() {
+        for input in [
+            "token: collect::<Vec<_>>(),",
+            "secret = resp.json::<Token>().await?,",
+            "auth: parse::<u32>(),",
+            "token: f::<Vec<HashMap<String,u8>>>(),",
+            "secret: Vec<u8>::new(),",
+        ] {
+            assert_eq!(redact_secrets(input.to_string()), input, "{input}");
+        }
+        // Asymmetric pairs: unbalanced angles and bare dotted paths fail closed.
+        assert_eq!(redact_secrets("token: abc<def(ghi)".to_string()), "token: [REDACTED_SECRET]");
+        assert_eq!(redact_secrets("token: config.auth_token".to_string()), "token: [REDACTED_SECRET]");
+    }
+
+    #[test]
+    fn still_redacts_jwt_shaped_values() {
+        // A dotted JWT must redact even though it parses as `Ident(.Ident)*`:
+        // only a trailing call/macro/index operation proves code. The jwt.io
+        // example token (John Doe fixture, not a real credential) is assembled
+        // at runtime so repository scans do not flag it.
+        let jwt = concat!(
+            "eyJhbGciOiJIUzI1NiJ9",
+            ".",
+            "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+            ".",
+            "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+        );
+        assert_eq!(redact_secrets(format!("token: {jwt}")), "token: [REDACTED_SECRET]");
+    }
+
+    #[test]
+    fn still_redacts_paren_values_without_call_shape() {
+        // Fail closed: parens alone do not prove code. Only `Ident(::Ident)*`
+        // (`.Ident`)* `!`? `(`/`[` values are excluded.
+        assert_eq!(redact_secrets("password: p@ss(w0rd)!".to_string()), "password: [REDACTED_SECRET]");
+        assert_eq!(redact_secrets("password: (hidden-value)".to_string()), "password: [REDACTED_SECRET]");
+        // Quoted values stay opaque: a call lookalike in quotes still redacts.
+        assert_eq!(redact_secrets(r#"token="Some(1000)opaque""#.to_string()), r#"token="[REDACTED_SECRET]""#);
+    }
+
+    #[test]
+    fn bare_value_length_boundary_is_eight_chars() {
+        // Pins the `{8,}` quantifier on the group-4 capture path.
+        assert_eq!(redact_secrets("token: abcdefgh".to_string()), "token: [REDACTED_SECRET]");
+        assert_eq!(redact_secrets("token: abcdefg".to_string()), "token: abcdefg");
+    }
+
+    #[test]
+    fn code_expression_value_shapes() {
+        for value in [
+            "Some(1000),",
+            "Option::from(1),",
+            "a::b::c(",
+            "a.b(",
+            "&f(",
+            "*f[",
+            "f!(",
+            "f ! (",
+            "f<T>(x),",
+            "a::<T>()",
+            "Vec<u8>::new()",
+            "a::<Vec<HashMap<String,u8>>>(),",
+        ] {
+            assert!(is_code_expression_value(value), "{value}");
+        }
+        for value in [
+            "",
+            "(",
+            "12345678",
+            "mysecretvalue",
+            "p@ss(w0rd)!",
+            "(hidden)",
+            "a.2(",
+            "mut f(",
+            "a::<T(x",
+            "a<T",
+            "a::",
+            "config.auth_token",
+            "xxx.yyy.zzz",
+        ] {
+            assert!(!is_code_expression_value(value), "{value}");
+        }
     }
 
     #[test]
