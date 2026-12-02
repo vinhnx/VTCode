@@ -55,6 +55,28 @@ fn activity_label_uses_generic_running_tools(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn activity_label_appends_turn_elapsed_time(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+
+    let (_window, view) = open_desktop(cx);
+    running_turn_without_content(cx, &view);
+    view.update(cx, |view, _| {
+        // Fresh turn: no elapsed suffix yet.
+        view.status = "Running tools".to_string();
+        view.turn_lifecycle.active_turn_started_at = Some(Instant::now());
+        assert_eq!(view.turn_activity_label(), "Running tools");
+
+        // Long-running turn mirrors the CLI `· {elapsed}s` suffix.
+        view.turn_lifecycle.active_turn_started_at = Some(Instant::now() - Duration::from_secs(107));
+        assert_eq!(view.turn_activity_label(), "Running tools · 1m 47s");
+
+        // No start instant (e.g. restored view): plain status, no suffix.
+        view.turn_lifecycle.active_turn_started_at = None;
+        assert_eq!(view.turn_activity_label(), "Running tools");
+    });
+}
+
+#[gpui_kit::test]
 fn activity_label_read_file_spool_read_keeps_prior_status(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     running_turn_without_content(cx, &view);

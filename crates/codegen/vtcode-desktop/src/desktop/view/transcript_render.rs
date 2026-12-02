@@ -198,7 +198,7 @@ impl DesktopView {
             transcript_content = transcript_content.child(scroller);
             if self.turn_activity_visible() {
                 transcript_content =
-                    transcript_content.child(turn_pending_row(self.status.clone(), self.content_width(), cx));
+                    transcript_content.child(turn_pending_row(self.turn_activity_label(), self.content_width(), cx));
             }
             transcript_content.into_any_element()
         };
@@ -278,6 +278,21 @@ impl DesktopView {
     /// first content event.
     pub(super) fn turn_activity_visible(&self) -> bool {
         self.running
+    }
+
+    /// Live shimmer label: the owned turn status plus the turn elapsed time
+    /// (`Running tools · 42s`), mirroring the CLI progress suffix. The
+    /// shimmer already repaints on every backend event; the label only
+    /// changes once per elapsed minute tier, so no tick timer is needed.
+    pub(super) fn turn_activity_label(&self) -> String {
+        let Some(started_at) = self.turn_lifecycle.active_turn_started_at else {
+            return self.status.clone();
+        };
+        let elapsed = started_at.elapsed().as_secs();
+        if elapsed == 0 {
+            return self.status.clone();
+        }
+        format!("{} · {}", self.status, humanize_elapsed(elapsed.cast_signed()))
     }
 
     /// Compact loading status shown above the transcript while a history
