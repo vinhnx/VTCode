@@ -21,6 +21,13 @@ A session directory contains `manifest.json` (id, turns, event count, status), `
 
 ## Procedure
 
+0. Run the census script first — do not hand-roll event parsing:
+   `python3 scripts/audit_session.py <session_dir>`.
+   It prints scope, census, turn flow, the failure ledger joined to
+   invocations (with `exec_command`+`write_stdin` double-reports merged),
+   duplication, context cost, and per-tool latency. It encodes the join
+   rules below; if its output looks wrong against a spot check, distrust
+   the script, not the trace, and fix the script.
 1. Read `manifest.json`, `goal/goal.json`, and `index/turns.json` for scope: turns, status, goal objective, per-turn sizes.
 2. Census: count outer event types, inner item types, invocations per `tool_name`, harness event names, and diagnostic codes/severities.
 3. Outcome: extract user prompts, `turn.failed`/`turn.blocked` messages, and the `thread.completed` result. Confirm or challenge the claimed outcome against the evidence.
