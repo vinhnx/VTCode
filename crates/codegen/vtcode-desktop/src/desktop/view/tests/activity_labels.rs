@@ -34,7 +34,64 @@ fn activity_label_uses_generic_running_tools(cx: &mut TestAppContext) {
         // must not leak into the shimmer.
         assert_eq!(view.status, "Running tools");
 
+        // Exec spool pages flip the shimmer to the generic phase (no raw args),
+        // matching the CLI which only suppresses its spinner for read-file
+        // spool reads.
+        view.handle_backend_event(
+            tool_invocation_started_event_with_args(
+                "session",
+                "turn-1",
+                "item-spool",
+                "exec_command",
+                Some(serde_json::json!({"command": "sed -n '1,80p' .vtcode/context/tool_outputs/spool.txt"})),
+            ),
+            cx,
+        );
+        assert_eq!(view.status, "Running tools");
+
         view.handle_backend_event(tool_invocation_started_event("session", "turn-1", "item-3", "DiagramCommand"), cx);
+        assert_eq!(view.status, "Running tools");
+    });
+}
+
+#[gpui_kit::test]
+fn activity_label_read_file_spool_read_keeps_prior_status(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    running_turn_without_content(cx, &view);
+    view.update(cx, |view, cx| {
+        view.status = "Thinking".to_string();
+        view.handle_backend_event(
+            tool_invocation_started_event_with_args(
+                "session",
+                "turn-1",
+                "item-spool",
+                "read_file",
+                Some(serde_json::json!({"path": ".vtcode/context/tool_outputs/spool.txt"})),
+            ),
+            cx,
+        );
+        assert_eq!(view.status, "Thinking");
+    });
+}
+
+#[gpui_kit::test]
+fn activity_label_exec_spool_page_shows_generic_running_tools(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    running_turn_without_content(cx, &view);
+    view.update(cx, |view, cx| {
+        view.status = "Thinking".to_string();
+        view.handle_backend_event(
+            tool_invocation_started_event_with_args(
+                "session",
+                "turn-1",
+                "item-spool",
+                "exec_command",
+                Some(serde_json::json!({
+                    "command": "sed -n '1,80p' .vtcode/context/tool_outputs/spool.txt"
+                })),
+            ),
+            cx,
+        );
         assert_eq!(view.status, "Running tools");
     });
 }

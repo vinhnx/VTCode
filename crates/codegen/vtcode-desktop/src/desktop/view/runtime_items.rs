@@ -8,6 +8,49 @@ use vtcode_commons::tool_headlines::{
     command_headline_single_line, command_text, humanize_tool_name, relativize_to_workspace, strip_mcp_prefix,
 };
 
+/// Spool directory marker shared with the runloop spooler
+/// (`.vtcode/context/tool_outputs`).
+const TOOL_OUTPUT_SPOOL_MARKER: [&str; 3] = [".vtcode", "context", "tool_outputs"];
+
+/// Whether `path` names a file inside the tool-output spool directory.
+/// Mirrors the spooler's component-exact matching (both separators, no `..`
+/// escape) without depending on the runloop crate.
+fn is_tool_output_spool_file_path(path: &str) -> bool {
+    let normalized = path.replace('\\', "/");
+    let mut components = Vec::new();
+    for component in normalized.split('/') {
+        if component.is_empty() || component == "." {
+            continue;
+        }
+        if component == ".." {
+            return false;
+        }
+        components.push(component);
+    }
+    let Some(directory_start) = components.len().checked_sub(TOOL_OUTPUT_SPOOL_MARKER.len() + 1) else {
+        return false;
+    };
+    components[directory_start..directory_start + TOOL_OUTPUT_SPOOL_MARKER.len()] == TOOL_OUTPUT_SPOOL_MARKER
+}
+
+/// Whether a tool invocation is a spool read that must not disturb the
+/// loading shimmer. Mirrors the CLI, which suppresses its progress spinner
+/// for read-file-style spool reads (`should_show_loading_ui_for_tool_call`
+/// only exempts `spool_chunk_read_path`, i.e. read-file calls — exec spool
+/// pages still flip the shimmer to "Running tools", just without raw args).
+fn is_spool_read_call(tool_name: &str, args: Option<&Value>) -> bool {
+    let Some(args) = args else {
+        return false;
+    };
+    match tool_name {
+        "read_file" => ["path", "file_path", "filepath", "target_path", "file"]
+            .iter()
+            .filter_map(|key| args.get(*key).and_then(|value| value.as_str()))
+            .any(|path| is_tool_output_spool_file_path(path.trim())),
+        _ => false,
+    }
+}
+
 /// Retain a bounded, UTF-8-safe tail of live deltas. Completion replaces this
 /// preview with the runtime's final snapshot, which can include a spool path.
 pub(super) const LIVE_OUTPUT_LIMIT: usize = 64 * 1024;
@@ -758,10 +801,15 @@ pub(super) fn turn_activity_status(details: &vtcode_exec_events::ThreadItemDetai
     let status = match details {
         ThreadItemDetails::Reasoning(_) => rust_i18n::t!("app.activity.thinking").to_string(),
         ThreadItemDetails::CommandExecution(_) => rust_i18n::t!("app.activity.command").to_string(),
-        ThreadItemDetails::ToolInvocation(_) => {
+        ThreadItemDetails::ToolInvocation(tool) => {
             // Loading shimmer mirrors CLI progress phases ("Running tools"):
             // never leak raw tool arguments (e.g. spool paging commands)
             // into the status line. Detailed headlines stay in transcript rows.
+            // Spool reads leave the current status untouched, matching the CLI
+            // spinner suppression for the same calls.
+            if is_spool_read_call(&tool.tool_name, tool.arguments.as_ref()) {
+                return None;
+            }
             rust_i18n::t!("app.activity.tools").to_string()
         }
         ThreadItemDetails::McpToolCall(call) => {
