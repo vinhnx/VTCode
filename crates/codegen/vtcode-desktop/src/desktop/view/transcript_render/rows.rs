@@ -306,7 +306,13 @@ impl DesktopView {
                                 tail.overflow_hidden()
                                     .overflow_x_scroll()
                                     .whitespace_nowrap()
-                                    .text_color(colors.muted_foreground)
+                                    // Captured output recedes one step behind the
+                                    // invoked command above it: the command
+                                    // paints at full foreground through bash
+                                    // highlighting, while this tail keeps the
+                                    // muted tone so input and result do not
+                                    // wash together on one quiet card.
+                                    .text_color(themes::muted_text(&colors))
                                     .font_family(cx.theme().mono_font_family.clone())
                                     .text_size(cx.theme().mono_font_size)
                                     .child(render_output_text(&output_excerpt))

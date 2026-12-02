@@ -59,14 +59,20 @@ impl ShellLineStyles {
         // success rows are glanceable, failures render expanded and loud.
         let dimmed = Arc::new(convert_style(pty_output | Effects::DIMMED));
         let yellow = Arc::new(convert_style(AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Yellow)))));
-        // Args use the themed body color (opaque) instead of hardcoded dimmed
-        // white so paths/args stay legible on light themes; separators stay
-        // dimmed so command words keep the visual hierarchy.
-        let args = Arc::new(convert_style(pty_output));
+        // Args stay at full body intensity (no DIMMED) so the invoked command
+        // reads as input at a glance, while captured PTY output below keeps
+        // the dimmed body tone. Both still derive from `pty_output` so light
+        // themes keep legible contrast; separators stay dimmed so command
+        // words keep the visual hierarchy.
+        let args_effects = (pty_output.get_effects().remove(Effects::DIMMED)).insert(Effects::BOLD);
+        let args = Arc::new(convert_style(pty_output.effects(args_effects)));
 
         Self {
             output: Arc::clone(&output),
             bullet: Arc::new(convert_style(AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Green))))),
+            // Tree/continuation glyphs (`│`, `└`, `\`) stay on the dimmed
+            // output tone so result chrome recedes; only the invoked args
+            // themselves carry the vivid input tone.
             glyph: Arc::clone(&output),
             verb: Arc::clone(&dimmed),
             command: Arc::new(convert_style(
@@ -470,9 +476,19 @@ mod tests {
     }
 
     #[test]
-    fn args_use_themed_body_color_for_light_theme_legibility() {
+    fn args_stay_bold_while_output_recedes() {
         let styles = ShellLineStyles::new();
+        // Same themed body hue so light themes stay legible, but the input
+        // side carries BOLD while captured output stays dimmed: the command
+        // reads as input and the result reads as output.
         assert_eq!(styles.args.color, styles.output.color);
+        assert!(styles.args.effects.contains(Effects::BOLD), "invoked args stay vivid so input differs from output");
+        assert!(!styles.args.effects.contains(Effects::DIMMED), "args keep full body intensity");
+        // Tree/continuation glyphs intentionally stay on the dimmed output
+        // tone: they frame results, while only invoked args carry the vivid
+        // input tone.
+        assert_eq!(styles.glyph.color, styles.output.color, "result chrome recedes with output, not input args");
+        assert!(!styles.glyph.effects.contains(Effects::BOLD), "glyphs do not borrow the vivid input emphasis");
     }
 
     #[test]
