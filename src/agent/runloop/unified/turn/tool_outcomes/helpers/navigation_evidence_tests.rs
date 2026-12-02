@@ -353,3 +353,172 @@ fn readme_session_inspection_replay() {
     );
     assert!(notices.is_empty());
 }
+
+fn ranged_read(command: &str, marker: &str) -> (serde_json::Value, ToolPipelineOutcome) {
+    // Unique filler per call so row fingerprinting (which keys on text) can
+    // never fire here: deltas below prove the range-coverage ledger alone.
+    let output = (1..=8)
+        .map(|line| format!("{marker} filler line {line}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    (json!({"cmd":command}), success(json!({"output":output, "exit_code":0})))
+}
+
+/// Condensed replay of session 20261202T043557Z turn 3, whose seven
+/// overlapping README reads (all textually unique `;`-chains or narrowed
+/// ranges) tripped no guard: row fingerprints need bare commands, exact
+/// families never repeat, and coarse families cover only listings.
+#[test]
+fn chained_and_narrowed_rereads_flag_once_ranges_are_covered() {
+    let mut tracker = LoopTracker::new();
+    for (index, (command, redundant)) in [
+        ("sed -n '1,120p' README.md; echo '==='; sed -n '1,120p' docs/README.md", false),
+        ("sed -n '1,60p' README.md; echo '==='; sed -n '1,60p' docs/README.md; echo '==='; sed -n '1,100p' docs/tools/tool_specs.md", false),
+        ("head -n 60 README.md", true),
+        ("sed -n '24,60p' README.md", true),
+        ("sed -n '1,110p' README.md", true),
+        ("sed -n '95,145p' docs/README.md", false),
+        ("sed -n '215,232p' docs/README.md", false),
+        ("sed -n '1,10p' docs/README.md; echo '==='; sed -n '215,232p' docs/README.md", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let previous = tracker.low_signal_tool_calls;
+        let (args, outcome) = ranged_read(command, command);
+        update_repetition_tracker(&mut tracker, &outcome, tools::EXEC_COMMAND, &args);
+        assert_eq!(tracker.low_signal_tool_calls - previous, u32::from(redundant), "{command}");
+        if index == 2 {
+            // `head` has no row fingerprint: this latch proves the range path.
+            assert!(tracker.take_redundant_navigation_notice());
+        }
+    }
+    assert!(!tracker.take_redundant_navigation_notice(), "coaching stays once per turn");
+}
+
+#[test]
+fn chained_then_bare_narrowing_flags_on_ranges_despite_identical_text() {
+    // Row fingerprints only see bare commands, so the chained read below
+    // establishes no rows: the narrowed re-read must still flag on ranges
+    // even though every returned line is byte-identical.
+    let mut tracker = LoopTracker::new();
+    let output = success(json!({"output":"same\nlines\nhere\n", "exit_code":0}));
+    update_repetition_tracker(
+        &mut tracker,
+        &output,
+        tools::EXEC_COMMAND,
+        &json!({"cmd":"sed -n '1,120p' README.md; echo '==='; sed -n '1,10p' docs/README.md"}),
+    );
+    let previous = tracker.low_signal_tool_calls;
+    update_repetition_tracker(&mut tracker, &output, tools::EXEC_COMMAND, &json!({"cmd":"sed -n '1,60p' README.md"}));
+    assert_eq!(tracker.low_signal_tool_calls, previous + 1);
+    assert!(tracker.take_redundant_navigation_notice());
+}
+
+#[test]
+fn reread_ranges_veto_novel_segments_but_still_record() {
+    let mut tracker = LoopTracker::new();
+    // A covered read beside a fresh search: ranges union, no flag.
+    for (command, redundant) in [
+        ("sed -n '1,120p' README.md", false),
+        ("sed -n '1,60p' README.md; rg -n tool README.md | head -n 40", false),
+        ("head -n 60 README.md", true),
+    ] {
+        let previous = tracker.low_signal_tool_calls;
+        let (args, outcome) = ranged_read(command, command);
+        update_repetition_tracker(&mut tracker, &outcome, tools::EXEC_COMMAND, &args);
+        assert_eq!(tracker.low_signal_tool_calls - previous, u32::from(redundant), "{command}");
+    }
+    // Awk computes its output: same range, distinct programs, never a re-read.
+    let mut awk = LoopTracker::new();
+    for command in [
+        "awk 'NR>=1 && NR<=5 {print $1}' README.md",
+        "awk 'NR>=1 && NR<=5 {print $2}' README.md",
+    ] {
+        let previous = awk.low_signal_tool_calls;
+        let (args, outcome) = ranged_read(command, command);
+        update_repetition_tracker(&mut awk, &outcome, tools::EXEC_COMMAND, &args);
+        assert_eq!(awk.low_signal_tool_calls, previous, "{command}");
+    }
+}
+
+#[test]
+fn reread_ranges_skip_truncated_output_and_cd_commands() {
+    let mut tracker = LoopTracker::new();
+    // Truncated output may not have served every line: record nothing.
+    update_repetition_tracker(
+        &mut tracker,
+        &success(json!({"output":"partial\n", "exit_code":0, "output_truncated":true})),
+        tools::EXEC_COMMAND,
+        &json!({"cmd":"sed -n '1,120p' README.md"}),
+    );
+    let (args, outcome) = ranged_read("head -n 60 README.md", "after-truncation");
+    let previous = tracker.low_signal_tool_calls;
+    update_repetition_tracker(&mut tracker, &outcome, tools::EXEC_COMMAND, &args);
+    assert_eq!(tracker.low_signal_tool_calls, previous, "truncated reads establish no coverage");
+
+    // `cd` makes path identity ambiguous: record nothing, flag nothing.
+    let mut cwd = LoopTracker::new();
+    let (cd_args, cd_outcome) = ranged_read("cd docs && sed -n '1,60p' README.md", "cd-read");
+    update_repetition_tracker(&mut cwd, &cd_outcome, tools::EXEC_COMMAND, &cd_args);
+    let (args, outcome) = ranged_read("sed -n '1,60p' README.md", "after-cd");
+    let previous = cwd.low_signal_tool_calls;
+    update_repetition_tracker(&mut cwd, &outcome, tools::EXEC_COMMAND, &args);
+    assert_eq!(cwd.low_signal_tool_calls, previous, "cd reads establish no coverage");
+
+    // Same path under another workdir is a different file.
+    let mut dirs = LoopTracker::new();
+    let (args, outcome) = ranged_read("sed -n '1,60p' README.md", "root-read");
+    update_repetition_tracker(&mut dirs, &outcome, tools::EXEC_COMMAND, &args);
+    let previous = dirs.low_signal_tool_calls;
+    update_repetition_tracker(
+        &mut dirs,
+        &outcome,
+        tools::EXEC_COMMAND,
+        &json!({"cmd":"sed -n '1,60p' README.md", "workdir":"other"}),
+    );
+    assert_eq!(dirs.low_signal_tool_calls, previous, "a different cwd is different evidence");
+}
+
+#[test]
+fn reread_ranges_clear_on_mutation() {
+    let mut tracker = LoopTracker::new();
+    let (args, outcome) = ranged_read("sed -n '1,60p' README.md", "before-edit");
+    update_repetition_tracker(&mut tracker, &outcome, tools::EXEC_COMMAND, &args);
+    update_repetition_tracker(
+        &mut tracker,
+        &success(json!({"success":true})),
+        tools::APPLY_PATCH,
+        &json!({"input":"*** Begin Patch\n*** Update File: README.md\n@@\n-old\n+new\n*** End Patch\n"}),
+    );
+    let (args, outcome) = ranged_read("sed -n '1,60p' README.md", "after-edit");
+    let previous = tracker.low_signal_tool_calls;
+    update_repetition_tracker(&mut tracker, &outcome, tools::EXEC_COMMAND, &args);
+    assert_eq!(tracker.low_signal_tool_calls, previous, "edits invalidate served ranges");
+    update_repetition_tracker(&mut tracker, &outcome, tools::EXEC_COMMAND, &args);
+    assert_eq!(tracker.low_signal_tool_calls, previous + 1, "second post-edit read is redundant again");
+}
+
+#[test]
+fn shell_read_coverage_handles_subset_partial_and_degenerate_ranges() {
+    let mut tracker = LoopTracker::new();
+    let r = |path: &str, start: usize, end: usize| (path.to_string(), start, end);
+    assert!(!tracker.record_shell_read_coverage("", &[r("a.md", 1, 120)]));
+    assert!(tracker.record_shell_read_coverage("", &[r("a.md", 1, 60)]));
+    assert!(tracker.record_shell_read_coverage("", &[r("a.md", 24, 44)]));
+    assert!(!tracker.record_shell_read_coverage("", &[r("a.md", 100, 140)]), "partial overlap stays novel");
+    assert!(!tracker.record_shell_read_coverage("", &[r("b.md", 1, 60)]), "other paths stay novel");
+    assert!(!tracker.record_shell_read_coverage("", &[]), "no reads, no verdict");
+    assert!(!tracker.record_shell_read_coverage("", &[r("a.md", 60, 24)]), "inverted ranges claim nothing");
+    assert!(!tracker.record_shell_read_coverage("", &[r("a.md", 0, 5)]), "line 0 serves nothing");
+    // Degenerate ranges record nothing: on a fresh ledger, line 1 is novel
+    // even after a (0, 5) report.
+    let mut degenerate = LoopTracker::new();
+    assert!(!degenerate.record_shell_read_coverage("", &[r("a.md", 0, 5)]));
+    assert!(!degenerate.record_shell_read_coverage("", &[r("a.md", 1, 5)]));
+    // Adjacent served ranges compose: 1-60 then 61-120 covers 1-120.
+    let mut adjacent = LoopTracker::new();
+    assert!(!adjacent.record_shell_read_coverage("", &[r("a.md", 1, 60)]));
+    assert!(!adjacent.record_shell_read_coverage("", &[r("a.md", 61, 120)]));
+    assert!(adjacent.record_shell_read_coverage("", &[r("a.md", 1, 120)]));
+}

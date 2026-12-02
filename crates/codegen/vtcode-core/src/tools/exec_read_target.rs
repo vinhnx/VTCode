@@ -65,25 +65,69 @@ pub fn parse_exec_read_target(args: &Value) -> Option<ExecReadTarget> {
 /// Each segment uses the same simple-shape parsers, so unknown shapes are
 /// skipped rather than guessed. Duplicate paths are kept once.
 pub fn parse_exec_read_targets(args: &Value) -> Vec<ExecReadTarget> {
+    let mut targets: Vec<ExecReadTarget> = Vec::new();
+    for segment in shell_command_segments(args) {
+        let leading = leading_shell_segment(&segment);
+        let Some(target) = parse_sed_read_target(leading).or_else(|| parse_awk_read_target(leading)) else {
+            continue;
+        };
+        if !targets.iter().any(|existing| existing.path == target.path) {
+            targets.push(target);
+        }
+    }
+    targets
+}
+
+/// One `;`/`&&`/`||`/newline-separated shell segment with its parsed range
+/// read, if the leading stage is one. Segments whose shape is not a bounded
+/// `sed`/`head` read carry `read: None` (awk programs compute their output,
+/// so a range alone cannot establish what was served — and distinct programs
+/// over one range are distinct research, never re-reads).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecSegmentRead {
+    /// First word of the leading pipeline stage (`""` when unavailable).
+    pub first_word: String,
+    pub read: Option<ExecReadTarget>,
+}
+
+/// Every shell segment with its bounded range read, if any.
+///
+/// Unlike [`parse_exec_read_targets`] (path-deduped provenance), this keeps
+/// every segment's range: coverage tracking needs the full multiset, since a
+/// later segment may re-read what an earlier one served. Unknown shapes yield
+/// `read: None` rather than guesses.
+pub fn parse_shell_segment_reads(args: &Value) -> Vec<ExecSegmentRead> {
+    shell_command_segments(args)
+        .into_iter()
+        .map(|segment| {
+            let leading = leading_shell_segment(&segment);
+            let first_word = leading.first().cloned().unwrap_or_default();
+            let piped = leading.len() != segment.len();
+            let mut read = parse_sed_read_target(leading).or_else(|| parse_head_read_target(leading));
+            // A stripped pipe stage transforms the output downstream, so the
+            // lines that reach the model are not the file's own lines.
+            if let Some(target) = read.as_mut() {
+                target.verbatim = target.verbatim && !piped;
+            }
+            ExecSegmentRead { first_word, read }
+        })
+        .collect()
+}
+
+/// Word lists of every `;`/`&&`/`||`/newline-separated shell segment.
+/// Unparseable lines are skipped rather than guessed.
+fn shell_command_segments(args: &Value) -> Vec<Vec<String>> {
     let Some(command) = crate::tools::command_args::raw_command_text(args) else {
         return Vec::new();
     };
-    let mut targets: Vec<ExecReadTarget> = Vec::new();
+    let mut segments = Vec::new();
     for line in command.lines() {
         let Ok(words) = shell_words::split(line) else {
             continue;
         };
-        for segment in compound_segments(&words) {
-            let leading = leading_shell_segment(&segment);
-            let Some(target) = parse_sed_read_target(leading).or_else(|| parse_awk_read_target(leading)) else {
-                continue;
-            };
-            if !targets.iter().any(|existing| existing.path == target.path) {
-                targets.push(target);
-            }
-        }
+        segments.extend(compound_segments(&words));
     }
-    targets
+    segments
 }
 
 /// Split one shell line's words at `;`, `&&`, and `||` list operators,
@@ -253,6 +297,57 @@ fn parse_sed_print_range(script: &str) -> Option<(usize, usize)> {
     (start <= end).then_some((start, end))
 }
 
+/// Parse `head [-n N | -N] <single-file>` head reads (1-based `1..=N`).
+///
+/// KISS scope mirroring [`parse_sed_read_target`]: exactly `head`, an
+/// optional `-n N`/`-N` count, one non-flag file word — no `--lines=`,
+/// no multi-file scans, no byte counts (`-c`). Bare `head <file>` reads the
+/// default 10 lines. `tail` is deliberately unsupported: end-relative ranges
+/// cannot be positioned without the file length. A bare `head` read prints
+/// the file's own lines, so `verbatim` is true; callers clear it when a pipe
+/// stage was stripped.
+fn parse_head_read_target(parts: &[String]) -> Option<ExecReadTarget> {
+    if parts.first().map(String::as_str) != Some("head") {
+        return None;
+    }
+    let mut cursor = 1usize;
+    let mut count = 10usize;
+    if let Some(flag) = parts.get(cursor).map(String::as_str)
+        && flag != "--"
+        && let Some(suffix) = flag.strip_prefix('-')
+        && !suffix.is_empty()
+    {
+        if suffix == "n" {
+            cursor += 1;
+            count = parts.get(cursor)?.as_str().parse::<usize>().ok()?;
+            cursor += 1;
+        } else if let Some(digits) = suffix.strip_prefix('n') {
+            count = digits.parse::<usize>().ok()?;
+            cursor += 1;
+        } else if suffix.chars().all(|ch| ch.is_ascii_digit()) {
+            count = suffix.parse::<usize>().ok()?;
+            cursor += 1;
+        } else {
+            return None;
+        }
+    }
+    if count == 0 || count > 1_000_000 {
+        return None;
+    }
+    let path = parts.get(cursor)?.as_str();
+    // Exactly one file operand, never flag-shaped: `--` end-of-options, `-`
+    // stdin, extra operands, and empty words are not simple reads.
+    if cursor + 1 != parts.len() || path.starts_with('-') || path.is_empty() {
+        return None;
+    }
+    Some(ExecReadTarget {
+        path: normalized_shell_read_path(path),
+        start_line: 1,
+        end_line: count,
+        verbatim: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -323,5 +418,79 @@ mod tests {
         assert!(target_paths("sed -i 's/a/b/' a.rs && git diff").is_empty());
         assert!(target_paths("echo 'unterminated").is_empty());
         assert!(parse_exec_read_targets(&json!({})).is_empty());
+    }
+
+    fn segments(command: &str) -> Vec<ExecSegmentRead> {
+        parse_shell_segment_reads(&json!({"cmd": command}))
+    }
+
+    #[test]
+    fn head_read_parses_count_forms_and_default() {
+        for (command, end) in [
+            ("head -n 60 README.md", 60),
+            ("head -60 README.md", 60),
+            ("head -n60 README.md", 60),
+            ("head README.md", 10),
+        ] {
+            let parsed = segments(command);
+            assert_eq!(parsed.len(), 1, "{command}");
+            assert_eq!(parsed[0].first_word, "head");
+            let read = parsed[0].read.as_ref().expect("head read parses: {command}");
+            assert_eq!(read.path, "README.md");
+            assert_eq!((read.start_line, read.end_line), (1, end));
+            assert!(read.verbatim);
+        }
+    }
+
+    #[test]
+    fn head_read_rejects_ambiguous_shapes() {
+        for command in [
+            "head -n 0 README.md",
+            "head -0 README.md",
+            "head -n 2000000 README.md",
+            "head -c 60 README.md",
+            "head --lines=60 README.md",
+            "head -n 60 README.md LICENSE.md",
+            "head -n 60 -- README.md",
+            "head -n 60 -",
+            "head -q -n 60 README.md",
+            "cat README.md | head -n 60",
+            "tail -n 60 README.md",
+        ] {
+            let parsed = segments(command);
+            assert!(parsed.iter().all(|segment| segment.read.is_none()), "must not parse as a read: {command}");
+        }
+    }
+
+    #[test]
+    fn segment_reads_keep_every_range_and_first_words() {
+        let parsed = segments("sed -n '1,60p' README.md; echo '---'; head -n 80 docs/README.md && rg -n tool x.md");
+        assert_eq!(parsed.len(), 4);
+        assert_eq!(parsed[0].first_word, "sed");
+        assert_eq!(parsed[0].read.as_ref().map(|read| (read.start_line, read.end_line)), Some((1, 60)));
+        assert_eq!(parsed[1].first_word, "echo");
+        assert!(parsed[1].read.is_none());
+        assert_eq!(parsed[2].first_word, "head");
+        assert_eq!(
+            parsed[2]
+                .read
+                .as_ref()
+                .map(|read| (read.path.as_str(), read.start_line, read.end_line)),
+            Some(("docs/README.md", 1, 80))
+        );
+        // Searches expose their identity for veto checks, never a read.
+        assert_eq!(parsed[3].first_word, "rg");
+        assert!(parsed[3].read.is_none());
+        // Awk computes its output: same-range programs are distinct research.
+        let awk = segments("awk 'NR>=1 && NR<=5' README.md");
+        assert_eq!(awk.len(), 1);
+        assert_eq!(awk[0].first_word, "awk");
+        assert!(awk[0].read.is_none());
+        // Piped sed still requests its range (transforms affect evidence, not the request).
+        let piped = segments("sed -n '24,44p' README.md | cat -A | head -n 30");
+        assert_eq!(piped.len(), 1);
+        let piped_read = piped[0].read.as_ref().expect("piped sed requests its range");
+        assert_eq!((piped_read.start_line, piped_read.end_line), (24, 44));
+        assert!(!piped_read.verbatim, "stripped pipe stages are not the file's own lines");
     }
 }

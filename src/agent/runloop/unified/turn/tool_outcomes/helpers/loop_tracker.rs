@@ -136,6 +136,20 @@ pub(crate) struct LoopTracker {
     pub(super) nav_signatures: FxHashSet<String>,
     /// Bounded returned-text fingerprints across different queries and ranges.
     navigation_evidence_signatures: FxHashSet<String>,
+    /// `(path, line)` positions behind the fingerprints above (text dropped).
+    /// Lets range tracking distinguish re-reads of never-fingerprinted lines
+    /// (served by `;`-chains: range verdict stands) from re-reads whose text
+    /// changed (row verdict wins, range flag suppressed).
+    row_positions_seen: FxHashSet<(vtcode_core::types::CompactStr, u64)>,
+    /// Once the position ledger is full, intersections are assumed: unknown
+    /// positions fail toward novel, like unrecorded rows.
+    row_positions_capped: bool,
+    /// Served line ranges per read file (`workdir\0path` → `[(start, end)]`).
+    /// Evidence fingerprints catch byte-identical re-reads of bare commands;
+    /// this catches range-narrowed re-reads (`1,120p` then `1,60p`) and
+    /// `;`-chained multi-reads, whose every call is textually unique. Cleared
+    /// with the evidence ledger: any mutation may have changed file content.
+    served_read_ranges: FxHashMap<String, Vec<(usize, usize)>>,
     pub(super) redundant_navigation_notice_pending: bool,
     redundant_navigation_notice_emitted: bool,
     focused_search_counts: FxHashMap<vtcode_core::types::CompactStr, usize>,
@@ -180,6 +194,9 @@ impl LoopTracker {
             execution_total_low_signal_triggered: false,
             nav_signatures: FxHashSet::default(),
             navigation_evidence_signatures: FxHashSet::default(),
+            row_positions_seen: FxHashSet::default(),
+            row_positions_capped: false,
+            served_read_ranges: FxHashMap::default(),
             redundant_navigation_notice_pending: false,
             redundant_navigation_notice_emitted: false,
             focused_search_counts: FxHashMap::default(),
@@ -317,9 +334,95 @@ impl LoopTracker {
 
     pub(crate) fn clear_navigation_evidence(&mut self) {
         self.navigation_evidence_signatures.clear();
+        self.row_positions_seen.clear();
+        self.row_positions_capped = false;
+        self.served_read_ranges.clear();
         self.redundant_navigation_notice_pending = false;
         self.focused_search_counts.clear();
         self.focused_search_notice_pending = false;
+    }
+
+    /// Record fingerprinted row positions. Over capacity, further positions
+    /// are assumed intersecting (fail toward novel).
+    pub(super) fn record_row_positions(&mut self, positions: &[(vtcode_core::types::CompactStr, u64)]) {
+        const MAX_ROW_POSITIONS: usize = 4096;
+        for position in positions {
+            if self.row_positions_seen.len() >= MAX_ROW_POSITIONS {
+                self.row_positions_capped = true;
+                return;
+            }
+            self.row_positions_seen.insert(position.clone());
+        }
+    }
+
+    /// Whether any position was fingerprinted before (or the ledger is full).
+    pub(super) fn row_positions_intersect(&self, positions: &[(vtcode_core::types::CompactStr, u64)]) -> bool {
+        self.row_positions_capped || positions.iter().any(|position| self.row_positions_seen.contains(position))
+    }
+
+    /// Record requested shell-read ranges and report whether every one was
+    /// already served this turn. Ranges always union into the ledger (even
+    /// when the call also did novel research); only a fully covered request
+    /// counts as redundant, mirroring [`Self::record_navigation_evidence`].
+    /// Over capacity, unrecorded ranges stay novel rather than false-flagging.
+    pub(super) fn record_shell_read_coverage(&mut self, workdir: &str, reads: &[(String, usize, usize)]) -> bool {
+        const MAX_SERVED_READ_PATHS: usize = 64;
+        const MAX_RANGES_PER_PATH: usize = 256;
+        if reads.is_empty() {
+            return false;
+        }
+        let redundant = reads.iter().all(|(path, start, end)| {
+            self.served_read_ranges
+                .get(&Self::served_range_key(workdir, path))
+                .is_some_and(|served| Self::read_range_covered(served, *start, *end))
+        });
+        for (path, start, end) in reads {
+            // Line 0 serves nothing addressable: never let it cover line 1.
+            if *start == 0 || *start > *end {
+                continue;
+            }
+            let key = Self::served_range_key(workdir, path);
+            if !self.served_read_ranges.contains_key(&key) && self.served_read_ranges.len() >= MAX_SERVED_READ_PATHS {
+                continue;
+            }
+            let entry = self.served_read_ranges.entry(key).or_default();
+            if entry.len() < MAX_RANGES_PER_PATH && !entry.contains(&(*start, *end)) {
+                entry.push((*start, *end));
+            }
+        }
+        redundant
+    }
+
+    fn served_range_key(workdir: &str, path: &str) -> String {
+        let mut key = String::with_capacity(workdir.len() + path.len() + 1);
+        key.push_str(workdir);
+        key.push('\0');
+        key.push_str(path);
+        key
+    }
+
+    /// Whether `[start, end]` (1-based, inclusive) is fully covered by served
+    /// ranges. Inverted ranges claim nothing and never count as covered.
+    fn read_range_covered(served: &[(usize, usize)], start: usize, end: usize) -> bool {
+        if start == 0 || start > end {
+            return false;
+        }
+        let mut cursor = start;
+        while cursor <= end {
+            match served
+                .iter()
+                .filter(|(low, high)| *low <= cursor && cursor <= *high)
+                .map(|(_, high)| *high)
+                .max()
+            {
+                // Advance past the furthest covering range. `high < MAX` is
+                // proven by the guard, so `+ 1` cannot overflow.
+                Some(high) if high < usize::MAX => cursor = high + 1,
+                Some(_) => return true,
+                None => return false,
+            }
+        }
+        true
     }
 
     /// Get the maximum repetition count, optionally filtering by a predicate on the signature

@@ -227,12 +227,35 @@ fn update_repetition_tracker_inner(
     let is_coarse_duplicate =
         coarse_repeat.is_some_and(|count| count >= 3) && matches!(&outcome.status, ToolExecutionStatus::Success { .. });
     let mut low_signal_family = low_signal_family;
+    let mut row_flagged = false;
+    let mut range_suppressed = false;
     if let Some(evidence) = navigation_evidence(outcome, canonical_name, args) {
-        if loop_tracker.record_navigation_evidence(&evidence.signatures) {
+        // Intersect before recording: positions seen by earlier calls decide
+        // whether rows have standing on these lines.
+        range_suppressed = loop_tracker.row_positions_intersect(&evidence.positions);
+        row_flagged = loop_tracker.record_navigation_evidence(&evidence.signatures);
+        loop_tracker.record_row_positions(&evidence.positions);
+        // Content wins over ranges: when fingerprinted lines come back with
+        // different text, the re-read is novel no matter what the ranges say.
+        range_suppressed &= !row_flagged;
+        if row_flagged {
             low_signal_family = Some("navigation::retained_evidence".to_string());
         }
         if let Some(path) = evidence.focused_search_path {
             loop_tracker.record_focused_search(path);
+        }
+    }
+    // Range-narrowed and chained re-reads (`1,120p` then `1,60p`; `sed …;
+    // head …`) are textually unique, so row fingerprints and exact families
+    // never see them. Served ranges always union (even beside novel
+    // research); only a fully covered request with no novel segment counts
+    // as redundant, sharing the retained-evidence coaching. Row verdicts
+    // keep their existing family and naming.
+    if let Some(coverage) = shell_read_coverage(outcome, canonical_name, args) {
+        let covered = loop_tracker.record_shell_read_coverage(&coverage.workdir, &coverage.reads);
+        if covered && !coverage.has_novel_segment && !range_suppressed && !row_flagged {
+            low_signal_family = Some("navigation::reread_ranges".to_string());
+            loop_tracker.redundant_navigation_notice_pending = true;
         }
     }
     if low_signal_family.is_none() && is_coarse_duplicate {

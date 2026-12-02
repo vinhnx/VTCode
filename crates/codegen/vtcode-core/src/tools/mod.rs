@@ -215,7 +215,9 @@ pub use cache::FileCache;
 pub use command_cache::PermissionCache;
 pub use command_resolver::CommandResolver;
 pub use editing::{Patch, PatchError, PatchHunk, PatchLine, PatchOperation};
-pub use exec_read_target::{ExecReadTarget, parse_exec_read_target, parse_exec_read_targets};
+pub use exec_read_target::{
+    ExecReadTarget, ExecSegmentRead, parse_exec_read_target, parse_exec_read_targets, parse_shell_segment_reads,
+};
 pub use exec_session_id::ExecSessionId;
 pub use execution_context::{ToolExecutionContext, ToolExecutionRecord, ToolPattern};
 pub use execution_tracker::{ExecutionRecord, ExecutionStats, ExecutionStatus, ExecutionTracker};

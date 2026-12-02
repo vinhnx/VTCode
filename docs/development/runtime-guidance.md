@@ -162,6 +162,13 @@ terminal exit code of zero before their output is fingerprinted. The bounded fin
 is progress tracking, not a cache or a permission decision. Successful workspace edits or context compaction
 invalidate it.
 
+Requested ranges are tracked separately from returned text: every `sed -n`/`head` slice served this turn unions
+into a per-file coverage ledger, including slices inside `;`-chained multi-reads. A later request whose every
+range is already covered — and whose command adds no search, compute, or new read — counts as redundant under
+the same guards and coaching. Searches, `awk` programs, full-file `cat`/`tail`, truncated output, and commands
+containing `cd` never count as covered re-reads; edits and compaction invalidate the ledger. When fingerprinted
+lines come back with different text, content wins and the re-read stays novel no matter what the ranges say.
+
 After six complete searches concentrate on one file, one coaching notice encourages the next concrete action.
 Distinct queries stay available and this notice does not count them as redundant. Proven repeated evidence gets
 its own once-per-turn notice after the tool response, allowing edits and verification before the unchanged

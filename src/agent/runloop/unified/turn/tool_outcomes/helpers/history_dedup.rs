@@ -373,6 +373,25 @@ pub(super) fn is_low_signal_outcome(
 pub(super) struct NavigationEvidence {
     pub(super) signatures: Vec<String>,
     pub(super) focused_search_path: Option<vtcode_core::types::CompactStr>,
+    /// `(path, line)` positions of the returned rows (text dropped). Lets
+    /// range tracking tell "lines never fingerprinted" (e.g. served by a
+    /// `;`-chain) from "fingerprinted with different text" (content changed
+    /// under us): only the latter suppresses a range-coverage flag.
+    pub(super) positions: Vec<(vtcode_core::types::CompactStr, u64)>,
+}
+
+/// Whether a successful result served its reads completely: no spool
+/// reference, truncation, or error signal. Shared by row fingerprinting and
+/// range-coverage tracking — a truncated read establishes neither positioned
+/// rows nor served ranges.
+fn output_served_reads_completely(output: &serde_json::Value) -> bool {
+    // Spool output may be a head/tail preview, and the model-facing response
+    // can replace it with a reference. Neither establishes positioned rows.
+    !(vtcode_core::tools::spool_reference::result_has_spool_reference(output)
+        || ["truncated", "output_truncated", "is_truncated", "result_ref_only"]
+            .iter()
+            .any(|key| output.get(key).and_then(serde_json::Value::as_bool) == Some(true))
+        || output_has_error_signal(output))
 }
 
 pub(super) fn navigation_evidence(
@@ -384,14 +403,7 @@ pub(super) fn navigation_evidence(
     let ToolExecutionStatus::Success { output, command_success: true, .. } = &outcome.status else {
         return None;
     };
-    // Spool output may be a head/tail preview, and the model-facing response
-    // can replace it with a reference. Neither establishes positioned rows.
-    if vtcode_core::tools::spool_reference::result_has_spool_reference(output)
-        || ["truncated", "output_truncated", "is_truncated", "result_ref_only"]
-            .iter()
-            .any(|key| output.get(key).and_then(serde_json::Value::as_bool) == Some(true))
-        || output_has_error_signal(output)
-    {
+    if !output_served_reads_completely(output) {
         return None;
     }
     let rows = if canonical_name == tools::CODE_SEARCH {
@@ -448,6 +460,78 @@ pub(super) fn navigation_evidence(
     Some(NavigationEvidence {
         signatures: rows.iter().map(|row| signature_key_for("navigation_evidence", row)).collect(),
         focused_search_path,
+        positions: rows
+            .iter()
+            .filter_map(|row| Some((row.get("path")?.as_str()?.into(), row.get("line")?.as_u64()?)))
+            .collect(),
+    })
+}
+
+/// Requested shell-read ranges with novelty: which file slices a successful
+/// inspection served, and whether any segment did something other than serve
+/// a range or print a separator.
+pub(super) struct ShellReadCoverage {
+    pub(super) workdir: String,
+    pub(super) reads: Vec<(String, usize, usize)>,
+    pub(super) has_novel_segment: bool,
+}
+
+/// Range reads requested by a successful inspection, for served-range
+/// coverage tracking. Unlike row fingerprinting this covers `;`-chained
+/// multi-reads and `head` (shapes the bare-command parser cannot see), but
+/// only when the result is complete: truncated output may not have served
+/// every requested line. Returns `None` when the call is not a completed
+/// inspection read, or when a `cd`/`pushd`/`popd` segment makes the
+/// working directory (and therefore path identity) ambiguous.
+pub(super) fn shell_read_coverage(
+    outcome: &ToolPipelineOutcome,
+    canonical_name: &str,
+    args: &serde_json::Value,
+) -> Option<ShellReadCoverage> {
+    use vtcode_core::config::constants::tools;
+    if !matches!(canonical_name, tools::EXEC_COMMAND | tools::UNIFIED_EXEC) {
+        return None;
+    }
+    if classify_shell_activity(canonical_name, args) != ShellActivity::Inspection {
+        return None;
+    }
+    let ToolExecutionStatus::Success { output, command_success: true, .. } = &outcome.status else {
+        return None;
+    };
+    if output.get("exit_code").and_then(serde_json::Value::as_i64) != Some(0) || !output_served_reads_completely(output)
+    {
+        return None;
+    }
+    // This tracker runs before model-facing reduction (same as row
+    // fingerprinting): reject results the reducer would truncate rather than
+    // crediting ranges the provider never receives.
+    let reduced = vtcode_core::core::agent::result_reducers::reduce_tool_result(canonical_name, output.clone());
+    if reduced.get("is_truncated").and_then(serde_json::Value::as_bool) == Some(true) {
+        return None;
+    }
+    let segments = vtcode_core::tools::parse_shell_segment_reads(args);
+    if segments
+        .iter()
+        .any(|segment| matches!(segment.first_word.as_str(), "cd" | "pushd" | "popd"))
+    {
+        return None;
+    }
+    const IGNORABLE_SEPARATORS: &[&str] = &["echo", "printf", "true", ":"];
+    let mut reads = Vec::new();
+    let mut has_novel_segment = false;
+    for segment in &segments {
+        if let Some(read) = segment.read.as_ref() {
+            reads.push((read.path.clone(), read.start_line, read.end_line));
+        } else if !IGNORABLE_SEPARATORS.contains(&segment.first_word.as_str()) {
+            has_novel_segment = true;
+        }
+    }
+    Some(ShellReadCoverage {
+        workdir: vtcode_core::tools::command_args::working_dir_text(args)
+            .unwrap_or("")
+            .to_string(),
+        reads,
+        has_novel_segment,
     })
 }
 
