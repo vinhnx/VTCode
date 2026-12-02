@@ -5,6 +5,9 @@ memory. Routine edits and self-contained questions do not require DeepWiki.
 
 Use DeepWiki only for complex or hard problems, especially questions about
 OpenAI/Codex behavior where upstream evidence can materially affect a decision.
+Agent-loop, prompt-behavior, and progress-UX questions qualify (precedent:
+the 2026-12-02 duplicated-announcement fix, settled against the Codex User
+Updates Spec at openai/codex@89461ea683).
 Use `vinhnx/vtcode` as the reference baseline and `openai/codex` for upstream
 comparison. Examples include difficult cross-module runtime failures, unclear
 architecture, or conflicting local and upstream contracts. Reuse relevant prior
