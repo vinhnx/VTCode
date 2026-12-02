@@ -107,6 +107,15 @@ pub(crate) async fn execute_request_user_input_tool(
             serde_json::to_value(response).map_err(|e| anyhow::anyhow!("Failed to serialize response: {e}"))
         }
         WizardModalOutcome::Cancelled { signal } => {
+            // User-visible trace: without it an interrupted question ends the
+            // turn silently and reads as a hang, inviting a second Ctrl+C that
+            // exits the session and drops queued input.
+            let reason = match signal {
+                Some("cancel") => "interrupted",
+                Some("exit") => "exit requested",
+                _ => "dismissed",
+            };
+            append_info_line(handle, &format!("• Question skipped ({reason})"));
             if let Some(signal) = signal {
                 Ok(json!({"cancelled": true, "signal": signal}))
             } else {
@@ -178,33 +187,31 @@ pub(super) fn build_question_items_with_options(
     }
 }
 
+fn append_info_line(handle: &InlineHandle, text: &str) {
+    let style = Arc::new(InlineTextStyle::default());
+    handle.append_line(InlineMessageKind::Info, vec![InlineSegment { text: text.to_string(), style }]);
+    // Mirror UI-only appends into the shared transcript log so tracker
+    // replace decisions do not treat a stale TRANSCRIPT tail as current.
+    vtcode_tui_runtime::utils::transcript::append(text);
+}
+
 fn append_summary_lines(
     handle: &InlineHandle,
     questions: &[RequestUserInputQuestion],
     answers: &HashMap<String, RequestUserInputAnswer>,
     wizard_mode: vtcode_ui::tui::app::WizardModalMode,
 ) {
-    let summary_style = Arc::new(InlineTextStyle::default());
-    let summary_segment = |text: String| InlineSegment { text, style: summary_style.clone() };
-
     if wizard_mode == vtcode_ui::tui::app::WizardModalMode::TabbedList {
-        handle.append_line(InlineMessageKind::Info, vec![summary_segment("• Selection captured".to_string())]);
-        // Mirror UI-only append into the shared transcript log so tracker
-        // replace decisions do not treat a stale TRANSCRIPT tail as current.
-        vtcode_tui_runtime::utils::transcript::append("• Selection captured");
+        append_info_line(handle, "• Selection captured");
         return;
     }
 
     let answered_count = answers.len();
     let total_count = questions.len();
-    let questions_summary = format!("• Questions {answered_count}/{total_count} answered");
-    handle.append_line(InlineMessageKind::Info, vec![summary_segment(questions_summary.clone())]);
-    vtcode_tui_runtime::utils::transcript::append(&questions_summary);
+    append_info_line(handle, &format!("• Questions {answered_count}/{total_count} answered"));
 
     for question in questions {
-        let question_line = format!("  • {}", question.question);
-        handle.append_line(InlineMessageKind::Info, vec![summary_segment(question_line.clone())]);
-        vtcode_tui_runtime::utils::transcript::append(&question_line);
+        append_info_line(handle, &format!("  • {}", question.question));
         let answer_text = answers
             .get(&question.id)
             .map(|answer| {
@@ -226,9 +233,7 @@ fn append_summary_lines(
                 }
             })
             .unwrap_or_else(|| "(unanswered)".to_string());
-        let answer_line = format!("    answer: {answer_text}");
-        handle.append_line(InlineMessageKind::Info, vec![summary_segment(answer_line.clone())]);
-        vtcode_tui_runtime::utils::transcript::append(&answer_line);
+        append_info_line(handle, &format!("    answer: {answer_text}"));
     }
 }
 
@@ -357,5 +362,78 @@ mod tests {
                 Err(error) => panic!("expected close command, got {error:?}"),
             }
         }
+    }
+
+    fn appended_line_texts(command_rx: &mut mpsc::UnboundedReceiver<InlineCommand>) -> Vec<String> {
+        let mut texts = Vec::new();
+        while let Ok(command) = command_rx.try_recv() {
+            if let InlineCommand::AppendLine { segments, .. } = command {
+                texts.push(segments.iter().map(|segment| segment.text.as_str()).collect::<String>());
+            }
+        }
+        texts
+    }
+
+    #[tokio::test]
+    async fn request_user_input_dismissal_appends_skipped_line() {
+        let (handle, mut command_rx, event_tx, mut session) = test_handles();
+        let ctrl_c_state = Arc::new(CtrlCState::new());
+        let ctrl_c_notify = Arc::new(Notify::new());
+        let args = json!({
+            "questions": [{
+                "id": "goal",
+                "header": "Goal",
+                "question": "What should this change deliver?"
+            }]
+        });
+
+        event_tx
+            .send(InlineEvent::Transient(TransientEvent::Cancelled))
+            .expect("send wizard cancellation");
+
+        let output = execute_request_user_input_tool(&handle, &mut session, &args, &ctrl_c_state, &ctrl_c_notify)
+            .await
+            .expect("cancelled request_user_input result");
+
+        assert_eq!(output["cancelled"], json!(true));
+        assert!(output.get("signal").is_none());
+        let texts = appended_line_texts(&mut command_rx);
+        assert!(
+            texts.iter().any(|text| text.contains("skipped") && text.contains("dismissed")),
+            "dismissed question must leave a visible trace, got: {texts:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn request_user_input_interrupt_appends_interrupted_line_and_keeps_signal() {
+        let (handle, mut command_rx, event_tx, mut session) = test_handles();
+        let ctrl_c_state = Arc::new(CtrlCState::new());
+        let ctrl_c_notify = Arc::new(Notify::new());
+        let args = json!({
+            "questions": [{
+                "id": "goal",
+                "header": "Goal",
+                "question": "What should this change deliver?"
+            }]
+        });
+
+        ctrl_c_state.request_local_cancel();
+        event_tx
+            .send(InlineEvent::Transient(TransientEvent::Cancelled))
+            .expect("send wizard cancellation");
+
+        let output = execute_request_user_input_tool(&handle, &mut session, &args, &ctrl_c_state, &ctrl_c_notify)
+            .await
+            .expect("interrupted request_user_input result");
+
+        assert_eq!(output["cancelled"], json!(true));
+        assert_eq!(output["signal"], json!("cancel"));
+        let texts = appended_line_texts(&mut command_rx);
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("skipped") && text.contains("interrupted")),
+            "interrupted question must explain the stop, got: {texts:?}"
+        );
     }
 }

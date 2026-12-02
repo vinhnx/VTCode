@@ -99,7 +99,10 @@ impl WizardModalState {
         let Some(step) = self.steps.get_mut(self.current_step) else {
             return false;
         };
-        if !step.notes_active && Self::step_selected_custom_note_item_index(step).is_none() {
+        if !step.notes_active
+            && Self::step_selected_custom_note_item_index(step).is_none()
+            && !(step.allow_freeform && Self::step_supports_notes(step))
+        {
             return false;
         }
         step.notes_active = true;
@@ -151,12 +154,29 @@ impl WizardModalState {
             }
         }
 
+        // Freeform typing without a search box: printable input starts the
+        // notes editor instead of dying silently behind the modal. The
+        // composer is disabled while a wizard owns input, so a dropped key
+        // looks like a hang. Digit shortcuts keep priority so 1-9 still
+        // submit directly, multi-select keeps Space for toggling, and control
+        // bytes keep their dedicated paths (ETX still interrupts; tab/CR fall
+        // through exactly as before).
+        let digit_shortcuts_available = self.numbered_shortcuts();
         if let Some(step) = self.steps.get_mut(self.current_step)
             && !step.notes_active
-            && Self::step_selected_custom_note_item_index(step).is_some()
+            && self.search.is_none()
+            && (Self::step_selected_custom_note_item_index(step).is_some()
+                || (step.allow_freeform && Self::step_supports_notes(step)))
         {
             match key.code {
-                KeyCode::Char(ch) if !modifiers.control && !modifiers.alt && !modifiers.command => {
+                KeyCode::Char(ch)
+                    if !modifiers.control
+                        && !modifiers.alt
+                        && !modifiers.command
+                        && !ch.is_control()
+                        && !(ch.is_ascii_digit() && ch != '0' && digit_shortcuts_available)
+                        && (ch != ' ' || !step.multi_select) =>
+                {
                     step.notes_active = true;
                     let mut state = InputState::new();
                     state.set_value(step.notes.clone());
@@ -348,7 +368,6 @@ impl WizardModalState {
                 return self.toggle_current_option();
             }
             let clicked_custom_note = is_custom_note_selection(selection);
-            let already_selected = step.list.list_state.selected() == Some(visible_index);
 
             if self.mode == WizardModalMode::TabbedList {
                 step.list.list_state.select(Some(visible_index));
@@ -362,14 +381,16 @@ impl WizardModalState {
                 }
 
                 true
-            } else if already_selected {
-                true
             } else {
+                // Single-select MultiStep answers on the first click, matching
+                // TabbedList. Requiring a second click with no on-screen hint
+                // reads as a hang. Custom-note rows still open the editor first
+                // through the submit path when they have no text yet.
                 step.list.list_state.select(Some(visible_index));
                 if let Some(rows) = step.list.viewport_rows {
                     step.list.ensure_visible(rows);
                 }
-                return ModalListKeyResult::Redraw;
+                true
             }
         };
 
@@ -512,15 +533,19 @@ impl WizardModalState {
     }
 
     fn current_step_supports_notes(&self) -> bool {
-        self.steps
-            .get(self.current_step)
-            .and_then(|step| step.list.current_selection())
-            .is_some_and(|selection| {
-                matches!(
-                    selection,
-                    InlineListSelection::RequestUserInputAnswer { .. } | InlineListSelection::AskUserChoice { .. }
-                )
-            })
+        self.steps.get(self.current_step).is_some_and(Self::step_supports_notes)
+    }
+
+    /// Whether typed text has somewhere to go on submit: only answer
+    /// selections carry notes forward, so other wizards keep ignoring keys
+    /// instead of editing text that submit would silently drop.
+    fn step_supports_notes(step: &WizardStepState) -> bool {
+        step.list.current_selection().is_some_and(|selection| {
+            matches!(
+                selection,
+                InlineListSelection::RequestUserInputAnswer { .. } | InlineListSelection::AskUserChoice { .. }
+            )
+        })
     }
 
     fn current_step_has_freeform_default(&self) -> bool {
@@ -567,7 +592,7 @@ impl WizardModalState {
             None => return Vec::new(),
         };
         if step.multi_select && !step.notes_active {
-            return vec!["space to toggle | enter to continue | tab to add notes | esc to cancel".to_string()];
+            return vec!["space to toggle | enter to continue | type to add notes | esc to cancel".to_string()];
         }
         let custom_note_selected = self.current_step_requires_custom_note_input();
 
@@ -589,12 +614,16 @@ impl WizardModalState {
                 } else {
                     "type custom note | enter to continue".to_string()
                 });
-            } else if step.allow_freeform {
-                lines.push("tab to add notes | enter to submit answer".to_string());
+            } else if step.allow_freeform && self.current_step_supports_notes() {
+                lines.push("type to add notes | enter to submit answer".to_string());
             } else {
                 lines.push("enter to submit answer".to_string());
             }
-            lines.push("ctrl + n next question | esc to interrupt".to_string());
+            if self.steps.len() > 1 {
+                lines.push("ctrl + n next question | esc to interrupt".to_string());
+            } else {
+                lines.push("esc to interrupt".to_string());
+            }
             lines
         }
     }

@@ -556,3 +556,294 @@ fn wizard_multi_select_custom_note_click_opens_editor_without_toggling_choices()
         ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(answers))))
         if matches!(answers.first(), Some(InlineListSelection::RequestUserInputAnswer { selected, other, .. }) if selected.is_empty() && other.as_deref() == Some("Z"))));
 }
+
+fn freeform_answer_step(labels: &[&str], multi_select: bool) -> WizardStep {
+    WizardStep {
+        multi_select,
+        title: "Q1".to_owned(),
+        question: "Pick".to_owned(),
+        items: labels
+            .iter()
+            .map(|label| InlineListItem {
+                title: (*label).to_owned(),
+                selection: Some(InlineListSelection::RequestUserInputAnswer {
+                    question_id: "q1".to_owned(),
+                    selected: vec![(*label).to_owned()],
+                    other: None,
+                }),
+                ..base_item(label)
+            })
+            .collect(),
+        completed: false,
+        answer: None,
+        allow_freeform: true,
+        freeform_label: Some("Custom note".to_owned()),
+        freeform_placeholder: Some("Type your response...".to_owned()),
+        mask_input: false,
+        freeform_default: None,
+    }
+}
+
+#[test]
+fn wizard_freeform_typing_starts_notes_and_submits_with_highlighted_answer() {
+    let mut wizard = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+
+    for ch in ['t', 'h', 'e'] {
+        let result = wizard.handle_key_event(&make_key(KeyCode::Char(ch)), ModalKeyModifiers::default());
+        assert!(matches!(result, ModalListKeyResult::Redraw));
+    }
+    assert!(wizard.steps[0].notes_active);
+    assert_eq!(wizard.steps[0].notes, "the");
+
+    let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
+    match result {
+        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+            selections,
+        )))) => {
+            assert_eq!(selections.len(), 1);
+            match &selections[0] {
+                InlineListSelection::RequestUserInputAnswer { selected, other, .. } => {
+                    assert_eq!(selected, &vec!["Choice A".to_owned()]);
+                    assert_eq!(other.as_deref(), Some("the"));
+                }
+                other => panic!("unexpected selection: {other:?}"),
+            }
+        }
+        other => panic!("Expected submit, got: {other:?}"),
+    }
+}
+
+#[test]
+fn wizard_freeform_space_types_for_single_select_but_toggles_multi_select() {
+    let mut single = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    let result = single.handle_key_event(&make_key(KeyCode::Char(' ')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert!(single.steps[0].notes_active);
+    let result = single.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert_eq!(single.steps[0].notes, " x");
+
+    let mut multi = WizardModalState::new(
+        "Choose".to_owned(),
+        vec![freeform_answer_step(&["Alpha", "Beta"], true)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    let result = multi.handle_key_event(&make_key(KeyCode::Char(' ')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert!(!multi.steps[0].notes_active);
+    assert_eq!(multi.steps[0].checked_indices, vec![0]);
+    let result = multi.handle_key_event(&make_key(KeyCode::Char('q')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert_eq!(multi.steps[0].notes, "q");
+}
+
+#[test]
+fn wizard_digits_submit_when_shortcuts_available_but_type_when_crowded() {
+    let mut wizard = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    let result = wizard.handle_key_event(&make_key(KeyCode::Char('2')), ModalKeyModifiers::default());
+    match result {
+        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+            selections,
+        )))) => match &selections[0] {
+            InlineListSelection::RequestUserInputAnswer { selected, other, .. } => {
+                assert_eq!(selected, &vec!["Choice B".to_owned()]);
+                assert_eq!(other, &None);
+            }
+            other => panic!("unexpected selection: {other:?}"),
+        },
+        other => panic!("Expected submit, got: {other:?}"),
+    }
+
+    let mut crowded = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(
+            &["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"],
+            false,
+        )],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    assert!(!crowded.numbered_shortcuts());
+    let result = crowded.handle_key_event(&make_key(KeyCode::Char('2')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert_eq!(crowded.steps[0].notes, "2");
+    assert!(!crowded.steps[0].completed);
+}
+
+#[test]
+fn wizard_typing_stays_unbound_without_freeform_or_note_support() {
+    let mut strict_step = freeform_answer_step(&["Choice A", "Choice B"], false);
+    strict_step.allow_freeform = false;
+    let mut strict = WizardModalState::new("Pick".to_owned(), vec![strict_step], 0, None, WizardModalMode::MultiStep);
+    let result = strict.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::NotHandled));
+
+    let mut model_step = wizard_step_with_options(2);
+    model_step.allow_freeform = true;
+    for (index, item) in model_step.items.iter_mut().enumerate() {
+        item.selection = Some(InlineListSelection::Model(index));
+    }
+    let mut model = WizardModalState::new("Pick".to_owned(), vec![model_step], 0, None, WizardModalMode::MultiStep);
+    let result = model.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::NotHandled));
+}
+
+#[test]
+fn wizard_search_consumes_typing_before_freeform_notes() {
+    let mut wizard = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
+        0,
+        Some(InlineListSearchConfig {
+            label: "Filter".to_owned(),
+            placeholder: None,
+            fuzzy: false,
+        }),
+        WizardModalMode::MultiStep,
+    );
+    let result = wizard.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert_eq!(wizard.search.as_ref().map(|search| search.query.as_str()), Some("x"));
+    assert!(!wizard.steps[0].notes_active);
+    assert!(wizard.steps[0].notes.is_empty());
+}
+
+#[test]
+fn wizard_freeform_control_bytes_keep_dedicated_paths() {
+    let mut wizard = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+
+    // Raw ETX (a Ctrl+C byte that bypassed terminal normalization) must
+    // interrupt, never land in the notes editor.
+    let result = wizard.handle_key_event(&make_key(KeyCode::Char('\u{3}')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Cancel(InlineEvent::Interrupt)));
+    assert!(wizard.steps[0].notes.is_empty());
+
+    // Tab/CR bytes fall through exactly as before freeform typing existed.
+    for code in [KeyCode::Char('\t'), KeyCode::Char('\r')] {
+        let result = wizard.handle_key_event(&make_key(code), ModalKeyModifiers::default());
+        assert!(matches!(result, ModalListKeyResult::NotHandled));
+    }
+    assert!(!wizard.steps[0].notes_active);
+    assert!(wizard.steps[0].notes.is_empty());
+
+    // Asymmetric control: a printable char still starts the editor.
+    let result = wizard.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert_eq!(wizard.steps[0].notes, "x");
+}
+
+#[test]
+fn wizard_multistep_mouse_click_submits_non_selected_row_on_first_click() {
+    let mut wizard = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B", "Choice C"], false)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    assert_eq!(wizard.steps[0].list.list_state.selected(), Some(0));
+
+    let result = wizard.handle_mouse_click(2);
+    match result {
+        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+            selections,
+        )))) => match &selections[0] {
+            InlineListSelection::RequestUserInputAnswer { selected, .. } => {
+                assert_eq!(selected, &vec!["Choice C".to_owned()]);
+            }
+            other => panic!("unexpected selection: {other:?}"),
+        },
+        other => panic!("Expected submit on first click, got: {other:?}"),
+    }
+}
+
+#[test]
+fn wizard_multistep_mouse_click_on_empty_custom_note_opens_editor() {
+    let mut step = freeform_answer_step(&["Option A"], false);
+    step.items.push(InlineListItem {
+        title: "Custom note".to_owned(),
+        selection: Some(InlineListSelection::RequestUserInputAnswer {
+            question_id: "q1".to_owned(),
+            selected: vec![],
+            other: Some(String::new()),
+        }),
+        ..base_item("Custom note")
+    });
+    let mut wizard = WizardModalState::new("Pick".to_owned(), vec![step], 0, None, WizardModalMode::MultiStep);
+
+    let result = wizard.handle_mouse_click(1);
+    assert!(matches!(result, ModalListKeyResult::Redraw));
+    assert!(wizard.steps[0].notes_active);
+    assert!(!wizard.steps[0].completed);
+}
+
+#[test]
+fn wizard_instructions_hide_next_question_hint_for_single_step() {
+    let single = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    assert_eq!(
+        single.instruction_lines(),
+        vec![
+            "type to add notes | enter to submit answer".to_string(),
+            "esc to interrupt".to_string()
+        ]
+    );
+
+    let double = WizardModalState::new(
+        "Pick".to_owned(),
+        vec![
+            freeform_answer_step(&["Choice A", "Choice B"], false),
+            freeform_answer_step(&["Choice A", "Choice B"], false),
+        ],
+        0,
+        None,
+        WizardModalMode::MultiStep,
+    );
+    assert_eq!(
+        double.instruction_lines(),
+        vec![
+            "type to add notes | enter to submit answer".to_string(),
+            "ctrl + n next question | esc to interrupt".to_string()
+        ]
+    );
+
+    let mut strict_step = freeform_answer_step(&["Choice A", "Choice B"], false);
+    strict_step.allow_freeform = false;
+    let strict = WizardModalState::new("Pick".to_owned(), vec![strict_step], 0, None, WizardModalMode::MultiStep);
+    assert_eq!(
+        strict.instruction_lines(),
+        vec!["enter to submit answer".to_string(), "esc to interrupt".to_string()]
+    );
+}

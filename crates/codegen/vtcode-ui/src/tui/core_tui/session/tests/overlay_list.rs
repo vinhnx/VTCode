@@ -807,23 +807,21 @@ fn wizard_click_below_inline_editor_selects_correct_item() {
 
     // The selected custom-note item renders an extra editor row, so the second
     // item starts two rows lower than a plain row-count would suggest. Clicking
-    // its title row must select it (previously the stale height mapped here to
-    // the third item).
-    let (tx, _rx) = mpsc::unbounded_channel();
+    // its title row must answer with it (previously the stale height mapped
+    // here to the third item). Single-select MultiStep submits on the first
+    // click, so the submitted answer — not a lingering highlight — is the
+    // hit-test oracle.
+    let (tx, mut rx) = mpsc::unbounded_channel();
     left_click_session(&mut session, &tx, area.x + 2, area.y + 4, KeyModifiers::NONE);
 
-    assert!(session.has_active_overlay(), "selecting a new item must keep the wizard open");
-    let wizard = session.wizard_overlay().expect("wizard should stay open");
-    let step = wizard.steps.get(wizard.current_step).expect("current step should exist");
-    assert_eq!(
-        step.list.list_state.selected(),
-        Some(1),
-        "clicking the second item row should select the second item"
-    );
-    assert_eq!(
-        step.list.current_selection(),
-        Some(InlineListSelection::SlashCommand("scope".to_string())),
-        "clicking the second item row should select Scope, not Priority"
+    assert!(!session.has_active_overlay(), "clicking an option must submit and close the wizard");
+    assert!(
+        matches!(
+            rx.try_recv(),
+            Ok(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(selections))))
+                if selections == vec![InlineListSelection::SlashCommand("scope".to_string())]
+        ),
+        "clicking the second item row should submit Scope, not Priority"
     );
 }
 

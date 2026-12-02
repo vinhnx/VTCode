@@ -10,5 +10,5 @@ option labels in displayed order) and optional `other` text.
 ## Quick reference
 
 - Desktop: click a checkbox, or Tab to it and press Space to toggle it; use Next or Submit to commit.
-- Terminal: arrows move focus, Space toggles, Enter continues, Tab opens notes, Escape cancels.
+- Terminal: arrows move focus, Space toggles, Enter continues, typing or Tab opens notes, Escape cancels.
 - Single-select: selecting another radio option replaces the previous answer.
