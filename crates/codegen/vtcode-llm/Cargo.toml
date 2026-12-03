@@ -25,7 +25,7 @@ hashbrown = { workspace = true }
 openai-harmony = "0.0.8"
 parking_lot = "0.13"
 reqwest = { workspace = true, features = ["http2"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { workspace = true }
 rustls-platform-verifier = "0.7"
 rig = { workspace = true }
 rustc-hash = { workspace = true }

@@ -96,12 +96,24 @@ const fn duration_or_disabled(seconds: u64) -> Option<Duration> {
 static HTTP_TIMEOUTS: LazyLock<arc_swap::ArcSwap<HttpTimeouts>> =
     LazyLock::new(|| arc_swap::ArcSwap::from_pointee(HttpTimeouts::default()));
 
-/// Install process-wide HTTP timeout defaults.
+/// Install the post-quantum TLS provider used by reqwest-based clients.
+///
+/// reqwest uses `CryptoProvider::get_default()` when one is installed and
+/// otherwise falls back to `ring`, which has no ML-KEM support. aws-lc-rs
+/// offers the X25519MLKEM768 hybrid exchange. Installation is idempotent: an
+/// earlier provider installed by an embedder wins.
+fn install_post_quantum_tls_provider() {
+    // An error means a provider is already installed; keep the embedder's choice.
+    let _already_installed = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
+/// Install process-wide HTTP timeout defaults and the post-quantum TLS provider.
 ///
 /// Called once at startup from the loaded configuration and again on live
 /// reload, so `[timeouts]` edits apply without a restart. Clients already built
 /// keep the values they were created with; new clients pick these up.
 pub fn install_http_timeouts(timeouts: HttpTimeouts) {
+    install_post_quantum_tls_provider();
     HTTP_TIMEOUTS.store(std::sync::Arc::new(timeouts));
 }
 

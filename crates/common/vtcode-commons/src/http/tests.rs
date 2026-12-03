@@ -24,6 +24,17 @@ fn from_seconds_preserves_explicit_values() {
     assert_eq!(timeouts.download, Some(Duration::from_secs(900)));
 }
 
+#[test]
+fn installing_http_timeouts_prefers_post_quantum_tls() {
+    install_http_timeouts(HttpTimeouts::default());
+    let provider = rustls::crypto::CryptoProvider::get_default().expect("startup must install a TLS provider");
+    assert_eq!(
+        provider.kx_groups.first().map(|group| group.name()),
+        Some(rustls::NamedGroup::X25519MLKEM768),
+        "reqwest falls back to ring without an installed provider"
+    );
+}
+
 /// Restores the process-global defaults on drop so a failing assertion
 /// cannot leak installed timeouts into sibling tests.
 struct InstalledTimeoutsGuard(HttpTimeouts);

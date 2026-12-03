@@ -3,6 +3,7 @@ pub(super) use super::{
     WEBSOCKET_ACTIVE_RESPONSE_ERROR_PREFIX, WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE, apply_generate_mode,
     input_is_incremental, is_websocket_active_response_error, is_websocket_connection_limit_error,
     is_websocket_previous_response_not_found_error, prepare_websocket_event, responses_websocket_url,
+    websocket_tls_provider,
 };
 pub(super) use crate::provider::LLMError;
 pub(super) use crate::provider::{LLMProvider, LLMRequest, Message as ProviderMessage};

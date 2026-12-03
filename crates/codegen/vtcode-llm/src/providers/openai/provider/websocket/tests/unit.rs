@@ -5,6 +5,19 @@ fn websocket_url_is_derived_from_http_base() {
     let ws = responses_websocket_url("https://api.openai.com/v1").expect("websocket url should be built");
     assert_eq!(ws, "wss://api.openai.com/v1/responses");
 }
+#[test]
+fn websocket_tls_provider_prefers_hybrid_post_quantum_key_exchange() {
+    let provider = websocket_tls_provider();
+    assert_eq!(
+        provider.kx_groups.first().map(|group| group.name()),
+        Some(rustls::NamedGroup::X25519MLKEM768),
+        "WebSocket TLS must negotiate X25519MLKEM768 first; ring does not offer it"
+    );
+    assert!(
+        rustls::crypto::CryptoProvider::get_default().is_none(),
+        "building a per-connection provider must not install it process-wide"
+    );
+}
 #[tokio::test]
 async fn websocket_tls_startup_returns_error_without_crypto_provider_panic() {
     use tokio::io::AsyncReadExt;

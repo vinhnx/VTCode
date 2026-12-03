@@ -12,12 +12,17 @@ const WEBSOCKET_AUTH_RETRY_STATUSES: [&str; 2] = ["401", "403"];
 // connection-local state, and every websocket request still sends `store=false`.
 use crate::provider::LLMError;
 
+fn websocket_tls_provider() -> rustls::crypto::CryptoProvider {
+    // Other dependencies enable both Rustls providers. Select one per connection
+    // instead of relying on ambiguous process-wide provider inference. aws-lc-rs
+    // offers the X25519MLKEM768 hybrid key exchange; ring has no post-quantum KEX.
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+
 fn websocket_tls_connector() -> Result<tokio_tungstenite::Connector, LLMError> {
     use rustls_platform_verifier::BuilderVerifierExt;
 
-    // Other dependencies enable both Rustls providers. Select one per connection
-    // instead of relying on ambiguous process-wide provider inference.
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(websocket_tls_provider());
     // Verify against the system trust store so WebSocket connections honor the
     // same roots (and root/intermediate distrust updates) as the HTTP clients.
     // A bundled `webpki-roots` store would silently ignore custom or corporate

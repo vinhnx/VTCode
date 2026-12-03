@@ -12307,6 +12307,7 @@ dependencies = [
  "regex",
  "reqwest 0.12.28",
  "rustc-hash 2.1.3",
+ "rustls",
  "schemars 1.2.3",
  "send_wrapper",
  "serde",

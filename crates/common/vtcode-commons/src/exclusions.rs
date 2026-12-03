@@ -46,7 +46,10 @@ pub const SENSITIVE_FILES: &[&str] = &[
     "credentials.json",
     "id_dsa",
     "id_ecdsa",
+    "id_ecdsa_sk",
     "id_ed25519",
+    "id_ed25519_sk",
+    "id_mldsa44_ed25519",
     "id_rsa",
 ];
 
@@ -92,5 +95,14 @@ mod tests {
         assert!(is_sensitive_file("id_ecdsa"));
         assert!(is_sensitive_file("ID_ECDSA"));
         assert!(!is_sensitive_file("id_ecdsa.pub"));
+    }
+
+    #[test]
+    fn post_quantum_and_fido_ssh_private_keys_are_sensitive() {
+        assert!(is_sensitive_file("id_mldsa44_ed25519"));
+        assert!(is_sensitive_file("ID_MLDSA44_ED25519"));
+        assert!(is_sensitive_file("id_ecdsa_sk"));
+        assert!(is_sensitive_file("id_ed25519_sk"));
+        assert!(!is_sensitive_file("id_mldsa44_ed25519.pub"));
     }
 }
