@@ -331,6 +331,15 @@ fn segmented_tab_states_are_distinct_and_readable(cx: &mut gpui_kit::TestAppCont
             let _mode = apply_by_id(id, None, cx);
             let colors = cx.theme().colors;
             let track = colors.tab_bar_segmented;
+            let capsule_track = segmented_capsule_track(&colors);
+            assert!(
+                contrast_ratio(colors.tab_foreground, capsule_track) >= 4.5,
+                "{id}: capsule track label is unreadable"
+            );
+            assert!(
+                contrast_ratio(colors.tab_active_foreground, track) >= 4.5,
+                "{id}: capsule selection label is unreadable"
+            );
             // The track keeps label text readable while standing clear of the
             // canvas pill, at maximal separation for its achieved readability:
             // no fill the foreground reads better on stands further out.

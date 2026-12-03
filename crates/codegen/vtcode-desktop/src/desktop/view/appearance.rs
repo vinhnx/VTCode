@@ -604,7 +604,7 @@ impl DesktopView {
                     },
                     ring,
                     choice_label.into(),
-                    desktop_segmented_tab_bar("reduced-motion-segmented")
+                    desktop_segmented_tab_bar("reduced-motion-segmented", cx)
                         .selected_index(selected)
                         .on_click(move |index: &usize, _, cx| {
                             if let Some(preference) = preferences::ReducedMotionPreference::ALL.get(*index) {

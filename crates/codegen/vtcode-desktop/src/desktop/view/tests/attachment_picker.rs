@@ -358,6 +358,40 @@ fn picker_source_tabs_move_with_arrow_and_home_end_keys(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn picker_source_tabs_remain_usable_at_large_font_size(cx: &mut TestAppContext) {
+    let workspace = tempfile::TempDir::new().expect("temporary workspace");
+    let (window, view) = open_desktop_sized(cx, 600., 700.);
+    seed_workspace_files(&view, cx, workspace.path());
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        gpui_kit::component::theme::Theme::update(cx, |theme| theme.font_size = px(24.));
+    });
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_attachment_picker(window, cx));
+        window.render_frame(cx);
+        view.read(cx).attachment_panel.picker_tab_focus.clone().focus(window, cx);
+        for (key, selected, expected) in [("end", 1usize, "picker-choose-files"), ("home", 0, "picker-file-list")] {
+            window.press(key, cx);
+            window.render_frame(cx);
+            assert!(window.try_find(expected).is_some(), "{key} must select the corresponding source");
+            let wrapper = window.find("attachment-picker-tabs").bounds();
+            let tab = window.within("attachment-picker-tabs").find(selected).bounds();
+            let content = window
+                .within("attachment-picker-tabs")
+                .within(selected)
+                .find("tab-content")
+                .bounds();
+            assert!(
+                tab.left() >= wrapper.left() && tab.right() <= wrapper.right(),
+                "selected source must fit in the picker: tab={tab:?}, wrapper={wrapper:?}"
+            );
+            assert!(content.size.height >= px(26.25), "zoomed source label must fit: {content:?}");
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn clicking_a_picker_tab_arms_arrow_navigation(cx: &mut TestAppContext) {
     let workspace = tempfile::TempDir::new().expect("temporary workspace");
     let (window, view) = open_desktop(cx);

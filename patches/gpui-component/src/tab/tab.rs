@@ -9,9 +9,15 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, relative,
 };
 use gpui_base::LogicalStyledExt as _;
+#[cfg(feature = "test-support")]
+use gpui_base::TestSupportExt as _;
 
 /// Room between two [`TabVariant::Folder`] tabs, holding their separator.
 pub(super) const FOLDER_TAB_GAP: Pixels = px(4.);
+
+pub(super) fn segmented_capsule_scale(window: &Window) -> f32 {
+    window.rem_size().as_f32() / 16.
+}
 
 /// Geometry of [`TabVariant::Folder`].
 #[derive(Clone, Copy)]
@@ -548,6 +554,7 @@ pub struct Tab {
     pub(super) selected: bool,
     pub(super) indicator_active: bool,
     pub(super) indicator_ready: bool,
+    pub(super) segmented_capsule: bool,
     /// Animation epoch of the [`super::TabBar`] indicator; increments on every
     /// tab switch. Used to key the selected tab's text color fade so it
     /// restarts in sync with the indicator slide.
@@ -605,6 +612,7 @@ impl Default for Tab {
             selected: false,
             indicator_active: false,
             indicator_ready: true,
+            segmented_capsule: false,
             indicator_epoch: 0,
             separator: false,
             hovered: false,
@@ -775,13 +783,24 @@ fn tab_is_clickable(disabled: bool, has_handler: bool) -> bool {
 }
 
 impl RenderOnce for Tab {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut normal_style = self.variant.normal(cx);
         let mut selected_style = self.variant.selected(cx);
         let mut disabled_style = self.variant.disabled(self.selected, cx);
         let mut hover_style = self.variant.hovered(self.selected, cx);
         if self.disabled {
             hover_style = self.variant.disabled(self.selected, cx);
+        }
+        if self.segmented_capsule && self.variant == TabVariant::Segmented {
+            selected_style.inner_bg = cx.theme().tokens.tab_bar_segmented.into();
+            disabled_style.inner_bg = if self.selected {
+                cx.theme().tokens.tab_bar_segmented.into()
+            } else {
+                cx.theme().transparent.into()
+            };
+            if self.selected {
+                hover_style.inner_bg = selected_style.inner_bg;
+            }
         }
         let tab_bar_prefix = self.tab_bar_prefix.unwrap_or_default();
         if !tab_bar_prefix {
@@ -809,12 +828,27 @@ impl RenderOnce for Tab {
         } else {
             &normal_style
         };
-        let radius = self.variant.radius(self.size, cx);
-        let inner_radius = self.variant.inner_radius(self.size, cx);
-        let inner_paddings = self.variant.inner_paddings(self.size);
+        let radius = if self.segmented_capsule {
+            cx.theme().radius_full()
+        } else {
+            self.variant.radius(self.size, cx)
+        };
+        let inner_radius = if self.segmented_capsule {
+            cx.theme().radius_full()
+        } else {
+            self.variant.inner_radius(self.size, cx)
+        };
+        let scale = if self.segmented_capsule {
+            segmented_capsule_scale(window)
+        } else {
+            1.
+        };
+        let mut inner_paddings = self.variant.inner_paddings(self.size);
+        inner_paddings.left *= scale;
+        inner_paddings.right *= scale;
         let inner_margins = self.variant.inner_margins(self.size);
-        let inner_height = self.variant.inner_height(self.size);
-        let height = self.variant.height(self.size);
+        let inner_height = self.variant.inner_height(self.size) * scale;
+        let height = self.variant.height(self.size) * scale;
         let aria_label = self.a11y_label();
         let folder = self.variant == TabVariant::Folder;
         let metrics = FolderTabMetrics::new(self.size, cx);
@@ -922,6 +956,8 @@ impl RenderOnce for Tab {
             .rounded(inner_radius)
             .when(inner_shadow, |this| this.shadow_xs())
             .hover(|this| this.bg(hover_inner_bg).rounded(inner_radius));
+        #[cfg(feature = "test-support")]
+        let inner_content = inner_content.id("tab-content").test_support();
 
         let inner_element = if animate_fg {
             inner_content

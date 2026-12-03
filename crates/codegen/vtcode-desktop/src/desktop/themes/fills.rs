@@ -27,6 +27,18 @@ const ACTIVE_FILL_MAX_STEP: u8 = 24;
 pub(super) const PRIMARY_HOVER_MAX_STEP: u8 = 8;
 pub(super) const PRIMARY_ACTIVE_MAX_STEP: u8 = 30;
 
+/// Recess the segmented track away from its text, retaining contrast even for
+/// custom palettes. At a contrast pole the track naturally remains unchanged.
+pub(in crate::desktop) fn segmented_capsule_track(colors: &ThemeColor) -> Hsla {
+    let pole = super::filled_state_pole(colors.foreground);
+    let candidate = mix(colors.background, pole, 0.1);
+    if contrast_ratio(colors.tab_foreground, candidate) >= 4.5 {
+        candidate
+    } else {
+        colors.background
+    }
+}
+
 /// Give panels and controls a visible neutral fill while keeping their text at
 /// WCAG AA. Popovers and input fields use a stronger layer than resting panels.
 pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
@@ -83,12 +95,13 @@ pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
     colors.secondary_active = press;
     colors.popover = raised_surface;
     colors.popover_foreground = colors.foreground;
-    // Kit's segmented TabBar paints its track from `tab_bar_segmented` and the
-    // selected pill in the canvas color, so the track needs real separation
+    // Kit's default segmented TabBar paints its track from `tab_bar_segmented`
+    // and the selected pill in the canvas color, so the track needs separation
     // from the canvas: the resting panel fill only guarantees 1.04, which
     // renders selection nearly invisible. Rest labels dim toward the track so
     // the hover/selected shift to the full foreground reads as a highlight
-    // instead of a rounding error.
+    // instead of a rounding error. Desktop's capsule opt-in uses this same
+    // readable contrast as the selected fill over a recessed track.
     let track = segmented_track(colors.background, colors.foreground, surface);
     colors.tab_bar_segmented = track;
     colors.tab_foreground = inactive_tab_foreground(colors.foreground, track, &[track, colors.background, surface]);

@@ -58,6 +58,13 @@ And in `src/tab/tab_bar.rs` (application-owned keyboard contract):
   radio-like direct-select wrapper. Upstream request to carry instead: a
   focus/roving opt-out on `TabBar`; when published, drop this delta and
   flip the shared builders to it.
+- `TabBar::segmented_capsule(bool)` opts into a capsule-shaped segmented
+  track and foreground-leaning selected fill. It propagates the same fill
+  and radius to `Tab`'s initial, disabled, and animated indicator paths;
+  capsule heights and spacing also scale with the window rem size, preserving
+  label clearance and indicator alignment at UI font zoom. The default leaves
+  upstream styling unchanged. VT Code supplies the recessed track through
+  the bar's normal styled background.
 
 And in `src/input/editor.rs` (composer input framing):
 
@@ -108,7 +115,7 @@ lint), re-apply the `pause_following_tail` addition, the
 `SidebarMenuItem` / `Tab` cursor changes, the `Select` trigger
 anchoring/width/outline contract, the `Button` open/selected paint
 separation, the `TabBar::keyboard_navigation` opt-out, the
-`Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
+`segmented_capsule` tab/bar styling opt-in, the `Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
 the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
 and the `CommandState::pending_selection_index` timing fix; then diff
 `src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,

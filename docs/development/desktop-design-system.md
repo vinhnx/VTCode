@@ -74,6 +74,14 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
   `.xsmall()` for a group whose whole role is quiet metadata.
 - An icon-only control needs an accessible name and a tooltip when its scope is not obvious.
 
+## Segmented choices
+
+Mutually exclusive choices use `desktop_segmented_tab_bar` and `segmented_choice_wrapper`. The shared bar uses a recessed,
+theme-derived capsule track and a contrasting rounded selection; the wrapper retains the single keyboard focus stop and
+arrow, Home, and End navigation. Document tabs remain folder tabs. Check both ends of a choice and font zoom when
+changing this recipe. Capsule height, selection height, padding, and gap scale with the UI font so the clipped label
+container retains a full line box; the selected indicator must match that container.
+
 ## Padding and nesting
 
 - Before adding `px`/`py`, compute the final visible inset including every child button's own padding.
@@ -93,7 +101,7 @@ These checks are part of the design system, not optional polish:
 - `view/tests/diff_card_alignment.rs` pins the inline card's leading/trailing spines, type scale, action sizes, hover
   stability, 24px font zoom, and the fixed icon slot around xsmall glyphs.
 - `view/tests/change_card_alignment.rs` pins the turn-files card's shared spine and 14px partial-status label.
-- `view/tests/design_system.rs` pins the compact-tag 12px type floor.
+- `view/tests/design_system.rs` pins the compact-tag 12px type floor and segmented label/indicator geometry at font zoom.
 - `view/tests/activity_summary.rs` and `tasks_viewer.rs` pin the inspector tab-owned inset and header type scale.
 - `view/tests/queue_render.rs` pins the queue header to the entry-card content inset.
 - `view/tests/output_surfaces.rs` pins standalone output text to the tool-title spine.

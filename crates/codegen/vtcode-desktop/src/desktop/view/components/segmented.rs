@@ -33,8 +33,11 @@ pub(in crate::desktop::view) fn desktop_folder_tab_bar(id: impl Into<gpui_kit::E
 /// (`keyboard_navigation(false)` in [`desktop_tab_bar`]), so callers wrap
 /// the bar in a focusable element with arrow/Home/End handling through
 /// [`segmented_choice_index`].
-pub(in crate::desktop::view) fn desktop_segmented_tab_bar(id: impl Into<gpui_kit::ElementId>) -> TabBar {
-    desktop_tab_bar(id, TabVariant::Segmented).small()
+pub(in crate::desktop::view) fn desktop_segmented_tab_bar(id: impl Into<gpui_kit::ElementId>, cx: &App) -> TabBar {
+    desktop_tab_bar(id, TabVariant::Segmented)
+        .small()
+        .segmented_capsule(true)
+        .bg(themes::segmented_capsule_track(&cx.theme().colors))
 }
 
 /// Clamped index a segmented choice should move to for a navigation keystroke,
@@ -84,6 +87,7 @@ pub(in crate::desktop::view) fn segmented_choice_wrapper(
         .test_support()
         .role(gpui_kit::Role::Group)
         .aria_label(label)
+        .rounded_full()
         .track_focus(&focus)
         .focus_visible(move |style| style.border_1().border_color(ring))
         // Kit's Tab stops mouse-down propagation, so a normal ancestor handler

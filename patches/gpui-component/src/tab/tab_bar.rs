@@ -64,6 +64,7 @@ pub struct TabBar {
     /// VT Code: render the tabs inside Kit's roving-focus list (default) or
     /// a plain container that leaves them pointer-only.
     keyboard_navigation: bool,
+    segmented_capsule: bool,
 }
 
 impl TabBar {
@@ -86,6 +87,7 @@ impl TabBar {
             menu: false,
             max_width: None,
             keyboard_navigation: true,
+            segmented_capsule: false,
         }
     }
 
@@ -110,6 +112,13 @@ impl TabBar {
     /// Set the Tab variant to Segmented, all children will inherit the variant.
     pub fn segmented(mut self) -> Self {
         self.variant = TabVariant::Segmented;
+        self
+    }
+
+    /// VT Code: use a capsule track with a foreground-leaning selected pill.
+    /// Applies only to the segmented variant; the default keeps Kit styling.
+    pub fn segmented_capsule(mut self, enabled: bool) -> Self {
+        self.segmented_capsule = enabled;
         self
     }
 
@@ -274,8 +283,18 @@ impl TabBar {
 
         let variant = self.variant;
         let size = self.size;
-        let inner_height = variant.inner_height(size);
-        let inner_radius = variant.inner_radius(size, cx);
+        let capsule = self.segmented_capsule && variant == TabVariant::Segmented;
+        let scale = if capsule {
+            super::tab::segmented_capsule_scale(window)
+        } else {
+            1.
+        };
+        let inner_height = variant.inner_height(size) * scale;
+        let inner_radius = if capsule {
+            cx.theme().radius_full()
+        } else {
+            variant.inner_radius(size, cx)
+        };
 
         let indicator = div()
             .absolute()
@@ -288,7 +307,11 @@ impl TabBar {
                     div()
                         .w_full()
                         .h(inner_height)
-                        .bg(cx.theme().tokens.background)
+                        .bg(if capsule {
+                            cx.theme().tokens.tab_bar_segmented
+                        } else {
+                            cx.theme().tokens.background
+                        })
                         .rounded(inner_radius)
                         .shadow(raised_shadow()),
                 ),
@@ -410,18 +433,31 @@ impl RenderOnce for TabBar {
                 (cx.theme().transparent.into(), padding, px(4.))
             }
             TabVariant::Segmented => {
+                let scale = if self.segmented_capsule {
+                    super::tab::segmented_capsule_scale(window)
+                } else {
+                    1.
+                };
                 let padding_x = match self.size {
                     Size::XSmall => px(2.),
                     Size::Small => px(3.),
                     _ => px(4.),
-                };
+                } * scale;
                 let padding = Edges {
                     left: padding_x,
                     right: padding_x,
                     ..Default::default()
                 };
 
-                (cx.theme().tokens.tab_bar_segmented.into(), padding, px(2.))
+                (
+                    if self.segmented_capsule {
+                        cx.theme().tokens.background.into()
+                    } else {
+                        cx.theme().tokens.tab_bar_segmented.into()
+                    },
+                    padding,
+                    px(2.) * scale,
+                )
             }
             TabVariant::Underline => {
                 // This gap is same as the tab inner_paddings
@@ -539,6 +575,7 @@ impl RenderOnce for TabBar {
                 .with_size(self.size);
             tab.indicator_active = has_indicator;
             tab.indicator_ready = indicator_ready;
+            tab.segmented_capsule = self.segmented_capsule && self.variant == TabVariant::Segmented;
             tab.indicator_epoch = indicator_epoch;
             tab.hovered = hovered_ix == Some(ix);
             tab.separator = self.variant == TabVariant::Folder
@@ -699,7 +736,13 @@ impl RenderOnce for TabBar {
                         )
                     },
                 )
-                .rounded(self.variant.tab_bar_radius(self.size, cx))
+                .rounded(
+                    if self.segmented_capsule && self.variant == TabVariant::Segmented {
+                        cx.theme().radius_full()
+                    } else {
+                        self.variant.tab_bar_radius(self.size, cx)
+                    },
+                )
                 .paddings(paddings)
                 .refine_style(&self.style)
                 .when_some(self.prefix, |this, prefix| this.child(prefix))
@@ -807,7 +850,13 @@ impl RenderOnce for TabBar {
                         )
                     },
                 )
-                .rounded(self.variant.tab_bar_radius(self.size, cx))
+                .rounded(
+                    if self.segmented_capsule && self.variant == TabVariant::Segmented {
+                        cx.theme().radius_full()
+                    } else {
+                        self.variant.tab_bar_radius(self.size, cx)
+                    },
+                )
                 .paddings(paddings)
                 .refine_style(&self.style)
                 .when_some(self.prefix, |this, prefix| this.child(prefix))

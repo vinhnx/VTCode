@@ -166,7 +166,7 @@ impl DesktopView {
                 let selected = scopes.iter().position(|scope| *scope == current).unwrap_or_default();
                 let choice_label: gpui_kit::SharedString =
                     format!("{}: {}", rust_i18n::t!("app.palette.title.prompt_history"), current.title()).into();
-                command.header(move |_, _, _| {
+                command.header(move |_, _, cx| {
                     let key_weak = scope_weak.clone();
                     let click_weak = scope_weak.clone();
                     let focus = focus.clone();
@@ -190,7 +190,7 @@ impl DesktopView {
                         },
                         ring,
                         choice_label,
-                        desktop_segmented_tab_bar("history-scope-segmented")
+                        desktop_segmented_tab_bar("history-scope-segmented", cx)
                             .selected_index(selected)
                             .on_click(move |index: &usize, _, cx| {
                                 let _updated = click_weak.update(cx, |view, cx| {

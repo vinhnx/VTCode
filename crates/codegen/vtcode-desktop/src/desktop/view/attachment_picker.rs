@@ -184,7 +184,7 @@ impl DesktopView {
             },
             ring,
             choice_label.into(),
-            desktop_segmented_tab_bar("attachment-picker-tabs-bar")
+            desktop_segmented_tab_bar("attachment-picker-tabs-bar", cx)
                 .selected_index(selected)
                 .on_click(cx.listener(|this, index: &usize, _, cx| {
                     this.set_attachment_picker_tab(

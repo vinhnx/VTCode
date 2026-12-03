@@ -19,7 +19,7 @@ use vtcode_ui::theme::{self, UiThemeColors};
 
 mod custom;
 mod fills;
-pub(super) use fills::{accented_button_shadows, button_inset_edges, elevated_card_shadows};
+pub(super) use fills::{accented_button_shadows, button_inset_edges, elevated_card_shadows, segmented_capsule_track};
 mod hairline;
 pub(super) use hairline::hairline;
 mod muted_text;
