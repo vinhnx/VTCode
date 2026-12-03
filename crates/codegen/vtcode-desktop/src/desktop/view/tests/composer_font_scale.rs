@@ -382,3 +382,52 @@ fn typography_survives_production_frame_reuse(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+/// The rem-scaled single-row policy deliberately falls back at large text
+/// sizes. Long labels must still truncate inside the composer instead of
+/// pushing controls past the column edge.
+#[gpui_kit::test]
+fn narrow_large_text_composer_keeps_long_labels_inside_the_column(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 600., 560.);
+    view.update(cx, |view, cx| {
+        view.preferences.ui_font_size = Some(24);
+        view.pane_layout.sidebar_open = false;
+        view.inspector.inspector_open = false;
+        view.configuration = Some(
+            serde_json::from_value(json!({
+                "provider": "openai", "model": "gpt-5.6-sol", "authenticated": true, "credentialSetupCommand": "",
+                "sandbox": "Auto-approve commands with an intentionally long policy label that must truncate",
+                "workspaceTrust": {"current": "full_auto"},
+                "sessionOptions": {"permissionMode": "ask", "mode": "long", "availableModes": [
+                    {"name":"long", "displayName":"An intentionally long agent mode display name that must truncate", "description":"Long"}
+                ], "reasoningEffort": "medium", "supportedEfforts": ["low", "medium", "high"]}
+            }))
+            .unwrap(),
+        );
+        view.apply_typography(cx);
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let frame = window.find("message-composer-frame").bounds();
+        for id in [
+            "composer-secondary-options",
+            "composer-policy",
+            "composer-policy-label",
+            "composer-mode",
+            "pick-model",
+            "composer-effort",
+            "send-prompt",
+        ] {
+            let control = window.find(id).bounds();
+            assert!(
+                control.left() >= frame.left() && control.right() <= frame.right() + px(1.),
+                "{id} stays inside the narrow composer at 24px: control={control:?} frame={frame:?}"
+            );
+        }
+        assert!(
+            window.find("pick-model").bounds().top() > window.find("composer-secondary-options").bounds().bottom(),
+            "large text keeps the wrapped footer fallback"
+        );
+    })
+    .unwrap();
+}

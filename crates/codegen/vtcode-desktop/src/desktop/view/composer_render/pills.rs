@@ -45,9 +45,34 @@ impl DesktopView {
         element: impl IntoElement,
         cx: &Context<Self>,
     ) -> AnyElement {
+        self.composer_trigger_pill_with_layout(pill, element, false, cx)
+    }
+
+    /// Flexible variant for the model trigger when the footer has room for a
+    /// single row. The wrapper shares the model button's width cap so a
+    /// wrapped trailing cluster stays grouped and popup click-away bounds do
+    /// not extend past the visible control. The wrapped fallback restores
+    /// shrinkable wrappers so long labels truncate at large text scales.
+    pub(super) fn composer_flexible_trigger_pill(
+        &self,
+        pill: ComposerPill,
+        element: impl IntoElement,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        self.composer_trigger_pill_with_layout(pill, element, true, cx)
+    }
+
+    fn composer_trigger_pill_with_layout(
+        &self,
+        pill: ComposerPill,
+        element: impl IntoElement,
+        flexible: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let view = cx.entity().downgrade();
         div()
             .min_w_0()
+            .when(flexible, |pill| pill.flex_1().max_w(px(COMPOSER_MODEL_MAX_WIDTH_PX)))
             .on_prepaint(move |bounds, _, cx| {
                 let _updated = view.update(cx, |view, _| view.composer_panel.composer_pill_bounds.set(pill, bounds));
             })

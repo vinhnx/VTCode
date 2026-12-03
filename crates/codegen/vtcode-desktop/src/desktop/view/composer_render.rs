@@ -8,6 +8,15 @@ use gpui_kit::base::ElementExt as _;
 pub(super) const COMPOSER_MIN_LINES: usize = 5;
 /// Row count of the tall editing surface, regardless of draft length.
 pub(super) const COMPOSER_EXPANDED_LINES: usize = 16;
+/// Conversation-column width at which all composer action labels fit on one
+/// row. Below this rem-scaled budget the footer keeps its wrapped fallback.
+const SINGLE_ROW_FOOTER_MIN_REMS: f32 = 40.;
+/// Minimum trailing cluster width: model label, effort, and send/cancel.
+const FOOTER_TRAILING_MIN_REMS: f32 = 15.;
+/// Shared cap for the model button and its flexible wrapper. Capping both
+/// keeps the wrapped trailing cluster grouped instead of leaving dead space
+/// between the model label and effort/send.
+const COMPOSER_MODEL_MAX_WIDTH_PX: f32 = 336.;
 
 /// The composer trigger pills whose popups anchor to them. Each pill
 /// records its window-space bounds at prepaint (see
@@ -330,6 +339,11 @@ impl DesktopView {
         // behind it instead of blocking, so the queue commit enables under
         // the same gates that let a submit through mid-turn.
         let can_queue = self.submit_allowed() && composer_gates_open && draft_ready;
+        // Below this rem-scaled budget the fixed labels and model suffix cannot
+        // all stay legible on one line. Keep the original wrapped fallback for
+        // narrow windows and large accessibility text sizes.
+        let single_row_footer =
+            self.conversation_column_width(window) >= SINGLE_ROW_FOOTER_MIN_REMS * window.rem_size().as_f32();
         let buttons = div()
             .w_full()
             .min_w_0()
@@ -348,6 +362,7 @@ impl DesktopView {
                     .items_center()
                     .gap_1()
                     .min_w_0()
+                    .when(single_row_footer, |options| options.flex_shrink_0())
                     .fade_in("composer-secondary-fade", cx.theme())
                     .child(self.composer_trigger_pill(ComposerPill::Attach, self.render_attach_button(cx), cx))
                     .child(self.composer_trigger_pill(ComposerPill::Policy, self.render_policy_button(cx), cx))
@@ -390,22 +405,35 @@ impl DesktopView {
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_composer_expanded(cx))),
                     ),
             );
+        let model_button = self.render_model_button(cx).max_w(px(COMPOSER_MODEL_MAX_WIDTH_PX));
+        let model_trigger = if single_row_footer {
+            self.composer_flexible_trigger_pill(
+                ComposerPill::Model,
+                model_button.flex_1().w_full().fade_in("pick-model-fade", cx.theme()),
+                cx,
+            )
+        } else {
+            self.composer_trigger_pill(ComposerPill::Model, model_button.fade_in("pick-model-fade", cx.theme()), cx)
+        };
         let mut model_actions = div()
             .min_w_0()
             .max_w_full()
             .flex()
             .flex_wrap()
+            .when(single_row_footer, |actions| {
+                actions
+                    // Reserve enough room for a recognizable model label plus
+                    // effort and send. If the leading controls need more space,
+                    // the whole trailing cluster wraps instead of collapsing
+                    // the model to a caret or splitting send onto a third row.
+                    .min_w(gpui_kit::rems(FOOTER_TRAILING_MIN_REMS))
+                    .flex_1()
+                    .flex_nowrap()
+                    .justify_end()
+            })
             .items_center()
             .gap_2()
-            .child(
-                self.composer_trigger_pill(
-                    ComposerPill::Model,
-                    self.render_model_button(cx)
-                        .max_w(px(336.))
-                        .fade_in("pick-model-fade", cx.theme()),
-                    cx,
-                ),
-            )
+            .child(model_trigger)
             .child(self.composer_trigger_pill(ComposerPill::Effort, self.render_effort_button(cx), cx));
         // Running cluster: the main action owns the one filled primary pill
         // in the composer while the option triggers stay quiet ghosts, so
