@@ -743,6 +743,7 @@ mod activity_summary;
 mod attachment_picker;
 mod backend_drain_notify;
 mod browser_navigation;
+mod change_card_alignment;
 mod changelog_viewer;
 mod chat_width;
 mod cli_handoff;

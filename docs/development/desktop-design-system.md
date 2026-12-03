@@ -78,6 +78,21 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
 - Rounded parents do not clip children in GPUI. Give nested surfaces their own radius or clip only when the design
   needs it.
 
+## Automated guards
+
+These checks are part of the design system, not optional polish:
+
+- `themes/layout.rs` const-asserts the title-spine and change-card-spine arithmetic at compile time.
+- `view/tests/diff_card_alignment.rs` pins the inline card's leading/trailing spines, type scale, action sizes, hover
+  stability, 24px font zoom, and the fixed icon slot around xsmall glyphs.
+- `view/tests/change_card_alignment.rs` pins the turn-files card's shared spine and 14px partial-status label.
+- `view/tests/queue_render.rs` pins the queue header to the entry-card content inset.
+- `view/tests/output_surfaces.rs` pins standalone output text to the tool-title spine.
+- `view/tests/transcript_readability.rs` checks turn-files card geometry at 16px and 24px in normal and zen modes.
+
+When a shared recipe changes, update its token or helper first, then update the corresponding geometry test in the same
+change. A screenshot alone is not evidence that a one-pixel drift is fixed.
+
 ## Verification checklist
 
 A UI geometry change is not complete until headless geometry assertions pass. Add stable `.id(...).test_support()`

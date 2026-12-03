@@ -68,13 +68,23 @@ pub(super) fn render_turn_files_card(
                 .items_center()
                 .gap_2()
                 .text_size(themes::layout::typography::ROW)
-                .child(div().min_w_0().font_semibold().text_color(colors.foreground).child(title))
+                .child(
+                    div()
+                        .id(format!("turn-files-title-{}", item.id))
+                        .test_support()
+                        .min_w_0()
+                        .font_semibold()
+                        .text_color(colors.foreground)
+                        .child(title),
+                )
                 .when_some(item.turn_file_totals, |summary, (added, deleted)| {
                     summary.child(change_counts(added, deleted, &colors))
                 })
                 .when(item.turn_files_incomplete, |summary| {
                     summary.child(
                         div()
+                            .id(format!("turn-files-status-{}", item.id))
+                            .test_support()
                             .min_w_0()
                             .text_size(themes::layout::typography::ROW)
                             .text_color(muted)
@@ -150,6 +160,8 @@ pub(super) fn render_turn_files_card(
                                 .text_size(themes::layout::typography::ROW)
                                 .child(
                                     div()
+                                        .id(format!("turn-file-path-{}-{path}", item.id))
+                                        .test_support()
                                         .min_w_0()
                                         .flex_1()
                                         .flex()
