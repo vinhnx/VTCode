@@ -309,6 +309,41 @@ fn gemini3_flash_extended_thinking_levels() {
 }
 
 #[test]
+fn nano_banana_reasoning_effort_matches_catalog_levels() {
+    use vtcode_config::constants::models;
+    use vtcode_config::models::Provider;
+    use vtcode_config::types::ReasoningEffortLevel;
+
+    let model = models::google::GEMINI_NANO_BANANA_2_1;
+    assert!(Provider::Gemini.supports_reasoning_effort(model));
+    assert!(GeminiProvider::supports_extended_thinking(model));
+    assert_eq!(GeminiProvider::max_input_tokens(model), 131_072);
+    assert_eq!(GeminiProvider::max_output_tokens(model), 32_768);
+    assert_eq!(GeminiProvider::supported_thinking_levels(model), vec!["minimal", "medium", "high"]);
+
+    let provider = GeminiProvider::new("test-key".to_string());
+    for (effort, expected_level) in [
+        (ReasoningEffortLevel::Minimal, "minimal"),
+        (ReasoningEffortLevel::Medium, "medium"),
+        (ReasoningEffortLevel::High, "high"),
+    ] {
+        let request = LLMRequest {
+            messages: vec![Message::user("generate an image".to_string())].into(),
+            model: model.to_string(),
+            reasoning_effort: Some(effort),
+            ..Default::default()
+        };
+        let gemini_request = provider.convert_to_gemini_request(&request).expect("request conversion");
+        let level = gemini_request
+            .generation_config
+            .and_then(|config| config.thinking_config)
+            .and_then(|config| config.thinking_level)
+            .expect("thinking level should be emitted");
+        assert_eq!(level, expected_level);
+    }
+}
+
+#[test]
 fn gemini4_argon_medium_thinking_mapping() {
     use vtcode_config::constants::models;
     use vtcode_config::types::ReasoningEffortLevel;

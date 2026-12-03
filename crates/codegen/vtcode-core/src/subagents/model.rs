@@ -322,7 +322,7 @@ fn alias_model_for_provider(parent_provider: &str, alias: &str, parent_model: &s
         },
         Some(Provider::Gemini) => match alias.to_ascii_lowercase().as_str() {
             "haiku" => models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
-            _ => models::google::GEMINI_3_7_FLASH.to_string(),
+            _ => models::google::DEFAULT_MODEL.to_string(),
         },
         _ => parent_model.to_string(),
     }

@@ -178,12 +178,14 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 
 - **Official docs:** [Gemini API models](https://ai.google.dev/gemini-api/docs/models) ·
   [Gemini 4 Carbon](https://ai.google.dev/gemini-api/docs/models/gemini-4-carbon) ·
+  [Gemini deprecations](https://aistudio.google.com/docs/deprecations) ·
   [Gemini 4 Argon](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon) ·
   [Gemini 4 Neon](https://ai.google.dev/gemini-api/docs/models/gemini-4-neon) ·
   [Gemini 4 Hydrogen](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen) ·
-  [Gemini 3.7 Flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash)
+  [Gemini 3.8 Flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) ·
+  [Gemini Nano Banana 2.1](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1)
 - **Provider key:** `gemini` (env: `GEMINI_API_KEY` or `GOOGLE_API_KEY`)
-- **Default model:** `gemini-3-flash-preview`
+- **Default model:** `gemini-3.8-flash`
 - **Curated models:**
   - `gemini-4-neon` — frontier intelligence with fast end-to-end task completion across complex software engineering,
     knowledge work, and science, unified 1M context window (input, thinking, and output share one window), 64K sync
@@ -203,14 +205,18 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
     Explicit `cachedContents` is not supported; implicit caching applies automatically, and VT Code's
     `[prompt_cache] mode = "explicit"` setting is ignored for this model (requests use the implicit shape). Sampling
     parameters (`temperature`, `top_p`, `top_k`) are ignored by the API.
-  - `gemini-4-argon` — flagship reasoning model, unified 1M context window (input, thinking, and output share one
-    window), 64K sync output, tunable thinking (low/medium/high, medium default). Explicit `cachedContents` is not
-    supported; implicit caching applies automatically, and VT Code's `[prompt_cache] mode = "explicit"` setting is
-    ignored for this model (requests use the implicit shape). Sampling parameters (`temperature`, `top_p`, `top_k`) are
-    ignored by the API.
+  - `gemini-4-argon` — deprecated. Effective December 15, 2026, requests automatically route to `gemini-4-carbon` at
+    Carbon rates; use Carbon instead. Before then, it was a flagship reasoning model with a unified 1M context window
+    (input, thinking, and output share one window), 64K sync output, tunable thinking (low/medium/high, medium default).
+    Explicit `cachedContents` is not supported; implicit caching applies automatically, and VT Code's
+    `[prompt_cache] mode = "explicit"` setting is ignored for this model (requests use the implicit shape). Sampling
+    parameters (`temperature`, `top_p`, `top_k`) are ignored by the API.
   - `gemini-3.8-flash` — most intelligent Flash for long-horizon SWE and agents, 1M context, tunable thinking
     (low/medium/high)
   - `gemini-3.6-flash` — flash model with improved reasoning and efficiency, 1M context
+- **Nano Banana 2.1 output limitation:** Google’s API can return generated images, but VT Code currently cannot surface
+  image artifacts. If Gemini returns image data, VT Code returns an explicit unsupported-output error rather than
+  silently discarding it. The model remains listed with Google’s API capabilities; text output is still supported.
 - **Features:** Streaming, tool calls, structured output, image/video/audio input, context caching, code execution, and
   configurable reasoning effort
 - **Hard-prompt timeouts:** Argon at `high` thinking can take several minutes per turn. If long reasoning turns time

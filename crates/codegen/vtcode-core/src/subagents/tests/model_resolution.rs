@@ -23,6 +23,14 @@ fn resolve_subagent_model_maps_aliases() {
     assert_eq!(resolved.as_str(), models::anthropic::CLAUDE_SONNET_5);
 }
 #[test]
+fn resolve_gemini_subagent_alias_uses_stable_provider_default() {
+    let cfg = VTCodeConfig::default();
+    let resolved = resolve_subagent_model(&cfg, models::google::DEFAULT_MODEL, "gemini", Some("sonnet"), "worker")
+        .expect("resolve Gemini alias");
+
+    assert_eq!(resolved.as_str(), models::google::DEFAULT_MODEL);
+}
+#[test]
 fn resolve_subagent_model_defaults_to_parent_when_omitted() {
     let cfg = VTCodeConfig::default();
     let resolved = resolve_subagent_model(&cfg, models::ollama::GPT_OSS_120B_CLOUD, "ollama", None, "worker")

@@ -59,7 +59,7 @@ pub(crate) fn gemini_presets() -> Vec<ModelPreset> {
             model: "gemini-4-argon".to_string(),
             display_name: "Gemini 4 Argon".to_string(),
             description:
-                "Flagship reasoning model for the hardest coding, agentic, math, and science problems with a unified 1M context window and long decode"
+                "Deprecated: effective December 15, 2026, requests automatically route to Gemini 4 Carbon at Carbon rates; use Gemini 4 Carbon instead. Former flagship reasoning model for the hardest coding, agentic, math, and science problems with a unified 1M context window and long decode"
                     .to_string(),
             provider: Provider::Gemini,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
@@ -80,7 +80,7 @@ pub(crate) fn gemini_presets() -> Vec<ModelPreset> {
             provider: Provider::Gemini,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
             supported_reasoning_efforts: reasoning_ladder_low_medium_high_verbose(),
-            is_default: false,
+            is_default: true,
             upgrade: None,
             show_in_picker: true,
             supported_in_api: true,
@@ -94,7 +94,7 @@ pub(crate) fn gemini_presets() -> Vec<ModelPreset> {
             provider: Provider::Gemini,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
             supported_reasoning_efforts: reasoning_ladder_low_medium_high_verbose(),
-            is_default: true,
+            is_default: false,
             upgrade: None,
             show_in_picker: true,
             supported_in_api: true,

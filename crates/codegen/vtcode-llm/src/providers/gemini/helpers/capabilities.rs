@@ -27,7 +27,9 @@ impl GeminiProvider {
 
     /// Get maximum input token limit for a model
     pub fn max_input_tokens(model: &str) -> usize {
-        if model.contains("gemini-4-neon")
+        if model == models::google::GEMINI_NANO_BANANA_2_1 {
+            131_072
+        } else if model.contains("gemini-4-neon")
             || model.contains("gemini-4-hydrogen")
             || model.contains("gemini-4-carbon")
             || model.contains("gemini-4-argon")
@@ -44,7 +46,9 @@ impl GeminiProvider {
 
     /// Get maximum output token limit for a model
     pub fn max_output_tokens(model: &str) -> usize {
-        if model.contains("3") || model.contains("4") {
+        if model == models::google::GEMINI_NANO_BANANA_2_1 {
+            32_768
+        } else if model.contains("3") || model.contains("4") {
             65_536 // 65K tokens for Gemini 3 and 4 models
         } else {
             8_192 // Conservative default
@@ -52,10 +56,12 @@ impl GeminiProvider {
     }
 
     /// Check if model supports extended thinking levels (minimal, medium)
-    /// Only Gemini 3 Flash Preview supports the `minimal` level; stable
+    /// Gemini 3 Flash Preview and Nano Banana 2.1 support `minimal`; stable
     /// Gemini 3.7/3.8 Flash support low/medium/high with medium as default.
     pub(crate) fn supports_extended_thinking(model: &str) -> bool {
-        model.contains("gemini-3-flash-preview")
+        models::google::EXTENDED_THINKING_MODELS
+            .iter()
+            .any(|supported_model| model.contains(supported_model))
     }
 
     /// Determine whether a Gemini model uses the latest API behavior that
@@ -93,8 +99,11 @@ impl GeminiProvider {
     /// Gemini 3.8 Flash: low, medium (default), high — `minimal` is not supported and will error.
     /// Gemini 4 Argon/Carbon: low, medium (default), high.
     /// Gemini 4 Neon/Hydrogen: low, medium, high (default), xhigh.
+    /// Gemini Nano Banana 2.1: minimal, medium, high.
     pub(crate) fn supported_thinking_levels(model: &str) -> Vec<&'static str> {
-        if model.contains("gemini-3-flash-preview") {
+        if model == models::google::GEMINI_NANO_BANANA_2_1 {
+            vec!["minimal", "medium", "high"]
+        } else if model.contains("gemini-3-flash-preview") {
             // Preview supports all levels including minimal
             vec!["minimal", "low", "medium", "high"]
         } else if models::google::XHIGH_THINKING_MODELS.contains(&model) {

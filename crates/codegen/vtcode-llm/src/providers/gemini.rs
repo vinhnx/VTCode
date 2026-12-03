@@ -31,6 +31,9 @@ use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, GeminiPromptCacheMode, GeminiPromptCacheSettings, PromptCachingConfig};
 use vtcode_config::types::ReasoningEffortLevel;
 
+pub(crate) const UNSUPPORTED_MEDIA_OUTPUT_MESSAGE: &str =
+    "Gemini returned non-text media output, which VT Code cannot surface yet.";
+
 use super::common::{extract_prompt_cache_settings, override_base_url, resolve_model};
 use super::error_handling::{format_network_error, format_parse_error, is_rate_limit_error};
 

@@ -28,6 +28,43 @@ fn test_streaming_config_default() {
 }
 
 #[test]
+fn process_candidate_rejects_inline_image_output() {
+    let processor = StreamingProcessor::new();
+    let candidate = StreamingCandidate {
+        content: Content {
+            role: "model".to_string(),
+            parts: vec![
+                Part::Text {
+                    text: "partial text".to_string(),
+                    thought_signature: None,
+                },
+                Part::InlineData {
+                    inline_data: super::super::super::models::InlineData {
+                        mime_type: "image/png".to_string(),
+                        data: "image-payload-sentinel".to_string(),
+                    },
+                },
+            ],
+        },
+        finish_reason: None,
+        index: Some(0),
+    };
+    let mut chunks = Vec::new();
+    let mut on_chunk = |chunk: &str| {
+        chunks.push(chunk.to_string());
+        Ok(())
+    };
+
+    let error = processor
+        .process_candidate(&candidate, &mut on_chunk)
+        .expect_err("image output must not be silently discarded");
+
+    assert!(matches!(&error, StreamingError::ContentError { message } if message.contains("cannot surface yet")));
+    assert!(!error.to_string().contains("image-payload-sentinel"));
+    assert!(chunks.is_empty(), "unsupported image output should not expose partial text from the same candidate");
+}
+
+#[test]
 fn test_handles_back_to_back_data_lines_without_blank_lines() {
     let mut processor = StreamingProcessor::new();
     let mut accumulated = StreamingResponse { candidates: Vec::new(), usage_metadata: None };

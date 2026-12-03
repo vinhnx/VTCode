@@ -5,6 +5,7 @@
 
 use super::super::models::{Content, Part};
 use super::{StreamingCandidate, StreamingError, StreamingMetrics, StreamingResponse};
+use crate::providers::gemini::UNSUPPORTED_MEDIA_OUTPUT_MESSAGE;
 use futures::stream::StreamExt;
 use reqwest::Response;
 use serde_json::Value;
@@ -481,6 +482,17 @@ impl StreamingProcessor {
     where
         F: FnMut(&str) -> Result<(), StreamingError>,
     {
+        if candidate
+            .content
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::InlineData { .. }))
+        {
+            return Err(StreamingError::ContentError {
+                message: UNSUPPORTED_MEDIA_OUTPUT_MESSAGE.to_owned(),
+            });
+        }
+
         let mut _has_valid_content = false;
 
         if candidate.finish_reason.is_some() {
@@ -497,7 +509,9 @@ impl StreamingProcessor {
                     }
                 }
                 Part::InlineData { .. } => {
-                    _has_valid_content = true;
+                    return Err(StreamingError::ContentError {
+                        message: UNSUPPORTED_MEDIA_OUTPUT_MESSAGE.to_owned(),
+                    });
                 }
                 Part::FunctionCall { .. } => {
                     // Function calls are handled separately in the tool execution flow

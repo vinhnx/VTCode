@@ -118,6 +118,7 @@ fn test_model_providers() {
 #[test]
 fn test_provider_defaults() {
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
+    assert_eq!(model_helpers::default_for("google"), Some(models::google::DEFAULT_MODEL));
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus55);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
@@ -457,6 +458,17 @@ fn test_generated_model_capability_lookup() {
     let gemini_catalog = model_catalog_entry("google", "gemini-3.8-flash").expect("gemini-3.8-flash metadata");
     assert_eq!(gemini_catalog.provider, "gemini");
     assert_eq!(gemini_catalog.context_window, 1_048_576);
+    let gemini_37_alias = model_catalog_entry("google", "gemini-3.7-flash").expect("Gemini 3.7 alias metadata");
+    assert!(gemini_37_alias.description.contains("automatically route to gemini-3.8-flash"));
+
+    let nano_banana =
+        model_catalog_entry("google", models::google::GEMINI_NANO_BANANA_2_1).expect("Nano Banana 2.1 metadata");
+    assert_eq!(nano_banana.context_window, 131_072);
+    assert!(!nano_banana.tool_call);
+    assert_eq!(nano_banana.input_modalities, &["text", "image", "video", "pdf"]);
+    assert_eq!(nano_banana.reasoning_efforts, &["minimal", "medium", "high"]);
+    assert!(models::google::IMAGE_GENERATION_MODELS.contains(&models::google::GEMINI_NANO_BANANA_2_1));
+    assert!(model_catalog_entry("google", "gemini-3-pro-image-preview").is_none());
 
     let nvidia_catalog = model_catalog_entry("nvidia", models::nvidia::DEFAULT_MODEL).expect("NVIDIA metadata");
     assert_eq!(nvidia_catalog.context_window, 1_000_000);

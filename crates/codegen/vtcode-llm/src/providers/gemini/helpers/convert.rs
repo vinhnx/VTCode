@@ -94,6 +94,15 @@ impl GeminiProvider {
             });
         }
 
+        if candidate
+            .content
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::InlineData { .. }))
+        {
+            return Err(unsupported_media_output_error());
+        }
+
         let raw_parts = candidate.content.parts.clone();
         let mut text_content = String::new();
         let mut tool_calls = Vec::new();
@@ -110,7 +119,7 @@ impl GeminiProvider {
                         last_text_thought_signature = thought_signature;
                     }
                 }
-                Part::InlineData { .. } => {}
+                Part::InlineData { .. } => return Err(unsupported_media_output_error()),
                 Part::FunctionCall { function_call, thought_signature } => {
                     let call_id = function_call
                         .id
@@ -202,6 +211,9 @@ impl GeminiProvider {
 
         for output in response.outputs {
             match output.output_type.as_str() {
+                output_type if output_type.starts_with("image") => {
+                    return Err(unsupported_media_output_error());
+                }
                 "text" => {
                     if let Some(text) = output.text {
                         text_content.push_str(&text);
@@ -457,6 +469,11 @@ impl GeminiProvider {
             }
         }
     }
+}
+
+fn unsupported_media_output_error() -> LLMError {
+    let message = error_display::format_llm_error("Gemini", UNSUPPORTED_MEDIA_OUTPUT_MESSAGE);
+    LLMError::Provider { message, metadata: None }
 }
 
 fn interaction_object(payload: &Value) -> Result<&Map<String, Value>, LLMError> {

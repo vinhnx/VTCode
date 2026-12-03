@@ -180,6 +180,39 @@ fn interaction_stream_payload_reconstructs_text_reasoning_and_tool_calls() {
 }
 
 #[test]
+fn interaction_stream_rejects_image_outputs() {
+    let mut state = InteractionStreamState::default();
+    GeminiProvider::apply_interaction_stream_payload(
+        &mut state,
+        &json!({
+            "event_type": "content.start",
+            "index": 0,
+            "content": {
+                "type": "image"
+            }
+        }),
+    )
+    .expect("image output event should be recorded");
+    GeminiProvider::apply_interaction_stream_payload(
+        &mut state,
+        &json!({
+            "event_type": "interaction.complete",
+            "interaction": {
+                "id": "interaction_image_1",
+                "status": "completed"
+            }
+        }),
+    )
+    .expect("completion event should be recorded");
+
+    let error =
+        GeminiProvider::finalize_interaction_stream_state(state, models::google::GEMINI_NANO_BANANA_2_1.to_string())
+            .expect_err("interaction image output must fail explicitly");
+
+    assert!(matches!(error, LLMError::Provider { message, .. } if message.contains("cannot surface yet")));
+}
+
+#[test]
 fn validate_request_rejects_store_false_with_previous_interaction_id() {
     let provider = GeminiProvider::new("test-key".to_string());
     let request = LLMRequest {

@@ -165,6 +165,64 @@ fn convert_from_gemini_response_extracts_tool_calls() {
 }
 
 #[test]
+fn convert_from_gemini_response_rejects_image_output_without_exposing_payload() {
+    let response = GenerateContentResponse {
+        candidates: vec![Candidate {
+            content: Content {
+                role: "model".to_string(),
+                parts: vec![Part::InlineData {
+                    inline_data: wire::InlineData {
+                        mime_type: "image/png".to_string(),
+                        data: "image-payload-sentinel".to_string(),
+                    },
+                }],
+            },
+            finish_reason: Some("STOP".to_string()),
+        }],
+        prompt_feedback: None,
+        usage_metadata: None,
+    };
+
+    let error =
+        GeminiProvider::convert_from_gemini_response(response, models::google::GEMINI_NANO_BANANA_2_1.to_string())
+            .expect_err("image output must fail explicitly");
+
+    match error {
+        LLMError::Provider { message, .. } => {
+            assert!(message.contains("cannot surface yet"));
+            assert!(!message.contains("image-payload-sentinel"));
+        }
+        other => panic!("expected provider error, got {other:?}"),
+    }
+}
+
+#[test]
+fn convert_from_interaction_response_rejects_image_output() {
+    let response = Interaction {
+        id: "interaction_1".to_string(),
+        model: models::google::GEMINI_NANO_BANANA_2_1.to_string(),
+        status: Some("completed".to_string()),
+        outputs: vec![InteractionOutput {
+            output_type: "image".to_string(),
+            text: None,
+            summary: None,
+            id: None,
+            name: None,
+            arguments: None,
+            signature: None,
+            function_call: None,
+        }],
+        usage: None,
+    };
+
+    let error =
+        GeminiProvider::convert_from_interaction_response(response, models::google::GEMINI_NANO_BANANA_2_1.to_string())
+            .expect_err("interaction image output must fail explicitly");
+
+    assert!(matches!(error, LLMError::Provider { message, .. } if message.contains("cannot surface yet")));
+}
+
+#[test]
 fn convert_to_gemini_request_keeps_apply_patch_as_function_tool() {
     let provider = GeminiProvider::new("test-key".to_string());
     let request = LLMRequest {

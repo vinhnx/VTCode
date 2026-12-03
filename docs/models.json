@@ -8,7 +8,7 @@
     "api": "https://generativelanguage.googleapis.com/v1beta",
     "name": "Google Gemini",
     "doc": "https://ai.google.dev/gemini-api/docs/models",
-    "default_model": "gemini-3.7-flash",
+    "default_model": "gemini-3.8-flash",
     "models": {
       "gemini-4-neon": {
         "id": "gemini-4-neon",
@@ -141,7 +141,7 @@
       "gemini-4-argon": {
         "id": "gemini-4-argon",
         "name": "Gemini 4 Argon",
-        "description": "Flagship reasoning model for the hardest coding, agentic, math, and science problems with a unified 1M context window, long decode up to 1M output tokens, and tunable thinking (low, medium, high)",
+        "description": "Deprecated: effective December 15, 2026, requests automatically route to Gemini 4 Carbon at Carbon rates. Use gemini-4-carbon instead. Former flagship reasoning model for the hardest coding, agentic, math, and science problems with a unified 1M context window, long decode up to 1M output tokens, and tunable thinking (low, medium, high)",
         "version": "stable",
         "reasoning": true,
         "tool_call": true,
@@ -256,7 +256,7 @@
       "gemini-3.7-flash": {
         "id": "gemini-3.7-flash",
         "name": "Gemini 3.7 Flash",
-        "description": "Flash model with 1M context and tunable thinking levels (low, medium, high)",
+        "description": "Legacy alias: no longer selectable in AI Studio; API requests automatically route to gemini-3.8-flash. Configure gemini-3.8-flash directly. Flash model with 1M context and tunable thinking levels (low, medium, high)",
         "version": "stable",
         "reasoning": true,
         "tool_call": true,
@@ -325,36 +325,39 @@
           "high"
         ]
       },
-      "gemini-3-pro-image-preview": {
-        "id": "gemini-3-pro-image-preview",
-        "name": "Gemini 3 Pro Image Preview",
-        "description": "Nano Banana Pro is a sophisticated reasoning-driven engine for professional-grade image editing and generation, offering studio-quality precision and advanced creative control",
-        "version": "preview",
+      "gemini-nano-banana-2.1": {
+        "id": "gemini-nano-banana-2.1",
+        "name": "Gemini Nano Banana 2.1",
+        "description": "Stable, high-efficiency image generation and conversational editing model with improved visual quality, prompt adherence, character consistency, and text rendering. VT Code currently returns an explicit error when the API responds with generated image data because it cannot surface image artifacts.",
+        "version": "stable",
         "reasoning": true,
         "tool_call": false,
         "modalities": {
           "input": [
+            "text",
             "image",
-            "text"
+            "video",
+            "pdf"
           ],
           "output": [
             "image",
             "text"
           ]
         },
-        "context": 65536,
+        "context": 131072,
         "output_tokens": 32768,
         "capabilities": {
           "caching": false,
           "code_execution": false,
           "batch_api": true,
-          "structured_output": true,
+          "structured_output": false,
           "search_grounding": true,
           "url_context": false,
           "thinking": true
         },
         "reasoning_efforts": [
-          "low",
+          "minimal",
+          "medium",
           "high"
         ]
       }

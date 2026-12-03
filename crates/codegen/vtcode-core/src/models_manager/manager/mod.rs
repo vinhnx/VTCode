@@ -35,9 +35,6 @@ const LEGACY_MODEL_CACHE_FILE: &str = "models_cache.json";
 /// Default cache TTL (2 minutes)
 const DEFAULT_MODEL_CACHE_TTL: Duration = Duration::from_secs(120);
 
-/// Default model for Gemini provider
-const GEMINI_DEFAULT_MODEL: &str = "gemini-3-flash-preview";
-
 /// Default model id for a provider: newest top-tier flagship at runtime,
 /// falling back to the pinned constant (identical by anti-rot test).
 fn flagship_or(provider: Provider, fallback: &str) -> String {
@@ -472,7 +469,7 @@ impl ModelsManager {
 
         // Fall back to hardcoded defaults
         match provider {
-            Provider::Gemini => GEMINI_DEFAULT_MODEL.to_string(),
+            Provider::Gemini => models::google::DEFAULT_MODEL.to_string(),
             Provider::OpenAI => flagship_or(Provider::OpenAI, models::openai::DEFAULT_MODEL),
             Provider::Anthropic => flagship_or(Provider::Anthropic, models::anthropic::DEFAULT_MODEL),
             Provider::Copilot => models::copilot::DEFAULT_MODEL.to_string(),
@@ -505,7 +502,7 @@ impl ModelsManager {
     /// Get model offline (without network) for testing
     #[cfg(test)]
     pub fn get_model_offline(model: Option<&str>) -> String {
-        model.unwrap_or(GEMINI_DEFAULT_MODEL).to_string()
+        model.unwrap_or(models::google::DEFAULT_MODEL).to_string()
     }
 
     /// Construct model family offline for testing

@@ -26,7 +26,12 @@ async fn test_list_models_for_provider() {
 async fn test_get_model_with_default() {
     let manager = ModelsManager::with_provider(Provider::Gemini);
     let model = manager.get_model(None).await;
-    assert!(!model.is_empty());
+    assert_eq!(model, models::google::DEFAULT_MODEL);
+}
+
+#[test]
+fn gemini_offline_default_matches_the_stable_provider_default() {
+    assert_eq!(ModelsManager::get_model_offline(None), models::google::DEFAULT_MODEL);
 }
 
 #[tokio::test]

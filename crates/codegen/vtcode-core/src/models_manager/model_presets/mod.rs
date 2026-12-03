@@ -309,6 +309,12 @@ mod tests {
         assert!(
             presets
                 .iter()
+                .any(|preset| preset.model == crate::config::constants::models::google::DEFAULT_MODEL
+                    && preset.is_default)
+        );
+        assert!(
+            presets
+                .iter()
                 .any(|p| p.id == "gemini-4-carbon" && p.context_window == Some(1_048_576) && p.show_in_picker)
         );
     }
