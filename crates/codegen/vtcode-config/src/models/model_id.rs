@@ -316,6 +316,8 @@ pub enum ModelId {
     LlamaCppGptOss20b,
 
     // MiniMax models
+    /// MiniMax M4 - natively multimodal flagship with 1M context and tunable thinking depth
+    MinimaxM4,
     /// MiniMax-M3 - Frontier multimodal coding model with 1M context
     MinimaxM3,
     /// MiniMax-M3.1-Flash - Latest ultra-efficient multimodal model via OpenRouter

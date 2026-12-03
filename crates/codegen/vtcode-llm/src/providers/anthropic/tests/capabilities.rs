@@ -31,6 +31,7 @@ fn test_supports_vision() {
     assert!(supports_vision("claude-3-opus", models::anthropic::DEFAULT_MODEL));
     assert!(supports_vision("claude-4-sonnet", models::anthropic::DEFAULT_MODEL));
     assert!(supports_vision(models::minimax::MINIMAX_M3_1_FLASH, models::anthropic::DEFAULT_MODEL));
+    assert!(supports_vision(models::minimax::MINIMAX_M4, models::anthropic::DEFAULT_MODEL));
 }
 
 #[test]
@@ -45,6 +46,7 @@ fn test_effective_context_size() {
     assert_eq!(effective_context_size("claude-haiku-4-5-latest"), 200_000);
     assert_eq!(effective_context_size("claude-3-opus"), 200_000);
     assert_eq!(effective_context_size(models::minimax::MINIMAX_M3_1_FLASH), 1_000_000);
+    assert_eq!(effective_context_size(models::minimax::MINIMAX_M4), 1_000_000);
 }
 
 #[test]

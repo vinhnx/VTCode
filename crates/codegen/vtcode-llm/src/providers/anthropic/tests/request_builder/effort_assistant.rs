@@ -44,6 +44,18 @@ fn test_convert_to_anthropic_format_minimax_m31_flash_uses_adaptive_effort() {
 }
 
 #[test]
+fn test_convert_to_anthropic_format_minimax_m4_uses_adaptive_effort() {
+    use vtcode_config::types::ReasoningEffortLevel;
+
+    let payload = adaptive_effort_payload(models::minimax::MINIMAX_M4, None, None);
+    assert_eq!(payload["output_config"]["effort"], "max");
+    assert!(payload.get("thinking").is_some());
+
+    let payload = adaptive_effort_payload(models::minimax::MINIMAX_M4, Some(ReasoningEffortLevel::Low), None);
+    assert_eq!(payload["output_config"]["effort"], "low");
+}
+
+#[test]
 fn test_convert_to_anthropic_format_honors_explicit_configured_effort() {
     use vtcode_config::types::ReasoningEffortLevel;
 

@@ -320,6 +320,19 @@ mod tests {
     }
 
     #[test]
+    fn minimax_m4_is_available_in_the_model_picker() {
+        let preset = presets_for_provider(Provider::Minimax)
+            .into_iter()
+            .find(|preset| preset.model == "MiniMax-M4")
+            .expect("MiniMax M4 preset exists");
+
+        assert!(preset.show_in_picker);
+        assert!(!preset.is_default);
+        assert_eq!(preset.default_reasoning_effort, ReasoningEffortLevel::Max);
+        assert_eq!(preset.context_window, Some(1_000_000));
+    }
+
+    #[test]
     fn model_info_converts_to_preset() {
         let info = ModelInfo {
             slug: "test-model".to_string(),

@@ -1826,9 +1826,33 @@
     "env": [
       "MINIMAX_API_KEY"
     ],
-    "api": "https://api.minimax.chat/v1",
-    "doc": "https://platform.minimaxi.com/document/ChatCompletion%20V2",
+    "api": "https://api.minimax.io/anthropic",
+    "doc": "https://platform.minimax.io/docs",
     "models": {
+      "MiniMax-M4": {
+        "id": "MiniMax-M4",
+        "name": "MiniMax M4",
+        "description": "2.74T-parameter natively multimodal flagship with 66B active parameters per token and a 1M-token context window",
+        "reasoning": true,
+        "reasoning_efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000
+      },
       "MiniMax-M3": {
         "id": "MiniMax-M3",
         "name": "MiniMax-M3",

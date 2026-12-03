@@ -13,7 +13,7 @@ use vtcode_config::constants::models::anthropic;
 
 use super::super::capabilities::{
     ClaudeThinkingProfile, claude_thinking_profile, default_max_tokens_for_model, default_thinking_display,
-    effort_is_at_most_high, effort_str_is_at_most_high, is_minimax_m31_flash, matches_model, resolve_model_name,
+    effort_is_at_most_high, effort_str_is_at_most_high, is_minimax_effort_model, matches_model, resolve_model_name,
     supports_reasoning_effort, supports_thinking_display_updates,
 };
 
@@ -196,15 +196,15 @@ pub(crate) fn build_thinking_config(
     let profile = claude_thinking_profile(resolved_model, default_model);
     let display = resolve_thinking_display(request, anthropic_config, resolved_model, default_model);
 
-    // MiniMax-M3.1-Flash always thinks and accepts no `disabled` config; its
-    // depth is controlled exclusively through `output_config.effort`. Emit
-    // adaptive thinking so the request builder attaches the effort payload,
-    // and ignore any legacy manual budget instead of sending `budget_tokens`.
-    if is_minimax_m31_flash(resolved_model) {
+    // MiniMax M3.1 Flash and M4 always think and accept no `disabled` config;
+    // their depth is controlled through `output_config.effort`. Emit adaptive
+    // thinking and ignore any legacy manual budget instead of sending
+    // `budget_tokens`.
+    if is_minimax_effort_model(resolved_model) {
         if !anthropic_config.extended_thinking_enabled {
             tracing::warn!(
                 model = %resolved_model,
-                "extended_thinking_enabled=false ignored: MiniMax-M3.1-Flash always thinks"
+                "extended_thinking_enabled=false ignored: MiniMax always-on thinking model"
             );
         }
         return Ok((Some(ThinkingConfig::Adaptive { display }), None));

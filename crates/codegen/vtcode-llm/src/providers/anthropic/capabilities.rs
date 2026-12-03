@@ -67,13 +67,13 @@ const ANTHROPIC_EFFORTS_UP_TO_XHIGH_AND_MAX: &[&str] = &[
     reasoning::MAX,
 ];
 
-/// MiniMax M3.1 Flash accepts every effort level and defaults to `max`.
-const MINIMAX_M31_EFFORTS: &[&str] = ANTHROPIC_EFFORTS_UP_TO_XHIGH_AND_MAX;
+/// MiniMax M3.1 Flash and M4 accept every effort level and default to `max`.
+const MINIMAX_EFFORTS: &[&str] = ANTHROPIC_EFFORTS_UP_TO_XHIGH_AND_MAX;
 
-/// MiniMax-M3.1-Flash is served through the Anthropic-compatible surface with
-/// always-on adaptive thinking and `output_config.effort` control.
-pub(crate) fn is_minimax_m31_flash(model: &str) -> bool {
-    model.trim() == models::minimax::MINIMAX_M3_1_FLASH
+/// MiniMax M3.1 Flash and M4 use always-on adaptive thinking with
+/// `output_config.effort` control on the Anthropic-compatible surface.
+pub(crate) fn is_minimax_effort_model(model: &str) -> bool {
+    matches!(model.trim(), models::minimax::MINIMAX_M3_1_FLASH | models::minimax::MINIMAX_M4)
 }
 
 pub(crate) fn resolve_model_name<'a>(model: &'a str, default_model: &'a str) -> &'a str {
@@ -289,7 +289,7 @@ fn is_claude_5_family(model: &str) -> bool {
 }
 
 fn supports_native_1m_context(model: &str) -> bool {
-    is_claude_5_family(model) || is_minimax_m31_flash(model)
+    is_claude_5_family(model) || is_minimax_effort_model(model)
 }
 
 pub(crate) fn supports_reasoning(model: &str, default_model: &str) -> bool {
@@ -317,7 +317,7 @@ pub(crate) fn supports_reasoning_effort(model: &str, default_model: &str) -> boo
 
 pub(crate) fn supports_effort(model: &str, default_model: &str) -> bool {
     let requested = resolve_model_name(model, default_model);
-    is_minimax_m31_flash(requested)
+    is_minimax_effort_model(requested)
         || claude_thinking_profile(requested, default_model).is_some_and(|profile| profile.supports_effort)
 }
 
@@ -475,7 +475,7 @@ pub(crate) fn default_thinking_display(model: &str, default_model: &str) -> Opti
 
 pub(crate) fn default_effort_for_model(model: &str, default_model: &str) -> Option<&'static str> {
     let requested = resolve_model_name(model, default_model);
-    if is_minimax_m31_flash(requested) {
+    if is_minimax_effort_model(requested) {
         return Some(reasoning::MAX);
     }
     claude_thinking_profile(requested, default_model)
@@ -485,8 +485,8 @@ pub(crate) fn default_effort_for_model(model: &str, default_model: &str) -> Opti
 
 pub(crate) fn allowed_efforts_for_model(model: &str, default_model: &str) -> Option<&'static [&'static str]> {
     let requested = resolve_model_name(model, default_model);
-    if is_minimax_m31_flash(requested) {
-        return Some(MINIMAX_M31_EFFORTS);
+    if is_minimax_effort_model(requested) {
+        return Some(MINIMAX_EFFORTS);
     }
     let profile = claude_thinking_profile(requested, default_model)?;
     if !profile.supports_effort {
@@ -564,8 +564,8 @@ pub(crate) fn supports_vision(model: &str, default_model: &str) -> bool {
         return true;
     }
 
-    // MiniMax M3.1 Flash accepts text, image, and video input.
-    if is_minimax_m31_flash(requested) {
+    // MiniMax M3.1 Flash and M4 accept multimodal input.
+    if is_minimax_effort_model(requested) {
         return true;
     }
 

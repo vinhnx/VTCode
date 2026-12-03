@@ -8,6 +8,28 @@ use crate::config::types::ReasoningEffortLevel;
 pub(crate) fn minimax_presets() -> Vec<ModelPreset> {
     vec![
         ModelPreset {
+            id: "minimax-m4".to_string(),
+            model: "MiniMax-M4".to_string(),
+            display_name: "MiniMax M4".to_string(),
+            description:
+                "2.74T-parameter natively multimodal flagship with 66B active parameters per token and 1M context"
+                    .to_string(),
+            provider: Provider::Minimax,
+            default_reasoning_effort: ReasoningEffortLevel::Max,
+            supported_reasoning_efforts: vec![
+                reasoning_preset(ReasoningEffortLevel::Low, "Fast"),
+                reasoning_preset(ReasoningEffortLevel::Medium, "Balanced"),
+                reasoning_preset(ReasoningEffortLevel::High, "Deep"),
+                reasoning_preset(ReasoningEffortLevel::XHigh, "Extra-deep"),
+                reasoning_preset(ReasoningEffortLevel::Max, "Maximum depth (model default)"),
+            ],
+            is_default: false,
+            upgrade: None,
+            show_in_picker: true,
+            supported_in_api: true,
+            context_window: Some(1_000_000),
+        },
+        ModelPreset {
             id: "minimax-m3".to_string(),
             model: "MiniMax-M3".to_string(),
             display_name: "MiniMax M3".to_string(),

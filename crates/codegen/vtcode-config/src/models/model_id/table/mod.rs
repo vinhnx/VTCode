@@ -766,6 +766,12 @@ model_id_table! {
         description: "OpenAI's open-weight GPT-OSS 20B model served locally through llama.cpp",
     },
     // MiniMax models
+    MinimaxM4 {
+        provider: Minimax,
+        id: models::minimax::MINIMAX_M4,
+        display: "MiniMax M4",
+        description: "2.74T-parameter natively multimodal flagship with 66B active parameters per token and a 1M-token context window",
+    },
     MinimaxM3 {
         provider: Minimax,
         id: models::minimax::MINIMAX_M3,

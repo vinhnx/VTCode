@@ -16,6 +16,20 @@ mod minimax_integration_tests {
     }
 
     #[test]
+    fn test_minimax_m4_is_catalogued_and_supported() {
+        let supported = models::minimax::SUPPORTED_MODELS;
+        assert!(supported.contains(&models::minimax::MINIMAX_M4));
+        assert_eq!(models::minimax::MINIMAX_M4, "MiniMax-M4");
+
+        let model = "MiniMax-M4".parse::<vtcode_core::config::models::ModelId>().expect("M4 parses");
+        assert_eq!(model.as_str(), models::minimax::MINIMAX_M4);
+        assert_eq!(model.provider(), vtcode_core::config::models::Provider::Minimax);
+        assert!(vtcode_core::config::models::ModelId::all_models().contains(&model));
+        assert!(model.is_top_tier());
+        assert_eq!(model.generation(), "M4");
+    }
+
+    #[test]
     fn test_minimax_models_in_supported_models() {
         // Test that the current MiniMax model is in the supported models list
         let supported = models::minimax::SUPPORTED_MODELS;

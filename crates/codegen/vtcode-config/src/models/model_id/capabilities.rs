@@ -352,6 +352,7 @@ impl ModelId {
                 | ModelId::ClaudeFable52
                 | ModelId::ClaudeOpus5
                 | ModelId::ClaudeOpus55
+                | ModelId::MinimaxM4
                 | ModelId::MistralLarge4
                 | ModelId::OpenCodeGoGlm53
                 | ModelId::MiMoV26Pro
@@ -502,6 +503,7 @@ impl ModelId {
             ModelId::LlamaCppGemma4E4b => "4",
             ModelId::LlamaCppGptOss20b => "oss",
             // MiniMax models
+            ModelId::MinimaxM4 => "M4",
             ModelId::MinimaxM3 => "M3",
             ModelId::MinimaxM31Flash | ModelId::MergeGatewayMinimaxM31Flash => "M3.1",
             // StepFun models
@@ -626,6 +628,17 @@ mod tests {
         assert_eq!(generation_components("5.6-luna"), [5, 6]);
         assert_eq!(generation_components("oss"), Vec::<u64>::new());
         assert_eq!(generation_components(""), Vec::<u64>::new());
+    }
+
+    #[test]
+    fn minimax_m4_catalog_has_effort_and_context_metadata() {
+        let entry = model_catalog_entry("minimax", "MiniMax-M4").expect("MiniMax M4 catalog entry exists");
+
+        assert_eq!(entry.context_window, 1_000_000);
+        assert_eq!(entry.reasoning_efforts, ["low", "medium", "high", "xhigh", "max"]);
+        assert_eq!(entry.input_modalities, ["text", "image"]);
+        assert!(entry.reasoning);
+        assert!(entry.tool_call);
     }
 
     #[test]

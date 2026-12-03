@@ -688,6 +688,7 @@ including tools like Claude Code.
 - **Auth:** `MINIMAX_API_KEY` environment variable
 - **Setup:** Set `MINIMAX_API_KEY` from MiniMax platform, then configure `provider = "minimax"` in `vtcode.toml`
 - **Models:**
+  - `MiniMax-M4` — natively multimodal flagship with 1M context and tunable thinking depth (`low`–`max`, defaults to `max`)
   - `MiniMax-M3.1-Flash` — latest ultra-efficient multimodal model, 1M context, tunable thinking depth (`low`–`max`)
   - `MiniMax-M3` — frontier multimodal coding model, 1M context
   - `MiniMax-M2.7` — efficient model for general tasks

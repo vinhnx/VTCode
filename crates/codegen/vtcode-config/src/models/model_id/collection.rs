@@ -139,6 +139,7 @@ impl ModelId {
             ModelId::LlamaCppGemma4E4b,
             ModelId::LlamaCppGptOss20b,
             // MiniMax models
+            ModelId::MinimaxM4,
             ModelId::MinimaxM3,
             ModelId::MinimaxM31Flash,
             // Hugging Face models
