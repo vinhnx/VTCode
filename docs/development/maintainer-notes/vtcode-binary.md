@@ -14,6 +14,7 @@ Matrix tracker and Local Agents rows project canonical snapshots; completion not
 
 ## Rules
 
+- Startup installs the configured immutable Rustls policy before constructing outbound clients; live reload rejects a different `security.post_quantum_tls` value and the process must restart to switch policies.
 - Goal commands, model tools, and turn settlement observe the same normalized session token total under the goal lock. Change the activation ID on set or resume. Text completion requires a successful model final from the same activation. Model mutations use the activation ID returned by `get_goal`. A continuation reservation stays in the runloop and must match the active ID when entering history. Commit explicit mutations to the private snapshot before replacing live state, and publish restored state for the Desktop timeline. The accounting and admission boundaries were informed by OpenAI Codex at [`cb00a675`](https://github.com/openai/codex/blob/cb00a67569450aea2fdb1b1f31fc042fc0b5416f/codex-rs/ext/goal/src/runtime.rs).
 
 - Tool wall-clock accounting charges sequential tool execution and each parallel group once, excluding model response time and explicit user/command waits; preserve both unified and Copilot paths.

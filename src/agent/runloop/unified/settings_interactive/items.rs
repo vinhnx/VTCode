@@ -76,6 +76,7 @@ static CURATED_GROUPS: &[CuratedSettingsGroup] = &[
             "security.human_in_the_loop",
             "security.hitl_notification_bell",
             "security.require_write_tool_for_claims",
+            "security.post_quantum_tls",
             "sandbox.enabled",
             "sandbox.default_policy",
             "sandbox.network.policy",

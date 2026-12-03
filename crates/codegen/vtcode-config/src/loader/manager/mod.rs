@@ -157,7 +157,7 @@ impl ConfigManager {
                 .try_into()
                 .context("Failed to deserialize effective global configuration")?;
             Self::validate_restricted_agent_fields(&layer_stack, &origins)?;
-            Self::validate_provider_security_fields(&layer_stack, &origins, &config, false)?;
+            Self::validate_repository_security_fields(&layer_stack, &origins, &config, false)?;
             Self::validate_sandbox_security_fields(&layer_stack, &origins, false)?;
             config.validate().context("Global configuration failed validation")?;
             config.workspace_lifecycle_hooks =
@@ -445,7 +445,7 @@ impl ConfigManager {
 
         let t3 = std::time::Instant::now();
         Self::validate_restricted_agent_fields(&layer_stack, &origins)?;
-        Self::validate_provider_security_fields(&layer_stack, &origins, &config, false)?;
+        Self::validate_repository_security_fields(&layer_stack, &origins, &config, false)?;
         Self::validate_sandbox_security_fields(&layer_stack, &origins, false)?;
 
         config.validate().context("Configuration failed validation")?;
@@ -662,7 +662,7 @@ impl ConfigManager {
         // A path supplied explicitly by the user is an opt-in trusted layer,
         // even though it uses the Workspace source variant for precedence and
         // compatibility with the existing loader.
-        Self::validate_provider_security_fields(&layer_stack, &origins, &config, true)?;
+        Self::validate_repository_security_fields(&layer_stack, &origins, &config, true)?;
         Self::validate_sandbox_security_fields(&layer_stack, &origins, true)?;
 
         config

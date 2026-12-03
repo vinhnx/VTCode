@@ -405,14 +405,14 @@ fn persistence_target(
     }
 
     let manager = ConfigManager::load_from_workspace_with_repository_repair(&state.workspace).context(
-        if is_trusted_provider_path(path) {
+        if is_trusted_setting_path(path) {
             "Failed to resolve the trusted configuration destination"
         } else {
             "Failed to resolve the configuration destination"
         },
     )?;
 
-    if !is_trusted_provider_path(path) {
+    if !is_trusted_setting_path(path) {
         return Ok((
             state.source_path.clone(),
             path.to_string(),
@@ -423,7 +423,7 @@ fn persistence_target(
 
     let user_path = manager
         .preferred_user_config_path()
-        .context("No canonical user configuration path is available for provider settings")?;
+        .context("No canonical user configuration path is available for trusted settings")?;
 
     // A custom-provider array is replaced as a unit by the layered loader.
     // Persist the complete effective array so editing a provider can create
@@ -438,8 +438,12 @@ fn persistence_target(
     Ok((user_path, path.to_string(), value, false))
 }
 
-fn is_trusted_provider_path(path: &str) -> bool {
+fn is_trusted_setting_path(path: &str) -> bool {
     let normalized = normalize_config_path(path);
+    if normalized == "security.post_quantum_tls" {
+        return true;
+    }
+
     if normalized == "custom_providers" || normalized.starts_with("custom_providers[]") {
         return true;
     }

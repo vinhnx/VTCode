@@ -22,6 +22,12 @@
 - Keyring is disabled in debug, tests, and CI (`VTCODE_DISABLE_KEYRING=0` re-enables it).
 - API-key storage is keyed by `(provider, key_name)`; migrate provider-only entries only for the default key.
 - Auth dirs are `0700` and files `0600`; `read_private_file` stays strict.
+- New encrypted credential files use a random AES key stored in the OS keyring; keep v1 identity-derived decryption
+  read-only for migration. Production writes fail closed without a persistent keyring key; debug builds use a temporary
+  process-local key unless keyring access is explicitly enabled.
+- Linux/FreeBSD Secret Service currently uses upstream DH/AES-128 with `fastrand`; do not claim that transport is
+  post-quantum or CSPRNG-secure. Revisit only when upstream fixes session key generation or a reviewed replacement is
+  available.
 - Never log secrets: `OpenRouterToken` `Debug` is redacted, and errors exclude response bodies.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-auth.md) — read before changing a

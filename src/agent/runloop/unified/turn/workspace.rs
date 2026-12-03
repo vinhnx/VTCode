@@ -59,6 +59,11 @@ pub(crate) fn apply_workspace_config_snapshot(
     vt_cfg: &mut Option<VTCodeConfig>,
 ) -> Result<()> {
     apply_live_reload_overrides(Some(&mut snapshot), runtime_cfg);
+    // Rustls installs one process-wide provider; changing its security profile
+    // after the first client is built would silently leave old clients weaker.
+    vtcode_commons::http::install_http_tls_policy(snapshot.security.post_quantum_tls)
+        .map_err(|error| anyhow!("failed to apply the configured post-quantum TLS policy: {error:#}"))?;
+
     // Configuration reloads must not silently change the session's explicit
     // execution mode, which is intentionally absent from persisted config.
     if vt_cfg.as_ref().is_some_and(|old| old.sandbox.is_full_access()) {

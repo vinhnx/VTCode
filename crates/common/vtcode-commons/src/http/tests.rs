@@ -35,6 +35,37 @@ fn installing_http_timeouts_prefers_post_quantum_tls() {
     );
 }
 
+#[test]
+fn strict_tls_provider_allows_only_hybrid_kem_and_aes_256() {
+    let provider = crypto_provider(PostQuantumTlsPolicy::Require).expect("strict provider should be available");
+
+    assert_eq!(provider.kx_groups.len(), 1);
+    let group = provider.kx_groups.first().expect("strict KEX group");
+    assert_eq!(group.name(), rustls::NamedGroup::X25519MLKEM768);
+    assert!(group.usable_for_version(rustls::ProtocolVersion::TLSv1_3));
+    assert!(!group.usable_for_version(rustls::ProtocolVersion::TLSv1_2));
+
+    assert_eq!(provider.cipher_suites.len(), 1);
+    assert_eq!(
+        provider.cipher_suites.first().expect("strict cipher suite").suite(),
+        rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
+    );
+}
+
+#[test]
+fn strict_tls_rejects_an_existing_classical_fallback_provider() {
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+
+    assert!(validate_strict_provider(&provider).is_err());
+}
+
+#[test]
+fn tls_policy_may_not_change_after_provider_installation() {
+    assert!(validate_policy_change(None, PostQuantumTlsPolicy::Require).is_ok());
+    assert!(validate_policy_change(Some(PostQuantumTlsPolicy::Require), PostQuantumTlsPolicy::Require).is_ok());
+    assert!(validate_policy_change(Some(PostQuantumTlsPolicy::Prefer), PostQuantumTlsPolicy::Require).is_err());
+}
+
 /// Restores the process-global defaults on drop so a failing assertion
 /// cannot leak installed timeouts into sibling tests.
 struct InstalledTimeoutsGuard(HttpTimeouts);

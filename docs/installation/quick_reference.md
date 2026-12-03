@@ -66,6 +66,21 @@ rm -rf ~/Applications/VT\ Code.app
 vtcode --version
 ```
 
+## Post-quantum TLS
+
+The default `[security] post_quantum_tls = "prefer"` prefers hybrid ML-KEM key exchange and retains classical
+fallback for compatibility. To require hybrid X25519MLKEM768 with TLS 1.3 AES-256-GCM, add this to your user-level
+`vtcode.toml` (typically `~/.config/vtcode/vtcode.toml` on Linux) or an explicitly selected config file, not a
+workspace/project config:
+
+```toml
+[security]
+post_quantum_tls = "require"
+```
+
+Incompatible peers will fail to connect. The process-wide Rustls policy is fixed at startup; changing it requires a
+restart. This setting does not require ML-DSA certificate signatures. See the [security guide](../guides/security.md#transport-cryptography).
+
 ## Troubleshooting
 
 ```bash
@@ -154,7 +169,8 @@ Logout only clears VT Code's own session. To remove Codex fallback credentials, 
 /secret delete openai OPENAI_API_KEY
 ```
 
-Secrets are stored in the system keyring or encrypted file storage (see `agent.credential_storage_mode` in config).
+Secrets are stored in the system keyring or AES-256-GCM encrypted files whose random key is held in the system
+keyring (see `agent.credential_storage_mode` in config). File storage fails closed when that key is unavailable.
 OAuth sessions and API-key secrets are separate — `/secret` manages API keys; `/login` manages OAuth.
 
 ## Resources

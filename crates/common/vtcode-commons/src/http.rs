@@ -18,6 +18,7 @@
     reason = "This module implements the shared timeout policy; bare builders are the policy's own building blocks."
 )]
 
+use anyhow::anyhow;
 use reqwest::{Client, ClientBuilder};
 use std::future::Future;
 use std::sync::LazyLock;
@@ -46,6 +47,22 @@ pub struct HttpTimeouts {
     pub request: Option<Duration>,
     /// Timeout for large artifact transfers.
     pub download: Option<Duration>,
+}
+
+/// Post-quantum TLS key-exchange policy for Rustls clients.
+///
+/// `Require` enforces hybrid ML-KEM key exchange and AES-256-GCM. It does not
+/// provide post-quantum certificate authentication; Rustls still verifies
+/// certificates with its configured signature algorithms.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum PostQuantumTlsPolicy {
+    /// Prefer hybrid ML-KEM while retaining classical interoperability.
+    #[default]
+    Prefer,
+    /// Reject handshakes that cannot use hybrid ML-KEM and AES-256-GCM.
+    Require,
 }
 
 impl Default for HttpTimeouts {
@@ -96,24 +113,138 @@ const fn duration_or_disabled(seconds: u64) -> Option<Duration> {
 static HTTP_TIMEOUTS: LazyLock<arc_swap::ArcSwap<HttpTimeouts>> =
     LazyLock::new(|| arc_swap::ArcSwap::from_pointee(HttpTimeouts::default()));
 
-/// Install the post-quantum TLS provider used by reqwest-based clients.
+static HTTP_TLS_POLICY: LazyLock<std::sync::Mutex<Option<PostQuantumTlsPolicy>>> =
+    LazyLock::new(|| std::sync::Mutex::new(None));
+
+/// Install the process-wide Rustls policy before creating outbound clients.
 ///
 /// reqwest uses `CryptoProvider::get_default()` when one is installed and
 /// otherwise falls back to `ring`, which has no ML-KEM support. aws-lc-rs
-/// offers the X25519MLKEM768 hybrid exchange. Installation is idempotent: an
-/// earlier provider installed by an embedder wins.
-fn install_post_quantum_tls_provider() {
-    // An error means a provider is already installed; keep the embedder's choice.
-    let _already_installed = rustls::crypto::aws_lc_rs::default_provider().install_default();
+/// offers the X25519MLKEM768 hybrid exchange. `Require` filters the provider to
+/// that key exchange and TLS 1.3 AES-256-GCM; its lack of a TLS 1.2-capable key
+/// exchange prevents a classical protocol downgrade.
+///
+/// The process-wide Rustls provider cannot be replaced after installation.
+/// Changing the configured policy therefore requires restarting the process.
+pub fn install_http_tls_policy(policy: PostQuantumTlsPolicy) -> anyhow::Result<()> {
+    let mut installed_policy = HTTP_TLS_POLICY
+        .lock()
+        .map_err(|error| anyhow!("HTTP TLS policy state is poisoned: {error}"))?;
+
+    validate_policy_change(*installed_policy, policy)?;
+    if installed_policy.is_some() {
+        return Ok(());
+    }
+
+    install_crypto_provider(policy)?;
+    *installed_policy = Some(policy);
+    Ok(())
+}
+
+fn validate_policy_change(
+    installed: Option<PostQuantumTlsPolicy>,
+    requested: PostQuantumTlsPolicy,
+) -> anyhow::Result<()> {
+    if installed.is_some_and(|installed| installed != requested) {
+        return Err(anyhow!(
+            "HTTP TLS policy cannot change from {:?} to {requested:?} after startup; restart VT Code",
+            installed
+        ));
+    }
+    Ok(())
+}
+
+/// The effective process-wide Rustls policy; defaults to `Prefer` before setup.
+pub fn post_quantum_tls_policy() -> anyhow::Result<PostQuantumTlsPolicy> {
+    let installed_policy = HTTP_TLS_POLICY
+        .lock()
+        .map_err(|error| anyhow!("HTTP TLS policy state is poisoned: {error}"))?;
+    Ok((*installed_policy).unwrap_or_default())
+}
+
+/// Build the aws-lc-rs provider used by VT Code's custom Rustls clients.
+///
+/// Custom clients must use this function rather than constructing an
+/// unfiltered provider so `Require` cannot be bypassed.
+pub fn rustls_crypto_provider() -> anyhow::Result<rustls::crypto::CryptoProvider> {
+    crypto_provider(post_quantum_tls_policy()?)
+}
+
+fn crypto_provider(policy: PostQuantumTlsPolicy) -> anyhow::Result<rustls::crypto::CryptoProvider> {
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    if policy == PostQuantumTlsPolicy::Require {
+        provider
+            .kx_groups
+            .retain(|group| group.name() == rustls::NamedGroup::X25519MLKEM768);
+        provider
+            .cipher_suites
+            .retain(|suite| suite.suite() == rustls::CipherSuite::TLS13_AES_256_GCM_SHA384);
+        validate_strict_provider(&provider)?;
+    }
+    Ok(provider)
+}
+
+fn validate_strict_provider(provider: &rustls::crypto::CryptoProvider) -> anyhow::Result<()> {
+    if provider.kx_groups.len() != 1
+        || provider
+            .kx_groups
+            .first()
+            .is_none_or(|group| group.name() != rustls::NamedGroup::X25519MLKEM768)
+        || provider.cipher_suites.len() != 1
+        || provider
+            .cipher_suites
+            .first()
+            .is_none_or(|suite| suite.suite() != rustls::CipherSuite::TLS13_AES_256_GCM_SHA384)
+    {
+        return Err(anyhow!("strict post-quantum TLS requires only X25519MLKEM768 and TLS13_AES_256_GCM_SHA384"));
+    }
+    Ok(())
+}
+
+fn install_crypto_provider(policy: PostQuantumTlsPolicy) -> anyhow::Result<()> {
+    if let Some(provider) = rustls::crypto::CryptoProvider::get_default() {
+        return if policy == PostQuantumTlsPolicy::Require {
+            validate_strict_provider(provider)
+        } else {
+            Ok(())
+        };
+    }
+
+    let provider = crypto_provider(policy)?;
+    if provider.clone().install_default().is_ok() {
+        return Ok(());
+    }
+
+    let installed = rustls::crypto::CryptoProvider::get_default()
+        .ok_or_else(|| anyhow!("Rustls default provider installation failed"))?;
+    if policy == PostQuantumTlsPolicy::Require {
+        validate_strict_provider(installed)?;
+    }
+    Ok(())
+}
+
+fn initialize_default_tls_policy() -> anyhow::Result<()> {
+    let mut installed_policy = HTTP_TLS_POLICY
+        .lock()
+        .map_err(|error| anyhow!("HTTP TLS policy state is poisoned: {error}"))?;
+    if installed_policy.is_none() {
+        install_crypto_provider(PostQuantumTlsPolicy::Prefer)?;
+        *installed_policy = Some(PostQuantumTlsPolicy::Prefer);
+    }
+    Ok(())
 }
 
 /// Install process-wide HTTP timeout defaults and the post-quantum TLS provider.
 ///
 /// Called once at startup from the loaded configuration and again on live
 /// reload, so `[timeouts]` edits apply without a restart. Clients already built
-/// keep the values they were created with; new clients pick these up.
+/// keep the values they were created with; new clients pick these up. This
+/// compatibility entry point initializes the TLS policy to `Prefer` if no
+/// explicit policy has been installed.
 pub fn install_http_timeouts(timeouts: HttpTimeouts) {
-    install_post_quantum_tls_provider();
+    if let Err(error) = initialize_default_tls_policy() {
+        tracing::error!(%error, "failed to initialize the default HTTP TLS policy");
+    }
     HTTP_TIMEOUTS.store(std::sync::Arc::new(timeouts));
 }
 

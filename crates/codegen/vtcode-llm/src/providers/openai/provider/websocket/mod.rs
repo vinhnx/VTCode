@@ -12,23 +12,29 @@ const WEBSOCKET_AUTH_RETRY_STATUSES: [&str; 2] = ["401", "403"];
 // connection-local state, and every websocket request still sends `store=false`.
 use crate::provider::LLMError;
 
-fn websocket_tls_provider() -> rustls::crypto::CryptoProvider {
-    // Other dependencies enable both Rustls providers. Select one per connection
-    // instead of relying on ambiguous process-wide provider inference. aws-lc-rs
-    // offers the X25519MLKEM768 hybrid key exchange; ring has no post-quantum KEX.
-    rustls::crypto::aws_lc_rs::default_provider()
+fn websocket_tls_provider() -> Result<rustls::crypto::CryptoProvider, LLMError> {
+    vtcode_commons::http::rustls_crypto_provider()
+        .map_err(|error| format_network_error(format!("Failed to configure OpenAI WebSocket TLS: {error:#}")))
 }
 
 fn websocket_tls_connector() -> Result<tokio_tungstenite::Connector, LLMError> {
     use rustls_platform_verifier::BuilderVerifierExt;
 
-    let provider = std::sync::Arc::new(websocket_tls_provider());
+    let policy = vtcode_commons::http::post_quantum_tls_policy()
+        .map_err(|error| format_network_error(format!("Failed to resolve OpenAI WebSocket TLS policy: {error:#}")))?;
+    let provider = std::sync::Arc::new(websocket_tls_provider()?);
+    let builder = rustls::ClientConfig::builder_with_provider(provider);
+    let builder = match policy {
+        vtcode_commons::http::PostQuantumTlsPolicy::Prefer => builder.with_safe_default_protocol_versions(),
+        vtcode_commons::http::PostQuantumTlsPolicy::Require => {
+            builder.with_protocol_versions(&[&rustls::version::TLS13])
+        }
+    };
     // Verify against the system trust store so WebSocket connections honor the
     // same roots (and root/intermediate distrust updates) as the HTTP clients.
     // A bundled `webpki-roots` store would silently ignore custom or corporate
     // CAs and require shipping a new binary whenever roots change.
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+    let config = builder
         .map_err(|err| format_network_error(format!("Invalid OpenAI WebSocket TLS configuration: {err}")))?
         .with_platform_verifier()
         .map_err(|err| format_network_error(format!("Failed to load system trust roots for OpenAI WebSocket: {err}")))?

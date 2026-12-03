@@ -504,7 +504,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.185.2"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.187.0"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |
@@ -764,6 +764,7 @@ python3 scripts/generate_config_field_reference.py
 | `security.hitl_notification_bell` | `boolean` | no | `true` | Play terminal bell notification when HITL approval is required. |
 | `security.human_in_the_loop` | `boolean` | no | `true` | Require human confirmation for critical actions |
 | `security.integrity_checks` | `boolean` | no | `true` | Enable runtime integrity tagging for critical paths. |
+| `security.post_quantum_tls` | `string` | no | `"prefer"` | TLS key-exchange policy for Rustls clients. Options: "prefer" (hybrid key exchange with classical fallback) or "require" (hybrid key exchange and TLS 1.3 AES-256-GCM only). Changing it requires restart. |
 | `security.require_write_tool_for_claims` | `boolean` | no | `true` | Require a successful write tool before accepting claims like "I've updated the file" as applied. When true, such claims are treated as proposals unless a write tool executed successfully. |
 | `security.zero_trust_mode` | `boolean` | no | `true` | Enable zero-trust checks between components. |
 | `skills.bundled.enabled` | `boolean` | no | `false` | Install and enable bundled skills shipped with VT Code. Asked once via the consent wizard; while unset nothing is installed. |
@@ -812,6 +813,7 @@ python3 scripts/generate_config_field_reference.py
 | `tools.blocked_tool_thresholds` | `object` | no | `{}` | Per-tool consecutive blocked-call cap overrides keyed by tool name. Allows read-only tools (e.g. `code_search`) to tolerate more denies than mutating tools (e.g. `exec_command`) before tripping the fuse. |
 | `tools.blocked_tool_thresholds.*` | `integer` | no | `-` | - |
 | `tools.client_tool_search` | `boolean` | no | `true` | Enables client-local deferred tool loading for providers without a hosted tool search (e.g. Gemini). When enabled, tools flagged `defer_loading: true` are omitted from the request payload instead of being sent eagerly, and a compact summary of what is discoverable is appended to the system prompt; the model loads them via the local MCP discovery tools. Enabled by default because eager MCP schemas are the dominant source of token inflation. |
+| `tools.code_mode.enabled` | `boolean` | no | `false` | Opt the workspace in to experimental agent-written snippet execution. Default `false` (or the env var when the config key is absent). The session-effective flag additionally ORs the env var at `ToolRegistry::apply_config_policies`, so env wins over explicit config at runtime. |
 | `tools.default_policy` | `string` | no | `"prompt"` | Default policy for tools not explicitly listed |
 | `tools.editor.enabled` | `boolean` | no | `true` | Enable external editor support for `/edit` and keyboard shortcuts |
 | `tools.editor.preferred_editor` | `string` | no | `""` | Preferred editor command override (supports arguments, e.g. "code --wait") |
@@ -929,7 +931,7 @@ python3 scripts/generate_config_field_reference.py
 | `ui.transcript_review.show_close_button` | `boolean` | no | `true` | Show the mouse-clickable close control in the Transcript Review title. |
 | `ui.transcript_review.show_hints` | `boolean` | no | `true` | Show the click/keyboard affordance on compact command rows. |
 | `ui.transcript_review.show_shortcut_guide` | `boolean` | no | `true` | Show the keyboard guide footer inside Transcript Review. |
-| `ui.verb_callouts` | `boolean` | no | `true` | Phrase live tool callouts with humanized activity labels (`Updating task tracker`, `Running command: cargo check`, `Reading main.rs`) instead of the raw tool name (`Running tool: task_tracker`). Enabled by default; disabling restores the legacy raw-name shapes. |
+| `ui.verb_callouts` | `boolean` | no | `true` | Phrase live tool callouts with the desktop verb headline (`Read main.rs`, `Ran cargo check`) instead of the raw tool name (`Running tool: read_file`). Enabled by default; disabling restores raw names. |
 | `ui.vim_mode` | `boolean` | no | `false` | Enable Vim-style prompt editing in the interactive terminal UI. |
 | `webmcp.allowed_origins` | `array` | no | `[]` | Exact browser origins allowed to pair. |
 | `webmcp.allowed_origins[]` | `string` | no | `-` | - |

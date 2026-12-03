@@ -6,7 +6,7 @@
 //! ## Security Model
 //!
 //! Tokens use the shared credential storage boundary: OS keyring when selected
-//! and AES-256-GCM encrypted files as the fallback backend.
+//! and AES-256-GCM encrypted files whose key is protected by the OS keyring.
 //!
 //! ### Keyring Storage (Default)
 //! Uses the platform-native credential store:

@@ -112,6 +112,8 @@ pub(super) async fn load_startup_config(args: &Cli) -> Result<LoadedStartupConfi
     // Install the configured HTTP timeout defaults before any outbound client
     // is built (provider probes, update check, marketplace). Live reload
     // re-installs them from the same resolver.
+    vtcode_commons::http::install_http_tls_policy(config.security.post_quantum_tls)
+        .context("failed to install the configured post-quantum TLS policy")?;
     vtcode_commons::http::install_http_timeouts(config.timeouts.http_timeouts());
 
     let (full_auto_requested, automation_prompt) = match args.full_auto.clone() {

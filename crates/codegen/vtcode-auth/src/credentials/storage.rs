@@ -229,7 +229,14 @@ impl CredentialStorage {
 
     fn store_file(&self, value: &str) -> Result<()> {
         let path = self.file_path()?;
-        let encrypted = encryption::encrypt(value)?;
+        let key = keyring::file_encryption_key(true)?
+            .ok_or_else(|| anyhow!("credential-file encryption key is missing from the OS keyring"))?;
+        if !key.persistent && !cfg!(test) {
+            tracing::warn!(
+                "Using a temporary credential-file encryption key; credentials will not survive process exit"
+            );
+        }
+        let encrypted = encryption::encrypt(value, &key.bytes)?;
         let payload = serde_json::to_vec_pretty(&encrypted).context("failed to serialize encrypted credential")?;
         write_private_file(&path, &payload).context("failed to write encrypted credential file")?;
         Ok(())
@@ -243,7 +250,53 @@ impl CredentialStorage {
 
         let encrypted: encryption::EncryptedCredential =
             serde_json::from_slice(&data).context("failed to decode encrypted credential file")?;
-        encryption::decrypt(&encrypted).map(Some)
+        let key = if encrypted.requires_keyring_key() {
+            Some(
+                keyring::file_encryption_key(false)?
+                    .ok_or_else(|| anyhow!("credential-file encryption key is missing from the OS keyring"))?
+                    .bytes,
+            )
+        } else {
+            None
+        };
+        let value = encryption::decrypt(&encrypted, key.as_ref())?;
+        if encrypted.is_legacy() {
+            match keyring::file_encryption_key(true) {
+                Ok(Some(key)) if key.persistent => {
+                    if let Err(error) = self.store_file(&value) {
+                        tracing::warn!(
+                            "Failed to migrate legacy credential file for {}/{}: {}",
+                            self.service,
+                            self.user,
+                            error
+                        );
+                    }
+                }
+                Ok(Some(_)) => {
+                    tracing::debug!(
+                        "Skipping legacy credential-file migration for {}/{} because the encryption key is temporary",
+                        self.service,
+                        self.user
+                    );
+                }
+                Ok(None) => {
+                    tracing::warn!(
+                        "Could not migrate legacy credential file for {}/{}: OS keyring encryption key is unavailable",
+                        self.service,
+                        self.user
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        "Could not migrate legacy credential file for {}/{}: {}",
+                        self.service,
+                        self.user,
+                        error
+                    );
+                }
+            }
+        }
+        Ok(Some(value))
     }
 
     fn clear_file(&self) -> Result<()> {

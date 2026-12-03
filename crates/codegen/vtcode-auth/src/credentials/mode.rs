@@ -4,9 +4,9 @@
 ///
 /// - `Keyring`: Use OS-specific secure storage (macOS Keychain, Windows Credential Manager,
 ///   Linux Secret Service). This is the default as it's the most secure option.
-/// - `File`: Use AES-256-GCM encrypted file (requires the `file-storage` feature or
-///   custom implementation)
-/// - `Auto`: Try keyring first, fall back to file if unavailable
+/// - `File`: Use an AES-256-GCM encrypted file whose key is stored in the OS keyring.
+/// - `Auto`: Try keyring first, then file storage; both require an accessible
+///   OS keyring key, so storage fails closed when the keyring is unavailable.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -16,22 +16,23 @@ pub enum AuthCredentialsStoreMode {
     /// and are not accessible to other users or applications.
     Keyring,
     /// Persist credentials in an encrypted file.
-    /// The file is encrypted with AES-256-GCM using a machine-derived key.
+    /// The AES-256-GCM key is stored separately in the OS keyring.
     File,
-    /// Use keyring when available; otherwise, fall back to file.
+    /// Try keyring first, then encrypted-file storage using a key held by the
+    /// OS keyring.
     Auto,
 }
 
 impl Default for AuthCredentialsStoreMode {
     /// Platform-aware default:
     ///
-    /// - **macOS**: `File` — AES-256-GCM encrypted file with machine-derived key.
-    ///   Avoids macOS Keychain authorization popups that trigger on every new
-    ///   binary (including each release update). Users can opt into `Keyring`
+    /// - **macOS**: `File` — AES-256-GCM encrypted file with its key held in
+    ///   Keychain. Users can opt into storing credentials directly in Keychain
     ///   via `credential_storage_mode` in `vtcode.toml`.
     ///
     /// - **Linux / Windows / others**: `Auto` — try OS keyring (Secret Service
-    ///   / Windows Credential Manager, no popups), fall back to encrypted file.
+    ///   / Windows Credential Manager), then an encrypted file. Both modes
+    ///   require an accessible OS keyring key and fail closed when unavailable.
     fn default() -> Self {
         #[cfg(target_os = "macos")]
         {
@@ -56,7 +57,9 @@ impl AuthCredentialsStoreMode {
                 if super::keyring::is_functional() {
                     ResolvedStoreMode::Keyring
                 } else {
-                    tracing::debug!("Keyring not available, falling back to file storage");
+                    tracing::debug!(
+                        "Keyring not available; selecting encrypted-file storage, which still requires a keyring key"
+                    );
                     ResolvedStoreMode::File
                 }
             }
@@ -75,7 +78,7 @@ impl AuthCredentialsStoreMode {
 pub(crate) enum ResolvedStoreMode {
     /// Use the OS-specific keyring service.
     Keyring,
-    /// Persist credentials in an encrypted file.
+    /// Persist credentials in an encrypted file using a key held by the OS keyring.
     File,
 }
 

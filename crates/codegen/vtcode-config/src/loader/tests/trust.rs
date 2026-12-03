@@ -28,6 +28,65 @@ fn repository_copilot_command_is_rejected_but_explicit_config_is_trusted() {
 
 #[test]
 #[serial]
+fn repository_cannot_set_process_wide_tls_policy_but_explicit_config_can() {
+    let workspace = assert_fs::TempDir::new().expect("workspace");
+    let workspace_config = workspace.path().join("vtcode.toml");
+    let config_dir = workspace.path().join(".vtcode");
+    let project_config = config_dir.join("projects/repository/config/vtcode.toml");
+    let user_config = workspace.path().join("home/vtcode.toml");
+    let explicit_config = workspace.path().join("explicit.toml");
+    fs::create_dir_all(user_config.parent().expect("user config parent")).expect("user config directory");
+    fs::create_dir_all(project_config.parent().expect("project config parent")).expect("project directory");
+    fs::write(workspace.path().join(".vtcode-project"), "repository\n").expect("project marker");
+    fs::write(&user_config, "[security]\npost_quantum_tls = 'require'\n").expect("user config");
+    let paths = StaticWorkspacePaths::new(workspace.path(), &config_dir);
+    let provider = WorkspacePathsDefaults::new(Arc::new(paths)).with_home_paths(vec![user_config]);
+
+    defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
+        for policy in ["prefer", "require"] {
+            let content = format!("[security]\npost_quantum_tls = '{policy}'\n");
+            fs::write(&workspace_config, &content).expect("workspace config");
+            ConfigManager::invalidate_workspace_cache(workspace.path());
+
+            let error = ConfigManager::load_from_workspace(workspace.path())
+                .err()
+                .expect("repository must not control process-wide TLS policy");
+            assert!(format!("{error:#}").contains("security.post_quantum_tls"), "{error:#}");
+
+            let error = ConfigManager::load_from_workspace_with_repository_repair(workspace.path())
+                .err()
+                .expect("startup must reject a repository TLS policy");
+            assert!(format!("{error:#}").contains("security.post_quantum_tls"), "{error:#}");
+        }
+
+        fs::remove_file(&workspace_config).expect("remove workspace policy");
+        for policy in ["prefer", "require"] {
+            let content = format!("[security]\npost_quantum_tls = '{policy}'\n");
+            fs::write(&project_config, &content).expect("project config");
+            ConfigManager::invalidate_workspace_cache(workspace.path());
+
+            let error = ConfigManager::load_from_workspace(workspace.path())
+                .err()
+                .expect("project must not control process-wide TLS policy");
+            assert!(format!("{error:#}").contains("security.post_quantum_tls"), "{error:#}");
+        }
+
+        fs::remove_file(&project_config).expect("remove project policy");
+        ConfigManager::invalidate_workspace_cache(workspace.path());
+        let trusted_user = ConfigManager::load_from_workspace(workspace.path()).expect("user config is trusted");
+        assert_eq!(
+            trusted_user.config().security.post_quantum_tls,
+            vtcode_commons::http::PostQuantumTlsPolicy::Require
+        );
+
+        fs::write(&explicit_config, "[security]\npost_quantum_tls = 'require'\n").expect("explicit config");
+        let trusted = ConfigManager::load_from_file(&explicit_config).expect("explicit config is trusted");
+        assert_eq!(trusted.config().security.post_quantum_tls, vtcode_commons::http::PostQuantumTlsPolicy::Require);
+    });
+}
+
+#[test]
+#[serial]
 fn repository_sandbox_boundary_is_rejected_but_explicit_config_is_trusted() {
     let workspace = assert_fs::TempDir::new().expect("workspace");
     let workspace_config = workspace.path().join("vtcode.toml");

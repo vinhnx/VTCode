@@ -108,6 +108,16 @@ api_key_env = "TRUSTED_API_KEY"
         assert_eq!(manager.config().custom_providers.len(), 1);
         assert!(!manager.config().agent.todo_planning_mode);
 
+        apply_settings_action(&mut state, "settings:set:security.post_quantum_tls:cycle")
+            .expect("process-wide TLS policy should persist to the trusted layer");
+        let workspace_content = std::fs::read_to_string(&workspace_path).expect("workspace config content");
+        let user_content = std::fs::read_to_string(&user_path).expect("user config content");
+        assert!(!workspace_content.contains("post_quantum_tls"));
+        assert!(user_content.contains("post_quantum_tls"));
+
+        let manager = ConfigManager::load_from_workspace(workspace).expect("reloaded TLS policy configuration");
+        assert_eq!(manager.config().security.post_quantum_tls, vtcode_commons::http::PostQuantumTlsPolicy::Require);
+
         apply_settings_action(&mut state, "settings:array_add:custom_providers")
             .expect("custom provider should persist to the trusted layer");
         let workspace_content = std::fs::read_to_string(&workspace_path).expect("workspace config content");

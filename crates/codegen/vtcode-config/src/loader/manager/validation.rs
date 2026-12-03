@@ -1,5 +1,5 @@
 //! Config security validation: restricted agent fields, provider
-//! endpoint/credential hygiene, and sandbox settings.
+//! endpoint/credential hygiene, process-wide TLS policy, and sandbox settings.
 
 use super::*;
 
@@ -26,15 +26,15 @@ impl ConfigManager {
         Ok(())
     }
 
-    /// Reject provider settings from repository-controlled layers before they
-    /// can reach provider registration or request handling.
+    /// Reject security-sensitive settings from repository-controlled layers
+    /// before they can reach provider registration or runtime initialization.
     ///
     /// Workspace and project files are repository-controlled input. They may
     /// configure ordinary agent behavior, but must not introduce executable
     /// authentication commands or redirect provider requests/credentials.
     /// `load_from_file` is an explicit user opt-in and therefore passes
     /// `explicit_config_is_trusted = true`.
-    pub(super) fn validate_provider_security_fields(
+    pub(super) fn validate_repository_security_fields(
         layer_stack: &ConfigLayerStack,
         origins: &hashbrown::HashMap<String, ConfigLayerMetadata>,
         config: &VTCodeConfig,
@@ -60,6 +60,16 @@ impl ConfigManager {
         }
 
         for (path, origin) in origins {
+            if path == "security.post_quantum_tls"
+                && let Some(layer) = Self::enabled_layer_for_origin(layer_stack, origin)
+                && Self::is_repository_controlled_source(&layer.source)
+            {
+                bail!(
+                    "repository-controlled configuration cannot set `security.post_quantum_tls`; configure the process-wide TLS policy in system, user, or an explicitly selected config file (source: {})",
+                    layer.source.label()
+                );
+            }
+
             if path == "auth.copilot.command"
                 && config
                     .auth

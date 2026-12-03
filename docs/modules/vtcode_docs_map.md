@@ -1381,7 +1381,7 @@ below based on the topic area.
 
 - **File**: `docs/installation/quick_reference.md`
   - **Content**: Quick Reference
-  - **Topics**: Install, Desktop App (macOS 15+), Uninstall, Verify, Troubleshooting
+  - **Topics**: Install, Desktop App (macOS 15+), Uninstall, Verify, Post-quantum TLS
   - **User Questions**: "What can you tell me about Quick Reference?", "How does Install work?", "How does Desktop App
     (macOS 15+) work?"
 

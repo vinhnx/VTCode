@@ -12,7 +12,7 @@ OAuth integration in VT Code provides:
 - **Automatic Token Refresh**: Seamless token renewal without user intervention
 - **Multi-Provider Support**: GitHub Copilot, OpenAI ChatGPT, and OpenRouter
 - **Managed Auth Delegation**: GitHub Copilot authentication delegated to official `copilot` CLI
-- **Fallback Encryption**: AES-256-GCM encrypted file storage when keyring unavailable
+- **Encrypted File Storage**: AES-256-GCM files with a random encryption key held in the OS keyring
 
 API-key credentials remain independent from OAuth sessions. Secure API-key entries use the normalized
 `(provider, environment-variable name)` identity, so an OAuth session or one API-key profile is never reused as another
@@ -234,7 +234,13 @@ When keyring is selected:
 
 - Location: the canonical user config directory's `auth/credential_<derived-name>.json` (see the
   [user data directories guide](user-data-directories.md) for platform resolution and overrides)
-- Encryption: AES-256-GCM with machine-derived key and per-file salt
+- Encryption: AES-256-GCM with a random key stored separately in the OS keyring
+- Availability: file storage fails closed if the OS keyring cannot provide that key; it does not derive a
+  replacement from public machine or user identifiers
+- Migration: existing machine-derived v1 files remain readable and are rewritten in the new format after a successful
+  load when the OS keyring is available
+- Debug builds that disable keyring access use a temporary process-local key; set `VTCODE_DISABLE_KEYRING=0` to
+  persist debug credentials through the OS keyring
 - Existing `openai_chatgpt.json` files are migrated automatically when loaded
 
 Set `VTCODE_CONFIG` to select an absolute canonical config root for a managed deployment. New credentials are written

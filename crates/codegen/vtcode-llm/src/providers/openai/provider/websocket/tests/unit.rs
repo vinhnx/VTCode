@@ -7,7 +7,7 @@ fn websocket_url_is_derived_from_http_base() {
 }
 #[test]
 fn websocket_tls_provider_prefers_hybrid_post_quantum_key_exchange() {
-    let provider = websocket_tls_provider();
+    let provider = websocket_tls_provider().expect("websocket TLS provider should be configured");
     assert_eq!(
         provider.kx_groups.first().map(|group| group.name()),
         Some(rustls::NamedGroup::X25519MLKEM768),

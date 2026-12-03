@@ -5,7 +5,7 @@
 //! | Submodule | Responsibility |
 //! |---|---|
 //! | mode | Backend selection enum (`Keyring` / `File` / `Auto`) |
-//! | keyring | OS keyring creation, liveness, disable detection |
+//! | keyring | OS keyring access, file-encryption key management, disable detection |
 //! | encryption | AES-256-GCM encrypt/decrypt (pure, no IO) |
 //! | storage | `CredentialStorage` — orchestrates backends |
 //! | legacy | Legacy `auth.json` migration |
@@ -358,6 +358,7 @@ mod tests {
     #[serial]
     #[cfg(unix)]
     fn file_api_key_storage_round_trips_with_private_permissions() {
+        use base64::Engine as _;
         use std::fs;
         use std::os::unix::fs::PermissionsExt;
 
@@ -378,12 +379,59 @@ mod tests {
             .map(|entry| entry.expect("credential entry").path())
             .find(|path| path.extension().and_then(|extension| extension.to_str()) == Some("json"))
             .expect("credential file");
-        assert_eq!(fs::metadata(credential_file).expect("credential metadata").permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&credential_file)
+                .expect("credential metadata")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        let key = keyring::file_encryption_key(false)
+            .expect("read test encryption key")
+            .expect("test encryption key exists");
+        let encoded_key = base64::engine::general_purpose::STANDARD.encode(key.bytes);
+        let serialized = fs::read_to_string(credential_file).expect("read encrypted credential");
+        assert!(!serialized.contains(&encoded_key), "the encryption key must not be stored in its ciphertext file");
     }
 
     #[test]
     #[serial]
-    fn keyring_mode_falls_back_to_encrypted_file_when_keyring_is_unavailable() {
+    fn loading_legacy_credential_file_migrates_to_keyring_protected_format() {
+        let _guard = TestAuthDirGuard::new();
+        let storage = CredentialStorage::new("vtcode-test", "legacy-migration");
+        let path = storage.file_path_for_tests().expect("credential file path");
+        let legacy = encryption::encrypt_legacy_for_tests("legacy credential").expect("encrypt legacy");
+        let payload = serde_json::to_vec(&legacy).expect("serialize legacy credential");
+        crate::storage_paths::write_private_file(&path, &payload).expect("write legacy credential");
+
+        assert_eq!(
+            storage
+                .load_with_mode(AuthCredentialsStoreMode::File)
+                .expect("load and migrate legacy credential")
+                .as_deref(),
+            Some("legacy credential")
+        );
+
+        let payload = crate::storage_paths::read_private_file(&path)
+            .expect("read migrated credential")
+            .expect("migrated credential exists");
+        let migrated: encryption::EncryptedCredential =
+            serde_json::from_slice(&payload).expect("decode migrated credential");
+        assert!(!migrated.is_legacy());
+        assert!(migrated.requires_keyring_key());
+        assert_eq!(
+            storage
+                .load_with_mode(AuthCredentialsStoreMode::File)
+                .expect("load migrated credential")
+                .as_deref(),
+            Some("legacy credential")
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn keyring_mode_uses_file_fallback_when_keyring_is_disabled_in_tests() {
         let _guard = TestAuthDirGuard::new();
         let storage = CustomApiKeyStorage::new("stepfun");
 

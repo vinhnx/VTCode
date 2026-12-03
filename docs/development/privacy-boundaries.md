@@ -32,7 +32,7 @@ error-only with no file layer by default; `RUST_LOG` / `debug.enable_tracing` op
 | Checkpoints | `<ws>/.vtcode/checkpoints/turn_*.json` | Same as conversation prefix | Disable checkpoints (loses rewind) |
 | Debug logs | `<state>/sessions/debug-*.log` | Producers redacted; 7d / 50MB rotation | Unset `RUST_LOG`, keep `debug.enable_tracing = false` |
 | Crash reports | `report-*.toml` via `human_panic` | Panic message redacted | n/a (local file only) |
-| Credentials/OAuth | Keyring first, AES-256-GCM file fallback | n/a (encrypted at rest) | n/a |
+| Credentials/OAuth | OS keyring; AES-256-GCM files use a separate random key held in the keyring | n/a (encrypted at rest; file reads fail closed without the key) | n/a |
 
 Secrets (API keys, tokens, passwords) are redacted from tool outputs, trajectory args, history
 files, log-viewer exports, panic reports, and diagnostics. Full prompt text persists locally by

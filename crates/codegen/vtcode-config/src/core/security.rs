@@ -1,6 +1,6 @@
 use crate::env_helpers::default_true;
 use serde::{Deserialize, Serialize};
-use vtcode_commons::VtCodePaths;
+use vtcode_commons::{VtCodePaths, http::PostQuantumTlsPolicy};
 
 /// Gatekeeper mitigation configuration (macOS only)
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -50,6 +50,12 @@ pub struct SecurityConfig {
     #[serde(default = "default_true")]
     pub integrity_checks: bool,
 
+    /// TLS key-exchange policy for Rustls clients. Options: "prefer" (hybrid
+    /// key exchange with classical fallback) or "require" (hybrid key exchange
+    /// and TLS 1.3 AES-256-GCM only). Changing it requires restart.
+    #[serde(default)]
+    pub post_quantum_tls: PostQuantumTlsPolicy,
+
     /// Play terminal bell notification when HITL approval is required.
     #[serde(default = "default_true")]
     pub hitl_notification_bell: bool,
@@ -68,6 +74,7 @@ impl Default for SecurityConfig {
             zero_trust_mode: default_true(),
             encrypt_payloads: default_true(),
             integrity_checks: default_true(),
+            post_quantum_tls: PostQuantumTlsPolicy::default(),
             hitl_notification_bell: default_true(),
             gatekeeper: GatekeeperConfig::default(),
         }
@@ -94,5 +101,28 @@ impl Default for GatekeeperConfig {
             auto_clear_quarantine: false,
             auto_clear_paths: default_gatekeeper_auto_clear_paths(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SecurityConfig;
+    use vtcode_commons::http::PostQuantumTlsPolicy;
+
+    #[test]
+    fn post_quantum_tls_policy_defaults_to_interoperable_preference() {
+        let config: SecurityConfig = serde_json::from_str("{}").expect("default security config");
+
+        assert_eq!(config.post_quantum_tls, PostQuantumTlsPolicy::Prefer);
+    }
+
+    #[test]
+    fn post_quantum_tls_policy_deserializes_and_serializes_as_a_typed_value() {
+        let config: SecurityConfig =
+            serde_json::from_str(r#"{"post_quantum_tls":"require"}"#).expect("strict TLS policy");
+
+        assert_eq!(config.post_quantum_tls, PostQuantumTlsPolicy::Require);
+        assert_eq!(serde_json::to_value(config).expect("serialize security config")["post_quantum_tls"], "require");
+        assert!(serde_json::from_str::<SecurityConfig>(r#"{"post_quantum_tls":"strict"}"#).is_err());
     }
 }
