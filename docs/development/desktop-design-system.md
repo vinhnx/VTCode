@@ -57,8 +57,9 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
 
 - Use the platform UI font for interface text. Use monospace only for code, identifiers, paths, commands, and aligned
   numeric data.
-- Keep one font size in a header/action row. Different weights are fine; different sizes require deliberate baseline
-  alignment, not `items_center` over unequal boxes.
+- Keep one font size in a horizontal header/action row. Different weights are fine; different sizes require deliberate
+  baseline alignment, not `items_center` over unequal boxes. A vertical title/description stack may intentionally use
+  different tiers (commonly 14px/12px).
 - Use sentence case. Weights carry emphasis; all-caps, color, bold, and boxes must not compete in the same region.
 - Localized copy can expand. Preserve the spine with truncation or wrapping, never by shifting a sibling's inset.
 
@@ -67,13 +68,16 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
 - One icon family: Kit `IconName`.
 - A transcript icon is a glyph inside a fixed lane, not an independent layout item.
 - A labeled in-app command is a `Button` (usually ghost/outline/small), never a `Link`.
-- Related actions share one size tier. Use `small` for a visible header action; reserve `xsmall` for quiet metadata.
+- Labeled actions in one group share one size tier. If one is `.small()`, its siblings are `.small()` too; reserve
+  `.xsmall()` for a group whose whole role is quiet metadata.
 - An icon-only control needs an accessible name and a tooltip when its scope is not obvious.
 
 ## Padding and nesting
 
 - Before adding `px`/`py`, compute the final visible inset including every child button's own padding.
 - Compare against the sibling card/row. The common owner, not an arbitrary negative margin, fixes the drift.
+- A panel header may use a wider chrome inset (currently `px_3`) than a nested card's content spine. Align siblings
+  within the same surface; do not force equal insets across different hierarchy levels.
 - Keep leading and trailing insets symmetric unless a trailing lane deliberately owns more space.
 - Rounded parents do not clip children in GPUI. Give nested surfaces their own radius or clip only when the design
   needs it.
