@@ -5,6 +5,60 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.188.0 - 2026-12-03
+
+### Highlights
+
+#### Bug Fixes
+
+- Silence stdout progress during in-app update install (0effbea0)
+- Scope find-expansion check per command, pin scanner to grammar (82903f06)
+- Surface error detail and shell rules in failure guidance (6c46eef8)
+- Flag covered re-reads via served-range tracking (a2917106)
+- Update stale ZAI default assertions to GLM-5.4 (f29c40b7)
+- Unify loading shimmer with CLI generic phases (8a68bfb8)
+- Keep shimmer stable for read-file spool reads (d5689317)
+- Append turn elapsed time to shimmer label (e2e8a46b)
+- Tick shimmer elapsed suffix live during turns (d2b9233a)
+- Show generic phase for MCP shimmer, drop dead tool keys (370d8ec8)
+- Show generic phase for command execution shimmer (de3aee82)
+- Start turn shimmer in model-wait phase (26ebbe99)
+- Anchor read-cap advice to the blocked tool and steer reads wide (67f0f00e)
+- Stop crediting piped reads as served ranges (3959f881)
+- Stay silent on routine tool calls (241bd0dd)
+- Differentiate tool input args from captured output tone (f3d4c246)
+- Preserve code-shaped values in secret redaction (a4e9cf7c)
+- Raise schema envelope budget to 2570 with measured rationale (d6f3f080)
+- Advertise parallel tool support for meta (063b642a)
+- Preserve bare paths that fail JWT validation (5c086874)
+- Stabilize composer footer layout (f10ccad1)
+- Prefer post-quantum key exchange for outbound connections (c8b2b02b)
+- Stabilize status refresh, indexing, and desktop layout (e922b165)
+- Normalize remaining alignment mismatches (cd7a40b5)
+- Align models with API deprecations (49f5bdfb)
+- Remove duplicated check-dev gate output (cee2d0d0)
+
+#### Documentation
+
+- Add audit-session archive audit workflow (edc01289)
+- Count agent-loop/UX as DeepWiki-worthy hard problems (4a9eab99)
+- Enforce alignment design-system guards (cb0bddb8)
+- Clarify alignment guideline scope (d8dfff44)
+
+#### Features
+
+- Show install progress bar in About update row (fa67ba7f)
+- Show goal status in CLI bottom status view (d3997034)
+- Distill session census script for audit-session (c73df468)
+- Add M4 model (54a4b1fb)
+- Style segmented choices as scalable capsules (c5aecda2)
+
+### Other Changes
+
+#### Security
+
+- Harden credential storage and TLS policy (7ec8de8d)
+
 ## 0.187.0 - 2026-12-02
 
 ### Highlights
