@@ -26,6 +26,24 @@ fn repository_save_removes_copilot_commands_in_table_and_inline_forms() {
 }
 
 #[test]
+fn repository_save_removes_process_wide_tls_policy() {
+    let dir = assert_fs::TempDir::new().expect("workspace");
+    let path = dir.path().join("vtcode.toml");
+    fs::write(&path, "[security]\npost_quantum_tls = 'require'\n").expect("existing config");
+
+    let mut config = VTCodeConfig::default();
+    config.security.post_quantum_tls = vtcode_commons::http::PostQuantumTlsPolicy::Require;
+    ConfigManager::save_repository_config_to_path(&path, &config).expect("save");
+
+    let saved = fs::read_to_string(&path).expect("read back");
+    assert!(
+        !saved.contains("post_quantum_tls"),
+        "repository config cannot pin the process-wide TLS policy: {saved}"
+    );
+    toml::from_str::<VTCodeConfig>(&saved).expect("saved config must remain loadable");
+}
+
+#[test]
 fn save_config_preserves_comments() {
     use std::io::Write;
 
@@ -131,8 +149,16 @@ fn config_defaults_provider_overrides_paths_and_theme() {
 
     let config_file_name = "custom-config.toml";
     let config_path = config_dir.join(config_file_name);
-    let serialized = toml::to_string(&VTCodeConfig::default()).expect("failed to serialize default config");
-    fs::write(&config_path, serialized).expect("failed to write config file");
+    // Repository-controlled layers cannot set the process-wide TLS policy, so
+    // drop it from the serialized defaults to keep this fixture loadable.
+    let mut serialized: toml::Value =
+        toml::from_str(&toml::to_string(&VTCodeConfig::default()).expect("failed to serialize default config"))
+            .expect("failed to parse default config");
+    if let Some(security) = serialized.get_mut("security").and_then(toml::Value::as_table_mut) {
+        security.remove("post_quantum_tls");
+    }
+    fs::write(&config_path, toml::to_string(&serialized).expect("failed to render config file"))
+        .expect("failed to write config file");
 
     let static_paths = StaticWorkspacePaths::new(workspace_root, &config_dir);
     let provider = WorkspacePathsDefaults::new(Arc::new(static_paths))

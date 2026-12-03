@@ -60,7 +60,9 @@ impl ConfigManager {
         let provider_changed = Self::remove_repository_provider_settings(doc);
         let auth_changed =
             Self::remove_path_and_prune_empty_parents(doc.as_table_mut(), &["auth", "copilot", "command"]);
-        provider_changed || auth_changed
+        let tls_changed =
+            Self::remove_path_and_prune_empty_parents(doc.as_table_mut(), &["security", "post_quantum_tls"]);
+        provider_changed || auth_changed || tls_changed
     }
 
     fn save_config_to_path_internal(
@@ -142,6 +144,7 @@ impl ConfigManager {
         let mut safe_config = config.clone();
         safe_config.custom_providers.clear();
         safe_config.auth.copilot.command = None;
+        safe_config.security.post_quantum_tls = vtcode_commons::http::PostQuantumTlsPolicy::default();
         for provider_override in safe_config.provider_overrides.values_mut() {
             provider_override.base_url = None;
             provider_override.api_key_env = None;
@@ -395,6 +398,20 @@ mod tests {
 
         let rendered = ConfigManager::merge_repository_config_edit(original, &updated).expect("patch repository");
         assert_eq!(rendered, original);
+    }
+
+    #[test]
+    fn repository_edit_strips_process_wide_tls_policy() {
+        let original = "# notes\n[ui]\nshow_sidebar = false\n";
+        let updated: toml::Value =
+            toml::from_str(concat!("[ui]\nshow_sidebar = false\n", "[security]\npost_quantum_tls = 'require'\n",))
+                .expect("parse update");
+
+        let rendered = ConfigManager::merge_repository_config_edit(original, &updated).expect("patch repository");
+        assert!(
+            !rendered.contains("post_quantum_tls"),
+            "repository edits cannot set the process-wide TLS policy: {rendered}"
+        );
     }
 
     #[test]

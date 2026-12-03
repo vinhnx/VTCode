@@ -1,6 +1,6 @@
 {
   "name": "exec_command",
-  "description": "Run a shell command through the active sandbox policy and permission checks. Put normal shell tools such as ls, rg, find, cat, sed, awk, build tools, and test tools in cmd. Returns output, exit status, and a reusable session id when the command is still running. Inspect current target source before edits, then verify the bounded change. For file edits, use apply_patch instead of shell redirection or in-place editors such as `sed -i`. Use computer_use for the isolated browser preview when available. Expanded sandbox_permissions modes trigger an approval check before the command runs.",
+  "description": "Run a shell command through the active sandbox policy and permission checks. Put normal shell tools such as ls, rg, find, cat, sed, awk, build tools, and test tools in cmd. Returns output, exit status, and a reusable session id when the command is still running. Inspect current target source before edits, then verify the bounded change. For file edits, use apply_patch instead of shell redirection or in-place editors such as `sed -i`. Keep commands static: no backticks, $(...), or variable/brace expansion; use single quotes for literal patterns (backticks inside double quotes still substitute) and quote `=`-leading arguments such as '==='. Use computer_use for the isolated browser preview when available. Expanded sandbox_permissions modes trigger an approval check before the command runs.",
   "parameters": {
     "type": "object",
     "required": [
