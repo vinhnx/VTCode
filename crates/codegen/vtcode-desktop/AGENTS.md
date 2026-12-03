@@ -5,12 +5,12 @@
 
 ## Modules
 
-- `src/desktop/view/` screens, overlays, routing; `components/` shared builders; `transcript_command.rs` commands; appearance modules edit/select themes; `settings_kit.rs` settings.
-- `src/desktop/files/` workspace snapshot, fuzzy search, launch/mutate (`launch.rs` fixed-argv); `themes/` tokens (`custom.rs`, `fills.rs` ramps); `preferences/`; `transport.rs`.
-- `src/desktop/transcript/` projections: rows in `item.rs`, turns in `turn.rs`, user-echo attachments in `user_attachments.rs`; `view/` only renders.
-- `src/desktop/output_tail.rs` owns bounded raw, inspector, and compact output projections.
-- `src/desktop/terminal_{process,program_status,screen,tab}.rs`, `view/terminal_panel.rs`, `preferences/terminal.rs`, `themes/terminal.rs`: embedded user-shell PTY (scrollback, ANSI, drag-select).
-- `src/desktop/localization/` + per-surface `locales/app.<ns>.yml`; `app_icon.rs` artwork/Dock; `assets.rs` extra icons; `build_info.rs` About stamp; `startup.rs` argv/URL handoff.
+- `src/desktop/view/`: screens, overlays, routing; `components/` shared builders; `transcript_command.rs`; appearance; `settings_kit.rs`.
+- `src/desktop/files/`: workspace snapshot, search, fixed-argv launch/mutation; `themes/` tokens; `preferences/`; `transport.rs`.
+- `src/desktop/transcript/`: row/turn/attachment projections; `view/` only renders.
+- `src/desktop/output_tail.rs`: bounded raw, inspector, and compact output projections.
+- `terminal_{process,program_status,screen,tab}.rs`, `view/terminal_panel.rs`, `preferences/terminal.rs`, `themes/terminal.rs`: embedded PTY.
+- `src/desktop/localization/` + `locales/app.<ns>.yml`; `app_icon.rs`; `assets.rs`; `build_info.rs`; `startup.rs`.
 
 ## Rules
 
@@ -21,6 +21,7 @@
 - Destructive actions use a native `Delete "Name"?` confirm enforced server-side; Full-access consent uses the checkbox-gated in-app modal with a one-shot attestation.
 - Views stay free of service/runtime logic; thin response routers delegate to `apply_*`/`fail_*` beside each feature's request builders.
 - Transcript titles/details/labels delegate to `vtcode-commons::tool_headlines`; categories, collapse, renderers stay local — never mirror.
+- UI geometry follows [Desktop design system](../../../docs/development/desktop-design-system.md): use `themes/layout.rs` tokens, keep one type size per header, and never shrink a row button to shrink an icon.
 - No I/O or unbounded loops in render; memoize projections per revision, page long lists, run blocking work via `background_spawn`.
 - External launches stay behind the fixed-argv boundary in `files/launch.rs`, and the app bundle must never declare `NSIsTouchNative`.
 - Session changes during a running turn route through running-confirm; every `running = false` writer must drain or drop the armed wait.

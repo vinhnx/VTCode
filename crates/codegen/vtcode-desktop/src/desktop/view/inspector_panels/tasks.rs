@@ -206,9 +206,15 @@ impl DesktopView {
             .flex()
             .flex_col()
             .gap_1()
-            .pl_8()
-            .pr_2()
-            .child(div().text_xs().font_medium().text_color(colors.muted_foreground).child(header));
+            .pl(themes::layout::padding::TITLE_SPINE)
+            .pr(themes::layout::padding::ROW_INSET)
+            .child(
+                div()
+                    .text_size(themes::layout::typography::ROW)
+                    .font_medium()
+                    .text_color(colors.muted_foreground)
+                    .child(header),
+            );
         if expanded {
             let shown = snapshot.items.len().min(TRACKER_INLINE_MAX_ROWS);
             block = block.children(snapshot.items.iter().take(shown).enumerate().map(|(index, item)| {

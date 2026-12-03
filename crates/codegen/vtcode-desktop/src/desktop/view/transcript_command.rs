@@ -143,7 +143,7 @@ impl DesktopView {
                             } else {
                                 IconName::ChevronDown
                             })
-                            .small(),
+                            .xsmall(),
                         ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool_command(&toggle_id);

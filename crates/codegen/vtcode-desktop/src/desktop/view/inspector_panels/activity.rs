@@ -516,7 +516,11 @@ impl DesktopView {
                 ActivityState::Failed | ActivityState::Interrupted => IconName::X,
                 ActivityState::Running | ActivityState::Completed | ActivityState::Other => kind,
             };
-            Icon::new(icon).small().text_color(color).into_any_element()
+            div()
+                .id(format!("tool-kind-glyph-{row_id}"))
+                .test_support()
+                .child(Icon::new(icon).xsmall().text_color(color))
+                .into_any_element()
         }
     }
 
@@ -527,7 +531,7 @@ impl DesktopView {
             .flex()
             .items_center()
             .justify_center()
-            .child(Spinner::new().small().color(color))
+            .child(Spinner::new().xsmall().color(color))
             .into_any_element()
     }
 

@@ -57,13 +57,17 @@ impl DesktopView {
                         .accessibility_label(details_label())
                         .small()
                         .text_color(themes::muted_text(&colors))
-                        .child(transcript_icon_slot(Self::render_transcript_tool_indicator(
-                            "tool-indicator",
-                            &item.id,
-                            state,
-                            icon_color,
-                            kind_icon,
-                        )))
+                        .child(
+                            transcript_icon_slot(Self::render_transcript_tool_indicator(
+                                "tool-indicator",
+                                &item.id,
+                                state,
+                                icon_color,
+                                kind_icon,
+                            ))
+                            .id(format!("tool-kind-slot-{}", item.id))
+                            .test_support(),
+                        )
                         .child("Edited")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool(&toggle_id);
@@ -107,7 +111,14 @@ impl DesktopView {
                         .accessibility_label(details_label())
                         .small()
                         .text_color(themes::muted_text(&colors))
-                        .child(transcript_chevron_lane(item.expanded))
+                        .child(
+                            transcript_chevron_lane_with_glyph_id(
+                                format!("tool-chevron-glyph-{item_id}"),
+                                item.expanded,
+                            )
+                            .id(format!("tool-chevron-slot-{item_id}"))
+                            .test_support(),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool(&chevron_id);
                             this.request_mcp_app_previews(&chevron_id, cx);
@@ -145,13 +156,17 @@ impl DesktopView {
                         .gap(themes::layout::gap::TITLE)
                         .min_w_0()
                         .w_full()
-                        .child(transcript_icon_slot(Self::render_transcript_tool_indicator(
-                            "tool-indicator",
-                            &item.id,
-                            state,
-                            icon_color,
-                            kind_icon,
-                        )))
+                        .child(
+                            transcript_icon_slot(Self::render_transcript_tool_indicator(
+                                "tool-indicator",
+                                &item.id,
+                                state,
+                                icon_color,
+                                kind_icon,
+                            ))
+                            .id(format!("tool-kind-slot-{}", item.id))
+                            .test_support(),
+                        )
                         .child(Self::transcript_tool_title(
                             &item.id,
                             item.title.as_str(),
@@ -175,7 +190,15 @@ impl DesktopView {
                                     .child(status.to_string()),
                             )
                         })
-                        .child(transcript_chevron_lane(item.expanded).text_color(themes::muted_text(&colors))),
+                        .child(
+                            transcript_chevron_lane_with_glyph_id(
+                                format!("tool-chevron-glyph-{}", item.id),
+                                item.expanded,
+                            )
+                            .id(format!("tool-chevron-slot-{}", item.id))
+                            .test_support()
+                            .text_color(themes::muted_text(&colors)),
+                        ),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.transcript.toggle_tool(&id);
@@ -283,8 +306,13 @@ impl DesktopView {
                             .test_support()
                             .when(!has_command, |tail| {
                                 // Without a command there is no card: keep the
-                                // standalone output tile aligned under the title.
-                                tail.ml_6().px_3().py_2().rounded_md().bg(colors.secondary)
+                                // standalone output text on the shared title
+                                // spine (BODY_INSET + ROW_INSET = TITLE_SPINE).
+                                tail.ml(themes::layout::padding::BODY_INSET)
+                                    .px(themes::layout::padding::ROW_INSET)
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(colors.secondary)
                             })
                             // Inside the card, match the command's inset so
                             // prompt, disclosure, and output share one spine.

@@ -499,3 +499,50 @@ fn update_goal_status_marks_dirty_only_on_change() {
     super::update_goal_status(&mut state, None);
     assert!(state.status_dirty, "cleared goal must mark dirty");
 }
+
+#[test]
+fn goal_status_dirty_tracks_visible_changes_but_keeps_latest_snapshot() {
+    let mut status = InputStatusState::default();
+    let mut goal = GoalSnapshot {
+        token_budget: None,
+        elapsed_ms: 1_100,
+        ..goal_snapshot(GoalState::Active)
+    };
+    super::update_goal_status(&mut status, Some(&goal));
+    status.status_dirty = false;
+
+    goal.elapsed_ms = 1_999;
+    goal.pause_message = Some("not shown".to_string());
+    super::update_goal_status(&mut status, Some(&goal));
+    assert!(!status.status_dirty);
+    assert_eq!(status.goal.as_ref(), Some(&goal));
+
+    goal.elapsed_ms = 2_000;
+    super::update_goal_status(&mut status, Some(&goal));
+    assert!(status.status_dirty);
+    assert_eq!(super::goal_status_segment(status.goal.as_ref()).as_deref(), Some("Pursuing goal (2s)"));
+
+    goal.token_budget = Some(1_000);
+    super::update_goal_status(&mut status, Some(&goal));
+    status.status_dirty = false;
+    goal.elapsed_ms = 99_000;
+    super::update_goal_status(&mut status, Some(&goal));
+    assert!(!status.status_dirty);
+    assert_eq!(status.goal.as_ref(), Some(&goal));
+
+    goal.state = GoalState::Paused;
+    super::update_goal_status(&mut status, Some(&goal));
+    assert!(status.status_dirty);
+    status.status_dirty = false;
+    goal.tokens_used += 5;
+    super::update_goal_status(&mut status, Some(&goal));
+    assert!(!status.status_dirty);
+
+    goal.state = GoalState::Unknown;
+    super::update_goal_status(&mut status, Some(&goal));
+    assert!(status.status_dirty);
+    status.status_dirty = false;
+    super::update_goal_status(&mut status, None);
+    assert!(!status.status_dirty, "clearing an invisible goal does not change the segment");
+    assert!(status.goal.is_none());
+}

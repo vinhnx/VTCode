@@ -58,8 +58,16 @@ impl DesktopView {
             .gap_1()
             // Header row: only the count. Editing moved inline to each entry
             // so any queued prompt can be changed without popping it to the
-            // composer; the count stays on the shared title spine.
-            .child(div().w_full().flex().items_center().px_1().child(row_title(title, &colors)))
+            // composer; the count matches the entry cards' content inset
+            // (panel px_2 + row px_2), not an intermediate half-step.
+            .child(
+                div().w_full().flex().items_center().px_2().child(
+                    div()
+                        .id("queued-messages-title")
+                        .test_support()
+                        .child(row_title(title, &colors)),
+                ),
+            )
             .children(rows.into_iter().map(|(row_index, echo_id, entry_id, prompt)| {
                 let steer_pending = echo_id
                     .as_ref()

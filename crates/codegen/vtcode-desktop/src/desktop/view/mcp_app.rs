@@ -258,7 +258,7 @@ impl DesktopView {
                 card = card.child(loading_marker_row_with_spinner(
                     preview_element_id("mcp-app-loading-label", &item.id, &preview.uri),
                     rust_i18n::t!("app.preview.loading").to_string(),
-                    Spinner::new().small().color(caption),
+                    Spinner::new().xsmall().color(caption),
                     themes::muted_text(&colors),
                     cx,
                 ));

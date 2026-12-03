@@ -798,14 +798,26 @@ pub(super) fn transcript_icon_slot(child: impl IntoElement) -> gpui_kit::Div {
 /// box as [`transcript_icon_slot`], tone-agnostic so each header keeps
 /// its own color (callers chain `.text_color(..)` when they need one).
 pub(super) fn transcript_chevron_lane(expanded: bool) -> gpui_kit::Div {
-    transcript_icon_slot(
-        Icon::new(if expanded {
-            IconName::ChevronDown
-        } else {
-            IconName::ChevronRight
-        })
-        .small(),
-    )
+    transcript_icon_slot(chevron_icon(expanded))
+}
+
+/// Same lane with an observable glyph, for rows that pin the icon size tier
+/// in geometry tests. The id belongs to the glyph inside the fixed slot, so
+/// addressing it never changes the slot or the label spine.
+pub(super) fn transcript_chevron_lane_with_glyph_id(
+    id: impl Into<gpui_kit::ElementId>,
+    expanded: bool,
+) -> gpui_kit::Div {
+    transcript_icon_slot(div().id(id).test_support().child(chevron_icon(expanded)))
+}
+
+fn chevron_icon(expanded: bool) -> Icon {
+    Icon::new(if expanded {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    })
+    .xsmall()
 }
 
 fn status_alert(

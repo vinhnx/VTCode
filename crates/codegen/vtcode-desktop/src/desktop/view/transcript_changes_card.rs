@@ -18,7 +18,7 @@ pub(super) fn render_turn_files_card(
         let turn_id = turn_id.to_owned();
         if view.turn_lifecycle.turn_undos.get(turn_id.as_str()) == Some(&TurnUndoState::Undone) {
             div()
-                .text_sm()
+                .text_size(themes::layout::typography::ROW)
                 .text_color(muted)
                 .child(rust_i18n::t!("app.transcript.turn_undone").to_string())
                 .into_any_element()
@@ -53,7 +53,7 @@ pub(super) fn render_turn_files_card(
     };
     let header = div()
         // Match the small ghost buttons' content inset in the rows and footer.
-        .px_2()
+        .px(themes::layout::padding::ROW_INSET)
         .py_2()
         .flex()
         .flex_wrap()
@@ -67,7 +67,7 @@ pub(super) fn render_turn_files_card(
                 .flex_wrap()
                 .items_center()
                 .gap_2()
-                .text_sm()
+                .text_size(themes::layout::typography::ROW)
                 .child(div().min_w_0().font_semibold().text_color(colors.foreground).child(title))
                 .when_some(item.turn_file_totals, |summary, (added, deleted)| {
                     summary.child(change_counts(added, deleted, &colors))
@@ -76,7 +76,7 @@ pub(super) fn render_turn_files_card(
                     summary.child(
                         div()
                             .min_w_0()
-                            .text_xs()
+                            .text_size(themes::layout::typography::ROW)
                             .text_color(muted)
                             .child(rust_i18n::t!("app.inspector.partial_diff").to_string()),
                     )
@@ -108,7 +108,7 @@ pub(super) fn render_turn_files_card(
         .border_1()
         .border_color(card_border)
         .bg(colors.secondary)
-        .px_1()
+        .px(themes::layout::padding::CARD_INSET)
         .pb_1()
         .flex()
         .flex_col()
@@ -147,7 +147,7 @@ pub(super) fn render_turn_files_card(
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .text_sm()
+                                .text_size(themes::layout::typography::ROW)
                                 .child(
                                     div()
                                         .min_w_0()

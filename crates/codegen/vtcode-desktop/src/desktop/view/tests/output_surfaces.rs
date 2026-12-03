@@ -812,3 +812,26 @@ fn output_tab_resets_scroll_when_switching_captures(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn standalone_output_text_stays_on_the_tool_title_spine(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            let mut item = TranscriptItem::new("spine".into(), "tool".into(), "Ran printf".into(), "running".into());
+            item.output = Some("hello".into());
+            item.expanded = true;
+            view.transcript.push(item);
+        });
+        window.render_frame(cx);
+
+        let title = window.find("tool-title-spine").bounds();
+        let output = window.find("tool-output-spine").bounds();
+        let text_left = output.origin.x + super::super::themes::layout::padding::ROW_INSET.to_pixels(window.rem_size());
+        assert!(
+            (text_left - title.origin.x).abs() <= px(1.),
+            "output text must share the 32px title spine: title={title:?} output={output:?}"
+        );
+    })
+    .unwrap();
+}

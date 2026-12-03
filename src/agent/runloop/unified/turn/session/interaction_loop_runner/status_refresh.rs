@@ -188,12 +188,7 @@ async fn refresh_status_line(
         status.status_dirty = true;
     }
 
-    // Mirror the thread goal so the bottom status line carries the same
-    // progress the desktop goal bar shows. The lock is held only for the
-    // snapshot clone; `update_goal_status` marks the layout dirty only when
-    // the visible segment actually changes.
-    let goal_snapshot = ctx.goal_tracker.blocking_lock().goal_snapshot();
-    status_line::update_goal_status(status, goal_snapshot.as_ref());
+    refresh_goal_status(&ctx.goal_tracker, status).await;
 
     // Only rebuild the status line when something actually changed or the
     // displayed clock second ticked. This keeps idle ticks out of the status
@@ -216,6 +211,11 @@ async fn refresh_status_line(
         Ok(()) => status.status_dirty = false,
         Err(error) => tracing::warn!("Failed to refresh status line: {}", error),
     }
+}
+
+async fn refresh_goal_status(goal_tracker: &SharedGoalTracker, status: &mut status_line::InputStatusState) {
+    let goal_snapshot = goal_tracker.lock().await.goal_snapshot();
+    status_line::update_goal_status(status, goal_snapshot.as_ref());
 }
 
 async fn refresh_balance(ctx: &StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
@@ -250,4 +250,58 @@ fn sync_terminal_title(ctx: &StatusRefreshContext<'_>, state: &mut InteractionSt
         )
     });
     status_line::sync_terminal_title(ctx.handle, state.input_status_state, title_items.as_deref());
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use tokio::sync::Mutex;
+    use vtcode_core::exec::events::goal::GoalState;
+    use vtcode_memory::GoalTracker;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn goal_status_refresh_waits_for_tracker_and_mirrors_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let tracker = Arc::new(Mutex::new(GoalTracker::new(dir.path().join("session"))));
+        let mut status = status_line::InputStatusState::default();
+
+        refresh_goal_status(&tracker, &mut status).await;
+        assert!(status.goal.is_none());
+        assert!(!status.status_dirty);
+
+        {
+            let mut guard = tracker.lock().await;
+            let refresh = refresh_goal_status(&tracker, &mut status);
+            tokio::pin!(refresh);
+            tokio::select! {
+                biased;
+                () = &mut refresh => panic!("refresh must wait for the tracker"),
+                () = tokio::task::yield_now() => {}
+            }
+            guard.create_goal(
+                "goal-1".to_string(),
+                "Verify the fix".to_string(),
+                Some(500),
+                0,
+                "2026-01-01T00:00:00Z".to_string(),
+                None,
+            );
+            drop(guard);
+            refresh.await;
+        }
+        let goal = status.goal.as_ref().unwrap();
+        assert_eq!(goal.objective, "Verify the fix");
+        assert_eq!(goal.state, GoalState::Active);
+        assert_eq!(goal.token_budget, Some(500));
+        assert!(status.status_dirty);
+
+        status.status_dirty = false;
+        tracker.lock().await.clear();
+        refresh_goal_status(&tracker, &mut status).await;
+        assert!(status.goal.is_none());
+        assert!(status.status_dirty);
+    }
 }

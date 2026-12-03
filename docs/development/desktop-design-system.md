@@ -1,0 +1,94 @@
+# Desktop Design System
+
+This is the contributor checklist for VT Code's GPUI Kit desktop. The normative upstream guidance remains the
+`gpui-kit-design-guides` skill; this document records the local geometry and type decisions that screens must share.
+
+## Start from the spine
+
+A repeated row needs one content inset, one type size, and fixed icon lanes. Decide those before styling a child. If two
+siblings describe the same level, their visible text edges must match exactly; a one-rendered-pixel drift is a defect.
+
+Transcript tokens live in `crates/codegen/vtcode-desktop/src/desktop/themes/layout.rs`:
+
+- `padding::ROW_INSET` (8px): the small ghost button's horizontal inset.
+- `padding::CARD_INSET` (4px): the change-summary card's outer horizontal inset.
+- `padding::CHANGE_CARD_SPINE` (12px): `CARD_INSET + ROW_INSET`, shared by both change-summary cards.
+- `ICON_SLOT` (16px): the fixed leading/trailing lane for an indicator, marker, or chevron.
+- `gap::TITLE` (8px): the gap between the icon lane and the title.
+- `padding::TITLE_SPINE` (32px): `ROW_INSET + ICON_SLOT + TITLE`; assistant prose and body copy start here.
+- `padding::BODY_INSET` (24px): the body inset inside the title lane.
+- `gap::COMPACT` (4px): parts of one control and a title/details pair.
+- `typography::ROW` (14px): disclosure titles, row bodies, status labels, and small-button labels.
+- `typography::ACTION` (12px): quiet metadata and xsmall action labels.
+
+Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not restate the arithmetic in feature code.
+
+## Transcript disclosure rows
+
+Tool, activity, notice, and turn headers share this structure:
+
+1. A `.small()` ghost button keeps the 24px control height and 14px label.
+2. Its first child is `transcript_icon_slot(...)`, never a bare icon.
+3. The title follows at `gap::TITLE`; it must land on `TITLE_SPINE`.
+4. The chevron occupies the same fixed `ICON_SLOT` at the trailing edge.
+
+Shrinking a glyph does not mean shrinking the button. Tool indicators, disclosure chevrons, and running spinners use Kit
+`xsmall` (12px) glyphs inside the unchanged 16px slot. Do not change a row to `.xsmall()` to make its icon smaller: that
+changes the button height, moves the title, and breaks the shared spine.
+
+## Change-summary cards
+
+The inline diff card and the turn-files card are peers. They share the `secondary` fill, hairline border, and one content
+inset. The button owns its horizontal padding, so do not add the same padding again at every wrapper level.
+
+For the inline diff card:
+
+- The card has `padding::CARD_INSET` (4px).
+- The header has `padding::ROW_INSET` (8px), so its title starts on `CHANGE_CARD_SPINE` (12px).
+- File rows are full-width `.small()` ghost buttons. Their own `px_2` makes the path start on the same 12px spine.
+- The file-kind label adds `pr(ROW_INSET)` so its right edge meets the header action's content edge. Without that inset,
+  the trailing labels look misaligned even though their buttons share a frame.
+
+The header uses `typography::ROW` for the title, counts, and status. The title is semibold; counts and status use color
+and weight for hierarchy, not a larger font. Both header actions use `.small()`. A lone default-size button beside a
+`.small()` button is a type-scale error.
+
+## Typography
+
+- Use the platform UI font for interface text. Use monospace only for code, identifiers, paths, commands, and aligned
+  numeric data.
+- Keep one font size in a header/action row. Different weights are fine; different sizes require deliberate baseline
+  alignment, not `items_center` over unequal boxes.
+- Use sentence case. Weights carry emphasis; all-caps, color, bold, and boxes must not compete in the same region.
+- Localized copy can expand. Preserve the spine with truncation or wrapping, never by shifting a sibling's inset.
+
+## Icons and actions
+
+- One icon family: Kit `IconName`.
+- A transcript icon is a glyph inside a fixed lane, not an independent layout item.
+- A labeled in-app command is a `Button` (usually ghost/outline/small), never a `Link`.
+- Related actions share one size tier. Use `small` for a visible header action; reserve `xsmall` for quiet metadata.
+- An icon-only control needs an accessible name and a tooltip when its scope is not obvious.
+
+## Padding and nesting
+
+- Before adding `px`/`py`, compute the final visible inset including every child button's own padding.
+- Compare against the sibling card/row. The common owner, not an arbitrary negative margin, fixes the drift.
+- Keep leading and trailing insets symmetric unless a trailing lane deliberately owns more space.
+- Rounded parents do not clip children in GPUI. Give nested surfaces their own radius or clip only when the design
+  needs it.
+
+## Verification checklist
+
+A UI geometry change is not complete until headless geometry assertions pass. Add stable `.id(...).test_support()`
+anchors to the elements whose edges matter, then assert resolved bounds rather than approving a screenshot:
+
+1. Sibling text edges share the leading or trailing spine within 1px.
+2. A fixed slot keeps its size while the glyph changes; the title does not move.
+3. Hover, reveal, and expansion do not reflow unrelated controls.
+4. The test fails when the fix is reverted (mutation check).
+5. Existing spine tests still pass: `turn_group`, `welcome_window`, and `transcript_inspector_ctas`.
+6. Light/dark themes, reduced motion, localized long labels, and font zoom remain usable.
+
+Run `cargo nextest run -p vtcode-desktop` after changing a shared lane or card recipe. A focused filter is for iteration,
+not the final gate.

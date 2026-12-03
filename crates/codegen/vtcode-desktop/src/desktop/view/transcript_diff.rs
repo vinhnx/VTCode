@@ -20,7 +20,14 @@ impl DesktopView {
             rust_i18n::t!("app.transcript.applied").to_string()
         };
         let toggle_id = id.clone();
-        let mut stats = div().flex().items_center().gap_2().text_sm().flex_shrink_0();
+        let mut stats = div()
+            .id(format!("diff-stats-{}", item.id))
+            .test_support()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(themes::layout::typography::ROW)
+            .flex_shrink_0();
         if let Some(additions) = diff.additions {
             stats = stats.child(div().text_color(colors.success).child(format!("+{additions}")));
         }
@@ -33,6 +40,8 @@ impl DesktopView {
         // leading title truncates instead when the conversation narrows. Copy
         // patch lives in the expanded body beside the patch it copies.
         let actions = div()
+            .id(format!("diff-actions-{}", item.id))
+            .test_support()
             .flex()
             .items_center()
             .gap_2()
@@ -44,6 +53,7 @@ impl DesktopView {
                     } else {
                         rust_i18n::t!("app.transcript.show_diff").to_string()
                     })
+                    .small()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.transcript.toggle_diff(&toggle_id);
                         cx.notify();
@@ -57,7 +67,7 @@ impl DesktopView {
             .items_center()
             .justify_between()
             .gap_2()
-            .px_3()
+            .px(themes::layout::padding::ROW_INSET)
             .py_1()
             .child(
                 div()
@@ -66,11 +76,22 @@ impl DesktopView {
                     .gap_2()
                     .min_w_0()
                     .flex_1()
-                    .child(div().font_medium().min_w_0().truncate().child(item.title.clone()))
+                    .child(
+                        div()
+                            .id(format!("diff-title-{}", item.id))
+                            .test_support()
+                            .text_size(themes::layout::typography::ROW)
+                            .font_semibold()
+                            .min_w_0()
+                            .truncate()
+                            .child(item.title.clone()),
+                    )
                     .child(stats)
                     .child(
                         div()
-                            .text_sm()
+                            .id(format!("diff-status-{}", item.id))
+                            .test_support()
+                            .text_size(themes::layout::typography::ROW)
                             .flex_shrink_0()
                             .text_color(if diff.failed {
                                 colors.danger
@@ -93,13 +114,17 @@ impl DesktopView {
             .border_1()
             .border_color(themes::hairline(colors.secondary, colors.foreground))
             .bg(colors.secondary)
+            .px(themes::layout::padding::CARD_INSET)
             .py_1()
             .flex()
             .flex_col()
             .gap_1()
             .child(header);
 
-        let mut body = div().w_full().flex().flex_col().px_3().py_1().gap_1();
+        // File rows are ghost buttons with their own `ROW_INSET`; the header
+        // uses the same inset inside the card's `CARD_INSET`, so title and path
+        // share `CHANGE_CARD_SPINE` and the trailing labels share one edge.
+        let mut body = div().w_full().flex().flex_col().py_1().gap_1();
         for file in &diff.files {
             let (kind_label, kind_color) = (
                 file.kind.as_str(),
@@ -144,10 +169,12 @@ impl DesktopView {
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .text_sm()
+                                    .text_size(themes::layout::typography::ROW)
                                     .font_family(mono_font.clone())
                                     .child(
                                         div()
+                                            .id(format!("diff-file-path-{}-{path}", item.id))
+                                            .test_support()
                                             .min_w_0()
                                             .flex_1()
                                             .flex()
@@ -171,7 +198,16 @@ impl DesktopView {
                                                     .child(basename.clone()),
                                             ),
                                     )
-                                    .child(div().text_xs().flex_shrink_0().text_color(kind_color).child(kind_label)),
+                                    .child(
+                                        div()
+                                            .id(format!("diff-file-kind-{}-{}", item.id, path))
+                                            .test_support()
+                                            .pr(themes::layout::padding::ROW_INSET)
+                                            .text_size(themes::layout::typography::ACTION)
+                                            .flex_shrink_0()
+                                            .text_color(kind_color)
+                                            .child(kind_label),
+                                    ),
                             ),
                     ),
             );
@@ -179,7 +215,8 @@ impl DesktopView {
         if diff.incomplete {
             body = body.child(
                 div()
-                    .text_xs()
+                    .px(themes::layout::padding::ROW_INSET)
+                    .text_size(themes::layout::typography::ACTION)
                     .text_color(colors.muted_foreground)
                     .child(rust_i18n::t!("app.transcript.previews_unavailable").to_string()),
             );

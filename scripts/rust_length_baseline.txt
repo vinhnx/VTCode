@@ -62,7 +62,6 @@ crates/codegen/vtcode-desktop/src/desktop/view/runtime_items.rs=935
 crates/codegen/vtcode-desktop/src/desktop/view/sessions.rs=995
 crates/codegen/vtcode-desktop/src/desktop/view/terminal_panel.rs=977
 crates/codegen/vtcode-eval/src/trace_analyzer.rs=856
-crates/codegen/vtcode-indexer/src/file_search/mod.rs=982
 crates/codegen/vtcode-indexer/src/lib.rs=952
 crates/codegen/vtcode-llm/src/copilot/auth/mod.rs=975
 crates/codegen/vtcode-llm/src/provider/message/mod.rs=935

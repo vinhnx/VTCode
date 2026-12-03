@@ -345,7 +345,7 @@ impl DesktopView {
             .py_1()
             .text_xs()
             .text_color(muted)
-            .child(Spinner::new().small().color(muted))
+            .child(Spinner::new().xsmall().color(muted))
             .child(shimmer_label("navigation-loading-label", label, muted, cx))
     }
 

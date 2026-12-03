@@ -225,6 +225,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Desire Paths in VT Code?", "How does Philosophy work?", "How does
     Current Paved Paths work?"
 
+- **File**: `docs/development/desktop-design-system.md`
+  - **Content**: Desktop Design System
+  - **Topics**: Start from the spine, Transcript disclosure rows, Change-summary cards, Typography, Icons and actions
+  - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
+    does Transcript disclosure rows work?"
+
 - **File**: `docs/development/desktop-terminal.md`
   - **Content**: Desktop Embedded Terminal Guide
   - **Topics**: Open, close, resize, Input and paste, Selection and copy, Scrollback, Type

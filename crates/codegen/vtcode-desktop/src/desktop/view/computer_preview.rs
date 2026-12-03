@@ -244,7 +244,7 @@ impl DesktopView {
             card = card.child(loading_marker_row_with_spinner(
                 format!("computer-preview-loading-{}", item.id),
                 "Loading screenshot…".to_string(),
-                Spinner::new().small().color(caption),
+                Spinner::new().xsmall().color(caption),
                 themes::muted_text(&colors),
                 cx,
             ));

@@ -133,7 +133,7 @@ impl DesktopView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(Spinner::new().small().color(Self::transcript_tool_icon_color(colors))),
+                    .child(Spinner::new().xsmall().color(Self::transcript_tool_icon_color(colors))),
             )
             .into_any_element()
         } else {
@@ -287,7 +287,7 @@ impl DesktopView {
         let id = item_id.to_string();
         desktop_ghost_button(format!("diff-open-changes-{item_id}"))
             .label(rust_i18n::t!("app.inspector.tab_changes").to_string())
-            .xsmall()
+            .small()
             .tab_stop(false)
             .on_click(cx.listener(move |view, _, _, cx| {
                 let open_path = view

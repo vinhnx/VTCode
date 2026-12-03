@@ -565,10 +565,10 @@ fn format_tokens_compact(value: i64) -> String {
 /// actually changes so idle ticks keep skipping the rebuild.
 pub(crate) fn update_goal_status(state: &mut InputStatusState, goal: Option<&GoalSnapshot>) {
     let next = goal.filter(|snapshot| !snapshot.objective.trim().is_empty());
-    if state.goal != next.cloned() {
-        state.goal = next.cloned();
+    if goal_status_segment(state.goal.as_ref()) != goal_status_segment(next) {
         state.status_dirty = true;
     }
+    state.goal = next.cloned();
 }
 
 fn normalize_for_dedup(value: &str) -> String {
