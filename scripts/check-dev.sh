@@ -3,6 +3,10 @@
 # VT Code Fast Development Check Script
 # Optimized for rapid development iterations (typically 10-30s vs 2-5m for full check)
 #
+# Output: one status line per check (name + SUCCESS/ERROR). Separate progress
+# banners and gate scripts' verbose success prose are suppressed; failure detail
+# still streams so an agent or CI job sees what to fix.
+#
 # Default checks (fast):
 #   - rustfmt (formatting)
 #   - clippy (linting, default-members only; its --all-targets run surfaces Cargo's
@@ -17,8 +21,8 @@
 #   - Workspace-wide checks (--workspace)
 #   - CodeRabbit AI review (--review): opt-in, network-bound, minutes-long, and
 #     limited per hour by the CodeRabbit plan, so it stays out of the default gate
-#   - Quiet mode (--quiet): suppress progress banners and cargo noise; keep
-#     errors/warnings and the final summary visible. Useful for agents and CI.
+#   - Quiet mode (--quiet): suppress cargo noise; keep the per-check status
+#     lines, errors/warnings, and the final result visible (agent/CI friendly).
 
 set -e
 
@@ -39,33 +43,55 @@ RUN_REVIEW=${VTCODE_SELF_VERIFY_REVIEW:-false}
 SKIP_CARGO_CACHE=false
 SCOPE_LABEL="default-members"
 
-# Quiet-aware status printer: progress banners are suppressed in quiet mode.
-# print_error/print_warning (from common.sh) always print — they carry the
-# failure detail an agent or CI run needs.
+# Governance gates in common.sh call print_status for a separate progress
+# banner. The single PASS/FAIL line emitted after each check already names it,
+# so the fast gate suppresses the banner (check.sh keeps its own banners).
 print_status() {
-	[ "$QUIET" = true ] && return 0
-	printf '%b\n' "${BLUE}INFO:${NC} $1"
+	return 0
 }
 
-# Always-print status for outcome evidence (timing, final result) that must
-# survive quiet mode.
+# Always-print status for outcome evidence that must survive quiet mode.
 print_always() {
 	printf '%b\n' "${BLUE}INFO:${NC} $1"
 }
 
-# Timing helper
-print_timing() {
-	local end
-	end=$(date +%s)
-	local duration=$((end - SCRIPT_START))
-	if [ $duration -lt 60 ]; then
-		echo ""
-		print_always "Completed in ${duration}s"
+# Override common.sh's gate reporter for the fast gate. The Python gates print
+# a verbose success sentence themselves; echoing it again as SUCCESS was pure
+# duplication. Report one line named after the gate script instead. Show the
+# script's full output on failure, and on success only when it carries a warn
+# signal (the soft Rust-length report is the point of that gate).
+run_python_gate() {
+	local failure_message=$2
+	shift 2
+	local script_path=${1:-gate}
+	local label
+	label=$(basename "$script_path" .py)
+	label=${label#check_}
+	label=${label//_/ }
+	local output
+	if output=$(python3 "$@" 2>&1); then
+		print_success "$label"
+		# Here-string instead of a pipe: grep -q exits early on a match, and a
+		# pipefail environment would otherwise turn that SIGPIPE into a failed
+		# condition and silently drop the warning.
+		if [ -n "$output" ] && grep -qi warning <<<"$output"; then
+			printf '%s\n' "$output"
+		fi
+		return 0
+	fi
+	print_error "$label: $failure_message"
+	[ -z "$output" ] || printf '%s\n' "$output" >&2
+	return 1
+}
+
+# Timing folded into the final status line; no separate banner/advice block.
+elapsed_label() {
+	local elapsed
+	elapsed=$(($(date +%s) - SCRIPT_START))
+	if [ "$elapsed" -lt 60 ]; then
+		printf '%ss' "$elapsed"
 	else
-		local minutes=$((duration / 60))
-		local seconds=$((duration % 60))
-		echo ""
-		print_always "Completed in ${minutes}m ${seconds}s"
+		printf '%dm %ds' "$((elapsed / 60))" "$((elapsed % 60))"
 	fi
 }
 
@@ -90,12 +116,11 @@ check_clippy() {
 }
 
 run_rustfmt() {
-	print_status "Running rustfmt check..."
 	if cargo fmt --all -- --check; then
-		print_success "Code formatting is correct!"
+		print_success "rustfmt"
 		return 0
 	else
-		print_error "Code formatting issues found. Run 'cargo fmt --all' to fix."
+		print_error "rustfmt: Code formatting issues found. Run 'cargo fmt --all' to fix."
 		return 1
 	fi
 }
@@ -186,14 +211,13 @@ run_clippy() {
 	fi
 	SCOPE_LABEL="$label"
 
-	print_status "Running clippy ($SCOPE_LABEL)..."
 	# Unquoted on purpose: cargo_verbosity prints one flag or nothing (which must vanish, not become "").
 	# shellcheck disable=SC2046
 	if cargo clippy --locked $(cargo_verbosity) "${scope_args[@]}" --all-targets --all-features -- -D warnings; then
-		print_success "No clippy warnings found!"
+		print_success "clippy ($SCOPE_LABEL)"
 		return 0
 	else
-		print_error "Clippy found issues. Please fix them."
+		print_error "clippy ($SCOPE_LABEL): issues found."
 		return 1
 	fi
 }
@@ -209,14 +233,13 @@ run_check() {
 	fi
 	SCOPE_LABEL="$label"
 
-	print_status "Running cargo check ($SCOPE_LABEL)..."
 	# Unquoted on purpose: see run_clippy above.
 	# shellcheck disable=SC2046
 	if cargo check --locked $(cargo_verbosity) "${scope_args[@]}"; then
-		print_success "Compilation successful!"
+		print_success "cargo check ($SCOPE_LABEL)"
 		return 0
 	else
-		print_error "Compilation failed."
+		print_error "cargo check ($SCOPE_LABEL): compilation failed."
 		return 1
 	fi
 }
@@ -275,7 +298,6 @@ run_tests() {
 	# packages from Cargo metadata and pass explicit package filters instead.
 	if [ "$RUN_CHANGED" = true ]; then
 		if git rev-parse --git-dir >/dev/null 2>&1; then
-			print_status "Detecting changed crates since HEAD~1..."
 			local changed_package_names
 			if ! changed_package_names=$(
 				set -o pipefail
@@ -341,7 +363,6 @@ for package_name in sorted(changed_packages):
 		nextest_args+=("--workspace")
 	fi
 
-	print_status "Running tests ($SCOPE_LABEL)..."
 	local test_exit=0
 
 	# Enable incremental compilation for local test builds to avoid full
@@ -361,38 +382,35 @@ for package_name in sorted(changed_packages):
 	env "${nextest_env[@]}" cargo nextest run --locked "${nextest_args[@]}" "${nextest_verbosity[@]}" --no-tests=fail || test_exit=$?
 
 	if [ $test_exit -eq 0 ]; then
-		print_success "All tests passed!"
+		print_success "tests ($SCOPE_LABEL): All tests passed!"
 		return 0
 	else
-		print_error "Some tests failed."
+		print_error "tests ($SCOPE_LABEL): Some tests failed."
 		return 1
 	fi
 }
 
 run_structured_logging_lint() {
-	print_status "Running structured logging lint..."
 	if ./scripts/lint_structured_logging.sh; then
-		print_success "Structured logging is correct!"
+		print_success "structured logging"
 		return 0
 	else
-		print_error "Structured logging violations found."
+		print_error "structured logging: violations found."
 		return 1
 	fi
 }
 
 run_agent_legibility_lint() {
-	print_status "Running agent legibility lint..."
 	if python3 scripts/check_agent_legibility.py --mode warn; then
-		print_success "Agent legibility lint completed."
+		print_success "agent legibility"
 		return 0
 	else
-		print_error "Agent legibility lint failed unexpectedly."
+		print_error "agent legibility: lint failed unexpectedly."
 		return 1
 	fi
 }
 
 run_shell_scripts_lint() {
-	print_status "Running shell script lint (bash -n + nfo typo check)..."
 	local failed=0
 	local script
 	for script in scripts/*.sh scripts/**/*.sh; do
@@ -415,10 +433,10 @@ run_shell_scripts_lint() {
 		fi
 	done
 	if [ $failed -eq 0 ]; then
-		print_success "Shell scripts passed lint!"
+		print_success "shell scripts"
 		return 0
 	else
-		print_error "Shell script lint failed."
+		print_error "shell scripts: lint failed."
 		return 1
 	fi
 }
@@ -442,8 +460,8 @@ print_usage() {
 	echo "  --workspace, -w     Run checks on full workspace (default: default-members only)"
 	echo "  --lints, -l         Run extra lints (structured logging, agent legibility, Markdown)"
 	echo "  --changed, -c       Only run tests in crates changed since HEAD~1 (implies --test)"
-	echo "  --quiet, -q         Suppress progress banners and cargo noise; errors and"
-	echo "                      the final summary still print (agent/CI friendly)"
+	echo "  --quiet, -q         Suppress cargo noise; per-check status lines, errors,"
+	echo "                      and the final result still print (agent/CI friendly)"
 	echo "  --deny, -d          Also run dependency audit (cargo-deny advisories/licenses/bans/"
 	echo "                      sources + cargo-vet audit provenance; network-bound on first run)"
 	echo "  --review, -r        Also run an opt-in CodeRabbit AI review of the current diff"
@@ -470,7 +488,7 @@ print_usage() {
 # reported distinctly so the summary does not read like a tool failure. The
 # wrapper owns the throttle and grace period, so this stays a thin delegate.
 run_coderabbit_review() {
-	print_status "Running opt-in CodeRabbit review..."
+	print_always "Running opt-in CodeRabbit review..."
 	local status=0
 	"$(dirname "${BASH_SOURCE[0]}")/coderabbit-review.sh" || status=$?
 	case "$status" in
@@ -534,17 +552,14 @@ main() {
 		esac
 	done
 
-	echo ""
-	echo "Starting fast development checks..."
+	local scope_label="default-members"
 	if [ "$RUN_WORKSPACE" = true ]; then
-		print_status "Scope: Full workspace"
-	else
-		print_status "Scope: Default members only"
+		scope_label="workspace"
 	fi
 	if [ "$RUN_CHANGED" = true ]; then
-		print_status "Test mode: Changed crates only (since HEAD~1)"
+		scope_label="$scope_label / changed crates"
 	fi
-	echo ""
+	print_always "Fast development checks ($scope_label)"
 
 	# Check prerequisites
 	check_rustfmt || FAILED_CHECKS=$((FAILED_CHECKS + 1))
@@ -621,11 +636,8 @@ main() {
 		run_coderabbit_review
 	fi
 
-	# Summary (always printed — this is the outcome evidence, even in quiet mode)
-	echo ""
-	echo "========================================"
-	print_timing
-
+	# Final status (always printed — the outcome evidence, even in quiet mode).
+	# Timing and test scope are folded in so agents get one terminal status line.
 	if [ $FAILED_CHECKS -eq 0 ]; then
 		# Only a fully green run may seed the fast path: caching after a failure
 		# would let the next run skip the stage that just broke. Record the
@@ -634,25 +646,15 @@ main() {
 		if [ -n "$checked_key" ] && [ "$(rust_state_key)" = "$checked_key" ]; then
 			printf '%s\n' "$checked_key" >"$RUST_STATE_FILE" 2>/dev/null || true
 		fi
-		print_success "All checks passed! Your code is ready for commit."
-		echo ""
+		local final_status
+		final_status="All checks passed! ($(elapsed_label)"
 		if [ "$RUN_TESTS" = false ]; then
-			echo "Note: Tests were not run. Add --test to include them."
+			final_status="$final_status; tests skipped: add --test"
 		fi
-		echo "For full release quality gate, run: ./scripts/check.sh"
-		if [ "$RUN_CHANGED" = true ]; then
-			echo "Tip: Run without --changed for full test suite."
-		fi
-		echo ""
+		print_success "$final_status)"
 		exit 0
 	else
-		print_error "$FAILED_CHECKS check(s) failed. Please fix the issues above."
-		echo ""
-		echo "Quick fixes:"
-		echo "  • Format code: cargo fmt --all"
-		echo "  • Fix clippy: cargo clippy --fix"
-		echo "  • Run again: $0"
-		echo ""
+		print_error "$FAILED_CHECKS check(s) failed ($(elapsed_label))."
 		exit 1
 	fi
 }

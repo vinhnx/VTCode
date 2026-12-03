@@ -174,9 +174,10 @@ for the out-of-scope MCP provider docs rule for exactly that reason.
 
 ### Agent-Friendly Quiet Mode
 
-`check-dev.sh --quiet` (or `-q`) suppresses progress banners and cargo noise so an agent turn or CI job sees only the
-outcome: per-check success banners, errors/warnings with full diagnostics, and the final timing summary. Failure output
-is never suppressed — a failing check still prints its rustfmt diff, clippy diagnostics, or test failures in full.
+`check-dev.sh --quiet` (or `-q`) suppresses cargo noise so an agent turn or CI job sees one `SUCCESS`/`ERROR` line per
+check, errors/warnings with full diagnostics, and a final status line with timing. Progress banners and gate scripts'
+verbose success prose are suppressed in every mode, not just quiet: the status line already names the check. Failure
+output is never suppressed — a failing check still prints its rustfmt diff, clippy diagnostics, or test failures in full.
 
 ```bash
 # Agent/CI run: minimal output, full failure detail

@@ -21,6 +21,7 @@ class CheckDevTests(unittest.TestCase):
         quick=True,
         changed_paths=("src/lib.rs",),
         deny_stub=False,
+        rust_warning=False,
         **scenario,
     ):
         with tempfile.TemporaryDirectory(prefix="vtcode-check-dev-") as directory:
@@ -38,10 +39,21 @@ class CheckDevTests(unittest.TestCase):
             )
             # Stub every Python gate common.sh invokes, derived from the copied script so
             # adding a gate there cannot silently break this fixture.
-            gates = set(re.findall(r"scripts/(check_\w+\.py)", (scripts / "common.sh").read_text()))
+            gates = set(
+                re.findall(
+                    r"scripts/(check_\w+\.py)", (scripts / "common.sh").read_text()
+                )
+            )
             assert "check_file_length.py" in gates, "gate discovery matched nothing"
             for gate in sorted(gates - {"check_file_length.py"}):
-                (scripts / gate).write_text(f"#!{sys.executable}\nimport sys\nsys.exit(0)\n")
+                body = "import sys\nsys.exit(0)\n"
+                if rust_warning and gate == "check_rust_file_length.py":
+                    body = (
+                        "import sys\n"
+                        "print('Warning mode: tiered budget findings reported')\n"
+                        "sys.exit(0)\n"
+                    )
+                (scripts / gate).write_text(f"#!{sys.executable}\n{body}")
             if quick:
                 config = root / ".config/nextest.toml"
                 config.parent.mkdir()
@@ -132,6 +144,46 @@ class CheckDevTests(unittest.TestCase):
     def assert_failure(self, result):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("All checks passed!", result.stdout)
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+    def test_output_reports_each_check_once_without_progress_banners(self):
+        # The gate stub prints "File length summary: stub"; the fast gate must
+        # suppress that prose on success instead of echoing it as a second
+        # SUCCESS line. Quiet mode keeps the per-check status lines.
+        for options in ((), ("--quiet",)):
+            with self.subTest(options=options):
+                result, _, _ = self.run_fixture(options)
+                self.assert_success(result)
+                output = self.plain(result.stdout)
+                self.assertIn("Fast development checks (default-members)", output)
+                self.assertIn("SUCCESS: file length", output)
+                self.assertIn("SUCCESS: rustfmt", output)
+                self.assertNotIn("INFO: Checking", output)
+                self.assertNotIn("INFO: Running", output)
+                self.assertNotIn("File length summary: stub", output)
+                self.assertNotIn("File lengths within budget!", output)
+                self.assertNotIn("Starting fast development checks", output)
+                self.assertNotIn("Quick fixes", output)
+
+    def test_soft_warn_gate_output_survives_compact_reporting(self):
+        result, _, _ = self.run_fixture(rust_warning=True)
+        self.assert_success(result)
+        output = self.plain(result.stdout)
+        self.assertIn("SUCCESS: rust file length", output)
+        self.assertIn("Warning mode: tiered budget findings reported", output)
+
+    def test_failed_gate_keeps_full_diagnostic_but_one_status_line(self):
+        result, _, _ = self.run_fixture(file_length_status=1)
+        self.assert_failure(result)
+        self.assertIn(
+            "ERROR: file length: File length violations found.",
+            self.plain(result.stdout),
+        )
+        self.assertIn("File length summary: stub", result.stderr)
+        self.assertNotIn("SUCCESS: file length", self.plain(result.stdout))
 
     def test_default_and_workspace_checks_preserve_lockfile(self):
         for options in ((), ("--workspace", "--quiet")):

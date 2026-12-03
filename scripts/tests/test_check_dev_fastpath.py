@@ -12,6 +12,7 @@ reflects genuine repository state.
 
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -219,6 +220,41 @@ class SccacheWrapperDetectionTests(unittest.TestCase):
         self.assertEqual(
             self.detect(rustc_wrapper="ccache", cargo_wrapper="ccache"), "no"
         )
+
+
+class CompactGateReportingTests(unittest.TestCase):
+    """A gate's own success sentence must not be echoed as a second status line."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="vtcode-checkdev-report-")
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def invoke(self, gate_body: str):
+        gate = self.root / "check_demo_gate.py"
+        gate.write_text(gate_body, encoding="utf-8")
+        return run(
+            self.root,
+            "run_python_gate 'Demo gate is healthy.' 'Demo gate failed.' "
+            + shlex.quote(str(gate)),
+        )
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+    def test_success_sentence_is_replaced_by_one_status_line(self):
+        result = self.invoke("print('Demo gate is healthy.')\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.plain(result.stdout).strip(), "SUCCESS: demo gate")
+
+    def test_failure_keeps_gate_diagnostic(self):
+        result = self.invoke("print('gate detail')\nraise SystemExit(1)\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ERROR: demo gate: Demo gate failed.", self.plain(result.stdout))
+        self.assertIn("gate detail", result.stderr)
 
 
 class GateOrderTests(unittest.TestCase):
