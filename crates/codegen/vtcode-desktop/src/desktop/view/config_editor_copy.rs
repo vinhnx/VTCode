@@ -14,7 +14,6 @@ pub(super) fn config_editor_copy_group(path: &str, cx: &mut Context<DesktopView>
         .child(
             desktop_ghost_button("copy-config-path")
                 .label("Copy setting path".to_string())
-                .small()
                 .on_click(cx.listener({
                     let path = path.to_string();
                     move |view, _, _, cx| view.copy_config_path(&path, cx)
@@ -23,7 +22,6 @@ pub(super) fn config_editor_copy_group(path: &str, cx: &mut Context<DesktopView>
         .child(
             desktop_ghost_button("copy-config-value")
                 .label("Copy value".to_string())
-                .small()
                 .on_click(cx.listener({
                     let path = path.to_string();
                     move |view, _, _, cx| view.copy_config_value(&path, cx)

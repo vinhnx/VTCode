@@ -179,7 +179,6 @@ impl DesktopView {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .px_2()
                 .py_1()
                 .child(
                     div()
@@ -188,6 +187,8 @@ impl DesktopView {
                         .gap_2()
                         .child(
                             div()
+                                .id("activity-title")
+                                .test_support()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
@@ -200,7 +201,7 @@ impl DesktopView {
                                 .role(gpui_kit::Role::Label)
                                 .aria_label(shown_count.clone())
                                 .flex_shrink_0()
-                                .text_xs()
+                                .text_size(themes::layout::typography::ROW)
                                 .text_color(colors.muted_foreground)
                                 .child(shown_count),
                         ),
@@ -604,7 +605,6 @@ impl DesktopView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_2()
                 .py_1()
                 .child(div().flex().items_center().justify_center().flex_shrink_0().child(
                     Self::render_activity_status_indicator("activity-indicator", &row.id, row.state, status_color),

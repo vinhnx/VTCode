@@ -240,7 +240,7 @@ impl DesktopView {
                         colors,
                     )))
                     .child(
-                        Tag::secondary().outline().small().child(
+                        Tag::secondary().outline().small_floor().child(
                             rust_i18n::t!("app.configuration.selected_count", count = selected.len()).to_string(),
                         ),
                     ),

@@ -377,7 +377,7 @@ impl DesktopView {
                         theme.colors.foreground,
                         themes::soft_edge_color(&theme.colors),
                     )
-                    .small()
+                    .small_floor()
                     .child(speed.clone()),
                 );
             }

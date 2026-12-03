@@ -14,6 +14,19 @@
 
 use super::*;
 
+/// Kit's `Tag::small()` uses a 10px label. Desktop's smallest supported type
+/// tier is 12px, so every compact tag goes through this floor instead of
+/// restating the override at each call site.
+pub(super) trait DesktopTagExt: Sized {
+    fn small_floor(self) -> Self;
+}
+
+impl DesktopTagExt for Tag {
+    fn small_floor(self) -> Self {
+        self.small().text_xs()
+    }
+}
+
 pub(super) fn accessible_group_box(
     id: &'static str,
     label: impl Into<gpui_kit::SharedString>,

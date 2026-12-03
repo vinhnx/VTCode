@@ -165,6 +165,17 @@ fn tasks_tab_renders_header_progress_and_rows(cx: &mut TestAppContext) {
         assert!(window.try_find("task-row-1").is_some());
         assert!(window.try_find("task-row-2.1").is_some());
         assert!(window.try_find("task-row-3").is_some());
+
+        let body = window.find("tasks-list").bounds();
+        let row = window.find("task-row-1").bounds();
+        let inset = gpui_kit::rems(0.75).to_pixels(window.rem_size());
+        assert_eq!(row.origin.x - body.origin.x, inset, "rows keep the tab-owned inset: {body:?} vs {row:?}");
+        assert!(
+            (window.find("tasks-title").bounds().size.height - window.find("tasks-progress").bounds().size.height)
+                .abs()
+                <= px(1.),
+            "header title and progress share one type scale"
+        );
     })
     .unwrap();
 }

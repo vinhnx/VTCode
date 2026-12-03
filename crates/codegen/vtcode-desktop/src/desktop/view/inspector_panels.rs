@@ -231,6 +231,7 @@ impl DesktopView {
         body = body.child(panel_header(
             desktop_ghost_button("focus-files")
                 .label(rust_i18n::t!("app.files.workspace_files").to_string())
+                .small()
                 .accessibility_label(rust_i18n::t!("app.files.focus_tree").to_string())
                 .tooltip_with_action(
                     rust_i18n::t!("app.files.focus_tree").to_string(),
@@ -240,6 +241,7 @@ impl DesktopView {
                 .dispatches_desktop_action(OpenWorkspaceFiles, self.focus_handle.clone()),
             desktop_ghost_button("refresh-files")
                 .label(rust_i18n::t!("app.files.refresh").to_string())
+                .small()
                 .accessibility_label(rust_i18n::t!(i18n::FILES_REFRESH_TOOLTIP).to_string())
                 .tooltip_with_action(
                     rust_i18n::t!(i18n::FILES_REFRESH_TOOLTIP).to_string(),
@@ -473,7 +475,7 @@ impl DesktopView {
         let mono = theme.mono_font_family.clone();
         let mut pane = inspector_tab_body().id("inspector-output-tab").test_support();
         if self.restored_history.restored_activity_history_incomplete {
-            pane = pane.child(div().px_3().pt_2().child(warning_alert(
+            pane = pane.child(div().pt_2().child(warning_alert(
                 "activity-history-warning",
                 rust_i18n::t!("app.inspector.partial_activity_history").to_string(),
                 &colors,
@@ -541,7 +543,7 @@ impl DesktopView {
                 header
                     .child(
                         Tag::custom(colors.secondary, colors.muted_foreground, themes::soft_edge_color(&colors))
-                            .small()
+                            .small_floor()
                             .rounded_full()
                             .child(rust_i18n::t!("app.inspector.history_tag").to_string()),
                     )
@@ -560,7 +562,7 @@ impl DesktopView {
             .when(output.running, |header| {
                 header.child(
                     Tag::custom(colors.secondary, colors.foreground, themes::soft_edge_color(&colors))
-                        .small()
+                        .small_floor()
                         .child(rust_i18n::t!("app.inspector.status_running").to_string()),
                 )
             })

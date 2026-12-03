@@ -174,7 +174,7 @@ impl DesktopView {
                     .child(
                         Tag::secondary()
                             .outline()
-                            .small()
+                            .small_floor()
                             .text_color(themes::muted_text(&colors))
                             .child(rust_i18n::t!("app.interaction.recommended_badge").to_string()),
                     ),

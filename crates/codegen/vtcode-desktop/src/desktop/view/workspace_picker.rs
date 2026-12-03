@@ -77,7 +77,6 @@ pub(super) fn recent_workspace_list<S: 'static>(
                 .child(
                     desktop_ghost_button(format!("pin-{}", opaque_path_element_id(namespace, path)))
                         .icon(IconName::Pin)
-                        .xsmall()
                         .toggled(pinned)
                         .desktop_disabled(disabled)
                         .accessibility_label(format!("{} project {pin_label}", if pinned { "Unpin" } else { "Pin" }))

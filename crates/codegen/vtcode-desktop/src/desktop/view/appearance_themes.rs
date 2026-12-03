@@ -529,7 +529,6 @@ impl DesktopView {
             .child(
                 desktop_ghost_button(edit_id)
                     .icon(IconName::Pencil)
-                    .small()
                     .accessibility_label(edit_label)
                     .on_click({
                         let view = view.clone();
@@ -543,7 +542,6 @@ impl DesktopView {
             .child(
                 desktop_danger_button(delete_id)
                     .icon(IconName::Trash)
-                    .small()
                     .accessibility_label(delete_label)
                     .on_click({
                         let view = view.clone();

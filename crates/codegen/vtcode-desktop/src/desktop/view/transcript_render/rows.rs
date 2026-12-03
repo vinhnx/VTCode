@@ -96,7 +96,12 @@ impl DesktopView {
                             }
                         })),
                 )
-                .child(div().text_color(themes::muted_text(&colors)).child(suffix))
+                .child(
+                    div()
+                        .text_size(themes::layout::typography::ROW)
+                        .text_color(themes::muted_text(&colors))
+                        .child(suffix),
+                )
                 .child(div().flex_1())
                 .when(state != ActivityState::Completed, |row| {
                     row.child(

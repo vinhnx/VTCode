@@ -127,8 +127,15 @@ impl DesktopView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_2()
-                .child(div().flex_1().min_w_0().truncate().child(row_title(title, colors)))
+                .child(
+                    div()
+                        .id("tasks-title")
+                        .test_support()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(row_title(title, colors)),
+                )
                 .child(
                     div()
                         .id("tasks-progress")
@@ -136,7 +143,7 @@ impl DesktopView {
                         .role(gpui_kit::Role::Label)
                         .aria_label(progress.clone())
                         .flex_shrink_0()
-                        .text_xs()
+                        .text_size(themes::layout::typography::ROW)
                         .text_color(colors.muted_foreground)
                         .child(progress),
                 ),
@@ -267,7 +274,6 @@ fn render_task_row(
         .flex()
         .items_center()
         .gap_2()
-        .px_2()
         .w_full()
         .min_w_0()
         .when(is_current, |row| row.child(div().flex_shrink_0().text_color(colors.primary).child("»")))

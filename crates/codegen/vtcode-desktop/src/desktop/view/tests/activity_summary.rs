@@ -38,6 +38,20 @@ fn activity_summary_legend_lists_nonzero_statuses_and_rows_stay_compact(cx: &mut
         assert_eq!(window.find("activity-build").bounds().size.height, px(44.));
         assert_eq!(window.find("activity-output-build").label(), Some("View output: cargo check"));
         assert!(window.try_find("activity-output-read").is_none());
+
+        let body = window.find("activity-list").bounds();
+        let chart = window.find("activity-status-chart").bounds();
+        let row = window.find("activity-build").bounds();
+        let inset = gpui_kit::rems(0.75).to_pixels(window.rem_size());
+        assert_eq!(chart.origin.x - body.origin.x, inset, "chart keeps the tab-owned inset: {body:?} vs {chart:?}");
+        assert_eq!(row.origin.x - body.origin.x, inset, "rows keep the tab-owned inset: {body:?} vs {row:?}");
+        assert!(
+            (window.find("activity-title").bounds().size.height
+                - window.find("activity-shown-count").bounds().size.height)
+                .abs()
+                <= px(1.),
+            "header title and count share one type scale"
+        );
     })
     .unwrap();
 }

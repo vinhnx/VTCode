@@ -17,8 +17,8 @@ use vtcode_desktop_protocol::{self as protocol, WorkspaceReviewResult};
 
 use super::{
     DesktopButtonExt, DesktopView, NextReviewFile, PaletteAction, PaletteKind, PreviousReviewFile, RefreshWorkspace,
-    Route, command, desktop_ghost_button, desktop_secondary_button, desktop_trigger_pill, empty_state, shimmer_label,
-    uuid_like_id, warning_alert,
+    Route, command, components::DesktopTagExt, desktop_ghost_button, desktop_secondary_button, desktop_trigger_pill,
+    empty_state, shimmer_label, uuid_like_id, warning_alert,
 };
 use crate::desktop::strings::{i18n, key_context, keys};
 
@@ -474,9 +474,9 @@ impl DesktopView {
                     .gap_2()
                     .px_4()
                     .py_1()
-                    .child(Tag::secondary().outline().small().child(count_label))
-                    .child(Tag::success().outline().small().child(format!("+{additions}")))
-                    .child(Tag::danger().outline().small().child(format!("−{deletions}"))),
+                    .child(Tag::secondary().outline().small_floor().child(count_label))
+                    .child(Tag::success().outline().small_floor().child(format!("+{additions}")))
+                    .child(Tag::danger().outline().small_floor().child(format!("−{deletions}"))),
             );
             let label = rust_i18n::t!(
                 "app.workspace_review.file_position",

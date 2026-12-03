@@ -67,6 +67,8 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
 
 - One icon family: Kit `IconName`.
 - A transcript icon is a glyph inside a fixed lane, not an independent layout item.
+- Compact tags use `DesktopTagExt::small_floor()`. Kit's raw `Tag::small()` sets a 10px label, below the desktop's
+  12px minimum type tier.
 - A labeled in-app command is a `Button` (usually ghost/outline/small), never a `Link`.
 - Labeled actions in one group share one size tier. If one is `.small()`, its siblings are `.small()` too; reserve
   `.xsmall()` for a group whose whole role is quiet metadata.
@@ -78,6 +80,7 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
 - Compare against the sibling card/row. The common owner, not an arbitrary negative margin, fixes the drift.
 - A panel header may use a wider chrome inset (currently `px_3`) than a nested card's content spine. Align siblings
   within the same surface; do not force equal insets across different hierarchy levels.
+- An inspector tab body owns its `p_3` inset. Nested chart headers and list rows must not add another horizontal pad.
 - Keep leading and trailing insets symmetric unless a trailing lane deliberately owns more space.
 - Rounded parents do not clip children in GPUI. Give nested surfaces their own radius or clip only when the design
   needs it.
@@ -90,6 +93,8 @@ These checks are part of the design system, not optional polish:
 - `view/tests/diff_card_alignment.rs` pins the inline card's leading/trailing spines, type scale, action sizes, hover
   stability, 24px font zoom, and the fixed icon slot around xsmall glyphs.
 - `view/tests/change_card_alignment.rs` pins the turn-files card's shared spine and 14px partial-status label.
+- `view/tests/design_system.rs` pins the compact-tag 12px type floor.
+- `view/tests/activity_summary.rs` and `tasks_viewer.rs` pin the inspector tab-owned inset and header type scale.
 - `view/tests/queue_render.rs` pins the queue header to the entry-card content inset.
 - `view/tests/output_surfaces.rs` pins standalone output text to the tool-title spine.
 - `view/tests/transcript_readability.rs` checks turn-files card geometry at 16px and 24px in normal and zen modes.

@@ -758,6 +758,7 @@ mod config_sessions;
 mod curated_config;
 mod custom_themes;
 mod deeplinks;
+mod design_system;
 mod diagnostic_notice;
 mod diagnostics;
 mod diff_card_alignment;

@@ -195,7 +195,7 @@ impl DesktopView {
                 .flex_wrap()
                 .items_center()
                 .gap_2()
-                .child(section_label(rust_i18n::t!("app.configuration.write_to").to_string(), &colors))
+                .child(row_title(rust_i18n::t!("app.configuration.write_to").to_string(), &colors))
                 .child(targets)
                 .child(
                     div()
@@ -203,7 +203,9 @@ impl DesktopView {
                         .min_w_0()
                         .truncate()
                         .text_right()
-                        .child(row_description(counts, &colors)),
+                        .text_size(themes::layout::typography::ROW)
+                        .text_color(themes::muted_text(&colors))
+                        .child(counts),
                 ),
         );
         if let Some(notice) = props.write_notice.as_ref() {
@@ -647,7 +649,7 @@ impl DesktopView {
             header = header.child(
                 Tag::secondary()
                     .outline()
-                    .small()
+                    .small_floor()
                     .child(rust_i18n::t!("app.configuration.reference_only").to_string()),
             );
         }

@@ -187,7 +187,7 @@ impl DesktopView {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .text_xs()
+                    .text_size(themes::layout::typography::ROW)
                     .text_color(colors.muted_foreground)
                     .child(rust_i18n::t!("app.trust.wizard_settings_prefix").to_string())
                     .child(

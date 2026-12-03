@@ -59,12 +59,12 @@ impl DesktopView {
         let service_status = if service_connected {
             Tag::success()
                 .outline()
-                .small()
+                .small_floor()
                 .child(rust_i18n::t!("app.settings.connections.connected").to_string())
         } else {
             Tag::warning()
                 .outline()
-                .small()
+                .small_floor()
                 .child(rust_i18n::t!("app.settings.connections.not_connected").to_string())
         };
         let service_status_label = if service_connected {

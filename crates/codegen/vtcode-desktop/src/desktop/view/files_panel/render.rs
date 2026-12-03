@@ -96,6 +96,7 @@ impl DesktopView {
                                     .min_w_0()
                                     .flex_1()
                                     .truncate()
+                                    .text_size(themes::layout::typography::ROW)
                                     .font_medium()
                                     .font_family(mono.clone())
                                     .child(preview.rel_path.clone()),

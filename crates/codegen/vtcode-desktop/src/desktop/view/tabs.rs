@@ -276,7 +276,7 @@ impl DesktopView {
         let current = self.selected_session_id.clone();
         let weak_view = cx.entity().downgrade();
         let overflow = desktop_ghost_button("thread-tabs-menu")
-            .xsmall()
+            .small()
             .dropdown_caret(true)
             .accessibility_label("Open threads")
             .tooltip("Open threads")

@@ -212,9 +212,8 @@ impl DesktopView {
                                             colors.muted_foreground,
                                             themes::soft_edge_color(&colors),
                                         )
-                                        .small()
+                                        .small_floor()
                                         .rounded_full()
-                                        .text_xs()
                                         .child(format!("+{}", tags.len() - 3)),
                                     );
                                 }

@@ -23,13 +23,10 @@ pub(super) fn project_tag_chip(tag: &str, selected: bool, colors: &ThemeColor) -
     } else {
         (colors.secondary, colors.foreground, themes::soft_edge_color(colors))
     };
-    // Kit's `small()` sets a 0.625rem label; pin our `text_xs` floor so the
-    // chip never drops below the app's smallest supported text size.
     Tag::custom(fill, label, border)
-        .small()
+        .small_floor()
         .rounded_full()
         .max_w(gpui_kit::rems(8.))
-        .text_xs()
         .child(div().truncate().child(tag.to_owned()))
 }
 
@@ -570,7 +567,6 @@ impl DesktopView {
                         .child(
                             desktop_ghost_button(format!("tag-section-pin-{tag}"))
                                 .icon(IconName::Pin)
-                                .xsmall()
                                 .toggled(pinned)
                                 .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
                                 .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))

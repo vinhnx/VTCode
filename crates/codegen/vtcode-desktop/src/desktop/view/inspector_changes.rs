@@ -244,7 +244,7 @@ impl DesktopView {
         let visible_tabs = self.visible_inspector_tabs();
         let overflow_label = rust_i18n::t!("app.inspector.inspector_tabs").to_string();
         let overflow = desktop_ghost_button("inspector-tabs-menu")
-            .xsmall()
+            .small()
             .dropdown_caret(true)
             .accessibility_label(overflow_label.clone())
             .tooltip(overflow_label)
@@ -353,7 +353,7 @@ impl DesktopView {
         let content = self.render_changes_content(false, colors, cx);
         let mut content_panel = div().w_full().flex_1().min_h_0().flex().flex_col();
         if self.restored_history.restored_review_history_incomplete {
-            content_panel = content_panel.child(div().px_3().pt_2().child(warning_alert(
+            content_panel = content_panel.child(div().pt_2().child(warning_alert(
                 "review-history-warning",
                 rust_i18n::t!("app.inspector.partial_review_history").to_string(),
                 colors,
