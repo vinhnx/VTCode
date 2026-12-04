@@ -484,18 +484,29 @@ pub(super) async fn build_turn_request(
         }
     }
 
-    // The tool-free recovery contract rides as a request-only tail message
-    // instead of mutating the system prompt: a recovery dispatch's system
-    // prompt stays byte-identical to the tool-enabled turns that gathered the
-    // evidence, so the provider prefix cache (tools -> system -> history)
-    // still hits. It is never persisted to canonical history, so it cannot
-    // outlive the recovery episode; routes without native turn-scoped
-    // support receive it as an ordinary system directive via
-    // `translate_request_context_for_wire` below.
+    // The tool-free recovery contract rides as a tail message instead of
+    // mutating the system prompt, so the system prompt stays byte-identical
+    // to the tool-enabled turns that gathered the evidence and the provider
+    // prefix cache (tools -> system -> history) still hits.
+    //
+    // On routes with native turn-scoped system messages it is also persisted
+    // once at the tail of canonical history: later requests replay it at the
+    // same position, so the recovery answer's thinking block keeps its prefix
+    // (preserved thinking), and the provider expires it at the next user
+    // message. Tools resuming within the turn append a superseding notice
+    // rather than deleting it. Other routes keep it request-only, so it
+    // cannot outlive the recovery episode there.
     if turn_snapshot.tool_free_recovery {
-        let directive =
-            recovery_mode_directive(turn_snapshot.planning_active, turn_snapshot.recovery_reason.as_deref());
-        Arc::make_mut(&mut request_messages).push(uni::Message::turn_scoped_system(directive));
+        let directive = uni::Message::turn_scoped_system(recovery_mode_directive(
+            turn_snapshot.planning_active,
+            turn_snapshot.recovery_reason.as_deref(),
+        ));
+        if turn_snapshot.capabilities.turn_scoped_system_messages && ctx.working_history.last() != Some(&directive) {
+            ctx.working_history.push(directive.clone());
+        }
+        if request_messages.last() != Some(&directive) {
+            Arc::make_mut(&mut request_messages).push(directive);
+        }
     }
 
     // Typed turn-scoped markers (the collapsed-output notice, few-shot

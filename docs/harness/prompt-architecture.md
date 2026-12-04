@@ -40,9 +40,10 @@ At segment creation, `request_builder::build_prompt_output` produces the immutab
 5. **Active Primary Agent Skills** — when a primary agent is active.
 6. **Harness Limits** — `harness_limits::upsert_harness_limits_section`.
 7. **Recovery Mode** — not a system-prompt section: when `tool_free_recovery` is active, the recovery contract rides as
-   a request-only tail-position turn-scoped system message (`recovery_mode_directive`, pushed in `build_turn_request`,
-   never persisted to canonical history), keeping the system prompt and tool catalog byte-identical to tool-enabled
-   turns for prefix-cache reuse (`tool_choice: none` prevents calls).
+   a tail-position turn-scoped system message (`recovery_mode_directive`, pushed in `build_turn_request`), keeping the
+   system prompt and tool catalog byte-identical to tool-enabled turns for prefix-cache reuse (`tool_choice: none`
+   prevents calls). Routes with native turn-scoped system messages persist it once to canonical history with
+   `clear_at: "next_user_message"` so preserved thinking keeps its prefix; other routes keep it request-only.
 8. **Runtime Tool Catalog** — `append_runtime_tool_prompt_sections_for_profile` / `_for_model` with the
    planning/capability filtered `SessionToolCatalogSnapshot`. The block is machine diagnostics for the
    prompt/catalog alignment guard, not model guidance, so it carries one `key: value` payload line

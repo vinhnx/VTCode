@@ -189,7 +189,7 @@ VT Code therefore:
 - Sets `tool_choice: none` on providers that accept it (OpenAI Responses/Chat, Anthropic).
 - On Merge Gateway, keeps the tool definitions but omits `tool_choice` entirely (Bedrock routes reject
   `tool_choice: "none"`). The harness still rejects tool calls during recovery.
-- Delivers the `[Recovery Mode]` contract as a request-only tail-position turn-scoped system message (the same mechanism
+- Delivers the `[Recovery Mode]` contract as a tail-position turn-scoped system message (the same mechanism
   as the collapsed-output notice), never as a system-prompt section, and freezes the `recovery_reason` inside it when
   the recovery activation starts so retries do not rotate the directive bytes. Later telemetry reasons do not rewrite
   that message.
@@ -197,8 +197,11 @@ VT Code therefore:
 Because the system prompt is at the front of every request, any per-turn delta there (the old in-prompt
 `[Recovery Mode]` block included) would bust the entire cached prefix — tools, system, and all history. The tail-message
 placement keeps the system prompt byte-identical to the tool-enabled turns that gathered the evidence, so consecutive
-recovery turns reuse the same cached prefix. The directive is never persisted to canonical history, so it cannot outlive
-the recovery episode; routes without native turn-scoped support receive it through the request-only wire translation.
+recovery turns reuse the same cached prefix. On routes with native turn-scoped system messages the directive is
+persisted once to canonical history with `clear_at: "next_user_message"`: later requests replay it in place (preserved
+thinking keeps its prefix), the provider expires it at the next user message, and tools resuming mid-turn append a
+superseding notice instead of deleting it. Other routes keep it request-only, so it cannot outlive the recovery
+episode there.
 
 When a recovery pass ends and a new activation starts, the frozen reason may refresh once (one intentional segment
 boundary). Fingerprint telemetry records `tools_omitted` and `recovery_reason` as distinct change causes alongside

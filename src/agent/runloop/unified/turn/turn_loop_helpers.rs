@@ -314,7 +314,8 @@ pub(crate) fn is_turn_scoped_tool_restriction(text: &str) -> bool {
     // Inspect the runtime-owned instruction, not bounded evidence that a
     // planning synthesis directive may append beneath it.
     let instruction = text.lines().next().unwrap_or_default().trim().to_ascii_lowercase();
-    if instruction.starts_with("tool preview budget exhausted;")
+    if instruction == "[recovery mode]"
+        || instruction.starts_with("tool preview budget exhausted;")
         || instruction.starts_with("planning recovery: the proposed plan was rejected.")
     {
         return true;

@@ -364,3 +364,38 @@ async fn hosted_tool_search_keeps_deferred_tools_on_the_wire() {
     assert!(tool_names.contains(&"read_file".to_string()));
     assert!(tool_names.contains(&"context7_lookup".to_string()));
 }
+
+#[tokio::test]
+async fn recovery_directive_is_persisted_once_only_on_turn_scoped_routes() {
+    for turn_scoped in [true, false] {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        backing.select_primary_agent_from_specs(&[vtcode_config::builtin_primary_build_agent()], "build");
+        let mut ctx = backing.turn_processing_context();
+        ctx.working_history.push(uni::Message::user("investigate".to_string()));
+        ctx.activate_recovery("loop detector");
+        let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", true);
+        snapshot.capabilities.turn_scoped_system_messages = turn_scoped;
+
+        let first = build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
+            .await
+            .expect("recovery request should build");
+        // A retried dispatch (no answer appended yet) must not stack copies.
+        let retry = build_turn_request(&mut ctx, 2, "noop-model", &snapshot, Some(320), None, false)
+            .await
+            .expect("retried recovery request should build");
+
+        let is_directive = |message: &uni::Message| message.content.as_text().starts_with("[Recovery Mode]");
+        let persisted: Vec<_> = ctx.working_history.iter().filter(|message| is_directive(message)).collect();
+        for built in [&first, &retry] {
+            let messages = built.request.messages.as_ref();
+            assert_eq!(messages.iter().filter(|message| is_directive(message)).count(), 1, "turn_scoped={turn_scoped}");
+            assert!(is_directive(messages.last().expect("tail")), "turn_scoped={turn_scoped}");
+        }
+        if turn_scoped {
+            assert_eq!(persisted.len(), 1);
+            assert_eq!(persisted[0].clear_at, Some(uni::MessageClearAt::NextUserMessage));
+        } else {
+            assert!(persisted.is_empty(), "other routes keep the directive request-only");
+        }
+    }
+}

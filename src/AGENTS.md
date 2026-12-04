@@ -16,7 +16,7 @@
 - Use the shared `ThreadEvent` contract for telemetry; unexpected exits must emit terminal lifecycle events before draining, and `take_active_turn` is the single take point for terminal emission.
 - Build `LifecycleHookEngine` with `new_with_session_gated` so workspace-controlled hooks stay gated behind the approval overlay.
 - Verification gates completion only, never editing; verifier responses require a terminal exit code before clearing the gate, and verification credit is never derived from request-only projections.
-- Request context is persisted once at a user-turn boundary and never rewritten, and the tool-free recovery directive is request-only so the cached prompt prefix stays byte-identical.
+- Request context is persisted once per user turn and never rewritten; the tool-free recovery directive never touches the system prompt (persisted `clear_at` on turn-scoped routes).
 - Exit is session-terminal: check stop state before recovery, tool admission, and autonomous follow-ups.
 - Updater asset URLs stay on HTTPS GitHub release paths, downloads never use API credentials, and missing or invalid checksums abort installation.
 - Companion setup preserves operator CLI/config policy, never grants trust or inherits proxy credentials, and keeps raw stderr private.
