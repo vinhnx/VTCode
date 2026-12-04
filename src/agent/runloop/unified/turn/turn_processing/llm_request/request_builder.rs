@@ -351,6 +351,10 @@ pub(super) async fn build_turn_request(
         .normalize_history_for_request(ctx.working_history)
         .into_owned();
     omit_expired_preflight_directives(&mut normalized_history);
+    history_projection::scope_turn_restrictions(
+        &mut normalized_history,
+        turn_snapshot.capabilities.turn_scoped_system_messages,
+    );
     history_projection::project_runtime_history(
         &mut normalized_history,
         ctx.is_planning_active(),

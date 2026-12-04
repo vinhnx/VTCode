@@ -254,6 +254,12 @@ required beta; unsupported Anthropic models and gateways promote the same text t
 providers map it to their native system, history, instructions, or transcript representation without the Anthropic-only
 `clear_at` field. One typed marker remains in canonical history for provider switching and replay.
 
+Turn-scoped recovery restrictions (for example "Tools are disabled on the next pass") follow the same split. On routes
+with native turn-scoped system messages the request view marks every restriction `clear_at: "next_user_message"` from
+its first send, so the provider expires it and the request never deletes it from history the model already answered.
+Other routes drop an expired restriction from the request view. A rejected-plan directive is still dropped once
+planning ends mid-turn, because the provider cannot see that expiry. Canonical history is unchanged on every route.
+
 ### User-facing progress updates
 
 The model-facing runtime contract is intentionally separate from provider native reasoning. The model states in one

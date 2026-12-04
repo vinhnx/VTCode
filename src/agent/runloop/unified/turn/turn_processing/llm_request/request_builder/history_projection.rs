@@ -167,6 +167,31 @@ fn compact_verifier_waits(messages: &mut Vec<uni::Message>) {
     messages.retain(|_| flags.next().unwrap_or(true));
 }
 
+/// Marks every turn-scoped tool restriction `clear_at: next_user_message` in
+/// the request view, on routes with native turn-scoped system messages.
+///
+/// Applied on every request, so a restriction carries the same bytes from its
+/// first send onward and the provider stops applying it at the next user
+/// message. [`project_runtime_history`] then never has to delete an expired
+/// restriction from the middle of a prefix the model already answered, which
+/// would invalidate every later replayed thinking block (preserved thinking)
+/// and the prompt cache. Request-only: canonical history is untouched.
+pub(super) fn scope_turn_restrictions(messages: &mut [uni::Message], turn_scoped_system_messages: bool) {
+    if !turn_scoped_system_messages {
+        return;
+    }
+    for message in messages {
+        if message.role == uni::MessageRole::System
+            && message.clear_at.is_none()
+            && crate::agent::runloop::unified::turn::turn_loop_helpers::is_turn_scoped_tool_restriction(
+                &message.content.as_text(),
+            )
+        {
+            message.clear_at = Some(uni::MessageClearAt::NextUserMessage);
+        }
+    }
+}
+
 pub(super) fn project_runtime_history(
     messages: &mut Vec<uni::Message>,
     planning_active: bool,
@@ -189,7 +214,10 @@ pub(super) fn project_runtime_history(
         if text.starts_with("Execution handoff is active.") {
             return approved_execution && !planning_active && Some(current) == last_handoff;
         }
-        let expired = last_user.is_some_and(|user| current < user)
+        // A `clear_at` message expires at the next user message on the
+        // provider side, so it stays in place. Leaving planning mid-turn is an
+        // expiry the provider cannot see, so that directive is still removed.
+        let expired = (message.clear_at.is_none() && last_user.is_some_and(|user| current < user))
             || (!planning_active && text.starts_with("Planning recovery: the proposed plan was rejected."));
         !expired || !crate::agent::runloop::unified::turn::turn_loop_helpers::is_turn_scoped_tool_restriction(&text)
     });
@@ -206,8 +234,13 @@ pub(super) fn project_runtime_history(
         })
         .map(|call| call.id.clone())
         .collect();
-    let mut seen = HashSet::new();
-    for message in messages.iter_mut().rev() {
+    // Compare each list result only with the previous one, in conversation
+    // order. A result is rewritten only when it repeats the list before it,
+    // so the newest state is always shown in full (A, B, A keeps all three),
+    // and a result the model already saw is never edited later: preserved
+    // thinking binds each thinking block to the exact prefix before it.
+    let mut previous_checklist: Option<String> = None;
+    for message in messages.iter_mut() {
         if message.role != uni::MessageRole::Tool
             || !message.tool_call_id.as_ref().is_some_and(|id| list_calls.contains(id))
         {
@@ -222,12 +255,14 @@ pub(super) fn project_runtime_history(
         let Some(checklist) = output.get("checklist") else {
             continue;
         };
-        if !seen.insert(checklist.to_string()) {
+        let checklist = checklist.to_string();
+        if previous_checklist.as_ref() == Some(&checklist) {
             message.content = uni::MessageContent::Text(serde_json::json!({
                 "status":"unchanged",
-                "message":"Repeated tracker observation omitted. Use the latest full tracker result; update the next task instead of listing again."
+                "message":"Repeated tracker observation omitted: identical to the previous task_tracker list result. Update the next task instead of listing again."
             }).to_string());
         }
+        previous_checklist = Some(checklist);
     }
 }
 
@@ -439,8 +474,51 @@ mod tests {
         assert_eq!(projected, history);
     }
 
+    fn project_for_route(history: &[uni::Message], turn_scoped: bool, planning_active: bool) -> Vec<uni::Message> {
+        let mut projected = history.to_vec();
+        scope_turn_restrictions(&mut projected, turn_scoped);
+        project_runtime_history(&mut projected, planning_active, false);
+        projected
+    }
+
     #[test]
-    fn duplicate_observations_keep_latest_full_state_and_all_call_pairs() {
+    fn turn_scoped_routes_expire_restrictions_without_editing_the_sent_prefix() {
+        let mut history = vec![
+            uni::Message::user("first question".into()),
+            uni::Message::system("Tool follow-up failed. Tools disabled; respond with text.".into()),
+            uni::Message::assistant("answer from context".into()),
+        ];
+        let first_request = project_for_route(&history, true, false);
+        assert_eq!(first_request[1].clear_at, Some(uni::MessageClearAt::NextUserMessage));
+        assert_eq!(history[1].clear_at, None, "canonical history stays untouched");
+
+        history.push(uni::Message::user("second question".into()));
+        let second_request = project_for_route(&history, true, false);
+        assert_eq!(second_request[..first_request.len()], first_request[..]);
+        assert_eq!(second_request.len(), 4);
+
+        // Routes without native expiry still drop the expired restriction.
+        let legacy_request = project_for_route(&history, false, false);
+        assert_eq!(legacy_request.len(), 3);
+        assert!(legacy_request.iter().all(|message| message.clear_at.is_none()));
+    }
+
+    #[test]
+    fn turn_scoped_routes_still_drop_a_rejected_plan_directive_after_planning_ends() {
+        let history = vec![
+            uni::Message::user("plan this".into()),
+            uni::Message::system("Planning recovery: the proposed plan was rejected. Repair it.".into()),
+            uni::Message::system("Keep sandbox and permission checks.".into()),
+        ];
+        assert_eq!(project_for_route(&history, true, true).len(), 3);
+        let after_planning = project_for_route(&history, true, false);
+        assert_eq!(after_planning.len(), 2);
+        assert!(!after_planning[1].content.as_text().contains("proposed plan was rejected"));
+        assert_eq!(after_planning[1].clear_at, None, "only restrictions are scoped");
+    }
+
+    #[test]
+    fn duplicate_observations_keep_earliest_full_state_and_all_call_pairs() {
         let mut history = vec![];
         for (id, completed) in [("first", 0), ("second", 1), ("third", 1)] {
             history.push(uni::Message::assistant_with_tools(
@@ -463,12 +541,56 @@ mod tests {
         project_runtime_history(&mut projected, false, false);
         assert_eq!(projected.len(), 6);
         assert!(projected[1].content.as_text().contains("pending"));
-        assert!(projected[3].content.as_text().contains("Repeated tracker observation omitted"));
-        assert!(projected[5].content.as_text().contains("completed"));
-        assert!(!history[3].content.as_text().contains("omitted"));
+        assert!(projected[3].content.as_text().contains("completed"));
+        assert!(projected[5].content.as_text().contains("Repeated tracker observation omitted"));
+        assert!(!history[5].content.as_text().contains("omitted"));
         for (old, new) in history.iter().zip(&projected) {
             assert_eq!(old.tool_call_id, new.tool_call_id);
             assert_eq!(old.tool_calls, new.tool_calls);
         }
+    }
+
+    fn tracker_list_history(states: &[&str]) -> Vec<uni::Message> {
+        states
+            .iter()
+            .enumerate()
+            .flat_map(|(index, state)| {
+                let id = format!("list-{index}");
+                [
+                    uni::Message::assistant_with_tools(
+                        String::new(),
+                        vec![uni::ToolCall::function(
+                            id.clone(),
+                            "task_tracker".into(),
+                            json!({"action":"list"}).to_string(),
+                        )],
+                    ),
+                    uni::Message::tool_response(
+                        id,
+                        json!({"status":"ok", "checklist":{"items":[{"index":1,"status":state}]}}).to_string(),
+                    ),
+                ]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn tracker_dedup_keeps_a_state_that_returns_after_a_change() {
+        let mut projected = tracker_list_history(&["pending", "completed", "pending"]);
+        project_runtime_history(&mut projected, false, false);
+        for (position, state) in [(1, "pending"), (3, "completed"), (5, "pending")] {
+            let text = projected[position].content.as_text();
+            assert!(text.contains(state) && !text.contains("omitted"), "{position}: {text}");
+        }
+    }
+
+    #[test]
+    fn tracker_dedup_never_rewrites_a_result_already_sent() {
+        let mut before = tracker_list_history(&["pending", "completed"]);
+        project_runtime_history(&mut before, false, false);
+        let mut after = tracker_list_history(&["pending", "completed", "completed"]);
+        project_runtime_history(&mut after, false, false);
+        assert_eq!(after[..before.len()], before[..], "earlier projected messages must stay byte-identical");
+        assert!(after[5].content.as_text().contains("Repeated tracker observation omitted"));
     }
 }
