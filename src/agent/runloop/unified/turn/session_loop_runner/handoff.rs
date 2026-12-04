@@ -110,6 +110,15 @@ mod tests {
     }
 
     #[test]
+    fn execution_directive_starts_with_the_projection_handoff_prefix() {
+        // Request projection recognizes persisted handoff copies by this prefix.
+        assert!(
+            PLAN_APPROVED_EXECUTION_DIRECTIVE
+                .starts_with(crate::agent::runloop::unified::planning_workflow::EXECUTION_HANDOFF_PREFIX)
+        );
+    }
+
+    #[test]
     fn fresh_execution_prompt_starts_with_fresh_context_header() {
         let prompt = build_approved_plan_execution_prompt(PlanExecutionContext::Fresh, Some("step: build"));
 

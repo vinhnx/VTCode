@@ -24,6 +24,15 @@ pub(crate) mod start_confirmation;
 pub(crate) mod task_tracker;
 mod tracker_response;
 
+/// Leading text of the approved-plan execution handoff system message.
+pub(crate) const EXECUTION_HANDOFF_PREFIX: &str = "Execution handoff is active.";
+
+/// Persisted once when approved-plan execution ends or planning resumes, so
+/// handoff copies the model already answered stay in place instead of being
+/// deleted from a sent prefix.
+pub(crate) const EXECUTION_HANDOFF_ENDED_NOTICE: &str = "Execution handoff ended. Earlier execution-handoff \
+     messages no longer apply; follow the current mode's instructions.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum PlanExecutionContext {
     #[default]

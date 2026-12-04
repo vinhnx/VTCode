@@ -346,6 +346,15 @@ pub(super) async fn build_turn_request(
     // user turn so every request of the turn, and every later turn, replays
     // the same prefix.
     persist_turn_few_shot_context(ctx.working_history, few_shot_context);
+    // Sent handoff copies stay in place (sealed prefix); leaving execution
+    // appends one persisted end notice instead of deleting them.
+    let planning_active = ctx.is_planning_active();
+    let approved_execution = ctx.is_approved_plan_execution();
+    if history_projection::needs_execution_handoff_end_notice(ctx.working_history, planning_active, approved_execution)
+    {
+        ctx.working_history
+            .push(uni::Message::system(history_projection::EXECUTION_HANDOFF_ENDED_NOTICE.to_owned()));
+    }
     let mut normalized_history = ctx
         .context_manager
         .normalize_history_for_request(ctx.working_history)
@@ -355,10 +364,14 @@ pub(super) async fn build_turn_request(
         &mut normalized_history,
         turn_snapshot.capabilities.turn_scoped_system_messages,
     );
-    history_projection::project_runtime_history(
-        &mut normalized_history,
-        ctx.is_planning_active(),
-        ctx.is_approved_plan_execution(),
+    // Only the tail appended since the last request is projected; the sealed
+    // prefix replays exactly as sent (see `SealedRequestPrefix`).
+    let mut normalized_history = ctx.session_stats.sealed_request_prefix.project(
+        normalized_history,
+        |tail, sealed_canonical| {
+            history_projection::project_unsealed_tail(tail, sealed_canonical, planning_active, approved_execution);
+        },
+        |view| history_projection::retire_expired_controls(view, planning_active),
     );
     // Local stand-in for Anthropic `clear_tool_uses` when the wire will not
     // carry native context edits. Request-only: durable history is untouched.

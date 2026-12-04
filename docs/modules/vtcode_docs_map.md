@@ -115,9 +115,9 @@ below based on the topic area.
 
 - **File**: `docs/development/append-only-history-projection.md`
   - **Content**: Append-Only Request History: Design Note
-  - **Topics**: Problem, Proposal: a sealed-prefix watermark, Behavior changes, Test plan, Open questions
+  - **Topics**: Problem, Design: a sealed request prefix, Behavior changes, Tests, Decisions
   - **User Questions**: "What can you tell me about Append-Only Request History: Design Note?", "How does Problem
-    work?", "How does Proposal: a sealed-prefix watermark work?"
+    work?", "How does Design: a sealed request prefix work?"
 
 - **File**: `docs/development/stdio-line-framing.md`
   - **Content**: Bounded subprocess line framing

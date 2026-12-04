@@ -13,8 +13,10 @@ pub(crate) use prompt_cache::PromptCacheDiagnostics;
 mod verification;
 pub(crate) use verification::{VerificationFailureSummary, missing_executable_hint};
 mod request_envelope;
+mod sealed_prefix;
 pub(crate) use request_envelope::RequestSegmentTransition;
 use request_envelope::{RequestEnvelopeIdentity, ToolCatalogObservabilityIdentity};
+pub(crate) use sealed_prefix::SealedRequestPrefix;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -168,6 +170,9 @@ pub(crate) struct SessionStats {
     /// so the exit summary can surface the per-call harness tax (instructions
     /// + tool schemas) without re-reading the trajectory log.
     first_call_composition: Option<FirstCallComposition>,
+    /// Projected request history last sent, replayed verbatim while canonical
+    /// history only grows (preserved thinking and prompt-cache stability).
+    pub(crate) sealed_request_prefix: SealedRequestPrefix,
 }
 
 /// First-request token composition (HarnessTax-style harness-tax breakdown).
