@@ -28,7 +28,8 @@ fn is_tool_output_spool_file_path(path: &str) -> bool {
     let Some(directory_start) = components.len().checked_sub(TOOL_OUTPUT_SPOOL_MARKER.len() + 1) else {
         return false;
     };
-    components[directory_start..directory_start + TOOL_OUTPUT_SPOOL_MARKER.len()] == TOOL_OUTPUT_SPOOL_MARKER
+    components.get(directory_start..directory_start + TOOL_OUTPUT_SPOOL_MARKER.len())
+        == Some(TOOL_OUTPUT_SPOOL_MARKER.as_slice())
 }
 
 /// Whether a tool invocation is a spool read that must not disturb the

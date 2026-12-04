@@ -279,5 +279,30 @@ class GateOrderTests(unittest.TestCase):
         )
 
 
+class PythonGateInvocationTests(unittest.TestCase):
+    """`run_python_gate` adds the interpreter itself; callers pass the script."""
+
+    def test_governance_gates_pass_a_script_path_first(self):
+        source = (SCRIPT.parent / "common.sh").read_text(encoding="utf-8")
+        joined = re.sub(r"\\\s*\n", " ", source)
+        calls = [line for line in joined.splitlines() if "run_python_gate" in line]
+        self.assertTrue(calls, "expected Python governance gate calls in common.sh")
+        for line in calls:
+            body = line[line.index("run_python_gate") :].split("||")[0].strip()
+            tokens = shlex.split(body)
+            if tokens[0] == "run_python_gate()":
+                continue  # the shared helper definition
+            self.assertGreaterEqual(
+                len(tokens),
+                4,
+                f"gate needs success/failure messages and a script: {body}",
+            )
+            script = tokens[3]
+            self.assertTrue(
+                script.endswith(".py"),
+                f"gate must pass a .py script path, not an interpreter: {script!r} in {body}",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

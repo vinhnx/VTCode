@@ -92,7 +92,11 @@ fn activity_label_appends_turn_elapsed_time(cx: &mut TestAppContext) {
         assert_eq!(view.turn_activity_label(), "Running tools");
 
         // Long-running turn mirrors the CLI `· {elapsed}s` suffix.
-        view.turn_lifecycle.active_turn_started_at = Some(Instant::now() - Duration::from_secs(107));
+        view.turn_lifecycle.active_turn_started_at = Some(
+            Instant::now()
+                .checked_sub(Duration::from_secs(107))
+                .expect("current instant is later than 107 seconds ago"),
+        );
         assert_eq!(view.turn_activity_label(), "Running tools · 1m 47s");
 
         // No start instant (e.g. restored view): plain status, no suffix.

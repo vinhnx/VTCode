@@ -181,11 +181,11 @@ run_repo_governance_gates() {
 	print_status "Checking skill manifests (names, links, nextest)..."
 	run_python_gate "Skill manifests are consistent!" \
 		"Skill manifest problems found (run .agents/skills/vtcode-dev-helper/scripts/lint_skills.py)." \
-		python3 .agents/skills/vtcode-dev-helper/scripts/lint_skills.py || failed=1
+		.agents/skills/vtcode-dev-helper/scripts/lint_skills.py || failed=1
 	print_status "Checking recent commit subjects (Conventional Commits)..."
 	run_python_gate "Recent commit subjects look conventional!" \
 		"Non-conventional commit subject found (see scripts/check_commit_msg.py)." \
-		python3 scripts/check_commit_msg.py --mode warn HEAD~20..HEAD || failed=1
+		scripts/check_commit_msg.py --mode warn HEAD~20..HEAD || failed=1
 	return "$failed"
 }
 
