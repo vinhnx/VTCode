@@ -55,8 +55,17 @@ drop only messages at index `>= sealed_len`; everything before it replays exactl
 ### Planning-recovery retained context
 
 Persist the retained request/evidence/draft messages once, immediately before the persisted recovery directive, on
-turn-scoped routes (same rule as the directive). They are assistant-role commentary today; persisting them needs a
-check that session titles, rewind points, and intent extraction already skip `AssistantPhase::Commentary` messages.
+turn-scoped routes (same rule as the directive). They are assistant-role commentary today, and three readers of
+canonical history would misread them if persisted as-is:
+
+- `promote_latest_commentary_to_final` (`turn_loop/responses.rs`) promotes the latest commentary message to the
+  final answer when the anti-runaway cap ends a turn, so a retained draft could become the user-visible answer.
+- `close_research` re-scans assistant messages through `retain_draft` and `retain_evidence`
+  (`planning_workflow/recovery_state.rs`), so persisted retained messages would be ingested again.
+- The retained draft embeds a `<proposed_plan>` block inside an ordinary assistant message.
+
+Prerequisite: a typed marker for harness-retained context (message metadata or a dedicated phase) that these readers
+skip, with a regression test for each reader. Persisting before that marker exists is unsafe.
 
 ## Behavior changes
 
