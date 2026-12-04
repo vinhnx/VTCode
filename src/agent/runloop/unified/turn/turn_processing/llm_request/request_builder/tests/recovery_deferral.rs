@@ -399,3 +399,59 @@ async fn recovery_directive_is_persisted_once_only_on_turn_scoped_routes() {
         }
     }
 }
+
+#[tokio::test]
+async fn planning_retained_context_is_persisted_once_and_keeps_the_sent_prefix_on_turn_scoped_routes() {
+    use crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context;
+    for turn_scoped in [true, false] {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        backing.select_primary_agent_from_specs(&[vtcode_config::builtin_primary_build_agent()], "build");
+        backing.activate_planning_for_test();
+        let mut ctx = backing.turn_processing_context();
+        ctx.working_history.push(uni::Message::user("plan the parser fix".to_string()));
+        let recovery = &mut ctx.plan_session.recovery;
+        recovery.research_closed = true;
+        recovery.latest_request = "plan the parser fix, keep the public API".into();
+        recovery.evidence = vec!["src/parser.rs:42 fn parse(input: &str)".into()];
+        recovery.best_draft = Some("1. Guard empty input -> files: [src/parser.rs] -> verify: [cargo check]".into());
+        ctx.activate_recovery("planning synthesis");
+        let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", true);
+        assert!(snapshot.planning_active);
+        snapshot.capabilities.turn_scoped_system_messages = turn_scoped;
+
+        let first = build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
+            .await
+            .expect("recovery request should build");
+        ctx.working_history.push(
+            uni::Message::assistant("still drafting".to_string()).with_phase(Some(uni::AssistantPhase::Commentary)),
+        );
+        let second = build_turn_request(&mut ctx, 2, "noop-model", &snapshot, Some(320), None, false)
+            .await
+            .expect("second recovery request should build");
+
+        let first_messages = first.request.messages.as_ref();
+        let second_messages = second.request.messages.as_ref();
+        for messages in [first_messages, second_messages] {
+            assert_eq!(
+                messages.iter().filter(|message| is_harness_retained_context(message)).count(),
+                3,
+                "turn_scoped={turn_scoped}: request, evidence, and draft each appear once"
+            );
+        }
+        let persisted = ctx
+            .working_history
+            .iter()
+            .filter(|message| is_harness_retained_context(message))
+            .count();
+        if turn_scoped {
+            assert_eq!(persisted, 3);
+            assert_eq!(
+                second_messages[..first_messages.len()],
+                first_messages[..],
+                "the recovery answer's prefix must replay unchanged"
+            );
+        } else {
+            assert_eq!(persisted, 0, "other routes keep retained context request-only");
+        }
+    }
+}

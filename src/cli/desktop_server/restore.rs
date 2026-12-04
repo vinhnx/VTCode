@@ -462,8 +462,12 @@ pub(super) fn restored_history_page(
 
     for (archive_index, message) in archived_messages.iter().enumerate().take(end).skip(page_start).rev() {
         let content = message.content.as_text();
+        // Harness-retained planning context is assistant-role with synthetic
+        // metadata (`recovery_state::retained_context_message`).
         let hidden =
-            vtcode_core::utils::session_archive::is_internal_session_context(message.role, &content, message.clear_at);
+            vtcode_core::utils::session_archive::is_internal_session_context(message.role, &content, message.clear_at)
+                || (message.role == vtcode_core::llm::provider::MessageRole::Assistant
+                    && message.metadata.as_deref().is_some_and(|metadata| metadata.is_synthetic()));
         let text = if hidden {
             String::new()
         } else {

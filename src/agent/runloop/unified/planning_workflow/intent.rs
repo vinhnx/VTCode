@@ -105,11 +105,9 @@ pub(crate) fn assistant_recently_prompted_implementation(working_history: &[uni:
         return false;
     };
 
-    let Some(last_assistant_msg) = working_history[..last_user_index]
-        .iter()
-        .rev()
-        .find(|msg| msg.role == uni::MessageRole::Assistant)
-    else {
+    let Some(last_assistant_msg) = working_history[..last_user_index].iter().rev().find(|msg| {
+        msg.role == uni::MessageRole::Assistant && !super::recovery_state::is_harness_retained_context(msg)
+    }) else {
         return false;
     };
 

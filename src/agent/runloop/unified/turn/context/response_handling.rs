@@ -476,7 +476,7 @@ impl<'a> TurnProcessingContext<'a> {
                 && let Some(message) = self
                     .working_history
                     .last_mut()
-                    .filter(|message| message.role == uni::MessageRole::Assistant)
+                    .filter(|message| message.role == uni::MessageRole::Assistant && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message))
             {
                 let tokens = message.estimate_tokens();
                 let now = std::time::SystemTime::now()
@@ -531,10 +531,10 @@ fn append_rejected_plan_draft_to_last_assistant(working_history: &mut Vec<uni::M
     let Some(draft) = bounded_rejected_plan_draft(plan_text) else {
         return;
     };
-    if working_history
-        .last()
-        .is_some_and(|message| message.role == uni::MessageRole::Assistant)
-    {
+    if working_history.last().is_some_and(|message| {
+        message.role == uni::MessageRole::Assistant
+            && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
+    }) {
         append_to_last_assistant_message(working_history, &draft);
     } else {
         // A non-streaming provider can return only an extracted plan. In that
@@ -557,11 +557,10 @@ fn bounded_rejected_plan_draft(plan_text: &str) -> Option<String> {
 }
 
 fn append_to_last_assistant_message(working_history: &mut [uni::Message], addition: &str) {
-    let Some(last) = working_history
-        .iter_mut()
-        .rev()
-        .find(|message| message.role == uni::MessageRole::Assistant)
-    else {
+    let Some(last) = working_history.iter_mut().rev().find(|message| {
+        message.role == uni::MessageRole::Assistant
+            && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
+    }) else {
         return;
     };
     let text = last.content.as_text();

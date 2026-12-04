@@ -181,9 +181,13 @@ fn maybe_recover_after_post_tool_llm_failure_with_progress(
     // Completing the turn preserves the generated plan for the user to confirm/edit.
     let has_plan_in_history = planning_active
         && working_history.get(turn_history_start_len..).is_some_and(|recent| {
-            recent
-                .iter()
-                .any(|msg| msg.role == uni::MessageRole::Assistant && ready_plan_text(&msg.content.as_text()).is_some())
+            recent.iter().any(|msg| {
+                msg.role == uni::MessageRole::Assistant
+                    && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(
+                        msg,
+                    )
+                    && ready_plan_text(&msg.content.as_text()).is_some()
+            })
         });
     if has_plan_in_history {
         return Ok(PostToolFailureRecovery::StopAfterDirective);

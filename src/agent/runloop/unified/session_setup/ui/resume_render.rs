@@ -193,7 +193,7 @@ fn is_persisted_request_context(message: &uni::Message) -> bool {
         message.role,
         &message.content.as_text(),
         message.clear_at,
-    )
+    ) || crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
 }
 
 fn format_resume_tool_header(tool_name: &str, tool_call_id: Option<&str>) -> String {

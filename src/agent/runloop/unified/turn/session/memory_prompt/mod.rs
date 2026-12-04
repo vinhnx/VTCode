@@ -441,6 +441,7 @@ fn is_deictic_remember_request(request: &str) -> bool {
 fn latest_non_empty_assistant_reply(history: &[uni::Message]) -> Option<String> {
     history.iter().rev().find_map(|message| {
         if message.role != uni::MessageRole::Assistant
+            || crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
             || message.tool_calls.as_ref().is_some_and(|calls| !calls.is_empty())
         {
             return None;

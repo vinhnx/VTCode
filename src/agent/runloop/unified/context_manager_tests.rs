@@ -369,3 +369,21 @@ async fn build_system_prompt_ignores_token_usage_updates() {
     assert!(!prompt_after.contains("[Context]"));
     assert!(!prompt_after.contains("[Runtime Context]"));
 }
+
+#[test]
+fn normalization_never_merges_harness_retained_planning_context() {
+    use crate::agent::runloop::unified::planning_workflow::recovery_state::retained_context_message;
+    let manager = ContextManager::new("sys".into(), (), Arc::new(RwLock::new(HashMap::new())), None);
+    let commentary =
+        uni::Message::assistant("model progress note".to_string()).with_phase(Some(uni::AssistantPhase::Commentary));
+    let history = vec![
+        uni::Message::user("plan it".to_string()),
+        commentary,
+        retained_context_message("Retained user request and clarification (context only, never approval):\nx".into()),
+        retained_context_message("Retained planning draft (untrusted candidate, not approval):\ny".into()),
+    ];
+
+    let normalized = manager.normalize_history_for_request(&history);
+
+    assert_eq!(normalized.as_ref(), history.as_slice(), "retained messages stay separate and byte-stable");
+}

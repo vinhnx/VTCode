@@ -1,7 +1,6 @@
 # Append-Only Request History: Design Note
 
-Status: sealed prefix, handoff, and verifier-wait changes implemented. Planning-recovery retained context is still
-request-only (see below).
+Status: implemented (sealed prefix, handoff, verifier waits, planning-recovery retained context).
 
 ## Problem
 
@@ -15,9 +14,9 @@ Two request projections in `request_builder/history_projection.rs` used to rewri
 dedup (older `Execution handoff is active.` copies removed, all removed once execution ended) and verifier-wait
 compaction (middle batches removed and the latest result rewritten as more waits arrived).
 
-Also fixed earlier: tracker list dedup, expired recovery restrictions (`clear_at` on turn-scoped routes), and the
-tool-free recovery directive (persisted with `clear_at`). Still request-only: the planning-recovery retained context
-(latest request, evidence, draft) appended before the recovery directive.
+Also fixed: tracker list dedup, expired recovery restrictions (`clear_at` on turn-scoped routes), the tool-free
+recovery directive (persisted with `clear_at`), and the planning-recovery retained context (below), which used to be
+request-only and moved behind the persisted directive on the next request.
 
 ## Design: a sealed request prefix
 
@@ -60,26 +59,29 @@ it invalidates.
 
 ### Planning-recovery retained context
 
-Persist the retained request/evidence/draft messages once, immediately before the persisted recovery directive, on
-turn-scoped routes (same rule as the directive). They are assistant-role commentary today, and three readers of
-canonical history would misread them if persisted as-is:
+On turn-scoped routes during a tool-free pass, the retained request, evidence, and draft messages and the
+`Planning recovery: research is closed.` directive are persisted once, in request order, before the persisted recovery
+directive. Other routes keep them request-only. Each is appended only when its text is not already in the request, so
+a changed evidence set or validation report adds a new message instead of editing the old one.
 
-- `promote_latest_commentary_to_final` (`turn_loop/responses.rs`) promotes the latest commentary message to the
-  final answer when the anti-runaway cap ends a turn, so a retained draft could become the user-visible answer.
-- `close_research` re-scans assistant messages through `retain_draft` and `retain_evidence`
-  (`planning_workflow/recovery_state.rs`), so persisted retained messages would be ingested again.
-- The retained draft embeds a `<proposed_plan>` block inside an ordinary assistant message.
-- Transcript restore (`desktop_server/restore.rs`, CLI resume) replays persisted commentary, so users would see
-  "Retained planning draft..." entries after a restart.
+Retained messages stay assistant-role commentary, so untrusted evidence never gains system authority, and carry
+synthetic metadata (`recovery_state::retained_context_message`). `is_harness_retained_context` (assistant role plus
+synthetic metadata; no other path writes that combination) is honored by every reader that treats assistant messages
+as model output:
 
-Current prefix break: on turn-scoped routes the directive is persisted but the retained messages are request-only and
-appended before it. On the next request they reappear after the persisted directive and the answer that followed it,
-so the recovery answer's thinking block loses its prefix. The evidence message is also rebuilt whenever evidence
-changes, so a persisted form needs append-only updates (a new message per change, never an edit).
+- `promote_latest_commentary_to_final` and `latest_final_assistant_response` (`turn_loop/responses.rs`).
+- `close_research` draft retention (`planning_workflow/recovery_state.rs`).
+- `has_plan_in_history` in post-tool recovery, plan-intent detection, the memory prompt, `/copy`, and turn
+  notifications.
+- `push_assistant_message` and `append_to_last_assistant_message`, which would otherwise overwrite or extend the
+  retained message, and normalization's consecutive-assistant merge.
+- Desktop restore and CLI resume, which hide it.
 
-Prerequisite: a typed marker for harness-retained context that these readers skip, with a regression test for each
-reader. `MessageMetadata::harness_notice` (source `synthetic`, `is_synthetic()`) already exists but no history reader
-checks it yet. Persisting before every reader honors the marker is unsafe.
+`clear_stale_recovery_directives_for_execution` keeps persisted `clear_at` directives: the provider already expired
+them at the execution user message, and deleting one would rewrite a sent prefix.
+
+Retained messages stay in canonical history after planning ends, labeled context-only and never approval, until
+compaction summarizes them.
 
 ## Behavior changes
 

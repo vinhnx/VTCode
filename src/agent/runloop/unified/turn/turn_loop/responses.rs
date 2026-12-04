@@ -225,6 +225,9 @@ pub(super) fn latest_final_assistant_response(
                 && message.tool_calls.is_none()
                 && message.phase != Some(uni::AssistantPhase::Commentary)
                 && !message.content.as_text().trim().is_empty()
+                && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(
+                    message,
+                )
         })
         .map(|message| message.content.as_text().trim().to_string())
 }
@@ -246,6 +249,8 @@ pub(super) fn promote_latest_commentary_to_final(history: &mut [uni::Message], t
             && message.tool_calls.is_none()
             && message.phase == Some(uni::AssistantPhase::Commentary)
             && !message.content.as_text().trim().is_empty()
+            // Retained planning context is harness text, never the answer.
+            && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
     }) else {
         return false;
     };
@@ -519,3 +524,28 @@ pub(crate) fn is_plan_entry_handoff(agent: &str) -> bool {
 
 pub(crate) const POST_TOOL_RESUME_DIRECTIVE: &str = "Previous turn already completed tool execution. Reuse the latest tool outputs in history instead of rerunning the same exploration. If those tool outputs include `critical_note`, `hint`, `next_action`, `fallback_tool`, `fallback_tool_args`, or `rerun_hint`, follow that guidance first. Files read in the previous turn are already in the conversation history above, so re-reading them adds no information. Synthesize a plan or answer from what is already gathered.";
 pub(crate) const POST_TOOL_TOOL_ENABLED_RETRY_DIRECTIVE: &str = "The previous model follow-up failed after tool execution. The older context will be compacted before this retry. Reuse the completed tool outputs above, do not repeat read-only exploration, and continue the user's request with any required write or verification tools. Only finish after the requested work is confirmed; do not claim success from an unverified plan.";
+
+#[cfg(test)]
+mod retained_context_tests {
+    use super::*;
+    use crate::agent::runloop::unified::planning_workflow::recovery_state::retained_context_message;
+
+    #[test]
+    fn the_text_cap_never_promotes_retained_planning_context_to_the_answer() {
+        let mut history = vec![
+            uni::Message::user("plan it".into()),
+            uni::Message::assistant("model progress note".into()).with_phase(Some(uni::AssistantPhase::Commentary)),
+            retained_context_message("Retained planning draft (untrusted candidate, not approval):\nx".into()),
+        ];
+        assert!(promote_latest_commentary_to_final(&mut history, 1));
+        assert_eq!(history[1].phase, Some(uni::AssistantPhase::FinalAnswer));
+        assert_eq!(history[2].phase, Some(uni::AssistantPhase::Commentary));
+        assert_eq!(latest_final_assistant_response(&history, 1).as_deref(), Some("model progress note"));
+
+        let mut only_retained = vec![
+            uni::Message::user("plan it".into()),
+            retained_context_message("Retained planning draft (untrusted candidate, not approval):\nx".into()),
+        ];
+        assert!(!promote_latest_commentary_to_final(&mut only_retained, 1));
+    }
+}

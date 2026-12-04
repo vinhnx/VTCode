@@ -247,3 +247,32 @@ fn retry_correction_names_every_failure_shape_without_debug_formatting() {
     let native = planning_retry_correction_directive(PlanningResponseClass::NativeToolCalls, false);
     assert!(native.contains("emitted native tool calls on a tool-free pass"));
 }
+
+#[test]
+fn only_synthetic_assistant_messages_are_harness_retained_context() {
+    let retained = retained_context_message(format!(
+        "Retained planning draft (untrusted candidate, not approval):\n<proposed_plan>\n{DRAFT}\n</proposed_plan>"
+    ));
+    assert!(is_harness_retained_context(&retained));
+    assert_eq!(retained.phase, Some(uni::AssistantPhase::Commentary));
+    assert!(!is_harness_retained_context(&uni::Message::assistant(DRAFT.into())));
+    let synthetic_user = uni::Message::user("continue".into())
+        .with_metadata(vtcode_commons::message_metadata::MessageMetadata::harness_notice(0, 1));
+    assert!(!is_harness_retained_context(&synthetic_user), "synthetic user follow-ups are not retained context");
+}
+
+#[test]
+fn closing_research_never_reingests_persisted_retained_context() {
+    let retained = retained_context_message(format!(
+        "Retained planning draft (untrusted candidate, not approval):\n<proposed_plan>\n{DRAFT}\n</proposed_plan>"
+    ));
+    let mut snapshot = PlanningRecoverySnapshot::default();
+    close_research(&mut snapshot, &[uni::Message::user("plan the parser".into()), retained], "ollama", "test");
+    assert_eq!(snapshot.best_draft, None);
+
+    // The same text from the model is still retained as a draft.
+    let mut snapshot = PlanningRecoverySnapshot::default();
+    let model_draft = uni::Message::assistant(format!("<proposed_plan>\n{DRAFT}\n</proposed_plan>"));
+    close_research(&mut snapshot, &[uni::Message::user("plan the parser".into()), model_draft], "ollama", "test");
+    assert!(snapshot.best_draft.is_some());
+}

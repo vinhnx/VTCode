@@ -11,6 +11,35 @@ use crate::agent::runloop::unified::plan_blocks::{
 pub(crate) const MAX_PLANNING_RECOVERY_REQUESTS: u8 = PlanningRecoverySnapshot::MAX_REQUESTS;
 const EVIDENCE_BYTES: usize = 12 * 1024;
 
+/// Builds a harness-retained planning context message (retained request,
+/// evidence, or draft). It is assistant commentary so untrusted evidence never
+/// gains system authority, and it carries synthetic metadata so every reader
+/// of canonical history can tell it from a real model response.
+#[must_use]
+pub(crate) fn retained_context_message(text: String) -> uni::Message {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs());
+    let tokens = vtcode_commons::tokens::heuristic_tokens_from_byte_len(text.len());
+    uni::Message::assistant(text)
+        .with_phase(Some(uni::AssistantPhase::Commentary))
+        .with_metadata(vtcode_commons::message_metadata::MessageMetadata::harness_notice(now, tokens))
+}
+
+/// Whether `message` is harness-retained planning context rather than
+/// something the model said. Readers that treat assistant messages as model
+/// output (final-answer promotion, draft retention, plan detection, merging,
+/// transcript rendering) must skip it. No other path writes synthetic metadata
+/// on an assistant message.
+#[must_use]
+pub(crate) fn is_harness_retained_context(message: &uni::Message) -> bool {
+    message.role == uni::MessageRole::Assistant
+        && message
+            .metadata
+            .as_ref()
+            .is_some_and(vtcode_commons::message_metadata::MessageMetadata::is_synthetic)
+}
+
 pub(crate) fn checkpoint_event(
     snapshot: &PlanningRecoverySnapshot,
     thread_id: &str,
@@ -88,7 +117,7 @@ pub(crate) fn close_research(
         .unwrap_or(0);
     for message in history[request_start..]
         .iter()
-        .filter(|message| message.role == uni::MessageRole::Assistant)
+        .filter(|message| message.role == uni::MessageRole::Assistant && !is_harness_retained_context(message))
     {
         retain_draft(snapshot, &message.content.as_text());
     }

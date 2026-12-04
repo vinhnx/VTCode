@@ -64,6 +64,7 @@ pub(super) fn push_assistant_message(history: &mut Vec<uni::Message>, msg: uni::
         && last.role == uni::MessageRole::Assistant
         && last.tool_calls.is_none()
         && last.phase == msg.phase
+        && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(last)
     {
         last.content = msg.content;
         last.reasoning = msg.reasoning;

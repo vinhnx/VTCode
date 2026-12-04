@@ -92,7 +92,12 @@ async fn maybe_run_external_turn_complete_notify(
     let last_assistant_message = working_history
         .iter()
         .rev()
-        .find(|message| matches!(message.role, uni::MessageRole::Assistant))
+        .find(|message| {
+            matches!(message.role, uni::MessageRole::Assistant)
+                && !crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(
+                    message,
+                )
+        })
         .map(|message| message.content.as_text().trim().to_string())
         .filter(|text| !text.is_empty());
     let payload = serde_json::json!({

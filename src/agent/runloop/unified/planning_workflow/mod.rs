@@ -299,7 +299,10 @@ pub(crate) fn clear_stale_planning_recovery_directives(history: &mut Vec<uni::Me
 }
 
 fn is_stale_recovery_directive(message: &uni::Message) -> bool {
-    if message.role != uni::MessageRole::System {
+    // A persisted turn-scoped directive already expires at the next user
+    // message on the provider side; deleting it would rewrite a prefix the
+    // model answered (preserved thinking, prompt cache).
+    if message.role != uni::MessageRole::System || message.clear_at.is_some() {
         return false;
     }
 
@@ -661,6 +664,18 @@ Improve launch time.
         }));
         assert_eq!(clear_stale_recovery_directives_for_execution(&mut history), 0);
         assert_eq!(history.len(), 4);
+    }
+
+    #[test]
+    fn clear_stale_recovery_directives_keeps_persisted_turn_scoped_directives() {
+        let turn_scoped = uni::Message::turn_scoped_system("Planning recovery: research is closed.".to_string());
+        let mut history = vec![
+            uni::Message::user("plan".to_string()),
+            turn_scoped.clone(),
+            uni::Message::system("Planning recovery: research is closed.".to_string()),
+        ];
+        assert_eq!(clear_stale_recovery_directives_for_execution(&mut history), 1);
+        assert_eq!(history[1], turn_scoped, "the provider already expired it; deleting it would edit a sent prefix");
     }
 
     #[test]

@@ -246,3 +246,15 @@ fn builtin_tool_names_all_pass_dispatchability_gate() {
         );
     }
 }
+
+#[test]
+fn push_assistant_message_never_overwrites_retained_planning_context() {
+    use crate::agent::runloop::unified::planning_workflow::recovery_state::retained_context_message;
+    let retained = retained_context_message("Retained planning draft (untrusted candidate, not approval):\nx".into());
+    let mut history = vec![retained.clone()];
+    let response = uni::Message::assistant("model draft".to_string()).with_phase(Some(uni::AssistantPhase::Commentary));
+
+    push_assistant_message(&mut history, response.clone());
+
+    assert_eq!(history, vec![retained, response]);
+}

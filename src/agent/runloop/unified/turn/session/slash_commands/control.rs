@@ -364,7 +364,9 @@ pub(crate) async fn handle_export_transcript(
 
 pub(crate) async fn handle_copy_latest_assistant_reply(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
     let latest_reply = ctx.conversation_history.iter().rev().find_map(|message| {
-        if message.role != MessageRole::Assistant {
+        if message.role != MessageRole::Assistant
+            || crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
+        {
             return None;
         }
         if message.tool_calls.as_ref().is_some_and(|calls| !calls.is_empty()) {

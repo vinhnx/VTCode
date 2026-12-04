@@ -350,6 +350,12 @@ fn can_merge_consecutive_assistant_text(previous: &uni::Message, current: &uni::
     if previous.role != uni::MessageRole::Assistant || current.role != uni::MessageRole::Assistant {
         return false;
     }
+    // Retained planning context stays a separate, byte-stable message.
+    if crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(previous)
+        || crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(current)
+    {
+        return false;
+    }
 
     if previous.phase != current.phase {
         return false;
