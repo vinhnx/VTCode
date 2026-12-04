@@ -504,7 +504,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.187.0"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.188.0"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |
@@ -664,8 +664,9 @@ python3 scripts/generate_config_field_reference.py
 | `provider.anthropic.memory.enabled` | `boolean` | no | `false` | - |
 | `provider.anthropic.speed` | `AnthropicSpeed \| null` | no | `-` | Native Claude speed (standard or fast). Fast uses premium pricing; unsupported routes keep this preference dormant. |
 | `provider.anthropic.task_budget_beta` | `string` | no | `"task-budgets-2026-03-13"` | Beta header for Anthropic task budgets. |
-| `provider.anthropic.task_budget_tokens` | `integer \| null` | no | `null` | Optional Anthropic task budget token total for Claude Fable 5/5.1, Opus 5, and Opus 5.5 (not sent for other models). When set, VT Code sends `output_config.task_budget = { type = "tokens", total = N }` and the required beta header. Anthropic currently requires a minimum of 20,000 tokens. |
+| `provider.anthropic.task_budget_tokens` | `integer \| null` | no | `null` | Optional Anthropic task budget token total for Claude Fable 5/5.1, Opus 5, Opus 5.5 and Sonnet 5.5 (not sent for other models). When set, VT Code sends `output_config.task_budget = { type = "tokens", total = N }` and the required beta header. Anthropic currently requires a minimum of 20,000 tokens. |
 | `provider.anthropic.thinking_display` | `ThinkingDisplayMode \| null` | no | `null` | Controls how thinking content is returned in API responses. - "summarized": Thinking blocks contain summarized text (default on Opus 4.6 and earlier). - "omitted": Thinking blocks have an empty `thinking` field (default on Opus 4.7+). - "updates": Only the progress updates between tool calls are returned as text (Claude Sonnet 5.5, Claude Opus 5.5 and Claude Fable 5.x; the VT Code default on Claude Sonnet 5.5 and Claude Opus 5.5). Ignored on models without progress updates. When set, this overrides the model-specific default. See: <https://docs.anthropic.com/en/docs/build-with-claude/extended-thinking#controlling-thinking-display> |
+| `provider.anthropic.thinking_prefix_mismatch_behavior` | `string` | no | `"drop_block"` | What the API does with a replayed thinking block after an earlier part of the conversation changed. Options: "drop_block" (default; drop the stale blocks and continue), "error" (fail the request; use in CI and evals), "off" (send nothing). Only sent to the first-party Claude API, with adaptive thinking, on models that preserve thinking across turns. |
 | `provider.anthropic.tool_search.algorithm` | `string` | no | `"regex"` | Search algorithm: "regex" (Python regex patterns) or "bm25" (natural language) |
 | `provider.anthropic.tool_search.always_available_tools` | `array` | no | `[]` | Tool names that should never be deferred (always available) |
 | `provider.anthropic.tool_search.always_available_tools[]` | `string` | no | `-` | - |

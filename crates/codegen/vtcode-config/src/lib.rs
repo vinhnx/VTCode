@@ -109,8 +109,8 @@ pub use core::{
     PluginRuntimeConfig, PluginTrustLevel, PromptCacheRetention, PromptCachingConfig, ProviderOverrideConfig,
     ProviderPromptCachingConfig, ResolvedCustomProviderProfile, ResourceLimitsConfig, ResourceLimitsPreset,
     SandboxConfig, SandboxPolicy, SeccompConfig, SeccompProfilePreset, SecurityConfig, SensitivePathsConfig,
-    SkillsConfig, SkillsRenderMode, ThinkingDisplayMode, ToolPolicy, ToolProfile, ToolSearchAlgorithm, ToolsConfig,
-    WebFetchConfig, WebFetchMode, WebSearchConfig, WebSearchProvider,
+    SkillsConfig, SkillsRenderMode, ThinkingDisplayMode, ThinkingPrefixMismatchBehavior, ToolPolicy, ToolProfile,
+    ToolSearchAlgorithm, ToolsConfig, WebFetchConfig, WebFetchMode, WebSearchConfig, WebSearchProvider,
 };
 pub use debug::{DebugConfig, TraceLevel};
 pub use defaults::{

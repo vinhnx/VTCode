@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use super::block_order::{BlockOrderRecorder, BlockSlot};
 
 pub fn parse_response(response_json: Value, model: String) -> Result<LLMResponse, LLMError> {
+    super::thinking_binding::log_input_transformations(&model, response_json.get("input_transformations"));
     let content = response_json.get("content").and_then(|c| c.as_array()).ok_or_else(|| {
         let formatted = error_display::format_llm_error("Anthropic", "Invalid response format: missing content");
         LLMError::Provider { message: formatted, metadata: None }

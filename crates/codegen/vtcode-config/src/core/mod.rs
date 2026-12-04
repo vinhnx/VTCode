@@ -50,7 +50,7 @@ pub use provider::{
     OpenAIHostedShellConfig, OpenAIHostedShellDomainSecret, OpenAIHostedShellEnvironment,
     OpenAIHostedShellNetworkPolicy, OpenAIHostedShellNetworkPolicyType, OpenAIHostedSkill, OpenAIHostedSkillVersion,
     OpenAIManualCompactionConfig, OpenAIServiceTier, OpenAIToolSearchConfig, OpenRouterAttributionConfig,
-    OpenRouterConfig, ThinkingDisplayMode, ToolSearchAlgorithm, ToolSearchConfig,
+    OpenRouterConfig, ThinkingDisplayMode, ThinkingPrefixMismatchBehavior, ToolSearchAlgorithm, ToolSearchConfig,
 };
 pub use provider_override::ProviderOverrideConfig;
 pub use sandbox::{

@@ -510,11 +510,15 @@ pub struct AnthropicMessageResponse {
     id: String,
     role: String,
     content: Vec<AnthropicContentBlock>,
-    model: String,
+    pub(crate) model: String,
     stop_reason: Option<String>,
     stop_sequence: Option<String>,
     stop_details: Option<AnthropicStopDetails>,
     pub(crate) usage: AnthropicUsage,
+    /// Blocks the API removed or let through on the preserved-thinking check;
+    /// present with the `thinking-binding-controls-2026-08-01` beta.
+    #[serde(default)]
+    pub(crate) input_transformations: Option<Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

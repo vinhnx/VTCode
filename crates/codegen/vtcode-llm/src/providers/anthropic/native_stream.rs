@@ -74,6 +74,10 @@ impl NativeResponsesStreamProcessor {
     fn handle_event(&mut self, event: AnthropicStreamEvent) -> Result<Vec<NativeStreamEvent>, LLMError> {
         match event {
             AnthropicStreamEvent::MessageStart { message } => {
+                super::thinking_binding::log_input_transformations(
+                    &message.model,
+                    message.input_transformations.as_ref(),
+                );
                 let usage_value = serde_json::to_value(&message.usage).unwrap_or_else(|_| Map::new().into());
                 self.usage = Some(parse_usage(&usage_value));
                 Ok(Vec::new())

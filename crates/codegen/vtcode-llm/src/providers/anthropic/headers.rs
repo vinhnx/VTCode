@@ -9,6 +9,7 @@ use vtcode_config::core::{AnthropicConfig, AnthropicPromptCacheSettings};
 
 use super::capabilities::supports_manual_interleaved_beta;
 use super::prompt_cache::requires_extended_ttl_beta;
+use super::thinking_binding::THINKING_BINDING_CONTROLS_BETA;
 use crate::provider::PromptCacheProfile;
 
 const EXTENDED_CACHE_TTL_BETA: &str = "extended-cache-ttl-2025-04-11";
@@ -67,6 +68,8 @@ pub struct BetaHeaderConfig<'a> {
     pub include_mid_conversation_tool_changes: bool,
     pub include_mid_conversation_system_clear_at: bool,
     pub include_thinking_display_updates: bool,
+    /// The request sends `thinking.block_binding`.
+    pub include_thinking_binding_controls: bool,
     /// Request profile that can promote the messages breakpoint to 1h; the
     /// beta header decision must see it or a 1h breakpoint ships uncovered.
     pub prompt_cache_profile: Option<PromptCacheProfile>,
@@ -116,6 +119,10 @@ pub fn combined_beta_header_value(
         pieces.push(THINKING_DISPLAY_UPDATES_BETA.to_owned());
     }
 
+    if config.include_thinking_binding_controls {
+        pieces.push(THINKING_BINDING_CONTROLS_BETA.to_owned());
+    }
+
     if config.include_fast_mode {
         pieces.push("fast-mode-2026-02-01".to_owned());
     }
@@ -153,6 +160,7 @@ mod tests {
             include_mid_conversation_tool_changes: false,
             include_mid_conversation_system_clear_at: false,
             include_thinking_display_updates: false,
+            include_thinking_binding_controls: false,
             prompt_cache_profile: None,
         }
     }

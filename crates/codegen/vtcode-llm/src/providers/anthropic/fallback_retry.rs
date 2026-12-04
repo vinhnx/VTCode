@@ -16,6 +16,7 @@
 //! already been shown. `reasoning_extraction` declines are never retried.
 
 use serde_json::Value;
+use vtcode_config::core::ThinkingPrefixMismatchBehavior;
 
 use crate::provider::{LLMError, LLMRequest, LLMResponse};
 use crate::providers::anthropic_types::ThinkingConfig;
@@ -90,7 +91,13 @@ impl RefusalRetryPlan {
     /// refused request's `thinking` exactly, so a rewritten body is sent
     /// without the token from the start (credit forfeited) instead of
     /// spending a request on a guaranteed mismatch.
-    pub(crate) fn retry_body(&self, original: &Value, default_model: &str) -> RefusalRetryBody {
+    pub(crate) fn retry_body(
+        &self,
+        original: &Value,
+        default_model: &str,
+        behavior: ThinkingPrefixMismatchBehavior,
+        first_party_endpoint: bool,
+    ) -> RefusalRetryBody {
         let mut body = original.clone();
         let Some(object) = body.as_object_mut() else {
             return RefusalRetryBody { body, with_token: false };
@@ -111,7 +118,20 @@ impl RefusalRetryPlan {
         let with_token = rewritten.is_none();
         if let Some(thinking) = rewritten {
             object.insert("thinking".to_string(), thinking);
+            // The typed rebuild drops `block_binding`; derive it again for the
+            // target. The token is already forfeited by the rewrite.
+            super::thinking_binding::apply_block_binding(
+                &mut body,
+                behavior,
+                first_party_endpoint,
+                &self.model,
+                default_model,
+            );
         } else {
+            // Unchanged `thinking` keeps any `block_binding` byte-identical:
+            // the API accepts it on every model where the thinking type
+            // does (a no-op without preserved thinking), and an identical
+            // `thinking` is what keeps the credit token redeemable.
             object.insert(CREDIT_TOKEN_FIELD.to_string(), Value::String(self.credit_token.clone()));
         }
         RefusalRetryBody { body, with_token }
@@ -235,7 +255,8 @@ mod tests {
             "stream": true
         });
 
-        let RefusalRetryBody { mut body, with_token } = plan.retry_body(&original, "claude-opus-5-5");
+        let RefusalRetryBody { mut body, with_token } =
+            plan.retry_body(&original, "claude-opus-5-5", ThinkingPrefixMismatchBehavior::Off, false);
         assert!(with_token);
         assert_eq!(body["model"], "claude-opus-4-8");
         assert_eq!(body["fallback_credit_token"], "tok");
@@ -264,7 +285,8 @@ mod tests {
             "max_tokens": 64000
         });
 
-        let RefusalRetryBody { body, with_token } = plan.retry_body(&original, "claude-opus-5-5");
+        let RefusalRetryBody { body, with_token } =
+            plan.retry_body(&original, "claude-opus-5-5", ThinkingPrefixMismatchBehavior::Off, false);
         // `display: "updates"` is rejected outside Opus 5.5 / Fable 5.x, and
         // the rewritten `thinking` can never match the credit token.
         assert_eq!(body["thinking"], json!({ "type": "adaptive" }));
@@ -272,6 +294,91 @@ mod tests {
         assert!(body.get("fallback_credit_token").is_none());
         assert_eq!(body["model"], "claude-opus-4-8");
         assert!(body.get("fallbacks").is_none());
+    }
+
+    #[test]
+    fn unrewritten_thinking_keeps_binding_and_credit_while_rewrites_rebind_for_target() {
+        let bound = json!({
+            "type": "adaptive", "display": "summarized",
+            "block_binding": { "prefix_mismatch_behavior": "drop_block" }
+        });
+        let unbound = json!({ "type": "adaptive", "display": "summarized" });
+        let cases = [
+            (
+                "claude-opus-4-8",
+                bound.clone(),
+                ThinkingPrefixMismatchBehavior::DropBlock,
+                true,
+                bound.clone(),
+                true,
+            ),
+            (
+                "claude-sonnet-5-5",
+                bound.clone(),
+                ThinkingPrefixMismatchBehavior::DropBlock,
+                true,
+                bound.clone(),
+                true,
+            ),
+            (
+                "claude-sonnet-5-5",
+                unbound.clone(),
+                ThinkingPrefixMismatchBehavior::DropBlock,
+                true,
+                unbound.clone(),
+                true,
+            ),
+            (
+                "claude-sonnet-5-5",
+                unbound.clone(),
+                ThinkingPrefixMismatchBehavior::Off,
+                true,
+                unbound.clone(),
+                true,
+            ),
+            (
+                "claude-sonnet-5-5",
+                unbound.clone(),
+                ThinkingPrefixMismatchBehavior::DropBlock,
+                false,
+                unbound,
+                true,
+            ),
+        ];
+        for (target, thinking, behavior, first_party, expected, credit) in cases {
+            let plan = RefusalRetryPlan {
+                model: target.to_string(),
+                credit_token: "credit".to_string(),
+            };
+            let original = json!({ "model": "claude-opus-5-5", "thinking": thinking });
+            let retry = plan.retry_body(&original, "claude-opus-5-5", behavior, first_party);
+            assert_eq!(retry.body["thinking"], expected, "target={target}, behavior={behavior:?}");
+            assert_eq!(retry.with_token, credit);
+            assert_eq!(retry.body.get("fallback_credit_token").is_some(), credit);
+            assert_eq!(
+                super::super::thinking_binding::requires_beta(&retry.body),
+                expected.get("block_binding").is_some()
+            );
+        }
+
+        let plan = RefusalRetryPlan {
+            model: "claude-haiku-5-5".to_string(),
+            credit_token: "credit".to_string(),
+        };
+        let original = json!({ "model": "claude-sonnet-5-5", "thinking": {
+            "type": "adaptive", "display": "updates",
+            "block_binding": { "prefix_mismatch_behavior": "drop_block" }
+        }});
+        let retry = plan.retry_body(&original, "claude-sonnet-5-5", ThinkingPrefixMismatchBehavior::DropBlock, true);
+        assert_eq!(
+            retry.body["thinking"],
+            json!({
+                "type": "adaptive", "block_binding": { "prefix_mismatch_behavior": "drop_block" }
+            })
+        );
+        assert!(!retry.with_token);
+        assert!(retry.body.get("fallback_credit_token").is_none());
+        assert!(super::super::thinking_binding::requires_beta(&retry.body));
     }
 
     #[test]

@@ -2,36 +2,8 @@ use crate::core::advisor::AdvisorConfig;
 use serde::{Deserialize, Serialize};
 use vtcode_commons::reasoning::ReasoningEffortLevel;
 
-/// Controls how thinking content is returned in Anthropic API responses.
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ThinkingDisplayMode {
-    /// Thinking blocks contain summarized thinking text (default on Claude 4 models).
-    Summarized,
-    /// Thinking blocks are returned with an empty `thinking` field (default on Claude Opus 4.7).
-    Omitted,
-    /// Only the short progress updates written between tool calls come back as
-    /// text; reasoning stays hidden (Claude Sonnet 5.5, Claude Opus 5.5,
-    /// Claude Fable 5.x). Sent with the `thinking-display-updates-2026-08-18`
-    /// beta.
-    Updates,
-    /// Catch-all for unknown display modes added by the Anthropic API.
-    #[serde(other)]
-    Unknown,
-}
-
-impl ThinkingDisplayMode {
-    /// Returns the string representation for the API wire format.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Summarized => "summarized",
-            Self::Omitted => "omitted",
-            Self::Updates => "updates",
-            Self::Unknown => "unknown",
-        }
-    }
-}
+mod thinking;
+pub use thinking::{ThinkingDisplayMode, ThinkingPrefixMismatchBehavior};
 
 /// Native OpenAI service tier selection.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -500,7 +472,7 @@ pub struct AnthropicConfig {
     pub effort: Option<ReasoningEffortLevel>,
 
     /// Optional Anthropic task budget token total for Claude Fable 5/5.1, Opus 5,
-    /// and Opus 5.5 (not sent for other models).
+    /// Opus 5.5 and Sonnet 5.5 (not sent for other models).
     /// When set, VT Code sends `output_config.task_budget = { type = "tokens", total = N }`
     /// and the required beta header.
     /// Anthropic currently requires a minimum of 20,000 tokens.
@@ -523,6 +495,14 @@ pub struct AnthropicConfig {
     /// See: <https://docs.anthropic.com/en/docs/build-with-claude/extended-thinking#controlling-thinking-display>
     #[serde(default)]
     pub thinking_display: Option<ThinkingDisplayMode>,
+
+    /// What the API does with a replayed thinking block after an earlier part
+    /// of the conversation changed. Options: "drop_block" (default; drop the
+    /// stale blocks and continue), "error" (fail the request; use in CI and
+    /// evals), "off" (send nothing). Only sent to the first-party Claude API,
+    /// with adaptive thinking, on models that preserve thinking across turns.
+    #[serde(default)]
+    pub thinking_prefix_mismatch_behavior: ThinkingPrefixMismatchBehavior,
 
     /// Enable token counting via the count_tokens endpoint
     /// When enabled, the agent can estimate input token counts before making API calls
@@ -650,6 +630,7 @@ impl Default for AnthropicConfig {
             task_budget_tokens: None,
             task_budget_beta: default_task_budget_beta(),
             thinking_display: None,
+            thinking_prefix_mismatch_behavior: ThinkingPrefixMismatchBehavior::default(),
             count_tokens_enabled: default_count_tokens_enabled(),
             advisor: AdvisorConfig::default(),
             fallbacks: AnthropicFallbacks::default(),

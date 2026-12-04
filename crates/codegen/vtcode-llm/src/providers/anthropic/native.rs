@@ -40,6 +40,7 @@ pub(super) fn declare(body: &mut Value) {
 /// identity. Malformed member actions retain their correlation identity with
 /// the decode failure instead of failing the turn.
 pub(super) fn parse_response_native(response_json: Value, model: String) -> Result<NativeResponse, LLMError> {
+    super::thinking_binding::log_input_transformations(&model, response_json.get("input_transformations"));
     let content = response_json.get("content").and_then(Value::as_array).ok_or_else(|| {
         let formatted = error_display::format_llm_error("Anthropic", "Invalid response format: missing content");
         LLMError::Provider { message: formatted, metadata: None }

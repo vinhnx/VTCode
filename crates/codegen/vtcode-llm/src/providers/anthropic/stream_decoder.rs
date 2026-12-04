@@ -109,6 +109,7 @@ pub fn create_stream(
                     block_order.observe(&event);
                     match event {
                         AnthropicStreamEvent::MessageStart { message } => {
+                            super::thinking_binding::log_input_transformations(&message.model, message.input_transformations.as_ref());
                             let usage_value = serde_json::to_value(&message.usage).unwrap_or_else(|_| Value::Object(Map::new()));
                             served_speed = super::speed::parse_served_speed(&usage_value);
                             aggregator.set_usage(parse_usage(&usage_value));

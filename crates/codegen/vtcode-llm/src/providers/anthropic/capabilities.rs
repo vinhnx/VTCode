@@ -147,7 +147,7 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
             default_thinking_enabled: true,
             manual_interleaved_beta: false,
             supports_effort: true,
-            supports_task_budget: false,
+            supports_task_budget: true,
             default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
             supports_xhigh_effort: true,
@@ -656,7 +656,7 @@ mod tests {
         assert!(!profile.supports_manual_budget);
         assert!(profile.rejects_disabled_thinking);
         assert_eq!(profile.default_effort, reasoning::HIGH);
-        assert!(!profile.supports_task_budget);
+        assert!(profile.supports_task_budget);
         assert!(profile.rejects_forced_tool_choice);
         assert!(profile.supports_server_side_fallback);
         assert!(!adaptive_thinking_always_on(models::anthropic::CLAUDE_SONNET_5_5, ""));

@@ -151,6 +151,15 @@ are required to remain first, and thinking/redacted-thinking blocks from before 
 Anthropic's preserved-thinking validation cannot accept them after the summarized transcript has been removed. A
 threshold response whose block has `content: null` is treated as a failed native compaction and uses the local fallback.
 
+Any other change before a replayed thinking block (for example request-only local tool-result clearing) fails the same
+check. On the first-party API VT Code makes that outcome explicit: preserved-thinking models with adaptive thinking send
+`thinking.block_binding.prefix_mismatch_behavior` from `provider.anthropic.thinking_prefix_mismatch_behavior`
+(`drop_block` by default, `error` for CI and evals, `off` to send nothing) with the
+`thinking-binding-controls-2026-08-01` beta. Responses then list each affected block in `input_transformations`. VT Code
+logs a warning with counts and the first changed path when the prefix changed, and only a debug line for drops caused by
+a model switch. Block content is never logged. Refusal retries apply the destination model's binding policy; if this
+changes the thinking configuration, the fallback credit token cannot be reused.
+
 Anthropic usage with compaction may include separate `iterations` for the compaction and message sampling passes. VT
 Code aggregates recognized `message`, `fallback_message`, `advisor_message`, and `compaction` iterations for normalized
 usage and cost estimates; top-level usage is used only when no recognized iteration data is present.

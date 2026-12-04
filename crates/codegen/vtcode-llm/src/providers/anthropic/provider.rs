@@ -289,6 +289,13 @@ impl AnthropicProvider {
     fn convert_to_anthropic_format(&self, request: &LLMRequest) -> Result<Value, LLMError> {
         let mut body = request_builder::convert_to_anthropic_format(request, &self.request_builder_context())?;
         super::speed::apply_speed(&mut body, self.resolve_speed(request)?);
+        super::thinking_binding::apply_block_binding(
+            &mut body,
+            self.anthropic_config.thinking_prefix_mismatch_behavior,
+            is_first_party_anthropic_endpoint(&self.base_url),
+            self.resolved_request_model(request),
+            &self.model,
+        );
         Ok(body)
     }
 
@@ -357,6 +364,7 @@ impl AnthropicProvider {
                 )
                 .flatten()
                 .any(|thinking| thinking.get("display").and_then(Value::as_str) == Some("updates")),
+            include_thinking_binding_controls: super::thinking_binding::requires_beta(anthropic_request),
             // A budget-continuation profile promotes the messages breakpoint to
             // the profile TTL, so the beta decision must see the same profile
             // the request builder used.
@@ -514,7 +522,12 @@ impl AnthropicProvider {
         original_body: &Value,
         plan: &RefusalRetryPlan,
     ) -> Option<AnthropicHttpResponse> {
-        let fallback_retry::RefusalRetryBody { mut body, with_token } = plan.retry_body(original_body, &self.model);
+        let fallback_retry::RefusalRetryBody { mut body, with_token } = plan.retry_body(
+            original_body,
+            &self.model,
+            self.anthropic_config.thinking_prefix_mismatch_behavior,
+            is_first_party_anthropic_endpoint(&self.base_url),
+        );
         let retry_request = plan.retry_request(request, with_token);
         let speed = match self.resolve_speed(&retry_request) {
             Ok(speed) => speed,

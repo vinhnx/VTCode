@@ -70,3 +70,4 @@ mod misc;
 mod payload;
 mod retry;
 mod streaming;
+mod thinking_binding;
