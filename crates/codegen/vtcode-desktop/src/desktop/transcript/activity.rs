@@ -9,6 +9,7 @@ impl Transcript {
             for index in range.clone() {
                 if let Some(item) = self.items.get_mut(index) {
                     item.activity_expanded = expanded;
+                    item.activity_disclosure_touched = true;
                 }
             }
             self.bump_revision();
@@ -17,11 +18,10 @@ impl Transcript {
         }
     }
 
-    /// Expand a tool row and its containing activity group so a search result is visible.
+    /// Expand a tool row and its containing activity group.
     ///
-    /// Queues remeasurement but deliberately no tail pause: the sole caller
-    /// navigates to the row immediately, and `scroll_to_item` disengages
-    /// tail-following itself, so a pause here would be a no-op.
+    /// Queues remeasurement without pausing tail following: search navigation
+    /// scrolls to the result, while newly revealed commands follow live output.
     pub(in crate::desktop) fn reveal_tool_item(&mut self, id: &str) -> Option<usize> {
         let index = self.position_by_id(id)?;
         if !self.items.get(index).is_some_and(|item| item.is_tool()) {

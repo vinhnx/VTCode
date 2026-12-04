@@ -239,6 +239,76 @@ impl DesktopView {
             let copy_output = output.clone();
             let copy_truncated = item.output_truncated;
             let has_command = item.command.is_some();
+            let actions = div()
+                .flex()
+                .justify_end()
+                .gap(themes::layout::gap::COMPACT)
+                .when(item.shows_inline_tail() && !has_command, |row| {
+                    let label = rust_i18n::t!(if item.output_expanded {
+                        "app.transcript.hide_details"
+                    } else {
+                        "app.transcript.show_details"
+                    })
+                    .to_string();
+                    row.child(
+                        desktop_ghost_button(format!("tool-output-expand-{}", item.id))
+                            .accessibility_label(label.clone())
+                            .tooltip(label.clone())
+                            .xsmall()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.transcript.toggle_tool_output(&tail_id);
+                                cx.notify();
+                            }))
+                            .child(label)
+                            .child(transcript_chevron_lane(item.output_expanded)),
+                    )
+                })
+                .child(
+                    desktop_ghost_button(format!("copy-tool-output-{}", item.id))
+                        .icon(IconName::Copy)
+                        .accessibility_label(
+                            rust_i18n::t!("app.transcript.copy_output_for", title = item.title.to_string()).to_string(),
+                        )
+                        .tooltip(if item.output_truncated {
+                            rust_i18n::t!("app.inspector.copy_loaded_notice").to_string()
+                        } else {
+                            rust_i18n::t!("app.transcript.copy_full_output").to_string()
+                        })
+                        .xsmall()
+                        .on_click(move |_, window, app| {
+                            let full_output = inspector::output_with_truncation_notice(&copy_output, copy_truncated);
+                            app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(full_output.to_string()));
+                            crate::desktop::notifications::copied_to_clipboard(window, app);
+                        }),
+                )
+                .when(item.has_output() || item.has_archived_output(), |row| row.child(Self::tool_output_cta(item, cx)))
+                .when(has_command, |row| {
+                    let id = item.id.clone();
+                    let key = format!("row:{id}");
+                    let mut handles = self.inspector.output_viewer_trigger_focus.borrow_mut();
+                    if !handles.contains_key(&key)
+                        && handles.len() >= super::super::super::transcript::MAX_TRANSCRIPT_ITEMS
+                    {
+                        let live_ids: HashSet<_> = self.transcript.items().map(|item| item.id.as_str()).collect();
+                        handles.retain(|key, _| {
+                            key == "inspector" || key.strip_prefix("row:").is_some_and(|id| live_ids.contains(id))
+                        });
+                    }
+                    let focus = handles.entry(key).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone();
+                    row.child(
+                        desktop_ghost_button(format!("tool-open-output-viewer-{id}"))
+                            .label("Open output viewer")
+                            .xsmall()
+                            .track_focus(&focus)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.open_output_viewer_for(id.clone(), window, cx);
+                            })),
+                    )
+                })
+                .when(item.is_running_tool() && item.activity_category == Some(ToolCategory::Run), |row| {
+                    row.child(Self::tool_terminal_cta(item, cx))
+                });
+            let mut actions = Some(actions);
             let details = div()
                 .w_full()
                 .min_w_0()
@@ -248,88 +318,16 @@ impl DesktopView {
                 .when_some(item.command.as_ref(), |details, command| {
                     details.child(self.render_tool_command(item, command, cx))
                 })
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(themes::layout::gap::COMPACT)
-                        .when(item.shows_inline_tail() && !has_command, |row| {
-                            let label = rust_i18n::t!(if item.output_expanded {
-                                "app.transcript.hide_details"
-                            } else {
-                                "app.transcript.show_details"
-                            })
-                            .to_string();
-                            row.child(
-                                desktop_ghost_button(format!("tool-output-expand-{}", item.id))
-                                    .accessibility_label(label.clone())
-                                    .tooltip(label.clone())
-                                    .xsmall()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.transcript.toggle_tool_output(&tail_id);
-                                        cx.notify();
-                                    }))
-                                    .child(label)
-                                    .child(transcript_chevron_lane(item.output_expanded)),
-                            )
-                        })
-                        .child(
-                            desktop_ghost_button(format!("copy-tool-output-{}", item.id))
-                                .icon(IconName::Copy)
-                                .accessibility_label(
-                                    rust_i18n::t!("app.transcript.copy_output_for", title = item.title.to_string())
-                                        .to_string(),
-                                )
-                                .tooltip(if item.output_truncated {
-                                    rust_i18n::t!("app.inspector.copy_loaded_notice").to_string()
-                                } else {
-                                    rust_i18n::t!("app.transcript.copy_full_output").to_string()
-                                })
-                                .xsmall()
-                                .on_click(move |_, window, app| {
-                                    let full_output =
-                                        inspector::output_with_truncation_notice(&copy_output, copy_truncated);
-                                    app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                        full_output.to_string(),
-                                    ));
-                                    crate::desktop::notifications::copied_to_clipboard(window, app);
-                                }),
-                        )
-                        .when(item.has_output() || item.has_archived_output(), |row| {
-                            row.child(Self::tool_output_cta(item, cx))
-                        })
-                        .when(has_command, |row| {
-                            let id = item.id.clone();
-                            let key = format!("row:{id}");
-                            let mut handles = self.inspector.output_viewer_trigger_focus.borrow_mut();
-                            if !handles.contains_key(&key)
-                                && handles.len() >= super::super::super::transcript::MAX_TRANSCRIPT_ITEMS
-                            {
-                                let live_ids: HashSet<_> =
-                                    self.transcript.items().map(|item| item.id.as_str()).collect();
-                                handles.retain(|key, _| {
-                                    key == "inspector"
-                                        || key.strip_prefix("row:").is_some_and(|id| live_ids.contains(id))
-                                });
-                            }
-                            let focus = handles.entry(key).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone();
-                            row.child(
-                                desktop_ghost_button(format!("tool-open-output-viewer-{id}"))
-                                    .label("Open output viewer")
-                                    .xsmall()
-                                    .track_focus(&focus)
-                                    .on_click(cx.listener(move |view, _, window, cx| {
-                                        view.open_output_viewer_for(id.clone(), window, cx);
-                                    })),
-                            )
-                        })
-                        .when(item.is_running_tool() && item.activity_category == Some(ToolCategory::Run), |row| {
-                            row.child(Self::tool_terminal_cta(item, cx))
-                        }),
-                )
+                .when(!has_command, |details| details.children(actions.take()))
                 .when(item.shows_inline_tail() && has_command, |details| {
                     if let (Some(output), Some(scroll)) = (tool_tail.as_ref(), command_scroll.as_ref()) {
-                        details.child(self.render_command_output(item, output.clone(), scroll, cx))
+                        details.child(
+                            div()
+                                .border_t_1()
+                                .border_color(themes::soft_edge_color(&colors))
+                                .pt_1()
+                                .child(self.render_command_output(item, output.clone(), scroll, cx)),
+                        )
                     } else {
                         details
                     }
@@ -388,6 +386,7 @@ impl DesktopView {
                             }),
                     )
                 })
+                .children(actions)
                 .child(self.render_mcp_app_previews(item, cx))
                 .child(self.render_computer_previews(item, cx));
             // A shell invocation and its output share one quiet card: the

@@ -45,9 +45,20 @@ fn large_command_output_uses_bounded_preview_and_accessible_output_action(cx: &m
         window.render_frame(cx);
         let excerpt = window.find("tool-output-live-command");
         let preview = excerpt.label().unwrap();
-        assert!(!preview.contains("line-0\n"));
+        assert!(preview.contains("line-0\n"));
         assert!(preview.contains("line-99"));
-        assert!(preview.lines().count() <= 33);
+        assert_eq!(preview.lines().count(), 100);
+        let command = window.find("tool-command-surface-live-command").bounds();
+        assert!(command.bottom() <= excerpt.bounds().origin.y, "output follows the command");
+        let scroll = view.read(cx).transcript_view.command_output_scrolls["live-command"]
+            .handle
+            .clone();
+        let line_height = (cx.theme().mono_font_size * 1.25).round();
+        assert!((scroll.max_offset().y - line_height * 92.).abs() <= px(1.));
+        assert!(scroll.offset().y + scroll.max_offset().y <= px(1.));
+        window.scroll("tool-output-live-command", gpui_kit::ScrollDelta::Pixels(point(px(0.), px(800.))), cx);
+        window.render_frame(cx);
+        assert!(scroll.offset().y + scroll.max_offset().y > line_height * 32.);
         assert!(window.find("tool-open-output-viewer-live-command").visible());
         focus_element_by_tab(window, "tool-open-output-viewer-live-command", cx);
         window.press("enter", cx);
@@ -220,7 +231,7 @@ fn output_viewer_reads_completed_live_spool_from_zero(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn delayed_command_arguments_preserve_reader_disclosure(cx: &mut TestAppContext) {
+fn delayed_command_arguments_open_unless_reader_collapsed(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1000., 1200.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
@@ -231,9 +242,6 @@ fn delayed_command_arguments_preserve_reader_disclosure(cx: &mut TestAppContext)
         view.update(cx, |view, _| {
             view.project_runtime_item(&invocation("delayed", Some(json!({"command": "echo delayed"}))), false);
         });
-        window.render_frame(cx);
-        assert!(window.try_find("tool-command-card-delayed").is_none());
-        window.click("tool-delayed", cx);
         window.render_frame(cx);
         assert!(window.try_find("tool-command-card-delayed").is_some());
 
@@ -246,6 +254,38 @@ fn delayed_command_arguments_preserve_reader_disclosure(cx: &mut TestAppContext)
         let row = view.read(cx).transcript.items().find(|row| row.id == "chosen").unwrap();
         assert!(!row.expanded, "explicit collapse must survive delayed arguments");
         assert_eq!(row.command.as_deref(), Some("echo chosen"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn delayed_command_opens_an_untouched_activity_group(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1000., 1200.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.transcript.push(TranscriptItem::new(
+                "previous-tool".into(),
+                "tool".into(),
+                "Read file".into(),
+                "completed".into(),
+            ));
+            view.project_runtime_item(&invocation("delayed", None), false);
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("activity-group-previous-tool").checked(), Some(false));
+        view.update(cx, |view, _| {
+            view.project_runtime_item(&invocation("delayed", Some(json!({"command": "echo grouped"}))), false);
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("activity-group-previous-tool").checked(), Some(true));
+        assert!(window.try_find("tool-command-card-delayed").is_some());
+        window.click("activity-group-previous-tool", cx);
+        window.render_frame(cx);
+        view.update(cx, |view, _| {
+            view.project_runtime_item(&invocation("delayed", Some(json!({"command": "echo grouped"}))), false);
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("activity-group-previous-tool").checked(), Some(false));
     })
     .unwrap();
 }
@@ -281,7 +321,6 @@ fn command_scroll_cleanup_retains_live_rows_and_prunes_evicted_rows(cx: &mut Tes
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.project_runtime_item(&command_item("retained", CommandExecutionStatus::InProgress), false);
-            view.transcript.toggle_tool("live-command");
             let focus = cx.focus_handle().tab_stop(true);
             let scrolls = &mut view.transcript_view.command_output_scrolls;
             let scroll_state = || super::super::transcript_view_state::CommandOutputScroll {
@@ -294,8 +333,6 @@ fn command_scroll_cleanup_retains_live_rows_and_prunes_evicted_rows(cx: &mut Tes
                 let _previous = scrolls.insert(format!("evicted-{index}"), scroll_state());
             }
             view.project_runtime_item(&invocation("new", Some(json!({"command": "echo new"}))), false);
-            view.transcript.toggle_activity_group("new");
-            view.transcript.toggle_tool("new");
             let index = view.transcript.position_by_id("new").unwrap();
             let output = "new output".into();
             assert!(view.command_output_scroll(index, Some(&output), cx).is_some());
@@ -315,8 +352,6 @@ fn command_output_supports_keyboard_scrolling_and_live_follow(cx: &mut TestAppCo
         view.update(cx, |view, _| {
             view.project_runtime_item(&command_item(&lines(20), CommandExecutionStatus::InProgress), false);
         });
-        window.render_frame(cx);
-        window.click("tool-live-command", cx);
         window.render_frame(cx);
         let state = &view.read(cx).transcript_view.command_output_scrolls["live-command"];
         let focus = state.focus.clone();
@@ -375,10 +410,7 @@ fn command_output_follows_eight_line_viewport_and_preserves_reader_position(cx: 
             view.project_runtime_item(&command_item("", CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
-        assert!(window.try_find("tool-command-card-live-command").is_none(), "running command starts compact");
-        window.click("tool-live-command", cx);
-        window.render_frame(cx);
-        assert!(window.try_find("tool-command-card-live-command").is_some());
+        assert!(window.try_find("tool-command-card-live-command").is_some(), "running command opens immediately");
         assert!(window.try_find("tool-output-live-command").is_none(), "empty output has no viewport");
 
         view.update(cx, |view, _| {
@@ -444,8 +476,6 @@ fn command_output_respects_zoom_and_user_disclosure(cx: &mut TestAppContext) {
             view.project_runtime_item(&command_item(&lines(10), CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
-        window.click("tool-live-command", cx);
-        window.render_frame(cx);
         let height = window.find("tool-output-live-command").bounds().size.height;
         assert!((height - px(200.)).abs() <= px(1.), "eight enlarged lines: {height:?}");
         assert_eq!(
@@ -470,7 +500,7 @@ fn command_output_respects_zoom_and_user_disclosure(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn running_command_keeps_activity_group_compact_until_opened(cx: &mut TestAppContext) {
+fn running_command_opens_activity_group_and_respects_collapse(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1000., 1200.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
@@ -483,8 +513,10 @@ fn running_command_keeps_activity_group_compact_until_opened(cx: &mut TestAppCon
             view.project_runtime_item(&command_item("live output", CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
-        assert_eq!(window.find("activity-group-previous-tool").checked(), Some(false));
-        assert!(window.try_find("tool-output-live-command").is_none());
+        assert_eq!(window.find("activity-group-previous-tool").checked(), Some(true));
+        assert_eq!(window.find("tool-output-live-command").label(), Some("live output"));
+        window.click("activity-group-previous-tool", cx);
+        window.render_frame(cx);
         view.update(cx, |view, _| {
             view.project_runtime_item(&command_item("more output", CommandExecutionStatus::InProgress), false);
         });
@@ -492,52 +524,46 @@ fn running_command_keeps_activity_group_compact_until_opened(cx: &mut TestAppCon
         assert_eq!(window.find("activity-group-previous-tool").checked(), Some(false));
         window.click("activity-group-previous-tool", cx);
         window.render_frame(cx);
-        window.click("tool-live-command", cx);
-        window.render_frame(cx);
         assert_eq!(window.find("tool-output-live-command").label(), Some("more output"));
     })
     .unwrap();
 }
 
 #[gpui_kit::test]
-fn command_group_keeps_compact_geometry_across_live_updates(cx: &mut TestAppContext) {
+fn command_group_opens_new_commands_without_reopening_a_collapsed_row(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1000., 1200.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.project_runtime_item(&command_item("first output", CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
-        let single_height = window.find("transcript-row-live-command").bounds().size.height;
-        assert!(window.try_find("tool-command-card-live-command").is_none());
+        assert!(window.try_find("tool-command-card-live-command").is_some());
 
         view.update(cx, |view, _| {
             view.project_runtime_item(&command_item("first done", CommandExecutionStatus::Completed), false);
             view.project_runtime_item(&invocation("second", Some(json!({"command": "echo second"}))), false);
         });
         window.render_frame(cx);
-        let group_height = window.find("transcript-row-live-command").bounds().size.height;
-        assert!((single_height - group_height).abs() <= px(1.), "single row and group header should not jump");
-        assert_eq!(window.find("activity-group-live-command").checked(), Some(false));
+        assert_eq!(window.find("activity-group-live-command").checked(), Some(true));
+        assert!(window.try_find("tool-command-card-second").is_some());
+        window.click("tool-second", cx);
+        window.render_frame(cx);
         assert!(window.try_find("tool-command-card-second").is_none());
 
         view.update(cx, |view, _| {
             view.project_runtime_item(&invocation("third", Some(json!({"command": "echo third"}))), false);
         });
         window.render_frame(cx);
-        assert_eq!(window.find("activity-group-live-command").checked(), Some(false));
-        assert_eq!(window.find("transcript-row-live-command").bounds().size.height, group_height);
-        window.click("activity-group-live-command", cx);
-        window.render_frame(cx);
-        window.click("tool-second", cx);
-        window.render_frame(cx);
-        assert!(window.try_find("tool-command-card-second").is_some());
+        assert_eq!(window.find("activity-group-live-command").checked(), Some(true));
+        assert!(window.try_find("tool-command-card-second").is_none());
+        assert!(window.try_find("tool-command-card-third").is_some());
         view.update(cx, |view, _| {
             view.project_runtime_item(&invocation("fourth", Some(json!({"command": "echo fourth"}))), false);
         });
         window.render_frame(cx);
         assert_eq!(window.find("activity-group-live-command").checked(), Some(true));
-        assert!(window.try_find("tool-command-card-second").is_some());
-        assert!(window.try_find("tool-command-card-fourth").is_none());
+        assert!(window.try_find("tool-command-card-second").is_none());
+        assert!(window.try_find("tool-command-card-fourth").is_some());
     })
     .unwrap();
 }
@@ -550,15 +576,13 @@ fn opened_single_command_stays_visible_when_group_forms(cx: &mut TestAppContext)
             view.project_runtime_item(&command_item("first output", CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
-        window.click("tool-live-command", cx);
-        window.render_frame(cx);
         view.update(cx, |view, _| {
             view.project_runtime_item(&invocation("second", Some(json!({"command": "echo second"}))), false);
         });
         window.render_frame(cx);
         assert_eq!(window.find("activity-group-live-command").checked(), Some(true));
         assert!(window.try_find("tool-output-live-command").is_some());
-        assert!(window.try_find("tool-command-card-second").is_none());
+        assert!(window.try_find("tool-command-card-second").is_some());
     })
     .unwrap();
 }
@@ -605,20 +629,21 @@ fn command_output_renders_live_tool_output_deltas_and_completion(cx: &mut TestAp
                 },
             })));
             view.handle_thread_event(notification(ThreadEvent::ItemUpdated(ItemUpdatedEvent {
+                item: output("  ", ToolCallStatus::InProgress, Some(true)),
+            })));
+            view.handle_thread_event(notification(ThreadEvent::ItemUpdated(ItemUpdatedEvent {
                 item: output("stdout line\n", ToolCallStatus::InProgress, Some(true)),
             })));
         });
         window.render_frame(cx);
-        window.click("tool-call", cx);
-        window.render_frame(cx);
-        assert_eq!(window.find("tool-output-call").label(), Some("stdout line\n"));
+        assert_eq!(window.find("tool-output-call").label(), Some("  stdout line\n"));
         view.update(cx, |view, _| {
             view.handle_thread_event(notification(ThreadEvent::ItemUpdated(ItemUpdatedEvent {
                 item: output("stderr warning", ToolCallStatus::InProgress, Some(true)),
             })));
         });
         window.render_frame(cx);
-        assert_eq!(window.find("tool-output-call").label(), Some("stdout line\nstderr warning"));
+        assert_eq!(window.find("tool-output-call").label(), Some("  stdout line\nstderr warning"));
         view.update(cx, |view, _| {
             view.handle_thread_event(notification(ThreadEvent::ItemCompleted(ItemCompletedEvent {
                 item: output("stdout line\nstderr warning\nfailed", ToolCallStatus::Failed, None),

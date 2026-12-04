@@ -59,7 +59,12 @@ impl Transcript {
             && item.command.as_deref() != Some(command)
         {
             item.command = Some(command.to_owned().into());
+            let expanded = item.expanded;
             self.bump_revision();
+            if expanded {
+                self.layout_changes
+                    .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+            }
         }
     }
 

@@ -137,15 +137,22 @@ impl DesktopView {
                     .and_then(|index| self.transcript.get(index))
             {
                 let row_is_poll = row.session_poll.is_some();
-                let human = human_output_option(&output.output);
+                // A whitespace-only first chunk must survive until the next
+                // delta, even though a settled blank capture has no output.
+                let human = human_output_option(&output.output).or_else(|| {
+                    (row.command.is_some()
+                        && output.is_delta == Some(true)
+                        && !output.output.is_empty()
+                        && output.output.trim().is_empty())
+                    .then(|| output.output.clone())
+                });
                 let keep_previous = keep_previous_poll_capture(row, &item.id, human.is_none());
                 let title = row.title.to_string();
                 let payload = activity_payload(&row.text);
                 let status = describe_activity(&item.details, None).1;
                 let text = activity_text(&status, payload);
                 self.append_or_update_item(row_id.clone(), TranscriptRole::Tool.as_str(), &title, &text, true);
-                // Identity implies output (see the historical merge above): a
-                // blank capture stores no output and plants no identity.
+                // A settled blank capture stores no output or identity.
                 let replace_previews = row_is_poll || !output.app_previews.is_empty();
                 if keep_previous {
                     return true;

@@ -23,6 +23,26 @@ fn streaming_updates_keep_open_command_and_output_disclosures() {
 }
 
 #[test]
+fn delayed_command_remeasures_an_already_open_row() {
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "tool", "running"));
+    transcript.toggle_tool("1");
+    let _initial_layout = transcript.take_layout_changes();
+
+    transcript.set_command("1", "command");
+
+    assert!(transcript.take_layout_changes().iter().any(|change| {
+        matches!(change, super::super::TranscriptLayoutChange::RemeasureItems(range) if *range == (0..1))
+    }));
+    transcript.set_command("1", "command");
+    assert!(transcript.take_layout_changes().is_empty(), "unchanged commands do not remeasure");
+    transcript.toggle_tool("1");
+    let _collapse_layout = transcript.take_layout_changes();
+    transcript.set_command("1", "another command");
+    assert!(transcript.take_layout_changes().is_empty(), "collapsed rows need no remeasurement");
+}
+
+#[test]
 fn regrouping_preserves_an_open_single_tool() {
     let mut transcript = Transcript::default();
     transcript.push(item(2, "tool", "running"));

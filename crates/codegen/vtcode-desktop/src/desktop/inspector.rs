@@ -17,7 +17,7 @@ use super::transcript::{DiffFileKind, Transcript, TranscriptItem};
 pub(super) const MAX_ACTIVITY_ROWS: usize = 300;
 #[cfg(test)]
 use super::output_tail::{MAX_OUTPUT_BYTES, MAX_OUTPUT_LINES};
-pub(super) use super::output_tail::{command_output_tail, compact_output_tail, display_output_tail, output_tail};
+pub(super) use super::output_tail::{compact_output_tail, display_output_tail, output_tail};
 
 /// Selected inspector view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -507,7 +507,7 @@ pub(super) fn resolve_tool_tail(
         return entry.tail.clone();
     }
     let tail = if command {
-        command_output_tail(output)
+        display_output_tail(output)
     } else {
         compact_output_tail(output)
     };

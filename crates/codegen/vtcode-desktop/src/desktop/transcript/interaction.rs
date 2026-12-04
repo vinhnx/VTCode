@@ -38,11 +38,12 @@ impl Transcript {
             return 0;
         }
 
-        let previous_first_tool_expanded = self
-            .items
-            .front()
-            .filter(|item| item.is_tool())
-            .map(|item| item.activity_expanded || (!item.activity_grouped && item.expanded));
+        let previous_first_tool_expanded = self.items.front().filter(|item| item.is_tool()).map(|item| {
+            (
+                item.activity_expanded || (!item.activity_grouped && item.expanded),
+                item.activity_disclosure_touched,
+            )
+        });
         let mut merged = VecDeque::with_capacity(self.items.len() + count);
         merged.extend(items);
         merged.append(&mut self.items);
@@ -50,12 +51,13 @@ impl Transcript {
         self.bump_revision();
         self.rebuild_activity_group_flags();
         self.refresh_trailing_tool_group_start();
-        if let Some(expanded) = previous_first_tool_expanded
+        if let Some((expanded, touched)) = previous_first_tool_expanded
             && let Some(group) = self.activity_group(count)
             && group.start < count
         {
             for item in self.items.range_mut(group) {
                 item.activity_expanded = expanded;
+                item.activity_disclosure_touched = touched;
             }
         }
         self.layout_changes.push(TranscriptLayoutChange::Prepend(count));
@@ -174,6 +176,7 @@ impl Transcript {
                 .items
                 .get(start)
                 .is_some_and(|item| item.activity_expanded || (!item.activity_grouped && item.expanded));
+            let touched = self.items.get(start).is_some_and(|item| item.activity_disclosure_touched);
             let mut summary = ActivityGroupSummary::default();
             for item in self.items.range(start..end) {
                 summary.add_status(ToolActivityStatus::from_text(&item.text));
@@ -183,6 +186,7 @@ impl Transcript {
                     item.activity_grouped = end - start > 1;
                     item.activity_group_head = end - start > 1 && index == start;
                     item.activity_expanded = end - start > 1 && expanded;
+                    item.activity_disclosure_touched = end - start > 1 && touched;
                     item.activity_group_summary = if index == start {
                         summary
                     } else {
@@ -224,6 +228,7 @@ impl Transcript {
         if let Some(index) = index {
             if let Some(item) = self.items.get_mut(index) {
                 item.expanded.toggle();
+                item.tool_disclosure_touched = true;
             }
             self.bump_revision();
             self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);

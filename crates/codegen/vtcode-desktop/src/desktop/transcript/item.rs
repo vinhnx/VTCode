@@ -64,6 +64,8 @@ pub(crate) struct TranscriptItem {
     /// render projections so every prepare/clone path carries it together.
     pub has_list: bool,
     pub expanded: bool,
+    /// The reader has explicitly changed this tool row's disclosure.
+    pub tool_disclosure_touched: bool,
     /// Whether the inline tool output tail is shown as a wrapped, scrollable
     /// code view instead of a single horizontally clipped line.
     pub output_expanded: bool,
@@ -88,6 +90,8 @@ pub(crate) struct TranscriptItem {
     pub notice_stack_expanded: bool,
     /// Shared expansion state copied to each row so virtualized rendering stays constant-time.
     pub activity_expanded: bool,
+    /// Whether the reader explicitly changed the containing group's disclosure.
+    pub activity_disclosure_touched: bool,
     /// Whether this tool row is part of a consecutive group of at least two rows.
     pub activity_grouped: bool,
     /// Whether this row owns the visible header for its tool group.
@@ -277,6 +281,7 @@ impl TranscriptItem {
             turn_files_offset: 0,
             has_list: false,
             expanded: false,
+            tool_disclosure_touched: false,
             output_expanded: false,
             command_expanded: false,
             collapsible_details: false,
@@ -285,6 +290,7 @@ impl TranscriptItem {
             notice_stack: Vec::new(),
             notice_stack_expanded: false,
             activity_expanded: false,
+            activity_disclosure_touched: false,
             activity_grouped: false,
             activity_group_head: false,
             activity_group_summary,

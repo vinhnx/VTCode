@@ -57,12 +57,24 @@ impl DesktopView {
             TranscriptItem::new(id.to_owned(), TranscriptRole::Tool.as_str().to_owned(), title.into(), text.to_owned());
         row.turn_id = turn_id.map(Into::into);
         row.canonical_turn_id = canonical_turn_id.map(Into::into);
+        let existing = self.transcript.position_by_id(id).and_then(|index| self.transcript.get(index));
+        let reveal_live_command = command.is_some()
+            && row.is_running_tool()
+            && existing.is_none_or(|item| {
+                item.command.is_none()
+                    && !item.tool_disclosure_touched
+                    && !(item.activity_grouped && !item.activity_expanded && item.activity_disclosure_touched)
+            });
+        row.expanded = reveal_live_command && existing.is_none();
         self.transcript.upsert(row);
         if let Some(EditTotals { additions, deletions }) = carried {
             self.transcript.set_edit_totals(id, additions, deletions);
         }
         if let Some(command) = command {
             self.transcript.set_command(id, command);
+        }
+        if reveal_live_command {
+            let _ = self.transcript.reveal_tool_item(id);
         }
     }
 
