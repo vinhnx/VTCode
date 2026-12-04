@@ -114,19 +114,28 @@ fn summarize(transformations: Option<&Value>) -> Option<TransformationSummary<'_
     Some(summary)
 }
 
-/// The last history edit reported at warn level. `drop_block` applies to one
+/// How many distinct history edits are remembered for warn-once deduplication.
+const WARNED_EDIT_CAPACITY: usize = 32;
+
+/// Recently warned history edits, oldest first. `drop_block` applies to one
 /// request only, so a stale block is dropped again on every later request of
 /// the conversation; warning once per distinct edit keeps the signal without
-/// repeating it every turn.
-static LAST_WARNED_EDIT: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
+/// repeating it every turn. Remembering a bounded set (not just the latest)
+/// keeps concurrent sessions and subagents from re-warning each other's
+/// edits.
+static WARNED_EDITS: parking_lot::Mutex<std::collections::VecDeque<String>> =
+    parking_lot::Mutex::new(std::collections::VecDeque::new());
 
-/// Records `signature` and reports whether it differs from the last warned edit.
+/// Records `signature` and reports whether it was not warned recently.
 fn is_new_edit(signature: String) -> bool {
-    let mut last = LAST_WARNED_EDIT.lock();
-    if last.as_deref() == Some(signature.as_str()) {
+    let mut warned = WARNED_EDITS.lock();
+    if warned.iter().any(|seen| *seen == signature) {
         return false;
     }
-    *last = Some(signature);
+    if warned.len() == WARNED_EDIT_CAPACITY {
+        warned.pop_front();
+    }
+    warned.push_back(signature);
     true
 }
 
@@ -306,6 +315,10 @@ mod tests {
         assert!(is_new_edit(signature(&edit)));
         assert!(!is_new_edit(signature(&edit)), "a repeat of the same drop must not warn again");
         assert!(is_new_edit(signature(&later_edit)));
-        assert!(is_new_edit(signature(&edit)), "an edit seen before the latest one warns again");
+        assert!(!is_new_edit(signature(&edit)), "alternating sessions must not re-warn a recent edit");
+        for index in 0..WARNED_EDIT_CAPACITY {
+            assert!(is_new_edit(format!("filler-{index}")));
+        }
+        assert!(is_new_edit(signature(&edit)), "an edit evicted from the bounded set warns again");
     }
 }
