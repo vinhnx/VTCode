@@ -113,6 +113,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Allocator & Memory Behavior?", "How does The problem work?", "How
     does Allocator selection work?"
 
+- **File**: `docs/development/append-only-history-projection.md`
+  - **Content**: Append-Only Request History: Design Note
+  - **Topics**: Problem, Proposal: a sealed-prefix watermark, Behavior changes, Test plan, Open questions
+  - **User Questions**: "What can you tell me about Append-Only Request History: Design Note?", "How does Problem
+    work?", "How does Proposal: a sealed-prefix watermark work?"
+
 - **File**: `docs/development/stdio-line-framing.md`
   - **Content**: Bounded subprocess line framing
   - **Topics**: Verification
