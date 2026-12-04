@@ -78,16 +78,23 @@ impl SealedRequestPrefix {
     }
 }
 
-/// Feeds one length-delimited message into the digest. Returns false when the
-/// message cannot be serialized.
+/// Streams one message's JSON into the digest without buffering it. A JSON
+/// object is self-delimiting, so consecutive messages need no separator.
+/// Returns false when the message cannot be serialized.
 fn absorb(hasher: &mut Sha256, message: &Message) -> bool {
-    match serde_json::to_vec(message) {
-        Ok(bytes) => {
-            hasher.update((bytes.len() as u64).to_le_bytes());
-            hasher.update(&bytes);
-            true
-        }
-        Err(_) => false,
+    serde_json::to_writer(DigestWriter(hasher), message).is_ok()
+}
+
+struct DigestWriter<'a>(&'a mut Sha256);
+
+impl std::io::Write for DigestWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -146,6 +153,17 @@ mod tests {
             |_| {},
         );
         assert_eq!(shorter.len(), 1);
+    }
+
+    #[test]
+    fn moving_text_across_a_message_boundary_changes_the_digest() {
+        let digest = |messages: &[Message]| {
+            let mut hasher = Sha256::new();
+            assert!(messages.iter().all(|message| absorb(&mut hasher, message)));
+            hasher.finalize()
+        };
+        assert_ne!(digest(&[user("ab"), user("c")]), digest(&[user("a"), user("bc")]));
+        assert_eq!(digest(&[user("ab"), user("c")]), digest(&[user("ab"), user("c")]));
     }
 
     #[test]
