@@ -63,9 +63,17 @@ canonical history would misread them if persisted as-is:
 - `close_research` re-scans assistant messages through `retain_draft` and `retain_evidence`
   (`planning_workflow/recovery_state.rs`), so persisted retained messages would be ingested again.
 - The retained draft embeds a `<proposed_plan>` block inside an ordinary assistant message.
+- Transcript restore (`desktop_server/restore.rs`, CLI resume) replays persisted commentary, so users would see
+  "Retained planning draft..." entries after a restart.
 
-Prerequisite: a typed marker for harness-retained context (message metadata or a dedicated phase) that these readers
-skip, with a regression test for each reader. Persisting before that marker exists is unsafe.
+Current prefix break: on turn-scoped routes the directive is persisted but the retained messages are request-only and
+appended before it. On the next request they reappear after the persisted directive and the answer that followed it,
+so the recovery answer's thinking block loses its prefix. The evidence message is also rebuilt whenever evidence
+changes, so a persisted form needs append-only updates (a new message per change, never an edit).
+
+Prerequisite: a typed marker for harness-retained context that these readers skip, with a regression test for each
+reader. `MessageMetadata::harness_notice` (source `synthetic`, `is_synthetic()`) already exists but no history reader
+checks it yet. Persisting before every reader honors the marker is unsafe.
 
 ## Behavior changes
 
