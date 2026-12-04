@@ -13,7 +13,7 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 
 ## Rules
 
-- Conventional Commits (`type(scope): subject`).
+- Conventional Commits (`type(scope): subject`; checked by `scripts/check_commit_msg.py` in CI).
 - 4-space indentation, `snake_case` fns, `PascalCase` types, `anyhow::Result<T>` + `.with_context()`. See [Rust style adoption matrix](docs/development/rust-style-guide.md) for borrows, `must_use`, API conventions.
 - CI sets `RUSTFLAGS: "-D warnings"` and uses `--locked`. Match locally with `cargo check --locked`.
 - Keep changes surgical: know which files the increment owns, preserve APIs/unrelated work, stage reviewed paths, check each scoped commit's staged diff.
@@ -24,9 +24,9 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 - Harness config is split across `agent.harness`, `automation.full_auto`, `context.dynamic` — do not add a new top-level harness subsystem.
 - Prefer `compact_str::CompactString` (aliased as `CompactStr` in `vtcode_core::types`) over `String` for small string fields. Use `Cow<'static, str>` for mostly-static return strings.
 - **Shape-suffix naming**: encode data shape in names; document a dimension key for feature vectors; promote structured tuples to named structs.
-- `clippy.toml` allows `unwrap`/`panic`/indexing in tests only. Avoid Rust `unsafe` (workspace lints warn on `unsafe_code`); where it is unavoidable, keep the block minimal and justify it with a `// SAFETY:` comment (`undocumented_unsafe_blocks`).
+- No `unwrap`/`expect` in prod code (`scripts/check_no_unwrap_expect_prod.py`); `unsafe` needs a `// SAFETY:` comment (`scripts/check_unsafe_docs.py`).
 - Treat the sandbox/exec boundary as a primary adversarial surface: use sandbox-aware launch paths and add adversarial regression coverage for command injection, path/symlink escape, environment leakage, and fail-closed behavior.
-- **All built-in themes must meet WCAG AA 4.5:1 contrast** for foreground and all accent fields against background. Validate with `cargo nextest run -p vtcode-ui -E 'test(theme)'`. See `.vtcode/memory/gotchas.md` for catppuccin-latte special-case.
+- **All built-in themes must meet WCAG AA 4.5:1 contrast** (`cargo nextest run -p vtcode-ui -E 'test(theme)'`). See `.vtcode/memory/gotchas.md` for catppuccin-latte special-case.
 - **Every new major feature must update docs**: user-facing behavior in `docs/development/` plus its quick-reference; tool surface in prompt guidance (`vtcode-core/src/prompts/guidelines/`) and schema (`vtcode-utility-tool-specs`); runtime contract in `ThreadEvent`.
 - DO NOT read or modify the user's TODO.md (docs/project/TODO.md): private task management, agents keep out.
 
