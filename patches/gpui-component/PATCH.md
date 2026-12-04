@@ -106,6 +106,14 @@ And in `src/command/state.rs` (palette selection timing):
   callbacks before the first draw, when `matched` is still empty; without
   this a palette that selects its current item on open loses the request.
 
+And in `src/highlighter/language_name.rs` / `src/highlighter/mod.rs`
+(fence-header naming contract):
+
+- `language_name` is `pub` (upstream keeps it `pub(crate)`). The desktop
+  fenced-code header resolves its language tag through the same alias map
+  the highlighter uses, so the tag and the highlighted grammar cannot
+  disagree. Re-exported through `highlighter::language_name`.
+
 Re-vendor procedure (per `=0.11.0` bump): copy the new registry source
 over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
@@ -117,11 +125,14 @@ anchoring/width/outline contract, the `Button` open/selected paint
 separation, the `TabBar::keyboard_navigation` opt-out, the
 `segmented_capsule` tab/bar styling opt-in, the `Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
 the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
-and the `CommandState::pending_selection_index` timing fix; then diff
+the `CommandState::pending_selection_index` timing fix, and the
+`language_name` visibility lift; then diff
 `src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,
 `src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,
 `src/command/state.rs`, `src/input/input.rs`, `src/input/textarea.rs`,
-`src/input/editor.rs`, and `src/input/group.rs` against the registry copy
-to confirm the deltas contain only these changes (`diff -u` each file;
-`Cargo.toml` must differ only by the machete stanza). See
-`.vtcode/memory/gotchas.md` for the general re-vendor checklist.
+`src/input/editor.rs`, `src/input/group.rs`,
+`src/highlighter/language_name.rs`, and `src/highlighter/mod.rs` against
+the registry copy to confirm the deltas contain only these changes
+(`diff -u` each file; `Cargo.toml` must differ only by the machete
+stanza). See `.vtcode/memory/gotchas.md` for the general re-vendor
+checklist.

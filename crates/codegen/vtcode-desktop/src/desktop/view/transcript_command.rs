@@ -98,20 +98,22 @@ impl DesktopView {
             .min_w_0()
             .flex()
             .flex_col()
-            .child(
-                div().flex().justify_end().child(
-                    desktop_ghost_button(format!("copy-tool-command-{}", item.id))
-                        .icon(IconName::Copy)
-                        .accessibility_label(rust_i18n::t!("app.markdown.copy_code").to_string())
-                        .tooltip(rust_i18n::t!("app.markdown.copy_code").to_string())
-                        .xsmall()
-                        .when(!revealed, |button| button.opacity(0.).focus_visible(|style| style.opacity(1.)))
-                        .on_click(move |_, window, app| {
-                            app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(command_copy.to_string()));
-                            super::super::notifications::copied_to_clipboard(window, app);
-                        }),
+            .child(div().flex().justify_end().child(
+                // Unified with markdown fences: faded icon-only copy that
+                // idles at 0.1 opacity and restores on hover or focus.
+                // Kept above the code surface (not a pinned block action)
+                // so it stays above the first wrapped line without
+                // painting over it, and stays reachable by keyboard.
+                super::super::markdown::code_copy_button(
+                    format!("copy-tool-command-{}", item.id),
+                    rust_i18n::t!("app.markdown.copy_code").to_string(),
+                    revealed,
+                    move |window, app| {
+                        app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(command_copy.to_string()));
+                        super::super::notifications::copied_to_clipboard(window, app);
+                    },
                 ),
-            )
+            ))
             .child(
                 div()
                     .id(format!("tool-command-surface-{}", item.id))

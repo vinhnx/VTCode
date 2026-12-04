@@ -450,6 +450,64 @@ fn code_fences_carry_copy_action_only(cx: &mut TestAppContext) {
     }
 }
 
+#[gpui_kit::test]
+fn fenced_header_shows_language_beside_copy(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    // The fence language and the copy button share the block's top-right
+    // action corner: Kit suppresses its own language label whenever custom
+    // actions exist, so the header row must carry the tag explicitly.
+    // The header row only renders a tag for fences that name a language.
+    // `try_find` cannot read the tag's text back (it resolves registered
+    // element ids only), so the fence->tag contract is asserted directly
+    // below against the same fences the header renders above.
+    for source in ["```rust\nfn main() {}\n```", "```bash\nls\n```", "```\nplain\n```"] {
+        let source: SharedString = source.into();
+        let (window, _) = cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| FenceFixture { source: source.clone() })
+            })
+            .unwrap()
+        });
+        let found = cx
+            .update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find("copy-code").is_some()
+            })
+            .unwrap();
+        assert!(found, "copy action missing for {source:?}");
+    }
+
+    // Language tags feed Kit's highlighter; untagged fences stay plain.
+    assert_eq!(super::code_fence_language("main.rs"), Some("rust"));
+    assert_eq!(super::code_fence_language("run.sh"), Some("bash"));
+    assert_eq!(super::code_fence_language("notes.txt"), None);
+
+    // Header tags show the canonical language name, not the raw fence
+    // token: `rs` renders as `rust`, `sh` as `bash`, matching the grammar
+    // Kit's highlighter resolves.
+    assert_eq!(super::canonical_fence_language("rs").as_ref(), "rust");
+    assert_eq!(super::canonical_fence_language("sh").as_ref(), "bash");
+    // Lookup is case-insensitive like Kit's `language_name`; unknown tokens
+    // pass through lowercased so the tag agrees with the grammar lookup.
+    assert_eq!(super::canonical_fence_language("RS").as_ref(), "rust");
+    assert_eq!(super::canonical_fence_language("yaml").as_ref(), "yaml");
+    assert_eq!(super::canonical_fence_language("MyDSL").as_ref(), "mydsl");
+}
+
+/// The header language tag sits on the code fill (`secondary`), not the
+/// popover fill `muted_text` targets. Pin its contrast on the actual block
+/// background so a low-headroom theme cannot wash the tag out.
+#[gpui_kit::test]
+fn fenced_header_language_tag_stays_readable_on_code_fill(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| {
+        let theme = cx.theme();
+        let tag = super::super::themes::muted_text(&theme.colors);
+        let fill = super::code_background_color(cx);
+        assert!(super::super::themes::contrast_ratio(tag, fill) >= 4.5, "language tag must hold AA on the code fill");
+    });
+}
+
 struct OutputSelectionFixture;
 
 impl Render for OutputSelectionFixture {
@@ -550,6 +608,11 @@ fn long_fenced_code_is_height_capped_and_scrollable(cx: &mut TestAppContext) {
         style.code_block().overflow.y,
         Some(gpui_kit::Overflow::Scroll),
         "fenced code must opt into Kit's scroll region",
+    );
+    assert_eq!(
+        style.code_block().overflow.x,
+        Some(gpui_kit::Overflow::Scroll),
+        "long shell lines must scroll sideways instead of painting under the copy action",
     );
 
     let code = (0..200).map(|index| format!("line {index}\n")).collect::<String>();

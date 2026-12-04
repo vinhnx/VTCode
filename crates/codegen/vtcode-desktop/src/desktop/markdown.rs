@@ -241,17 +241,85 @@ const CODE_BLOCK_MAX_HEIGHT_REMS: f32 = 24.0;
 /// wrapping a long shell command) must refine on top of this; replacing the
 /// `code_block` style wholesale silently drops the height cap and scroll mode.
 pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement {
+    let colors = cx.theme().colors;
+    let code_background = code_background_color(cx);
+    // Code-viewer treatment: a distinct inset surface with a defined edge,
+    // comfortable reading rhythm, and a tabular mono face so columns of
+    // output stay aligned. The radius/border/shadow match the transcript
+    // card language; the background is one step below the panel fill so
+    // fences read as embedded viewers rather than bare text.
     let mut style = div()
         .font_family(cx.theme().mono_font_family.clone())
         .text_size(cx.theme().mono_font_size)
+        .line_height(relative(1.6))
+        .bg(code_background)
+        .border_1()
+        .border_color(colors.border)
+        .rounded(cx.theme().radius_lg)
+        .shadow_xs()
         .max_h(gpui_kit::rems(CODE_BLOCK_MAX_HEIGHT_REMS))
+        // Reserve room for the faded icon-only copy action in the top-right
+        // corner. Uniform padding grows the measured block height and breaks
+        // the crowded-approval regression test; right-only padding keeps the
+        // first wrapped line clear without changing vertical rhythm.
+        .pr_8()
         .style()
         .clone();
     // Kit opts a code block into its own scroll region when `overflow.y` is
     // Scroll: the block gains a scrollbar and consumes the wheel until its
     // edge, so it cannot inflate a row inside the virtualized transcript.
     style.overflow.y = Some(gpui_kit::Overflow::Scroll);
+    // Long shell lines (e.g. approval `awk` commands) scroll horizontally
+    // instead of painting under the top-right copy action.
+    style.overflow.x = Some(gpui_kit::Overflow::Scroll);
     style
+}
+
+/// Unified faded icon-only copy control for every code surface. The long
+/// `Copy code` text label used to paint over the first wrapped line (e.g.
+/// approval `awk` commands), so the action is now an icon that idles at 0.1
+/// opacity and restores full opacity on hover or keyboard focus.
+///
+/// Two reveal modes share this helper:
+/// - row surfaces (tool-command card) pass `revealed=true` once the row is
+///   hovered/focused;
+/// - markdown fences pass `revealed=false` and rely on their own hover or
+///   keyboard focus. Kit scopes each block's action ids per code block
+///   (`block_element_id`), so sibling fences stay independent without a
+///   per-block hover group here.
+pub(super) fn code_copy_button(
+    id: impl Into<gpui_kit::ElementId>,
+    label: String,
+    revealed: bool,
+    copy: impl Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + Send + Sync + 'static,
+) -> impl IntoElement {
+    use gpui_kit::Styled;
+    use gpui_kit::component::IconName;
+    use gpui_kit::component::Sizable;
+
+    // `desktop_ghost_button` already sets its own hover style, so the fade
+    // lives on a plain wrapper div: idle 0.1, full opacity when the button
+    // itself is hovered or keyboard-focused. This keeps one hover-style
+    // owner per element (GPUI panics on a second `.hover(...)`).
+    div()
+        .when(!revealed, |wrapper| {
+            wrapper
+                .opacity(0.1)
+                .hover(|style| style.opacity(1.0))
+                // Keyboard focus lands on the button inside the wrapper, so
+                // watch the subtree (`in_focus`) rather than the wrapper
+                // itself. `focus_visible` never fires here: the wrapper is
+                // not focusable and owns no focus handle.
+                .in_focus(|style| style.opacity(1.0))
+        })
+        .child(
+            super::view::desktop_ghost_button(id)
+                .icon(IconName::Copy)
+                .accessibility_label(label.clone())
+                .tooltip(label)
+                .xsmall()
+                .on_click(move |_, window, cx| copy(window, cx)),
+        )
 }
 
 pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
@@ -259,9 +327,14 @@ pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
     let mut table_head = div()
         .bg(colors.table_head)
         .text_color(super::themes::filled_button_foreground(colors.table_head));
+    // Inset viewer surface: one step below the panel fill so fences read as
+    // embedded viewers, with the panel border to hold the edge in both
+    // light and dark themes. Inline code keeps the brighter accent pill so
+    // spans stay distinct from full blocks.
+    let code_background = code_background_color(cx);
     TextViewStyle::from_theme(&gpui_kit::base::Theme::global(cx))
         .with_code_block(code_block_style(cx))
-        .with_code_background(colors.muted)
+        .with_code_background(code_background)
         .with_link(colors.link)
         .with_muted_foreground(super::themes::muted_text(&colors))
         .with_paragraph_gap(gpui_kit::rems(1.))
@@ -467,16 +540,85 @@ fn harden_transcript_text_view(text_view: TextView) -> TextView {
                 cx.open_url(url.as_str());
             }
         })
-        .code_block_actions(|block, _, _| {
+        .code_block_actions(|block, _, cx| {
             let code = block.code();
-            super::view::desktop_ghost_button("copy-code")
-                .label(rust_i18n::t!("app.markdown.copy_code").to_string())
-                .on_click(move |_, window, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(code.to_string()));
-                    super::notifications::copied_to_clipboard(window, cx);
-                })
-                .into_any_element()
+            // All markdown fences share one copy treatment: the faded
+            // icon-only control (0.1 idle, full on hover/focus) with the
+            // fence language as its header label. Kit scopes each block's
+            // action ids per code block, so sibling fences stay independent
+            // without a per-block hover group here.
+            fenced_copy_action("copy-code", block.lang(), code.to_string(), cx).into_any_element()
         })
+}
+
+/// Fenced-code header row: the language tag (when the fence names one)
+/// pinned left of the faded copy icon, sharing the block's top-right action
+/// corner. Kit suppresses its own language label whenever custom actions
+/// exist, so fences would otherwise lose the `rust`/`bash` cue entirely.
+/// The tag shows the canonical language name (Kit's `language_name` alias
+/// map: `rs` renders as `rust`, `sh` as `bash`), matching what the
+/// highlighter actually resolves rather than the raw fence token.
+fn fenced_copy_action(
+    id: impl Into<gpui_kit::ElementId>,
+    lang: Option<SharedString>,
+    code: String,
+    cx: &gpui_kit::App,
+) -> impl IntoElement {
+    use gpui_kit::Styled;
+
+    let copy = move |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+        cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
+        super::notifications::copied_to_clipboard(window, cx);
+    };
+    let theme = cx.theme();
+    let lang = lang.filter(|lang| !lang.is_empty()).map(|lang| canonical_fence_language(&lang));
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_2()
+        .py_1()
+        // Match Kit's pinned action corner: the actions wrapper already
+        // paints the block background behind this row, so the label and
+        // icon read as one header pill instead of floating text. The fill
+        // comes from `code_background_color` (currently `secondary`); keep
+        // the pill on the same fill so the header reads as part of the
+        // viewer, not a floating chip.
+        .bg(code_background_color(cx))
+        .rounded(theme.radius_lg)
+        .when_some(lang, |row, lang| {
+            row.child(
+                div()
+                    .font_family(theme.font_family.clone())
+                    .text_xs()
+                    .text_color(super::themes::muted_text(&theme.colors))
+                    .child(lang),
+            )
+        })
+        .child(code_copy_button(id, rust_i18n::t!("app.markdown.copy_code").to_string(), false, copy))
+}
+
+/// Canonical display name for a fence language token. Delegates to Kit's
+/// `language_name` alias map, so the header tag agrees with the grammar the
+/// highlighter resolves (`rs` renders as `rust`, `sh` as `bash`) by
+/// construction — there is no mirrored table here to drift. Unknown tokens
+/// pass through lowercased, matching Kit's `to_lowercase` fallback; empty
+/// input yields no tag.
+///
+/// `code_fence_language` (extension -> token, for file paths) feeds this
+/// function (token -> display name, for fence headers): `main.rs` resolves
+/// to `rust` via the extension table, then renders as `rust` via Kit's
+/// alias table. Alias tokens never hit the extension table.
+fn canonical_fence_language(token: &str) -> SharedString {
+    gpui_kit::component::highlighter::language_name(token)
+}
+
+/// Single source for the code-viewer fill: the inset surface every fence,
+/// preview, and header pill paints. `code_block_style` and the fenced
+/// header read this so a future fill change cannot strand the pill on the
+/// old color.
+fn code_background_color(cx: &gpui_kit::App) -> gpui_kit::Hsla {
+    cx.theme().colors.secondary
 }
 
 /// Fade-in length for streamed transcript chunks. Matches Kit's own
