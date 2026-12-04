@@ -163,13 +163,13 @@ See the [announcement blog](https://z.ai/blog/glm-5.3-flash) for full evaluation
 
 ## Troubleshooting
 
-| Symptom                 | Resolution                                                                                                       |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Missing credentials     | Set `ZAI_API_KEY`.                                                                                               |
-| Model rejected          | Use one of `glm-5.4`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `glm-5.2` for the native Z.AI provider.      |
-| Vision not working      | Use `glm-5.4`, `glm-5.3-flash`, or `glm-5.3-flashx` and send images as `image_url` blocks.                      |
-| Custom endpoint failure | Confirm the endpoint implements `https://api.z.ai/api` Chat Completions protocol and set `ZAI_BASE_URL`.         |
-| Reasoning not disabling | Flash only supports `thinking.type: enabled`; this is expected.                                                  |
+| Symptom                 | Resolution                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Missing credentials     | Set `ZAI_API_KEY`.                                                                                          |
+| Model rejected          | Use one of `glm-5.4`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `glm-5.2` for the native Z.AI provider. |
+| Vision not working      | Use `glm-5.4`, `glm-5.3-flash`, or `glm-5.3-flashx` and send images as `image_url` blocks.                  |
+| Custom endpoint failure | Confirm the endpoint implements `https://api.z.ai/api` Chat Completions protocol and set `ZAI_BASE_URL`.    |
+| Reasoning not disabling | Flash only supports `thinking.type: enabled`; this is expected.                                             |
 
 ## References
 
