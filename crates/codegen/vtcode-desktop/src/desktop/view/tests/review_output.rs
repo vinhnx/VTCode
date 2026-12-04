@@ -161,6 +161,8 @@ fn merged_shell_row_opens_its_canonical_capture(cx: &mut TestAppContext) {
             );
         });
         window.render_frame(cx);
+        window.click("tool-call", cx);
+        window.render_frame(cx);
         window.click("tool-open-output-call", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).inspector.selected_output_id.as_deref(), Some("capture"));
@@ -968,7 +970,8 @@ fn live_tool_output_keeps_interleaved_chunks_and_replaces_them_on_completion(cx:
             })));
             let preview = crate::desktop::inspector::output_for(&view.transcript, &[], Some("a")).unwrap();
             assert!(preview.truncated);
-            assert!(preview.text.contains("Earlier output truncated"));
+            let (_, tail) = crate::desktop::inspector::OutputViewCache::fresh(0, 0, None, Some(preview)).shared();
+            assert!(tail.contains("Earlier output truncated"));
             assert_eq!(output(view, "a").len(), 65_536);
             view.handle_thread_event(notification(ThreadEvent::ItemCompleted(ItemCompletedEvent {
                 item: item("a", "final result", ToolCallStatus::Failed),

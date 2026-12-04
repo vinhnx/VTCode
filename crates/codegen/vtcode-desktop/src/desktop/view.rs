@@ -158,6 +158,7 @@ mod navigation;
 mod navigation_history;
 use motion::{NavigationFadeExt as _, NavigationMotion};
 mod inspector_state;
+mod output_viewer;
 mod overlays;
 mod palette;
 mod palette_render;

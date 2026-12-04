@@ -21,6 +21,8 @@ pub(crate) struct SessionLoadState {
     pub(super) history_page_error: Option<String>,
     pub(super) restored_output_cursors: HashMap<String, SessionOutputCursor>,
     pub(super) restored_output_pages: HashMap<String, Vec<gpui_kit::SharedString>>,
+    /// Transcript row to completed live tool-output spool identity.
+    pub(super) live_output_spools: HashMap<String, String>,
     pub(super) output_page_pending: Option<PendingOutputPage>,
     pub(super) output_page_task: Option<Task<()>>,
     pub(super) output_page_error: Option<(String, String)>,

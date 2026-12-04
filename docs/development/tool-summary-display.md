@@ -31,6 +31,9 @@ Successful file mutations also end a command group and remain visible as a glanc
 created/deleted) row followed by the numbered diff preview; the complete tool result remains available to the agent
 and Transcript Review.
 
+Command preview lines are also byte-bounded, including lines containing many zero-width Unicode characters; the
+limit affects the inline preview, not the captured output.
+
 Failure-like results (hard failures, timeouts, and non-zero command exits) also record a bounded diagnosis with
 `Observed`, `Likely cause`, and `Next action`. It is derived from the existing bounded preview, while complete raw
 output remains available in Transcript Review. Deterministic guidance is used for policy, permission, authentication,
@@ -89,6 +92,14 @@ captures stay in the inspector Output tab. The agent core still receives complet
 through `ThreadEvent`; only the user-visible projection is concise. Diagnostic notices follow the same
 `ui.communication_style` rule as the TUI through the `SharedUiPreferences` projection, and expanded
 notice evidence renders on the Markdown surface so fenced blocks land on the code surface.
+Running commands start compact rather than automatically opening their command and output card. Consecutive
+tool actions in the same known turn share a collapsed activity group; expand the group and a command to view its live output.
+Different known turns start separate groups; rows without turn identity retain contiguous grouping without joining
+conflicting known turns. If a
+single command was already opened, it remains visible when the group forms, and streaming updates do not
+override the reader's disclosure choices. When a turn finishes, its Activity section stays open if the reader
+already opened a visible command or activity group; otherwise it starts collapsed. An explicitly collapsed
+Activity section stays collapsed on later completion updates.
 
 ## Live activity shimmer
 

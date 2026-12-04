@@ -9,6 +9,7 @@ use vtcode_exec_events::AppPreviewItem;
 mod activity;
 mod activity_verbs;
 mod interaction;
+use interaction::ActivityGroupIdentity;
 mod item;
 mod output;
 mod session_poll;
@@ -283,6 +284,7 @@ pub(super) struct Transcript {
     layout_initialized: bool,
     /// Head index of the trailing consecutive tool group, including single-row groups.
     trailing_tool_group_start: Option<usize>,
+    trailing_tool_group_identity: ActivityGroupIdentity,
     /// Bumped on every mutation of `items` so derived projections (inspector
     /// activity/output, palette search) can memoize per revision instead of
     /// rescanning per frame. Layout-queue-only changes (`take_layout_changes`,
@@ -383,6 +385,7 @@ impl Transcript {
         self.items.clear();
         self.layout_changes.clear();
         self.trailing_tool_group_start = None;
+        self.trailing_tool_group_identity = ActivityGroupIdentity::default();
         self.coalesced_call_rows.clear();
         self.layout_changes.push(TranscriptLayoutChange::Reset(0));
         self.bump_revision();
@@ -398,41 +401,6 @@ impl Transcript {
         for item in items {
             self.push_inner(item, false);
         }
-    }
-
-    /// Prepend prepared archive rows without resetting the reader's scroll anchor.
-    pub(super) fn prepend_prepared(&mut self, items: Vec<TranscriptItem>) -> usize {
-        let count = items.len();
-        if count == 0 || count > self.remaining_capacity() {
-            return 0;
-        }
-
-        let previous_first_tool_expanded = self
-            .items
-            .front()
-            .filter(|item| item.is_tool())
-            .map(|item| item.activity_expanded);
-        let mut prefix = items;
-        if let Some(expanded) = previous_first_tool_expanded {
-            for item in prefix.iter_mut().rev().take_while(|item| item.is_tool()) {
-                item.activity_expanded = expanded;
-            }
-        }
-
-        let mut merged = VecDeque::with_capacity(self.items.len() + count);
-        merged.extend(prefix);
-        merged.append(&mut self.items);
-        self.items = merged;
-        self.bump_revision();
-        self.rebuild_activity_group_flags();
-        self.refresh_trailing_tool_group_start();
-        self.layout_changes.push(TranscriptLayoutChange::Prepend(count));
-        let affected_end = count.saturating_add(1).min(self.items.len());
-        if affected_end > 0 {
-            self.layout_changes
-                .push(TranscriptLayoutChange::RemeasureItems(0..affected_end));
-        }
-        count
     }
 
     fn push_inner(&mut self, mut item: TranscriptItem, prepare_render_content: bool) {
@@ -472,10 +440,9 @@ impl Transcript {
         } else {
             item.activity_group_summary = ActivityGroupSummary::default();
         }
-        let extends_tool_group = item_is_tool && self.items.back().is_some_and(|row| row.is_tool());
-        let previous_group_start = self.trailing_tool_group_start;
         let evict_oldest = self.items.len() == MAX_TRANSCRIPT_ITEMS;
         let mut promoted_group_head = false;
+        let mut rebuild_after_eviction = false;
         if evict_oldest {
             if let Some(removed) = self.items.pop_front() {
                 if removed.session_poll.is_some() {
@@ -485,6 +452,14 @@ impl Transcript {
                     self.promote_turn_group_head(removed.turn_id.as_deref());
                 }
                 if removed.activity_group_head {
+                    let mut remaining_identity = ActivityGroupIdentity::default();
+                    for member in self.items.iter().take(usize::from(removed.activity_group_summary.total) - 1) {
+                        remaining_identity.include(member);
+                        if remaining_identity.covers(&removed) {
+                            break;
+                        }
+                    }
+                    rebuild_after_eviction = !remaining_identity.covers(&removed);
                     let mut summary = removed.activity_group_summary;
                     summary.remove_status(ToolActivityStatus::from_text(&removed.text));
                     if let Some(head) = self.items.front_mut().filter(|item| item.is_tool()) {
@@ -503,25 +478,32 @@ impl Transcript {
                 self.trailing_tool_group_start = Some(start.saturating_sub(1));
             }
         }
+        if rebuild_after_eviction {
+            self.rebuild_activity_group_flags();
+            self.refresh_trailing_tool_group_start();
+            self.remeasure();
+        }
         let index = self.items.len();
+        let extends_tool_group = item_is_tool
+            && self.items.back().is_some_and(TranscriptItem::is_tool)
+            && self.trailing_tool_group_identity.accepts(&item);
+        let previous_group_start = self.trailing_tool_group_start;
         debug_assert!(
             !extends_tool_group || previous_group_start.is_some(),
             "the trailing tool-group head stays in sync with transcript rows"
         );
-        let group_head = extends_tool_group.then(|| {
-            previous_group_start
-                .unwrap_or_else(|| index.saturating_sub(1))
-                .saturating_sub(usize::from(evict_oldest))
-        });
+        let group_head = extends_tool_group.then(|| previous_group_start.unwrap_or_else(|| index.saturating_sub(1)));
         if let Some(head_index) = group_head
             && let Some(head) = self.items.get_mut(head_index)
         {
             head.activity_group_summary.add_status(item_status);
+            if !head.activity_grouped && head.expanded {
+                head.activity_expanded = true;
+            }
             head.activity_grouped = true;
             head.activity_group_head = true;
             item.activity_grouped = true;
             item.activity_expanded = head.activity_expanded;
-            item.activity_disclosure_changed = head.activity_disclosure_changed;
             item.activity_group_summary = ActivityGroupSummary::default();
         }
         self.trailing_tool_group_start = if item_is_tool {
@@ -529,6 +511,12 @@ impl Transcript {
         } else {
             None
         };
+        if !extends_tool_group {
+            self.trailing_tool_group_identity = ActivityGroupIdentity::default();
+        }
+        if item_is_tool {
+            self.trailing_tool_group_identity.include(&item);
+        }
         self.items.push_back(item);
         self.bump_revision();
         self.layout_changes
@@ -541,37 +529,6 @@ impl Transcript {
             // one new row. Existing tool rows keep their measured geometry.
             if !promoted_group_head || head != 0 {
                 self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(head..head + 1));
-            }
-        }
-    }
-
-    /// Remove a local unsent echo together with its measured row.
-    pub fn remove(&mut self, id: &str) {
-        if let Some(index) = self.position_by_id(id) {
-            let removed = self.items.remove(index);
-            if removed.as_ref().is_some_and(|row| row.session_poll.is_some()) {
-                self.coalesced_call_rows.retain(|_, survivor| survivor != id);
-            }
-            let removed_was_tool = removed.as_ref().is_some_and(|item| item.is_tool());
-            if let Some(removed) = removed.as_ref().filter(|item| item.turn_group_head) {
-                self.promote_turn_group_head(removed.turn_id.as_deref());
-            }
-            self.bump_revision();
-            self.rebuild_activity_group_flags();
-            self.refresh_trailing_tool_group_start();
-            self.layout_changes
-                .push(TranscriptLayoutChange::Splice { range: index..index + 1, count: 0 });
-            let affected = index.saturating_sub(1)..(index + 1).min(self.items.len());
-            if !affected.is_empty() {
-                self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(affected));
-            }
-            if removed_was_tool
-                && let Some(group) = [index.saturating_sub(1), index]
-                    .into_iter()
-                    .find_map(|probe| self.activity_group(probe))
-            {
-                self.layout_changes
-                    .push(TranscriptLayoutChange::RemeasureItems(group.start..group.start + 1));
             }
         }
     }
@@ -648,12 +605,15 @@ impl Transcript {
             let has_activity_status_changed = existing.has_activity_status != item.has_activity_status;
             let diff_changed = existing.diff != item.diff;
             let severity_changed = existing.notice_severity != item.notice_severity;
+            let identity_changed = (existing.turn_id.is_none() && item.turn_id.is_some())
+                || (existing.canonical_turn_id.is_none() && item.canonical_turn_id.is_some());
             let content_changed = role_changed
                 || title_changed
                 || text_changed
                 || has_activity_status_changed
                 || diff_changed
-                || severity_changed;
+                || severity_changed
+                || identity_changed;
             if !content_changed {
                 let Some(existing) = self.items.get_mut(index) else {
                     return;
@@ -686,7 +646,6 @@ impl Transcript {
                 item.has_list = existing.has_list;
             }
             item.expanded = existing.expanded;
-            item.tool_disclosure_changed = existing.tool_disclosure_changed;
             // Per-surface disclosures are reader state, not projected content:
             // a streaming status/output update must not collapse a command or
             // output the reader deliberately opened.
@@ -698,8 +657,12 @@ impl Transcript {
                 item.notice_stack_expanded = existing.notice_stack_expanded;
             }
             item.completed_at.clone_from(&existing.completed_at);
-            item.turn_id.clone_from(&existing.turn_id);
-            item.canonical_turn_id.clone_from(&existing.canonical_turn_id);
+            if existing.turn_id.is_some() {
+                item.turn_id.clone_from(&existing.turn_id);
+            }
+            if existing.canonical_turn_id.is_some() {
+                item.canonical_turn_id.clone_from(&existing.canonical_turn_id);
+            }
             item.canonical_item_id.clone_from(&existing.canonical_item_id);
             item.archived_final = existing.archived_final;
             item.archived_phase.clone_from(&existing.archived_phase);
@@ -711,7 +674,6 @@ impl Transcript {
             item.turn_files_incomplete = existing.turn_files_incomplete;
             item.turn_files_offset = existing.turn_files_offset;
             item.activity_expanded = existing.activity_expanded;
-            item.activity_disclosure_changed = existing.activity_disclosure_changed;
             item.activity_grouped = existing.activity_grouped;
             item.activity_group_head = existing.activity_group_head;
             item.activity_group_summary = existing.activity_group_summary;
@@ -757,7 +719,7 @@ impl Transcript {
             {
                 head.activity_group_summary.replace_status(previous_status, next_status);
             }
-            if role_changed {
+            if role_changed || (identity_changed && updated_is_tool) {
                 self.rebuild_activity_group_flags();
                 self.refresh_trailing_tool_group_start();
                 self.layout_changes.push(TranscriptLayoutChange::Remeasure);

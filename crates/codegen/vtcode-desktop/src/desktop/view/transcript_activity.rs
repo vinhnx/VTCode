@@ -35,6 +35,27 @@ fn dotted_rule_path(bounds: gpui_kit::Bounds<Pixels>) -> Option<gpui_kit::Path> 
 }
 
 impl DesktopView {
+    /// Bounded tail for an expanded transcript tool row, memoized per
+    /// transcript revision so chatty outputs are not rescanned every frame.
+    /// The row predicate owns the inline-vs-Output-tab split so projection
+    /// and render can never disagree.
+    pub(super) fn expanded_tool_tail(&mut self, index: usize) -> Option<gpui_kit::SharedString> {
+        let item = self.transcript.get(index)?;
+        if !(item.is_tool() && item.expanded) || !item.shows_inline_tail() {
+            return None;
+        }
+        let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
+        let id = item.id.clone();
+        let revision = self.transcript.revision();
+        Some(inspector::resolve_tool_tail(
+            &id,
+            &output,
+            revision,
+            item.command.is_some(),
+            &mut self.tool_tail_cache,
+        ))
+    }
+
     /// A small, theme-colored dotted rule under an actionable filename.
     pub(super) fn filename_dotted_underline(color: gpui_kit::Hsla) -> impl IntoElement {
         gpui_kit::canvas(
@@ -179,6 +200,7 @@ impl DesktopView {
         desktop_ghost_button(format!("tool-open-output-{}", item.id))
             .icon(IconName::Terminal)
             .xsmall()
+            .when(item.command.is_some(), |button| button.label("View output"))
             .accessibility_label(
                 rust_i18n::t!("app.inspector.view_output_for", title = output_title.as_str()).to_string(),
             )

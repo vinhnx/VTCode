@@ -266,6 +266,67 @@ fn completed_turn_groups_matching_work_around_final() {
 }
 
 #[test]
+fn completed_turn_preserves_visible_tool_disclosures_but_not_hidden_ones() {
+    for (open_group, open_tool, close_group, expected) in [
+        (false, false, false, false),
+        (true, false, false, true),
+        (true, true, false, true),
+        (true, true, true, false),
+    ] {
+        let mut transcript = Transcript::default();
+        for id in 1..=2 {
+            transcript.push(item(id, "tool", "running"));
+            transcript.set_item_turn(&id.to_string(), "turn");
+        }
+        if open_group {
+            transcript.toggle_activity_group("1");
+        }
+        if open_tool {
+            transcript.toggle_tool("2");
+        }
+        if close_group {
+            transcript.toggle_activity_group("1");
+        }
+        transcript.push(item(3, "assistant", "done"));
+        transcript.set_item_turn("3", "turn");
+        transcript.complete_turn_group("turn", "3");
+        assert_eq!(
+            transcript.get(0).unwrap().turn_group_expanded,
+            expected,
+            "group={open_group}, tool={open_tool}, closed={close_group}"
+        );
+    }
+
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "tool", "running"));
+    transcript.set_item_turn("1", "turn");
+    transcript.toggle_tool("1");
+    transcript.push(item(2, "assistant", "done"));
+    transcript.set_item_turn("2", "turn");
+    transcript.complete_turn_group("turn", "2");
+    assert!(transcript.get(0).unwrap().turn_group_expanded);
+
+    transcript.set_turn_group_expanded("turn", false);
+    transcript.complete_turn_group("turn", "2");
+    assert!(
+        !transcript.get(0).unwrap().turn_group_expanded,
+        "explicit parent collapse wins on repeated completion"
+    );
+
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "tool", "other turn"));
+    transcript.set_item_turn("1", "other");
+    transcript.toggle_tool("1");
+    transcript.push(item(2, "assistant", "separator"));
+    transcript.push(item(3, "tool", "this turn"));
+    transcript.set_item_turn("3", "turn");
+    transcript.push(item(4, "assistant", "done"));
+    transcript.set_item_turn("4", "turn");
+    transcript.complete_turn_group("turn", "4");
+    assert!(!transcript.get(2).unwrap().turn_group_expanded, "another turn's open tool must not affect this one");
+}
+
+#[test]
 fn turn_final_prefers_reported_identity_then_newest_message() {
     let mut transcript = Transcript::default();
     for (id, role, turn) in [

@@ -67,6 +67,7 @@ impl DesktopView {
                     self.interrupt_cli_config_write();
                     self.interrupt_diagnostics();
                     self.interrupt_armed_running_switch();
+                    self.interrupt_output_requests(cx);
                     self.backend = None;
                     self.clear_pending_interaction();
                     self.clear_pending_turn_undos();

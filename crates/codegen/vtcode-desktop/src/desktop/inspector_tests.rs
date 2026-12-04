@@ -5,6 +5,25 @@ use crate::desktop::transcript::{Transcript, TranscriptItem};
 /// the global locale is shared across parallel tests.
 const TRUNCATION_NOTICE_EN: &str = "… Earlier output truncated; showing a bounded tail.\n";
 
+#[test]
+fn truncated_output_cache_keeps_original_capture_and_marks_bounded_display() {
+    let raw: SharedString = "x".repeat(MAX_OUTPUT_BYTES * 2).into();
+    let view = OutputView {
+        id: "capture".into(),
+        row_id: "row".into(),
+        title: "Command".into(),
+        text: raw.clone(),
+        running: false,
+        truncated: true,
+    };
+    let cache = OutputViewCache::fresh(1, 1, None, Some(view));
+    let (view, tail) = cache.shared();
+    assert_eq!(view.unwrap().text, raw);
+    assert!(tail.starts_with(TRUNCATION_NOTICE_EN));
+    assert_eq!(tail.matches(TRUNCATION_NOTICE_EN).count(), 1);
+    assert!(tail.len() <= MAX_OUTPUT_BYTES + TRUNCATION_NOTICE_EN.len());
+}
+
 fn diff_item(id: &str, patch: &str) -> TranscriptItem {
     let mut item = TranscriptItem::new(id.to_string(), "diff".to_string(), "File changes".into(), patch.to_string());
     item.diff = Some(crate::desktop::transcript::DiffCard {

@@ -55,14 +55,32 @@ pub(super) fn should_render_as_code_block(style: MessageStyle) -> bool {
     matches!(style, MessageStyle::ToolOutput | MessageStyle::Output)
 }
 
+/// Bound bytes as well as columns: combining characters can have zero width.
+pub(super) fn bounded_preview_line(line: &str) -> Cow<'_, str> {
+    const MAX_PREVIEW_LINE_BYTES: usize = 4 * 1024;
+    let byte_truncated = line.len() > MAX_PREVIEW_LINE_BYTES;
+    let visible = if byte_truncated {
+        line.split_at(line.floor_char_boundary(MAX_PREVIEW_LINE_BYTES - 3)).0
+    } else {
+        line
+    };
+    if display_width(visible) > super::MAX_LINE_LENGTH {
+        Cow::Owned(truncate_with_ellipsis(visible, super::MAX_LINE_LENGTH, "..."))
+    } else if byte_truncated {
+        Cow::Owned(format!("{visible}..."))
+    } else {
+        Cow::Borrowed(line)
+    }
+}
+
 pub(crate) fn build_markdown_code_block(lines: &[&str], language: Option<&str>, truncate_long_lines: bool) -> String {
     let mut markdown = String::with_capacity(lines.len() * 80 + 16);
     markdown.push_str("```");
     markdown.push_str(language.unwrap_or(""));
     markdown.push('\n');
     for line in lines {
-        if truncate_long_lines && display_width(line) > super::MAX_LINE_LENGTH {
-            markdown.push_str(&truncate_with_ellipsis(line, super::MAX_LINE_LENGTH, "..."));
+        if truncate_long_lines {
+            markdown.push_str(&bounded_preview_line(line));
         } else {
             markdown.push_str(line);
         }
@@ -236,6 +254,27 @@ mod markdown_block_tests {
         let truncated = build_markdown_code_block(&[long_line.as_str()], None, true);
         assert!(truncated.contains("..."));
         assert!(!truncated.contains(&long_line));
+    }
+
+    #[test]
+    fn preview_caps_zero_width_unicode_lines_without_splitting_characters() {
+        let boundary = format!("ab{}", "\u{301}".repeat(2047));
+        assert_eq!(boundary.len(), 4096);
+        assert_eq!(bounded_preview_line(&boundary).as_ref(), boundary.as_str());
+
+        let line = format!("a{}", "\u{301}".repeat(3_000));
+        let truncated = build_markdown_code_block(&[&line], None, true);
+        let visible = truncated.strip_prefix("```\n").unwrap().strip_suffix("\n```").unwrap();
+        assert_eq!(visible, format!("a{}...", "\u{301}".repeat(2046)));
+        assert!(visible.len() <= 4096);
+        let full = build_markdown_code_block(&[&line], None, false);
+        assert_eq!(full, format!("```\n{line}\n```"));
+
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        super::super::render_preview_line(&mut renderer, &line, None, None, true, MessageStyle::ToolOutput, None)
+            .unwrap();
+        assert!(collect_inline_output(&mut receiver).contains(visible));
     }
 
     #[test]

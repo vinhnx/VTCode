@@ -144,8 +144,16 @@ struct ServerState {
     /// Canonical spool paths for the selected session's paged historical outputs.
     /// Paths stay inside the service and are revalidated before each bounded read.
     restored_output_spools: std::collections::HashMap<String, String>,
+    /// Completed live output references, scoped to the runtime that emitted them.
+    live_output_spools: std::collections::HashMap<String, LiveOutputSpool>,
     theme_override: Option<String>,
     webmcp_event_hub: Option<vtcode_webmcp::WebmcpEventHub>,
+}
+
+struct LiveOutputSpool {
+    session_id: String,
+    generation: uuid::Uuid,
+    path: String,
 }
 
 struct RuntimeSession {

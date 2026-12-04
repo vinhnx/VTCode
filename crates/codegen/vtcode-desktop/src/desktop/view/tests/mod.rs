@@ -135,7 +135,7 @@ fn focus_panel(view: &Entity<DesktopView>, window: AnyWindowHandle, cx: &mut Tes
     .unwrap();
 }
 
-fn open_desktop(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<DesktopView>) {
+pub(super) fn open_desktop(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<DesktopView>) {
     open_desktop_sized(cx, 1280., 900.)
 }
 
@@ -801,6 +801,7 @@ mod options_misc;
 mod options_search;
 mod output_load;
 mod output_surfaces;
+mod output_viewer_tests;
 mod overlay_toggles;
 mod palette_icons;
 mod panel_dismiss;

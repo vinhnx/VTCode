@@ -286,6 +286,7 @@ impl Render for DesktopView {
         // toolbar: chrome stays mounted and the panel inherits the pane
         // rhythm instead of taking over the window.
         let center: AnyElement = match route {
+            Route::Workspace if self.inspector.output_viewer.is_some() => self.render_output_viewer(cx),
             Route::Workspace => self.render_workspace_route(window, route_changed, inspector_visible, cx),
             Route::Settings => self.render_settings_page(window, cx),
             Route::Browser => self.render_thread_browser(window, cx),

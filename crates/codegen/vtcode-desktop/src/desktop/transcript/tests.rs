@@ -100,7 +100,7 @@ fn prepending_history_preserves_layout_anchor_and_tool_group_state() {
         transcript.take_layout_changes(),
         vec![
             super::TranscriptLayoutChange::Prepend(2),
-            super::TranscriptLayoutChange::RemeasureItems(0..3),
+            super::TranscriptLayoutChange::RemeasureItems(0..4),
         ]
     );
 }

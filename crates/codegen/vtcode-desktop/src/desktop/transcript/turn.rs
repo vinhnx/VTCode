@@ -137,6 +137,9 @@ impl Transcript {
                 item.archived_final = index == end;
             }
         }
+        self.rebuild_activity_group_flags();
+        self.refresh_trailing_tool_group_start();
+        self.remeasure();
         self.complete_turn_group(&turn_id, &final_id);
     }
 
@@ -179,7 +182,13 @@ impl Transcript {
         let Some(item) = self.items.get_mut(index) else { return };
         if item.turn_id.is_none() {
             item.turn_id = Some(turn_id.to_string().into());
+            let is_tool = item.is_tool();
             self.bump_revision();
+            if is_tool {
+                self.rebuild_activity_group_flags();
+                self.refresh_trailing_tool_group_start();
+                self.remeasure();
+            }
         }
     }
 
@@ -188,7 +197,13 @@ impl Transcript {
         let Some(item) = self.items.get_mut(index) else { return };
         if item.canonical_turn_id.is_none() {
             item.canonical_turn_id = Some(turn_id.to_owned().into());
+            let is_tool = item.is_tool();
             self.bump_revision();
+            if is_tool {
+                self.rebuild_activity_group_flags();
+                self.refresh_trailing_tool_group_start();
+                self.remeasure();
+            }
         }
     }
 
@@ -285,7 +300,18 @@ impl Transcript {
             .items
             .iter()
             .find(|item| item.turn_group_head && item.turn_id.as_deref() == Some(turn_id))
-            .is_some_and(|item| item.turn_group_expanded);
+            .map(|item| item.turn_group_expanded)
+            .unwrap_or_else(|| {
+                self.items.iter().any(|item| {
+                    item.is_tool()
+                        && item.turn_id.as_deref() == Some(turn_id)
+                        && if item.activity_grouped {
+                            item.activity_expanded
+                        } else {
+                            item.expanded
+                        }
+                })
+            });
         let mut first = None;
         let mut end = final_index + 1;
         for (index, item) in self.items.iter_mut().enumerate() {

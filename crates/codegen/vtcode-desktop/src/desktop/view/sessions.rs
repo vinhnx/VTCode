@@ -384,6 +384,9 @@ impl DesktopView {
     pub(super) fn fail_output_page(&mut self, cx: &mut Context<Self>) {
         let item_id = self.session_load.output_page_pending.take().map(|pending| pending.item_id);
         self.session_load.output_page_task = None;
+        if let Some(item_id) = item_id.as_deref() {
+            self.stop_output_viewer_advance(item_id);
+        }
         self.session_load.output_page_error =
             item_id.map(|item_id| (item_id, rust_i18n::t!("app.session.load_more_failed").to_string()));
         cx.notify();
@@ -435,7 +438,7 @@ impl DesktopView {
                 view.session_load.output_page_error = None;
                 if page.has_more {
                     let _previous = view.session_load.restored_output_cursors.insert(
-                        pending.item_id,
+                        pending.item_id.clone(),
                         SessionOutputCursor {
                             item_id: page.item_id,
                             next_offset: page.next_offset,
@@ -445,6 +448,7 @@ impl DesktopView {
                 } else {
                     let _previous = view.session_load.restored_output_cursors.remove(&pending.item_id);
                 }
+                view.refresh_output_viewer_after_restored_page(&pending.item_id, cx);
                 view.refresh_conversation_search(&pending.session_id);
                 cx.notify();
             });
@@ -785,6 +789,9 @@ impl DesktopView {
         self.session_load.history_has_earlier = false;
         self.session_load.restored_output_cursors.clear();
         self.session_load.restored_output_pages.clear();
+        self.session_load.live_output_spools.clear();
+        self.inspector.output_viewer = None;
+        self.inspector.output_viewer_trigger_focus.borrow_mut().clear();
         self.session_load.output_page_pending = None;
         self.session_load.output_page_task = None;
         self.session_load.output_page_error = None;

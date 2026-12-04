@@ -2,8 +2,121 @@
 
 use super::*;
 
+// Unknown identities may join a run, but cannot bridge conflicting known turns.
+#[derive(Default)]
+pub(super) struct ActivityGroupIdentity {
+    turn_id: Option<SharedString>,
+    canonical_turn_id: Option<SharedString>,
+}
+
+impl ActivityGroupIdentity {
+    pub(super) fn accepts(&self, item: &TranscriptItem) -> bool {
+        !matches!((&self.turn_id, &item.turn_id), (Some(a), Some(b)) if a != b)
+            && !matches!((&self.canonical_turn_id, &item.canonical_turn_id), (Some(a), Some(b)) if a != b)
+    }
+
+    pub(super) fn include(&mut self, item: &TranscriptItem) {
+        if self.turn_id.is_none() {
+            self.turn_id.clone_from(&item.turn_id);
+        }
+        if self.canonical_turn_id.is_none() {
+            self.canonical_turn_id.clone_from(&item.canonical_turn_id);
+        }
+    }
+
+    pub(super) fn covers(&self, item: &TranscriptItem) -> bool {
+        (item.turn_id.is_none() || self.turn_id.is_some())
+            && (item.canonical_turn_id.is_none() || self.canonical_turn_id.is_some())
+    }
+}
+
 impl Transcript {
-    /// Consecutive tool rows form a presentation group without changing event identities or ordering.
+    /// Prepend prepared archive rows without resetting the reader's scroll anchor.
+    pub(in crate::desktop) fn prepend_prepared(&mut self, items: Vec<TranscriptItem>) -> usize {
+        let count = items.len();
+        if count == 0 || count > self.remaining_capacity() {
+            return 0;
+        }
+
+        let previous_first_tool_expanded = self
+            .items
+            .front()
+            .filter(|item| item.is_tool())
+            .map(|item| item.activity_expanded || (!item.activity_grouped && item.expanded));
+        let mut merged = VecDeque::with_capacity(self.items.len() + count);
+        merged.extend(items);
+        merged.append(&mut self.items);
+        self.items = merged;
+        self.bump_revision();
+        self.rebuild_activity_group_flags();
+        self.refresh_trailing_tool_group_start();
+        if let Some(expanded) = previous_first_tool_expanded
+            && let Some(group) = self.activity_group(count)
+            && group.start < count
+        {
+            for item in self.items.range_mut(group) {
+                item.activity_expanded = expanded;
+            }
+        }
+        self.layout_changes.push(TranscriptLayoutChange::Prepend(count));
+        let affected_end = self
+            .items
+            .iter()
+            .enumerate()
+            .skip(count)
+            .find_map(|(index, item)| (!item.is_tool()).then_some(index))
+            .unwrap_or(self.items.len())
+            .max(count.saturating_add(1).min(self.items.len()));
+        if affected_end > 0 {
+            self.layout_changes
+                .push(TranscriptLayoutChange::RemeasureItems(0..affected_end));
+        }
+        count
+    }
+
+    /// Remove a local unsent echo together with its measured row.
+    pub fn remove(&mut self, id: &str) {
+        if let Some(index) = self.position_by_id(id) {
+            let removed = self.items.remove(index);
+            if removed.as_ref().is_some_and(|row| row.session_poll.is_some()) {
+                self.coalesced_call_rows.retain(|_, survivor| survivor != id);
+            }
+            let removed_was_tool = removed.as_ref().is_some_and(|item| item.is_tool());
+            if let Some(removed) = removed.as_ref().filter(|item| item.turn_group_head) {
+                self.promote_turn_group_head(removed.turn_id.as_deref());
+            }
+            self.bump_revision();
+            self.rebuild_activity_group_flags();
+            self.refresh_trailing_tool_group_start();
+            self.layout_changes
+                .push(TranscriptLayoutChange::Splice { range: index..index + 1, count: 0 });
+            let affected = index.saturating_sub(1)..(index + 1).min(self.items.len());
+            if !affected.is_empty() {
+                self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(affected));
+            }
+            if removed_was_tool
+                || index
+                    .checked_sub(1)
+                    .and_then(|i| self.items.get(i))
+                    .is_some_and(TranscriptItem::is_tool)
+                || self.items.get(index).is_some_and(TranscriptItem::is_tool)
+            {
+                let mut start = index;
+                while start > 0 && self.items.get(start - 1).is_some_and(TranscriptItem::is_tool) {
+                    start -= 1;
+                }
+                let mut end = index;
+                while self.items.get(end).is_some_and(TranscriptItem::is_tool) {
+                    end += 1;
+                }
+                if start < end {
+                    self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(start..end));
+                }
+            }
+        }
+    }
+
+    /// Consecutive, turn-compatible tool rows form a presentation group.
     pub fn activity_group(&self, index: usize) -> Option<Range<usize>> {
         if !self.items.get(index).is_some_and(|item| item.activity_grouped) {
             return None;
@@ -23,7 +136,12 @@ impl Transcript {
             return Some(start);
         }
         let mut start = index;
-        while start > 0 && self.items.get(start - 1).is_some_and(|item| item.is_tool()) {
+        while start > 0
+            && self
+                .items
+                .get(start)
+                .is_some_and(|item| item.activity_grouped && !item.activity_group_head)
+        {
             start -= 1;
         }
         Some(start)
@@ -37,19 +155,25 @@ impl Transcript {
                     item.activity_grouped = false;
                     item.activity_group_head = false;
                     item.activity_expanded = false;
-                    item.activity_disclosure_changed = false;
                     item.activity_group_summary = ActivityGroupSummary::default();
                 }
                 start += 1;
                 continue;
             }
 
+            let mut identity = ActivityGroupIdentity::default();
+            if let Some(item) = self.items.get(start) {
+                identity.include(item);
+            }
             let mut end = start + 1;
-            while self.items.get(end).is_some_and(|item| item.is_tool()) {
+            while let Some(item) = self.items.get(end).filter(|item| item.is_tool() && identity.accepts(item)) {
+                identity.include(item);
                 end += 1;
             }
-            let expanded = self.items.get(start).is_some_and(|item| item.activity_expanded);
-            let disclosure_changed = self.items.get(start).is_some_and(|item| item.activity_disclosure_changed);
+            let expanded = self
+                .items
+                .get(start)
+                .is_some_and(|item| item.activity_expanded || (!item.activity_grouped && item.expanded));
             let mut summary = ActivityGroupSummary::default();
             for item in self.items.range(start..end) {
                 summary.add_status(ToolActivityStatus::from_text(&item.text));
@@ -59,7 +183,6 @@ impl Transcript {
                     item.activity_grouped = end - start > 1;
                     item.activity_group_head = end - start > 1 && index == start;
                     item.activity_expanded = end - start > 1 && expanded;
-                    item.activity_disclosure_changed = end - start > 1 && disclosure_changed;
                     item.activity_group_summary = if index == start {
                         summary
                     } else {
@@ -74,13 +197,23 @@ impl Transcript {
     pub(super) fn refresh_trailing_tool_group_start(&mut self) {
         if !self.items.back().is_some_and(|item| item.is_tool()) {
             self.trailing_tool_group_start = None;
+            self.trailing_tool_group_identity = ActivityGroupIdentity::default();
             return;
         }
         let mut start = self.items.len().saturating_sub(1);
-        while start > 0 && self.items.get(start - 1).is_some_and(|item| item.is_tool()) {
+        while start > 0
+            && self
+                .items
+                .get(start)
+                .is_some_and(|item| item.activity_grouped && !item.activity_group_head)
+        {
             start -= 1;
         }
         self.trailing_tool_group_start = Some(start);
+        self.trailing_tool_group_identity = ActivityGroupIdentity::default();
+        for item in self.items.range(start..) {
+            self.trailing_tool_group_identity.include(item);
+        }
     }
 
     pub fn toggle_tool(&mut self, id: &str) {
@@ -91,7 +224,6 @@ impl Transcript {
         if let Some(index) = index {
             if let Some(item) = self.items.get_mut(index) {
                 item.expanded.toggle();
-                item.tool_disclosure_changed = true;
             }
             self.bump_revision();
             self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);

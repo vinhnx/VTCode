@@ -31,6 +31,10 @@ pub async fn signal_runloop_stop_with_timeout(stop: &StopHandleSlot, wait: Durat
 }
 
 pub async fn shutdown_current_session(context: &ServiceContext, cancel_active: bool) -> Result<()> {
+    shutdown_session(context, cancel_active, false).await
+}
+
+async fn shutdown_session(context: &ServiceContext, cancel_active: bool, preserve_live_output: bool) -> Result<()> {
     let (session_id, input, stop, active_turn, should_send_cancel, mut runtime) = {
         let mut state = context.state.lock().await;
         let active_turn = state.active_turn_id.clone();
@@ -97,6 +101,9 @@ pub async fn shutdown_current_session(context: &ServiceContext, cancel_active: b
         if state.session_id.as_deref() == Some(session_id.as_str()) {
             state.session_id = None;
             state.restored_output_spools.clear();
+            if !preserve_live_output {
+                state.live_output_spools.clear();
+            }
             state.active_turn_id = None;
             state.cancel_requested_turn = None;
             // Ephemeral queue state dies with the session; a queued prompt is
@@ -120,7 +127,7 @@ pub async fn shutdown_current_session(context: &ServiceContext, cancel_active: b
 /// load failure here leaves the live session untouched), shuts the runtime
 /// down, applies `apply` to the shared state, then starts a fresh runtime
 /// under the same id so the new configuration takes effect. Queued prompts and
-/// restored-output spools are carried across the restart. With no session
+/// output spool references are carried across the restart. With no session
 /// selected, applies `apply` and starts nothing.
 ///
 /// Requires an idle session: no active turn and no pending interactions. The
@@ -144,7 +151,7 @@ pub(super) async fn restart_session_preserving_thread(
             std::mem::take(&mut state.restored_output_spools),
         )
     };
-    shutdown_current_session(context, false).await?;
+    shutdown_session(context, false, true).await?;
     {
         let mut state = context.state.lock().await;
         apply(&mut state);
@@ -152,7 +159,10 @@ pub(super) async fn restart_session_preserving_thread(
         state.queue_dropped_total = queue_dropped_total;
         state.restored_output_spools = restored_output_spools;
     }
-    start_session(context, session_id, resume).await?;
+    if let Err(error) = start_session(context, session_id, resume).await {
+        context.state.lock().await.live_output_spools.clear();
+        return Err(error);
+    }
     Ok(())
 }
 

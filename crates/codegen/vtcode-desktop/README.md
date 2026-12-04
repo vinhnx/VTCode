@@ -5,3 +5,23 @@ non-publishable and excluded from default Cargo builds. See [desktop development
 for protocol, packaging, and local build instructions.
 
 The first local app bundle targets macOS 15 and is ad hoc signed. It is not a Developer ID or notarized distribution.
+
+## Conversation activity and output
+
+Consecutive tool calls within a known turn appear as one expandable activity summary between assistant messages.
+Different known turns have separate summaries; unidentified rows cannot bridge conflicting known turns.
+The summary names what happened as a verb phrase ("Read 2 files · Ran 1 command") with running/failed
+counts, falling back to the count label when no verb applies; assistant commentary always breaks a group.
+Expand the summary to see compact action rows titled by outcome ("Read Cargo.toml", "cargo check"),
+then activate a row to show its output. Long action titles truncate visually and remain available in tooltips and
+accessible names. Command/tool output uses the configured code font, with structured event details as a fallback when
+plain output is unavailable. Streaming updates retain group and detail expansion. Collapsing activity pauses automatic
+tail following, so inspecting earlier work does not pull the conversation away. Original events and inspector history
+remain unchanged; this is a presentation grouping over the measured transcript rows.
+
+Expanded command rows and the Output inspector offer **Open output viewer**, a larger read-only, selectable surface.
+Previous and Next navigate bounded pages; completed live spools and restored captures load further pages on demand.
+The viewer reports unavailable or incomplete captures and labels running output as a snapshot. Escape closes it
+and returns focus to the opener. Loaded pages are retained in memory; restored pages can remain until the session
+closes. Exceptionally large metadata-bearing captures may require additional background processing.
+If the service disconnects during a page request, the viewer keeps the loaded output and offers a retry after reconnection.

@@ -214,7 +214,7 @@ async fn publish_thread_event_for_runtime(
     turn_finished: &Notify,
     generation: Option<uuid::Uuid>,
 ) -> Result<()> {
-    use vtcode_core::exec::events::ThreadEvent;
+    use vtcode_core::exec::events::{ThreadEvent, ThreadItemDetails};
 
     let terminal_status = match event.event() {
         ThreadEvent::TurnCompleted(_) => Some("completed"),
@@ -226,6 +226,22 @@ async fn publish_thread_event_for_runtime(
         let mut state = state.lock().await;
         if !runtime_is_current(&state, session_id, generation) {
             return Ok(());
+        }
+        if let ThreadEvent::ItemCompleted(completed) = event.event()
+            && let ThreadItemDetails::ToolOutput(output) = &completed.item.details
+        {
+            // A later completion without a spool must not retain an older reference.
+            state.live_output_spools.remove(&completed.item.id);
+            if let (Some(generation), Some(path)) = (generation, output.spool_path.as_ref()) {
+                state.live_output_spools.insert(
+                    completed.item.id.clone(),
+                    LiveOutputSpool {
+                        session_id: session_id.to_owned(),
+                        generation,
+                        path: path.clone(),
+                    },
+                );
+            }
         }
         let turn_id = state.active_turn_id.clone();
         let mut drained = None;

@@ -211,27 +211,6 @@ impl DesktopView {
         shared
     }
 
-    /// Bounded tail for an expanded transcript tool row, memoized per
-    /// transcript revision so chatty outputs are not rescanned every frame.
-    /// The row predicate owns the inline-vs-Output-tab split so projection
-    /// and render can never disagree.
-    pub(super) fn expanded_tool_tail(&mut self, index: usize) -> Option<gpui_kit::SharedString> {
-        let item = self.transcript.get(index)?;
-        if !(item.is_tool() && item.expanded) || !item.shows_inline_tail() {
-            return None;
-        }
-        let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
-        let id = item.id.clone();
-        let revision = self.transcript.revision();
-        Some(inspector::resolve_tool_tail(
-            &id,
-            &output,
-            revision,
-            item.command.is_some(),
-            &mut self.tool_tail_cache,
-        ))
-    }
-
     pub(super) fn render_inspector_files_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let mut body = inspector_tab_body().id("inspector-files-tab").test_support();
         body = body.child(panel_header(
@@ -530,6 +509,14 @@ impl DesktopView {
             .and_then(|(item_id, error)| (item_id == &output.id).then(|| error.clone()));
         let copy_output_id = output.id.clone();
         let copy_output_preview = output.text.clone();
+        let copy_output_truncated = output.truncated;
+        let viewer_focus = self
+            .inspector
+            .output_viewer_trigger_focus
+            .borrow_mut()
+            .entry("inspector".to_string())
+            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+            .clone();
         let output_header = div()
             .flex()
             .items_center()
@@ -573,6 +560,18 @@ impl DesktopView {
                 )
             })
             .child(
+                desktop_ghost_button("open-output-viewer")
+                    .label("Open output viewer")
+                    .small()
+                    .track_focus(&viewer_focus)
+                    .on_click({
+                        let row_id = output.row_id.clone();
+                        cx.listener(move |view, _, window, cx| {
+                            view.open_output_viewer_for(row_id.clone(), window, cx);
+                        })
+                    }),
+            )
+            .child(
                 desktop_ghost_button("copy-output")
                     .icon(IconName::Copy)
                     .accessibility_label(if has_more_output || output.truncated {
@@ -593,11 +592,31 @@ impl DesktopView {
                             &view.session_load.restored_output_pages,
                             has_more_output,
                         );
-                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+                        let text = inspector::output_with_truncation_notice(&text.into(), copy_output_truncated);
+                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.to_string()));
                         super::super::notifications::copied_to_clipboard(window, cx);
                     })),
             );
         pane = pane.child(output_header);
+        if output.truncated && !has_more_output && !output.running {
+            let notice = if self.session_load.live_output_spools.contains_key(&output.row_id) {
+                "Earlier output is not shown here; open the output viewer to read the capture."
+            } else {
+                "Earlier output is not available in this inspector; the capture may be incomplete."
+            };
+            pane = pane.child(
+                div()
+                    .id("output-unavailable-notice")
+                    .test_support()
+                    .role(gpui_kit::Role::Status)
+                    .aria_label(notice)
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .text_color(colors.muted_foreground)
+                    .child(notice),
+            );
+        }
         if has_more_output || output_page_loading || output_page_error.is_some() {
             let output_id = output.id.clone();
             let mut recovery = div().w_full().px_3().py_1().flex().items_center().gap_2();

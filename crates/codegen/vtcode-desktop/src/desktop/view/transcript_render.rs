@@ -39,8 +39,9 @@ impl DesktopView {
         id: &str,
         title: &str,
         text: &str,
-        status: &str,
         command: Option<&str>,
+        turn_id: Option<&str>,
+        canonical_turn_id: Option<&str>,
     ) {
         // Fresh projections omit edit totals, so retain the existing suffix.
         let carried = self
@@ -52,22 +53,16 @@ impl DesktopView {
             Some(EditTotals { additions, deletions }) => Transcript::title_with_edit_stats(title, additions, deletions),
             None => title.to_owned(),
         };
-        let reveal_command = command.is_some()
-            && ActivityState::from_status(status) == ActivityState::Running
-            && self
-                .transcript
-                .position_by_id(id)
-                .and_then(|index| self.transcript.get(index))
-                .is_none_or(|row| row.command.is_none());
-        self.append_or_update_item(id.to_owned(), TranscriptRole::Tool.as_str(), &title, text, true);
+        let mut row =
+            TranscriptItem::new(id.to_owned(), TranscriptRole::Tool.as_str().to_owned(), title.into(), text.to_owned());
+        row.turn_id = turn_id.map(Into::into);
+        row.canonical_turn_id = canonical_turn_id.map(Into::into);
+        self.transcript.upsert(row);
         if let Some(EditTotals { additions, deletions }) = carried {
             self.transcript.set_edit_totals(id, additions, deletions);
         }
         if let Some(command) = command {
             self.transcript.set_command(id, command);
-        }
-        if reveal_command {
-            let _revealed = self.transcript.reveal_running_command(id);
         }
     }
 

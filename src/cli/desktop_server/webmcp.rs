@@ -185,6 +185,18 @@ pub(super) async fn install_session_runtime(
     let generation = uuid::Uuid::new_v4();
     {
         let mut state = context.state.lock().await;
+        // A restart keeps transcript rows from the same thread, but never
+        // carries references from another session or an obsolete runtime.
+        let previous_generation = state.runtime_generation;
+        let same_session = state.session_id.as_deref().is_none_or(|selected| selected == session_id);
+        state.live_output_spools.retain(|_, spool| {
+            if same_session && spool.session_id == session_id && Some(spool.generation) == previous_generation {
+                spool.generation = generation;
+                true
+            } else {
+                false
+            }
+        });
         state.session_id = Some(session_id.clone());
         state.runtime_generation = Some(generation);
         state.runtime = Some(runtime);

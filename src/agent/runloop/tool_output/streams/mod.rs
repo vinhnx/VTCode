@@ -95,11 +95,12 @@ use vtcode_commons::diff_paths::{is_prose_language_hint, parse_diff_git_path, pa
 
 #[path = "../streams_helpers.rs"]
 mod streams_helpers;
+use streams_helpers::{
+    bounded_preview_line, looks_like_diff_content, select_stream_lines_streaming, should_render_as_code_block,
+    spool_output_if_needed,
+};
 pub(crate) use streams_helpers::{
     build_markdown_code_block, render_code_fence_blocks, resolve_stdout_tail_limit, strip_ansi_codes,
-};
-use streams_helpers::{
-    looks_like_diff_content, select_stream_lines_streaming, should_render_as_code_block, spool_output_if_needed,
 };
 
 mod diff_blocks;

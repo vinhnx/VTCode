@@ -141,6 +141,9 @@ impl DesktopView {
                 }
             }
             BackendEvent::SessionOutputResponse { request_id, result, error } => {
+                if self.handle_viewer_output_response(&request_id, result.clone(), error.clone(), cx) {
+                    return true;
+                }
                 if self
                     .session_load
                     .output_page_pending
@@ -280,6 +283,7 @@ impl DesktopView {
                 self.interrupt_cli_config_write();
                 self.interrupt_secret_save();
                 self.interrupt_armed_running_switch();
+                self.interrupt_output_requests(cx);
                 self.reset_webmcp_state(Some(webmcp::WebmcpNotice::Disconnected));
                 self.reset_update_state_on_disconnect();
                 self.fail_workspace_review(rust_i18n::t!("app.service.review_exited").to_string());
@@ -337,6 +341,7 @@ impl DesktopView {
             }
             BackendEvent::LaunchFailed(error) => {
                 self.cancel_session_load_task();
+                self.interrupt_output_requests(cx);
                 self.reset_webmcp_state(Some(webmcp::WebmcpNotice::Disconnected));
                 self.reset_update_state_on_disconnect();
                 self.fail_workspace_review(rust_i18n::t!("app.service.review_no_start").to_string());

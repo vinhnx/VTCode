@@ -254,6 +254,21 @@ impl DesktopView {
                 self.update_runtime_item_for_turn(&event.item, notification.turn_id.as_deref());
                 if accepted && matches!(event.item.details, vtcode_exec_events::ThreadItemDetails::ToolOutput(_)) {
                     self.mark_runtime_output_truncated(&row_id, &event.item.id, false);
+                    if let vtcode_exec_events::ThreadItemDetails::ToolOutput(output) = &event.item.details {
+                        let retained: HashSet<_> = self.transcript.items().map(|row| row.id.as_str()).collect();
+                        self.session_load
+                            .live_output_spools
+                            .retain(|id, _| retained.contains(id.as_str()));
+                        let row = self.transcript.position_by_id(&row_id).and_then(|i| self.transcript.get(i));
+                        if row.is_some_and(|row| row.output_item_id.as_deref().is_none_or(|id| id == event.item.id)) {
+                            if output.spool_path.is_some() {
+                                let _previous =
+                                    self.session_load.live_output_spools.insert(row_id, event.item.id.clone());
+                            } else {
+                                let _previous = self.session_load.live_output_spools.remove(&row_id);
+                            }
+                        }
+                    }
                 }
             }
             ThreadEvent::Error(event) => {

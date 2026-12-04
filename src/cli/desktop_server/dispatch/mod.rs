@@ -2,6 +2,7 @@ use super::*;
 use crate::agent::runloop::unified::stop_requests;
 
 mod lifecycle;
+mod output;
 mod steer;
 pub(super) use lifecycle::shutdown_current_session;
 #[cfg(test)]
@@ -531,43 +532,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
             };
             Ok((serde_json::to_value(result)?, false))
         }
-        method::SESSION_OUTPUT_READ => {
-            let params: protocol::SessionOutputReadParams = parse_params(&request.params)?;
-            if params.request_id.is_empty() || params.request_id.len() > 128 {
-                bail!("invalid session output request identity");
-            }
-            if params.item_id.is_empty() || params.item_id.len() > 512 {
-                bail!("invalid session output item identity");
-            }
-            let spool_path = {
-                let state = context.state.lock().await;
-                if state.session_id.as_deref() != Some(params.session_id.as_str()) {
-                    bail!("session is not selected");
-                }
-                state
-                    .restored_output_spools
-                    .get(&params.item_id)
-                    .cloned()
-                    .ok_or_else(|| anyhow!("no more captured output is available"))?
-            };
-            let workspace = context.workspace.clone();
-            let offset = params.offset;
-            let text_page =
-                tokio::task::spawn_blocking(move || read_restored_spool_page(&workspace, &spool_path, offset))
-                    .await
-                    .context("tool output page task failed")??;
-            let page = protocol::SessionOutputPage {
-                session_id: params.session_id,
-                request_id: params.request_id,
-                item_id: params.item_id,
-                offset,
-                next_offset: text_page.next_offset,
-                total_bytes: text_page.total_bytes,
-                text: text_page.text,
-                has_more: text_page.next_offset < text_page.total_bytes,
-            };
-            Ok((serde_json::to_value(page)?, false))
-        }
+        method::SESSION_OUTPUT_READ => output::read(context, request).await,
         method::MCP_APP_READ => {
             let params: protocol::McpAppReadParams = parse_params(&request.params)?;
             let result = mcp_app::read(context.workspace.clone(), params).await?;
@@ -593,6 +558,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                     state.session_options.permission_mode = state.permission_before_full_access.take();
                 }
                 state.restored_output_spools.clear();
+                state.live_output_spools.clear();
                 // Retained screenshots are session-scoped pixels: a closed
                 // session releases them so nothing resolves them afterwards.
                 crate::agent::runloop::unified::turn::tool_outcomes::handlers::computer_use::preview::clear_previews();

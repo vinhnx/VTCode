@@ -236,7 +236,8 @@ impl DesktopView {
         }
         if item.expanded {
             let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
-            let full_output = inspector::output_with_truncation_notice(&output, item.output_truncated);
+            let copy_output = output.clone();
+            let copy_truncated = item.output_truncated;
             let has_command = item.command.is_some();
             let details = div()
                 .w_full()
@@ -286,6 +287,8 @@ impl DesktopView {
                                 })
                                 .xsmall()
                                 .on_click(move |_, window, app| {
+                                    let full_output =
+                                        inspector::output_with_truncation_notice(&copy_output, copy_truncated);
                                     app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
                                         full_output.to_string(),
                                     ));
@@ -294,6 +297,31 @@ impl DesktopView {
                         )
                         .when(item.has_output() || item.has_archived_output(), |row| {
                             row.child(Self::tool_output_cta(item, cx))
+                        })
+                        .when(has_command, |row| {
+                            let id = item.id.clone();
+                            let key = format!("row:{id}");
+                            let mut handles = self.inspector.output_viewer_trigger_focus.borrow_mut();
+                            if !handles.contains_key(&key)
+                                && handles.len() >= super::super::super::transcript::MAX_TRANSCRIPT_ITEMS
+                            {
+                                let live_ids: HashSet<_> =
+                                    self.transcript.items().map(|item| item.id.as_str()).collect();
+                                handles.retain(|key, _| {
+                                    key == "inspector"
+                                        || key.strip_prefix("row:").is_some_and(|id| live_ids.contains(id))
+                                });
+                            }
+                            let focus = handles.entry(key).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone();
+                            row.child(
+                                desktop_ghost_button(format!("tool-open-output-viewer-{id}"))
+                                    .label("Open output viewer")
+                                    .xsmall()
+                                    .track_focus(&focus)
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.open_output_viewer_for(id.clone(), window, cx);
+                                    })),
+                            )
                         })
                         .when(item.is_running_tool() && item.activity_category == Some(ToolCategory::Run), |row| {
                             row.child(Self::tool_terminal_cta(item, cx))

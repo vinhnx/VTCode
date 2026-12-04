@@ -20,35 +20,18 @@ pub(crate) fn render_preview_line(
     }
 
     let line = rendered_line.unwrap_or(display_line);
-
-    if !truncate_line || display_width(line) <= MAX_LINE_LENGTH {
-        return match prefix {
-            Some(pfx) => {
-                let mut buf = String::with_capacity(pfx.len() + line.len());
-                buf.push_str(pfx);
-                buf.push_str(line);
-                renderer.line_with_override_style(
-                    fallback_style,
-                    override_style.unwrap_or(fallback_style.style()),
-                    &buf,
-                )
-            }
-            None => renderer.line_with_override_style(
-                fallback_style,
-                override_style.unwrap_or(fallback_style.style()),
-                line,
-            ),
-        };
-    }
-
-    let truncated = truncate_with_ellipsis(line, MAX_LINE_LENGTH, "...");
-    let text = if let Some(pfx) = prefix {
-        let mut buf = String::with_capacity(pfx.len() + truncated.len());
-        buf.push_str(pfx);
-        buf.push_str(&truncated);
-        buf
+    let visible = if truncate_line {
+        bounded_preview_line(line)
     } else {
-        truncated
+        Cow::Borrowed(line)
+    };
+    let text = if let Some(pfx) = prefix {
+        let mut buf = String::with_capacity(pfx.len() + visible.len());
+        buf.push_str(pfx);
+        buf.push_str(&visible);
+        Cow::Owned(buf)
+    } else {
+        visible
     };
 
     renderer.line_with_override_style(fallback_style, override_style.unwrap_or(fallback_style.style()), &text)

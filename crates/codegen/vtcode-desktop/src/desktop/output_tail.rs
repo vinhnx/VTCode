@@ -6,6 +6,8 @@ pub(super) const MAX_OUTPUT_LINES: usize = 1_000;
 pub(super) const MAX_OUTPUT_BYTES: usize = 128 * 1024;
 const COMPACT_OUTPUT_LINES: usize = 3;
 const COMPACT_OUTPUT_BYTES: usize = 4 * 1024;
+const COMMAND_PREVIEW_LINES: usize = 32;
+const COMMAND_PREVIEW_BYTES: usize = 16 * 1024;
 
 fn bounded_tail(text: &SharedString, max_bytes: usize, max_lines: usize) -> SharedString {
     let mut start = text.ceil_char_boundary(text.len().saturating_sub(max_bytes));
@@ -55,6 +57,12 @@ pub(super) fn compact_output_tail(text: &SharedString) -> SharedString {
     clean_tail(text, COMPACT_OUTPUT_BYTES, COMPACT_OUTPUT_LINES)
 }
 
+/// A command retains a useful scrollable excerpt without laying out the
+/// inspector's substantially larger tail in every expanded transcript row.
+pub(super) fn command_output_tail(text: &SharedString) -> SharedString {
+    clean_tail(text, COMMAND_PREVIEW_BYTES, COMMAND_PREVIEW_LINES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +84,23 @@ mod tests {
         assert!(tail.ends_with("界"));
         assert!(tail.len() < COMPACT_OUTPUT_BYTES + 100);
         assert_eq!(compact_output_tail(&"".into()), "");
+    }
+
+    #[test]
+    fn command_preview_preserves_short_output_and_bounds_long_output() {
+        let short: SharedString = "first\nsecond\n".into();
+        assert_eq!(command_output_tail(&short), short);
+
+        let long: SharedString = (0..100).map(|i| format!("line-{i}\n")).collect::<String>().into();
+        let preview = command_output_tail(&long);
+        assert!(!preview.contains("line-0\n"));
+        assert!(preview.contains("line-99"));
+        assert!(preview.lines().count() <= COMMAND_PREVIEW_LINES + 1);
+
+        let unicode: SharedString = format!("start{}", "界".repeat(COMMAND_PREVIEW_BYTES)).into();
+        let preview = command_output_tail(&unicode);
+        assert!(!preview.contains("start"));
+        assert!(preview.ends_with('界'));
+        assert!(preview.len() <= COMMAND_PREVIEW_BYTES + 100);
     }
 }

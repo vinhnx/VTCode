@@ -59,6 +59,8 @@ pub(crate) struct InspectorState {
     /// Historical capture pinned in the Output tab; `None` follows the newest
     /// command or tool output.
     pub(super) selected_output_id: Option<String>,
+    pub(super) output_viewer: Option<output_viewer::OutputViewer>,
+    pub(super) output_viewer_trigger_focus: RefCell<HashMap<String, FocusHandle>>,
 }
 
 impl InspectorState {
@@ -98,6 +100,8 @@ impl InspectorState {
             activity_projection_cache: None,
             output_view_cache: None,
             selected_output_id: None,
+            output_viewer: None,
+            output_viewer_trigger_focus: RefCell::new(HashMap::new()),
         }
     }
 }

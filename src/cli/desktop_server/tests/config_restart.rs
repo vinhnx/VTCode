@@ -28,7 +28,8 @@ struct LiveSession {
 impl LiveSession {
     async fn install(session_id: &str) -> Self {
         let workspace = hermetic_workspace();
-        let (context, _) = test_service_context(test_startup_context(workspace.path()), workspace.path().to_path_buf());
+        let workspace_path = vtcode_commons::canonicalize(workspace.path()).expect("canonical workspace");
+        let (context, _) = test_service_context(test_startup_context(&workspace_path), workspace_path);
         let (input, input_receiver) = mpsc::unbounded_channel();
         let (exit_sender, exit) = oneshot::channel();
         let runtime_task = tokio::spawn(std::future::pending::<()>());
@@ -79,6 +80,63 @@ impl LiveSession {
             .expect("shutdown completes before the test timeout")
             .expect("shutdown succeeds");
     }
+}
+
+#[cfg(unix)]
+#[test]
+#[serial]
+fn config_restart_preserves_live_output_and_rejects_old_runtime_events() {
+    use super::live_output::{completed, emit, read, run_on_desktop_test_thread};
+
+    run_on_desktop_test_thread(|| {
+        block_on_with_desktop_stack(async {
+            let sessions = IsolatedSessionStore::new();
+            let mut live = LiveSession::install("live-session").await;
+            let workspace = live.context.workspace.clone();
+            seed_archive(
+                sessions.path(),
+                "live-session",
+                &workspace,
+                vec![SessionMessage::from(&Message::user("hello".into()))],
+            )
+            .await;
+            let path = ".vtcode/context/tool_outputs/live.txt";
+            let file = workspace.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "captured before restart").unwrap();
+            let old_generation = uuid::Uuid::new_v4();
+            live.context.state.lock().await.runtime_generation = Some(old_generation);
+            emit(&live.context, "live-session", old_generation, vec![completed("output", Some(path))]).await;
+            assert_eq!(
+                read(&live.context, "live-session", "output", 0).await.unwrap()["text"],
+                "captured before restart"
+            );
+
+            live.restart_with(config_request("options", protocol::method::CONFIG_OPTIONS, json!({ "mode": "plan" })))
+                .await;
+            let new_generation = live.context.state.lock().await.runtime_generation.unwrap();
+            assert_ne!(old_generation, new_generation);
+            assert_eq!(
+                read(&live.context, "live-session", "output", 0).await.unwrap()["text"],
+                "captured before restart"
+            );
+            emit(
+                &live.context,
+                "live-session",
+                old_generation,
+                vec![completed("output", None), completed("stale", Some(path))],
+            )
+            .await;
+            assert_eq!(
+                read(&live.context, "live-session", "output", 0).await.unwrap()["text"],
+                "captured before restart"
+            );
+            assert!(read(&live.context, "live-session", "stale", 0).await.is_err());
+            live.shutdown_real_runtime().await;
+            assert!(live.context.state.lock().await.live_output_spools.is_empty());
+            live.runtime_task.abort();
+        })
+    });
 }
 
 #[test]

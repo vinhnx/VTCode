@@ -233,6 +233,8 @@ mod config_restart;
 mod diagnostics;
 mod exec_commands;
 mod goal;
+#[cfg(unix)]
+mod live_output;
 mod model_review;
 mod recent_prompts;
 mod secret_store;

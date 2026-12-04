@@ -295,6 +295,52 @@ fn adjacent_waits_in_different_turns_keep_distinct_rows(cx: &mut TestAppContext)
             view.project_runtime_item(&item, true);
         }
         assert_eq!(tool_rows(view).len(), 2);
+        assert_eq!(view.transcript.activity_group(0), None);
+        assert_eq!(view.transcript.activity_group(1), None);
         assert_eq!(view.restored_history.restored_activity.len(), 2);
+    });
+}
+
+#[gpui_kit::test]
+fn live_tool_rows_receive_turn_before_grouping(cx: &mut TestAppContext) {
+    use crate::desktop::transcript::TranscriptLayoutChange;
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        view.update_runtime_item_for_turn(&read_call("read-a"), Some("a"));
+        let _initial = view.transcript.take_layout_changes();
+        view.update_runtime_item_for_turn(&read_call("read-b"), Some("b"));
+        assert_eq!(view.transcript.get(1).unwrap().turn_id.as_deref(), Some("b"));
+        assert_eq!(view.transcript.activity_group(0), None);
+        assert_eq!(view.transcript.activity_group(1), None);
+        assert!(
+            !view.transcript.take_layout_changes().iter().any(|change| {
+                matches!(change, TranscriptLayoutChange::Remeasure | TranscriptLayoutChange::RemeasureItems(_))
+            }),
+            "a known different turn should not transiently form and then split a group"
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn absorbed_poll_acquires_late_canonical_turn(cx: &mut TestAppContext) {
+    use vtcode_exec_events::ToolCallStatus;
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        let mut read = read_call("read-a");
+        read.context = wait_call_in_turn("unused", "session", 1, ToolCallStatus::Completed, "a").context;
+        view.update_runtime_item_for_turn(&read, None);
+        for id in ["wait-1", "wait-2"] {
+            view.update_runtime_item_for_turn(&wait_call(id, "session", 3, ToolCallStatus::InProgress), None);
+        }
+        assert_eq!(view.transcript.activity_group(1), Some(0..2));
+
+        let updated = wait_call_in_turn("wait-2", "session", 3, ToolCallStatus::Completed, "b");
+        view.update_runtime_item_for_turn(&updated, None);
+        let survivor = view.transcript.get(1).unwrap();
+        assert_eq!(survivor.id, "wait-1");
+        assert_eq!(survivor.canonical_turn_id.as_deref(), Some("b"));
+        assert_eq!(survivor.session_poll.as_ref().unwrap().count, 2);
+        assert_eq!(view.transcript.activity_group(0), None);
+        assert_eq!(view.transcript.activity_group(1), None);
     });
 }

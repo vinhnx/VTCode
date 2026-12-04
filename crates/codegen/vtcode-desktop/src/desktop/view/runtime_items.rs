@@ -477,7 +477,12 @@ impl DesktopView {
                         let _survivor = self.transcript.upsert_session_poll(row, key);
                         return;
                     }
-                    self.upsert_live_tool_row(&id, &title, &text, &status, command.as_deref());
+                    let canonical_turn = item
+                        .context
+                        .as_deref()
+                        .map(|context| context.turn_id.as_str())
+                        .filter(|id| !id.is_empty());
+                    self.upsert_live_tool_row(&id, &title, &text, command.as_deref(), turn_id, canonical_turn);
                     if output.is_some() {
                         self.transcript.set_output(&id, output);
                     }

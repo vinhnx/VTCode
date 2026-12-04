@@ -488,6 +488,101 @@ fn completed_turn_work_log_expands_without_hiding_final(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn opened_running_command_remains_visible_after_turn_completion(cx: &mut TestAppContext) {
+    use vtcode_desktop_protocol::ThreadEventNotification;
+    use vtcode_exec_events::{ThreadEvent, TurnCompletedEvent, Usage, VersionedThreadEvent};
+    let (window, view) = open_desktop_sized(cx, 1000., 1200.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.transcript.push(TranscriptItem::new(
+                "command".into(),
+                "tool".into(),
+                "Ran cargo check".into(),
+                "in progress".into(),
+            ));
+            view.transcript.set_item_turn("command", "turn");
+            view.transcript.set_command("command", "cargo check");
+            view.transcript.set_output("command", Some("building".into()));
+            view.transcript.push(TranscriptItem::new(
+                "final".into(),
+                "assistant".into(),
+                "Agent".into(),
+                "Done".into(),
+            ));
+            view.transcript.set_item_turn("final", "turn");
+        });
+        window.render_frame(cx);
+        window.click("tool-command", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("tool-output-command").label(), Some("building"));
+        view.update(cx, |view, _| {
+            view.handle_thread_event(ThreadEventNotification {
+                session_id: "session".into(),
+                turn_id: Some("turn".into()),
+                event: VersionedThreadEvent::new(ThreadEvent::TurnCompleted(TurnCompletedEvent {
+                    final_response_item_id: Some(Box::new("final".into())),
+                    completed_at: None,
+                    usage: Usage::default(),
+                    in_progress_exec_sessions: Vec::new(),
+                })),
+            });
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Activity"));
+        assert_eq!(window.find("tool-output-command").label(), Some("building"));
+        assert!(window.try_find("message-body-final").is_some());
+        window.click("turn-work-turn", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("tool-output-command").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn later_turn_activity_is_not_hidden_by_earlier_turn(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1000., 1200.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            for (id, role, turn) in [
+                ("final-a", "assistant", "a"),
+                ("a-1", "tool", "a"),
+                ("a-2", "tool", "a"),
+                ("b-1", "tool", "b"),
+                ("b-2", "tool", "b"),
+            ] {
+                let mut row = TranscriptItem::new(id.into(), role.into(), id.into(), "completed".into());
+                row.turn_id = Some(turn.into());
+                view.transcript.push(row);
+            }
+            view.transcript.complete_turn_group("a", "final-a");
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("turn-work-a").label(), Some("Expand Activity"));
+        assert_eq!(window.find("activity-group-b-1").checked(), Some(false));
+        view.read_with(cx, |view, _| {
+            assert!(!DesktopView::transcript_row_visible(view.transcript.get(2).unwrap()));
+            assert!(DesktopView::transcript_row_visible(view.transcript.get(3).unwrap()));
+            assert!(!DesktopView::transcript_row_visible(view.transcript.get(4).unwrap()));
+        });
+        view.update(cx, |view, cx| {
+            view.transcript_view.keyboard_focused_message = Some("a-1".into());
+            view.move_transcript_focus(true, cx);
+            assert_eq!(view.transcript_view.keyboard_focused_message.as_deref(), Some("b-1"));
+        });
+        window.click("activity-group-b-1", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("tool-b-2").is_some());
+        assert!(window.try_find("tool-a-2").is_none());
+        view.update(cx, |view, cx| {
+            assert!(DesktopView::transcript_row_visible(view.transcript.get(4).unwrap()));
+            view.move_transcript_focus(true, cx);
+            assert_eq!(view.transcript_view.keyboard_focused_message.as_deref(), Some("b-2"));
+        });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn completed_turn_without_final_groups_around_newest_message(cx: &mut TestAppContext) {
     use vtcode_desktop_protocol::ThreadEventNotification;
     use vtcode_exec_events::{PlanDeltaEvent, ThreadEvent, TurnCompletedEvent, Usage, VersionedThreadEvent};
