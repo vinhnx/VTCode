@@ -498,6 +498,7 @@ pub(super) fn resolve_tool_tail(
     id: &str,
     output: &SharedString,
     revision: u64,
+    command: bool,
     cache: &mut HashMap<String, ToolTailCacheEntry>,
 ) -> SharedString {
     if let Some(entry) = cache.get(id)
@@ -505,7 +506,11 @@ pub(super) fn resolve_tool_tail(
     {
         return entry.tail.clone();
     }
-    let tail = compact_output_tail(output);
+    let tail = if command {
+        display_output_tail(output)
+    } else {
+        compact_output_tail(output)
+    };
     cache.retain(|_, entry| entry.transcript_revision == revision);
     let _previous =
         cache.insert(id.to_string(), ToolTailCacheEntry { transcript_revision: revision, tail: tail.clone() });

@@ -37,6 +37,7 @@ impl Transcript {
                     item.activity_grouped = false;
                     item.activity_group_head = false;
                     item.activity_expanded = false;
+                    item.activity_disclosure_changed = false;
                     item.activity_group_summary = ActivityGroupSummary::default();
                 }
                 start += 1;
@@ -48,6 +49,7 @@ impl Transcript {
                 end += 1;
             }
             let expanded = self.items.get(start).is_some_and(|item| item.activity_expanded);
+            let disclosure_changed = self.items.get(start).is_some_and(|item| item.activity_disclosure_changed);
             let mut summary = ActivityGroupSummary::default();
             for item in self.items.range(start..end) {
                 summary.add_status(ToolActivityStatus::from_text(&item.text));
@@ -57,6 +59,7 @@ impl Transcript {
                     item.activity_grouped = end - start > 1;
                     item.activity_group_head = end - start > 1 && index == start;
                     item.activity_expanded = end - start > 1 && expanded;
+                    item.activity_disclosure_changed = end - start > 1 && disclosure_changed;
                     item.activity_group_summary = if index == start {
                         summary
                     } else {
@@ -88,6 +91,7 @@ impl Transcript {
         if let Some(index) = index {
             if let Some(item) = self.items.get_mut(index) {
                 item.expanded.toggle();
+                item.tool_disclosure_changed = true;
             }
             self.bump_revision();
             self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);

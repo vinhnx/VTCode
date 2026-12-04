@@ -747,6 +747,7 @@ mod change_card_alignment;
 mod changelog_viewer;
 mod chat_width;
 mod cli_handoff;
+mod command_output_view;
 mod composer_alignment;
 mod composer_font_scale;
 mod composer_highlight;

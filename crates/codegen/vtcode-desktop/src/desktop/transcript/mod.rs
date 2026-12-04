@@ -521,6 +521,7 @@ impl Transcript {
             head.activity_group_head = true;
             item.activity_grouped = true;
             item.activity_expanded = head.activity_expanded;
+            item.activity_disclosure_changed = head.activity_disclosure_changed;
             item.activity_group_summary = ActivityGroupSummary::default();
         }
         self.trailing_tool_group_start = if item_is_tool {
@@ -685,6 +686,7 @@ impl Transcript {
                 item.has_list = existing.has_list;
             }
             item.expanded = existing.expanded;
+            item.tool_disclosure_changed = existing.tool_disclosure_changed;
             // Per-surface disclosures are reader state, not projected content:
             // a streaming status/output update must not collapse a command or
             // output the reader deliberately opened.
@@ -709,6 +711,7 @@ impl Transcript {
             item.turn_files_incomplete = existing.turn_files_incomplete;
             item.turn_files_offset = existing.turn_files_offset;
             item.activity_expanded = existing.activity_expanded;
+            item.activity_disclosure_changed = existing.activity_disclosure_changed;
             item.activity_grouped = existing.activity_grouped;
             item.activity_group_head = existing.activity_group_head;
             item.activity_group_summary = existing.activity_group_summary;

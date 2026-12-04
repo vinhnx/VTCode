@@ -477,24 +477,7 @@ impl DesktopView {
                         let _survivor = self.transcript.upsert_session_poll(row, key);
                         return;
                     }
-                    // Carry stamped edit totals across re-projections: the fresh
-                    // gist never carries the suffix, so suffixing here cannot
-                    // double-append.
-                    let carried = self
-                        .transcript
-                        .position_by_id(&id)
-                        .and_then(|index| self.transcript.get(index))
-                        .and_then(|row| row.edit_totals);
-                    let title = match carried {
-                        Some(EditTotals { additions, deletions }) => {
-                            Transcript::title_with_edit_stats(&title, additions, deletions)
-                        }
-                        None => title,
-                    };
-                    self.append_or_update_item(id.clone(), TranscriptRole::Tool.as_str(), &title, &text, true);
-                    if let Some(command) = command.as_deref() {
-                        self.transcript.set_command(&id, command);
-                    }
+                    self.upsert_live_tool_row(&id, &title, &text, &status, command.as_deref());
                     if output.is_some() {
                         self.transcript.set_output(&id, output);
                     }
@@ -509,9 +492,6 @@ impl DesktopView {
                     }
                     if ToolCategory::from_details(details) == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);
-                    }
-                    if let Some(EditTotals { additions, deletions }) = carried {
-                        self.transcript.set_edit_totals(&id, additions, deletions);
                     }
                 }
             }

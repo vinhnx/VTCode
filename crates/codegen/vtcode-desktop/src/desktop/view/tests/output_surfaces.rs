@@ -385,7 +385,7 @@ fn output_surfaces_never_show_the_structured_envelope(cx: &mut TestAppContext) {
         assert!(window.try_find("tool-output-structured-command-structured").is_none());
         // …and labels plus copies carry the same human text.
         assert_eq!(window.find("output-body").label(), Some("command output"));
-        assert!(window.try_find("tool-output-structured-command").is_none());
+        assert_eq!(window.find("tool-output-structured-command").label(), Some("command output"));
         window.click("copy-output", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("command output"));
     })
@@ -410,7 +410,7 @@ fn output_surfaces_leave_truncated_structured_json_as_plain_text(cx: &mut TestAp
         assert!(window.try_find("output-body-structured").is_none());
         assert!(window.try_find("tool-output-truncated-output-structured").is_none());
         assert_eq!(window.find("output-body").label(), Some(output));
-        assert!(window.try_find("tool-output-truncated-output").is_none());
+        assert_eq!(window.find("tool-output-truncated-output").label(), Some(output));
     })
     .unwrap();
 }

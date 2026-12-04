@@ -223,7 +223,13 @@ impl DesktopView {
         let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
         let id = item.id.clone();
         let revision = self.transcript.revision();
-        Some(inspector::resolve_tool_tail(&id, &output, revision, &mut self.tool_tail_cache))
+        Some(inspector::resolve_tool_tail(
+            &id,
+            &output,
+            revision,
+            item.command.is_some(),
+            &mut self.tool_tail_cache,
+        ))
     }
 
     pub(super) fn render_inspector_files_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {

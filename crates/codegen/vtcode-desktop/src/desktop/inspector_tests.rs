@@ -424,21 +424,21 @@ fn tool_tail_resolver_hits_revisions_and_prunes_stale_rows() {
     let long_output: SharedString = format!("first\n{}", "x".repeat(200_000)).into();
 
     // First resolve computes; the repeat at the same revision hits.
-    let first = resolve_tool_tail("tool-1", &long_output, 5, &mut cache);
+    let first = resolve_tool_tail("tool-1", &long_output, 5, false, &mut cache);
     assert_eq!(first, compact_output_tail(&long_output));
-    let second = resolve_tool_tail("tool-1", &long_output, 5, &mut cache);
+    let second = resolve_tool_tail("tool-1", &long_output, 5, false, &mut cache);
     assert_eq!(second, first);
     assert_eq!(cache.len(), 1, "hits must not duplicate entries");
 
     // A new revision recomputes and prunes the stale entry.
     let short_output: SharedString = "done".into();
-    let third = resolve_tool_tail("tool-1", &short_output, 6, &mut cache);
+    let third = resolve_tool_tail("tool-1", &short_output, 6, false, &mut cache);
     assert_eq!(third, short_output);
     assert_eq!(cache.len(), 1, "stale revisions must be pruned");
     assert_eq!(cache["tool-1"].transcript_revision, 6);
 
     // Distinct expanded rows coexist at one revision.
-    let other = resolve_tool_tail("tool-2", &short_output, 6, &mut cache);
+    let other = resolve_tool_tail("tool-2", &short_output, 6, false, &mut cache);
     assert_eq!(other, short_output);
     assert_eq!(cache.len(), 2);
 }

@@ -11,6 +11,13 @@ use super::*;
 
 /// Command lines shown before the reader opts into the full command.
 const COLLAPSED_COMMAND_LINES: usize = 3;
+const OUTPUT_LINE_HEIGHT: f32 = 1.25;
+const OUTPUT_VISIBLE_LINES: f32 = 8.0;
+
+fn scroll_command_output(scroll: &ScrollHandle, target: Pixels) {
+    let offset = scroll.offset();
+    scroll.set_offset(point(offset.x, target.clamp(-scroll.max_offset().y, px(0.))));
+}
 
 /// What the card paints, plus whether a disclosure is needed. Derived in one
 /// pass over the command so the preview and the disclosure cannot disagree
@@ -52,6 +59,132 @@ pub(super) fn prompt_command(visible: &str) -> String {
 }
 
 impl DesktopView {
+    pub(super) fn command_output_scroll(
+        &mut self,
+        index: usize,
+        output: Option<&gpui_kit::SharedString>,
+        cx: &mut Context<Self>,
+    ) -> Option<(ScrollHandle, FocusHandle)> {
+        let item = self.transcript.get(index)?;
+        if item.command.is_none() || !item.expanded {
+            return None;
+        }
+        let output = output?;
+        let id = item.id.clone();
+        if !self.transcript_view.command_output_scrolls.contains_key(&id)
+            && self.transcript_view.command_output_scrolls.len() >= super::super::transcript::MAX_TRANSCRIPT_ITEMS
+        {
+            let live_ids: HashSet<_> = self.transcript.items().map(|item| item.id.as_str()).collect();
+            self.transcript_view
+                .command_output_scrolls
+                .retain(|id, _| live_ids.contains(id.as_str()));
+        }
+        let state = self.transcript_view.command_output_scrolls.entry(id).or_insert_with(|| {
+            transcript_view_state::CommandOutputScroll {
+                handle: ScrollHandle::default(),
+                focus: cx.focus_handle().tab_stop(true),
+                seen: None,
+            }
+        });
+        if state.seen.as_ref() != Some(output) {
+            let pinned = state.handle.offset().y + state.handle.max_offset().y <= px(1.);
+            if pinned {
+                state.handle.scroll_to_bottom();
+            }
+            state.seen = Some(output.clone());
+        }
+        Some((state.handle.clone(), state.focus.clone()))
+    }
+
+    pub(super) fn render_command_output(
+        &self,
+        item: &TranscriptItem,
+        output: gpui_kit::SharedString,
+        scroll: &(ScrollHandle, FocusHandle),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let output = inspector::output_with_truncation_notice(&output, item.output_truncated);
+        let font_size = cx.theme().mono_font_size;
+        // GPUI rounds resolved line heights to pixels before laying out text.
+        let line_height = (font_size * OUTPUT_LINE_HEIGHT).round();
+        let (scroll, focus) = scroll;
+        let keyboard_scroll = scroll.clone();
+        let focus_color = cx.theme().colors.accent.opacity(0.2);
+        div()
+            .id(format!("tool-output-{}", item.id))
+            .lock_scroll_axis()
+            .test_support()
+            .role(gpui_kit::Role::Label)
+            .aria_label(output.clone())
+            .track_focus(focus)
+            .focus_visible(move |style| style.bg(focus_color))
+            .on_action({
+                let scroll = scroll.clone();
+                cx.listener(move |_, _: &TranscriptPrevious, _, cx| {
+                    scroll_command_output(&scroll, scroll.offset().y + line_height);
+                    cx.notify();
+                })
+            })
+            .on_action({
+                let scroll = scroll.clone();
+                cx.listener(move |_, _: &TranscriptNext, _, cx| {
+                    scroll_command_output(&scroll, scroll.offset().y - line_height);
+                    cx.notify();
+                })
+            })
+            .on_action({
+                let scroll = scroll.clone();
+                cx.listener(move |_, _: &TranscriptFirst, _, cx| {
+                    scroll_command_output(&scroll, px(0.));
+                    cx.notify();
+                })
+            })
+            .on_action({
+                let scroll = scroll.clone();
+                cx.listener(move |_, _: &TranscriptLast, _, cx| {
+                    scroll_command_output(&scroll, -scroll.max_offset().y);
+                    cx.notify();
+                })
+            })
+            .on_key_down(cx.listener(move |_, event: &KeyDownEvent, _, cx| {
+                let modifiers = event.keystroke.modifiers;
+                if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+                    return;
+                }
+                let max = keyboard_scroll.max_offset().y;
+                if max <= px(0.) {
+                    return;
+                }
+                let offset = keyboard_scroll.offset();
+                let next = match key::Named::parse(event.keystroke.key.as_str()) {
+                    Some(key::Named::Up) => offset.y + line_height,
+                    Some(key::Named::Down) => offset.y - line_height,
+                    Some(key::Named::PageUp) => offset.y + line_height * OUTPUT_VISIBLE_LINES,
+                    Some(key::Named::PageDown) => offset.y - line_height * OUTPUT_VISIBLE_LINES,
+                    Some(key::Named::Home) => px(0.),
+                    Some(key::Named::End) => -max,
+                    _ => return,
+                };
+                scroll_command_output(&keyboard_scroll, next);
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .w_full()
+            .min_w_0()
+            .pl_1()
+            .mt_1()
+            .max_h(line_height * OUTPUT_VISIBLE_LINES)
+            .track_scroll(scroll)
+            .overflow_y_scroll()
+            .vertical_scrollbar(scroll)
+            .whitespace_normal()
+            .font_family(cx.theme().mono_font_family.clone())
+            .text_size(font_size)
+            .line_height(line_height)
+            .text_color(themes::muted_text(&cx.theme().colors))
+            .child(render_output_text(&output))
+    }
+
     pub(super) fn render_tool_command(
         &self,
         item: &TranscriptItem,

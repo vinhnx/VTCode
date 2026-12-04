@@ -7,6 +7,7 @@ impl DesktopView {
         &self,
         item: &TranscriptItem,
         tool_tail: Option<gpui_kit::SharedString>,
+        command_scroll: Option<(ScrollHandle, FocusHandle)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors;
@@ -251,7 +252,7 @@ impl DesktopView {
                         .flex()
                         .justify_end()
                         .gap(themes::layout::gap::COMPACT)
-                        .when(item.shows_inline_tail(), |row| {
+                        .when(item.shows_inline_tail() && !has_command, |row| {
                             let label = rust_i18n::t!(if item.output_expanded {
                                 "app.transcript.hide_details"
                             } else {
@@ -298,7 +299,14 @@ impl DesktopView {
                             row.child(Self::tool_terminal_cta(item, cx))
                         }),
                 )
-                .when(item.shows_inline_tail(), |details| {
+                .when(item.shows_inline_tail() && has_command, |details| {
+                    if let (Some(output), Some(scroll)) = (tool_tail.as_ref(), command_scroll.as_ref()) {
+                        details.child(self.render_command_output(item, output.clone(), scroll, cx))
+                    } else {
+                        details
+                    }
+                })
+                .when(item.shows_inline_tail() && !has_command, |details| {
                     let output_excerpt = inspector::output_with_truncation_notice(
                         &tool_tail.unwrap_or_else(|| inspector::compact_output_tail(&output)),
                         item.output_truncated,

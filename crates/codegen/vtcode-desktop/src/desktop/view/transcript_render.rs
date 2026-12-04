@@ -34,6 +34,43 @@ impl DesktopView {
         ));
     }
 
+    pub(super) fn upsert_live_tool_row(
+        &mut self,
+        id: &str,
+        title: &str,
+        text: &str,
+        status: &str,
+        command: Option<&str>,
+    ) {
+        // Fresh projections omit edit totals, so retain the existing suffix.
+        let carried = self
+            .transcript
+            .position_by_id(id)
+            .and_then(|index| self.transcript.get(index))
+            .and_then(|row| row.edit_totals);
+        let title = match carried {
+            Some(EditTotals { additions, deletions }) => Transcript::title_with_edit_stats(title, additions, deletions),
+            None => title.to_owned(),
+        };
+        let reveal_command = command.is_some()
+            && ActivityState::from_status(status) == ActivityState::Running
+            && self
+                .transcript
+                .position_by_id(id)
+                .and_then(|index| self.transcript.get(index))
+                .is_none_or(|row| row.command.is_none());
+        self.append_or_update_item(id.to_owned(), TranscriptRole::Tool.as_str(), &title, text, true);
+        if let Some(EditTotals { additions, deletions }) = carried {
+            self.transcript.set_edit_totals(id, additions, deletions);
+        }
+        if let Some(command) = command {
+            self.transcript.set_command(id, command);
+        }
+        if reveal_command {
+            let _revealed = self.transcript.reveal_running_command(id);
+        }
+    }
+
     pub(super) fn load_history(&mut self, history: Vec<TranscriptItem>) {
         self.reset_session_state();
         self.transcript.replace_prepared(history);
@@ -353,6 +390,7 @@ impl DesktopView {
         // Resolve the tail before borrowing the row for render: the cache
         // needs `&mut self` while the row borrows the transcript.
         let tool_tail = self.expanded_tool_tail(index);
+        let command_scroll = self.command_output_scroll(index, tool_tail.as_ref(), cx);
         let Some(item) = self.transcript.get(index) else {
             return div().into_any_element();
         };
@@ -426,7 +464,9 @@ impl DesktopView {
             .flex_col()
             .children(turn_header)
             .when(show_turn_item, |column| column.children(group_header))
-            .when(show_item, |column| column.child(self.render_transcript_item(item, tool_tail.clone(), cx)))
+            .when(show_item, |column| {
+                column.child(self.render_transcript_item(item, tool_tail.clone(), command_scroll.clone(), cx))
+            })
             .when(!item.turn_files.is_empty(), |column| {
                 column.child(
                     div()
@@ -542,13 +582,14 @@ impl DesktopView {
         &self,
         item: &TranscriptItem,
         tool_tail: Option<gpui_kit::SharedString>,
+        command_scroll: Option<(ScrollHandle, FocusHandle)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if item.is_notice() {
             return self.render_notice_item(item, cx);
         }
         if item.is_tool() {
-            return self.render_tool_item(item, tool_tail, cx);
+            return self.render_tool_item(item, tool_tail, command_scroll, cx);
         }
         if item.is_diff() {
             return self.render_diff_item(item, cx);

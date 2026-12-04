@@ -6,6 +6,12 @@
 
 use super::*;
 
+pub(super) struct CommandOutputScroll {
+    pub(super) handle: ScrollHandle,
+    pub(super) focus: FocusHandle,
+    pub(super) seen: Option<gpui_kit::SharedString>,
+}
+
 /// Retained per-view state owned by `DesktopView` as `transcript_view`; field
 /// doc comments carry the invariants.
 pub(crate) struct TranscriptViewState {
@@ -32,6 +38,7 @@ pub(crate) struct TranscriptViewState {
     /// Message id under the pointer; reveals its row actions. Cleared on
     /// session switch.
     pub(super) hovered_message: Option<String>,
+    pub(super) command_output_scrolls: HashMap<String, CommandOutputScroll>,
 }
 
 impl TranscriptViewState {
@@ -45,6 +52,7 @@ impl TranscriptViewState {
             transcript_flash: None,
             transcript_flash_generation: 0,
             hovered_message: None,
+            command_output_scrolls: HashMap::new(),
         }
     }
 }
