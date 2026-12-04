@@ -75,6 +75,10 @@ impl DesktopView {
         // Expansion is derived from the live draft, not from an edit event:
         // programmatic drafts and width changes take the same path as typing.
         let (composer_expanded, composer_auto_expanded) = self.composer_expansion(cx);
+        // The accent ring turns the otherwise borderless composer into a
+        // contained surface. Its content must then inset from the ring so the
+        // draft and the action row clear the border and its rounded corners.
+        let composer_highlighted = self.computer_use_running() || composer_auto_expanded;
         // Borderless on the transcript spine: the panel carries no horizontal
         // pad of its own, so the draft starts exactly where assistant body
         // text starts. The outer centering wrapper below owns the narrow-
@@ -683,11 +687,16 @@ impl DesktopView {
                             // state and an auto-expanded draft: the tall
                             // surface must announce itself without relying on
                             // the tiny toggle glyph alone.
-                            .when(self.computer_use_running() || composer_auto_expanded, |frame| {
+                            .when(composer_highlighted, |frame| {
                                 frame
                                     .border_1()
                                     .border_color(cx.theme().colors.primary)
                                     .rounded(cx.theme().radius_lg)
+                                    // One inset for every framed child: the
+                                    // draft group and the computer-use badge
+                                    // row above it both clear the ring.
+                                    .px_3()
+                                    .pb_1()
                             })
                             .child({
                                 let group = InputGroup::new("message-composer")

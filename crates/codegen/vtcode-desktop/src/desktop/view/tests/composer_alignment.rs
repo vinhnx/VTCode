@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop::preferences::ChatWidth;
 use gpui_kit::component::theme::Theme;
 
 /// Zen without a workspace (the reported screenshot): the context row above
@@ -302,6 +303,118 @@ fn composer_button_row_stays_aligned_in_normal_mode(cx: &mut TestAppContext) {
                     );
                 }
             }
+        })
+        .unwrap();
+    }
+}
+
+/// The accent ring is a real edge. While it is painted the draft group and
+/// its action row inset from the ring instead of hugging the border (the
+/// reported screenshot had text ~4px and the send button ~2px from it). The
+/// borderless idle composer keeps the transcript spine, so the inset is
+/// conditional and scales with the UI font.
+#[gpui_kit::test]
+fn composer_highlight_insets_content_from_the_ring(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    // Match the reported screenshot: a wide column keeps the action row on
+    // one line, so the send button really does own the trailing edge.
+    view.update(cx, |view, cx| {
+        view.pane_layout.sidebar_open = false;
+        view.inspector.inspector_open = false;
+        view.set_chat_width(ChatWidth::FullExtend, cx);
+    });
+    for base_size in [14., 24.] {
+        cx.update(|cx| {
+            Theme::update(cx, |theme| {
+                theme.font_size = px(base_size);
+            });
+        });
+        cx.update_window(window, |_, window, cx| {
+            // Reset to the borderless surface before each zoom pass.
+            view.update(cx, |view, cx| {
+                view.composer_panel
+                    .composer
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+            });
+            window.render_frame(cx);
+            let (_, auto) = view.read(cx).composer_expansion(cx);
+            assert!(!auto, "empty draft must not engage the accent ring");
+            let group = window.find("message-composer").bounds();
+            let attach = window.find("attach-files").bounds();
+            let addon = window.find("composer-actions").bounds();
+            assert!(
+                (attach.left() - group.left()).abs() <= px(1.),
+                "idle content starts on the spine at {base_size}px: attach={attach:?} group={group:?}"
+            );
+            assert!(
+                (addon.left() - group.left()).abs() <= px(1.),
+                "idle action row starts on the group edge at {base_size}px: addon={addon:?} group={group:?}"
+            );
+            assert!(
+                (group.right() - addon.right()).abs() <= px(1.),
+                "idle action row ends on the frame edge at {base_size}px: addon={addon:?} group={group:?}"
+            );
+
+            // A long draft auto-expands and paints the accent ring.
+            let long = (1..=8).map(|line| format!("line {line}")).collect::<Vec<_>>().join("\n");
+            view.update(cx, |view, cx| {
+                view.composer_panel
+                    .composer
+                    .update(cx, |input, cx| input.set_value(long.as_str(), window, cx));
+            });
+            window.render_frame(cx);
+            let (expanded, auto) = view.read(cx).composer_expansion(cx);
+            assert!(expanded && auto, "long draft engages the accent ring");
+            let frame = window.find("message-composer-frame").bounds();
+            let group = window.find("message-composer").bounds();
+            let attach = window.find("attach-files").bounds();
+            let addon = window.find("composer-actions").bounds();
+            let send = window.find("send-prompt").bounds();
+            // `px_3()` = 0.75rem of inner padding owned by the framed surface.
+            // The group fills the ring's content box (inside its 1px border),
+            // so both group edges are inset by the border plus that padding.
+            let inset = px(window.rem_size().as_f32() * 0.75 + 1.);
+            assert!(
+                (group.left() - frame.left() - inset).abs() <= px(1.),
+                "ring insets the leading edge at {base_size}px: group={group:?} frame={frame:?} inset={inset:?}"
+            );
+            assert!(
+                (frame.right() - group.right() - inset).abs() <= px(1.),
+                "ring insets the trailing edge at {base_size}px: group={group:?} frame={frame:?} inset={inset:?}"
+            );
+            assert!(
+                (addon.left() - group.left()).abs() <= px(1.),
+                "action row fills the inset group at {base_size}px: addon={addon:?} group={group:?}"
+            );
+            assert!(
+                (group.right() - addon.right()).abs() <= px(1.),
+                "action row ends on the inset group edge at {base_size}px: addon={addon:?} group={group:?}"
+            );
+            assert!(
+                (attach.left() - addon.left()).abs() <= px(1.),
+                "leading action follows the inset spine at {base_size}px: attach={attach:?} addon={addon:?}"
+            );
+            assert!(
+                (send.right() - addon.right()).abs() <= px(1.),
+                "send owns the inset trailing edge at {base_size}px: send={send:?} addon={addon:?}"
+            );
+            // Both ends clear the ring itself.
+            assert!(
+                attach.left() - frame.left() >= inset,
+                "leading action clears the ring at {base_size}px: attach={attach:?} frame={frame:?}"
+            );
+            assert!(
+                frame.right() - send.right() >= inset,
+                "send clears the ring at {base_size}px: send={send:?} frame={frame:?}"
+            );
+            // The frame adds `pb_1()` on top of the group's `pb_1()`; the
+            // action row clears the bottom border instead of sitting against it.
+            let bottom_gap = frame.bottom() - addon.bottom();
+            assert!(
+                (bottom_gap - (px(window.rem_size().as_f32() * 0.5) + px(1.))).abs() <= px(2.),
+                "action row clears the bottom ring at {base_size}px: gap={bottom_gap:?} frame={frame:?} addon={addon:?}"
+            );
         })
         .unwrap();
     }
