@@ -1,0 +1,27 @@
+"""Regression coverage for the Conventional Commits subject gate."""
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+SCRIPTS = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location(
+    "check_commit_msg", SCRIPTS / "check_commit_msg.py"
+)
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+class SubjectTests(unittest.TestCase):
+    def test_valid_types_accepted(self):
+        for subject in ("feat(scope): add thing", "fix: repair bug", "chore(release): 1.2.3"):
+            with self.subTest(subject=subject):
+                self.assertIsNone(module.check_subject(subject))
+    def test_invalid_subjects_rejected(self):
+        for subject in ("", "bad commit here", "bench: run numbers"):
+            with self.subTest(subject=subject):
+                self.assertIsNotNone(module.check_subject(subject))
+    def test_automation_subjects_excluded(self):
+        for subject in ("Bump version to 1.2.3", "Merge pull request #1 from foo", "Update README"):
+            with self.subTest(subject=subject):
+                self.assertIsNone(module.check_subject(subject))
+if __name__ == "__main__":
+    unittest.main()
