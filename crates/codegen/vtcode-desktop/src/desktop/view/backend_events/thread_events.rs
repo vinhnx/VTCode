@@ -232,11 +232,18 @@ impl DesktopView {
                         .transcript
                         .position_by_id(&row_id)
                         .and_then(|index| self.transcript.get(index));
+                    let pending = row
+                        .and_then(|row| row.pending_tool_output.as_ref())
+                        .filter(|pending| pending.capture_id == item.id);
                     let row =
                         row.filter(|row| row.id == item.id || row.output_item_id.as_deref() == Some(item.id.as_str()));
-                    let previous = row.and_then(|row| row.output.as_deref()).unwrap_or_default();
+                    let previous = pending
+                        .map(|pending| pending.text.as_ref())
+                        .or_else(|| row.and_then(|row| row.output.as_deref()))
+                        .unwrap_or_default();
                     truncated = Some(
-                        row.is_some_and(|row| row.output_truncated)
+                        pending.is_some_and(|pending| pending.truncated)
+                            || row.is_some_and(|row| row.output_truncated)
                             || previous.len().saturating_add(output.output.len()) > LIVE_OUTPUT_LIMIT,
                     );
                     output.output = bounded_output_chunk(previous, &output.output);
@@ -245,6 +252,25 @@ impl DesktopView {
                 }
                 self.update_runtime_item_for_turn(&item, notification.turn_id.as_deref());
                 if accepted && let Some(truncated) = truncated {
+                    if let vtcode_exec_events::ThreadItemDetails::ToolOutput(output) = &item.details {
+                        let keep_pending = output.is_delta == Some(true)
+                            && !output.output.is_empty()
+                            && output.output.trim().is_empty()
+                            && self
+                                .transcript
+                                .position_by_id(&row_id)
+                                .and_then(|index| self.transcript.get(index))
+                                .is_some_and(|row| {
+                                    row.session_poll.is_some()
+                                        && row.output_item_id.as_deref().is_some_and(|id| id != item.id)
+                                });
+                        let pending = keep_pending.then(|| super::super::super::transcript::PendingToolOutput {
+                            capture_id: item.id.clone(),
+                            text: output.output.clone().into(),
+                            truncated,
+                        });
+                        self.transcript.set_pending_tool_output(&row_id, pending);
+                    }
                     self.mark_runtime_output_truncated(&row_id, &item.id, truncated);
                 }
             }
@@ -253,6 +279,7 @@ impl DesktopView {
                 let accepted = self.accepts_runtime_item_turn(&event.item, &row_id, notification.turn_id.as_deref());
                 self.update_runtime_item_for_turn(&event.item, notification.turn_id.as_deref());
                 if accepted && matches!(event.item.details, vtcode_exec_events::ThreadItemDetails::ToolOutput(_)) {
+                    self.transcript.set_pending_tool_output(&row_id, None);
                     self.mark_runtime_output_truncated(&row_id, &event.item.id, false);
                     if let vtcode_exec_events::ThreadItemDetails::ToolOutput(output) = &event.item.details {
                         let retained: HashSet<_> = self.transcript.items().map(|row| row.id.as_str()).collect();

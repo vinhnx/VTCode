@@ -182,10 +182,10 @@ keeps that name across session-list refreshes. The session list reloads whenever
 the current session through `session/close` without starting a replacement.
 The transcript follows new output while it is at the latest position and preserves the reader's position after they
 scroll upward.
-New running commands open in the transcript with live stdout and stderr. Their output viewport follows the latest
-eight lines; scroll or use the keyboard to read earlier captured output without interrupting the stream. Collapsing a
-command stays in effect during its updates. The inline capture is bounded; use the output viewer for the full available
-capture.
+Running commands start compact; expand a command and its activity group, if present, to see live stdout and stderr.
+The output viewport follows the latest eight lines; scroll or use the keyboard to read earlier captured output without
+interrupting the stream. Disclosure choices persist during updates. The inline capture is bounded; use the output viewer
+for the full available capture.
 
 New Thread immediately shows a transition while the previous session closes, and the draft remains editable; a
 replacement runtime starts only when the first prompt is submitted. Attached sources remain available throughout.

@@ -139,14 +139,15 @@ impl DesktopView {
                 let row_is_poll = row.session_poll.is_some();
                 // A whitespace-only first chunk must survive until the next
                 // delta, even though a settled blank capture has no output.
-                let human = human_output_option(&output.output).or_else(|| {
-                    (row.command.is_some()
+                let human = human_output_option(&output.output);
+                let keep_previous = keep_previous_poll_capture(row, &item.id, human.is_none());
+                let human = human.or_else(|| {
+                    (!keep_previous
                         && output.is_delta == Some(true)
                         && !output.output.is_empty()
                         && output.output.trim().is_empty())
                     .then(|| output.output.clone())
                 });
-                let keep_previous = keep_previous_poll_capture(row, &item.id, human.is_none());
                 let title = row.title.to_string();
                 let payload = activity_payload(&row.text);
                 let status = describe_activity(&item.details, None).1;

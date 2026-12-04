@@ -1,6 +1,14 @@
 use super::*;
 
 impl Transcript {
+    pub(in crate::desktop) fn set_pending_tool_output(&mut self, id: &str, pending: Option<PendingToolOutput>) {
+        if let Some(index) = self.position_by_id(id)
+            && let Some(item) = self.items.get_mut(index)
+        {
+            item.pending_tool_output = pending;
+        }
+    }
+
     pub(in crate::desktop) fn set_output_identity(&mut self, id: &str, output_id: Option<&str>) {
         if let Some(index) = self.position_by_id(id)
             && let Some(item) = self.items.get_mut(index)

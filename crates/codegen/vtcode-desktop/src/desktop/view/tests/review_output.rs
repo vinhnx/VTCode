@@ -161,6 +161,8 @@ fn merged_shell_row_opens_its_canonical_capture(cx: &mut TestAppContext) {
             );
         });
         window.render_frame(cx);
+        window.click("tool-call", cx);
+        window.render_frame(cx);
         window.click("tool-open-output-call", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).inspector.selected_output_id.as_deref(), Some("capture"));

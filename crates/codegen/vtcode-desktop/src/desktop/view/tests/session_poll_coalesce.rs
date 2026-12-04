@@ -135,12 +135,14 @@ fn coalesced_wait_output_lands_on_the_surviving_row(cx: &mut TestAppContext) {
             item: wait_output("wait-1:output", "wait-1", "previous capture"),
         })));
         complete_wait(view, "wait-2", "run-1", 8);
-        let mut delta = wait_output("wait-2:output", "wait-2", "first chunk");
-        if let ThreadItemDetails::ToolOutput(output) = &mut delta.details {
-            output.is_delta = Some(true);
+        for chunk in ["  ", "first chunk"] {
+            let mut delta = wait_output("wait-2:output", "wait-2", chunk);
+            if let ThreadItemDetails::ToolOutput(output) = &mut delta.details {
+                output.is_delta = Some(true);
+            }
+            view.handle_thread_event(notify(ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: delta })));
         }
-        view.handle_thread_event(notify(ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: delta })));
-        assert_eq!(view.transcript.get(0).unwrap().output.as_deref(), Some("first chunk"));
+        assert_eq!(view.transcript.get(0).unwrap().output.as_deref(), Some("  first chunk"));
         view.handle_thread_event(notify(ThreadEvent::ItemCompleted(ItemCompletedEvent {
             item: wait_output("wait-2:output", "wait-2", "Checking vtcode-mcp v0.183.1"),
         })));
@@ -154,6 +156,48 @@ fn coalesced_wait_output_lands_on_the_surviving_row(cx: &mut TestAppContext) {
             Some("Checking vtcode-mcp v0.183.1"),
             "the second wait's capture merges into the surviving row"
         );
+    });
+}
+
+#[gpui_kit::test]
+fn pending_poll_whitespace_is_bounded_and_isolated_by_capture(cx: &mut TestAppContext) {
+    use super::super::runtime_items::LIVE_OUTPUT_LIMIT;
+    use vtcode_exec_events::*;
+
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        complete_wait(view, "wait-1", "run-1", 1);
+        view.handle_thread_event(notify(ThreadEvent::ItemCompleted(ItemCompletedEvent {
+            item: wait_output("wait-1:output", "wait-1", "previous"),
+        })));
+        complete_wait(view, "wait-2", "run-1", 2);
+        let mut delta = wait_output("wait-2:output", "wait-2", &" ".repeat(LIVE_OUTPUT_LIMIT + 10));
+        if let ThreadItemDetails::ToolOutput(output) = &mut delta.details {
+            output.is_delta = Some(true);
+        }
+        view.handle_thread_event(notify(ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: delta })));
+        let row = view.transcript.get(0).unwrap();
+        assert_eq!(row.output.as_deref(), Some("previous"));
+        assert_eq!(row.pending_tool_output.as_ref().unwrap().text.len(), LIVE_OUTPUT_LIMIT);
+
+        let mut delta = wait_output("wait-2:output", "wait-2", "new");
+        if let ThreadItemDetails::ToolOutput(output) = &mut delta.details {
+            output.is_delta = Some(true);
+        }
+        view.handle_thread_event(notify(ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: delta })));
+        let row = view.transcript.get(0).unwrap();
+        assert_eq!(row.output.as_ref().unwrap().len(), LIVE_OUTPUT_LIMIT);
+        assert!(row.output.as_ref().unwrap().ends_with("   new"));
+        assert!(row.output_truncated);
+        assert!(row.pending_tool_output.is_none());
+
+        complete_wait(view, "wait-3", "run-1", 3);
+        let mut delta = wait_output("wait-3:output", "wait-3", "other");
+        if let ThreadItemDetails::ToolOutput(output) = &mut delta.details {
+            output.is_delta = Some(true);
+        }
+        view.handle_thread_event(notify(ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: delta })));
+        assert_eq!(view.transcript.get(0).unwrap().output.as_deref(), Some("other"));
     });
 }
 
@@ -193,6 +237,16 @@ fn followup_captures_merge_without_stranding_or_wiping(cx: &mut TestAppContext) 
             item: wait_output("wait-1:output", "wait-1", "compiling foo"),
         })));
         complete_wait(view, "wait-2", "run-1", 2);
+        let mut blank_delta = wait_output("wait-2:output", "wait-2", "  ");
+        if let ThreadItemDetails::ToolOutput(output) = &mut blank_delta.details {
+            output.is_delta = Some(true);
+        }
+        view.handle_thread_event(notify(ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: blank_delta })));
+        assert_eq!(
+            view.transcript.get(0).unwrap().output.as_deref(),
+            Some("compiling foo"),
+            "a blank delta from a new poll capture must not replace the previous capture"
+        );
         view.handle_thread_event(notify(ThreadEvent::ItemCompleted(ItemCompletedEvent {
             item: wait_output("wait-2:output", "wait-2", heartbeat),
         })));
