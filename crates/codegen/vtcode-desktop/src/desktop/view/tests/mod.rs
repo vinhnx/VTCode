@@ -864,6 +864,7 @@ mod transcript_readability;
 mod turn_group;
 mod turn_queue;
 mod turn_undo;
+mod turn_work_summary;
 mod turns_transcript;
 mod turns_transcript_notify;
 mod user_attachments;

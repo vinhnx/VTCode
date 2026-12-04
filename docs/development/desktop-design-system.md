@@ -103,6 +103,8 @@ These checks are part of the design system, not optional polish:
 - `view/tests/change_card_alignment.rs` pins the turn-files card's shared spine and 14px partial-status label.
 - `view/tests/design_system.rs` pins the compact-tag 12px type floor and segmented label/indicator geometry at font zoom.
 - `view/tests/activity_summary.rs` and `tasks_viewer.rs` pin the inspector tab-owned inset and header type scale.
+- `view/tests/turn_work_summary.rs` pins the turn completion header's shared label spine, one type tier for prose and
+  counts, the Changes action tier, and stable control positions across disclosure.
 - `view/tests/queue_render.rs` pins the queue header to the entry-card content inset.
 - `view/tests/output_surfaces.rs` pins standalone output text to the tool-title spine.
 - `view/tests/transcript_readability.rs` checks turn-files card geometry at 16px and 24px in normal and zen modes.

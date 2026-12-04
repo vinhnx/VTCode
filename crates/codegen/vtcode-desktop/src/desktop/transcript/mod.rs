@@ -21,7 +21,7 @@ pub(super) use activity_verbs::{
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
 pub(super) use session_poll::{SessionPollKey, session_poll_key, title_with_poll_count};
 pub(super) use tool_summary::{activity_details_summary, activity_output_text, activity_payload, activity_text};
-pub(super) use turn::humanize_elapsed;
+pub(super) use turn::{TurnWorkSummary, humanize_elapsed};
 pub(super) use user_attachments::UserAttachment;
 pub(super) use vtcode_commons::tool_headlines::harness_is_user_visible;
 
@@ -443,8 +443,10 @@ impl Transcript {
         let evict_oldest = self.items.len() == MAX_TRANSCRIPT_ITEMS;
         let mut promoted_group_head = false;
         let mut rebuild_after_eviction = false;
+        let mut evicted_work_turn_id = None;
         if evict_oldest {
             if let Some(removed) = self.items.pop_front() {
+                evicted_work_turn_id = removed.turn_id.clone();
                 if removed.session_poll.is_some() {
                     self.coalesced_call_rows.retain(|_, survivor| survivor != &removed.id);
                 }
@@ -483,6 +485,9 @@ impl Transcript {
             self.refresh_trailing_tool_group_start();
             self.remeasure();
         }
+        if let Some(turn_id) = evicted_work_turn_id.as_deref() {
+            self.refresh_turn_work_summary(turn_id);
+        }
         let index = self.items.len();
         let extends_tool_group = item_is_tool
             && self.items.back().is_some_and(TranscriptItem::is_tool)
@@ -517,6 +522,7 @@ impl Transcript {
         if item_is_tool {
             self.trailing_tool_group_identity.include(&item);
         }
+        let pushed_turn_id = item.turn_id.clone();
         self.items.push_back(item);
         self.bump_revision();
         self.layout_changes
@@ -531,6 +537,9 @@ impl Transcript {
                 self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(head..head + 1));
             }
         }
+        if let Some(turn_id) = pushed_turn_id.as_deref() {
+            self.refresh_turn_work_summary(turn_id);
+        }
     }
 
     fn promote_turn_group_head(&mut self, turn_id: Option<&str>) {
@@ -543,6 +552,7 @@ impl Transcript {
             item.turn_group_head = true;
             self.layout_changes.push(TranscriptLayoutChange::Reset(self.items.len()));
         }
+        self.refresh_turn_work_summary(turn_id);
     }
 
     /// Append an incremental text chunk to the row with this stable identity.
@@ -657,6 +667,7 @@ impl Transcript {
                 item.notice_stack_expanded = existing.notice_stack_expanded;
             }
             item.completed_at.clone_from(&existing.completed_at);
+            item.completed_elapsed.clone_from(&existing.completed_elapsed);
             if existing.turn_id.is_some() {
                 item.turn_id.clone_from(&existing.turn_id);
             }
@@ -669,6 +680,7 @@ impl Transcript {
             item.turn_group_head = existing.turn_group_head;
             item.turn_grouped = existing.turn_grouped;
             item.turn_group_expanded = existing.turn_group_expanded;
+            item.turn_work.clone_from(&existing.turn_work);
             item.turn_files.clone_from(&existing.turn_files);
             item.turn_file_totals = existing.turn_file_totals;
             item.turn_files_incomplete = existing.turn_files_incomplete;
@@ -711,6 +723,7 @@ impl Transcript {
                 } else {
                     text_changed
                 };
+            let work_turn_id = item.turn_id.clone();
             if let Some(existing) = self.items.get_mut(index) {
                 *existing = item;
             }
@@ -737,6 +750,11 @@ impl Transcript {
                     self.layout_changes
                         .push(TranscriptLayoutChange::RemeasureItems(head_index..head_index + 1));
                 }
+            }
+            // A late tool row or file row can join an already grouped turn;
+            // keep the header snapshot in step with its source rows.
+            if let Some(turn_id) = work_turn_id.as_deref() {
+                self.refresh_turn_work_summary(turn_id);
             }
         } else {
             self.push(item);

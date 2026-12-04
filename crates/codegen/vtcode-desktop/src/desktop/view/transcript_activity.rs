@@ -1,5 +1,6 @@
 use vtcode_commons::tool_headlines::strip_mcp_prefix;
 
+use super::transcript_changes_card::change_counts;
 use super::*;
 
 /// Label for the running-command terminal CTA. English literal: the repo
@@ -72,6 +73,111 @@ impl DesktopView {
         .w_full()
         .h(px(1.0))
     }
+    /// Collapsed turn work log: one muted `Completed N steps in Mm Ss` row with
+    /// shared `+added / −deleted` counts, the disclosure chevron, and a
+    /// keyboard-reachable entry point into Changes. The phrase stays an English
+    /// literal per the crate rule (new copy is untranslated until every locale
+    /// follows); the duration and action reuse existing locale keys.
+    pub(super) fn render_turn_work_header(
+        &self,
+        turn_id: &str,
+        expanded: bool,
+        work: Option<&TurnWorkSummary>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = cx.theme().colors;
+        let toggle_id = format!("turn-work-{turn_id}");
+        let label_id = format!("turn-work-label-{turn_id}");
+        let summary_id = format!("turn-work-summary-label-{turn_id}");
+        let counts_id = format!("turn-work-change-counts-{turn_id}");
+        let changes_id = format!("turn-work-changes-{turn_id}");
+        let (label, counts_label, has_changes, first_path) = match work {
+            Some(work) => {
+                let noun = if work.steps == 1 { "step" } else { "steps" };
+                let label = match work.elapsed.as_deref() {
+                    Some(elapsed) => format!("Completed {} {noun} in {}", work.steps, elapsed),
+                    None => format!("Completed {} {noun}", work.steps),
+                };
+                (
+                    label,
+                    work.change_totals
+                        .map(|(added, deleted)| format!(" +{added} \u{2212}{deleted}")),
+                    work.has_changes,
+                    work.first_change_path.clone(),
+                )
+            }
+            None => (InspectorTab::Activity.label().to_string(), None, false, None),
+        };
+        div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(themes::layout::gap::TITLE)
+            .child(transcript_icon_slot(div()))
+            .child(
+                desktop_ghost_button(toggle_id)
+                    .accessibility_label(format!(
+                        "{} {label}{}",
+                        if expanded {
+                            rust_i18n::t!("app.transcript.collapse")
+                        } else {
+                            rust_i18n::t!("app.transcript.expand")
+                        },
+                        counts_label.unwrap_or_default()
+                    ))
+                    .toggled(expanded)
+                    .child(
+                        div()
+                            .id(label_id)
+                            .test_support()
+                            .w_full()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().id(summary_id).test_support().min_w_0().truncate().child(label.clone()))
+                            .when_some(work.and_then(|work| work.change_totals), |row, (added, deleted)| {
+                                row.child(
+                                    div()
+                                        .id(counts_id)
+                                        .test_support()
+                                        .flex_shrink_0()
+                                        .child(change_counts(added, deleted, &colors)),
+                                )
+                            })
+                            .child(transcript_chevron_lane(expanded)),
+                    )
+                    .small()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_start()
+                    .text_color(themes::muted_text(&colors))
+                    .on_click(cx.listener({
+                        let turn_id = turn_id.to_string();
+                        move |view, _, _, cx| {
+                            view.transcript.set_turn_group_expanded(&turn_id, !expanded);
+                            cx.notify();
+                        }
+                    })),
+            )
+            .child(
+                desktop_ghost_button(changes_id)
+                    .label(rust_i18n::t!("app.transcript.turn_view_changes").to_string())
+                    .small()
+                    .desktop_disabled(!has_changes)
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        if !has_changes {
+                            return;
+                        }
+                        match first_path.clone() {
+                            Some(path) => view.open_change_or_tab(path.to_string(), cx),
+                            None => view.open_inspector_tab(InspectorTab::Changes, cx),
+                        }
+                    })),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn render_activity_group(&self, range: std::ops::Range<usize>, cx: &mut Context<Self>) -> AnyElement {
         let Some(head) = self.transcript.get(range.start) else {
             return div().into_any_element();

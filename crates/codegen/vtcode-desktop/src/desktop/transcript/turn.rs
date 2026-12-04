@@ -2,7 +2,74 @@ use super::*;
 use std::collections::hash_map::Entry;
 use vtcode_commons::message_timestamp::{ElapsedUnit, elapsed_tiers};
 
+/// Compact work metrics displayed on a completed turn's disclosure header.
+///
+/// The final assistant row owns the source fields (`completed_elapsed`,
+/// `turn_file_totals`); this snapshot is projected onto the group head so the
+/// transcript renderer stays O(1) per row. Kept `Default` for rows that have
+/// not been grouped yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::desktop) struct TurnWorkSummary {
+    /// Every tool row stamped with this turn id, whatever its category or outcome.
+    pub(in crate::desktop) steps: u32,
+    /// Already-humanized duration from the turn's completion event.
+    pub(in crate::desktop) elapsed: Option<SharedString>,
+    /// Added/deleted line totals, only when the turn's diff is complete.
+    pub(in crate::desktop) change_totals: Option<(u64, u64)>,
+    /// First changed file path, resolved from the final row for the Changes CTA.
+    pub(in crate::desktop) first_change_path: Option<SharedString>,
+    /// Whether the turn touched any files, used to disable the Changes CTA.
+    pub(in crate::desktop) has_changes: bool,
+}
+
 impl Transcript {
+    /// Refresh the work snapshot on a turn's group head from its source rows.
+    ///
+    /// Called whenever a source can land: grouping, completion time, archived
+    /// file restore, or head promotion after eviction. The comparison keeps
+    /// duplicate notifications from repainting an unchanged header.
+    pub(in crate::desktop) fn refresh_turn_work_summary(&mut self, turn_id: &str) {
+        let head_index = self
+            .items
+            .iter()
+            .position(|item| item.turn_group_head && item.turn_id.as_deref() == Some(turn_id));
+        let Some(index) = head_index else {
+            return;
+        };
+        let final_row = self
+            .items
+            .iter()
+            .rfind(|item| item.is_assistant() && item.turn_id.as_deref() == Some(turn_id));
+        let steps = self
+            .items
+            .iter()
+            .filter(|item| item.is_tool() && item.turn_id.as_deref() == Some(turn_id))
+            .count();
+        let summary = TurnWorkSummary {
+            steps: u32::try_from(steps).unwrap_or(u32::MAX),
+            elapsed: final_row.and_then(|item| item.completed_elapsed.clone()),
+            change_totals: final_row
+                .filter(|item| !item.turn_files_incomplete)
+                .and_then(|item| item.turn_file_totals),
+            has_changes: final_row.is_some_and(|item| !item.turn_files.is_empty()),
+            first_change_path: final_row
+                .and_then(|item| item.turn_files.first())
+                .map(|file| SharedString::from(file.file.path.as_str())),
+        };
+        if self
+            .items
+            .get(index)
+            .is_some_and(|head| head.turn_work.as_ref() != Some(&summary))
+        {
+            if let Some(head) = self.items.get_mut(index) {
+                head.turn_work = Some(summary);
+            }
+            self.bump_revision();
+            self.layout_changes
+                .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+        }
+    }
+
     /// Groups restored archive rows into synthetic turns: each `final_answer`
     /// row closes the turn opened by the nearest preceding user row, and the
     /// rows between them are stamped with an `archive-{id}` turn identity.
@@ -69,6 +136,7 @@ impl Transcript {
                 .filter(|item| item.canonical_turn_id.as_deref() == Some(canonical_turn_id)),
             incomplete,
         );
+        let turn_id = self.items.get(index).and_then(|item| item.turn_id.clone());
         if let Some(item) = self.items.get_mut(index) {
             item.turn_files = files;
             item.turn_file_totals = totals;
@@ -77,6 +145,9 @@ impl Transcript {
         self.bump_revision();
         self.layout_changes
             .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+        if let Some(turn_id) = turn_id.as_deref() {
+            self.refresh_turn_work_summary(turn_id);
+        }
     }
 
     pub(in crate::desktop) fn set_archived_completion_time(
@@ -87,6 +158,7 @@ impl Transcript {
         elapsed: Option<SharedString>,
     ) {
         let Some(index) = self.position_by_id(id) else { return };
+        let work_turn_id = self.items.get(index).and_then(|item| item.turn_id.clone());
         let Some(item) = self.items.get_mut(index).filter(|item| {
             item.is_assistant()
                 && ArchivedPhase::from_phase(item.archived_phase.as_deref()) == Some(ArchivedPhase::FinalAnswer)
@@ -99,6 +171,9 @@ impl Transcript {
         self.bump_revision();
         self.layout_changes
             .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+        if let Some(turn_id) = work_turn_id.as_deref() {
+            self.refresh_turn_work_summary(turn_id);
+        }
     }
 
     /// Join only a turn whose user row is in the new page and whose explicitly
@@ -175,6 +250,7 @@ impl Transcript {
         self.bump_revision();
         self.layout_changes
             .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+        self.refresh_turn_work_summary(turn_id);
     }
 
     pub(in crate::desktop) fn set_item_turn(&mut self, id: &str, turn_id: &str) {
@@ -331,6 +407,7 @@ impl Transcript {
         let start = first.unwrap_or(final_index);
         self.layout_changes
             .push(TranscriptLayoutChange::RemeasureItems(start.min(final_index)..end));
+        self.refresh_turn_work_summary(turn_id);
     }
 
     pub(in crate::desktop) fn set_turn_group_expanded(&mut self, turn_id: &str, expanded: bool) {

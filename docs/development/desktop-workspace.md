@@ -185,7 +185,8 @@ scroll upward.
 Running commands start compact; expand a command and its activity group, if present, to see live stdout and stderr.
 The output viewport follows the latest eight lines; scroll or use the keyboard to read earlier captured output without
 interrupting the stream. Disclosure choices persist during updates. The inline capture is bounded; use the output viewer
-for the full available capture.
+for the full available capture. A finished turn's collapsed work log summarizes its steps, duration, and added/deleted
+lines, with a **View changes** action into the Changes tab.
 
 New Thread immediately shows a transition while the previous session closes, and the draft remains editable; a
 replacement runtime starts only when the first prompt is submitted. Attached sources remain available throughout.

@@ -99,7 +99,10 @@ conflicting known turns. If a
 single command was already opened, it remains visible when the group forms, and streaming updates do not
 override the reader's disclosure choices. When a turn finishes, its Activity section stays open if the reader
 already opened a visible command or activity group; otherwise it starts collapsed. An explicitly collapsed
-Activity section stays collapsed on later completion updates.
+Activity section stays collapsed on later completion updates. The turn's own disclosure replaces the generic `Activity`
+title with `Completed N steps in Mm Ss` and the shared `+added`/`−deleted` counts; the snapshot is projected onto the
+group head from the final assistant row at grouping, completion-time, and archive-restore boundaries, so rendering never
+rescans the turn. Partial diffs omit counts and turns without a start stamp omit duration.
 
 ## Live activity shimmer
 

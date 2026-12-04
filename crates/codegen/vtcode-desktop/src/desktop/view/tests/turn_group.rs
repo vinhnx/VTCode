@@ -472,12 +472,12 @@ fn completed_turn_work_log_expands_without_hiding_final(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert!(window.try_find("message-body-progress").is_none());
         assert!(window.try_find("message-body-final").is_some());
-        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Activity"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Completed 2 steps"));
         window.click("turn-work-turn", cx);
         window.render_frame(cx);
         assert!(window.try_find("message-body-progress").is_some());
         assert!(window.try_find("message-body-final").is_some());
-        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Activity"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 2 steps"));
         assert_eq!(
             window.find("turn-work-label-turn").bounds().origin.x,
             window.find("activity-group-label-read").bounds().origin.x,
@@ -528,7 +528,7 @@ fn opened_running_command_remains_visible_after_turn_completion(cx: &mut TestApp
             });
         });
         window.render_frame(cx);
-        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Activity"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 1 step"));
         assert_eq!(window.find("tool-output-command").label(), Some("building"));
         assert!(window.try_find("message-body-final").is_some());
         window.click("turn-work-turn", cx);
@@ -557,7 +557,7 @@ fn later_turn_activity_is_not_hidden_by_earlier_turn(cx: &mut TestAppContext) {
             view.transcript.complete_turn_group("a", "final-a");
         });
         window.render_frame(cx);
-        assert_eq!(window.find("turn-work-a").label(), Some("Expand Activity"));
+        assert_eq!(window.find("turn-work-a").label(), Some("Expand Completed 2 steps"));
         assert_eq!(window.find("activity-group-b-1").checked(), Some(false));
         view.read_with(cx, |view, _| {
             assert!(!DesktopView::transcript_row_visible(view.transcript.get(2).unwrap()));
@@ -803,7 +803,7 @@ fn completed_turn_without_identified_final_still_collapses(cx: &mut TestAppConte
         for turn in ["turn-a", "turn-b"] {
             assert_eq!(
                 window.find(format!("turn-work-{turn}")).label(),
-                Some("Expand Activity"),
+                Some("Expand Completed 1 step"),
                 "{turn} earns a collapsed work disclosure",
             );
         }

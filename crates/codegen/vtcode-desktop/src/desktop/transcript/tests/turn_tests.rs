@@ -386,3 +386,119 @@ fn removing_turn_group_head_promotes_remaining_work() {
     assert!(transcript.get(0).unwrap().turn_group_head);
     assert!(!transcript.get(0).unwrap().turn_group_expanded);
 }
+
+fn turn_with_diff(complete: bool) -> Transcript {
+    use super::super::{DiffCard, DiffFile, DiffFileKind};
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "assistant", "working"));
+    transcript.set_item_turn("1", "turn");
+    for id in 2..=4 {
+        let mut tool = item(id, "tool", "completed");
+        tool.turn_id = Some("turn".into());
+        transcript.push(tool);
+    }
+    let mut diff = item(5, "diff", "");
+    diff.diff = Some(DiffCard {
+        files: vec![DiffFile { path: "main.rs".into(), kind: DiffFileKind::Update }],
+        additions: None,
+        deletions: None,
+        incomplete: !complete,
+        failed: false,
+        patch: "diff --git a/main.rs b/main.rs\n--- a/main.rs\n+++ b/main.rs\n@@ -1 +1,2 @@\n-old\n+new\n+extra\n"
+            .into(),
+    });
+    transcript.push(diff);
+    transcript.set_item_turn("5", "turn");
+    transcript.push(item(6, "assistant", "done"));
+    transcript.set_item_turn("6", "turn");
+    transcript.complete_turn_group("turn", "6");
+    transcript
+}
+
+#[test]
+fn completed_turn_projects_work_summary_onto_the_head() {
+    let mut transcript = turn_with_diff(true);
+    let head = transcript.get(0).unwrap();
+    assert!(head.turn_group_head);
+    let work = head.turn_work.as_ref().expect("the head carries a work snapshot");
+    assert_eq!(work.steps, 3, "every tool row in the turn is a step");
+    assert_eq!(work.elapsed, None, "elapsed lands after grouping");
+    assert_eq!(work.change_totals, Some((2, 1)), "counts come from the final row's diff projection");
+    assert!(work.has_changes);
+    assert_eq!(work.first_change_path.as_deref(), Some("main.rs"));
+
+    transcript.set_completion_time("turn", "6", "10:15".into(), Some("23m 37s".into()));
+    let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
+    assert_eq!(work.elapsed.as_deref(), Some("23m 37s"), "completion time refreshes the snapshot");
+    assert_eq!(work.steps, 3, "a later completion must not double-count steps");
+}
+
+#[test]
+fn partial_turn_diff_leaves_change_counts_unset() {
+    let transcript = turn_with_diff(false);
+    let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
+    assert!(work.change_totals.is_none(), "partial diffs must not claim final line counts");
+    assert!(work.has_changes, "the Changes action still applies to partial diffs");
+    assert_eq!(work.first_change_path.as_deref(), Some("main.rs"));
+}
+
+#[test]
+fn archived_completion_and_files_refresh_the_work_snapshot() {
+    let mut transcript = turn_with_diff(true);
+    for index in [4, 5] {
+        if let Some(row) = transcript.items.get_mut(index) {
+            row.canonical_turn_id = Some("canonical-turn".into());
+        }
+    }
+    if let Some(final_row) = transcript.items.get_mut(5) {
+        final_row.archived_phase = Some("final_answer".into());
+        final_row.canonical_item_id = Some("canonical-final".into());
+    }
+    transcript.set_archived_completion_time("6", "canonical-final", "10:15".into(), Some("1m 24s".into()));
+    assert_eq!(
+        transcript.get(0).unwrap().turn_work.as_ref().unwrap().elapsed.as_deref(),
+        Some("1m 24s"),
+        "restored elapsed refreshes the head"
+    );
+
+    // A late archive file update must refresh the same snapshot instead of
+    // leaving the header on the older count.
+    transcript.set_completion_time("turn", "6", "10:15".into(), None);
+    assert_eq!(transcript.get(0).unwrap().turn_work.as_ref().unwrap().elapsed, None);
+    transcript.restore_archived_turn_files("6", "canonical-final", "canonical-turn", true);
+    let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
+    assert!(work.change_totals.is_none(), "an incomplete archive diff carries no totals");
+    assert_eq!(work.first_change_path.as_deref(), Some("main.rs"));
+}
+
+#[test]
+fn promoted_turn_head_inherits_the_work_snapshot() {
+    let mut transcript = turn_with_diff(true);
+    transcript.set_completion_time("turn", "6", "10:15".into(), Some("23m 37s".into()));
+    transcript.remove("1");
+    let head = transcript.get(0).unwrap();
+    assert!(head.turn_group_head);
+    let work = head.turn_work.as_ref().unwrap();
+    assert_eq!(work.steps, 3);
+    assert_eq!(work.elapsed.as_deref(), Some("23m 37s"));
+    assert_eq!(work.change_totals, Some((2, 1)));
+}
+
+#[test]
+fn late_tool_append_and_removal_refresh_a_grouped_turn_summary() {
+    let mut transcript = turn_with_diff(true);
+    let mut late = item(7, "tool", "completed");
+    late.turn_id = Some("turn".into());
+    transcript.push(late);
+    assert_eq!(
+        transcript.get(0).unwrap().turn_work.as_ref().unwrap().steps,
+        4,
+        "a late tool row is reflected in the grouped turn header"
+    );
+    transcript.remove("4");
+    assert_eq!(
+        transcript.get(0).unwrap().turn_work.as_ref().unwrap().steps,
+        3,
+        "removing a grouped step cannot leave the header stale"
+    );
+}

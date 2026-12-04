@@ -17,7 +17,10 @@ then activate a row to show its output. Long action titles truncate visually and
 accessible names. Command/tool output uses the configured code font, with structured event details as a fallback when
 plain output is unavailable. Streaming updates retain group and detail expansion. Collapsing activity pauses automatic
 tail following, so inspecting earlier work does not pull the conversation away. Original events and inspector history
-remain unchanged; this is a presentation grouping over the measured transcript rows.
+remain unchanged; this is a presentation grouping over the measured transcript rows. A completed turn's collapsed
+work header reads `Completed N steps in Mm Ss` with green `+added` and red `−deleted` line counts, followed by a
+**View changes** action into the Changes inspector. Counts are omitted when the turn's diff is partial and duration is
+omitted when the session has no start stamp; failures stay visible on the expanded rows and in the Activity tab.
 
 Expanded command rows and the Output inspector offer **Open output viewer**, a larger read-only, selectable surface.
 Previous and Next navigate bounded pages; completed live spools and restored captures load further pages on demand.

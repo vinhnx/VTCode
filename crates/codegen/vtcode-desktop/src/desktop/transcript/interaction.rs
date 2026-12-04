@@ -78,6 +78,7 @@ impl Transcript {
     pub fn remove(&mut self, id: &str) {
         if let Some(index) = self.position_by_id(id) {
             let removed = self.items.remove(index);
+            let removed_work_turn_id = removed.as_ref().and_then(|row| row.turn_id.clone());
             if removed.as_ref().is_some_and(|row| row.session_poll.is_some()) {
                 self.coalesced_call_rows.retain(|_, survivor| survivor != id);
             }
@@ -112,6 +113,9 @@ impl Transcript {
                 if start < end {
                     self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(start..end));
                 }
+            }
+            if let Some(turn_id) = removed_work_turn_id.as_deref() {
+                self.refresh_turn_work_summary(turn_id);
             }
         }
     }

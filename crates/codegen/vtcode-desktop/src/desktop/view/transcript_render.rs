@@ -402,49 +402,7 @@ impl DesktopView {
         let show_item = show_turn_item && (!item.activity_grouped || item.activity_expanded);
         let turn_header = if item.turn_group_head {
             item.turn_id.as_ref().map(|turn_id| {
-                let turn_id = turn_id.to_string();
-                let expanded = item.turn_group_expanded;
-                div()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(themes::layout::gap::TITLE)
-                    .child(transcript_icon_slot(div()))
-                    .child(
-                        desktop_ghost_button(format!("turn-work-{turn_id}"))
-                            .accessibility_label(format!(
-                                "{} {}",
-                                if expanded {
-                                    rust_i18n::t!("app.transcript.collapse")
-                                } else {
-                                    rust_i18n::t!("app.transcript.expand")
-                                },
-                                InspectorTab::Activity.label()
-                            ))
-                            .toggled(expanded)
-                            .child(
-                                div()
-                                    .id(format!("turn-work-label-{turn_id}"))
-                                    .test_support()
-                                    .w_full()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(div().min_w_0().flex_1().child(InspectorTab::Activity.label()))
-                                    .child(transcript_chevron_lane(expanded)),
-                            )
-                            .small()
-                            .flex_1()
-                            .min_w_0()
-                            .justify_start()
-                            .text_color(themes::muted_text(&colors))
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.transcript.set_turn_group_expanded(&turn_id, !expanded);
-                                cx.notify();
-                            })),
-                    )
-                    .into_any_element()
+                self.render_turn_work_header(turn_id, item.turn_group_expanded, item.turn_work.as_ref(), cx)
             })
         } else {
             None

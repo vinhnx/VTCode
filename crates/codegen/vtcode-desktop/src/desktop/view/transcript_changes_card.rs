@@ -216,7 +216,13 @@ pub(super) fn render_turn_files_card(
     card.into_any_element()
 }
 
-fn change_counts(added: u64, deleted: u64, colors: &gpui_kit::component::theme::ThemeColor) -> gpui_kit::Div {
+/// Shared added/deleted spans for change-summary cards and the turn header.
+/// Signs carry the meaning; the theme colors reinforce it.
+pub(super) fn change_counts(
+    added: u64,
+    deleted: u64,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> gpui_kit::Div {
     div()
         .flex()
         .flex_none()

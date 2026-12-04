@@ -7,7 +7,7 @@ use super::activity_verbs::ToolCategory;
 use super::user_attachments::UserAttachment;
 use super::{
     ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, ToolActivityStatus,
-    TranscriptRole, TurnFile,
+    TranscriptRole, TurnFile, TurnWorkSummary,
 };
 
 /// How many ephemeral notices one callout absorbs before a fresh head starts.
@@ -62,6 +62,10 @@ pub(crate) struct TranscriptItem {
     pub turn_group_head: bool,
     pub turn_grouped: bool,
     pub turn_group_expanded: bool,
+    /// Compact work metrics shown on the collapsed turn disclosure. Kept on
+    /// the head row so rendering never rescans the turn; the final assistant
+    /// row remains the source of truth and refreshes this snapshot.
+    pub turn_work: Option<TurnWorkSummary>,
     pub turn_files: Vec<TurnFile>,
     pub turn_file_totals: Option<(u64, u64)>,
     pub turn_files_incomplete: bool,
@@ -280,6 +284,7 @@ impl TranscriptItem {
             turn_group_head: false,
             turn_grouped: false,
             turn_group_expanded: false,
+            turn_work: None,
             turn_files: Vec::new(),
             turn_file_totals: None,
             turn_files_incomplete: false,

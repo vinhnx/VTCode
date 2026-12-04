@@ -91,7 +91,7 @@ use super::sidebar_organization::{
 use super::strings::{app, bundle, display, i18n, key, key_context, keys};
 use super::transcript::{
     DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey, SessionPollRun,
-    ToolCategory, ToolCategoryCounts, Transcript, TranscriptItem, TranscriptRole, UserAttachment,
+    ToolCategory, ToolCategoryCounts, Transcript, TranscriptItem, TranscriptRole, TurnWorkSummary, UserAttachment,
     activity_details_summary, activity_output_text, activity_payload, activity_text, describe_activity_verbs,
     harness_is_user_visible, humanize_elapsed, session_poll_key, split_tool_title_verb, status as tool_status,
     title_with_poll_count, tool_row_gist,
