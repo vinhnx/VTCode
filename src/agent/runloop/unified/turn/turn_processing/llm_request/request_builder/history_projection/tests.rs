@@ -338,7 +338,7 @@ fn send(
     sealed.project(
         canonical,
         |tail, sealed_canonical| project_unsealed_tail(tail, sealed_canonical, planning_active, approved_execution),
-        |view| retire_expired_controls(view, planning_active),
+        |view| retire_expired_controls(view, planning_active, true),
     )
 }
 
@@ -486,4 +486,21 @@ fn compaction_resets_the_seal_and_projects_the_new_history_in_full() {
     let mut scoped_expected = expected;
     scope_turn_restrictions(&mut scoped_expected, true);
     assert_eq!(request, scoped_expected);
+}
+
+#[test]
+fn routes_without_native_expiry_drop_a_persisted_turn_scoped_restriction_after_the_user_boundary() {
+    let restriction =
+        uni::Message::turn_scoped_system("Planning recovery: research is closed. Do not emit tool calls.".into());
+    let mut on_native_route = vec![restriction.clone(), uni::Message::user("next".into())];
+    retire_expired_controls(&mut on_native_route, true, true);
+    assert_eq!(on_native_route.len(), 2, "the provider expires it on a turn-scoped route");
+
+    let mut after_route_switch = vec![restriction.clone(), uni::Message::user("next".into())];
+    retire_expired_controls(&mut after_route_switch, true, false);
+    assert_eq!(after_route_switch, [uni::Message::user("next".into())]);
+
+    let mut still_current = vec![uni::Message::user("next".into()), restriction];
+    retire_expired_controls(&mut still_current, true, false);
+    assert_eq!(still_current.len(), 2, "a restriction after the latest user message still applies");
 }

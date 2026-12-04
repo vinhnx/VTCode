@@ -241,7 +241,7 @@ pub(super) fn project_runtime_history(
     approved_execution: bool,
 ) {
     project_unsealed_tail(messages, &[], planning_active, approved_execution);
-    retire_expired_controls(messages, planning_active);
+    retire_expired_controls(messages, planning_active, true);
 }
 
 /// Projects canonical messages appended since the last sent request.
@@ -271,11 +271,18 @@ pub(super) fn project_unsealed_tail(
 
 /// Removes controls whose expiry the provider cannot see, over the whole
 /// request view (including the sealed prefix). On routes with native
-/// turn-scoped system messages a restriction carries `clear_at` and is never
-/// removed here, so the only sealed edit left there is the rejected-plan
-/// directive once planning ends: a stale tool-free instruction during
-/// execution costs more than the replayed thinking it invalidates.
-pub(super) fn retire_expired_controls(messages: &mut Vec<uni::Message>, planning_active: bool) {
+/// turn-scoped system messages a restriction carries `clear_at` and the
+/// provider expires it, so the only sealed edit left there is the
+/// rejected-plan directive once planning ends: a stale tool-free instruction
+/// during execution costs more than the replayed thinking it invalidates.
+/// Routes without native support receive `clear_at` messages as plain system
+/// messages, so there an expired restriction is removed even when it carries
+/// `clear_at` (for example after switching away from a turn-scoped route).
+pub(super) fn retire_expired_controls(
+    messages: &mut Vec<uni::Message>,
+    planning_active: bool,
+    native_turn_scope: bool,
+) {
     let last_user = messages.iter().rposition(|message| message.role == uni::MessageRole::User);
     let mut index = 0;
     messages.retain(|message| {
@@ -285,10 +292,10 @@ pub(super) fn retire_expired_controls(messages: &mut Vec<uni::Message>, planning
             return true;
         }
         let text = message.content.as_text();
-        // A `clear_at` message expires at the next user message on the
-        // provider side, so it stays in place. Leaving planning mid-turn is an
-        // expiry the provider cannot see, so that directive is still removed.
-        let expired = (message.clear_at.is_none() && last_user.is_some_and(|user| current < user))
+        let provider_expires = native_turn_scope && message.clear_at.is_some();
+        // Leaving planning mid-turn is an expiry the provider cannot see, so
+        // that directive is removed on every route.
+        let expired = (!provider_expires && last_user.is_some_and(|user| current < user))
             || (!planning_active && text.starts_with("Planning recovery: the proposed plan was rejected."));
         !expired || !crate::agent::runloop::unified::turn::turn_loop_helpers::is_turn_scoped_tool_restriction(&text)
     });

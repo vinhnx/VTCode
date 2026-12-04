@@ -455,3 +455,49 @@ async fn planning_retained_context_is_persisted_once_and_keeps_the_sent_prefix_o
         }
     }
 }
+
+#[tokio::test]
+async fn new_planning_evidence_is_appended_without_repeating_persisted_items() {
+    use crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context;
+    let mut backing = TestTurnProcessingBacking::new().await;
+    backing.select_primary_agent_from_specs(&[vtcode_config::builtin_primary_build_agent()], "build");
+    backing.activate_planning_for_test();
+    let mut ctx = backing.turn_processing_context();
+    ctx.working_history.push(uni::Message::user("plan the parser fix".to_string()));
+    ctx.plan_session.recovery.research_closed = true;
+    ctx.plan_session.recovery.evidence = vec!["evidence-alpha".into(), "evidence-beta".into()];
+    ctx.activate_recovery("planning synthesis");
+    let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", true);
+    snapshot.capabilities.turn_scoped_system_messages = true;
+    build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
+        .await
+        .expect("first recovery request should build");
+
+    ctx.working_history
+        .push(uni::Message::assistant("needs one more fact".to_string()));
+    ctx.plan_session.recovery.evidence.push("evidence-gamma".into());
+    let second = build_turn_request(&mut ctx, 2, "noop-model", &snapshot, Some(320), None, false)
+        .await
+        .expect("second recovery request should build");
+
+    let evidence_messages: Vec<String> = ctx
+        .working_history
+        .iter()
+        .filter(|message| is_harness_retained_context(message))
+        .map(|message| message.content.as_text().into_owned())
+        .filter(|text| text.starts_with("Retained public tool evidence"))
+        .collect();
+    assert_eq!(evidence_messages.len(), 2, "{evidence_messages:#?}");
+    assert!(evidence_messages[0].contains("evidence-alpha") && evidence_messages[0].contains("evidence-beta"));
+    assert!(evidence_messages[1].contains("evidence-gamma"));
+    assert!(!evidence_messages[1].contains("evidence-alpha"), "persisted items are not repeated");
+    for item in ["evidence-alpha", "evidence-beta", "evidence-gamma"] {
+        let copies = second
+            .request
+            .messages
+            .iter()
+            .filter(|message| message.content.as_text().contains(item))
+            .count();
+        assert_eq!(copies, 1, "{item}");
+    }
+}

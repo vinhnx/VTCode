@@ -32,6 +32,12 @@ history last sent and a SHA-256 digest of the canonical (pre-projection) message
    projected again. No compaction or model-switch hook is needed; the digest detects every prefix change.
 3. Runs `retire_expired_controls` over the whole view for expiries the provider cannot apply, then seals the result.
 
+Known limit: any change to a sealed canonical message (content, `phase`, or `metadata`) falls back to a full
+re-projection, which can compact verifier waits that were sent across requests and, outside execution, drop sent
+handoff copies. That matches the behavior before the seal. Known triggers are rare: the text-response cap promoting a
+sent commentary message to the final answer, and a rejected plan draft appended to an earlier assistant message.
+`phase` is part of the digest because Responses routes send it.
+
 The seal advances when the request is built, not when it is answered: a failed request seals a prefix the model never
 saw, which only skips some compaction. Memory cost is one extra copy of the projected history per session.
 
@@ -78,7 +84,11 @@ as model output:
 - Desktop restore and CLI resume, which hide it.
 
 `clear_stale_recovery_directives_for_execution` keeps persisted `clear_at` directives: the provider already expired
-them at the execution user message, and deleting one would rewrite a sent prefix.
+them at the execution user message, and deleting one would rewrite a sent prefix. On a route without native
+turn-scoped messages (for example after a model switch), `retire_expired_controls` removes such a restriction once a
+later user message exists, so it never reaches that route as a plain system instruction.
+
+Evidence is appended as a delta: each evidence message holds only items not already in the request.
 
 Retained messages stay in canonical history after planning ends, labeled context-only and never approval, until
 compaction summarizes them.
