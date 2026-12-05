@@ -15,8 +15,6 @@ mod shell_approval;
 use anyhow::Result;
 use std::borrow::Cow;
 use std::fmt::Write;
-#[cfg(test)]
-use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::{Notify, RwLock};

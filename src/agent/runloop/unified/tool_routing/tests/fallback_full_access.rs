@@ -218,7 +218,7 @@ async fn call_under_prompt_policy(
     skip_confirmations: bool,
     safety_flagged: bool,
     tool_name: &str,
-    args: serde_json::Value,
+    args: Value,
 ) -> ToolPermissionFlow {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
     isolate_workspace_config(temp_dir.path());
