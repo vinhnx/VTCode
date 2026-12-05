@@ -535,6 +535,8 @@ pub use recovery::*;
 // ============================================================================
 
 #[cfg(test)]
+mod request_history_properties_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tool_result_clearing_tests;

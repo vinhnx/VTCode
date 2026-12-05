@@ -331,6 +331,73 @@ fn a_new_turn_after_a_closed_one_is_clean() {
     assert_eq!(emitted, stream);
 }
 
+/// Non-vacuity witnesses: every rule the guard can report must be reachable by
+/// [`audit`]. Without this, a rule's tests (or the repair round-trip) could pass
+/// while the check silently never fires. The exhaustive `match` below makes a
+/// new [`ViolationKind`] fail compilation until it gains a witness here.
+fn violation_witnesses() -> Vec<(ViolationKind, Vec<ThreadEvent>)> {
+    let kinds = [
+        ViolationKind::TurnReopened,
+        ViolationKind::TerminalWithoutTurn,
+        ViolationKind::DuplicateTerminal,
+        ViolationKind::OpenItemAtTerminal,
+        ViolationKind::DuplicateItemCompleted,
+        ViolationKind::ItemAfterTurnEnd,
+        ViolationKind::ItemReusedAfterCompleted,
+    ];
+    for kind in kinds {
+        match kind {
+            ViolationKind::TurnReopened
+            | ViolationKind::TerminalWithoutTurn
+            | ViolationKind::DuplicateTerminal
+            | ViolationKind::OpenItemAtTerminal
+            | ViolationKind::DuplicateItemCompleted
+            | ViolationKind::ItemAfterTurnEnd
+            | ViolationKind::ItemReusedAfterCompleted => {}
+        }
+    }
+    kinds
+        .into_iter()
+        .map(|kind| {
+            let stream = match kind {
+                ViolationKind::TurnReopened => vec![turn_started(), turn_started()],
+                ViolationKind::TerminalWithoutTurn => vec![turn_completed()],
+                ViolationKind::DuplicateTerminal => vec![turn_started(), turn_completed(), turn_failed()],
+                ViolationKind::OpenItemAtTerminal => {
+                    vec![turn_started(), started(message("open", "")), turn_completed()]
+                }
+                ViolationKind::DuplicateItemCompleted => vec![
+                    turn_started(),
+                    completed(message("dup", "first")),
+                    completed(message("dup", "second")),
+                ],
+                ViolationKind::ItemAfterTurnEnd => {
+                    vec![turn_started(), turn_completed(), started(message("late", ""))]
+                }
+                ViolationKind::ItemReusedAfterCompleted => {
+                    vec![
+                        turn_started(),
+                        completed(message("reused", "first")),
+                        started(message("reused", "again")),
+                    ]
+                }
+            };
+            (kind, stream)
+        })
+        .collect()
+}
+
+#[test]
+fn every_violation_kind_has_a_reachable_witness() {
+    for (kind, stream) in violation_witnesses() {
+        let violations = audit(&stream);
+        assert!(
+            violations.iter().any(|violation| violation.kind == kind),
+            "no witness stream produces {kind:?}: {violations:?}\nstream: {stream:?}"
+        );
+    }
+}
+
 #[test]
 fn violations_render_stable_diagnostics() {
     let violation = Violation {

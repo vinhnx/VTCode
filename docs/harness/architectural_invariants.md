@@ -496,6 +496,26 @@ events, so a peer that never sends a boundary fails closed.
 
 **Remediation**: use the helper with the role-appropriate cap and add a body-over-the-cap test.
 
+## 27. Model Streams End With an Explicit Terminal Event
+
+A normalized provider stream ends with exactly one `NormalizedStreamEvent::Done`. End of stream without `Done`
+means truncation (proxy cutoff, dropped connection, provider bug), never success: `execute` in
+`core/agent/runtime` returns an error instead of committing partial text as a successful turn, matching the binary
+runloop's "Stream ended without a completion event" path.
+
+- **Providers synthesize the terminal event**: the default `stream_normalized` converts the legacy `Completed`
+  event into `Done`; compat routes that omit a provider completion event (StepFun, OpenResponses) still emit `Done`
+  from the aggregator in `finish()`.
+- **Partial text is still shown, not committed**: deltas reach the UI before the failure, but a truncated turn is
+  never appended to durable history as an answer.
+
+**Violation**: a `stream_normalized` that returns `Ok` with an empty or delta-only stream; a consumer that treats
+`Ok` end-of-stream as a successful response.
+
+**Remediation**: emit `Done` from the provider (or use `create_responses_normalized_stream`), and cover the
+truncated case with a provider that yields deltas only
+(`crates/codegen/vtcode-core/src/core/agent/runtime/tests.rs`).
+
 ---
 
 ## Enforcement

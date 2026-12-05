@@ -103,6 +103,79 @@ impl LLMProvider for DeltaStreamProvider {
     }
 }
 
+/// A provider whose stream delivers deltas but never the terminal `Done`
+/// event, modelling a truncated connection that ends without an error.
+#[derive(Clone)]
+struct IncompleteStreamProvider;
+
+#[async_trait]
+impl LLMProvider for IncompleteStreamProvider {
+    fn name(&self) -> &str {
+        "incomplete-provider"
+    }
+
+    fn supports_streaming(&self) -> bool {
+        true
+    }
+
+    async fn generate(&self, _request: LLMRequest) -> Result<LLMResponse, LLMError> {
+        Err(LLMError::Provider {
+            message: "generate is unused".to_string(),
+            metadata: None,
+        })
+    }
+
+    async fn stream(&self, _request: LLMRequest) -> Result<LLMStream, LLMError> {
+        Ok(Box::pin(stream::iter(Vec::<Result<LLMStreamEvent, LLMError>>::new())))
+    }
+
+    async fn stream_normalized(&self, _request: LLMRequest) -> Result<LLMNormalizedStream, LLMError> {
+        Ok(Box::pin(stream::iter(vec![Ok(NormalizedStreamEvent::TextDelta {
+            delta: "partial output".to_string(),
+        })])))
+    }
+
+    fn supported_models(&self) -> Vec<String> {
+        vec!["test-model".to_string()]
+    }
+
+    fn validate_request(&self, _request: &LLMRequest) -> Result<(), LLMError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn truncated_stream_is_reported_as_failure_not_partial_success() {
+    let mut provider_box: Box<dyn LLMProvider> = Box::new(IncompleteStreamProvider);
+    let mut steering = RuntimeSteering::default();
+    let mut seen_progress = Vec::new();
+    let mut callback = |event| seen_progress.push(event);
+
+    let error = ProviderRuntimeModelAdapter::new(&mut provider_box, &mut steering)
+        .execute(LLMRequest::default(), None, &mut callback)
+        .await
+        .expect_err("a stream without Done must not become a successful response");
+
+    assert!(
+        error.to_string().contains("ended before the provider reported completion"),
+        "unexpected error text: {error}"
+    );
+    // The deltas still reached the UI; only the success claim is refused.
+    assert_eq!(seen_progress, vec![RuntimeModelProgress::OutputDelta("partial output".to_string())]);
+}
+
+#[tokio::test]
+async fn run_turn_once_fails_closed_and_keeps_no_partial_turn_on_truncated_stream() {
+    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut runtime = AgentRuntime::new(state, None, None);
+    let mut provider_box: Box<dyn LLMProvider> = Box::new(IncompleteStreamProvider);
+
+    let result = runtime.run_turn_once(&mut provider_box, LLMRequest::default(), None).await;
+
+    assert!(result.is_err(), "a truncated stream must fail the turn");
+    assert!(runtime.state.messages.is_empty(), "no partial assistant turn may be committed");
+}
+
 #[tokio::test]
 async fn queued_follow_up_inputs_are_applied_one_at_a_time() {
     let state = AgentSessionState::new("session".to_string(), 16, 128_000);

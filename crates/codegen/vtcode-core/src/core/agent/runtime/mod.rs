@@ -192,7 +192,21 @@ impl RuntimeModelAdapter for ProviderRuntimeModelAdapter<'_> {
             }
         }
 
-        let mut response = completed_response.unwrap_or_default();
+        let Some(mut response) = completed_response else {
+            // A provider stream always ends with `Done`; the normalization
+            // layer synthesizes one even for non-streaming providers. Reaching
+            // the end without it means the stream was truncated (proxy cutoff,
+            // dropped connection, provider bug). Fail closed instead of
+            // reporting the partial text as a successful `Stop` response.
+            tracing::warn!(
+                model = %request_model,
+                elapsed_ms = started_at.elapsed().as_millis() as u64,
+                input_tokens = final_usage.prompt_tokens,
+                output_tokens = final_usage.completion_tokens,
+                "model stream ended before the provider reported completion"
+            );
+            return Err(anyhow::anyhow!("model stream ended before the provider reported completion"));
+        };
         if response.model.is_empty() {
             response.model = request_model;
         }
