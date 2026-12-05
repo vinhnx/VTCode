@@ -49,9 +49,9 @@ those paths may require explicit configuration.
 ## Tool Policies
 
 Canonical public tool names in the default profile are `exec_command`, `write_stdin`, `apply_patch`, `search_tools`,
-`record_decision`, and `message_user`. The advanced VT Code profile also exposes `code_search` for bounded code search and `web_fetch`/
-`web_search` for read-only URL research; those two stay visible while planning. Plain text search and file inspection
-use shell commands inside `exec_command.cmd`.
+`record_decision`, and `message_user`. The advanced VT Code profile also exposes `code_search` for bounded code search
+and `web_fetch`/ `web_search` for read-only URL research; those two stay visible while planning. Plain text search and
+file inspection use shell commands inside `exec_command.cmd`.
 
 | Tool                 | Policy     | Notes                                             |
 | -------------------- | ---------- | ------------------------------------------------- |
