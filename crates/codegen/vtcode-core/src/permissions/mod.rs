@@ -692,7 +692,28 @@ fn protected_write_paths(workspace_root: &Path, kind: &PermissionRequestKind) ->
 /// discovery, so authoring one needs the same confirmation as `.git` hooks.
 /// The first component is compared ASCII case-insensitively because macOS and
 /// Windows filesystems resolve `.VTCODE` to `.vtcode`.
+///
+/// `path` is only lexically normalized, so the check also resolves symlinks:
+/// a link with an ordinary name that points into a protected tree is
+/// protected too. A link that cannot be resolved (dangling, or unreadable)
+/// fails closed, because writing through it can still create its target.
 fn is_protected_write_path(workspace_root: &Path, path: &Path) -> bool {
+    if !path.starts_with(workspace_root) {
+        return false;
+    }
+    if lexically_protected(workspace_root, path) {
+        return true;
+    }
+    match resolve_existing_prefix(path) {
+        Some(resolved) => {
+            let canonical_root = vtcode_commons::paths::canonicalize_workspace(workspace_root);
+            lexically_protected(&canonical_root, &resolved)
+        }
+        None => true,
+    }
+}
+
+fn lexically_protected(workspace_root: &Path, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(workspace_root) else {
         return false;
     };
@@ -703,6 +724,35 @@ fn is_protected_write_path(workspace_root: &Path, path: &Path) -> bool {
     PROTECTED_WRITABLE_ROOT_DIR_NAMES
         .iter()
         .any(|name| first.eq_ignore_ascii_case(name))
+}
+
+/// Canonicalize the longest existing prefix of `path` and re-append the
+/// missing tail, so a file about to be created still resolves through any
+/// symlinked parent. Returns `None` when an existing component cannot be
+/// resolved: a dangling symlink, or an I/O error other than "not found".
+fn resolve_existing_prefix(path: &Path) -> Option<PathBuf> {
+    let mut prefix = path;
+    let mut missing_tail = Vec::new();
+    loop {
+        match vtcode_commons::paths::canonicalize(prefix) {
+            Ok(mut resolved) => {
+                resolved.extend(missing_tail.iter().rev());
+                return Some(resolved);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // The entry itself exists, so its symlink target is missing.
+                if std::fs::symlink_metadata(prefix).is_ok() {
+                    return None;
+                }
+                let (Some(name), Some(parent)) = (prefix.file_name(), prefix.parent()) else {
+                    return Some(path.to_path_buf());
+                };
+                missing_tail.push(name);
+                prefix = parent;
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 fn domain_matches_allowed(domain: &str, allowed: &str) -> bool {

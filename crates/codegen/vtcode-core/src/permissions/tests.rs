@@ -726,3 +726,36 @@ fn invalid_permission_rules_flags_unparseable_and_empty_rules() {
     let flagged = invalid_permission_rules(&invalid, &workspace, &cwd);
     assert_eq!(flagged.len(), 5, "all unparseable rules must be flagged: {flagged:?}");
 }
+
+#[cfg(unix)]
+fn write_requires_protected_prompt(workspace: &std::path::Path, cwd: &std::path::Path, path: &str) -> bool {
+    build_permission_request(workspace, cwd, tools::UNIFIED_FILE, Some(&json!({ "action": "write", "path": path })))
+        .requires_protected_write_prompt()
+}
+
+#[cfg(unix)]
+#[test]
+fn protected_write_check_follows_symlinks_into_protected_directories() {
+    use std::os::unix::fs::symlink;
+
+    let (_temp, workspace, cwd) = workspace_roots();
+    std::fs::create_dir_all(workspace.join(".vtcode/agents")).expect("agents dir");
+    std::fs::create_dir_all(workspace.join(".git/hooks")).expect("hooks dir");
+    std::fs::write(workspace.join(".git/hooks/pre-commit"), "#!/bin/sh\n").expect("hook");
+    std::fs::create_dir_all(workspace.join("docs")).expect("docs dir");
+
+    // A directory link, a file link, and a dangling link all land in a
+    // protected tree even though their own names look ordinary.
+    symlink(workspace.join(".vtcode"), workspace.join("config_link")).expect("dir link");
+    symlink(workspace.join(".git/hooks/pre-commit"), workspace.join("hook_link")).expect("file link");
+    symlink(workspace.join(".vtcode/agents/new.md"), workspace.join("pending_link")).expect("dangling link");
+    symlink(workspace.join("docs"), workspace.join("docs_link")).expect("ordinary link");
+
+    for path in ["../config_link/agents/escalate.md", "../hook_link", "../pending_link"] {
+        assert!(write_requires_protected_prompt(&workspace, &cwd, path), "expected protected write for {path}");
+    }
+    assert!(
+        !write_requires_protected_prompt(&workspace, &cwd, "../docs_link/guide.md"),
+        "a link to an ordinary directory stays unprotected"
+    );
+}

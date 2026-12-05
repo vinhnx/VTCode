@@ -161,7 +161,9 @@ Builtin file tools (`apply_patch`, file edits and writes) ask for an extra confi
 directories, using the same list. There are no subtree exceptions: agent definitions (`.vtcode/agents`), skills
 (`.vtcode/skills`, `.agents/skills`), and slash commands (`.vtcode/commands`) can widen their own tools, permissions,
 and hooks and take effect at the next discovery, so authoring them is confirmed like `.git/hooks`. The directory name
-is matched case-insensitively (`.VTCODE` is `.vtcode` on macOS and Windows) after `..` segments are resolved.
+is matched case-insensitively (`.VTCODE` is `.vtcode` on macOS and Windows) after `..` segments are resolved. The
+file-tool check also follows symlinks, so `notes -> .vtcode` makes a write to `notes/agents/x.md` protected. A dangling
+or unreadable link is treated as protected, because writing through it can still create its target.
 
 Every candidate is also checked after symlink resolution (`link -> .git`, then `cat > link/config`), with the policy's
 writable roots canonicalized to the same representation so a symlinked workspace root does not cause false positives.
