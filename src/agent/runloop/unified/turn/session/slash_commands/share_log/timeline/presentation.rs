@@ -458,6 +458,26 @@ pub(super) fn timeline_row_from_item(
             detail_json,
             false,
         ),
+        ThreadItemDetails::UserMessage(message) => timeline_row(
+            record.sequence,
+            TIMELINE_SOURCE_THREAD_EVENTS,
+            event_type,
+            Some("user_message"),
+            "message",
+            Some(default_status),
+            record.turn_id.as_deref(),
+            record.submission_id.as_ref().map(|value| value.as_str()),
+            if message.is_final {
+                "Message to user (final)"
+            } else {
+                "Message to user"
+            }
+            .to_string(),
+            truncate_preview(&message.text, SUMMARY_PREVIEW_LIMIT),
+            message.text.clone(),
+            detail_json,
+            false,
+        ),
         ThreadItemDetails::Plan(plan) => timeline_row(
             record.sequence,
             TIMELINE_SOURCE_THREAD_EVENTS,

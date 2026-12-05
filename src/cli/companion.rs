@@ -532,6 +532,10 @@ impl EventProjection {
                     snapshot.final_response =
                         Some(public_text(&message.text, MAX_TEXT_BYTES, &mut snapshot.evidence_truncated))
                 }
+                ThreadItemDetails::UserMessage(message) => {
+                    snapshot.final_response =
+                        Some(public_text(&message.text, MAX_TEXT_BYTES, &mut snapshot.evidence_truncated))
+                }
                 ThreadItemDetails::FileChange(change) => {
                     snapshot.invalidate_verification();
                     if change.status == PatchApplyStatus::Completed {

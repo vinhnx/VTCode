@@ -32,6 +32,11 @@ moment in the lifecycle of an execution thread:
   snapshots for dashboards; ATIF trajectory replay skips them like other checkpoints. `goal.updated` (schema
   `0.29.0`) carries `GoalUpdatedEvent.goal` — `Some(GoalSnapshot)` with the objective, lifecycle state, elapsed
   time, and token usage after a mutation, and `None` when the goal is cleared.
+- **User-facing messages** – the `user_message` item (schema `0.30.0`) carries content the agent explicitly posted to
+  the user through the `message_user` tool: `text`, `is_final`, and optional workspace `references`. Free assistant
+  text is working commentary; a final `user_message` is the turn's answer and is referenced by
+  `TurnCompletedEvent.final_response_item_id`. ATIF exports it as an agent step tagged `vtcode_item_type:
+  "user_message"`, and Open Responses maps it to an assistant message.
 - **Harness lifecycle** – continuation, verification, snapshot, blocked-handoff, and same-turn limit-grant events expose
   recovery state; `session_tool_limit_increased` and `tool_loop_limit_increased` are recognized for replaying older
   session logs but are no longer emitted (the tool-call count and tool-loop budgets were removed), while

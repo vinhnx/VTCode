@@ -48,6 +48,7 @@ impl ToolCategory {
             ThreadItemDetails::ToolInvocation(tool) => Self::from_tool_name(&tool.tool_name, tool.arguments.as_ref()),
             ThreadItemDetails::ToolOutput(_)
             | ThreadItemDetails::AgentMessage(_)
+            | ThreadItemDetails::UserMessage(_)
             | ThreadItemDetails::Plan(_)
             | ThreadItemDetails::Reasoning(_)
             | ThreadItemDetails::Decision(_)

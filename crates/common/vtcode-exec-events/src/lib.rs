@@ -29,7 +29,7 @@ pub use items::{
     AgentMessageItem, AppPreviewItem, AppUiPosture, CommandExecutionItem, CommandExecutionStatus, DecisionItem,
     FileChangeItem, FileUpdateChange, McpToolCallItem, McpToolCallStatus, PatchApplyStatus, PatchChangeKind, PlanItem,
     ReasoningItem, ThreadItem, ThreadItemDetails, ToolCallStatus, ToolInvocationItem, ToolOutcome, ToolOutputItem,
-    WebSearchItem, tool_outcome_from_status,
+    UserMessageItem, WebSearchItem, tool_outcome_from_status,
 };
 pub mod lifecycle_guard;
 pub use lifecycle_guard::{
@@ -41,7 +41,7 @@ pub mod trace;
 pub mod tracker;
 
 /// Semantic version of the serialized event schema exported by this crate.
-pub const EVENT_SCHEMA_VERSION: &str = "0.29.0";
+pub const EVENT_SCHEMA_VERSION: &str = "0.30.0";
 
 /// Wraps a [`ThreadEvent`] with schema metadata so downstream consumers can
 /// negotiate compatibility before processing an event stream.

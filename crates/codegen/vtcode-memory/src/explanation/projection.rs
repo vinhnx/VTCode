@@ -240,6 +240,7 @@ impl Reducer {
                 c.unified_diff = None;
             }
             ThreadItemDetails::AgentMessage(_)
+            | ThreadItemDetails::UserMessage(_)
             | ThreadItemDetails::Reasoning(_)
             | ThreadItemDetails::WebSearch(_)
             | ThreadItemDetails::McpToolCall(_) => return,

@@ -36,3 +36,5 @@ Schema `0.27.0` adds boxed `tracker.updated` (`TrackerSnapshot`: raw title, expl
 Schema `0.28.0` adds optional `PlanningRecoverySnapshot.previous_response_class` (omitted when unset) for repeated-identical-failure detection; legacy checkpoints without the field decode to `None` (no false repeat).
 
 Schema `0.29.0` adds boxed `goal.updated` (`GoalUpdatedEvent.goal`: `Some(GoalSnapshot)` after a mutation, `None` on clear); unknown-to-old-reader variant, ATIF skips it like matrix/tracker checkpoints.
+
+Schema `0.30.0` adds the boxed `user_message` item (`UserMessageItem { text, is_final, references }`) emitted for successful `message_user` calls; `is_final` defaults to `false` and empty `references` are omitted. Exhaustive `ThreadItemDetails` matches in desktop, memory, ATIF, and the Open Responses bridge treat it as a message, never an activity row.

@@ -564,6 +564,16 @@ impl AtifTrajectoryBuilder {
                 step.timestamp = Some(ts.to_string());
                 self.push_step(step);
             }
+            ThreadItemDetails::UserMessage(msg) => {
+                let mut step = Step::agent(self.next_step_id, &msg.text);
+                step.timestamp = Some(ts.to_owned());
+                step.extra = Some(serde_json::json!({
+                    "vtcode_item_type": "user_message",
+                    "is_final": msg.is_final,
+                    "references": msg.references,
+                }));
+                self.push_step(step);
+            }
             ThreadItemDetails::Plan(plan) => {
                 let mut step = Step::agent(self.next_step_id, &plan.text);
                 step.timestamp = Some(ts.to_string());

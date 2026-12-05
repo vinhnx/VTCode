@@ -28,6 +28,8 @@ pub enum ThreadItemDetails {
     Reasoning(Box<ReasoningItem>),
     /// Public rationale explicitly recorded by the agent; never private reasoning.
     Decision(Box<DecisionItem>),
+    /// Content the agent explicitly addressed to the user through `message_user`.
+    UserMessage(Box<UserMessageItem>),
     /// Command execution lifecycle update for an actual shell/PTY process.
     CommandExecution(Box<CommandExecutionItem>),
     /// Tool invocation lifecycle update.
@@ -63,6 +65,24 @@ pub struct DecisionItem {
     pub alternatives: Vec<String>,
     #[serde(default)]
     pub evidence_ids: Vec<String>,
+}
+
+/// A message the agent posted to the user's conversation.
+///
+/// Free assistant text is working commentary; this item is the user-facing
+/// conversation layer. A final message closes the turn's conversation and is
+/// referenced by `TurnCompletedEvent::final_response_item_id`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema-export", derive(schemars::JsonSchema))]
+pub struct UserMessageItem {
+    /// Markdown content addressed to the user.
+    pub text: String,
+    /// Whether this message is the turn's closing answer.
+    #[serde(default)]
+    pub is_final: bool,
+    /// Workspace paths the message refers to, for linking in user surfaces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

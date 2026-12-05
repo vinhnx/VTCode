@@ -133,6 +133,33 @@ fn builder_agent_message_step() {
 }
 
 #[test]
+fn builder_user_message_step_marks_item_type_and_finality() {
+    let mut builder = AtifTrajectoryBuilder::new(AtifAgent::vtcode());
+    let event = ThreadEvent::ItemCompleted(ItemCompletedEvent {
+        item: ThreadItem {
+            context: None,
+            id: "msg-2".to_string(),
+            details: ThreadItemDetails::UserMessage(Box::new(crate::UserMessageItem {
+                text: "Done: parser fixed.".to_string(),
+                is_final: true,
+                references: vec!["src/parser.rs".to_string()],
+            })),
+        },
+    });
+    builder.process_event_at(&event, fixed_ts());
+    let trajectory = builder.finish(None);
+
+    assert_eq!(trajectory.steps.len(), 1);
+    let step = &trajectory.steps[0];
+    assert_eq!(step.source, StepSource::Agent);
+    assert_eq!(step.message.as_deref(), Some("Done: parser fixed."));
+    let extra = step.extra.as_ref().expect("extra");
+    assert_eq!(extra["vtcode_item_type"], "user_message");
+    assert_eq!(extra["is_final"], true);
+    assert_eq!(extra["references"], serde_json::json!(["src/parser.rs"]));
+}
+
+#[test]
 fn background_completion_preserves_identity_in_atif_extra() {
     let mut builder = AtifTrajectoryBuilder::new(AtifAgent::vtcode());
     let event = ThreadEvent::ItemCompleted(ItemCompletedEvent {

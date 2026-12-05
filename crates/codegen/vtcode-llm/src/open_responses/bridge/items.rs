@@ -519,6 +519,14 @@ impl ResponseBuilder {
                 role: MessageRole::Assistant,
                 content: vec![ContentPart::output_text(&msg.text)],
             }),
+            // User-facing posts are the conversation itself, so they map to an
+            // assistant message rather than a vtcode custom item.
+            ThreadItemDetails::UserMessage(msg) => OutputItem::Message(MessageItem {
+                id: item.id.clone().into(),
+                status,
+                role: MessageRole::Assistant,
+                content: vec![ContentPart::output_text(&msg.text)],
+            }),
 
             ThreadItemDetails::Reasoning(r) => OutputItem::Reasoning(ReasoningItem {
                 id: item.id.clone().into(),

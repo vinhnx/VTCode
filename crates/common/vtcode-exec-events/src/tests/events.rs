@@ -509,3 +509,33 @@ fn tracker_updated_round_trip_preserves_snapshot() -> Result<(), Box<dyn Error>>
     assert_eq!(tracker::TrackerItemStatus::InProgress.as_str(), "in_progress");
     Ok(())
 }
+
+#[test]
+fn user_message_item_round_trips_with_and_without_optional_fields() {
+    let full = ThreadItem {
+        context: None,
+        id: "turn-1:call-1:user_message".to_string(),
+        details: ThreadItemDetails::UserMessage(Box::new(UserMessageItem {
+            text: "Fixed the parser; see tests.".to_string(),
+            is_final: true,
+            references: vec!["src/parser.rs".to_string()],
+        })),
+    };
+    let value = serde_json::to_value(&full).expect("serialize user message");
+    assert_eq!(value["type"], "user_message");
+    assert_eq!(value["is_final"], true);
+    assert_eq!(value["references"], serde_json::json!(["src/parser.rs"]));
+    assert_eq!(serde_json::from_value::<ThreadItem>(value).expect("deserialize"), full);
+
+    // Optional fields default, and empty references are omitted on the wire.
+    let minimal: ThreadItem =
+        serde_json::from_value(serde_json::json!({"id": "m", "type": "user_message", "text": "Working on it."}))
+            .expect("deserialize minimal");
+    let ThreadItemDetails::UserMessage(message) = &minimal.details else {
+        panic!("expected user message, got {:?}", minimal.details);
+    };
+    assert!(!message.is_final);
+    assert!(message.references.is_empty());
+    let reserialized = serde_json::to_value(&minimal).expect("reserialize");
+    assert!(reserialized.get("references").is_none());
+}

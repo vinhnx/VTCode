@@ -22,6 +22,7 @@ pub(super) struct ExecEventProcessor<WStdout, WEvents, WStderr> {
     pub(super) stdout: Option<WStdout>,
     events_writer: Option<WEvents>,
     pub(super) stderr: Option<WStderr>,
+    last_user_message: Option<String>,
     last_agent_message: Option<String>,
     last_plan_message: Option<String>,
     active_plan_item_id: Option<String>,
@@ -48,6 +49,7 @@ where
             stdout,
             events_writer,
             stderr,
+            last_user_message: None,
             last_agent_message: None,
             last_plan_message: None,
             active_plan_item_id: None,
@@ -130,7 +132,12 @@ where
     }
 
     pub(super) fn final_message(&self) -> Option<&str> {
-        self.last_agent_message.as_deref().or(self.last_plan_message.as_deref())
+        // A `message_user` post is the agent's explicit answer; free assistant
+        // text and plans are fallbacks for turns that never posted one.
+        self.last_user_message
+            .as_deref()
+            .or(self.last_agent_message.as_deref())
+            .or(self.last_plan_message.as_deref())
     }
 
     pub(super) fn warn_empty_last_message(&mut self, path: &Path) {
@@ -166,6 +173,11 @@ where
             ThreadItemDetails::AgentMessage(message) => {
                 if !message.text.trim().is_empty() {
                     self.last_agent_message = Some(message.text.clone());
+                }
+            }
+            ThreadItemDetails::UserMessage(message) => {
+                if !message.text.trim().is_empty() {
+                    self.last_user_message = Some(message.text.clone());
                 }
             }
             ThreadItemDetails::Plan(plan) => {
@@ -268,6 +280,11 @@ pub(super) fn human_event_line(event: &ThreadEvent) -> Option<String> {
             _ => None,
         },
         ThreadEvent::ItemCompleted(completed) => match &completed.item.details {
+            // Progress posts surface as they arrive; the final post is the
+            // run's final message and prints once through `final_message`.
+            ThreadItemDetails::UserMessage(message) if !message.is_final && !message.text.trim().is_empty() => {
+                Some(format!("{} {}", style("[MESSAGE]").cyan().bold(), message.text))
+            }
             ThreadItemDetails::Reasoning(details) if details.stage.as_deref() == Some("diagnosis") => {
                 Some(format!("{} {}", style("[DIAGNOSIS]").yellow().bold(), details.text))
             }

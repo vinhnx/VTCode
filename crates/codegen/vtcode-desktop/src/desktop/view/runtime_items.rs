@@ -95,7 +95,11 @@ impl DesktopView {
                     }
                 }
                 vtcode_exec_events::ThreadEvent::ItemCompleted(completed)
-                    if matches!(completed.item.details, vtcode_exec_events::ThreadItemDetails::AgentMessage(_)) =>
+                    if matches!(
+                        completed.item.details,
+                        vtcode_exec_events::ThreadItemDetails::AgentMessage(_)
+                            | vtcode_exec_events::ThreadItemDetails::UserMessage(_)
+                    ) =>
                 {
                     use std::collections::hash_map::Entry;
                     let turn = completed
@@ -350,6 +354,10 @@ impl DesktopView {
         let id = item.id.clone();
         match &item.details {
             ThreadItemDetails::AgentMessage(message) => {
+                self.append_or_update_item(id, TranscriptRole::Assistant.as_str(), app::NAME, &message.text, false);
+            }
+            // A `message_user` post is the conversation itself, not an activity row.
+            ThreadItemDetails::UserMessage(message) => {
                 self.append_or_update_item(id, TranscriptRole::Assistant.as_str(), app::NAME, &message.text, false);
             }
             ThreadItemDetails::Plan(plan) => {
@@ -886,6 +894,7 @@ pub(super) fn describe_activity(
             (rust_i18n::t!("app.transcript.runtime_error").to_string(), error.message.clone())
         }
         ThreadItemDetails::AgentMessage(_)
+        | ThreadItemDetails::UserMessage(_)
         | ThreadItemDetails::Plan(_)
         | ThreadItemDetails::Reasoning(_)
         | ThreadItemDetails::Decision(_)

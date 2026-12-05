@@ -118,6 +118,29 @@ mod tests {
     }
 
     #[test]
+    fn tracked_last_message_prefers_user_message_over_later_commentary() {
+        let mut processor = TestProcessor::new(false, false, None, None, None);
+        let complete = |id: &str, details: ThreadItemDetails| {
+            ThreadEvent::ItemCompleted(ItemCompletedEvent {
+                item: ThreadItem { context: None, id: id.to_string(), details },
+            })
+        };
+        processor.process_event(&complete(
+            "post-1",
+            ThreadItemDetails::UserMessage(Box::new(vtcode_core::exec::events::UserMessageItem {
+                text: "Answer for the user".to_string(),
+                is_final: true,
+                references: Vec::new(),
+            })),
+        ));
+        processor.process_event(&complete(
+            "msg-1",
+            ThreadItemDetails::AgentMessage(AgentMessageItem { text: "Internal commentary".to_string() }),
+        ));
+        assert_eq!(processor.final_message(), Some("Answer for the user"));
+    }
+
+    #[test]
     fn human_mode_uses_stderr_and_preserves_tail_sections() {
         let mut processor = TestProcessor::new(false, true, Some(Vec::new()), None, Some(Vec::new()));
         processor.process_event(&ThreadEvent::ItemStarted(ItemStartedEvent {
