@@ -28,9 +28,9 @@
 //! context. Reads happen only for revert, compaction, analytics, and
 //! long-term-learning queries.
 
+pub mod conversation;
 pub mod error;
 pub mod event_log;
-pub mod conversation;
 pub mod explanation;
 /// Cross-process session mailbox for peer Q&A.
 pub mod mailbox;
