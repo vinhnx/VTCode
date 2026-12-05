@@ -103,6 +103,7 @@ use vtcode_commons::canonicalize;
 use vtcode_commons::tokens::CHARS_PER_TOKEN;
 
 mod session_ops;
+mod slave_release;
 
 #[derive(Clone)]
 pub struct PtyManager {
@@ -252,13 +253,14 @@ impl PtyManager {
                 .with_context(|| format!("failed to spawn PTY command '{display_program}'"))?;
             let child_pid = child.process_id();
             let mut killer = child.clone_killer();
-            drop(pair.slave);
+            let slave = slave_release::hold(pair.slave);
 
             let reader = pair.master.try_clone_reader().context("failed to clone PTY reader")?;
 
             let (wait_tx, wait_rx) = mpsc::channel();
             let wait_thread = thread::spawn(move || {
                 let status = child.wait();
+                drop(slave);
                 let _ = wait_tx.send(());
                 status
             });
@@ -596,7 +598,7 @@ impl PtyManager {
         // Capture the child process ID for process group management
         let child_pid = child.process_id();
 
-        drop(pair.slave);
+        let slave = slave_release::hold(pair.slave);
 
         let master = pair.master;
         let mut reader = master.try_clone_reader().context("failed to clone PTY reader")?;
@@ -814,7 +816,7 @@ info!("PTY session '{}' processed {} unicode characters across {} sessions with 
         };
 
         // Use the entry we obtained earlier to insert without additional lookup
-        entry.insert(Arc::new(PtySessionHandle {
+        let handle = entry.insert(Arc::new(PtySessionHandle {
             master: Mutex::new(master),
             child: Mutex::new(child),
             child_pid,
@@ -833,6 +835,7 @@ info!("PTY session '{}' processed {} unicode characters across {} sessions with 
             output_spool_path,
             output_spool_integrity,
         }));
+        slave_release::release_after_session_exit(handle, slave);
 
         Ok(metadata)
     }
