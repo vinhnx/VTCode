@@ -44,7 +44,7 @@ pub(crate) use self::transcript::clean_transcript_lines;
 
 pub use self::message::SessionMessage;
 pub use self::metadata::{
-    SessionArchiveMetadata, SessionContinuationExhaustionReason, SessionContinuationMetadata,
+    SessionArchiveMetadata, SessionAttention, SessionContinuationExhaustionReason, SessionContinuationMetadata,
     SessionContinuationRecommendedAction, SessionForkMode,
 };
 

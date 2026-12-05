@@ -23,7 +23,7 @@ use vtcode_core::primary_agent::ActivePrimaryAgentState;
 use vtcode_core::skills::types::Skill;
 use vtcode_core::tools::ToolRegistry;
 use vtcode_core::tools::ToolResultCache;
-use vtcode_core::utils::session_archive::SessionArchive;
+use vtcode_core::utils::session_archive::{SessionArchive, SessionAttention};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
 
@@ -479,6 +479,13 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
                 timeout_secs: max_tool_wall_clock_secs,
                 elapsed_ms: turn_elapsed.as_millis(),
                 blocked_turn,
+                attention: match &outcome_result {
+                    RunLoopTurnLoopResult::Blocked { .. } => Some(SessionAttention::Blocked),
+                    RunLoopTurnLoopResult::Aborted => Some(SessionAttention::Failed),
+                    RunLoopTurnLoopResult::Completed { .. }
+                    | RunLoopTurnLoopResult::Cancelled
+                    | RunLoopTurnLoopResult::Exit => None,
+                },
                 turn_diagnostics: Some(turn_diagnostics),
                 runtime: &mut *runtime,
                 session_archive: &mut *session_archive,

@@ -72,6 +72,7 @@ fn session_link_arms_navigation_and_loads_on_discovery(cx: &mut TestAppContext) 
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let (_window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
@@ -239,6 +240,7 @@ fn handoff_waits_out_transient_gate_contention_then_loads(cx: &mut TestAppContex
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let (_window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
@@ -295,6 +297,7 @@ fn handoff_survives_a_failed_restore_without_a_stale_banner(cx: &mut TestAppCont
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let (_window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
@@ -345,6 +348,7 @@ fn handoff_fails_fast_on_durable_blocks(cx: &mut TestAppContext) {
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let (_window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
@@ -381,6 +385,7 @@ fn handoff_waits_for_the_switch_and_the_list(cx: &mut TestAppContext) {
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let (_window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);

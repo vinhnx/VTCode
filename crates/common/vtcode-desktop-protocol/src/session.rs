@@ -144,6 +144,21 @@ pub struct SessionSummary {
     /// Snapshot end time as unix seconds, absent when unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<u64>,
+    /// Why the session needs the user, absent when it does not (or for older services).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_attention: Option<SessionAttentionKind>,
+}
+
+/// Why a session in the list needs the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionAttentionKind {
+    /// The live session is waiting on an approval, question, or choice.
+    AwaitingInput,
+    /// The last turn stopped on a guard, budget, or policy block.
+    Blocked,
+    /// The last turn aborted on an error.
+    Failed,
 }
 
 /// Text restored from the durable message snapshot for a loaded session.

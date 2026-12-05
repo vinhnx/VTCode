@@ -11,7 +11,7 @@ pub mod handoff_url;
 pub mod slash_command;
 
 /// Current protocol version supported by the desktop client and service.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 48 };
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 49 };
 
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -307,10 +307,10 @@ pub mod session_lock;
 pub use session::{
     AgentModeInfo, MAX_RECENT_PROMPTS, MAX_SESSION_HISTORY_PAGE_MESSAGES, MAX_SESSION_LIST_LIMIT,
     MAX_SESSION_OUTPUT_PAGE_BYTES, PermissionMode, RESTORED_OUTPUT_TRUNCATION_SUFFIX, RecentPrompt,
-    RecentPromptsParams, RecentPromptsResult, SessionCreateParams, SessionHistoryMessage, SessionHistoryPage,
-    SessionHistoryParams, SessionIdParams, SessionListParams, SessionLoadResult, SessionOptionsSelectParams,
-    SessionOptionsSnapshot, SessionOutputCursor, SessionOutputPage, SessionOutputReadParams, SessionSummary,
-    ThemePreferenceSelectParams,
+    RecentPromptsParams, RecentPromptsResult, SessionAttentionKind, SessionCreateParams, SessionHistoryMessage,
+    SessionHistoryPage, SessionHistoryParams, SessionIdParams, SessionListParams, SessionLoadResult,
+    SessionOptionsSelectParams, SessionOptionsSnapshot, SessionOutputCursor, SessionOutputPage,
+    SessionOutputReadParams, SessionSummary, ThemePreferenceSelectParams,
 };
 pub use session_lock::{SESSION_BUSY_MARKER, is_session_busy_message, session_busy_message};
 

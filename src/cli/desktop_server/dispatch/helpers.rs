@@ -123,5 +123,53 @@ pub(super) fn session_summary(listing: &SessionListing) -> SessionSummary {
         resumable: !listing.snapshot.messages.is_empty(),
         size_bytes: listing.size_bytes(),
         updated_at: Some(listing.updated_at()).filter(|updated| *updated > 0),
+        needs_attention: listing.snapshot.metadata.attention.map(attention_kind),
+    }
+}
+
+/// Why a listed session needs the user. A pending interaction on the live
+/// session outranks the persisted outcome of its last finished turn.
+pub(super) fn session_attention(
+    session_id: &str,
+    persisted: Option<vtcode_core::utils::session_archive::SessionAttention>,
+    awaiting_input: &std::collections::HashSet<String>,
+) -> Option<protocol::SessionAttentionKind> {
+    if awaiting_input.contains(session_id) {
+        return Some(protocol::SessionAttentionKind::AwaitingInput);
+    }
+    persisted.map(attention_kind)
+}
+
+fn attention_kind(attention: vtcode_core::utils::session_archive::SessionAttention) -> protocol::SessionAttentionKind {
+    match attention {
+        vtcode_core::utils::session_archive::SessionAttention::Blocked => protocol::SessionAttentionKind::Blocked,
+        vtcode_core::utils::session_archive::SessionAttention::Failed => protocol::SessionAttentionKind::Failed,
+    }
+}
+
+#[cfg(test)]
+mod attention_tests {
+    use std::collections::HashSet;
+
+    use vtcode_core::utils::session_archive::SessionAttention;
+
+    use super::*;
+
+    #[test]
+    fn pending_interaction_outranks_the_persisted_turn_outcome() {
+        let awaiting: HashSet<String> = HashSet::from(["live".to_owned()]);
+        assert_eq!(
+            session_attention("live", Some(SessionAttention::Failed), &awaiting),
+            Some(protocol::SessionAttentionKind::AwaitingInput)
+        );
+        assert_eq!(
+            session_attention("old", Some(SessionAttention::Blocked), &awaiting),
+            Some(protocol::SessionAttentionKind::Blocked)
+        );
+        assert_eq!(
+            session_attention("old", Some(SessionAttention::Failed), &awaiting),
+            Some(protocol::SessionAttentionKind::Failed)
+        );
+        assert_eq!(session_attention("old", None, &awaiting), None);
     }
 }

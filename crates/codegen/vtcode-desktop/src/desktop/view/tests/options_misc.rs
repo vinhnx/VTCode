@@ -291,6 +291,7 @@ fn browser_session(
         resumable: true,
         size_bytes,
         updated_at,
+        needs_attention: None,
     }
 }
 

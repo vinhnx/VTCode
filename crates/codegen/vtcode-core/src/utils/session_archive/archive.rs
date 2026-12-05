@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 
 use super::identifier::{generate_unique_archive_path, reserve_new_session_archive_path};
 use super::message::SessionMessage;
-use super::metadata::{SessionArchiveMetadata, SessionContinuationMetadata};
+use super::metadata::{SessionArchiveMetadata, SessionAttention, SessionContinuationMetadata};
 use super::query::{find_session_by_identifier, resolve_sessions_dir_for_archive_writes, write_private_json_file_sync};
 use super::retention::apply_session_retention_best_effort;
 use super::settings::history_persistence_enabled;
@@ -83,6 +83,12 @@ impl SessionArchive {
     /// and thread have been started.
     pub fn set_primary_agent(&mut self, primary_agent: impl Into<String>) {
         self.metadata.primary_agent = Some(primary_agent.into());
+    }
+
+    /// Records whether the turn that just ended left the session needing the
+    /// user. Call before each turn checkpoint; `None` clears a stale marker.
+    pub fn set_attention(&mut self, attention: Option<SessionAttention>) {
+        self.metadata.attention = attention;
     }
 
     pub fn metadata(&self) -> &SessionArchiveMetadata {

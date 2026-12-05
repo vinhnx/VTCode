@@ -198,3 +198,40 @@ async fn search_sessions_finds_keyword_case_insensitively() -> Result<()> {
 
     Ok(())
 }
+
+#[tokio::test]
+async fn session_summaries_carry_the_last_turn_attention_and_clear_it() -> Result<()> {
+    let _settings_lock = lock_history_test_guard().await;
+    let _history_guard = HistorySettingsGuard::set(HistoryPersistence::File, None);
+    let temp_dir = tempfile::tempdir().context("failed to create temp dir")?;
+    let _guard = EnvGuard::set(SESSION_DIR_ENV, temp_dir.path());
+    let workspace = temp_dir.path().join("ws");
+    let metadata = SessionArchiveMetadata::new("ws", workspace.display().to_string(), "m", "p", "dark", "low");
+    let mut archive = SessionArchive::new(metadata, None).await?;
+    let messages = vec![SessionMessage::new(MessageRole::User, "Fix it")];
+
+    archive.set_attention(Some(SessionAttention::Blocked));
+    archive.finalize(vec!["fix".to_owned()], 1, Vec::new(), messages.clone())?;
+    let summaries = list_recent_session_summaries_in_workspace(10, &workspace).await?;
+    assert_eq!(summaries[0].attention, Some(SessionAttention::Blocked));
+
+    archive.set_attention(None);
+    archive.finalize(vec!["fix".to_owned()], 1, Vec::new(), messages)?;
+    let summaries = list_recent_session_summaries_in_workspace(10, &workspace).await?;
+    assert_eq!(summaries[0].attention, None, "a later clean turn clears the marker");
+    Ok(())
+}
+
+#[test]
+fn archive_metadata_attention_is_optional_and_snake_case() {
+    let mut metadata = SessionArchiveMetadata::new("ws", "/ws", "m", "p", "dark", "low");
+    let legacy = serde_json::to_value(&metadata).expect("serialize");
+    assert!(legacy.get("attention").is_none(), "absent marker is not written");
+    let parsed: SessionArchiveMetadata = serde_json::from_value(legacy).expect("legacy archive parses");
+    assert_eq!(parsed.attention, None);
+
+    metadata.attention = Some(SessionAttention::Failed);
+    let value = serde_json::to_value(&metadata).expect("serialize");
+    assert_eq!(value["attention"], "failed");
+    assert!(metadata.fork_seed().attention.is_none(), "a fork starts without the marker");
+}

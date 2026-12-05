@@ -219,6 +219,7 @@ pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
                         timeout_secs: max_tool_wall_clock_secs,
                         elapsed_ms: turn_elapsed.as_millis(),
                         blocked_turn: false,
+                        attention: Some(vtcode_core::utils::session_archive::SessionAttention::Failed),
                         turn_diagnostics: Some(turn_diagnostics.clone()), // error path only; root still owns it below
                         runtime,
                         session_archive,

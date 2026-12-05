@@ -180,6 +180,10 @@ automatically.
 Until the archive persists its first-prompt preview, the sidebar names a new session from the first submitted prompt and
 keeps that name across session-list refreshes. The session list reloads whenever a turn ends. A Close button deselects
 the current session through `session/close` without starting a replacement.
+A thread row that needs you carries an attention badge and says why in its accessible name: a bell while the live
+session waits on an approval, question, or choice; a warning when its last turn was blocked; and a cross when its last
+turn failed. A running turn shows its spinner instead. The blocked and failed markers are saved with the session at each
+turn end, so they survive a restart, and the next clean turn clears them.
 The transcript follows new output while it is at the latest position and preserves the reader's position after they
 scroll upward.
 Running commands start compact; expand a command and its activity group, if present, to see live stdout and stderr.

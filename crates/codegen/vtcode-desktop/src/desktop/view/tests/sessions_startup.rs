@@ -766,6 +766,7 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
                     resumable: true,
                     size_bytes: 0,
                     updated_at: None,
+                    needs_attention: None,
                 },
             );
             view.selected_session_id = Some("session-e".to_string());
@@ -851,6 +852,7 @@ fn malformed_catalog_responses_preserve_the_last_valid_sessions_and_models(cx: &
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let model = vtcode_desktop_protocol::ModelInfo {
         provider: "openai".to_string(),
@@ -917,6 +919,7 @@ fn window_title_follows_the_selected_thread_title(cx: &mut TestAppContext) {
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     view.update(cx, |view, _| {
         assert_eq!(view.window_title(), "VT Code");

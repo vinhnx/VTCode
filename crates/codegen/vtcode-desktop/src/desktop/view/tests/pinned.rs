@@ -10,6 +10,7 @@ fn session(id: &str, workspace: &str) -> vtcode_desktop_protocol::SessionSummary
         resumable: true,
         size_bytes: 0,
         updated_at: Some(20),
+        needs_attention: None,
     }
 }
 

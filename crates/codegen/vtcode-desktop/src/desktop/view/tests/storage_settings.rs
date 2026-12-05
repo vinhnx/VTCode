@@ -27,6 +27,7 @@ fn review_session_fixture(
         resumable: true,
         size_bytes,
         updated_at,
+        needs_attention: None,
     }
 }
 

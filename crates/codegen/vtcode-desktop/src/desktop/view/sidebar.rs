@@ -307,6 +307,7 @@ impl DesktopView {
                                         let selected = view.selected_session_id.as_deref() == Some(&session_id);
                                         let label = session_display_title(&session_id, session.title.as_deref());
                                         let running = view.is_session_running(&session_id);
+                                        let attention = session.needs_attention;
                                         let enabled = view.load_session_available(&session_id);
                                         let keyboard_focused = view.session_list.keyboard_focused_session.as_deref()
                                             == Some(session_id.as_str());
@@ -339,21 +340,9 @@ impl DesktopView {
                                                 })
                                                 .child(
                                                     desktop_ghost_button(format!("session-{session_id}"))
-                                                        .accessibility_label(if running {
-                                                            rust_i18n::t!(
-                                                                i18n::SESSION_RUNNING_THREAD_LABEL,
-                                                                thread = label.as_str()
-                                                            )
-                                                            .to_string()
-                                                        } else if selected {
-                                                            rust_i18n::t!(
-                                                                "app.navigation.current_thread_label",
-                                                                thread = label
-                                                            )
-                                                            .to_string()
-                                                        } else {
-                                                            label.clone()
-                                                        })
+                                                        .accessibility_label(session_row_accessibility_label(
+                                                            &label, running, attention, selected,
+                                                        ))
                                                         .child(navigation_label(
                                                             label,
                                                             IconName::MessagesSquare,
@@ -363,6 +352,13 @@ impl DesktopView {
                                                         .when(running, |button| {
                                                             button.child(running_indicator(
                                                                 format!("session-running-{session_id}"),
+                                                                &cx.theme().colors,
+                                                            ))
+                                                        })
+                                                        .when_some(attention.filter(|_| !running), |button, kind| {
+                                                            button.child(attention_indicator(
+                                                                format!("session-attention-{session_id}"),
+                                                                kind,
                                                                 &cx.theme().colors,
                                                             ))
                                                         })
@@ -443,4 +439,50 @@ impl DesktopView {
                 ),
         )
     }
+}
+
+/// Screen-reader name for a sidebar thread row. A running turn outranks an
+/// attention marker, which outranks the current-thread hint.
+pub(super) fn session_row_accessibility_label(
+    label: &str,
+    running: bool,
+    attention: Option<protocol::SessionAttentionKind>,
+    selected: bool,
+) -> String {
+    if running {
+        return rust_i18n::t!(i18n::SESSION_RUNNING_THREAD_LABEL, thread = label).to_string();
+    }
+    match attention {
+        Some(protocol::SessionAttentionKind::AwaitingInput) => {
+            rust_i18n::t!("app.navigation.thread_needs_input_label", thread = label).to_string()
+        }
+        Some(protocol::SessionAttentionKind::Blocked) => {
+            rust_i18n::t!("app.navigation.thread_blocked_label", thread = label).to_string()
+        }
+        Some(protocol::SessionAttentionKind::Failed) => {
+            rust_i18n::t!("app.navigation.thread_failed_label", thread = label).to_string()
+        }
+        None if selected => rust_i18n::t!("app.navigation.current_thread_label", thread = label).to_string(),
+        None => label.to_owned(),
+    }
+}
+
+/// Attention badge for a thread row. The icon shape carries the meaning, so
+/// it never relies on color alone; failures use the danger color.
+fn attention_indicator(
+    id: impl Into<gpui_kit::ElementId>,
+    kind: protocol::SessionAttentionKind,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> AnyElement {
+    let (icon, color) = match kind {
+        protocol::SessionAttentionKind::AwaitingInput => (IconName::Bell, colors.warning),
+        protocol::SessionAttentionKind::Blocked => (IconName::TriangleAlert, colors.warning),
+        protocol::SessionAttentionKind::Failed => (IconName::CircleX, colors.danger),
+    };
+    div()
+        .id(id)
+        .test_support()
+        .flex_shrink_0()
+        .child(Icon::new(icon).xsmall().text_color(color))
+        .into_any_element()
 }

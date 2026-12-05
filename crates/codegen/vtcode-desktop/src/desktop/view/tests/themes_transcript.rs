@@ -15,6 +15,7 @@ fn command_palette_searches_all_loaded_sessions_and_workspace_files(cx: &mut Tes
                 resumable: true,
                 size_bytes: 0,
                 updated_at: None,
+                needs_attention: None,
             })
             .collect();
         view.workspace_files.files = (0..60)
@@ -64,6 +65,7 @@ fn sidebar_pinned_filter_does_not_hide_sessions_in_the_palette(cx: &mut TestAppC
             resumable: true,
             size_bytes: 0,
             updated_at: Some(10),
+            needs_attention: None,
         };
         view.workspace = Some(PathBuf::from("/work"));
         view.session_list.sessions = vec![make("pinned", "Pinned thread"), make("plain", "Plain thread")];

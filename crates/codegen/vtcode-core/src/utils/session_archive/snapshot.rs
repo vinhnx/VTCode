@@ -92,6 +92,8 @@ pub struct SessionArchiveSummary {
     pub size_bytes: u64,
     /// Snapshot end time as unix seconds, zero when out of range.
     pub updated_at: u64,
+    /// Why the last turn left the session needing the user, if it did.
+    pub attention: Option<super::metadata::SessionAttention>,
 }
 
 /// An archive identifier derived from a loaded session listing.
@@ -198,6 +200,7 @@ impl SessionListing {
         let title = self.first_prompt_preview();
         let completed = self.snapshot.progress.is_none();
         let resumable = !self.snapshot.messages.is_empty();
+        let attention = self.snapshot.metadata.attention;
         let workspace_path = self.snapshot.metadata.workspace_path;
         SessionArchiveSummary {
             identifier,
@@ -207,6 +210,7 @@ impl SessionListing {
             resumable,
             size_bytes,
             updated_at,
+            attention,
         }
     }
 

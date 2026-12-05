@@ -14,7 +14,7 @@ use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::agent::runtime::AgentRuntime;
 use vtcode_core::core::agent::snapshots::SnapshotTurnDiagnostics;
 use vtcode_core::skills::Skill;
-use vtcode_core::utils::session_archive::{SessionArchive, SessionMessage, SessionProgressArgs};
+use vtcode_core::utils::session_archive::{SessionArchive, SessionAttention, SessionMessage, SessionProgressArgs};
 
 use super::super::RECENT_MESSAGE_LIMIT;
 use super::blocked_handoff::{SessionCheckpointOutcome, persist_session_checkpoint};
@@ -29,6 +29,9 @@ pub(super) struct TurnPersistenceTail<'a> {
     pub timeout_secs: u64,
     pub elapsed_ms: u128,
     pub blocked_turn: bool,
+    /// Whether this turn left the session needing the user; persisted so the
+    /// desktop session list can badge it after the session closes.
+    pub attention: Option<SessionAttention>,
     /// Diagnostics for the turn that just finished. `None` when the iteration
     /// never reached request execution (selection failure at startup).
     pub turn_diagnostics: Option<SnapshotTurnDiagnostics>,
@@ -55,7 +58,8 @@ pub(super) async fn complete_turn_persistence_tail(tail: TurnPersistenceTail<'_>
     });
 
     let mut checkpoint_outcome = SessionCheckpointOutcome::without_archive(tail.blocked_turn);
-    if let Some(archive) = tail.session_archive.as_ref() {
+    if let Some(archive) = tail.session_archive.as_mut() {
+        archive.set_attention(tail.attention);
         let messages: Vec<SessionMessage> = tail.runtime.state.messages.iter().map(SessionMessage::from).collect();
         let mut recent_messages: Vec<SessionMessage> = tail
             .runtime

@@ -9,6 +9,7 @@ fn summary(id: &str, workspace: &str, updated_at: Option<u64>) -> SessionSummary
         resumable: true,
         size_bytes: 0,
         updated_at,
+        needs_attention: None,
     }
 }
 

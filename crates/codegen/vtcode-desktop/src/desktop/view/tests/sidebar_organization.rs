@@ -12,6 +12,7 @@ fn summary(id: &str, workspace: &str, updated_at: Option<u64>) -> vtcode_desktop
         resumable: true,
         size_bytes: 0,
         updated_at,
+        needs_attention: None,
     }
 }
 
@@ -300,4 +301,47 @@ fn ctrl_b_aliases_the_sidebar_toggle(cx: &mut TestAppContext) {
         assert!(!view.read(cx).pane_layout.sidebar_open);
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn attention_sessions_show_a_badge_and_announce_why(cx: &mut TestAppContext) {
+    use vtcode_desktop_protocol::SessionAttentionKind;
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.session_list.sessions = vec![
+                vtcode_desktop_protocol::SessionSummary {
+                    needs_attention: Some(SessionAttentionKind::AwaitingInput),
+                    ..summary("waiting", "/work/a", Some(30))
+                },
+                vtcode_desktop_protocol::SessionSummary {
+                    needs_attention: Some(SessionAttentionKind::Failed),
+                    ..summary("broken", "/work/a", Some(20))
+                },
+                summary("quiet", "/work/a", Some(10)),
+            ];
+            view.workspace = Some(PathBuf::from("/work/a"));
+            view.pane_layout.sidebar_open = true;
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("session-attention-waiting").is_some());
+        assert!(window.try_find("session-attention-broken").is_some());
+        assert!(window.try_find("session-attention-quiet").is_none());
+        let waiting = window.find("session-waiting").label().unwrap_or_default().to_owned();
+        assert!(waiting.ends_with("(needs your input)"), "{waiting}");
+        let broken = window.find("session-broken").label().unwrap_or_default().to_owned();
+        assert!(broken.ends_with("(failed)"), "{broken}");
+    })
+    .unwrap();
+}
+
+#[test]
+fn running_outranks_attention_which_outranks_current_thread_in_row_labels() {
+    use super::super::sidebar::session_row_accessibility_label as label;
+    use vtcode_desktop_protocol::SessionAttentionKind::Blocked;
+    assert!(label("Fix", true, Some(Blocked), true).contains("Fix"));
+    assert!(!label("Fix", true, Some(Blocked), true).contains("blocked"));
+    assert_eq!(label("Fix", false, Some(Blocked), true), "Fix (blocked)");
+    assert_eq!(label("Fix", false, None, true), "Fix (current thread)");
+    assert_eq!(label("Fix", false, None, false), "Fix");
 }

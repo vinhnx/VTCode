@@ -82,6 +82,7 @@ fn zen_mode_hides_navigation_and_floats_the_toggle(cx: &mut TestAppContext) {
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         }];
         view.selected_session_id = Some("zen-thread".into());
         view.transcript.push(TranscriptItem::new(
@@ -244,6 +245,7 @@ fn recent_threads_virtualize_rows_and_scroll_to_older_sessions(cx: &mut TestAppC
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         })
         .collect();
     view.update(cx, |view, _| {
@@ -312,6 +314,7 @@ fn recent_session_rows_scale_with_the_accessibility_font_size(cx: &mut TestAppCo
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         });
         view.apply_typography(cx);
     });

@@ -3,6 +3,7 @@ use std::error::Error;
 use std::io;
 
 mod live_events;
+mod session_attention;
 mod setup_completed;
 
 #[test]
@@ -166,6 +167,7 @@ fn session_output_page_round_trips_bounded_cursor_and_request_identity() {
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         },
         messages: Vec::new(),
         history_start_index: 0,

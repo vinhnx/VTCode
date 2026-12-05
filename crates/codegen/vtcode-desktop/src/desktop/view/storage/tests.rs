@@ -52,6 +52,7 @@ fn review_order_sorts_oldest_first_with_unknown_last() {
             resumable: true,
             size_bytes: 0,
             updated_at: Some(200),
+            needs_attention: None,
         },
         SessionSummary {
             session_id: "unknown".into(),
@@ -61,6 +62,7 @@ fn review_order_sorts_oldest_first_with_unknown_last() {
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         },
         SessionSummary {
             session_id: "old".into(),
@@ -70,6 +72,7 @@ fn review_order_sorts_oldest_first_with_unknown_last() {
             resumable: true,
             size_bytes: 0,
             updated_at: Some(100),
+            needs_attention: None,
         },
     ];
     let ordered: Vec<_> = review_order(&sessions)

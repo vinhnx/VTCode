@@ -182,6 +182,7 @@ pub(super) async fn record_plan_selection_failure_tail(
         timeout_secs,
         elapsed_ms: 0,
         blocked_turn: false,
+        attention: Some(session_archive::SessionAttention::Failed),
         turn_diagnostics: None,
         runtime,
         session_archive,

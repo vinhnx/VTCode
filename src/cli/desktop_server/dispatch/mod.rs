@@ -334,9 +334,22 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
             let params: protocol::SessionListParams = parse_params(&request.params)?;
             let sessions =
                 list_recent_session_summaries_in_workspace(params.effective_limit(), &context.workspace).await?;
+            let awaiting_input: std::collections::HashSet<String> = {
+                let state = context.state.lock().await;
+                state
+                    .pending_interactions
+                    .values()
+                    .map(|pending| pending.session_id.clone())
+                    .collect()
+            };
             let sessions = sessions
                 .into_iter()
                 .map(|session| SessionSummary {
+                    needs_attention: helpers::session_attention(
+                        &session.identifier,
+                        session.attention,
+                        &awaiting_input,
+                    ),
                     session_id: session.identifier,
                     title: session.title,
                     workspace: session.workspace_path,
@@ -396,6 +409,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                     resumable: history_persistence_enabled(),
                     size_bytes: 0,
                     updated_at: None,
+                    needs_attention: None,
                 })?,
                 false,
             ))

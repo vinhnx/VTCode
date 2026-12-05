@@ -714,6 +714,7 @@ fn navigation_accessibility_distinguishes_current_workspace_and_thread(cx: &mut 
                     resumable: true,
                     size_bytes: 0,
                     updated_at: None,
+                    needs_attention: None,
                 })
                 .collect();
             view.selected_session_id = Some("Second".into());
@@ -860,6 +861,7 @@ fn long_thread_titles_truncate_within_the_header_in_narrow_windows(cx: &mut Test
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         }];
         view.selected_session_id = Some("narrow-thread".into());
         view.transcript.push(TranscriptItem::new(
@@ -898,6 +900,7 @@ fn zen_toggle_floats_above_the_edge_to_edge_surface_and_redocks_on_exit(cx: &mut
             resumable: true,
             size_bytes: 0,
             updated_at: None,
+            needs_attention: None,
         }];
         view.selected_session_id = Some("collapsed-thread".into());
         view.transcript.push(TranscriptItem::new(

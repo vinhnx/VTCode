@@ -563,6 +563,7 @@ fn deeplink_thread_fixture(id: &str) -> vtcode_desktop_protocol::SessionSummary 
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     }
 }
 

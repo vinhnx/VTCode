@@ -26,6 +26,20 @@ pub struct SessionArchiveMetadata {
     pub fork_mode: Option<SessionForkMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuation_metadata: Option<SessionContinuationMetadata>,
+    /// Why the last turn left the session needing the user, if it did.
+    /// Rewritten at every turn end, so a later successful turn clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attention: Option<SessionAttention>,
+}
+
+/// Terminal turn outcome that leaves a saved session needing the user.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionAttention {
+    /// The turn stopped on a guard, budget, or policy block.
+    Blocked,
+    /// The turn aborted on an error.
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -126,6 +140,7 @@ impl SessionArchiveMetadata {
             primary_agent: None,
             fork_mode: None,
             continuation_metadata: None,
+            attention: None,
         }
     }
 
@@ -200,6 +215,7 @@ impl SessionArchiveMetadata {
             primary_agent: self.primary_agent.clone(),
             fork_mode: None,
             continuation_metadata: None,
+            attention: None,
         }
     }
 }

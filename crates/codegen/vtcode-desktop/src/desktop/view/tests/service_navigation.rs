@@ -507,6 +507,7 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let current = vtcode_desktop_protocol::SessionSummary {
         session_id: "current-session".into(),
@@ -516,6 +517,7 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
@@ -594,6 +596,7 @@ fn mouse_history_fixture(
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     let current = vtcode_desktop_protocol::SessionSummary {
         session_id: "mouse-current".into(),
@@ -603,6 +606,7 @@ fn mouse_history_fixture(
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
@@ -654,6 +658,7 @@ fn mouse_navigation_buttons_still_traverse_thread_history(cx: &mut TestAppContex
                         resumable: true,
                         size_bytes: 0,
                         updated_at: None,
+                        needs_attention: None,
                     },
                     "messages": [{ "role": "assistant", "text": "Previous" }],
                 })),
@@ -753,6 +758,7 @@ fn cross_workspace_back_waits_for_session_discovery_before_loading(cx: &mut Test
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     };
     cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
     view.update(cx, |view, _| {

@@ -10,6 +10,7 @@ fn summary(session_id: &str, title: &str) -> SessionSummary {
         resumable: true,
         size_bytes: 0,
         updated_at: None,
+        needs_attention: None,
     }
 }
 
