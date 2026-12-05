@@ -68,8 +68,11 @@ VT Code includes several built-in security features:
   `.vtcode` in the repository) never run at session start or during lifecycle events until you explicitly approve the
   exact command set for that workspace; any change to those commands invalidates the approval and is skipped until
   reviewed
-- **Sensitive-data redaction**: Secret-shaped values are redacted at tool-output, history, trajectory, diagnostic, and crash-report boundaries. General PII tokenization is available only through the legacy SDK IPC helper and is not enabled in the primary agent tool path.
-- **Repository privacy boundary**: Repository-controlled config cannot relax trusted persistence/audit/checkpoint settings, opt into debug or trajectory exports, or redirect diagnostic export paths.
+- **Sensitive-data redaction**: Secret-shaped values are redacted at tool-output, history, trajectory, diagnostic, and
+  crash-report boundaries. General PII tokenization is available only through the legacy SDK IPC helper and is not
+  enabled in the primary agent tool path.
+- **Repository privacy boundary**: Repository-controlled config cannot relax trusted persistence/audit/checkpoint
+  settings, opt into debug or trajectory exports, or redirect diagnostic export paths.
 - **Token Management**: Secure handling of API keys and authentication tokens
 
 ## CI/CD Security Controls
@@ -93,7 +96,8 @@ VT Code enforces the following CI/CD security controls for GitHub Actions:
   gate), rather than broad repository-level credential exposure.
 - **No release-path cache**: release workflows do not use dependency/build cache restore to reduce cache-poisoning
   exposure on publish paths.
-- **Container build inputs**: the contributor build uses `Cargo.lock` and excludes local environment files and credential
+- **Container build inputs**: the contributor build uses `Cargo.lock` and excludes local environment files and
+  credential
   directories from its Docker build context. The contributor and browser images apply distro package updates at build
   time. Use `docker build --no-cache` to refresh distro packages when the base digest is unchanged. The browser image
   uses Bun to install its lockfile and removes the bundled npm toolchain.
