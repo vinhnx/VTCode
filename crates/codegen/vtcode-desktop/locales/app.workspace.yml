@@ -53,6 +53,7 @@ app:
     section_pinned: {en: "Pinned threads"}
     section_current: {en: "This workspace"}
     section_tags: {en: "Active tags"}
+    section_attention: {en: "Needs attention"}
     create_section: {en: "Create section"}
     sort_chats_by: {en: "Sort chats by"}
     remove_section: {en: "Remove “%{section}”"}

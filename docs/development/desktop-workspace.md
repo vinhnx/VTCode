@@ -184,6 +184,8 @@ A thread row that needs you carries an attention badge and says why in its acces
 session waits on an approval, question, or choice; a warning when its last turn was blocked; and a cross when its last
 turn failed. A running turn shows its spinner instead. The blocked and failed markers are saved with the session at each
 turn end, so they survive a restart, and the next clean turn clears them.
+A custom sidebar section with the **Needs attention** filter gathers every flagged thread at the top of the sidebar as
+a live inbox; a thread leaves it once its marker clears at the next session-list refresh.
 The transcript follows new output while it is at the latest position and preserves the reader's position after they
 scroll upward.
 Running commands start compact; expand a command and its activity group, if present, to see live stdout and stderr.

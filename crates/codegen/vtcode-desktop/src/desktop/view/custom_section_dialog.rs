@@ -112,7 +112,7 @@ impl DesktopView {
         }
     }
 
-    /// Compact card on the shared modal scrim: one name field, three existing
+    /// Compact card on the shared modal scrim: one name field, four existing
     /// filter predicates as visible choices, and result-labeled actions.
     pub(super) fn render_custom_section_dialog(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
@@ -125,6 +125,7 @@ impl DesktopView {
             (CustomSectionFilter::Pinned, "app.workspace.section_pinned"),
             (CustomSectionFilter::CurrentWorkspace, "app.workspace.section_current"),
             (CustomSectionFilter::ActiveTags, "app.workspace.section_tags"),
+            (CustomSectionFilter::NeedsAttention, "app.workspace.section_attention"),
         ];
         let mut choices = div().flex().flex_col().gap_1();
         for (filter, key) in filter_options {
@@ -133,11 +134,13 @@ impl DesktopView {
                 CustomSectionFilter::Pinned => false,
                 CustomSectionFilter::CurrentWorkspace => self.workspace.is_none(),
                 CustomSectionFilter::ActiveTags => self.preferences.workspace_tags.effective_active().is_empty(),
+                CustomSectionFilter::NeedsAttention => false,
             };
             let id: &'static str = match filter {
                 CustomSectionFilter::Pinned => "custom-section-filter-pinned",
                 CustomSectionFilter::CurrentWorkspace => "custom-section-filter-current",
                 CustomSectionFilter::ActiveTags => "custom-section-filter-tags",
+                CustomSectionFilter::NeedsAttention => "custom-section-filter-attention",
             };
             let label = rust_i18n::t!(key).to_string();
             choices = choices.child(

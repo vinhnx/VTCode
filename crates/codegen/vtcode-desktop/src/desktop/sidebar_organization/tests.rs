@@ -224,3 +224,59 @@ fn existing_preferences_without_custom_sections_keep_their_defaults() {
     assert_eq!(organization.sort, ThreadSort::LastUpdated);
     assert!(organization.custom_sections.is_empty());
 }
+
+#[test]
+fn needs_attention_section_collects_flagged_threads_before_later_sections() {
+    use vtcode_desktop_protocol::SessionAttentionKind;
+
+    let mut all = sessions();
+    for (session, kind) in all.iter_mut().filter_map(|session| match session.session_id.as_str() {
+        "old-unpinned" => Some((session, SessionAttentionKind::Failed)),
+        // Pinned, so the earlier attention section must win ownership.
+        "pinned-one" => Some((session, SessionAttentionKind::AwaitingInput)),
+        _ => None,
+    }) {
+        session.needs_attention = Some(kind);
+    }
+    let pins = pinned();
+    let tags = ProjectTagsState::default();
+    let organization = SidebarOrganization {
+        custom_sections: vec![
+            CustomSection {
+                id: "inbox".to_owned(),
+                label: "Needs attention".to_owned(),
+                filter: CustomSectionFilter::NeedsAttention,
+            },
+            CustomSection {
+                id: "pins".to_owned(),
+                label: "Pinned".to_owned(),
+                filter: CustomSectionFilter::Pinned,
+            },
+        ],
+        ..Default::default()
+    };
+    let visible = visible_sessions(&all, &pins, &tags, None, &organization);
+    let rows = sidebar_rows(&visible, &context(&pins, &tags, None), &organization);
+
+    let header = rows
+        .iter()
+        .position(|row| matches!(row, SidebarRow::CustomSection { id, count: 2, .. } if id == "inbox"))
+        .expect("attention section is rendered first with both flagged threads");
+    assert_eq!(header, 0, "the first configured section leads the sidebar");
+    let mut flagged = rows[header + 1..header + 3]
+        .iter()
+        .filter_map(|row| match row {
+            SidebarRow::Session { index, .. } => visible.get(*index).map(|session| session.session_id.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    flagged.sort_unstable();
+    assert_eq!(flagged, ["old-unpinned", "pinned-one"]);
+    assert!(rows.iter().any(|row| matches!(
+        row,
+        SidebarRow::CustomSection { id, count: 1, .. } if id == "pins"
+    )));
+    assert!(
+        serde_json::to_string(&CustomSectionFilter::NeedsAttention).is_ok_and(|json| json == "\"needs_attention\"")
+    );
+}

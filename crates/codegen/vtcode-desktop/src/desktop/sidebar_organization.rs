@@ -53,6 +53,9 @@ pub(super) enum CustomSectionFilter {
     CurrentWorkspace,
     /// Threads whose workspace has any active tag.
     ActiveTags,
+    /// Threads the server reports as awaiting input, blocked, or failed
+    /// (`SessionSummary::needs_attention`), gathered as a live inbox.
+    NeedsAttention,
 }
 
 /// One saved sidebar section, ordered by creation time.
@@ -79,6 +82,7 @@ impl SidebarSectionContext<'_> {
             CustomSectionFilter::Pinned => self.pins.is_thread_pinned(&session.workspace, &session.session_id),
             CustomSectionFilter::CurrentWorkspace => self.current_workspace == Some(session.workspace.as_str()),
             CustomSectionFilter::ActiveTags => self.tags.matches_active(&session.workspace, active),
+            CustomSectionFilter::NeedsAttention => session.needs_attention.is_some(),
         }
     }
 }
