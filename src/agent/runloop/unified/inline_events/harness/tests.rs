@@ -3,7 +3,9 @@ use crate::agent::runloop::unified::run_loop_context::TurnRunId;
 use serde_json::json;
 use std::fs;
 use tempfile::TempDir;
-use vtcode_core::exec::events::ItemStartedEvent;
+use vtcode_core::exec::events::{
+    HarnessEventKind, ItemStartedEvent, ToolCallStatus, TurnCompletedEvent, TurnStartedEvent,
+};
 use vtcode_memory::DEFAULT_MAX_EVENTS;
 
 #[test]
