@@ -140,6 +140,7 @@ user should read. `text` is required (1 to 8,000 characters); `final` is optiona
 - `final: true` is the closing answer. The interactive loop ends the turn after the post, and
   `TurnCompleted.final_response_item_id` points at the `user_message` item. Headless runs (`vtcode exec`) treat the post
   as a completion candidate, so tracker and verification gates still apply before the task completes.
+- Restored desktop sessions show each post in place of its tool result, and a final post closes its archived turn.
 
 The tool is auto-allowed, never parallel, and not available while the Planning workflow is active or to subagents,
 whose output goes to their parent instead.

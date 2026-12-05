@@ -1,6 +1,6 @@
 //! Event recording utilities for the agent runner.
 
-pub(crate) mod context;
+pub mod context;
 mod lifecycle;
 mod recorder;
 pub use context::{ExecutionContextTracker, structured_item_completed_event, user_message_item_id};

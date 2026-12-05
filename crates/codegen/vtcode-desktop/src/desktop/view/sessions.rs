@@ -676,6 +676,7 @@ impl DesktopView {
             if !matches!(
                 item.details,
                 ThreadItemDetails::AgentMessage(_)
+                    | ThreadItemDetails::UserMessage(_)
                     | ThreadItemDetails::Plan(_)
                     | ThreadItemDetails::Reasoning(_)
                     | ThreadItemDetails::Decision(_)

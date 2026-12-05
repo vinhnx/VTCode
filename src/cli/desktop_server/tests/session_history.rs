@@ -286,3 +286,36 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
     assert!(invalid.patch.is_none(), "an escaped scope must never capture files");
     assert!(invalid.note.contains("Git review unavailable"));
 }
+
+#[test]
+fn restored_history_shows_message_user_posts_in_place_of_their_tool_results() {
+    use vtcode_core::config::constants::tools;
+    use vtcode_core::llm::provider::{Message, ToolCall};
+    use vtcode_core::utils::session_archive::SessionMessage;
+
+    let post = |id: &str, text: &str, is_final: bool| {
+        ToolCall::function(
+            id.to_string(),
+            tools::MESSAGE_USER.to_string(),
+            serde_json::json!({"text": text, "final": is_final}).to_string(),
+        )
+    };
+    let messages = [
+        SessionMessage::from(&Message::user("fix the test".into())),
+        SessionMessage::from(&Message::assistant_with_tools(String::new(), vec![post("p1", "Looking.", false)])),
+        SessionMessage::from(&Message::tool_response("p1".into(), r#"{"posted":true,"final":false}"#.into())),
+        SessionMessage::from(&Message::assistant_with_tools(String::new(), vec![post("p2", "Fixed.", true)])),
+        SessionMessage::from(&Message::tool_response("p2".into(), r#"{"posted":true,"final":true}"#.into())),
+    ];
+
+    let page = restored_history_page(&messages, None, 5);
+
+    let rows: Vec<_> = page
+        .messages
+        .iter()
+        .map(|message| (message.archive_index, message.role.as_str(), message.phase.as_deref(), message.text.as_str()))
+        .collect();
+    assert_eq!(rows[2], (Some(2), "assistant", Some("commentary"), "Looking."));
+    assert_eq!(rows[4], (Some(4), "assistant", Some("final_answer"), "Fixed."));
+    assert_eq!(rows[0].1, "user");
+}

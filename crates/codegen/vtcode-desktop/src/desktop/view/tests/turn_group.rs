@@ -178,6 +178,48 @@ fn restored_final_keeps_archive_row_id_and_canonical_item_id() {
     assert_eq!(rows[0].canonical_item_id.as_deref(), Some("canonical-final"));
 }
 
+#[test]
+fn restored_final_post_closes_its_turn_despite_blank_tool_call_rows() {
+    let message = |index, role: &str, text: &str, phase: Option<&str>| vtcode_desktop_protocol::SessionHistoryMessage {
+        hidden: false,
+        archive_index: Some(index),
+        role: role.into(),
+        text: text.into(),
+        phase: phase.map(str::to_owned),
+        event_item_id: None,
+    };
+    // Shape produced by the server for `message_user` posts: a phase-less,
+    // blank assistant tool-call row followed by the post in place of its
+    // tool result.
+    let rows = super::super::sessions::prepare_session_history(
+        "session",
+        vec![
+            message(0, "user", "fix the test", None),
+            message(1, "assistant", "", None),
+            message(2, "assistant", "Looking.", Some("commentary")),
+            message(3, "assistant", "", None),
+            message(4, "assistant", "Fixed.", Some("final_answer")),
+            message(5, "user", "thanks", None),
+        ],
+    );
+    let turn = rows[4].turn_id.clone().expect("final post closes the turn");
+    assert!(rows[1..=4].iter().all(|row| row.turn_id.as_ref() == Some(&turn)));
+    assert!(rows[4].archived_final, "final post survives the collapsed work log");
+    assert!(!rows[2].archived_final, "progress post folds into the work log");
+    assert!(rows[5].turn_id.is_none(), "the next turn stays open");
+
+    // A non-blank phase-less row is still ambiguous and blocks grouping.
+    let ambiguous = super::super::sessions::prepare_session_history(
+        "session",
+        vec![
+            message(0, "user", "fix the test", None),
+            message(1, "assistant", "maybe final", None),
+            message(2, "assistant", "Fixed.", Some("final_answer")),
+        ],
+    );
+    assert!(ambiguous[2].turn_id.is_none());
+}
+
 #[gpui_kit::test]
 fn canonical_and_transport_turn_ids_are_kept_separate(cx: &mut TestAppContext) {
     use vtcode_exec_events::{AgentMessageItem, ItemContext, ThreadItem, ThreadItemDetails};

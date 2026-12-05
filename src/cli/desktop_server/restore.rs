@@ -1,5 +1,7 @@
 use super::*;
 
+mod posts;
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct RestoredInspectorHistory {
     pub(super) items: Vec<vtcode_core::exec::events::ThreadItem>,
@@ -468,24 +470,41 @@ pub(super) fn restored_history_page(
             vtcode_core::utils::session_archive::is_internal_session_context(message.role, &content, message.clear_at)
                 || (message.role == vtcode_core::llm::provider::MessageRole::Assistant
                     && message.metadata.as_deref().is_some_and(|metadata| metadata.is_synthetic()));
-        let text = if hidden {
-            String::new()
+        // A `message_user` post replaces its tool result with the agent message
+        // the user saw, so the restored row keeps the post's position.
+        let post = if hidden {
+            None
         } else {
-            bounded_text_projection(&content, MAX_RESTORED_MESSAGE_BYTES)
+            posts::archived_post(archived_messages, archive_index)
         };
+        let text = match (&post, hidden) {
+            (_, true) => String::new(),
+            (Some(post), false) => bounded_text_projection(&post.text, MAX_RESTORED_MESSAGE_BYTES),
+            (None, false) => bounded_text_projection(&content, MAX_RESTORED_MESSAGE_BYTES),
+        };
+        let role = if post.is_some() {
+            vtcode_core::llm::provider::MessageRole::Assistant
+        } else {
+            message.role
+        };
+        let post_phase = post
+            .as_ref()
+            .map(|post| if post.is_final { "final_answer" } else { "commentary" }.to_owned());
         let restored = protocol::SessionHistoryMessage {
             hidden,
             archive_index: Some(archive_index),
-            role: message.role.to_string(),
+            role: role.to_string(),
             event_item_id: message
                 .metadata
                 .as_deref()
                 .and_then(|metadata| metadata.event_item_id())
                 .filter(|id| !id.is_empty() && id.len() <= 512)
                 .map(str::to_owned),
-            phase: message.phase.map(|phase| match phase {
-                vtcode_core::llm::provider::AssistantPhase::Commentary => "commentary".to_owned(),
-                vtcode_core::llm::provider::AssistantPhase::FinalAnswer => "final_answer".to_owned(),
+            phase: post_phase.or_else(|| {
+                message.phase.map(|phase| match phase {
+                    vtcode_core::llm::provider::AssistantPhase::Commentary => "commentary".to_owned(),
+                    vtcode_core::llm::provider::AssistantPhase::FinalAnswer => "final_answer".to_owned(),
+                })
             }),
             text,
         };

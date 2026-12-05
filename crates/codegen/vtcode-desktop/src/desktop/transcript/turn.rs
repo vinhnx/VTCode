@@ -22,6 +22,13 @@ pub(in crate::desktop) struct TurnWorkSummary {
     pub(in crate::desktop) has_changes: bool,
 }
 
+/// Assistant rows that can carry an answer. A tool-call-only assistant message
+/// restores as a blank row: it says nothing about the turn's final phase, so
+/// it must not make archived grouping ambiguous.
+fn is_answer_row(item: &TranscriptItem) -> bool {
+    item.is_assistant() && !item.text.trim().is_empty()
+}
+
 impl Transcript {
     /// Refresh the work snapshot on a turn's group head from its source rows.
     ///
@@ -83,7 +90,7 @@ impl Transcript {
         let mut ambiguous = false;
         for index in 0..rows.len() {
             let is_user = rows.get(index).is_some_and(TranscriptItem::is_user);
-            let is_assistant = rows.get(index).is_some_and(TranscriptItem::is_assistant);
+            let is_assistant = rows.get(index).is_some_and(is_answer_row);
             if is_user {
                 // A new user row proves the previous turn ended. Turns that
                 // finish without an explicit `final_answer` (plan-approval
@@ -187,7 +194,7 @@ impl Transcript {
             if item.is_user() || item.turn_id.is_some() {
                 return;
             }
-            if item.is_assistant() {
+            if is_answer_row(item) {
                 match ArchivedPhase::from_phase(item.archived_phase.as_deref()) {
                     Some(ArchivedPhase::Commentary) => {}
                     Some(ArchivedPhase::FinalAnswer) if index >= inserted => {
