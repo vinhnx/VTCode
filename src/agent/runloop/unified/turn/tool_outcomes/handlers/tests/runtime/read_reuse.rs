@@ -701,11 +701,12 @@ async fn masked_checker_feedback_is_bounded_and_standalone_verification_continue
             .unwrap()
             .content
             .as_text();
+        let first: serde_json::Value = serde_json::from_str(&output).unwrap();
+        let mut delivered = first["output"].as_str().unwrap_or_default().to_string();
         if index == 0 {
-            let running: serde_json::Value = serde_json::from_str(&output).unwrap();
             std::fs::write(workspace.join("release-checker"), "release").unwrap();
-            assert!(running.get("exit_code").is_none());
-            assert!(running["next_wait_args"]["session_id"].is_string(), "expected a running session: {running}");
+            assert!(first.get("exit_code").is_none());
+            assert!(first["next_wait_args"]["session_id"].is_string(), "expected a running session: {first}");
             assert!(!outcome_ctx.repeated_tool_attempts.piped_verification_notice_pending);
             assert!(
                 !outcome_ctx
@@ -714,11 +715,14 @@ async fn masked_checker_feedback_is_bounded_and_standalone_verification_continue
                     .iter()
                     .any(|message| message.content.as_text().contains("Verification was not recorded because"))
             );
-            call_id = "masked_checker_poll".to_string();
+        }
+        // A loaded machine may not finish even the second run within its yield.
+        if first.get("exit_code").is_none() {
+            call_id = format!("masked_checker_poll_{index}");
             let poll = PreparedAssistantToolCall::new(uni::ToolCall::function(
                 call_id.clone(),
                 tool_names::WRITE_STDIN.to_string(),
-                serde_json::to_string(&json!({"session_id":running["next_wait_args"]["session_id"], "action":"wait", "wait_timeout_seconds":10}))
+                serde_json::to_string(&json!({"session_id":first["next_wait_args"]["session_id"], "action":"wait", "wait_timeout_seconds":10}))
                     .unwrap(),
             ));
             assert!(handle_tool_calls(&mut outcome_ctx, &[poll]).await.unwrap().is_none());
@@ -731,8 +735,12 @@ async fn masked_checker_feedback_is_bounded_and_standalone_verification_continue
             .unwrap()
             .content
             .as_text();
-        assert!(output.contains("lint exit: 7"), "the checker must really have failed: {output}");
         let payload: serde_json::Value = serde_json::from_str(&output).unwrap();
+        // The wait returns only output the first call had not delivered.
+        if call_id.starts_with("masked_checker_poll") {
+            delivered.push_str(payload["output"].as_str().unwrap_or_default());
+        }
+        assert!(delivered.contains("lint exit: 7"), "the checker must really have failed: {output}");
         assert_eq!(payload["exit_code"], 0, "the final echo masks the checker's failure");
         let notice_count = outcome_ctx
             .ctx
