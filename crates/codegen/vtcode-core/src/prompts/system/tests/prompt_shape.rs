@@ -122,7 +122,7 @@ fn composed_prompt_preserves_override_and_append_layers() {
 
     assert!(prompt.starts_with("custom override\n\nfirst append\n\nsecond append\n\n"));
     assert_eq!(prompt.matches(RUNTIME_GUIDANCE_SECTION).count(), 1);
-    assert!(!prompt.contains(PROMPT_TITLE));
+    assert!(!prompt.contains(&render_prompt_header(PROMPT_IDENTITY_NAME)));
 }
 
 #[test]

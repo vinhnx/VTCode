@@ -276,17 +276,21 @@ fn test_agent_identity_labels() {
     assert_eq!(agent_identity_label("custom"), "VT Code (custom)");
 }
 #[test]
-fn test_apply_agent_identity() {
-    let prompt = format!("{PROMPT_TITLE}\n\n{PROMPT_INTRO}\n\n## Contract\n- Rule 1");
-    let result = apply_agent_identity(&prompt, "VT Code (Build mode)");
+fn test_render_prompt_header_places_label_in_title_and_intro_once() {
+    let header = render_prompt_header("VT Code (Build mode)");
     assert_eq!(
-        result,
-        "# VT Code (Build mode)\n\nYou are VT Code (Build mode), a coding agent working in the user's repository and terminal.\n\n## Contract\n- Rule 1"
+        header,
+        "# VT Code (Build mode)\n\nYou are VT Code (Build mode), a coding agent working in the user's repository and terminal."
     );
-    // The identity name appears once in each substituted line, so a label
-    // that itself contains `VT Code` is not substituted twice.
-    assert_eq!(PROMPT_INTRO.matches(PROMPT_IDENTITY_NAME).count(), 1);
-    assert_eq!(PROMPT_TITLE.matches(PROMPT_IDENTITY_NAME).count(), 1);
+    // A label that already contains the product name is placed, not
+    // substituted, so it appears exactly once per line.
+    assert_eq!(header.matches("VT Code (Build mode)").count(), 2);
+    assert_eq!(header.matches(PROMPT_IDENTITY_NAME).count(), 2);
+}
+#[test]
+#[expect(deprecated, reason = "pins the compatibility aliases to the rendered default header")]
+fn test_deprecated_header_constants_match_default_render() {
+    assert_eq!(render_prompt_header(PROMPT_IDENTITY_NAME), format!("{PROMPT_TITLE}\n\n{PROMPT_INTRO}"));
 }
 #[tokio::test]
 async fn test_system_prompt_includes_agent_identity() {
@@ -316,7 +320,32 @@ async fn test_system_prompt_auto_agent_identity() {
 
     let result = compose_system_instruction_text(&PathBuf::from("."), Some(&config), None).await;
 
-    assert!(result.starts_with("# VT Code (Auto mode)"), "Should start with auto agent identity");
+    assert!(
+        result.starts_with(
+            "# VT Code (Auto mode)\n\nYou are VT Code (Auto mode), a coding agent working in the user's repository and terminal.\n\n"
+        ),
+        "Should start with the auto agent header"
+    );
+    assert!(!result.contains("# VT Code\n"), "default identity header must not survive");
+    assert!(!result.contains("You are VT Code,"), "default identity line must not survive");
+}
+#[test]
+fn test_workspace_override_owns_identity_with_config() {
+    use crate::prompts::resources::SystemPromptLayers;
+
+    let config = VTCodeConfig {
+        default_primary_agent: "auto".to_string(),
+        ..Default::default()
+    };
+    let layers = SystemPromptLayers {
+        override_body: Some("# Workspace base".to_string()),
+        append_bodies: Vec::new(),
+    };
+    let sections = build_prompt_sections_with_layers(Some(&config), None, &layers);
+    let prompt = join_prompt_sections(&sections);
+
+    assert!(prompt.starts_with("# Workspace base\n\n"), "override must lead the prompt verbatim");
+    assert!(!prompt.contains("VT Code (Auto mode)"), "override replaces the built-in identity");
 }
 #[tokio::test]
 async fn test_system_prompt_duck_agent_identity() {

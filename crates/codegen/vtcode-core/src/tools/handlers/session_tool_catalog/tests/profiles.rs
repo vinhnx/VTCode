@@ -334,3 +334,43 @@ fn exec_command_schema_models_unix_tools_as_cmd_examples() {
         assert!(properties.get(command).is_none(), "{command} must not be modelled as a separate schema property");
     }
 }
+
+/// The Default operating profile names its core tools by hand. Parse them back
+/// out of the rendered bullet so a catalog change that drops or gates one of
+/// them fails here instead of leaving the prompt advertising a missing tool.
+#[test]
+fn default_operating_profile_core_tools_match_the_vtcode_catalog() {
+    use crate::prompts::system::DEFAULT_OPERATING_PROFILE_DELTA;
+
+    let core_line = DEFAULT_OPERATING_PROFILE_DELTA
+        .lines()
+        .find(|line| line.starts_with("- The core tools are "))
+        .expect("operating profile should name its core tools");
+    let (core_clause, planning_clause) = core_line
+        .split_once(';')
+        .expect("core tools bullet should separate the planning-only tool");
+    let backticked = |text: &str| text.split('`').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
+    let core_tools = backticked(core_clause);
+    let planning_tools = backticked(planning_clause);
+
+    assert_eq!(core_tools, [tools::EXEC_COMMAND, tools::WRITE_STDIN, tools::APPLY_PATCH]);
+    assert_eq!(planning_tools, [tools::CODE_SEARCH]);
+    assert!(planning_clause.contains("becomes available in Planning workflow"));
+
+    for tool in &core_tools {
+        assert!(
+            entries::profile_allows_tool(ToolProfile::VtCode, tool, false),
+            "prompt names core tool {tool:?} that the VT Code profile does not expose"
+        );
+    }
+    for tool in &planning_tools {
+        assert!(
+            !entries::profile_allows_tool(ToolProfile::VtCode, tool, false),
+            "prompt says {tool:?} is planning-only, but it is exposed outside planning"
+        );
+        assert!(
+            entries::profile_allows_tool(ToolProfile::VtCode, tool, true),
+            "prompt says {tool:?} becomes available in planning, but planning does not expose it"
+        );
+    }
+}

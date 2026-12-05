@@ -53,13 +53,21 @@ pub const PLANNING_WORKFLOW_TASK_TRACKER_LINE: &str = "`task_tracker` remains av
 /// Shared reminder appended when presenting plans while still in Planning workflow.
 pub const PLANNING_WORKFLOW_IMPLEMENT_REMINDER: &str = PLANNING_WORKFLOW_PLAN_PERSISTENCE_POLICY_LINE;
 
+/// Identity rendered into the cached static prompts. Composition renders the
+/// header again with the active agent label (see `agent_identity_label`).
+pub const PROMPT_IDENTITY_NAME: &str = "VT Code";
+
+/// Render the title and identity line that open every built-in prompt.
+pub fn render_prompt_header(identity: &str) -> String {
+    format!("# {identity}\n\nYou are {identity}, a coding agent working in the user's repository and terminal.")
+}
+
+/// Default-identity title line, kept for API compatibility.
+#[deprecated(note = "use `render_prompt_header`, which renders the title with the active agent label")]
 pub const PROMPT_TITLE: &str = "# VT Code";
-/// Identity line. `apply_agent_identity` replaces the first `VT Code` in this
-/// line with the active agent label, so the label must appear exactly once.
+/// Default-identity intro line, kept for API compatibility.
+#[deprecated(note = "use `render_prompt_header`, which renders the intro with the active agent label")]
 pub const PROMPT_INTRO: &str = "You are VT Code, a coding agent working in the user's repository and terminal.";
-/// Product name that `apply_agent_identity` swaps for the agent label inside
-/// [`PROMPT_TITLE`] and [`PROMPT_INTRO`].
-pub(super) const PROMPT_IDENTITY_NAME: &str = "VT Code";
 
 /// Natural-language role framing inserted between the identity line and the
 /// runtime guidance for the Default and Specialized profiles. It sets the

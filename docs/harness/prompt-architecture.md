@@ -31,7 +31,10 @@ At segment creation, `request_builder::build_prompt_output` produces the immutab
 
 1. **Base system prompt** — `vtcode_core::prompts::system::generate_system_instruction` (with
    `Default / Minimal / Lightweight / Specialized` variants cached via `OnceLock`). Each cached profile includes the
-   deterministic compiled runtime-guidance section from `prompts/runtime_guidance.rs` exactly once.
+   deterministic compiled runtime-guidance section from `prompts/runtime_guidance.rs` exactly once. Composition
+   renders the identity header (`render_prompt_header`) with the active agent label, such as `VT Code (Auto mode)`,
+   ahead of the cached identity-free profile body; the prompt text is never rewritten afterwards. A workspace
+   `.vtcode/prompts/system.md` override replaces the whole base, including the identity header.
 2. **INSTRUCTIONS** appendix — `AGENTS.md`, `CLAUDE.md`, and other project-scoped instruction files discovered by
    `project_doc::build_instruction_appendix_with_context`.
 3. **Runtime mode contract** — full-auto / planning / request_user_input flags
@@ -91,7 +94,7 @@ work unchanged on every provider, including small local models.
   or context-clearing parameters, and no formatting that depends on one vendor's renderer.
 - **Budgets with justification.** Each profile and section has a token or character bound in its tests. When a bound is
   raised, the constant or assertion carries a one-line comment saying why and what it measured. Current base sizes
-  (cl100k estimate): Minimal 457, Lightweight 628, Default 734, Specialized 730, Runtime Guidance 373.
+  (cl100k estimate): Minimal 502, Lightweight 673, Default 779, Specialized 775, Runtime Guidance 418.
 
 ## Few-shot management (Section 18.3.3)
 

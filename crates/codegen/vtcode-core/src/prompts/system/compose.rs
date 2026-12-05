@@ -1,5 +1,6 @@
-//! System-instruction composition, budget trimming, and identity substitution.
+//! System-instruction composition, budget trimming, and agent identity.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use crate::config::constants::prompt_budget as prompt_budget_constants;
@@ -10,13 +11,12 @@ use crate::prompts::guidelines::{generate_tool_guidelines_for_profile, render_sh
 use crate::prompts::output_styles::OutputStyleApplier;
 use crate::prompts::render::render_environment_addenda;
 use crate::prompts::resources::{SystemPromptLayers, apply_system_prompt_layers, resolve_system_prompt_layers};
-use crate::prompts::static_prompts::static_profile_prompt;
+use crate::prompts::static_prompts::{render_profile_prompt, static_profile_prompt};
 use crate::prompts::system_prompt_cache::PROMPT_CACHE;
 use crate::skills::render::render_prompt_skills_section;
-use tracing::warn;
 
 use super::cache::{cache_key_for_identity, prompt_context_digest};
-use super::constants::{PROMPT_IDENTITY_NAME, PROMPT_INTRO, PROMPT_TITLE, STRUCTURED_REASONING_INSTRUCTIONS};
+use super::constants::STRUCTURED_REASONING_INSTRUCTIONS;
 use super::tokens::estimate_token_count;
 use super::types::{PromptSection, SectionKind, SystemPromptConfig, SystemPromptReport};
 
@@ -137,8 +137,13 @@ pub(super) fn build_prompt_sections_with_layers_option(
     include_tool_guidance: bool,
 ) -> Vec<PromptSection> {
     let prompt_mode = vtcode_config.map(|c| c.agent.system_prompt_mode).unwrap_or_default();
-    let static_base_prompt = static_profile_prompt(prompt_mode);
-    let mut base_prompt = apply_system_prompt_layers(static_base_prompt, resolved_layers);
+    // The agent identity is rendered into the header, not patched in later. A
+    // workspace `system.md` override replaces this base and owns its identity.
+    let static_base_prompt = match vtcode_config {
+        Some(cfg) => Cow::Owned(render_profile_prompt(prompt_mode, &agent_identity_label(&cfg.default_primary_agent))),
+        None => Cow::Borrowed(static_profile_prompt(prompt_mode)),
+    };
+    let mut base_prompt = apply_system_prompt_layers(&static_base_prompt, resolved_layers);
     crate::prompts::runtime_guidance::ensure_runtime_guidance(&mut base_prompt);
 
     tracing::trace!(
@@ -147,11 +152,7 @@ pub(super) fn build_prompt_sections_with_layers_option(
         "Selected system prompt mode"
     );
 
-    // Apply agent identity based on the default primary agent configuration.
-    // This combines "VT Code" with the active agent mode so the LLM knows its role.
     if let Some(cfg) = vtcode_config {
-        let agent_label = agent_identity_label(&cfg.default_primary_agent);
-        base_prompt = apply_agent_identity(&base_prompt, &agent_label);
         apply_coordinator_role_guidance(&mut base_prompt, cfg.default_primary_agent == "coordinator");
     }
 
@@ -341,44 +342,6 @@ pub fn apply_coordinator_role_guidance(prompt: &mut String, coordinator_active: 
         prompt.push_str("\n\n");
         prompt.push_str(&coordinator_role);
     }
-}
-
-/// Apply agent identity to the system prompt by replacing the title and intro lines.
-/// This combines the "VT Code" identity with the active agent mode so the LLM
-/// knows its role (e.g., "VT Code (Build mode)" or "VT Code (Auto mode)").
-pub(super) fn apply_agent_identity(prompt: &str, agent_label: &str) -> String {
-    let mut result = prompt.to_string();
-    let old_title = PROMPT_TITLE;
-    let labeled_title = old_title.replacen(PROMPT_IDENTITY_NAME, agent_label, 1);
-    let old_intro = PROMPT_INTRO;
-
-    let title_found = if let Some(pos) = result.find(old_title) {
-        result.replace_range(pos..pos + old_title.len(), &labeled_title);
-        true
-    } else {
-        warn!("Could not find prompt title '{}' to apply agent identity", old_title);
-        false
-    };
-
-    let intro_found = if let Some(pos) = result.find(old_intro) {
-        let labeled_intro = old_intro.replacen(PROMPT_IDENTITY_NAME, agent_label, 1);
-        result.replace_range(pos..pos + old_intro.len(), &labeled_intro);
-        true
-    } else {
-        warn!("Could not find prompt intro '{}' to apply agent identity", old_intro);
-        false
-    };
-
-    if !title_found || !intro_found {
-        warn!(
-            agent_label = %agent_label,
-            title_replaced = title_found,
-            intro_replaced = intro_found,
-            "agent identity partially applied"
-        );
-    }
-
-    result
 }
 
 /// Structured reasoning tags are opt-in (`agent.include_structured_reasoning_tags`)

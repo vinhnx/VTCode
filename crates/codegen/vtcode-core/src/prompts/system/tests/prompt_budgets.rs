@@ -27,11 +27,13 @@
 pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 780;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
-pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 500;
+// Raised for the explicit `additional_permissions` sandbox rule (measured 502).
+pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 540;
 
 // Default live prompt plus the instruction appendix (`# INSTRUCTIONS`).
 // Measured after the schema-dedup rewrite: Default 1009.
-pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_050;
+// Raised for the explicit `additional_permissions` sandbox rule (measured 1051).
+pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_090;
 
 // --- Composed prompts (`estimate_tokens`, usize) ---
 
