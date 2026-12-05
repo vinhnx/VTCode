@@ -222,6 +222,10 @@ fn utilities_terminal_cta_opens_panel(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppContext) {
     use std::time::{Duration, Instant};
+    // A real shell runs behind the PTY; under a loaded parallel test run its
+    // startup alone can exceed a few seconds. Polling exits as soon as the
+    // record lands, so a generous budget only matters when something is stuck.
+    const REPORT_DEADLINE: Duration = Duration::from_secs(30);
 
     let (window, view, _dir) = open_workspace_terminal(cx);
     cx.update_window(window, |_, window, cx| {
@@ -240,7 +244,7 @@ fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppC
             .input(b"printf '\\033]7501;state=blocked:kind=permission:msg=V2FpdGluZw==\\007'\n".to_vec())
             .unwrap();
     });
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + REPORT_DEADLINE;
     loop {
         let landed = view.update(cx, |view, cx| {
             let tab = view.terminal_panel.terminal.as_mut().unwrap();
@@ -269,7 +273,7 @@ fn terminal_header_shows_program_status_while_a_record_is_live(cx: &mut TestAppC
             .input(b"printf '\\033]7501;state=clear\\007'\n".to_vec())
             .unwrap();
     });
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + REPORT_DEADLINE;
     loop {
         let cleared = view.update(cx, |view, cx| {
             let tab = view.terminal_panel.terminal.as_mut().unwrap();
