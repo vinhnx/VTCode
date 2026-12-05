@@ -302,7 +302,7 @@ Only `name` and `description` are required.
 Subagent-only fields describe child-thread launch behaviour. `background` selects the managed background subprocess
 flow, `maxTurns` limits a delegated run, `nickname_candidates` label child threads, `initialPrompt` fills in a missing
 delegated task, and `isolation` controls workspace isolation (set to `"worktree"` to run the child in a git worktree
-under `.vtcode/worktrees/`). Primary agents run in the main session, so they do not need child launch defaults, child
+under `.vtcode/worktrees/`; `"full"` is reserved and currently rejected). Primary agents run in the main session, so they do not need child launch defaults, child
 labels, or a separate background or isolation boundary.
 
 ## Model Resolution
@@ -473,7 +473,10 @@ time.
 Background subprocesses (`spawn_background_subprocess`) stay unavailable to delegated children at any depth. Read-only
 agents never receive delegation tools, so a read-only child cannot widen its own permissions by spawning a write-capable
 grandchild. Nested worktree isolation is not supported: an `isolation = worktree` subagent at depth > 0 is rejected at
-spawn time, since a child-scoped controller already runs inside the parent's worktree.
+spawn time, since a child-scoped controller already runs inside the parent's worktree. Isolation never fails open: `isolation = full` is
+parsed but not implemented yet, so any spawn, background launch, or matrix worker that resolves such a spec is
+rejected, and a `background: true` subprocess with `isolation = worktree` is rejected because background subprocesses
+run in the parent's workspace.
 
 ## Work With Subagents
 

@@ -38,6 +38,9 @@ use vtcode_config::subagents::SUBAGENT_HARD_CONCURRENCY_LIMIT;
 use super::*;
 
 mod background;
+mod isolation;
+
+use isolation::{SpawnTarget, ensure_isolation_supported};
 
 /// A dropped blocking launch must not leave its newly created worktree behind.
 struct LaunchWorktree {
@@ -610,9 +613,12 @@ impl SubagentController {
 
     pub(super) async fn resolve_requested_spec(&self, requested: Option<&str>) -> Result<SubagentSpec> {
         let requested = requested.unwrap_or("default");
-        self.find_spec(requested)
+        let spec = self
+            .find_spec(requested)
             .await
-            .ok_or_else(|| anyhow!("Unknown subagent type {requested}"))
+            .ok_or_else(|| anyhow!("Unknown subagent type {requested}"))?;
+        ensure_isolation_supported(&spec, SpawnTarget::Any)?;
+        Ok(spec)
     }
 
     async fn prepare_delegation_context(
@@ -740,14 +746,7 @@ impl SubagentController {
         if self.config.depth.saturating_add(1) > self.config.vt_cfg.subagents.max_depth {
             bail!("Subagent depth limit reached (max_depth={})", self.config.vt_cfg.subagents.max_depth);
         }
-        if self.config.depth > 0 && spec.isolation == Some(vtcode_config::IsolationMode::Worktree) {
-            bail!(
-                "Subagent '{}' requests isolation=worktree, but nested worktree isolation is not supported \
-                 (child-scoped controllers operate inside the parent's worktree). Use isolation=worktree only \
-                 at the root delegation level.",
-                spec.name
-            );
-        }
+        ensure_isolation_supported(&spec, SpawnTarget::InProcess { depth: self.config.depth })?;
         let is_background_child = background;
         let child_max_turns = normalize_background_child_max_turns(max_turns.or(spec.max_turns), is_background_child);
         let (_, _, effective_config) = prepare_child_runtime_config(

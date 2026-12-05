@@ -21,6 +21,7 @@ impl SubagentController {
             .resolve_requested_spec(Some(agent_name))
             .await
             .with_context(|| format!("Failed to resolve background subagent '{agent_name}'"))?;
+        ensure_isolation_supported(&spec, SpawnTarget::Subprocess)?;
         let record_id = stable_id
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| background_record_id(agent_name));

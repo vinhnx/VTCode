@@ -364,3 +364,104 @@ async fn close_does_not_affect_sibling_grandchildren() {
     let a_grandchild = controller_a.status_for("a-grandchild").await.expect("a-grandchild status");
     assert_eq!(a_grandchild.status, SubagentStatus::Closed, "closing 'a' must cascade to its own grandchildren");
 }
+
+/// Force a discovered spec to request `isolation`, as a project override would.
+async fn set_discovered_isolation(controller: &SubagentController, name: &str, isolation: IsolationMode) {
+    let mut state = controller.state.write().await;
+    let spec = state
+        .discovered
+        .effective
+        .iter_mut()
+        .find(|spec| spec.name == name)
+        .expect("discovered spec");
+    spec.isolation = Some(isolation);
+}
+
+#[tokio::test]
+async fn spawn_rejects_unsupported_full_isolation_without_leaking_permits() {
+    let temp = TempDir::new().expect("tempdir");
+    let controller =
+        SubagentController::new(test_controller_config(temp.path().to_path_buf(), VTCodeConfig::default()))
+            .await
+            .expect("controller");
+    controller.set_turn_delegation_hints_from_input("delegate this task").await;
+    set_discovered_isolation(&controller, "worker", IsolationMode::Full).await;
+    let permits_before = controller.admission.available_permits();
+
+    let err = controller
+        .spawn(SpawnAgentRequest {
+            agent_type: Some("worker".to_string()),
+            message: Some("Implement a change.".to_string()),
+            ..SpawnAgentRequest::default()
+        })
+        .await
+        .expect_err("full isolation must not silently run unisolated");
+    assert!(err.to_string().contains("isolation=full, which is not supported"), "{err:#}");
+
+    // Resolution is the shared gate for background launches, restarts, and
+    // matrix workers, so it must refuse the spec on its own too.
+    let err = controller
+        .resolve_requested_spec(Some("worker"))
+        .await
+        .expect_err("resolution must reject full isolation");
+    assert!(err.to_string().contains("isolation=full"), "{err:#}");
+
+    // A spec without isolation still resolves.
+    controller
+        .resolve_requested_spec(Some("explorer"))
+        .await
+        .expect("unisolated spec resolves");
+    assert_eq!(controller.admission.available_permits(), permits_before);
+    assert!(controller.state.read().await.children.is_empty());
+    controller.signal_shutdown().await;
+}
+
+#[tokio::test]
+async fn spawn_custom_rejects_unsupported_full_isolation() {
+    let temp = TempDir::new().expect("tempdir");
+    let controller =
+        SubagentController::new(test_controller_config(temp.path().to_path_buf(), VTCodeConfig::default()))
+            .await
+            .expect("controller");
+    let permits_before = controller.admission.available_permits();
+    let mut spec = vtcode_config::builtin_subagents()
+        .into_iter()
+        .find(|spec| spec.name == "explorer")
+        .expect("explorer");
+    spec.isolation = Some(IsolationMode::Full);
+
+    let err = controller
+        .spawn_custom(
+            spec,
+            SpawnAgentRequest {
+                message: Some("Inspect Cargo.toml and summarize package names.".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("custom full isolation must be rejected");
+    assert!(err.to_string().contains("isolation=full"), "{err:#}");
+    assert_eq!(controller.admission.available_permits(), permits_before);
+    assert!(controller.state.read().await.children.is_empty());
+    controller.signal_shutdown().await;
+}
+
+#[tokio::test]
+async fn background_subprocess_rejects_worktree_isolation() {
+    let temp = TempDir::new().expect("tempdir");
+    write_test_background_subagent(temp.path());
+    let mut cfg = VTCodeConfig::default();
+    cfg.subagents.background.enabled = true;
+    let controller = SubagentController::new(test_controller_config(temp.path().to_path_buf(), cfg))
+        .await
+        .expect("controller");
+    controller.set_turn_delegation_hints_from_input("delegate this task").await;
+    set_discovered_isolation(&controller, "background-demo", IsolationMode::Worktree).await;
+
+    let err = controller
+        .ensure_background_record_running("background-demo", None, 0, None)
+        .await
+        .expect_err("background subprocess cannot honor worktree isolation");
+    assert!(err.to_string().contains("background subprocess subagents"), "{err:#}");
+    assert!(controller.state.read().await.background_children.is_empty());
+}
