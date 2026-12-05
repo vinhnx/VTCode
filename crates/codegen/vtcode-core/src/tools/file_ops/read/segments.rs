@@ -1,7 +1,6 @@
 use super::super::read_byte_range;
 use super::FileOpsTool;
-use crate::config::constants::tools;
-use crate::tools::builder::ToolResponseBuilder;
+use crate::tools::result::ToolMetadataBuilder;
 use crate::tools::types::Input;
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
@@ -31,11 +30,10 @@ impl FileOpsTool {
                 self.read_file_by_bytes(file_path, input, file_size).await?
             };
 
-        // Create builder and metadata object
-        let mut builder = ToolResponseBuilder::new(tools::READ_FILE)
-            .success()
-            .message(format!("Successfully read file {} (paged)", self.workspace_relative_display(file_path)))
-            .content(final_content.clone())
+        // Build only the metadata this legacy path returns. Constructing a
+        // complete tool response here would serialize and clone content that
+        // the caller immediately discards.
+        let mut builder = ToolMetadataBuilder::new()
             .data("size_bytes", json!(file_size))
             .data("size_lines", json!(final_content.lines().count()))
             .data("is_truncated", json!(is_truncated))
@@ -57,7 +55,7 @@ impl FileOpsTool {
             builder = builder.data("page_size_lines", json!(page_size_lines));
         }
 
-        let metadata = builder.build_json()["metadata"]["data"].clone();
+        let metadata = Value::Object(builder.build().data.into_iter().collect());
         Ok((final_content, metadata, is_truncated, line_truncated))
     }
 
@@ -139,5 +137,51 @@ impl FileOpsTool {
         // Legacy path: raw bytes without line numbers
         let result = read_byte_range(file_path, offset_bytes, page_size_bytes, false).await?;
         Ok((result.content, result.has_more, false))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::grep_file::GrepSearchManager;
+    use serde_json::json;
+    use std::sync::Arc;
+    use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn read_file_paged_metadata_preserves_legacy_shape_without_response_round_trip() {
+        let workspace = TempDir::new().expect("temp dir");
+        let file_path = workspace.path().join("page.txt");
+        std::fs::write(&file_path, "zero\none\ntwo\n").expect("write page");
+        let file_ops = FileOpsTool::new(
+            workspace.path().to_path_buf(),
+            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
+        );
+        let input: Input = serde_json::from_value(json!({
+            "path": file_path,
+            "offset_lines": 1,
+            "page_size_lines": 1
+        }))
+        .expect("input");
+
+        let (content, metadata, truncated, line_truncated) =
+            file_ops.read_file_paged(&file_path, &input).await.expect("paged read");
+
+        assert_eq!(content, "one");
+        assert!(truncated);
+        assert!(!line_truncated);
+        assert_eq!(
+            metadata,
+            json!({
+                "size_bytes": 13,
+                "size_lines": 1,
+                "is_truncated": true,
+                "line_truncated": false,
+                "content_kind": "text",
+                "encoding": "utf8",
+                "offset_lines": 1,
+                "page_size_lines": 1
+            })
+        );
     }
 }

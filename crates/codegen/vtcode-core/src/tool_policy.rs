@@ -6,6 +6,7 @@
 
 use indexmap::IndexSet;
 use regex::Regex;
+use std::sync::{Arc, Mutex};
 
 use crate::config::constants::tools;
 
@@ -33,9 +34,32 @@ pub use self::shell_approval::{
     shell_program_basename, split_shell_approval_entry, strip_default_approval_scope,
 };
 
-/// Memoized compiled approval regexes, keyed by the exact pattern list, so we
-/// don't recompile `Regex::new` on every approval-policy check.
-static APPROVAL_REGEX_CACHE: std::sync::Mutex<Option<(IndexSet<String>, Vec<Regex>)>> = std::sync::Mutex::new(None);
+type CompiledApprovalRegexes = Arc<Vec<Regex>>;
+
+/// Memoized compiled approval regexes, keyed by the exact pattern list.
+///
+/// Cache hits share the compiled allocation instead of deep-cloning every
+/// `Regex` on each approval-policy check.
+#[derive(Default)]
+struct ApprovalRegexCache {
+    cached: Mutex<Option<(IndexSet<String>, CompiledApprovalRegexes)>>,
+}
+
+impl ApprovalRegexCache {
+    fn regexes(&self, patterns: &IndexSet<String>) -> CompiledApprovalRegexes {
+        let mut cache = self.cached.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match &*cache {
+            Some((cached_patterns, regexes)) if cached_patterns == patterns => Arc::clone(regexes),
+            _ => {
+                let regexes = Arc::new(patterns.iter().filter_map(|pattern| Regex::new(pattern).ok()).collect());
+                *cache = Some((patterns.clone(), Arc::clone(&regexes)));
+                regexes
+            }
+        }
+    }
+}
+
+static APPROVAL_REGEX_CACHE: ApprovalRegexCache = ApprovalRegexCache { cached: Mutex::new(None) };
 
 const AUTO_ALLOW_TOOLS: &[&str] = &[
     tools::START_PLANNING,

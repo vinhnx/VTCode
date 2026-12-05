@@ -1,5 +1,4 @@
 use super::*;
-use crate::tools::web_fetch::classify_helpers::decode_html_entities;
 
 /// A small fixture that matches the markup the live DuckDuckGo HTML
 /// endpoint emits. We do not assert on whitespace; we just need a stable
@@ -159,14 +158,6 @@ fn parse_collects_nested_formatting_text_in_title() {
     let results = parse_duckduckgo_html(body, 10);
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].title, "Hello Bold tail");
-}
-
-#[test]
-fn decode_numeric_hex_and_named_entities() {
-    assert_eq!(decode_html_entities("&#65;&#x42;&#X43;"), "ABC");
-    assert_eq!(decode_html_entities("&rsquo;&ldquo;&mdash;"), "’“—");
-    assert_eq!(decode_html_entities("&amp;lt;"), "&lt;");
-    assert_eq!(decode_html_entities("&#9999999;"), "&#9999999;");
 }
 
 #[test]

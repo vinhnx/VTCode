@@ -11,26 +11,35 @@ use std::path::{Path, PathBuf};
 use super::worktree::git_command_at;
 use super::{DiffVerifier, WorktreeManager};
 
-/// Reject branch/revision inputs that could escape their git argv slot.
+/// A branch or revision that is safe to pass as one Git argv value.
 ///
 /// Refs flow verbatim into `git diff/log/merge` argv, where a leading `-`
-/// parses as a flag (`--output=` is a file-write primitive). Only the strict
-/// subset needed for branch names, tags, and SHAs is accepted.
-fn validate_git_ref(value: &str, role: &str) -> Result<()> {
-    let bad = value.is_empty()
-        || value == "."
-        || value.starts_with('-')
-        || value.starts_with('/')
-        || value.starts_with("./")
-        || value.contains("..")
-        || value.ends_with('/')
-        || value.ends_with(".lock")
-        || value.chars().any(|c| c.is_whitespace() || c.is_control())
-        || value.chars().any(|c| matches!(c, ':' | '?' | '*' | '[' | '~' | '^' | '\\'));
-    if bad {
-        return Err(anyhow!("invalid git {role}: {value:?}"));
+/// parses as a flag (`--output=` is a file-write primitive). Parsing once at
+/// the boundary keeps every internal Git helper within that invariant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GitRef<'a>(&'a str);
+
+impl<'a> GitRef<'a> {
+    fn parse(value: &'a str, role: &str) -> Result<Self> {
+        let bad = value.is_empty()
+            || value == "."
+            || value.starts_with('-')
+            || value.starts_with('/')
+            || value.starts_with("./")
+            || value.contains("..")
+            || value.ends_with('/')
+            || value.ends_with(".lock")
+            || value.chars().any(|c| c.is_whitespace() || c.is_control())
+            || value.chars().any(|c| matches!(c, ':' | '?' | '*' | '[' | '~' | '^' | '\\'));
+        if bad {
+            return Err(anyhow!("invalid git {role}: {value:?}"));
+        }
+        Ok(Self(value))
     }
-    Ok(())
+
+    fn as_str(&self) -> &'a str {
+        self.0
+    }
 }
 
 // ─── ReconcileResult ────────────────────────────────────────────────────────
@@ -83,10 +92,8 @@ impl WorktreeReconciler {
     // ── Git helpers ──────────────────────────────────────────────────────
 
     /// Run a `git diff` variant with extra args and return stdout.
-    fn run_git_diff(&self, base: &str, head: &str, extra_args: &[&str]) -> Result<String> {
-        validate_git_ref(base, "base")?;
-        validate_git_ref(head, "head")?;
-        let range = format!("{base}...{head}");
+    fn run_git_diff(&self, base: &GitRef<'_>, head: &GitRef<'_>, extra_args: &[&str]) -> Result<String> {
+        let range = format!("{}...{}", base.as_str(), head.as_str());
         let mut args = vec!["diff"];
         args.extend_from_slice(extra_args);
         args.push(&range);
@@ -104,11 +111,19 @@ impl WorktreeReconciler {
 
     /// Run `git diff {base}...{head}` and return the unified diff text.
     pub fn git_diff(&self, base: &str, head: &str) -> Result<String> {
-        self.run_git_diff(base, head, &[])
+        let base = GitRef::parse(base, "base")?;
+        let head = GitRef::parse(head, "head")?;
+        self.run_git_diff(&base, &head, &[])
     }
 
     /// Run `git diff --name-only {base}...{head}` and return changed file paths.
     pub fn git_diff_name_only(&self, base: &str, head: &str) -> Result<Vec<PathBuf>> {
+        let base = GitRef::parse(base, "base")?;
+        let head = GitRef::parse(head, "head")?;
+        self.git_diff_name_only_refs(&base, &head)
+    }
+
+    fn git_diff_name_only_refs(&self, base: &GitRef<'_>, head: &GitRef<'_>) -> Result<Vec<PathBuf>> {
         let stdout = self.run_git_diff(base, head, &["--name-only"])?;
         Ok(stdout
             .lines()
@@ -119,14 +134,13 @@ impl WorktreeReconciler {
 
     /// Run `git diff --stat {base}...{head}` and return the summary text.
     pub fn git_diff_stat(&self, base: &str, head: &str) -> Result<String> {
-        self.run_git_diff(base, head, &["--stat"])
+        let base = GitRef::parse(base, "base")?;
+        let head = GitRef::parse(head, "head")?;
+        self.run_git_diff(&base, &head, &["--stat"])
     }
 
-    /// Check whether a branch has any commits ahead of the base.
-    pub fn branch_has_commits(&self, base: &str, head: &str) -> Result<bool> {
-        validate_git_ref(base, "base")?;
-        validate_git_ref(head, "head")?;
-        let range = format!("{base}..{head}");
+    fn branch_has_commits_refs(&self, base: &GitRef<'_>, head: &GitRef<'_>) -> Result<bool> {
+        let range = format!("{}..{}", base.as_str(), head.as_str());
         let (_dir_handle, mut command) = git_command_at(&self.workspace_root)?;
         let output = command
             .args(["log", "--oneline", &range])
@@ -141,14 +155,18 @@ impl WorktreeReconciler {
         Ok(!output.stdout.is_empty())
     }
 
-    /// Merge a branch into the workspace. Prefers `--ff-only`; falls back
-    /// to a standard merge if fast-forward is not possible.
-    pub fn git_merge(&self, branch: &str) -> Result<()> {
-        validate_git_ref(branch, "branch")?;
+    /// Check whether a branch has any commits ahead of the base.
+    pub fn branch_has_commits(&self, base: &str, head: &str) -> Result<bool> {
+        let base = GitRef::parse(base, "base")?;
+        let head = GitRef::parse(head, "head")?;
+        self.branch_has_commits_refs(&base, &head)
+    }
+
+    fn git_merge_ref(&self, branch: &GitRef<'_>) -> Result<()> {
         // Try fast-forward first.
         let (_dir_handle, mut command) = git_command_at(&self.workspace_root)?;
         let ff_output = command
-            .args(["merge", "--ff-only", branch])
+            .args(["merge", "--ff-only", branch.as_str()])
             .output()
             .context("Failed to run git merge --ff-only")?;
 
@@ -158,7 +176,10 @@ impl WorktreeReconciler {
 
         // Fall back to standard merge.
         let (_dir_handle, mut command) = git_command_at(&self.workspace_root)?;
-        let output = command.args(["merge", branch]).output().context("Failed to run git merge")?;
+        let output = command
+            .args(["merge", branch.as_str()])
+            .output()
+            .context("Failed to run git merge")?;
 
         if !output.status.success() {
             // Abort the failed merge to leave the repo clean.
@@ -183,12 +204,17 @@ impl WorktreeReconciler {
         Ok(())
     }
 
-    /// Delete a local branch (must be fully merged).
-    pub fn git_branch_delete(&self, branch: &str) -> Result<()> {
-        validate_git_ref(branch, "branch")?;
+    /// Merge a branch into the workspace. Prefers `--ff-only`; falls back
+    /// to a standard merge if fast-forward is not possible.
+    pub fn git_merge(&self, branch: &str) -> Result<()> {
+        let branch = GitRef::parse(branch, "branch")?;
+        self.git_merge_ref(&branch)
+    }
+
+    fn git_branch_delete_ref(&self, branch: &GitRef<'_>) -> Result<()> {
         let (_dir_handle, mut command) = git_command_at(&self.workspace_root)?;
         let output = command
-            .args(["branch", "-d", branch])
+            .args(["branch", "-d", branch.as_str()])
             .output()
             .context("Failed to run git branch -d")?;
 
@@ -198,6 +224,12 @@ impl WorktreeReconciler {
         }
 
         Ok(())
+    }
+
+    /// Delete a local branch (must be fully merged).
+    pub fn git_branch_delete(&self, branch: &str) -> Result<()> {
+        let branch = GitRef::parse(branch, "branch")?;
+        self.git_branch_delete_ref(&branch)
     }
 
     /// Check whether a worktree working directory is clean (no uncommitted changes).
@@ -236,8 +268,9 @@ impl WorktreeReconciler {
         worktree_path: &Path,
         verifier: &(dyn DiffVerifier + Send + Sync),
     ) -> Result<ReconcileResult> {
-        let branch = Self::branch_name(worktree_name);
-        validate_git_ref(&branch, "branch")?;
+        let branch_name = Self::branch_name(worktree_name);
+        let branch = GitRef::parse(&branch_name, "branch")?;
+        let main_branch = GitRef::parse(&self.main_branch, "base")?;
 
         // 1. Pre-flight: worktree must be clean.
         if !self.is_worktree_clean(worktree_path)? {
@@ -250,7 +283,7 @@ impl WorktreeReconciler {
         }
 
         // 2. Check for commits.
-        if !self.branch_has_commits(&self.main_branch, &branch)? {
+        if !self.branch_has_commits_refs(&main_branch, &branch)? {
             return Ok(ReconcileResult {
                 approved: true,
                 merged: false,
@@ -260,8 +293,8 @@ impl WorktreeReconciler {
         }
 
         // 3. Capture diff.
-        let diff_text = self.git_diff(&self.main_branch, &branch)?;
-        let changed_files = self.git_diff_name_only(&self.main_branch, &branch)?;
+        let diff_text = self.run_git_diff(&main_branch, &branch, &[])?;
+        let changed_files = self.git_diff_name_only_refs(&main_branch, &branch)?;
 
         if diff_text.trim().is_empty() {
             return Ok(ReconcileResult {
@@ -283,11 +316,11 @@ impl WorktreeReconciler {
         }
 
         // 5. Merge.
-        self.git_merge(&branch).context("Failed to merge approved branch")?;
+        self.git_merge_ref(&branch).context("Failed to merge approved branch")?;
 
         // 6. Cleanup: delete branch and remove worktree.
-        if let Err(e) = self.git_branch_delete(&branch) {
-            tracing::warn!(error = %e, branch = %branch, "Failed to delete branch after merge");
+        if let Err(e) = self.git_branch_delete_ref(&branch) {
+            tracing::warn!(error = %e, branch = %branch.as_str(), "Failed to delete branch after merge");
         }
         let wm = WorktreeManager::new(&self.workspace_root);
         if let Err(e) = wm.remove(worktree_name) {
@@ -325,7 +358,7 @@ mod tests {
     #[test]
     fn git_ref_validation_accepts_branches_tags_and_shas() {
         for valid in ["main", "loop/worker-1", "feature/x", "v1.2.3", "abc123def456"] {
-            validate_git_ref(valid, "test").expect("valid ref accepted");
+            assert_eq!(GitRef::parse(valid, "test").expect("valid ref accepted").as_str(), valid);
         }
     }
 
@@ -348,8 +381,18 @@ mod tests {
             "a.lock",
             "trail/",
         ] {
-            assert!(validate_git_ref(invalid, "test").is_err(), "{invalid:?} must be rejected");
+            assert!(GitRef::parse(invalid, "test").is_err(), "{invalid:?} must be rejected");
         }
+    }
+
+    #[test]
+    fn reconcile_rejects_invalid_main_ref_before_running_git() {
+        let reconciler = WorktreeReconciler::new("/path/that/does/not/exist", "--output=escape");
+        let error = reconciler
+            .reconcile("worker", Path::new("/path/that/does/not/exist"), &crate::git::HeuristicDiffVerifier)
+            .expect_err("invalid main ref must fail before Git runs");
+
+        assert!(error.to_string().contains("invalid git base"), "unexpected error: {error}");
     }
 
     #[cfg(unix)]

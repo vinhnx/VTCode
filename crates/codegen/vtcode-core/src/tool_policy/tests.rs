@@ -384,6 +384,24 @@ async fn approval_cache_regexes_match_keys() {
     );
 }
 
+#[test]
+fn approval_regex_cache_shares_compiled_patterns_until_the_key_changes() {
+    let cache = ApprovalRegexCache::default();
+    let mut patterns = IndexSet::new();
+    patterns.insert("^cargo (check|fmt)".to_owned());
+
+    let first = cache.regexes(&patterns);
+    let second = cache.regexes(&patterns);
+    assert!(Arc::ptr_eq(&first, &second), "identical pattern sets must share compiled regexes");
+    assert!(first.iter().any(|regex| regex.is_match("cargo check")));
+    assert!(!first.iter().any(|regex| regex.is_match("cargo test")));
+
+    patterns.insert("^cargo test".to_owned());
+    let changed = cache.regexes(&patterns);
+    assert!(!Arc::ptr_eq(&first, &changed), "changed pattern sets must recompile");
+    assert!(changed.iter().any(|regex| regex.is_match("cargo test")));
+}
+
 #[tokio::test]
 async fn reset_to_prompt_clears_approval_cache() {
     let dir = tempdir().unwrap();

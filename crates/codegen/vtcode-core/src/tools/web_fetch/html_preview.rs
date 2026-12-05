@@ -7,36 +7,20 @@
 //! and whitespace is collapsed. The raw body is untouched — it still lands
 //! in `temp_file` for full reads.
 //!
-//! Deliberately dependency-free (regex only): preview extraction does not
-//! need full document parsing. Entity decoding and whitespace collapsing
-//! reuse the shared helpers rather than re-implementing them.
+//! Extraction uses the existing HTML tokenizer rather than regular expressions.
+//! It needs source-order text, not a DOM, so tokenization is sufficient and
+//! avoids adding another parser dependency.
 
-use regex::Regex;
-use std::sync::LazyLock;
+use astral_html::Token;
+use std::borrow::Cow;
 use vtcode_commons::formatting::collapse_whitespace;
-
-use super::classify_helpers::decode_html_entities;
-
-static STRIP_UNREADABLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?is)<script[^>]*>.*?</script>|<style[^>]*>.*?</style>|<noscript[^>]*>.*?</noscript>|<template[^>]*>.*?</template>|<svg[^>]*>.*?</svg>",
-    )
-    .expect("valid unreadable-block regex")
-});
-static HTML_COMMENT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("valid html comment regex"));
-static HTML_HEAD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<head[^>]*>.*?</head>").expect("valid html head regex"));
-static HTML_TITLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(?P<title>.*?)</title>").expect("valid html title regex"));
-static HTML_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").expect("valid html tag regex"));
 
 /// Whether `content` looks like an HTML document: first non-whitespace
 /// (BOM-tolerant) byte is `<` and a tag close exists. Full pages from
 /// `web_fetch` start with `<!doctype` or `<html>`; JSON, Markdown, and
 /// plain text take the raw preview path instead.
 pub(super) fn looks_like_html(content: &str) -> bool {
-    let trimmed = content.trim_start().trim_start_matches('\u{FEFF}');
+    let trimmed = content.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '\u{FEFF}');
     trimmed.as_bytes().first() == Some(&b'<') && trimmed.contains('>')
 }
 
@@ -44,28 +28,113 @@ pub(super) fn looks_like_html(content: &str) -> bool {
 /// present), then the body with scripts, styles, comments, and head
 /// metadata removed. Returns empty when nothing readable remains.
 pub(super) fn extract_text_preview(html: &str) -> String {
-    let title = HTML_TITLE
-        .captures(html)
-        .and_then(|caps| caps.name("title"))
-        .map(|found| clean_fragment(found.as_str()))
-        .unwrap_or_default();
-    let without_blocks = STRIP_UNREADABLE.replace_all(html, " ");
-    let without_comments = HTML_COMMENT.replace_all(&without_blocks, " ");
-    let without_head = HTML_HEAD.replace_all(&without_comments, " ");
-    let body = clean_fragment(&without_head);
-    if title.is_empty() {
-        body
-    } else if body.is_empty() {
-        title
-    } else {
-        format!("{title}\n\n{body}")
+    let mut title = String::new();
+    let mut body = String::new();
+    let mut excluded_tag: Option<Cow<'_, str>> = None;
+    let mut excluded_depth = 0usize;
+    let mut head_depth = 0usize;
+    let mut title_open = false;
+    let mut title_seen = false;
+
+    for token in astral_html::Reader::new(html) {
+        match token {
+            Token::StartTag(tag) => {
+                let name = tag.name.as_ref();
+                if let Some(open_tag) = excluded_tag.as_deref() {
+                    if name == open_tag {
+                        excluded_depth += 1;
+                    }
+                    continue;
+                }
+
+                if is_unreadable_tag(name) {
+                    // HTML ignores self-closing syntax on non-void elements.
+                    // Only foreign SVG content honors `<svg />` as closed.
+                    if !(name == "svg" && tag.self_closing) {
+                        if head_depth == 0 {
+                            body.push(' ');
+                        }
+                        excluded_tag = Some(tag.name.clone());
+                        excluded_depth = 1;
+                    }
+                    continue;
+                }
+
+                if name == "head" {
+                    head_depth += 1;
+                    continue;
+                }
+                if name == "body" && head_depth > 0 {
+                    head_depth = 0;
+                }
+                if name == "title" && !title_seen {
+                    title_open = true;
+                    continue;
+                }
+
+                if head_depth == 0 && !title_open {
+                    body.push(' ');
+                }
+            }
+            Token::EndTag(tag) => {
+                let name = tag.name.as_ref();
+                if let Some(open_tag) = excluded_tag.as_deref() {
+                    if name == open_tag {
+                        excluded_depth -= 1;
+                        if excluded_depth == 0 {
+                            excluded_tag = None;
+                            if head_depth == 0 {
+                                body.push(' ');
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                if name == "head" {
+                    head_depth = head_depth.saturating_sub(1);
+                    continue;
+                }
+                if name == "title" && title_open {
+                    title_open = false;
+                    title_seen = true;
+                    continue;
+                }
+
+                if head_depth == 0 && !title_open {
+                    body.push(' ');
+                }
+            }
+            Token::Text(text) => {
+                if excluded_tag.is_some() {
+                    continue;
+                }
+                if title_open {
+                    title.push_str(&text);
+                } else if head_depth == 0 {
+                    body.push_str(&text);
+                }
+            }
+            Token::Comment(_) => {
+                if excluded_tag.is_none() && head_depth == 0 && !title_open {
+                    body.push(' ');
+                }
+            }
+            Token::Doctype(_) | Token::ProcessingInstruction { .. } => {}
+        }
+    }
+
+    let title = collapse_whitespace(&title);
+    let body = collapse_whitespace(&body);
+    match (title.is_empty(), body.is_empty()) {
+        (true, _) => body,
+        (_, true) => title,
+        (false, false) => format!("{title}\n\n{body}"),
     }
 }
 
-/// Strip tags, decode entities, and collapse whitespace in one fragment.
-fn clean_fragment(fragment: &str) -> String {
-    let without_tags = HTML_TAG.replace_all(fragment, " ");
-    collapse_whitespace(&decode_html_entities(without_tags.trim()))
+fn is_unreadable_tag(name: &str) -> bool {
+    matches!(name, "script" | "style" | "noscript" | "template" | "svg")
 }
 
 #[cfg(test)]
@@ -91,13 +160,58 @@ mod tests {
 
     #[test]
     fn style_after_content_does_not_eat_body() {
-        // Asymmetric order: unreadable block after the content must not
-        // swallow it (non-greedy same-tag close).
         let html = "<div><p>Keep me</p></div><style>.late{display:none}</style><p>And me</p>";
-        let text = extract_text_preview(html);
-        assert!(text.contains("Keep me"), "got: {text}");
-        assert!(text.contains("And me"), "got: {text}");
-        assert!(!text.contains("display"), "got: {text}");
+        assert_eq!(extract_text_preview(html), "Keep me And me");
+    }
+
+    #[test]
+    fn quoted_attribute_angle_bracket_does_not_leak_into_text() {
+        let html = "<p title=\"1 > 0\">Keep</p>";
+        assert_eq!(extract_text_preview(html), "Keep");
+    }
+
+    #[test]
+    fn self_closing_script_syntax_still_suppresses_raw_text() {
+        let html = "<p>Before</p><script/>hidden</script><p>After</p>";
+        assert_eq!(extract_text_preview(html), "Before After");
+    }
+
+    #[test]
+    fn self_closing_svg_does_not_suppress_following_content() {
+        assert_eq!(extract_text_preview("<p>Before</p><svg/><p>After</p>"), "Before After");
+    }
+
+    #[test]
+    fn uppercase_unreadable_tags_are_suppressed() {
+        assert_eq!(extract_text_preview("<SCRIPT>hidden</SCRIPT><P>Visible</P>"), "Visible");
+    }
+
+    #[test]
+    fn unclosed_unreadable_block_suppresses_remaining_content() {
+        let html = "<p>Before</p><template><p>Hidden</p>";
+        assert_eq!(extract_text_preview(html), "Before");
+    }
+
+    #[test]
+    fn nested_unreadable_blocks_resume_only_after_outer_close() {
+        let html = "<p>Before</p><template><template>Hidden</template>Still hidden</template><p>After</p>";
+        assert_eq!(extract_text_preview(html), "Before After");
+    }
+
+    #[test]
+    fn entities_decode_once() {
+        assert_eq!(extract_text_preview("<p>&amp;lt; &lt; &#65;</p>"), "&lt; < A");
+    }
+
+    #[test]
+    fn tokenizer_decodes_numeric_and_named_entities() {
+        assert_eq!(extract_text_preview("<p>&#65;&#x42;&#X43; &rsquo;&ldquo;&mdash;</p>"), "ABC ’“—");
+    }
+
+    #[test]
+    fn body_tag_implicitly_closes_unclosed_head() {
+        let html = "<html><head><title>Title</title><body><p>Body</p></html>";
+        assert_eq!(extract_text_preview(html), "Title\n\nBody");
     }
 
     #[test]
@@ -111,6 +225,7 @@ mod tests {
         assert!(looks_like_html("<!doctype html><html></html>"));
         assert!(looks_like_html("  \n\t<html><body>hi</body></html>"));
         assert!(looks_like_html("\u{FEFF}<html></html>"));
+        assert!(looks_like_html("\u{FEFF} \n<html></html>"));
         assert!(!looks_like_html("{\"key\": \"value > 1\"}"));
         assert!(!looks_like_html("# Markdown docs"));
         assert!(!looks_like_html(""));

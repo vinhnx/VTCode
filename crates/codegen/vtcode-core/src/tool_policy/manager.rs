@@ -5,7 +5,6 @@ use anyhow::{Context, Result};
 use dialoguer::console::style;
 use hashbrown::{HashMap, HashSet};
 use indexmap::IndexMap;
-use regex::Regex;
 
 use super::ToolPolicy;
 use super::alternative::AlternativeToolPolicyConfig;
@@ -713,25 +712,11 @@ impl ToolPolicyManager {
         }
 
         // Regex match against persisted regex patterns. Compiled regexes are
-        // memoized per unique pattern list so we don't recompile on every check.
-        let compiled = {
-            let mut cache = APPROVAL_REGEX_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            match &*cache {
-                Some((patterns, regexes)) if *patterns == self.config.approval_cache.regexes => regexes.clone(),
-                _ => {
-                    let regexes: Vec<Regex> = self
-                        .config
-                        .approval_cache
-                        .regexes
-                        .iter()
-                        .filter_map(|pattern| Regex::new(pattern).ok())
-                        .collect();
-                    *cache = Some((self.config.approval_cache.regexes.clone(), regexes.clone()));
-                    regexes
-                }
-            }
-        };
-        compiled.iter().any(|regex| regex.is_match(approval_key))
+        // memoized per unique pattern list and shared across cache hits.
+        APPROVAL_REGEX_CACHE
+            .regexes(&self.config.approval_cache.regexes)
+            .iter()
+            .any(|regex| regex.is_match(approval_key))
     }
 
     /// Find the best matching cache key for a given approval key using fuzzy prefix matching.
