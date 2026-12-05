@@ -66,6 +66,8 @@ const AUTO_ALLOW_TOOLS: &[&str] = &[
     tools::TASK_TRACKER,
     tools::MATRIX,
     tools::RECORD_DECISION,
+    // Posting to the user's own conversation needs no approval.
+    tools::MESSAGE_USER,
     // Read-only goal snapshot; prompting for it only added approval latency.
     tools::GET_GOAL,
     tools::READ_FILE,

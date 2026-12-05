@@ -262,10 +262,7 @@ impl Reducer {
                 d.summary = public_text(&d.summary, 240);
                 d.rationale = public_text(&d.rationale, 1000);
                 d.alternatives = d.alternatives.iter().take(3).map(|a| public_text(a, 1000)).collect();
-                d.evidence_ids.truncate(8);
-                for id in &mut d.evidence_ids {
-                    *id = public_identity(id);
-                }
+                d.evidence_ids = d.evidence_ids.iter().take(8).map(|id| public_identity(id)).collect();
             }
         }
         reference.item_id = Some(item.id.clone());

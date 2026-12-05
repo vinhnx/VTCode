@@ -36,6 +36,7 @@ mod execution_runtime;
 mod file_conflict_prompt;
 mod file_conflict_runtime;
 mod hitl;
+mod message_user;
 mod pty_stream;
 pub(crate) mod status;
 #[cfg(test)]

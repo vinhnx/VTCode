@@ -267,6 +267,7 @@ pub fn builtin_primary_coordinator_agent() -> SubagentSpec {
             tools::REQUEST_USER_INPUT,
             "agent",
             tools::RECORD_DECISION,
+            tools::MESSAGE_USER,
             tools::TASK_TRACKER,
         ]
         .into_iter()
@@ -356,11 +357,12 @@ fn builtin_readonly_tool_ids() -> Vec<String> {
 
 /// Readonly tools for primary agents that interact with the user directly.
 /// Extends the base readonly set with `request_user_input` so plan/duck can
-/// ask clarifying questions.
+/// ask clarifying questions, and `message_user` so they can answer.
 fn builtin_primary_readonly_tool_ids() -> Vec<String> {
     let mut ids = builtin_readonly_tool_ids();
     ids.push(tools::REQUEST_USER_INPUT.to_string());
     ids.push(tools::RECORD_DECISION.to_string());
+    ids.push(tools::MESSAGE_USER.to_string());
     ids
 }
 
@@ -396,13 +398,14 @@ pub(super) fn readonly_agent_permissions() -> AgentPermissionsConfig {
 }
 
 /// Read-only agents that talk to the user (duck, plan) also list
-/// `request_user_input` and `record_decision` in their tool set. Allow both
+/// `request_user_input`, `record_decision`, and `message_user` in their tool set. Allow them
 /// explicitly: the default-deny fallback otherwise rejects their semantic
 /// kind "other" and hides them from the wire catalog.
 pub(super) fn readonly_interview_agent_permissions() -> AgentPermissionsConfig {
     let mut permissions = readonly_agent_permissions();
     permissions.allow.push("request_user_input".to_string());
     permissions.allow.push(tools::RECORD_DECISION.to_string());
+    permissions.allow.push(tools::MESSAGE_USER.to_string());
     permissions
 }
 

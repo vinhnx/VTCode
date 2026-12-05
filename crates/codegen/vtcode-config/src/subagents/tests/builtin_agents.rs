@@ -22,6 +22,7 @@ fn builtin_primary_agents_are_available() {
     let mut expected_primary_readonly_tools = expected_readonly_tools.clone();
     expected_primary_readonly_tools.push(tools::REQUEST_USER_INPUT.to_string());
     expected_primary_readonly_tools.push(tools::RECORD_DECISION.to_string());
+    expected_primary_readonly_tools.push(tools::MESSAGE_USER.to_string());
     let default = builtins
         .iter()
         .find(|spec| spec.name == "default")
@@ -82,6 +83,7 @@ fn builtin_primary_agents_are_available() {
                 "read".to_string(),
                 "request_user_input".to_string(),
                 tools::RECORD_DECISION.to_string(),
+                tools::MESSAGE_USER.to_string(),
             ];
             if name == "plan" {
                 expected_allow.push("bash".to_string());
@@ -359,6 +361,7 @@ fn builtin_coordinator_restricts_tools_without_denying_worker_permissions() {
             "request_user_input",
             "agent",
             "record_decision",
+            "message_user",
             "task_tracker"
         ]
     );

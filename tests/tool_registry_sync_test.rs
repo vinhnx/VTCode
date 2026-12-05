@@ -18,6 +18,7 @@ fn default_public_tool_names() -> Vec<String> {
         tools::APPLY_PATCH.to_string(),
         tools::SEARCH_TOOLS.to_string(),
         tools::RECORD_DECISION.to_string(),
+        tools::MESSAGE_USER.to_string(),
     ]
 }
 

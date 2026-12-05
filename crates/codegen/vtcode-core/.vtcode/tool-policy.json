@@ -3,6 +3,7 @@
   "available_tools": [
     "apply_patch",
     "exec_command",
+    "message_user",
     "record_decision",
     "search_tools",
     "write_stdin"
@@ -13,6 +14,7 @@
     "write_stdin": "allow",
     "search_tools": "allow",
     "record_decision": "allow",
+    "message_user": "allow",
     "memory": "allow",
     "code_search": "allow",
     "start_planning": "prompt",

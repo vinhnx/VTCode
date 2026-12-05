@@ -28,9 +28,9 @@
 VT Code is an open-source coding agent for the terminal TUI and native macOS app,
 sharing one runloop under **MIT OR Apache-2.0** (see [License](#license)).
 
-The model surface stays lean: five default tools (`apply_patch`, `exec_command`,
-`write_stdin`, `search_tools`, `record_decision`; plus `code_search` in the advanced
-profile) backed by 32 builtin registrations. Skills, MCP servers, subagents, planning,
+The model surface stays lean: six default tools (`apply_patch`, `exec_command`,
+`write_stdin`, `search_tools`, `record_decision`, `message_user`; plus `code_search` in
+the advanced profile) backed by 33 builtin registrations. Skills, MCP servers, subagents, planning,
 and web research load on demand via `search_tools`. See
 [Tool Specifications](./docs/tools/tool_specs.md). Start with [Quick start](#quick-start).
 

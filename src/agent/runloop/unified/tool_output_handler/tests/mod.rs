@@ -46,3 +46,12 @@ mod pipe_streams;
 mod pipeline_collect;
 mod row_render;
 mod tracker_blocks;
+
+#[test]
+fn only_successful_message_user_posts_render_as_responses() {
+    let args = serde_json::json!({ "text": "## Done\nAll checks pass.", "final": true });
+    assert_eq!(user_post_text(tools::MESSAGE_USER, &args, true), Some("## Done\nAll checks pass."));
+    assert_eq!(user_post_text(tools::MESSAGE_USER, &args, false), None);
+    assert_eq!(user_post_text(tools::RECORD_DECISION, &args, true), None);
+    assert_eq!(user_post_text(tools::MESSAGE_USER, &serde_json::json!({}), true), None);
+}

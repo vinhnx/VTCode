@@ -80,9 +80,6 @@ pub struct UserMessageItem {
     /// Whether this message is the turn's closing answer.
     #[serde(default)]
     pub is_final: bool,
-    /// Workspace paths the message refers to, for linking in user surfaces.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub references: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -17,6 +17,7 @@ mod matrix;
 #[cfg(feature = "mcp")]
 mod mcp_tool;
 mod responses_api;
+mod structured_items;
 mod tool_kind;
 
 pub use collaboration::{
@@ -35,6 +36,7 @@ pub use mcp_tool::{
     McpUiToolMeta, ParsedMcpTool, parse_mcp_tool, parse_ui_resource_meta,
 };
 pub use responses_api::{FreeformTool, FreeformToolFormat, ResponsesApiTool};
+pub use structured_items::{MESSAGE_USER_MAX_TEXT_CHARS, message_user_parameters, record_decision_parameters};
 pub(crate) use tool_kind::{CanonicalToolMeta, TokenBucket, ToolKind, ToolNamespace};
 
 pub const SEMANTIC_ANCHOR_GUIDANCE: &str =
@@ -59,15 +61,6 @@ pub const APPLY_PATCH_TOOL_DESCRIPTION: &str = "Apply a patch in VT Code format 
 /// Default model-visible preview budget for function-tool results.
 pub const DEFAULT_MAX_OUTPUT_TOKENS: usize = 10_000;
 
-/// Wire schema for optional public decision recording.
-pub fn record_decision_parameters() -> Value {
-    serde_json::json!({"type":"object","additionalProperties":false,"required":["summary","rationale"],"properties":{
-        "summary":{"type":"string","minLength":1,"maxLength":240},
-        "rationale":{"type":"string","minLength":1,"maxLength":1000},
-        "alternatives":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":1000}},
-        "evidence_ids":{"type":"array","maxItems":8,"items":{"type":"string","minLength":1,"maxLength":240}}
-    }})
-}
 /// Smallest valid model-visible preview budget for a function-tool result.
 pub const MIN_MAX_OUTPUT_TOKENS: usize = 1;
 /// Largest valid model-visible preview budget for a function-tool result.

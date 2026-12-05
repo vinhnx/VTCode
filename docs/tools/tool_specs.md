@@ -4,10 +4,10 @@ This document describes the public tool surface exposed to VT Code models after 
 
 ## Public Profiles
 
-| Profile          | Tools                                                                               | Use                                                                                  |
-| ---------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Default          | `exec_command`, `write_stdin`, `apply_patch`, `search_tools`, `record_decision`     | Normal repository work, deferred capability discovery, and durable decision notes.   |
-| Advanced VT Code | Default tools plus `code_search`, `web_fetch`, `web_search`, workflow/session tools | Bounded workspace search plus read-only web research and control-plane coordination. |
+| Profile          | Tools                                                                                           | Use                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Default          | `exec_command`, `write_stdin`, `apply_patch`, `search_tools`, `record_decision`, `message_user` | Normal repository work, deferred capability discovery, durable decision notes, and user-facing posts. |
+| Advanced VT Code | Default tools plus `code_search`, `web_fetch`, `web_search`, workflow/session tools             | Bounded workspace search plus read-only web research and control-plane coordination.                  |
 
 No `unified_*` schema, alias, hidden public tool, or compatibility profile is available after this migration. Those
 names are legacy external schema names only and must not be used in new prompts, config examples, evals, or tool calls.
@@ -129,6 +129,23 @@ are listed in `expanded_for_next_segment` and become callable on the next reques
 
 ```json
 {"query":"GitHub pull request review","limit":5,"detail_level":"name_description"}
+```
+
+### `message_user`
+
+Posts Markdown to the user's conversation. Other assistant text is working commentary; `message_user` marks what the
+user should read. `text` is required (1 to 8,000 characters); `final` is optional and defaults to `false`.
+
+- A non-final post renders as an agent message and records a `user_message` thread item; the turn keeps running.
+- `final: true` is the closing answer. The interactive loop ends the turn after the post, and
+  `TurnCompleted.final_response_item_id` points at the `user_message` item. Headless runs (`vtcode exec`) treat the post
+  as a completion candidate, so tracker and verification gates still apply before the task completes.
+
+The tool is auto-allowed, never parallel, and not available while the Planning workflow is active or to subagents,
+whose output goes to their parent instead.
+
+```json
+{"text":"Fixed the flaky test: the fixture now waits for the port.","final":true}
 ```
 
 ## Web Research

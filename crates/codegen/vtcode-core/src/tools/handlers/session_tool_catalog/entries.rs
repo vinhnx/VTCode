@@ -197,6 +197,7 @@ pub(super) fn profile_allows_tool(profile: ToolProfile, tool_name: &str, plannin
                     | tools::APPLY_PATCH
                     | tools::SEARCH_TOOLS
                     | tools::RECORD_DECISION
+                    | tools::MESSAGE_USER
             )
         }
         ToolProfile::AdvancedVtCode => !matches!(
@@ -278,7 +279,10 @@ pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionTools
         // outside planning made OpenAI reject `allowed_tools` references
         // with 400 "Tool choice 'task_tracker' not found in 'tools'".
         | tools::TASK_TRACKER
-        | tools::START_PLANNING => true,
+        | tools::START_PLANNING
+        // The user-facing conversation channel: a deferred schema would push
+        // the model back to unstructured commentary for every answer.
+        | tools::MESSAGE_USER => true,
         // The read-only plan agent lists `record_decision` but has no
         // discovery path, so keep it eager only while planning. Outside
         // planning hosted policies may still defer it to save tokens.

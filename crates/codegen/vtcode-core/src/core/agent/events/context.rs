@@ -41,6 +41,41 @@ pub fn validate_decision_input(args: serde_json::Value) -> anyhow::Result<crate:
     Ok(d)
 }
 
+/// Validate a `message_user` call at the tool boundary, independent of schemas.
+///
+/// The wire argument `final` maps to [`UserMessageItem::is_final`]; bounds are
+/// the shared `MESSAGE_USER_MAX_TEXT_CHARS` the schema advertises.
+///
+/// [`UserMessageItem::is_final`]: crate::exec::events::UserMessageItem::is_final
+pub fn validate_message_user_input(args: serde_json::Value) -> anyhow::Result<crate::exec::events::UserMessageItem> {
+    use anyhow::{Context, bail};
+    use vtcode_utility_tool_specs::MESSAGE_USER_MAX_TEXT_CHARS;
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct MessageUserArgs {
+        text: String,
+        #[serde(default, rename = "final")]
+        is_final: bool,
+    }
+
+    crate::tools::output_limits::max_output_tokens(&args)?;
+    let args = crate::tools::output_limits::args_without_output_metadata(&args);
+    let parsed: MessageUserArgs = serde_json::from_value(args).context("invalid message_user arguments")?;
+    if parsed.text.trim().is_empty() {
+        bail!("message_user text must not be empty");
+    }
+    if parsed.text.chars().count() > MESSAGE_USER_MAX_TEXT_CHARS {
+        bail!("message_user text exceeds {MESSAGE_USER_MAX_TEXT_CHARS} characters");
+    }
+    Ok(crate::exec::events::UserMessageItem { text: parsed.text, is_final: parsed.is_final })
+}
+
+/// Item id of the `user_message` derived from a `message_user` invocation item.
+pub fn user_message_item_id(invocation_item_id: &str) -> String {
+    format!("{invocation_item_id}:user_message")
+}
+
 /// Parse one raw checklist item into snapshot state.
 ///
 /// Mirrors `compact_task_tree_view_from_items` filtering: items without a
@@ -111,27 +146,37 @@ fn tracker_snapshot_counts(
 #[cfg(test)]
 mod tests;
 
-/// Convert a successful decision call into a canonical public decision item.
-pub fn decision_completed_event(event: &ThreadEvent) -> Option<ThreadEvent> {
+/// Convert a successful `record_decision` or `message_user` call into its
+/// canonical structured item (`Decision` or `UserMessage`).
+///
+/// The executor only validates; the canonical item is derived from the
+/// completed invocation so every runner emits it the same way, with the
+/// invocation's context and a stable `{invocation}:{kind}` id.
+pub fn structured_item_completed_event(event: &ThreadEvent) -> Option<ThreadEvent> {
     let ThreadEvent::ItemCompleted(e) = event else {
         return None;
     };
     let ThreadItemDetails::ToolInvocation(t) = &e.item.details else {
         return None;
     };
-    if t.tool_name != crate::config::constants::tools::RECORD_DECISION
-        || t.status != crate::exec::events::ToolCallStatus::Completed
+    if t.status != crate::exec::events::ToolCallStatus::Completed
         || t.outcome != Some(crate::exec::events::ToolOutcome::Success)
     {
         return None;
     }
-    let decision = validate_decision_input(t.arguments.clone()?).ok()?;
+    let (id, details) = match t.tool_name.as_str() {
+        crate::config::constants::tools::RECORD_DECISION => (
+            format!("{}:decision", e.item.id),
+            ThreadItemDetails::Decision(Box::new(validate_decision_input(t.arguments.clone()?).ok()?)),
+        ),
+        crate::config::constants::tools::MESSAGE_USER => (
+            user_message_item_id(&e.item.id),
+            ThreadItemDetails::UserMessage(Box::new(validate_message_user_input(t.arguments.clone()?).ok()?)),
+        ),
+        _ => return None,
+    };
     Some(ThreadEvent::ItemCompleted(crate::exec::events::ItemCompletedEvent {
-        item: crate::exec::events::ThreadItem {
-            id: format!("{}:decision", e.item.id),
-            context: e.item.context.clone(),
-            details: ThreadItemDetails::Decision(Box::new(decision)),
-        },
+        item: crate::exec::events::ThreadItem { id, context: e.item.context.clone(), details },
     }))
 }
 

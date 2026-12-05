@@ -43,6 +43,7 @@ pub mod tool_names {
         pub const WRITE_STDIN: &str = "write_stdin";
         pub const APPLY_PATCH: &str = "apply_patch";
         pub const RECORD_DECISION: &str = "record_decision";
+        pub const MESSAGE_USER: &str = "message_user";
         pub const CODE_SEARCH: &str = "code_search";
         pub const COMPUTER_USE: &str = "computer_use";
     }
@@ -206,7 +207,9 @@ pub mod tool_names {
         COMMAND_SESSION as LEGACY_COMMAND_SESSION, FILE_OPERATION as LEGACY_FILE_OPERATION,
         SEARCH_DISPATCH as LEGACY_SEARCH_DISPATCH, UNIFIED_EXEC as LEGACY_UNIFIED_EXEC,
     };
-    pub use model_facing::{APPLY_PATCH, CODE_SEARCH, COMPUTER_USE, EXEC_COMMAND, RECORD_DECISION, WRITE_STDIN};
+    pub use model_facing::{
+        APPLY_PATCH, CODE_SEARCH, COMPUTER_USE, EXEC_COMMAND, MESSAGE_USER, RECORD_DECISION, WRITE_STDIN,
+    };
     pub use planning::{START_PLANNING, TASK_TRACKER};
     pub use skills::{LIST_SKILLS, LOAD_SKILL, LOAD_SKILL_RESOURCE};
     pub use subagents::{
@@ -232,6 +235,7 @@ pub mod tool_names {
             model_facing::WRITE_STDIN,
             model_facing::APPLY_PATCH,
             model_facing::RECORD_DECISION,
+            model_facing::MESSAGE_USER,
             model_facing::CODE_SEARCH,
             model_facing::COMPUTER_USE,
         ];

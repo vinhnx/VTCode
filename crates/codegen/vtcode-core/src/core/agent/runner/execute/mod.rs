@@ -17,7 +17,7 @@ use crate::exec::events::planning::{PlanningOutcome, PlanningRecoverySnapshot, P
 use crate::llm::provider::{Message, ToolChoice, supports_responses_chaining};
 use crate::tools::handlers::planning_workflow::persist_plan_draft;
 use crate::utils::colors::style;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::json;
 use std::sync::Arc;
 use tracing::warn;
@@ -736,6 +736,7 @@ impl AgentRunner {
                         max_revision_rounds,
                         should_write_blocked_handoff: &mut should_write_blocked_handoff,
                         forced_continuation: &mut forced_continuation,
+                        final_post: false,
                     })
                     .await?
                 {
@@ -770,46 +771,44 @@ impl AgentRunner {
                         break;
                     }
 
-                    if self
-                        .active_primary_agent
-                        .as_ref()
-                        .is_some_and(|agent| agent.identity.name == "coordinator")
-                        && let Some(controller) = self.tool_registry.subagent_controller()
-                        && let Some(snapshot) = controller.matrix_snapshot().await
-                        && (matches!(
-                            snapshot.lifecycle,
-                            crate::exec::events::matrix::MatrixLifecycle::Running
-                                | crate::exec::events::matrix::MatrixLifecycle::Verifying
-                        ) || controller.matrix_is_driving())
-                    {
-                        // Headless sessions await owned work before another model turn;
-                        // status polling must not exhaust the coordinator's loop budget.
-                        let settled = loop {
-                            tokio::select! {
-                                settled = controller.wait_matrix_idle() => break settled.context("matrix disappeared before completion")?,
-                                () = tokio::time::sleep(std::time::Duration::from_millis(100)) => {
-                                    if matches!(runtime.poll_turn_control().await, RuntimeControl::StopRequested) {
-                                        controller.cancel_matrix().await?;
-                                        runtime.state.outcome = TaskOutcome::Cancelled;
-                                    }
-                                }
-                            }
+                    if self.await_coordinator_matrix(&mut runtime).await? {
+                        break;
+                    }
+
+                    // A final `message_user` post is the model's answer: assess
+                    // completion on it now, exactly as for a tool-free reply.
+                    if let Some(post) = event_recorder.take_final_post_text() {
+                        let response = crate::llm::provider::LLMResponse {
+                            content: Some(post),
+                            finish_reason: crate::llm::provider::FinishReason::Stop,
+                            ..Default::default()
                         };
-                        anyhow::ensure!(
-                            !matches!(
-                                settled.lifecycle,
-                                crate::exec::events::matrix::MatrixLifecycle::Running
-                                    | crate::exec::events::matrix::MatrixLifecycle::Verifying
-                            ),
-                            "matrix stopped without a durable result; reconcile owned cleanup before continuation"
-                        );
-                        if matches!(runtime.state.outcome, TaskOutcome::Cancelled) {
-                            break;
+                        match self
+                            .assess_completion_gate(CompletionGate {
+                                runtime: &mut runtime,
+                                event_recorder: &mut event_recorder,
+                                response: &response,
+                                effective_tool_calls: &None,
+                                planning_recovery: &planning_recovery,
+                                provider_name: &provider_name,
+                                turn_model: &turn_model,
+                                turn,
+                                effective_task: &effective_task,
+                                continuation_controller: &mut continuation_controller,
+                                verification_recovery_used: &mut verification_recovery_used,
+                                orchestration_enabled,
+                                revision_rounds_used: &mut revision_rounds_used,
+                                max_revision_rounds,
+                                should_write_blocked_handoff: &mut should_write_blocked_handoff,
+                                forced_continuation: &mut forced_continuation,
+                                final_post: true,
+                            })
+                            .await?
+                        {
+                            CompletionGateFlow::FallThrough => {}
+                            CompletionGateFlow::Break => break,
+                            CompletionGateFlow::ReturnErr(err) => return Err(err),
                         }
-                        runtime.state.add_synthetic_user_message(format!(
-                            "Durable matrix results: {}. Report success only for Succeeded; other states require a coordinator decision.",
-                            serde_json::to_string(&settled)?
-                        ));
                     }
                 }
 
@@ -934,6 +933,7 @@ impl AgentRunner {
 }
 
 mod assessment;
+mod coordinator_wait;
 mod dispatch_gates;
 mod planning;
 use planning::{PlanningResponse, PlanningResponseFlow};

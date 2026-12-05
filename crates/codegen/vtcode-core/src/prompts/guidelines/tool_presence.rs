@@ -20,6 +20,7 @@ impl ToolPresence {
             start_planning: false,
             matrix: false,
             record_decision: false,
+            message_user: false,
             session_messaging: false,
             computer_use: false,
         };
@@ -40,6 +41,7 @@ impl ToolPresence {
                 "matrix" => presence.matrix = true,
                 TOOL_ASK_SESSION => presence.session_messaging = true,
                 "record_decision" => presence.record_decision = true,
+                tools::MESSAGE_USER => presence.message_user = true,
                 TOOL_COMPUTER_USE => presence.computer_use = true,
                 _ => {}
             }

@@ -22,6 +22,7 @@ pub use vtcode_commons::tool_types::tool_names::CODE_SEARCH;
 pub use vtcode_commons::tool_types::tool_names::COMPUTER_USE;
 /// Canonical shell execution tool exposed to the model.
 pub use vtcode_commons::tool_types::tool_names::EXEC_COMMAND;
+pub use vtcode_commons::tool_types::tool_names::MESSAGE_USER;
 /// Optional public rationale recording within the canonical current task.
 pub use vtcode_commons::tool_types::tool_names::RECORD_DECISION;
 /// Canonical stdin writer for active execution sessions.

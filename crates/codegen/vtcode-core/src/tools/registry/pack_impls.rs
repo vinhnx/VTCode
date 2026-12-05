@@ -73,6 +73,18 @@ impl ToolPack for HitlPack {
             )
             .with_parameter_schema(vtcode_utility_tool_specs::record_decision_parameters())
             .with_permission(ToolPolicy::Allow),
+            ToolRegistration::new(
+                tools::MESSAGE_USER,
+                CapabilityLevel::Basic,
+                false,
+                ToolRegistry::message_user_executor,
+            )
+            .with_description(
+                "Post Markdown to the user's conversation (max 8000 chars); final: true ends the turn with your \
+                 answer.",
+            )
+            .with_parameter_schema(vtcode_utility_tool_specs::message_user_parameters())
+            .with_permission(ToolPolicy::Allow),
             ToolRegistration::from_tool_instance(
                 tools::REQUEST_USER_INPUT,
                 CapabilityLevel::Basic,

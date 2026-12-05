@@ -32,6 +32,10 @@ pub struct ExecEventRecorder {
     active_submission_id: Option<SubmissionId>,
     active_turn_id: Option<String>,
     lifecycle: SharedLifecycleEmitter,
+    /// Id of the latest final `UserMessage` this turn; `TurnCompleted` points at it.
+    final_response_item_id: Option<String>,
+    /// Text of a final `message_user` post the runner has not assessed yet.
+    pending_final_post_text: Option<String>,
 }
 
 impl ExecEventRecorder {
@@ -50,6 +54,8 @@ impl ExecEventRecorder {
             active_submission_id: None,
             active_turn_id: None,
             lifecycle: SharedLifecycleEmitter::default(),
+            final_response_item_id: None,
+            pending_final_post_text: None,
         };
         recorder.record_with_context(None, None, ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id }));
         recorder
@@ -84,7 +90,7 @@ impl ExecEventRecorder {
 
     fn dispatch_event(&mut self, submission_id: Option<SubmissionId>, turn_id: Option<String>, mut event: ThreadEvent) {
         self.context.annotate(&mut event);
-        let decision = decision_completed_event(&event);
+        let structured_item = structured_item_completed_event(&event);
         let exec_completion = self.context.background_exec_output_event(&mut event);
         if let Some(sink) = &self.event_sink {
             let mut callback = sink.lock();
@@ -94,8 +100,9 @@ impl ExecEventRecorder {
             handle.record_event(submission_id, turn_id, event.clone());
         }
         self.events.push(event);
-        if let Some(decision) = decision {
-            self.record(decision);
+        if let Some(structured_item) = structured_item {
+            self.note_final_post(&structured_item);
+            self.record(structured_item);
         }
         if let Some(completion) = exec_completion {
             self.record(completion);
@@ -180,9 +187,27 @@ impl ExecEventRecorder {
         context.task_id
     }
 
+    /// Remember a final `UserMessage`: the runner assesses completion on it,
+    /// and the turn's `TurnCompleted` references it as the final response.
+    fn note_final_post(&mut self, event: &ThreadEvent) {
+        if let ThreadEvent::ItemCompleted(completed) = event
+            && let ThreadItemDetails::UserMessage(message) = &completed.item.details
+            && message.is_final
+        {
+            self.final_response_item_id = Some(completed.item.id.clone());
+            self.pending_final_post_text = Some(message.text.clone());
+        }
+    }
+
+    /// Take the text of a final `message_user` post recorded since the last call.
+    pub fn take_final_post_text(&mut self) -> Option<String> {
+        self.pending_final_post_text.take()
+    }
+
     pub fn turn_completed(&mut self, usage: Usage) {
+        let final_response_item_id = self.final_response_item_id.take().map(Box::new);
         self.record(ThreadEvent::TurnCompleted(TurnCompletedEvent {
-            final_response_item_id: None,
+            final_response_item_id,
             completed_at: None,
             usage,
             in_progress_exec_sessions: Vec::new(),
@@ -285,6 +310,8 @@ impl ExecEventRecorder {
         }
         self.active_submission_id = None;
         self.active_turn_id = None;
+        self.final_response_item_id = None;
+        self.pending_final_post_text = None;
     }
 
     pub fn agent_message(&mut self, text: &str) {

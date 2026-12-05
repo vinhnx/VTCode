@@ -157,7 +157,7 @@ impl ToolRegistry {
 
     pub(super) fn record_decision_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
-            let decision = crate::core::agent::events::validate_decision_input(args)?;
+            let decision = crate::core::agent::events::context::validate_decision_input(args)?;
             let task = self
                 .harness_context_snapshot()
                 .task_id
@@ -172,6 +172,16 @@ impl ToolRegistry {
             Ok(json!({"recorded":true,"rationale_source":"agent-reported"}))
         })
     }
+    /// Validates a user-facing post. The canonical `user_message` item is
+    /// derived from the completed invocation by the event layer, and a final
+    /// post ends the turn in the runloop; the executor has no side effects.
+    pub(super) fn message_user_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
+        Box::pin(async move {
+            let message = crate::core::agent::events::context::validate_message_user_input(args)?;
+            Ok(json!({"posted": true, "final": message.is_final}))
+        })
+    }
+
     /// Unified `cron` executor: dispatches on `action` (create | list | delete).
     /// For legacy alias calls that omit `action`, the action is inferred from
     /// the argument shape: `prompt` implies create, `id` implies delete,

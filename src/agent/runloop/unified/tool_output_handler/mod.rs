@@ -81,7 +81,13 @@ async fn handle_success_common(
         record_mcp_outcome_event(ctx.mcp_panel_state, tool_name, args_val, payload.command_success);
     }
 
-    if is_task_tracker_tool(name) && ctx.renderer.supports_inline_ui() {
+    if let Some(text) = user_post_text(name, args_val, payload.command_success) {
+        // A user-facing post is the agent's message, not tool output: render
+        // it like an assistant response instead of a tool result block.
+        ctx.renderer.flush_compact_command_group();
+        ctx.renderer.end_session_poll_run();
+        ctx.renderer.line(MessageStyle::Response, text)?;
+    } else if is_task_tracker_tool(name) && ctx.renderer.supports_inline_ui() {
         ctx.renderer.flush_compact_command_group();
         // Tracker blocks render outside the summary path: end the run here.
         ctx.renderer.end_session_poll_run();
@@ -142,6 +148,14 @@ async fn handle_success_common(
     }
 
     Ok(())
+}
+
+/// Markdown body of a successful `message_user` post.
+fn user_post_text<'a>(name: &str, args_val: &'a serde_json::Value, command_success: bool) -> Option<&'a str> {
+    if name != tools::MESSAGE_USER || !command_success {
+        return None;
+    }
+    args_val.get("text").and_then(serde_json::Value::as_str)
 }
 
 fn handle_non_success_common(

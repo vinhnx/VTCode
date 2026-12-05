@@ -191,10 +191,12 @@ mod tests {
         // description additions (static-command/quoting rules and the
         // computer_use routing pointer) account for the +71 tokens since the
         // 2,500 ceiling. Same ~30-token headroom policy as the builtin
-        // envelope test — see its comment for the arithmetic.
+        // envelope test — see its comment for the arithmetic. Measured 2,671
+        // after `message_user` joined the always-eager default surface; the
+        // builtin envelope test documents the +130-token rationale.
         assert!(
-            total_tokens <= 2_570,
-            "the shipped Progressive schema envelope is {total_tokens} tokens; expected <= 2_570. \
+            total_tokens <= 2_700,
+            "the shipped Progressive schema envelope is {total_tokens} tokens; expected <= 2_700. \
              This is the harness-tax budget, measured through the runtime's access gate."
         );
     }

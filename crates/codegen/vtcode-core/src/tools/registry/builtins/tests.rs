@@ -665,6 +665,7 @@ async fn model_surface_inventory_by_surface() {
                     &[
                         "apply_patch",
                         "exec_command",
+                        "message_user",
                         "record_decision",
                         "search_tools",
                         "write_stdin",
@@ -787,9 +788,17 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
     // tokens). Trimming them would weaken regression-tested guidance, so
     // the ceiling moves to 2,570: measured 2,541 plus the same ~30-token
     // headroom policy as the 2,500 cap.
+    //
+    // Measured 2,671 once `message_user` joined the always-eager default
+    // surface (+130 tokens: name, a one-sentence description, `text`/`final`,
+    // and the shared `max_output_tokens` field every builtin carries). It is
+    // the user-facing conversation channel, so a deferred schema would push
+    // every answer back to unstructured commentary; it ships without
+    // property descriptions. The ceiling moves to 2,700: measured plus the
+    // same ~30-token headroom policy.
     assert!(
-        total_tokens <= 2_570,
-        "emitted model tool schema tokens in Progressive mode is {total_tokens}; expected <= 2_570. \
+        total_tokens <= 2_700,
+        "emitted model tool schema tokens in Progressive mode is {total_tokens}; expected <= 2_700. \
          This is a harness-tax budget: trim or merge parameter descriptions instead of raising the cap \
          without a measured rationale."
     );

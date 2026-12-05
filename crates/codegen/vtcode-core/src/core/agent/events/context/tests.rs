@@ -535,7 +535,7 @@ fn public_decision_accepts_valid_common_output_metadata() {
         crate::exec::events::ToolCallStatus::Completed,
         crate::exec::events::ToolOutcome::Success,
     );
-    assert!(decision_completed_event(&event).is_some());
+    assert!(structured_item_completed_event(&event).is_some());
     for invalid in [json!(0), json!(50_001), json!("100"), json!(1.5)] {
         let mut args = args.clone();
         args["max_output_tokens"] = invalid;

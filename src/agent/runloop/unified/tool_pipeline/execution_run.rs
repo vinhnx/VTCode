@@ -565,6 +565,13 @@ async fn run_tool_call_with_args_inner(
         effective_args.as_ref(),
         &pipeline_outcome.status,
     );
+    super::message_user::finish_turn_on_final_post(
+        ctx.harness_state,
+        name,
+        &harness_item_id,
+        tool_started_emitted && harness_emitter.is_some(),
+        &mut pipeline_outcome,
+    );
     emit_tool_outcome_observation(harness_emitter, name, &pipeline_outcome);
     Ok(pipeline_outcome)
 }

@@ -125,6 +125,7 @@ async fn stale_full_auto_allowlist_falls_back_to_full_catalog_on_local_like_rout
         tools::APPLY_PATCH.to_string(),
         tools::SEARCH_TOOLS.to_string(),
         tools::RECORD_DECISION.to_string(),
+        tools::MESSAGE_USER.to_string(),
     ];
     expected.sort();
     assert_eq!(defs, expected, "stale allowlist must fall back to exactly the full VtCode catalog");

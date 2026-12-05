@@ -21,6 +21,7 @@ const TOOL_REQUEST_USER_INPUT: &str = tools::REQUEST_USER_INPUT;
 const TOOL_ASK_SESSION: &str = tools::ASK_SESSION;
 const TOOL_TASK_TRACKER: &str = tools::TASK_TRACKER;
 const TOOL_COMPUTER_USE: &str = tools::COMPUTER_USE;
+const MESSAGE_USER_GUIDANCE: &str = "- Post progress the user should see, and your final answer, with `message_user` (`final: true` ends the turn); other text is working commentary.";
 const PUBLIC_DECISION_GUIDANCE: &str = "- Use optional `record_decision` for consequential choices, rejected approaches, or recovery changes. Give concise public rationale; ordinary reads and commands need no record.";
 const MATRIX_GUIDANCE: &str = "- `matrix`: create persists explicit tasks, checks, resources, and timeouts; start freezes the spec. The coordinator delegates execution and verification to scheduler-owned workers; discovery is idle-only. Replay restores admission before discovery; resume reconciles owned cleanup. status is a projection; pause stops dispatch; user cancel is terminal. Internal failures require reconciliation, not cancellation. Workers retain effective permissions and sandbox gates. Read leases require read-only workers. Report identity is runtime-owned; final success needs durable declared checks for the current generation, never summaries or child completion. Source and declared input changes, including submodule state, invalidate checks. Automatic retry requires replay_safe, confirmed cleanup, and at most one interrupted/timeout retry; other failures need a coordinator decision.";
 const SESSION_MESSAGING_GUIDANCE: &str = "- Peer sessions: `list_sessions` discovers live CLI sessions in this workspace; `ask_session` sends one a question and its `answer_session` reply arrives as a notice on a later turn. Delivery needs the peer running.";
@@ -126,6 +127,7 @@ struct ToolPresence {
     start_planning: bool,
     matrix: bool,
     record_decision: bool,
+    message_user: bool,
     session_messaging: bool,
     computer_use: bool,
 }
@@ -162,9 +164,7 @@ pub(crate) fn generate_tool_guidelines_with_capabilities(
             if presence.web_search {
                 lines.push(WEB_SEARCH_GUIDANCE.to_owned());
             }
-            if presence.record_decision {
-                lines.push(PUBLIC_DECISION_GUIDANCE.to_owned());
-            }
+            push_structured_post_guidance(&mut lines, &presence);
             if presence.computer_use {
                 lines.push(COMPUTER_USE_GUIDANCE.to_owned());
             }
@@ -308,9 +308,7 @@ pub(crate) fn generate_tool_guidelines_for_profile(
         return String::new();
     }
 
-    if presence.record_decision {
-        lines.push(PUBLIC_DECISION_GUIDANCE.to_owned());
-    }
+    push_structured_post_guidance(&mut lines, &presence);
     format!("\n\n## Active Tools\n{}", lines.join("\n"))
 }
 
@@ -635,11 +633,19 @@ fn generate_runtime_tool_guidelines_for_profile(
     if has_search || has_exec {
         lines.push("- If calls repeat without progress, tighten the plan instead of retrying identically.".to_string());
     }
+    push_structured_post_guidance(&mut lines, &presence);
+
+    format!("\n\n## Active Tools\n{}", lines.join("\n"))
+}
+
+/// Guidance for the structured posting tools, in one place for every profile.
+fn push_structured_post_guidance(lines: &mut Vec<String>, presence: &ToolPresence) {
+    if presence.message_user {
+        lines.push(MESSAGE_USER_GUIDANCE.to_owned());
+    }
     if presence.record_decision {
         lines.push(PUBLIC_DECISION_GUIDANCE.to_owned());
     }
-
-    format!("\n\n## Active Tools\n{}", lines.join("\n"))
 }
 
 fn snapshot_tool_names(tool_snapshot: &SessionToolCatalogSnapshot) -> &[String] {

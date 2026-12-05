@@ -24,6 +24,12 @@ pub(super) type FailureRecorder<'a> = &'a (
     );
 
 /// Mutable loop-gate state threaded through reuse/loop detection.
+/// Read-only tools whose every call records new state (decisions, user posts,
+/// tracker and matrix updates). Their results are never reused from a cache.
+pub(super) fn emits_per_call_state(tool_name: &str) -> bool {
+    matches!(tool_name, tools::RECORD_DECISION | tools::MESSAGE_USER | tools::TASK_TRACKER | tools::MATRIX)
+}
+
 pub(super) struct LoopGate<'a> {
     pub skip_loop_detection: bool,
     pub reusable_result: bool,

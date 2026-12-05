@@ -1,0 +1,28 @@
+{
+  "name": "message_user",
+  "description": "Post Markdown to the user's conversation (max 8000 chars); final: true ends the turn with your answer.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "text"
+    ],
+    "properties": {
+      "text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      },
+      "final": {
+        "type": "boolean"
+      },
+      "max_output_tokens": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50000,
+        "default": 10000,
+        "description": "Maximum number of result tokens returned to the model. Full oversized output is spooled when available."
+      }
+    }
+  }
+}

@@ -142,7 +142,6 @@ fn builder_user_message_step_marks_item_type_and_finality() {
             details: ThreadItemDetails::UserMessage(Box::new(crate::UserMessageItem {
                 text: "Done: parser fixed.".to_string(),
                 is_final: true,
-                references: vec!["src/parser.rs".to_string()],
             })),
         },
     });
@@ -156,7 +155,6 @@ fn builder_user_message_step_marks_item_type_and_finality() {
     let extra = step.extra.as_ref().expect("extra");
     assert_eq!(extra["vtcode_item_type"], "user_message");
     assert_eq!(extra["is_final"], true);
-    assert_eq!(extra["references"], serde_json::json!(["src/parser.rs"]));
 }
 
 #[test]

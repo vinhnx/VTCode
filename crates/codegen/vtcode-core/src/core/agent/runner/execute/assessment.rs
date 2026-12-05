@@ -42,6 +42,8 @@ pub(super) struct CompletionGate<'a> {
     pub max_revision_rounds: usize,
     pub should_write_blocked_handoff: &'a mut bool,
     pub forced_continuation: &'a mut bool,
+    /// The response is a final `message_user` post: always a completion candidate.
+    pub final_post: bool,
 }
 
 /// How the turn loop proceeds after the completion gate.
@@ -71,6 +73,7 @@ impl AgentRunner {
             max_revision_rounds,
             should_write_blocked_handoff,
             forced_continuation,
+            final_post,
         } = gate;
         if runtime.state.loop_synthesis_pending {
             // The tool-free turn after a hard loop stop is final whatever it says.
@@ -106,8 +109,9 @@ impl AgentRunner {
                 return Ok(CompletionGateFlow::Break);
             }
 
-            if (self.tool_registry.is_planning_active()
-                && matches!(response.finish_reason, crate::llm::provider::FinishReason::Stop))
+            if final_post
+                || (self.tool_registry.is_planning_active()
+                    && matches!(response.finish_reason, crate::llm::provider::FinishReason::Stop))
                 || check_completion_candidate(response.content_text())
                 || self.tool_registry.completion_verification_pending()
             {

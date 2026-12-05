@@ -570,7 +570,6 @@ impl AtifTrajectoryBuilder {
                 step.extra = Some(serde_json::json!({
                     "vtcode_item_type": "user_message",
                     "is_final": msg.is_final,
-                    "references": msg.references,
                 }));
                 self.push_step(step);
             }

@@ -318,7 +318,7 @@ impl HarnessEventEmitter {
         if self.inner.finalized.load(Ordering::Acquire) {
             return Err(anyhow::anyhow!("harness emitter has already been finalized"));
         }
-        let decision = vtcode_core::core::agent::events::decision_completed_event(&event);
+        let structured_item = vtcode_core::core::agent::events::structured_item_completed_event(&event);
         let exec_completion = self
             .inner
             .context
@@ -326,8 +326,8 @@ impl HarnessEventEmitter {
             .map_err(|error| anyhow::anyhow!("execution context lock poisoned: {error}"))?
             .background_exec_output_event(&mut event);
         self.emit_single(event)?;
-        if let Some(decision) = decision {
-            self.emit_single(decision)?;
+        if let Some(structured_item) = structured_item {
+            self.emit_single(structured_item)?;
         }
         if let Some(completion) = exec_completion {
             self.emit_single(completion)?;

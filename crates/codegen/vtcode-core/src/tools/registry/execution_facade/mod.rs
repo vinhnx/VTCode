@@ -246,9 +246,8 @@ impl ToolRegistry {
             .read()
             .as_ref()
             .is_some_and(|worker| worker.assignment.phase == crate::exec::events::matrix::MatrixPhase::Verify);
-        let reusable_result = readonly_classification
-            && !matrix_verification
-            && !matches!(tool_name.as_str(), tools::RECORD_DECISION | tools::TASK_TRACKER | tools::MATRIX);
+        let reusable_result =
+            readonly_classification && !matrix_verification && !gates::emits_per_call_state(tool_name.as_str());
         let skip_loop_detection = self.should_skip_loop_detection_for_exec_continuation(&tool_name, args).await;
         let (repeat_recovery_generation, loop_repeat_count, loop_limit) = match self
             .check_loop_gate(LoopGate {

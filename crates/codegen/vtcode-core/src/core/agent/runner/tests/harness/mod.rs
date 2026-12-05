@@ -63,5 +63,6 @@ mod evaluator_scorecard;
 mod execution_modes;
 mod harness_lifecycle;
 mod headless_planning;
+mod message_user;
 mod refusal_completion;
 mod replan_tracker;

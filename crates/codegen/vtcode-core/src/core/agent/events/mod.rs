@@ -1,9 +1,9 @@
 //! Event recording utilities for the agent runner.
 
-mod context;
+pub(crate) mod context;
 mod lifecycle;
 mod recorder;
-pub use context::{ExecutionContextTracker, decision_completed_event, validate_decision_input};
+pub use context::{ExecutionContextTracker, structured_item_completed_event, user_message_item_id};
 pub use lifecycle::{
     SharedLifecycleEmitter, ToolOutputPayload, error_item_completed_event, file_change_completed_event,
     tool_invocation_completed_event, tool_invocation_updated_event, tool_output_completed_event,

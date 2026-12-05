@@ -33,7 +33,7 @@ moment in the lifecycle of an execution thread:
   `0.29.0`) carries `GoalUpdatedEvent.goal` — `Some(GoalSnapshot)` with the objective, lifecycle state, elapsed
   time, and token usage after a mutation, and `None` when the goal is cleared.
 - **User-facing messages** – the `user_message` item (schema `0.30.0`) carries content the agent explicitly posted to
-  the user through the `message_user` tool: `text`, `is_final`, and optional workspace `references`. Free assistant
+  the user through the `message_user` tool: `text` and `is_final`. Free assistant
   text is working commentary; a final `user_message` is the turn's answer and is referenced by
   `TurnCompletedEvent.final_response_item_id`. ATIF exports it as an agent step tagged `vtcode_item_type:
   "user_message"`, and Open Responses maps it to an assistant message.

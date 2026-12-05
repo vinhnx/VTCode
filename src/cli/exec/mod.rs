@@ -130,7 +130,6 @@ mod tests {
             ThreadItemDetails::UserMessage(Box::new(vtcode_core::exec::events::UserMessageItem {
                 text: "Answer for the user".to_string(),
                 is_final: true,
-                references: Vec::new(),
             })),
         ));
         processor.process_event(&complete(

@@ -77,6 +77,7 @@ async fn public_tool_projections_stay_in_sync() -> Result<()> {
             tools::WRITE_STDIN.to_string(),
             tools::SEARCH_TOOLS.to_string(),
             tools::RECORD_DECISION.to_string(),
+            tools::MESSAGE_USER.to_string(),
         ]
     );
     for removed_tool in [
