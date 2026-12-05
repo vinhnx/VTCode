@@ -134,41 +134,82 @@ fn web_fetch_approval_target(tool_name: &str, tool_args: Option<&Value>) -> Opti
     Some(ApprovalLearningTarget::new(format!("{tool_name}:{domain}"), format!("fetch from {domain}")))
 }
 
-/// Build a skill-scoped approval key for `load_skill`. A skill may carry
-/// executable or native-backed content, so an explicit "Always approve" must
-/// name the exact skill instead of granting every future skill.
-fn skill_approval_key(skill_name: &str) -> String {
-    format!("{}:{skill_name}", tools::LOAD_SKILL)
+/// Build a skill-scoped approval key for `load_skill`.
+///
+/// A skill may carry executable or native-backed content, so a grant must name
+/// the exact skill *and* the exact content the user reviewed:
+/// `load_skill:<name>@<sha256>`. Without a digest (the skill could not be
+/// resolved or hashed) the key is `load_skill:<name>`, which
+/// [`is_skill_approval_key`] never honors, so saved approvals fail closed.
+/// Skill names cannot contain `@`, so the separator is unambiguous.
+pub(super) fn skill_approval_key(skill_name: &str, skill_digest: Option<&str>) -> String {
+    match skill_digest {
+        Some(digest) => format!("{}:{skill_name}@{digest}", tools::LOAD_SKILL),
+        None => format!("{}:{skill_name}", tools::LOAD_SKILL),
+    }
 }
 
-/// Whether a persisted key is an explicit, skill-scoped `load_skill` approval.
-/// The legacy tool-level key (`load_skill`) is deliberately excluded: it was
-/// written before skill-scoped approvals existed and must not grant new skills.
+/// Whether a persisted key is an explicit, content-scoped `load_skill`
+/// approval. Legacy keys are deliberately excluded: the tool-level
+/// `load_skill` key predates skill-scoped approvals, and the name-only
+/// `load_skill:<name>` key predates content digests, so neither may approve a
+/// skill whose current content the user has not reviewed.
 pub(super) fn is_skill_approval_key(key: &str) -> bool {
     key.strip_prefix(tools::LOAD_SKILL)
         .and_then(|suffix| suffix.strip_prefix(':'))
-        .is_some_and(|skill_name| !skill_name.is_empty())
+        .and_then(|scoped| scoped.split_once('@'))
+        .is_some_and(|(skill_name, digest)| {
+            !skill_name.is_empty() && digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
 }
 
-fn load_skill_approval_target(tool_name: &str, tool_args: Option<&Value>) -> Option<ApprovalLearningTarget> {
+/// Resolve the content digest that scopes a `load_skill` approval. Returns
+/// `None` for other tools and whenever the skill cannot be resolved or hashed.
+pub(super) async fn load_skill_digest(
+    tool_registry: &vtcode_core::tools::registry::ToolRegistry,
+    tool_name: &str,
+    tool_args: Option<&Value>,
+) -> Option<String> {
+    if tool_name != tools::LOAD_SKILL {
+        return None;
+    }
+    let name = load_skill_name(tool_args)?;
+    match vtcode_core::tools::skills::load_skill_content_digest(tool_registry.workspace_root(), name).await {
+        Ok(digest) => Some(digest),
+        Err(error) => {
+            tracing::debug!(skill = %name, error = %error, "load_skill approval digest unavailable");
+            None
+        }
+    }
+}
+
+fn load_skill_approval_target(
+    tool_name: &str,
+    tool_args: Option<&Value>,
+    skill_digest: Option<&str>,
+) -> Option<ApprovalLearningTarget> {
     if tool_name != tools::LOAD_SKILL {
         return None;
     }
     let skill_name = load_skill_name(tool_args)?;
-    Some(ApprovalLearningTarget::new(skill_approval_key(skill_name), format!("skill '{skill_name}'")))
+    Some(ApprovalLearningTarget::new(
+        skill_approval_key(skill_name, skill_digest),
+        format!("skill '{skill_name}'"),
+    ))
 }
 
 pub(super) fn approval_learning_target(
     tool_name: &str,
     tool_args: Option<&Value>,
     default_learning_label: &str,
+    skill_digest: Option<&str>,
 ) -> ApprovalLearningTarget {
     // For web_fetch / fetch_url, key by domain so that permanent approval is
     // scoped to the specific domain rather than the entire tool.
     if let Some(target) = web_fetch_approval_target(tool_name, tool_args) {
         return target;
     }
-    if let Some(target) = load_skill_approval_target(tool_name, tool_args) {
+    if let Some(target) = load_skill_approval_target(tool_name, tool_args, skill_digest) {
         return target;
     }
 
@@ -204,11 +245,12 @@ pub(super) fn exact_shell_approval_target(
     tool_name: &str,
     tool_args: Option<&Value>,
     default_learning_label: &str,
+    skill_digest: Option<&str>,
 ) -> Option<ApprovalLearningTarget> {
     // Domain-scoped fetches and skill-scoped loads return their named target
     // so persisted approval lookups match the exact domain / skill.
-    if let Some(target) =
-        web_fetch_approval_target(tool_name, tool_args).or_else(|| load_skill_approval_target(tool_name, tool_args))
+    if let Some(target) = web_fetch_approval_target(tool_name, tool_args)
+        .or_else(|| load_skill_approval_target(tool_name, tool_args, skill_digest))
     {
         return Some(target);
     }
@@ -222,6 +264,7 @@ pub(super) fn persistent_approval_target(
     tool_name: &str,
     tool_args: Option<&Value>,
     default_learning_label: &str,
+    skill_digest: Option<&str>,
 ) -> PersistentApprovalTarget {
     if let Some(prefix_rule) = extract_shell_persistent_approval_prefix_rule(tool_name, tool_args) {
         let rendered_prefix = render_shell_approval_command_words(&prefix_rule);
@@ -233,14 +276,14 @@ pub(super) fn persistent_approval_target(
 
     // Domain-scoped fetches and skill-scoped loads offer a named permanent
     // approval instead of the broad tool-level one.
-    if let Some(target) =
-        web_fetch_approval_target(tool_name, tool_args).or_else(|| load_skill_approval_target(tool_name, tool_args))
+    if let Some(target) = web_fetch_approval_target(tool_name, tool_args)
+        .or_else(|| load_skill_approval_target(tool_name, tool_args, skill_digest))
     {
         return PersistentApprovalTarget::ExactInvocation { display_label: target.display_label };
     }
 
     if extract_shell_permission_scope_signature(tool_name, tool_args).is_some() {
-        let learning = approval_learning_target(tool_name, tool_args, default_learning_label);
+        let learning = approval_learning_target(tool_name, tool_args, default_learning_label, skill_digest);
         // Prefer the learned family when the invocation is a demonstrably safe,
         // single-command shape: persisting the exact key would re-prompt for
         // every new argument (e.g. a different `awk` line range). The family

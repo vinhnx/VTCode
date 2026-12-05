@@ -277,9 +277,12 @@ Three-tier approval system for tool execution:
 
 When the safety gateway flags a call as needing review, the session and permanent allow rows are hidden: a saved
 approval cannot satisfy a review the gateway explicitly demanded. `load_skill` is the narrow exception. Its dialog
-shows the requested skill, and **Always approve** persists a skill-scoped approval (`load_skill:<name>`) that is
-honored only for that skill; a different skill still prompts. A legacy tool-level `load_skill` approval does not
-grant this exemption.
+shows the requested skill, and **Always approve** persists a content-scoped approval
+(`load_skill:<name>@<sha256>`) that is honored only for that skill at that content. The digest covers every file in the
+skill directory (symlinks are recorded, never followed), so a different skill, or the same skill after any edit to its
+`SKILL.md` or bundled scripts, prompts again. **Allow for Session** grants are scoped the same way. Legacy tool-level
+`load_skill` and name-only `load_skill:<name>` approvals do not grant this exemption, and a skill that cannot be resolved
+or hashed always prompts.
 
 For a demonstrably safe, read-only shell command (a learned family such as `sed -n <range> <path>`, `find <dir>`, or a
 write-free `awk <program> <path>`), **Always approve** and **Allow for Session** are scoped to the family rather than the

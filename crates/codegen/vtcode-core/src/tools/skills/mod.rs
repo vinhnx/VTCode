@@ -32,6 +32,9 @@ use crate::tools::CgpRuntimeMode;
 use crate::tools::error_messages::skill_ops;
 use vtcode_commons::{VtCodePaths, canonicalize};
 
+mod approval_digest;
+pub use approval_digest::load_skill_content_digest;
+
 type SkillMap = Arc<RwLock<HashMap<String, Skill>>>;
 type ToolDefList = Arc<RwLock<Vec<ToolDefinition>>>;
 type ToolChangeNotifier = Arc<dyn Fn(&'static str) + Send + Sync>;

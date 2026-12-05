@@ -75,7 +75,7 @@ pub(super) fn web_fetch_domain(tool_args: Option<&Value>) -> Option<String> {
     Some(host.to_ascii_lowercase())
 }
 
-pub(super) fn cache_key(tool_name: &str, tool_args: Option<&Value>) -> String {
+pub(super) fn cache_key(tool_name: &str, tool_args: Option<&Value>, skill_digest: Option<&str>) -> String {
     // For non-shell tools, the shell suffix is None, so the key normally
     // degrades to the bare tool name.
     if let Some(suffix) = super::permission_prompt::shell_permission_cache_suffix(tool_name, tool_args) {
@@ -100,12 +100,41 @@ pub(super) fn cache_key(tool_name: &str, tool_args: Option<&Value>) -> String {
     }
 
     // Skill content may be executable: an approval for one skill must not
-    // auto-approve a different skill through a bare tool-level cache key.
+    // auto-approve a different skill through a bare tool-level cache key, and
+    // a session grant must not survive a rewrite of the skill's content.
     if tool_name == LOAD_SKILL
         && let Some(name) = load_skill_name(tool_args)
     {
-        return format!("{tool_name}:{name}");
+        return super::shell_approval::skill_approval_key(name, skill_digest);
     }
 
     tool_name.to_string()
+}
+
+pub(super) fn session_approval_cache_keys<'a>(
+    tool_name: &'a str,
+    cache_key: &'a str,
+    approval_learning_target: &'a ApprovalLearningTarget,
+    exact_shell_approval_target: Option<&'a ApprovalLearningTarget>,
+) -> impl Iterator<Item = &'a str> {
+    // Include the bare tool name only when it differs from the cache key AND
+    // the cache key is not already command-scoped. For command-run tools the
+    // cache key embeds the exact command (`tool:command`), so also granting
+    // the bare tool name would let a single "Approve Once" for one command
+    // silently approve every later invocation of that tool, regardless of
+    // the command it runs.
+    let command_scoped = cache_key.contains(':');
+    let bare_if_different = if cache_key != tool_name && !command_scoped {
+        Some(tool_name)
+    } else {
+        None
+    };
+    std::iter::once(cache_key)
+        .chain(bare_if_different)
+        .chain(std::iter::once(approval_learning_target.approval_key.as_str()))
+        // Also grant the learned family key for "Session" decisions, so a safe
+        // `awk`/`find`/`sed` family approved for the session covers equivalent
+        // invocations whose exact arguments change (e.g. a new `awk` line range).
+        .chain(approval_learning_target.pattern.iter().map(|pattern| pattern.key.as_str()))
+        .chain(exact_shell_approval_target.map(|target| target.approval_key.as_str()))
 }

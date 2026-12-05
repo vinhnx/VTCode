@@ -39,7 +39,7 @@ fn shell_learning_target_uses_scoped_prefix_rule() {
         "sandbox_permissions": "require_escalated",
     });
 
-    let target = approval_learning_target("exec_command", Some(&args), "Run command");
+    let target = approval_learning_target("exec_command", Some(&args), "Run command", None);
     assert_eq!(
         target.approval_key,
         "cargo test|sandbox_permissions=\"require_escalated\"|additional_permissions=null"
@@ -55,7 +55,7 @@ fn shell_learning_target_falls_back_to_exact_command_scope() {
         "sandbox_permissions": "require_escalated",
     });
 
-    let target = approval_learning_target("exec_command", Some(&args), "Run command");
+    let target = approval_learning_target("exec_command", Some(&args), "Run command", None);
     assert_eq!(
         target.approval_key,
         "cargo test -p vtcode|sandbox_permissions=\"require_escalated\"|additional_permissions=null"

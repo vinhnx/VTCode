@@ -102,7 +102,7 @@ async fn learned_shell_family_approval_reuses_for_new_arguments() {
         "action": "run",
         "command": r#"awk 'NR>=208 && NR<=212 {n=index(rest,"| "); print n}' README.md"#,
     });
-    let family_key = match persistent_approval_target("exec_command", Some(&first), "Run Command") {
+    let family_key = match persistent_approval_target("exec_command", Some(&first), "Run Command", None) {
         super::super::shell_approval::PersistentApprovalTarget::LearnedPattern { key, .. } => key,
         other => panic!("expected learned family target, got {other:?}"),
     };
@@ -114,8 +114,8 @@ async fn learned_shell_family_approval_reuses_for_new_arguments() {
 
     // A new safe line range under the same family reuses the approval.
     let later = json!({"action": "run", "command": "awk 'NR>=1 && NR<=5' README.md"});
-    let later_learning = approval_learning_target("exec_command", Some(&later), "Run Command");
-    let later_exact = exact_shell_approval_target("exec_command", Some(&later), "Run Command");
+    let later_learning = approval_learning_target("exec_command", Some(&later), "Run Command", None);
+    let later_exact = exact_shell_approval_target("exec_command", Some(&later), "Run Command", None);
     assert!(
         persisted_approval_hit_key(&registry, &later_learning, later_exact.as_ref())
             .await
@@ -126,8 +126,8 @@ async fn learned_shell_family_approval_reuses_for_new_arguments() {
     // A mutating `awk` shares the program name but is not safe, so it must not
     // inherit the family approval.
     let destructive = json!({"action": "run", "command": "awk '{print > \"out.txt\"}' README.md"});
-    let destructive_learning = approval_learning_target("exec_command", Some(&destructive), "Run Command");
-    let destructive_exact = exact_shell_approval_target("exec_command", Some(&destructive), "Run Command");
+    let destructive_learning = approval_learning_target("exec_command", Some(&destructive), "Run Command", None);
+    let destructive_exact = exact_shell_approval_target("exec_command", Some(&destructive), "Run Command", None);
     assert!(
         persisted_approval_hit_key(&registry, &destructive_learning, destructive_exact.as_ref())
             .await
@@ -137,8 +137,8 @@ async fn learned_shell_family_approval_reuses_for_new_arguments() {
 
     // A different workspace family is not covered by the README.md approval.
     let other_family = json!({"action": "run", "command": "awk 'NR>=1 && NR<=5' src/lib.rs"});
-    let other_learning = approval_learning_target("exec_command", Some(&other_family), "Run Command");
-    let other_exact = exact_shell_approval_target("exec_command", Some(&other_family), "Run Command");
+    let other_learning = approval_learning_target("exec_command", Some(&other_family), "Run Command", None);
+    let other_exact = exact_shell_approval_target("exec_command", Some(&other_family), "Run Command", None);
     assert!(
         persisted_approval_hit_key(&registry, &other_learning, other_exact.as_ref())
             .await
@@ -155,9 +155,9 @@ async fn permanent_decision_persists_learned_family_key() {
         "action": "run",
         "command": r#"awk 'NR>=208 && NR<=212 {n=index(rest,"| "); print n}' README.md"#,
     });
-    let learning = approval_learning_target("exec_command", Some(&args), "Run Command");
-    let exact = exact_shell_approval_target("exec_command", Some(&args), "Run Command");
-    let persistent = persistent_approval_target("exec_command", Some(&args), "Run Command");
+    let learning = approval_learning_target("exec_command", Some(&args), "Run Command", None);
+    let exact = exact_shell_approval_target("exec_command", Some(&args), "Run Command", None);
+    let persistent = persistent_approval_target("exec_command", Some(&args), "Run Command", None);
     let family_key = match &persistent {
         super::super::shell_approval::PersistentApprovalTarget::LearnedPattern { key, .. } => key.clone(),
         other => panic!("expected learned family target, got {other:?}"),
@@ -192,8 +192,8 @@ fn session_approval_keys_include_learned_family() {
         "action": "run",
         "command": r#"awk 'NR>=208 && NR<=212 {n=index(rest,"| "); print n}' README.md"#,
     });
-    let learning = approval_learning_target("exec_command", Some(&args), "Run Command");
-    let exact = exact_shell_approval_target("exec_command", Some(&args), "Run Command");
+    let learning = approval_learning_target("exec_command", Some(&args), "Run Command", None);
+    let exact = exact_shell_approval_target("exec_command", Some(&args), "Run Command", None);
     let pattern_key = learning.pattern.as_ref().expect("family pattern").key.clone();
     let keys: Vec<&str> =
         super::super::session_approval_cache_keys("exec_command", "exec_command:cmd", &learning, exact.as_ref())

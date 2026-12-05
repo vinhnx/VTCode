@@ -24,6 +24,7 @@ pub mod command_skills;
 pub mod command_slash;
 pub mod container;
 pub mod container_validation;
+pub mod content_digest;
 pub mod context_manager;
 pub mod document_processor;
 pub mod enhanced_validator;

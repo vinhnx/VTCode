@@ -14,9 +14,9 @@ fn web_fetch_domain_targets_match_cache_keys() {
         for url in ["https://Example.COM/path", "https://example.com/other"] {
             let args = json!({ "url": url });
             let expected_key = format!("{tool_name}:example.com");
-            let learning = approval_learning_target(tool_name, Some(&args), "fallback");
-            let exact = exact_shell_approval_target(tool_name, Some(&args), "fallback").expect("domain target");
-            assert_eq!(super::super::approval_cache::cache_key(tool_name, Some(&args)), expected_key);
+            let learning = approval_learning_target(tool_name, Some(&args), "fallback", None);
+            let exact = exact_shell_approval_target(tool_name, Some(&args), "fallback", None).expect("domain target");
+            assert_eq!(super::super::approval_cache::cache_key(tool_name, Some(&args), None), expected_key);
             assert_eq!(learning.approval_key, expected_key);
             assert_eq!(exact.approval_key, expected_key);
             assert_eq!(learning.display_label, "fetch from example.com");
@@ -24,7 +24,7 @@ fn web_fetch_domain_targets_match_cache_keys() {
             assert!(learning.pattern.is_none());
             assert!(exact.pattern.is_none());
             assert!(matches!(
-                persistent_approval_target(tool_name, Some(&args), "fallback"),
+                persistent_approval_target(tool_name, Some(&args), "fallback", None),
                 PersistentApprovalTarget::ExactInvocation { display_label } if display_label == learning.display_label
             ));
         }
@@ -41,39 +41,81 @@ fn malformed_web_fetch_urls_keep_tool_level_fallback() {
             json!({"url": 42}),
             json!({}),
         ] {
-            let learning = approval_learning_target(tool_name, Some(&args), "fallback");
+            let learning = approval_learning_target(tool_name, Some(&args), "fallback", None);
             assert_eq!(learning.approval_key, tool_name);
             assert_eq!(learning.display_label, "fallback");
-            assert_eq!(super::super::approval_cache::cache_key(tool_name, Some(&args)), tool_name);
-            assert!(exact_shell_approval_target(tool_name, Some(&args), "fallback").is_none());
+            assert_eq!(super::super::approval_cache::cache_key(tool_name, Some(&args), None), tool_name);
+            assert!(exact_shell_approval_target(tool_name, Some(&args), "fallback", None).is_none());
             assert!(matches!(
-                persistent_approval_target(tool_name, Some(&args), "fallback"),
+                persistent_approval_target(tool_name, Some(&args), "fallback", None),
                 PersistentApprovalTarget::ToolLevel
             ));
         }
     }
 }
 
+const DIGEST_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const DIGEST_B: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
 #[test]
-fn load_skill_approval_targets_are_scoped_to_the_named_skill() {
-    // Two different skills must not share an approval key: skill content may
-    // be executable, so accepting one skill says nothing about the next.
-    for (name, key, label) in [
-        ("rust-skills", "load_skill:rust-skills", "skill 'rust-skills'"),
-        ("agentic-testing", "load_skill:agentic-testing", "skill 'agentic-testing'"),
+fn load_skill_approval_targets_are_scoped_to_skill_name_and_content() {
+    // Two different skills, or two versions of one skill, must not share an
+    // approval key: skill content may be executable, so accepting one says
+    // nothing about the next.
+    for (name, digest, key, label) in [
+        ("rust-skills", DIGEST_A, format!("load_skill:rust-skills@{DIGEST_A}"), "skill 'rust-skills'"),
+        ("rust-skills", DIGEST_B, format!("load_skill:rust-skills@{DIGEST_B}"), "skill 'rust-skills'"),
+        (
+            "agentic-testing",
+            DIGEST_A,
+            format!("load_skill:agentic-testing@{DIGEST_A}"),
+            "skill 'agentic-testing'",
+        ),
     ] {
         let args = json!({"name": name});
-        let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback");
-        let exact = exact_shell_approval_target(tools::LOAD_SKILL, Some(&args), "fallback").expect("skill target");
+        let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback", Some(digest));
+        let exact = exact_shell_approval_target(tools::LOAD_SKILL, Some(&args), "fallback", Some(digest))
+            .expect("skill target");
         assert_eq!(learning.approval_key, key);
         assert_eq!(exact.approval_key, key);
         assert_eq!(learning.display_label, label);
         assert!(learning.pattern.is_none());
-        assert!(is_skill_approval_key(key));
+        assert!(is_skill_approval_key(&key));
+        assert_eq!(super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&args), Some(digest)), key);
         assert!(matches!(
-            persistent_approval_target(tools::LOAD_SKILL, Some(&args), "fallback"),
+            persistent_approval_target(tools::LOAD_SKILL, Some(&args), "fallback", Some(digest)),
             PersistentApprovalTarget::ExactInvocation { display_label } if display_label == label
         ));
+    }
+}
+
+#[test]
+fn load_skill_without_a_digest_uses_a_key_no_saved_approval_honors() {
+    // An unresolvable or unhashable skill keeps a name-scoped key so the
+    // prompt still names the skill, but saved approvals must not match it.
+    let args = json!({"name": "rust-skills"});
+    let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback", None);
+    assert_eq!(learning.approval_key, "load_skill:rust-skills");
+    assert!(!is_skill_approval_key(&learning.approval_key));
+    assert_eq!(
+        super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&args), None),
+        "load_skill:rust-skills"
+    );
+}
+
+#[test]
+fn skill_approval_key_requires_a_full_hex_digest() {
+    assert!(is_skill_approval_key(&format!("load_skill:rust-skills@{DIGEST_B}")));
+    for key in [
+        "load_skill:rust-skills".to_string(),
+        "load_skill:rust-skills@".to_string(),
+        format!("load_skill:@{DIGEST_A}"),
+        format!("load_skill:rust-skills@{}", &DIGEST_A[1..]),
+        format!("load_skill:rust-skills@{DIGEST_A}0"),
+        format!("load_skill:rust-skills@{}", DIGEST_A.replace('a', "g")),
+        format!("other_tool:rust-skills@{DIGEST_A}"),
+    ] {
+        assert!(!is_skill_approval_key(&key), "{key}");
     }
 }
 
@@ -81,26 +123,32 @@ fn load_skill_approval_targets_are_scoped_to_the_named_skill() {
 fn load_skill_cache_key_is_scoped_to_the_named_skill() {
     // A bare `load_skill` session grant would let a different skill inherit
     // the approval whenever the safety flag is absent (e.g. elevated trust).
-    let first = super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&json!({"name": "rust-skills"})));
-    let second = super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&json!({"name": "agentic-testing"})));
-    assert_eq!(first, "load_skill:rust-skills");
-    assert_eq!(second, "load_skill:agentic-testing");
+    let first = super::super::approval_cache::cache_key(
+        tools::LOAD_SKILL,
+        Some(&json!({"name": "rust-skills"})),
+        Some(DIGEST_A),
+    );
+    let second = super::super::approval_cache::cache_key(
+        tools::LOAD_SKILL,
+        Some(&json!({"name": "agentic-testing"})),
+        Some(DIGEST_A),
+    );
     assert_ne!(first, second);
 
     for args in [json!({}), json!({"name": "   "})] {
-        assert_eq!(super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&args)), tools::LOAD_SKILL);
+        assert_eq!(super::super::approval_cache::cache_key(tools::LOAD_SKILL, Some(&args), None), tools::LOAD_SKILL);
     }
 }
 
 #[test]
 fn load_skill_without_a_name_keeps_legacy_tool_level_target() {
     for args in [json!({}), json!({"name": "   "}), json!({"name": 42})] {
-        let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback");
+        let learning = approval_learning_target(tools::LOAD_SKILL, Some(&args), "fallback", None);
         assert_eq!(learning.approval_key, tools::LOAD_SKILL);
         assert_eq!(learning.display_label, "fallback");
-        assert!(exact_shell_approval_target(tools::LOAD_SKILL, Some(&args), "fallback").is_none());
+        assert!(exact_shell_approval_target(tools::LOAD_SKILL, Some(&args), "fallback", None).is_none());
         assert!(matches!(
-            persistent_approval_target(tools::LOAD_SKILL, Some(&args), "fallback"),
+            persistent_approval_target(tools::LOAD_SKILL, Some(&args), "fallback", None),
             PersistentApprovalTarget::ToolLevel
         ));
     }
@@ -129,7 +177,7 @@ fn approval_keys_separate_permission_scopes() {
         let escalated = json!({"action": "run", "command": command, "sandbox_permissions": "require_escalated"});
         let additional = json!({"action": "run", "command": command, "additional_permissions": {"fs_write": ["/tmp/approval-scope"]}});
         let targets = [&base, &escalated, &additional]
-            .map(|args| approval_learning_target("exec_command", Some(args), "fallback"));
+            .map(|args| approval_learning_target("exec_command", Some(args), "fallback", None));
         for left in 0..targets.len() {
             for right in left + 1..targets.len() {
                 for (left_key, _) in targets[left].iter_keys() {
@@ -390,7 +438,7 @@ fn safe_awk_read_offers_learned_family_permanent_target() {
         "awk '{if(p2==0 && i>1) print}' README.md",
     ] {
         let args = json!({"action": "run", "command": command});
-        match persistent_approval_target("exec_command", Some(&args), "Run Command") {
+        match persistent_approval_target("exec_command", Some(&args), "Run Command", None) {
             PersistentApprovalTarget::LearnedPattern { key, display_label } => {
                 assert!(key.starts_with("shell-pattern:awk README.md|sandbox_permissions="), "got {key}");
                 assert_eq!(display_label, "safe `awk` reads under `README.md`");
@@ -404,7 +452,7 @@ fn safe_awk_read_offers_learned_family_permanent_target() {
 fn mutating_awk_keeps_exact_permanent_target() {
     let args = json!({"action": "run", "command": "awk '{print > \"out.txt\"}' README.md"});
     assert!(matches!(
-        persistent_approval_target("exec_command", Some(&args), "Run Command"),
+        persistent_approval_target("exec_command", Some(&args), "Run Command", None),
         PersistentApprovalTarget::ExactInvocation { .. }
     ));
 }
@@ -570,6 +618,7 @@ async fn record_blocking_records_both_exact_and_pattern_keys() {
         "exec_command",
         Some(&json!({"action":"run","command":"find src -type f"})),
         "default",
+        None,
     );
     let pattern = target.pattern.as_ref().expect("pattern attached");
 
@@ -600,6 +649,7 @@ async fn denial_propagates_to_pattern_key() {
         "exec_command",
         Some(&json!({"action":"run","command":"find src -type f"})),
         "default",
+        None,
     );
     let pattern = target.pattern.as_ref().expect("pattern attached");
 
@@ -639,7 +689,7 @@ async fn three_safe_find_invocations_promote_pattern_to_auto_approve() {
         "find src -name foo",
     ] {
         let target =
-            approval_learning_target("exec_command", Some(&json!({"action":"run","command":command})), "default");
+            approval_learning_target("exec_command", Some(&json!({"action":"run","command":command})), "default", None);
         super::super::approval_cache::record_approval_blocking(&recorder, &target, true).await;
     }
 
@@ -649,6 +699,7 @@ async fn three_safe_find_invocations_promote_pattern_to_auto_approve() {
         "exec_command",
         Some(&json!({"action":"run","command":"find src -path '*runloop*'"})),
         "default",
+        None,
     );
     let pattern = new_target.pattern.as_ref().expect("pattern attached");
     assert!(recorder.should_auto_approve(&pattern.key).await);
@@ -659,6 +710,7 @@ async fn three_safe_find_invocations_promote_pattern_to_auto_approve() {
         "exec_command",
         Some(&json!({"action":"run","command":"find src -delete"})),
         "default",
+        None,
     );
     assert!(destructive.pattern.is_none(), "destructive find must not carry pattern");
 
@@ -689,7 +741,7 @@ async fn three_safe_awk_invocations_promote_pattern_to_auto_approve() {
         "awk -F: '{print $1}' src/main.rs",
     ] {
         let target =
-            approval_learning_target("exec_command", Some(&json!({"action":"run","command":command})), "default");
+            approval_learning_target("exec_command", Some(&json!({"action":"run","command":command})), "default", None);
         super::super::approval_cache::record_approval_blocking(&recorder, &target, true).await;
     }
 
@@ -699,6 +751,7 @@ async fn three_safe_awk_invocations_promote_pattern_to_auto_approve() {
         "exec_command",
         Some(&json!({"action":"run","command":"awk 'NR>=1 && NR<=5' src/other.rs"})),
         "default",
+        None,
     );
     let pattern = new_target.pattern.as_ref().expect("pattern attached");
     assert!(recorder.should_auto_approve(&pattern.key).await);
@@ -709,6 +762,7 @@ async fn three_safe_awk_invocations_promote_pattern_to_auto_approve() {
         "exec_command",
         Some(&json!({"action":"run","command":"awk '{print > \"out.txt\"}' src/other.rs"})),
         "default",
+        None,
     );
     assert!(destructive.pattern.is_none(), "destructive awk must not carry pattern");
 

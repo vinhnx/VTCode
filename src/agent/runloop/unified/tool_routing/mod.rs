@@ -50,7 +50,7 @@ use crate::agent::runloop::unified::run_loop_context::AutoPermissionRuntimeConte
 use crate::agent::runloop::unified::state::SessionStats;
 
 use super::state::CtrlCState;
-use approval_cache::{cache_key, record_approval_blocking};
+use approval_cache::{cache_key, record_approval_blocking, session_approval_cache_keys};
 use approval_persistence::{persist_shell_approval_prefix_rule, persisted_shell_approval};
 use approval_policy::{approval_policy_rejects_prompt, build_tool_risk_context};
 use hook_messages::render_hook_messages;
@@ -154,34 +154,6 @@ async fn persisted_approval_hit_key(
         .has_persisted_approval(&exact_target.approval_key)
         .await
         .then(|| exact_target.approval_key.clone())
-}
-
-fn session_approval_cache_keys<'a>(
-    tool_name: &'a str,
-    cache_key: &'a str,
-    approval_learning_target: &'a shell_approval::ApprovalLearningTarget,
-    exact_shell_approval_target: Option<&'a shell_approval::ApprovalLearningTarget>,
-) -> impl Iterator<Item = &'a str> {
-    // Include the bare tool name only when it differs from the cache key AND
-    // the cache key is not already command-scoped. For command-run tools the
-    // cache key embeds the exact command (`tool:command`), so also granting
-    // the bare tool name would let a single "Approve Once" for one command
-    // silently approve every later invocation of that tool, regardless of
-    // the command it runs.
-    let command_scoped = cache_key.contains(':');
-    let bare_if_different = if cache_key != tool_name && !command_scoped {
-        Some(tool_name)
-    } else {
-        None
-    };
-    std::iter::once(cache_key)
-        .chain(bare_if_different)
-        .chain(std::iter::once(approval_learning_target.approval_key.as_str()))
-        // Also grant the learned family key for "Session" decisions, so a safe
-        // `awk`/`find`/`sed` family approved for the session covers equivalent
-        // invocations whose exact arguments change (e.g. a new `awk` line range).
-        .chain(approval_learning_target.pattern.iter().map(|pattern| pattern.key.as_str()))
-        .chain(exact_shell_approval_target.map(|target| target.approval_key.as_str()))
 }
 
 async fn persist_approval_cache_key(
@@ -399,7 +371,8 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
     };
     let tool_args: Option<&Value> = effective_args.as_ref();
 
-    let cache_key = cache_key(tool_name, tool_args);
+    let skill_digest = shell_approval::load_skill_digest(tool_registry, tool_name, tool_args).await;
+    let cache_key = cache_key(tool_name, tool_args, skill_digest.as_deref());
 
     // Check tool permission cache for persisted denials up front.
     if let Some(cache) = tool_permission_cache {
@@ -503,8 +476,12 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
         };
     let requires_protected_write_prompt = permission_request.requires_protected_write_prompt();
     let display_labels = tool_display_labels(tool_name, tool_args);
-    let approval_learning_target =
-        approval_learning_target(&normalized_tool_name, tool_args, &display_labels.learning_label);
+    let approval_learning_target = approval_learning_target(
+        &normalized_tool_name,
+        tool_args,
+        &display_labels.learning_label,
+        skill_digest.as_deref(),
+    );
 
     // An explicit, skill-scoped permanent approval is the user's own review of
     // that skill's content, so it carries the same authority as an explicit
@@ -551,10 +528,18 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
         );
     }
 
-    let exact_shell_approval_target =
-        exact_shell_approval_target(&normalized_tool_name, tool_args, &display_labels.learning_label);
-    let persistent_approval_target =
-        persistent_approval_target(&normalized_tool_name, tool_args, &display_labels.learning_label);
+    let exact_shell_approval_target = exact_shell_approval_target(
+        &normalized_tool_name,
+        tool_args,
+        &display_labels.learning_label,
+        skill_digest.as_deref(),
+    );
+    let persistent_approval_target = persistent_approval_target(
+        &normalized_tool_name,
+        tool_args,
+        &display_labels.learning_label,
+        skill_digest.as_deref(),
+    );
 
     let cached_command_approval = if let Some(cache) = tool_permission_cache {
         let permission_cache = cache.read().await;
