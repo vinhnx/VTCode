@@ -231,6 +231,11 @@ apps, instead of reading threads.
 3. Pair the inbox with pillar 1: each inbox item shows the latest `UserMessage` for context instead of the raw trace.
 4. Later: expose the inbox over A2A or WebMCP for remote answering; interactive MCP Apps as review apps.
 
+**Status (2026-12).** Step 1 shipped as `SessionSummary.needsAttention` with sidebar badges. Step 2 is deferred: each
+desktop window's server runs one session at a time and blocks session switching during a turn, so every pending
+interaction belongs to the visible session and an inbox would always be empty. Build it together with concurrent
+sessions in one desktop server.
+
 ## Cross-cutting rules for every item
 
 - Extend `ThreadEvent`; do not add parallel event types.
