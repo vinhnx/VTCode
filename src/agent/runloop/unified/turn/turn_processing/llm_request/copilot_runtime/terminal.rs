@@ -46,7 +46,6 @@ impl CopilotRuntimeHost<'_> {
             .get("exit_code")
             .and_then(Value::as_i64)
             .and_then(terminal_exit_status_from_code);
-        let initial_session_completed = initial_exit_status.is_some();
         let released = Arc::new(AtomicBool::new(false));
         let exit_notify = Arc::new(tokio::sync::Notify::new());
         let state = Arc::new(Mutex::new(LocalTerminalSessionState::new(request.output_byte_limit)));
@@ -55,11 +54,10 @@ impl CopilotRuntimeHost<'_> {
             if let Some(output) = initial_output.as_deref() {
                 session_state.append_output(output);
             }
-            session_state.exit_status = initial_exit_status.clone();
         }
-        if initial_session_completed {
-            exit_notify.notify_waiters();
-        }
+        // A create response that already reports an exit can still precede the
+        // command's last output, so the monitor publishes the exit only after
+        // draining it. The reported status is kept as a fallback.
 
         let task = tokio::spawn(run_local_terminal_session(LocalTerminalTaskContext {
             tool_registry: self.tool_registry.clone(),
@@ -73,6 +71,7 @@ impl CopilotRuntimeHost<'_> {
             tail_limit: resolve_stdout_tail_limit(self.vt_cfg),
             command_display,
             initial_output,
+            initial_exit_status,
             pty_config: self.tool_registry.pty_config().clone(),
         }));
 
@@ -201,6 +200,7 @@ struct LocalTerminalTaskContext {
     tail_limit: usize,
     command_display: String,
     initial_output: Option<String>,
+    initial_exit_status: Option<CopilotTerminalExitStatus>,
     pty_config: PtyConfig,
 }
 
@@ -266,10 +266,16 @@ impl LocalTerminalSession {
 
     async fn wait_for_exit(&self) -> CopilotTerminalExitStatus {
         loop {
+            // Register before checking the state: `notify_waiters` wakes only
+            // registered waiters, so an exit recorded between the check and the
+            // await would otherwise be missed and the wait would hang.
+            let notified = self.exit_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
             if let Some(exit_status) = lock_local_terminal_state(&self.state).exit_status.clone() {
                 return exit_status;
             }
-            self.exit_notify.notified().await;
+            notified.await;
         }
     }
 
@@ -297,6 +303,7 @@ async fn run_local_terminal_session(task: LocalTerminalTaskContext) {
         tail_limit,
         command_display,
         initial_output,
+        initial_exit_status,
         pty_config,
     } = task;
 
@@ -313,50 +320,27 @@ async fn run_local_terminal_session(task: LocalTerminalTaskContext) {
             break;
         }
 
-        match tool_registry.read_harness_exec_session_output(&exec_session_id, true).await {
-            Ok(Some(chunk)) if !chunk.is_empty() => {
-                pty_stream.push_output(&chunk);
-                if let Some(TerminalOutputUpdate { tool_call_id, tool_name, output }) =
-                    update_local_terminal_output(&state, &chunk)
-                {
-                    emit_terminal_output_event(
-                        harness_emitter.as_ref(),
-                        &harness_item_prefix,
-                        &tool_call_id,
-                        &tool_name,
-                        &output,
-                    );
-                }
-            }
-            Ok(Some(_)) | Ok(None) => {}
-            Err(err) => {
-                tracing::warn!(
-                    terminal_id = %exec_session_id,
-                    error = %err,
-                    "Failed to read Copilot local terminal output"
-                );
-                break;
-            }
+        let forward = TerminalOutputForwarder {
+            tool_registry: &tool_registry,
+            exec_session_id: &exec_session_id,
+            pty_stream: &pty_stream,
+            state: &state,
+            harness_emitter: harness_emitter.as_ref(),
+            harness_item_prefix: &harness_item_prefix,
+        };
+        if forward.read_once().await.is_err() {
+            break;
         }
 
         match tool_registry.harness_exec_session_completed(&exec_session_id).await {
             Ok(Some(code)) => {
+                // The process can write its last bytes and exit between the
+                // read above and this check; collect them before reporting the
+                // exit so the client never sees a completed terminal missing
+                // its tail.
+                forward.drain_after_exit().await;
                 let exit_status = terminal_exit_status_from_code(i64::from(code));
-                final_status = exit_status.as_ref().map(tool_status_from_exit);
-                if let Some(TerminalCompletion { tool_call_id, tool_name, arguments, output, status }) =
-                    finalize_local_terminal_exit(&state, exit_status)
-                {
-                    emit_terminal_finished_event(
-                        harness_emitter.as_ref(),
-                        &harness_item_prefix,
-                        &tool_call_id,
-                        &tool_name,
-                        &arguments,
-                        status,
-                        output,
-                    );
-                }
-                exit_notify.notify_waiters();
+                final_status = publish_local_terminal_exit(&state, &exit_notify, &forward, exit_status);
                 break;
             }
             Ok(None) => {}
@@ -373,12 +357,133 @@ async fn run_local_terminal_session(task: LocalTerminalTaskContext) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
+    // The create response saw the exit but the monitor could not confirm it
+    // (for example the session read failed): publish the reported status
+    // rather than leave `wait_for_exit` callers hanging.
+    if final_status.is_none()
+        && !released.load(Ordering::Relaxed)
+        && let Some(exit_status) = initial_exit_status
+    {
+        let forward = TerminalOutputForwarder {
+            tool_registry: &tool_registry,
+            exec_session_id: &exec_session_id,
+            pty_stream: &pty_stream,
+            state: &state,
+            harness_emitter: harness_emitter.as_ref(),
+            harness_item_prefix: &harness_item_prefix,
+        };
+        final_status = publish_local_terminal_exit(&state, &exit_notify, &forward, Some(exit_status));
+    }
+
     // An incomplete local terminal session is not a success. Keep the
     // header yellow when cancellation or a monitor error prevents an
     // exit code from being observed.
     let status = final_status.unwrap_or(ToolCallStatus::InProgress);
     pty_stream.finish(tool_call_status_color(&status));
 }
+
+/// Record the exit, emit the bound tool call's completion, and wake waiters.
+fn publish_local_terminal_exit(
+    state: &Arc<Mutex<LocalTerminalSessionState>>,
+    exit_notify: &tokio::sync::Notify,
+    forward: &TerminalOutputForwarder<'_>,
+    exit_status: Option<CopilotTerminalExitStatus>,
+) -> Option<ToolCallStatus> {
+    let final_status = exit_status.as_ref().map(tool_status_from_exit);
+    if let Some(TerminalCompletion { tool_call_id, tool_name, arguments, output, status }) =
+        finalize_local_terminal_exit(state, exit_status)
+    {
+        emit_terminal_finished_event(
+            forward.harness_emitter,
+            forward.harness_item_prefix,
+            &tool_call_id,
+            &tool_name,
+            &arguments,
+            status,
+            output,
+        );
+    }
+    exit_notify.notify_waiters();
+    final_status
+}
+
+/// Moves session output into the terminal stream, session state, and harness
+/// events.
+struct TerminalOutputForwarder<'a> {
+    tool_registry: &'a ToolRegistry,
+    exec_session_id: &'a str,
+    pty_stream: &'a CopilotPtyStream,
+    state: &'a Arc<Mutex<LocalTerminalSessionState>>,
+    harness_emitter: Option<&'a HarnessEventEmitter>,
+    harness_item_prefix: &'a str,
+}
+
+impl TerminalOutputForwarder<'_> {
+    /// Forward any pending output. Returns whether a non-empty chunk arrived.
+    async fn read_once(&self) -> Result<bool> {
+        let chunk = match self
+            .tool_registry
+            .read_harness_exec_session_output(self.exec_session_id, true)
+            .await
+        {
+            Ok(Some(chunk)) if !chunk.is_empty() => chunk,
+            Ok(_) => return Ok(false),
+            Err(err) => {
+                tracing::warn!(
+                    terminal_id = %self.exec_session_id,
+                    error = %err,
+                    "Failed to read Copilot local terminal output"
+                );
+                return Err(err);
+            }
+        };
+        self.pty_stream.push_output(&chunk);
+        if let Some(TerminalOutputUpdate { tool_call_id, tool_name, output }) =
+            update_local_terminal_output(self.state, &chunk)
+        {
+            emit_terminal_output_event(
+                self.harness_emitter,
+                self.harness_item_prefix,
+                &tool_call_id,
+                &tool_name,
+                &output,
+            );
+        }
+        Ok(true)
+    }
+
+    /// After exit, keep reading until the output readers report every byte
+    /// delivered, bounded so a descendant holding the pipe open cannot stall
+    /// the exit report.
+    async fn drain_after_exit(&self) {
+        let deadline = tokio::time::Instant::now() + POST_EXIT_DRAIN_LIMIT;
+        while tokio::time::Instant::now() < deadline {
+            match self.read_once().await {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(_) => return,
+            }
+            let drained = self
+                .tool_registry
+                .harness_exec_session_output_drained(self.exec_session_id)
+                .await
+                .unwrap_or(true);
+            if drained {
+                // One last read picks up bytes buffered just before the
+                // readers finished.
+                let _ = self.read_once().await;
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+}
+
+/// Upper bound on the post-exit drain. Draining stops as soon as the output
+/// readers finish, so only a descendant holding the terminal open pays it. It is
+/// longer than `exec_command`'s 1 s settle window because a loaded machine can
+/// deliver a fast command's output after that window has already closed.
+const POST_EXIT_DRAIN_LIMIT: Duration = Duration::from_secs(5);
 
 struct TerminalStreamSetup {
     stream: CopilotPtyStream,

@@ -109,6 +109,13 @@ impl ToolRegistry {
         self.exec_sessions.read_session_output(session_id, drain).await
     }
 
+    /// Whether every byte the session's process wrote has reached the output
+    /// buffer. Process exit is observed independently of the output readers, so
+    /// callers that report final output must keep draining until this holds.
+    pub async fn harness_exec_session_output_drained(&self, session_id: &str) -> Result<bool> {
+        self.exec_sessions.is_output_drained(session_id).await
+    }
+
     /// Observe the owned native terminal session's actual exit for runtime verification.
     pub async fn harness_exec_session_completed(&self, session_id: &str) -> Result<Option<i32>> {
         let result = self.exec_sessions.is_session_completed(session_id).await;
