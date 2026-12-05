@@ -5,7 +5,7 @@
 //! their invariants (`NonEmptyString`, `NonEmptyVec`, `NonEmptySlice`),
 //! so downstream code never re-checks.
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as DeError};
 use std::path::Path;
 
@@ -106,6 +106,35 @@ pub fn is_valid_origin(origin: &str) -> bool {
         && (parsed.path().is_empty() || (parsed.path() == "/" && !origin.ends_with('/')))
         && parsed.query().is_none()
         && parsed.fragment().is_none()
+}
+
+/// Whether a parsed URL targets the local machine.
+#[must_use]
+pub fn is_loopback_url(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(address)) => address.octets()[0] == 127,
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        Some(url::Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
+        None => false,
+    }
+}
+
+/// Validate an HTTP(S) URL that may carry credentials or private payloads.
+///
+/// HTTPS is required for non-loopback destinations. Plaintext HTTP remains
+/// available only for local development servers on loopback addresses.
+pub fn validate_secure_http_url(raw: &str, field_name: &str) -> Result<url::Url> {
+    let parsed = url::Url::parse(raw).with_context(|| format!("{field_name} must be an absolute http(s) URL"))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        bail!("{field_name} must be an absolute http(s) URL with a host");
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        bail!("{field_name} must not contain embedded username or password credentials");
+    }
+    if parsed.scheme() == "http" && !is_loopback_url(&parsed) {
+        bail!("{field_name} must use HTTPS for non-loopback destinations");
+    }
+    Ok(parsed)
 }
 
 /// Validate alphanumeric identifier
@@ -465,6 +494,27 @@ mod tests {
             "https://exa mple.com",
         ] {
             assert!(!is_valid_origin(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn secure_http_urls_require_tls_except_on_loopback() {
+        for ok in [
+            "https://example.com/mcp",
+            "http://localhost:8080/mcp",
+            "http://127.0.0.1:8080/mcp",
+            "http://127.2.3.4:8080/mcp",
+            "http://[::1]:8080/mcp",
+        ] {
+            assert!(validate_secure_http_url(ok, "endpoint").is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://example.com/mcp",
+            "http://192.168.1.10/mcp",
+            "https://user:password@example.com/mcp",
+            "file:///tmp/mcp",
+        ] {
+            assert!(validate_secure_http_url(bad, "endpoint").is_err(), "{bad}");
         }
     }
 

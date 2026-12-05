@@ -282,7 +282,7 @@ fn legacy_file_session_migrates_to_shared_storage() {
         .expect("session should be present");
 
     assert_eq!(loaded.account_id, session.account_id);
-    assert!(legacy_path.exists(), "legacy session should remain as a rollback source after migration");
+    assert!(!legacy_path.exists(), "legacy session should be removed after verified migration");
     assert!(
         OpenAiSessionStorage::new()
             .current_file_path()

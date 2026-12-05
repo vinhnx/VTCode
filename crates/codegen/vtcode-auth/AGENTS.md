@@ -29,6 +29,7 @@
   post-quantum or CSPRNG-secure. Revisit only when upstream fixes session key generation or a reviewed replacement is
   available.
 - Never log secrets: `OpenRouterToken` `Debug` is redacted, and errors exclude response bodies.
+- Legacy OpenAI/OpenRouter files are removed only after the migrated credential reads back successfully.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-auth.md) — read before changing a
 subsystem.

@@ -6,7 +6,7 @@ use std::time::Duration;
 use portable_pty::{CommandBuilder, PtySize};
 
 use super::command_utils::is_shell_program;
-use crate::sandboxing::build_sanitized_env;
+use crate::sandboxing::{build_sanitized_env, filter_sensitive_env, should_filter_env_var};
 use crate::tools::path_env;
 use crate::tools::shell_snapshot::ShellSnapshot;
 
@@ -33,12 +33,10 @@ pub(super) fn set_command_environment_with_sandbox(
     sandbox_active: bool,
 ) {
     // `portable_pty::CommandBuilder` starts with a snapshot of the parent
-    // environment. Clear that snapshot before applying the allowlist; merely
-    // setting sanitized keys would otherwise leave filtered credentials and
-    // loader variables available to the child.
-    if sandbox_active {
-        builder.env_clear();
-    }
+    // environment. Clear it before applying either the sandbox allowlist or
+    // the credential filter; setting sanitized keys alone would leave removed
+    // credentials visible to the child.
+    builder.env_clear();
 
     // Start from the caller's environment and apply explicit overrides before
     // the shared sandbox allowlist. This keeps the policy identical for pipe
@@ -51,7 +49,10 @@ pub(super) fn set_command_environment_with_sandbox(
     let env_map = if sandbox_active {
         build_sanitized_env(&env_map, true, false, "pty", &[])
     } else {
-        env_map
+        // Sandboxing is opt-in, but credentials must not cross the agent/tool
+        // process boundary merely because OS isolation is disabled. Preserve
+        // ordinary build environment while removing known secret shapes.
+        filter_sensitive_env(&env_map)
     };
 
     // Internal bridge variables are supplied by the trusted PTY manager, not
@@ -138,9 +139,13 @@ fn set_command_environment_from_snapshot(
     workspace_root: &Path,
     extra_paths: &[PathBuf],
 ) {
-    // Start with the snapshot environment
+    // Start with the snapshot environment, applying the same credential filter
+    // as live PTY launches even though this path is currently dormant.
+    builder.env_clear();
     for (key, value) in &snapshot.env {
-        builder.env(key, value);
+        if !should_filter_env_var(key) {
+            builder.env(key, value);
+        }
     }
 
     // Merge extra paths into PATH
@@ -186,5 +191,47 @@ fn set_command_environment_from_snapshot(
 
     if is_shell_program(program) {
         builder.env("SHELL", program);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use portable_pty::CommandBuilder;
+    use vtcode_commons::env_lock;
+
+    #[test]
+    #[serial_test::serial]
+    fn unsandboxed_pty_environment_still_filters_credentials() {
+        let env_guard = env_lock::lock();
+        let previous_token = std::env::var_os("VTCODE_TEST_PTY_TOKEN");
+        let previous_safe = std::env::var_os("VTCODE_TEST_PTY_SAFE");
+        env_guard.set_var("VTCODE_TEST_PTY_TOKEN", "inherited-secret-value");
+        env_guard.set_var("VTCODE_TEST_PTY_SAFE", "ordinary-value");
+        let mut builder = CommandBuilder::new("/bin/sh");
+        let mut overrides = HashMap::new();
+        overrides.insert("VTCODE_TEST_PTY_OVERRIDE_KEY".to_string(), "override-secret-value".to_string());
+
+        set_command_environment_with_sandbox(
+            &mut builder,
+            "/bin/sh",
+            PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            },
+            Path::new("/tmp"),
+            &[],
+            &overrides,
+            &HashMap::new(),
+            false,
+        );
+
+        assert_eq!(builder.get_env("VTCODE_TEST_PTY_TOKEN"), None);
+        assert_eq!(builder.get_env("VTCODE_TEST_PTY_OVERRIDE_KEY"), None);
+        assert_eq!(builder.get_env("VTCODE_TEST_PTY_SAFE").and_then(|value| value.to_str()), Some("ordinary-value"));
+        env_guard.restore_var("VTCODE_TEST_PTY_TOKEN", previous_token);
+        env_guard.restore_var("VTCODE_TEST_PTY_SAFE", previous_safe);
     }
 }

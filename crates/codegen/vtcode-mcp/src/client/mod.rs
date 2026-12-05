@@ -563,11 +563,14 @@ impl McpClient {
                 }
                 Ok(false) => continue,
                 Err(err) => {
+                    let uri = vtcode_commons::sanitizer::redact_secrets(uri.to_string());
+                    let err = vtcode_commons::sanitizer::sanitize_provider_diagnostic(err.to_string());
                     warn!("Error checking resource '{}' on provider '{}': {err}", uri, provider.name);
                 }
             }
         }
 
+        let uri = vtcode_commons::sanitizer::redact_secrets(uri.to_string());
         Err(anyhow!("Resource '{uri}' not found on any MCP provider"))
     }
 

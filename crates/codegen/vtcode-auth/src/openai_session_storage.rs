@@ -63,6 +63,16 @@ impl OpenAiSessionStorage {
         };
 
         self.save(&session, mode).context("failed to migrate legacy openai session")?;
+        if self
+            .backend
+            .load_json_exact_with_mode::<OpenAIChatGptSession>(effective_mode)?
+            .is_none()
+        {
+            anyhow::bail!("failed to verify migrated openai session before removing legacy credentials");
+        }
+        if let Err(error) = clear_legacy_session_file() {
+            tracing::warn!(%error, "failed to remove legacy openai session after migration");
+        }
         Ok(Some(session))
     }
 

@@ -174,3 +174,32 @@ fn audit_record_serializes() {
     let json = record.to_json().expect("serializes");
     assert!(json.contains("fs::read"));
 }
+
+#[test]
+fn audit_writer_redacts_and_uses_private_permissions() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("nested/code_mode_audit.jsonl");
+    let secret = format!("sk-{}", "test1234567890abcdef");
+    let record = CodeAuditRecord {
+        language: "python3".to_string(),
+        code: format!("result = '{secret}'"),
+        inner_calls: vec![CodeInnerCall {
+            tool_name: format!("fs::read-{secret}"),
+            args: json!({"path": "a.txt", "token": secret}),
+            success: true,
+            duration_ms: 3,
+        }],
+        duration_ms: 10,
+    };
+
+    write_audit_record(&path, &record).expect("write audit");
+    let json = std::fs::read_to_string(&path).expect("read audit");
+    assert!(!json.contains(&secret), "secret must not reach audit log: {json}");
+    assert!(json.contains("[REDACTED_SECRET]"), "{json}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+}

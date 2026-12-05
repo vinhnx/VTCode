@@ -208,6 +208,27 @@ impl HarnessEventEmitter {
         })
     }
 
+    /// Construct an ephemeral emitter that feeds live consumers without writing
+    /// canonical session events or compatibility exports to disk.
+    pub(crate) async fn new_async_ephemeral(workspace: &Path, session_id: &str) -> Result<Self> {
+        Ok(Self {
+            inner: Arc::new(HarnessEventEmitterInner {
+                context: Mutex::new(Default::default()),
+                path: vtcode_memory::session_directory(workspace, session_id).join("events.jsonl"),
+                session_id: Some(session_id.to_string()),
+                canonical: None,
+                legacy: Mutex::new(None),
+                open_responses: Mutex::new(None),
+                atif: Mutex::new(None),
+                webmcp_event_hub: Mutex::new(None),
+                live_event_sender: Mutex::new(None),
+                dispatch_gate: Mutex::new(()),
+                finalized: AtomicBool::new(false),
+                finish_result: OnceCell::new(),
+            }),
+        })
+    }
+
     /// Enables Open Responses event emission with the given configuration.
     ///
     /// When enabled, events are also written in Open Responses format to a separate file.

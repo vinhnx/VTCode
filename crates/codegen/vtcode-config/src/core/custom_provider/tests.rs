@@ -544,6 +544,32 @@ model = "gpt-5-mini"
 }
 
 #[test]
+fn validate_requires_tls_for_remote_base_url() {
+    let remote: CustomProviderConfig = toml::from_str(
+        r#"
+name = "mycorp"
+display_name = "MyCorp"
+base_url = "http://llm.example/v1"
+model = "gpt-5-mini"
+"#,
+    )
+    .expect("parse custom provider");
+    let error = remote.validate().expect_err("remote HTTP must fail");
+    assert!(error.contains("HTTPS"), "{error}");
+
+    let loopback: CustomProviderConfig = toml::from_str(
+        r#"
+name = "local"
+display_name = "Local"
+base_url = "http://127.0.0.1:8080/v1"
+model = "local-model"
+"#,
+    )
+    .expect("parse local provider");
+    loopback.validate().expect("loopback HTTP stays allowed");
+}
+
+#[test]
 fn deserialize_rejects_invalid_api_format() {
     let err = toml::from_str::<CustomProviderConfig>(
         r#"

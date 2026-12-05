@@ -187,6 +187,8 @@ pub struct ToolRegistry {
     /// (`[tools.code_mode] enabled` OR `VTCODE_EXPERIMENTAL_CODE_MODE`).
     /// Fail-closed default: `false` until session config is applied.
     code_mode_enabled: Arc<RwLock<bool>>,
+    /// Whether explicitly requested Code Mode audit records may be persisted.
+    code_mode_audit_enabled: Arc<RwLock<bool>>,
     /// Callback for streaming tool output and progress
     progress_callback: Arc<RwLock<Option<ToolProgressCallback>>>,
     // Performance Observability

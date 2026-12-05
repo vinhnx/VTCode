@@ -11,6 +11,7 @@ use tokio::process::{Child, Command};
 use tokio::time::{Sleep, sleep, timeout};
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
+use crate::sandboxing::should_filter_env_var;
 use crate::telemetry::perf;
 use crate::utils::gatekeeper;
 
@@ -112,8 +113,21 @@ impl AsyncProcessRunner {
         if let Some(dir) = &options.current_dir {
             command.current_dir(dir);
         }
-        if !options.env.is_empty() {
-            command.envs(&options.env);
+        // Code Mode executes agent-authored snippets. Keep the ordinary build
+        // environment, but never inherit or accept credential-shaped variables
+        // merely because the outer tool call was approved.
+        command.env_clear();
+        for (key, value) in std::env::vars_os() {
+            if !should_filter_env_var(key.to_string_lossy().as_ref()) {
+                command.env(key, value);
+            }
+        }
+        for (key, value) in &options.env {
+            if should_filter_env_var(key.to_string_lossy().as_ref()) {
+                command.env_remove(key);
+            } else {
+                command.env(key, value);
+            }
         }
         // Own process group (PGID == PID) on Unix: the kill path can then reach
         // descendants via killpg instead of only the direct child.
@@ -388,6 +402,36 @@ mod tests {
 
         assert!(outcome.cancelled, "expected cancelled to be true");
         assert!(!outcome.timed_out, "timed_out must remain false on cancellation");
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn run_filters_inherited_and_explicit_credential_environment() {
+        use vtcode_commons::env_lock;
+
+        let env_guard = env_lock::lock();
+        let previous_token = std::env::var_os("VTCODE_TEST_RUN_TOKEN");
+        let previous_safe = std::env::var_os("VTCODE_TEST_RUN_SAFE");
+        env_guard.set_var("VTCODE_TEST_RUN_TOKEN", "inherited-secret-value");
+        env_guard.set_var("VTCODE_TEST_RUN_SAFE", "ordinary-value");
+        let mut env = HashMap::new();
+        env.insert(OsString::from("VTCODE_TEST_RUN_OVERRIDE_KEY"), OsString::from("override-secret-value"));
+        env.insert(OsString::from("VTCODE_TEST_RUN_OVERRIDE_SAFE"), OsString::from("override-safe-value"));
+        let options = ProcessOptions {
+            program: "sh".to_string(),
+            args: vec![
+                "-c".to_string(),
+                "printf '%s|%s|%s|%s' \"${VTCODE_TEST_RUN_TOKEN-unset}\" \"${VTCODE_TEST_RUN_SAFE-unset}\" \"${VTCODE_TEST_RUN_OVERRIDE_KEY-unset}\" \"${VTCODE_TEST_RUN_OVERRIDE_SAFE-unset}\"".to_string(),
+            ],
+            env,
+            ..Default::default()
+        };
+
+        let outcome = AsyncProcessRunner::run(options).await.expect("run environment probe");
+        let stdout = String::from_utf8(outcome.stdout).expect("utf8 output");
+        assert_eq!(stdout, "unset|ordinary-value|unset|override-safe-value");
+        env_guard.restore_var("VTCODE_TEST_RUN_TOKEN", previous_token);
+        env_guard.restore_var("VTCODE_TEST_RUN_SAFE", previous_safe);
     }
 
     /// A grandchild process that inherits the stdout pipe and outlives the

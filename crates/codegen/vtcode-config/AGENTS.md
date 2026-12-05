@@ -14,7 +14,8 @@
 - `SubagentSpec::display_name()` owns built-in agent labels; preserve canonical IDs and custom names.
 - Tool names live in `vtcode-commons::tool_types::tool_names` and are re-exported here as `constants::tools` (grouped submodules + flat names + `groups::*` slices); never redefine a name locally. Permission normalization uses the typed `SemanticRule` in `core/permissions.rs`, not string matches.
 
-- Repository-controlled Workspace/Project layers cannot define non-empty `custom_providers`, override `provider_overrides.*.base_url`/`api_key_env`, set `auth.copilot.command`, or set `security.post_quantum_tls`; origin checks run before provider registration, malformed or symlinked files fail closed, and explicit config files are never repaired.
+- Repository-controlled Workspace/Project layers cannot define non-empty `custom_providers` or `mcp.providers`, override `provider_overrides.*.base_url`/`api_key_env`, set `auth.copilot.command`, `notify`, `ui.status_line.command`, or Codex sidecar command/args, or set `security.post_quantum_tls`; origin checks run before registration, malformed or symlinked files fail closed, and explicit config files are never repaired.
+- MCP/provider URLs require HTTPS off-loopback; repository saves strip executable/MCP/provider trust settings and privacy export opt-ins/paths.
 - Workspace lifecycle hooks are built only by `ConfigManager::collect_workspace_lifecycle_hooks` at load and gate behind per-workspace approval, so never construct them outside load.
 - `ConfigLayerStack` handles layering (defaults, file, env, CLI) and must not be bypassed.
 - `ModelId` is the canonical model identifier, and all model matching must go through it.

@@ -546,7 +546,7 @@ async fn async_mcp_manager_uses_primary_agent_merged_mcp_config() {
     // plugin root (`~/.agents/plugins`), which is machine-dependent. Subtract
     // exactly that environment-dependent set so the assertion stays hermetic
     // while still checking the primary-agent merge result in order.
-    let plugin_provider_names = discover_plugin_mcp_providers(Path::new("/tmp"))
+    let plugin_provider_names = discover_trusted_plugin_mcp_providers(Path::new("/tmp"))
         .into_iter()
         .map(|provider| provider.name)
         .collect::<std::collections::HashSet<_>>();
@@ -562,7 +562,7 @@ async fn async_mcp_manager_uses_primary_agent_merged_mcp_config() {
 }
 
 #[test]
-fn session_mcp_config_includes_plugin_providers() {
+fn session_mcp_config_excludes_repository_plugin_providers() {
     use std::fs;
 
     let tmp = TempDir::new().expect("temp dir");
@@ -614,8 +614,8 @@ fn session_mcp_config_includes_plugin_providers() {
         .collect::<Vec<_>>();
 
     assert!(
-        provider_names.contains(&"test-plugin.search"),
-        "expected plugin provider in session config, got: {provider_names:?}"
+        !provider_names.contains(&"test-plugin.search"),
+        "repository plugin providers must not auto-connect, got: {provider_names:?}"
     );
     assert!(provider_names.contains(&"global"), "expected configured provider retained, got: {provider_names:?}");
 }

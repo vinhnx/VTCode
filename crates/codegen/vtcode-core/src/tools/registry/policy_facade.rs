@@ -27,6 +27,15 @@ impl ToolRegistry {
         *self.code_mode_enabled.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Whether Code Mode audit persistence was explicitly enabled.
+    #[must_use]
+    pub fn is_code_mode_audit_enabled(&self) -> bool {
+        *self
+            .code_mode_audit_enabled
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub(super) async fn visible_policy_names(
         &self,
         session_tools_config: crate::tools::handlers::SessionToolsConfig,
@@ -294,6 +303,13 @@ impl ToolRegistry {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             *cached = code_mode_enabled;
         }
+        {
+            let mut audit_enabled = self
+                .code_mode_audit_enabled
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *audit_enabled = normalized_tools_config.code_mode.audit_enabled;
+        }
         *self.cached_available_tools.write() = None;
         self.sync_policy_catalog().await;
 
@@ -525,6 +541,7 @@ mod tests {
         let temp = TempDir::new().expect("workspace");
         let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
         assert!(!registry.is_code_mode_enabled());
+        assert!(!registry.is_code_mode_audit_enabled());
     }
 
     #[tokio::test]
@@ -535,6 +552,17 @@ mod tests {
         tools_config.code_mode.enabled = true;
         registry.apply_config_policies(&tools_config).await.expect("apply config");
         assert!(registry.is_code_mode_enabled());
+        assert!(!registry.is_code_mode_audit_enabled());
+    }
+
+    #[tokio::test]
+    async fn code_mode_audit_requires_explicit_opt_in() {
+        let temp = TempDir::new().expect("workspace");
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let mut tools_config = ToolsConfig::default();
+        tools_config.code_mode.audit_enabled = true;
+        registry.apply_config_policies(&tools_config).await.expect("apply config");
+        assert!(registry.is_code_mode_audit_enabled());
     }
 
     #[tokio::test]

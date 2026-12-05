@@ -465,7 +465,7 @@ impl ToolRegistry {
             env.insert("PATH".to_string(), path.to_string_lossy().into_owned());
         }
         env.extend(extra_env);
-        env
+        crate::sandboxing::filter_sensitive_env(&env)
     }
 
     fn exec_session_metadata<'a>(

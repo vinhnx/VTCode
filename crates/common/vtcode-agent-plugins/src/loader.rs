@@ -14,14 +14,21 @@ pub trait PluginLoader {
     fn load(&self, path: &Path) -> Result<LoadedPlugin, PluginError>;
 }
 
+/// User-managed plugin root. Unlike workspace plugin roots, this location is
+/// outside repository control and is safe for automatic MCP discovery.
+pub fn user_plugin_root() -> Option<PathBuf> {
+    home_dir().map(|home| home.join(".agents/plugins"))
+}
+
 /// Ordered plugin discovery roots: the workspace project root first, then the
 /// user home root. Shared by the CLI `plugins` subcommands and the core MCP
 /// discovery so both layers agree on where plugins live.
 pub fn plugin_roots_for(workspace: &Path) -> Vec<PathBuf> {
-    vec![
-        workspace.join(".agents/plugins"),
-        home_dir().map(|h| h.join(".agents/plugins")).unwrap_or_default(),
-    ]
+    let mut roots = vec![workspace.join(".agents/plugins")];
+    if let Some(user_root) = user_plugin_root() {
+        roots.push(user_root);
+    }
+    roots
 }
 
 /// Default filesystem-based plugin loader.

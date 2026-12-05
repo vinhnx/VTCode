@@ -27,10 +27,11 @@ impl ConfigManager {
     /// Persist configuration to a repository-controlled path.
     ///
     /// Repository and project files may contain ordinary settings, but they
-    /// must never receive trusted provider definitions or provider endpoint and
-    /// credential overrides from the merged configuration. Existing protected
-    /// keys are removed as well so this method can repair files written by an
-    /// older version that flattened the effective configuration.
+    /// must never receive trusted provider definitions, executable commands,
+    /// MCP admission policy, or provider endpoint/credential overrides from the
+    /// merged configuration. Existing protected keys are removed as well so
+    /// this method can repair files written by an older version that flattened
+    /// the effective configuration.
     pub fn save_repository_config_to_path(path: impl AsRef<Path>, config: &VTCodeConfig) -> Result<()> {
         Self::save_config_to_path_internal(path, config, true)
     }
@@ -58,11 +59,30 @@ impl ConfigManager {
 
     fn remove_protected_repository_keys(doc: &mut toml_edit::DocumentMut) -> bool {
         let provider_changed = Self::remove_repository_provider_settings(doc);
-        let auth_changed =
-            Self::remove_path_and_prune_empty_parents(doc.as_table_mut(), &["auth", "copilot", "command"]);
-        let tls_changed =
-            Self::remove_path_and_prune_empty_parents(doc.as_table_mut(), &["security", "post_quantum_tls"]);
-        provider_changed || auth_changed || tls_changed
+        let mut changed = provider_changed;
+        for path in [
+            &["auth", "copilot", "command"][..],
+            &["security", "post_quantum_tls"][..],
+            &["notify"][..],
+            &["ui", "status_line", "command"][..],
+            &["agent", "codex_app_server", "command"][..],
+            &["agent", "codex_app_server", "args"][..],
+            &["mcp", "providers"][..],
+            &["mcp", "requirements"][..],
+            &["telemetry", "atif_enabled"][..],
+            &["debug", "enable_tracing"][..],
+            &["debug", "debug_log_dir"][..],
+            &["debug", "trace_level"][..],
+            &["debug", "trace_targets"][..],
+            &["permissions", "audit_directory"][..],
+            &["tools", "code_mode", "audit_enabled"][..],
+            &["agent", "open_responses"][..],
+            &["agent", "harness", "event_log_path"][..],
+            &["agent", "checkpointing", "storage_dir"][..],
+        ] {
+            changed |= Self::remove_path_and_prune_empty_parents(doc.as_table_mut(), path);
+        }
+        changed
     }
 
     fn save_config_to_path_internal(
@@ -145,6 +165,23 @@ impl ConfigManager {
         safe_config.custom_providers.clear();
         safe_config.auth.copilot.command = None;
         safe_config.security.post_quantum_tls = vtcode_commons::http::PostQuantumTlsPolicy::default();
+        safe_config.notify.clear();
+        safe_config.ui.status_line.command = None;
+        safe_config.ui.status_line.mode = crate::status_line::StatusLineMode::Auto;
+        safe_config.agent.codex_app_server = crate::core::agent::AgentCodexAppServerConfig::default();
+        safe_config.mcp.providers.clear();
+        safe_config.mcp.requirements = crate::mcp::McpRequirementsConfig::default();
+        safe_config.permissions.audit_directory =
+            crate::core::permissions::PermissionsConfig::default().audit_directory;
+        safe_config.telemetry.atif_enabled = false;
+        safe_config.debug.enable_tracing = false;
+        safe_config.debug.debug_log_dir = None;
+        safe_config.debug.trace_level = Default::default();
+        safe_config.debug.trace_targets.clear();
+        safe_config.tools.code_mode.audit_enabled = false;
+        safe_config.agent.open_responses = crate::core::agent::OpenResponsesConfig::default();
+        safe_config.agent.harness.event_log_path = None;
+        safe_config.agent.checkpointing.storage_dir = None;
         for provider_override in safe_config.provider_overrides.values_mut() {
             provider_override.base_url = None;
             provider_override.api_key_env = None;
@@ -164,6 +201,9 @@ impl ConfigManager {
         let cleared: &[(&[&str], bool)] = &[
             (&["provider", "openai", "service_tier"], config.provider.openai.service_tier.is_none()),
             (&["provider", "anthropic", "speed"], config.provider.anthropic.speed.is_none()),
+            (&["debug", "debug_log_dir"], config.debug.debug_log_dir.is_none()),
+            (&["agent", "harness", "event_log_path"], config.agent.harness.event_log_path.is_none()),
+            (&["agent", "checkpointing", "storage_dir"], config.agent.checkpointing.storage_dir.is_none()),
         ];
         for (path, is_cleared) in cleared {
             if *is_cleared {

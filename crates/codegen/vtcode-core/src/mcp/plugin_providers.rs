@@ -2,12 +2,42 @@ use hashbrown::HashMap;
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
-use vtcode_agent_plugins::{LoadedPlugin, plugin_roots_for};
+use vtcode_agent_plugins::{LoadedPlugin, plugin_roots_for, user_plugin_root};
 use vtcode_config::mcp::McpProviderConfig;
 
 /// Discover plugin MCP servers from the workspace and user plugin roots.
+///
+/// This broad discovery is intended for explicit plugin management surfaces.
+/// Runtime MCP initialization must use
+/// [`discover_trusted_plugin_mcp_providers`] instead.
 pub fn discover_plugin_mcp_providers(workspace_root: &Path) -> Vec<McpProviderConfig> {
     discover_plugin_mcp_providers_in_roots(&plugin_roots_for(workspace_root))
+}
+
+/// Discover MCP servers only from the user-managed plugin root.
+///
+/// Workspace plugin contents are repository-controlled and must never be
+/// launched automatically. Users can still configure an approved workspace
+/// server explicitly in trusted configuration.
+pub fn discover_trusted_plugin_mcp_providers(workspace_root: &Path) -> Vec<McpProviderConfig> {
+    let Some(root) = user_plugin_root() else {
+        return Vec::new();
+    };
+    let workspace_plugin_root = workspace_root.join(".agents/plugins");
+    if paths_refer_to_same_location(&root, &workspace_plugin_root) {
+        return Vec::new();
+    }
+    discover_plugin_mcp_providers_in_roots(&[root])
+}
+
+fn paths_refer_to_same_location(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (vtcode_commons::canonicalize(left), vtcode_commons::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
 }
 
 /// Discover plugin MCP servers from explicit plugin roots.
@@ -182,5 +212,19 @@ fn map_server_to_provider(
         vtcode_agent_plugins::ServerConfig::Sse(_) => {
             Err(vtcode_agent_plugins::PluginError::InvalidMcp("SSE transport is not supported by VT Code".into()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trusted_plugin_root_rejects_workspace_plugin_location() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let plugins = workspace.path().join(".agents/plugins");
+        std::fs::create_dir_all(&plugins).expect("plugin root");
+        assert!(paths_refer_to_same_location(&plugins, &plugins));
+        assert!(!paths_refer_to_same_location(&plugins, &workspace.path().join("other")));
     }
 }

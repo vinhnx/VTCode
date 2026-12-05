@@ -1,13 +1,14 @@
 use std::any::Any;
 use std::backtrace::Backtrace;
-use std::fs::OpenOptions;
-use std::io::Write as _;
 use std::panic;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use better_panic::{Settings as BetterPanicSettings, Verbosity as BetterPanicVerbosity};
-use human_panic::{Metadata as HumanPanicMetadata, handle_dump as human_panic_dump, print_msg};
+use human_panic::{Metadata as HumanPanicMetadata, print_msg};
+use serde::Serialize;
+use vtcode_commons::VtCodePaths;
 
 use super::restore::restore_tui;
 use super::state::{self, AppMetadata};
@@ -58,16 +59,19 @@ impl PanicContext {
 /// debug log.
 fn record_panic(ctx: &PanicContext) {
     let backtrace = Backtrace::capture();
-    let message = vtcode_commons::sanitizer::redact_secrets(ctx.message.clone());
+    let thread = redact_crash_text(&ctx.thread);
+    let location = redact_crash_text(&ctx.location);
+    let message = redact_crash_text(&ctx.message);
+    let backtrace = redact_crash_text(&backtrace.to_string());
     tracing::error!(
         target: "vtcode.panic",
-        thread = ctx.thread,
-        location = %ctx.location,
+        thread = %thread,
+        location = %location,
         panic_count = ctx.count,
         backtrace = %backtrace,
         "panic on thread '{}' at {}: {}",
-        ctx.thread,
-        ctx.location,
+        thread,
+        location,
         message
     );
 }
@@ -75,27 +79,87 @@ fn record_panic(ctx: &PanicContext) {
 /// The default tracing setup (no `RUST_LOG`, no `debug.enable_tracing`) has no
 /// file layer, so the structured event lives only in the in-memory error
 /// collector, which is drained at graceful session finalization — a release
-/// panic raw-exits before that. The human-panic report is the only durable
-/// sink attempted on this path, so pin the semantic context there as a TOML
-/// comment (valid anywhere in the document; control characters are flattened
-/// to keep it one valid line).
-fn append_context_to_crash_report(path: Option<&Path>, ctx: &PanicContext) {
-    let Some(path) = path else {
+/// panic raw-exits before that. Write a VT Code-owned, private report instead
+/// of letting a third-party formatter persist the raw panic payload.
+#[derive(Serialize)]
+struct CrashReport<'a> {
+    name: &'a str,
+    version: &'a str,
+    operating_system: &'static str,
+    architecture: &'static str,
+    thread: String,
+    location: String,
+    panic_count: u64,
+    cause: String,
+    backtrace: String,
+}
+
+fn redact_crash_text(text: &str) -> String {
+    let mut redacted = vtcode_commons::sanitizer::redact_secrets(text.to_string());
+    for key in ["HOME", "USERPROFILE"] {
+        if let Some(home) = std::env::var_os(key)
+            && !home.is_empty()
+        {
+            redacted = redacted.replace(home.to_string_lossy().as_ref(), "~");
+        }
+    }
+    redacted
+        .chars()
+        .map(|character| if character.is_control() { ' ' } else { character })
+        .collect()
+}
+
+fn write_crash_report(path: &Path, metadata: &AppMetadata, ctx: &PanicContext, backtrace: &Backtrace) {
+    let report = CrashReport {
+        name: metadata.name,
+        version: metadata.version,
+        operating_system: std::env::consts::OS,
+        architecture: std::env::consts::ARCH,
+        thread: redact_crash_text(&ctx.thread),
+        location: redact_crash_text(&ctx.location),
+        panic_count: ctx.count,
+        cause: redact_crash_text(&ctx.message),
+        backtrace: redact_crash_text(&backtrace.to_string()),
+    };
+    let Ok(serialized) = toml::to_string_pretty(&report) else {
         return;
     };
-    let Ok(mut report) = OpenOptions::new().append(true).open(path) else {
+    if VtCodePaths::write_private_file_atomic(path, serialized.as_bytes()).is_ok() {
+        prune_old_crash_reports(path.parent().unwrap_or_else(|| Path::new(".")));
+    }
+}
+
+fn prune_old_crash_reports(directory: &Path) {
+    const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+    let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
-    let one_line = |value: &str| -> String { value.chars().map(|c| if c.is_control() { ' ' } else { c }).collect() };
-    let message = vtcode_commons::sanitizer::redact_secrets(ctx.message.clone());
-    let _ = writeln!(
-        report,
-        "# vtcode.panic thread={} location={} count={} message={}",
-        one_line(&ctx.thread),
-        one_line(&ctx.location),
-        ctx.count,
-        one_line(&message)
-    );
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if !name.starts_with("crash-") || !name.ends_with(".toml") {
+            continue;
+        }
+        let expired = entry
+            .metadata()
+            .ok()
+            .and_then(|metadata| metadata.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > MAX_AGE);
+        if expired {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+fn crash_report_path(ctx: &PanicContext) -> Option<PathBuf> {
+    let paths = VtCodePaths::resolve().ok()?;
+    let directory = paths.state_path("crash-reports").ok()?;
+    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    Some(directory.join(format!("crash-{timestamp}-{}-{}.toml", std::process::id(), ctx.count)))
 }
 
 /// This hook is the only place that sees every panic, including those on worker
@@ -109,6 +173,11 @@ fn log_panic(info: &panic::PanicHookInfo<'_>) -> PanicContext {
 /// Initialize the panic hook to restore terminal state on panic and provide better formatting.
 pub fn init_panic_hook() {
     PANIC_HOOK_ONCE.call_once(|| {
+        if let Ok(paths) = VtCodePaths::resolve()
+            && let Ok(directory) = paths.state_path("crash-reports")
+        {
+            prune_old_crash_reports(&directory);
+        }
         let original_hook = panic::take_hook();
 
         let better_panic_hook = BetterPanicSettings::new()
@@ -139,7 +208,7 @@ pub fn init_panic_hook() {
                 return;
             }
 
-            // Release mode: human-panic dump + user-facing message
+            // Release mode: private VT Code report + user-facing message.
             let metadata = state::app_metadata();
             let mut report_metadata = HumanPanicMetadata::new(metadata.name, metadata.version)
                 .authors(format!("authored by {}", metadata.authors));
@@ -148,14 +217,21 @@ pub fn init_panic_hook() {
                 report_metadata = report_metadata.support(format!("Open a support request at {repository}"));
             }
 
-            let file_path = human_panic_dump(&report_metadata, panic_info);
-            append_context_to_crash_report(file_path.as_deref(), &ctx);
+            let backtrace = Backtrace::capture();
+            let file_path = crash_report_path(&ctx);
+            if let Some(path) = file_path.as_deref() {
+                write_crash_report(path, &metadata, &ctx, &backtrace);
+            }
             if let Err(error) = print_msg(file_path, &report_metadata) {
                 vtcode_commons::diagnostics::stderr(format_args!(
                     "\nVT Code encountered a critical error and needs to shut down."
                 ));
                 vtcode_commons::diagnostics::stderr(format_args!("Failed to print crash report details: {error}"));
                 original_hook(panic_info);
+            } else {
+                vtcode_commons::diagnostics::stderr(format_args!(
+                    "\nReview the crash report for personal or workspace data before sharing it."
+                ));
             }
 
             // A panic can arrive on any worker thread. Use the raw-exit helper
@@ -191,6 +267,7 @@ mod tests {
         location: String,
         count: u64,
         message: String,
+        backtrace: String,
     }
 
     #[derive(Default)]
@@ -213,8 +290,10 @@ mod tests {
 
         fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
             match field.name() {
+                "thread" => self.0.thread = format!("{value:?}"),
                 "location" => self.0.location = format!("{value:?}"),
                 "message" => self.0.message = format!("{value:?}"),
+                "backtrace" => self.0.backtrace = format!("{value:?}"),
                 _ => {}
             }
         }
@@ -260,6 +339,7 @@ mod tests {
             location: "/src/main.rs:42:9".to_string(),
             count: 7,
         };
+        assert_eq!(redact_crash_text(&ctx.thread), "vtcode-rt-worker");
         tracing::subscriber::with_default(subscriber, || record_panic(&ctx));
 
         let event = captured
@@ -306,10 +386,9 @@ mod tests {
     }
 
     #[test]
-    fn crash_report_gets_semantic_context_on_one_valid_toml_comment_line() {
+    fn crash_report_contains_semantic_context() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("report.toml");
-        std::fs::write(&path, "name = 'vtcode'\nbacktrace = '...'\n").unwrap();
+        let path = dir.path().join("crash-test.toml");
         let ctx = PanicContext {
             thread: "vtcode-rt-worker".to_string(),
             message: "line one\nline\u{7}two".to_string(),
@@ -317,19 +396,14 @@ mod tests {
             count: 3,
         };
 
-        append_context_to_crash_report(Some(&path), &ctx);
+        write_crash_report(&path, &AppMetadata::default_for_tui_crate(), &ctx, &Backtrace::capture());
         let report = std::fs::read_to_string(&path).unwrap();
+        let parsed = toml::from_str::<toml::Value>(&report).expect("valid crash report");
 
-        assert!(report.starts_with("name = 'vtcode'\n"), "original report must be preserved");
-        assert!(report.contains("# vtcode.panic thread=vtcode-rt-worker"), "{report}");
-        assert!(report.contains("location=/src/hook.rs:42:9"), "{report}");
-        assert!(report.contains("count=3"), "{report}");
-        assert!(report.contains("message=line one line two"), "{report}");
-        assert_eq!(report.lines().count(), 3, "flattened message must stay on one line");
-
-        // Missing report (or no report at all) is a best-effort no-op.
-        append_context_to_crash_report(Some(&dir.path().join("missing.toml")), &ctx);
-        append_context_to_crash_report(None, &ctx);
+        assert_eq!(parsed["thread"].as_str(), Some("vtcode-rt-worker"));
+        assert_eq!(parsed["location"].as_str(), Some("/src/hook.rs:42:9"));
+        assert_eq!(parsed["panic_count"].as_integer(), Some(3));
+        assert_eq!(parsed["cause"].as_str(), Some("line one line two"));
     }
 
     #[test]
@@ -339,9 +413,9 @@ mod tests {
         let secret = format!("{}-{}", "sk-test1234567890abcdef", "panic");
 
         let ctx = PanicContext {
-            thread: "vtcode-rt-worker".to_string(),
+            thread: format!("worker-{secret}"),
             message: format!("failed with key {secret}"),
-            location: "/src/main.rs:42:9".to_string(),
+            location: format!("/src/token={secret}/main.rs:42:9"),
             count: 1,
         };
         tracing::subscriber::with_default(subscriber, || record_panic(&ctx));
@@ -351,15 +425,36 @@ mod tests {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take()
             .expect("the panic event must reach the subscriber");
-        assert!(!event.message.contains(&secret), "secret must not reach logs: {}", event.message);
+        for field in [&event.thread, &event.location, &event.message, &event.backtrace] {
+            assert!(!field.contains(&secret), "secret must not reach panic logs: {field}");
+        }
         assert!(event.message.contains("[REDACTED_SECRET]"), "{}", event.message);
+        assert!(event.location.contains("[REDACTED_SECRET]"), "{}", event.location);
+        assert!(!event.backtrace.is_empty(), "panic logs must retain backtrace context");
     }
 
     #[test]
-    fn crash_report_redacts_secrets_in_message() {
+    fn crash_report_prune_removes_only_expired_reports() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("report.toml");
-        std::fs::write(&path, "name = 'vtcode'\n").unwrap();
+        let expired = dir.path().join("crash-old.toml");
+        let retained = dir.path().join("crash-current.toml");
+        let unrelated = dir.path().join("other.toml");
+        std::fs::write(&expired, b"old").unwrap();
+        std::fs::write(&retained, b"keep").unwrap();
+        std::fs::write(&unrelated, b"keep").unwrap();
+        let file = std::fs::OpenOptions::new().write(true).open(&expired).unwrap();
+        file.set_times(std::fs::FileTimes::new().set_modified(UNIX_EPOCH)).unwrap();
+
+        prune_old_crash_reports(dir.path());
+        assert!(!expired.exists());
+        assert!(retained.exists());
+        assert!(unrelated.exists());
+    }
+
+    #[test]
+    fn crash_report_redacts_secrets_and_uses_private_permissions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("crash-redaction.toml");
         let secret = format!("{}-{}", "sk-test1234567890abcdef", "crash");
         let ctx = PanicContext {
             thread: "vtcode-rt-worker".to_string(),
@@ -368,9 +463,15 @@ mod tests {
             count: 1,
         };
 
-        append_context_to_crash_report(Some(&path), &ctx);
+        write_crash_report(&path, &AppMetadata::default_for_tui_crate(), &ctx, &Backtrace::capture());
         let report = std::fs::read_to_string(&path).unwrap();
         assert!(!report.contains(&secret), "secret must not reach crash report: {report}");
         assert!(report.contains("[REDACTED_SECRET]"), "{report}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).expect("report metadata").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "crash report must be owner-only");
+        }
     }
 }

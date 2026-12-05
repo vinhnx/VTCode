@@ -573,9 +573,13 @@ fn reject_invalid_remote_urls() {
             "http_127_range": {"type": "streamable-http", "url": "http://127.12.34.56/mcp"},
             "http_128": {"type": "streamable-http", "url": "http://128.0.0.1/mcp"},
             "http_v6": {"type": "streamable-http", "url": "http://[::1]/mcp"},
+            "http_v6_expanded": {"type": "streamable-http", "url": "http://[0:0:0:0:0:0:0:1]/mcp"},
             "userinfo": {"type": "streamable-http", "url": "https://user@example.com/mcp"},
             "fragment": {"type": "streamable-http", "url": "https://example.com/mcp#frag"},
-            "relative": {"type": "streamable-http", "url": "/mcp"}
+            "relative": {"type": "streamable-http", "url": "/mcp"},
+            "missing_host": {"type": "streamable-http", "url": "https://"},
+            "bad_port": {"type": "streamable-http", "url": "https://example.com:bad/mcp"},
+            "bad_ipv6": {"type": "streamable-http", "url": "http://[::1/mcp"}
         }
     }"#;
     let config = McpConfig::parse(content).unwrap();
@@ -586,9 +590,13 @@ fn reject_invalid_remote_urls() {
     assert!(config.servers.contains_key("http_127_range"), "127/8 is loopback");
     assert!(!config.servers.contains_key("http_128"), "128.x is not loopback");
     assert!(config.servers.contains_key("http_v6"));
+    assert!(config.servers.contains_key("http_v6_expanded"));
     assert!(!config.servers.contains_key("userinfo"), "userinfo must be rejected");
     assert!(!config.servers.contains_key("fragment"), "fragment must be rejected");
     assert!(!config.servers.contains_key("relative"), "relative url must be rejected");
+    assert!(!config.servers.contains_key("missing_host"), "missing host must be rejected");
+    assert!(!config.servers.contains_key("bad_port"), "invalid port must be rejected");
+    assert!(!config.servers.contains_key("bad_ipv6"), "malformed IPv6 must be rejected");
 }
 
 #[test]

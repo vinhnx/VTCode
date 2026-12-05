@@ -18,7 +18,10 @@
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::io::Write as _;
+use std::path::Path;
 use std::sync::Arc;
+use vtcode_commons::{VtCodePaths, sanitizer};
 
 use crate::exec::code_executor::{BuiltinToolExecutor, BuiltinToolInfo};
 use crate::mcp::{McpToolExecutor, McpToolInfo};
@@ -340,6 +343,20 @@ impl CodeAuditRecord {
     pub fn to_json(&self) -> Result<String> {
         serde_json::to_string_pretty(self).context("failed to serialize code audit record")
     }
+}
+
+/// Append a redacted audit record using the shared private-file policy.
+pub(crate) fn write_audit_record(path: &Path, record: &CodeAuditRecord) -> Result<()> {
+    let mut redacted = record.clone();
+    redacted.code = sanitizer::redact_secrets(redacted.code);
+    for call in &mut redacted.inner_calls {
+        call.tool_name = sanitizer::redact_secrets(std::mem::take(&mut call.tool_name));
+        sanitizer::redact_json_value(&mut call.args);
+    }
+    let json = serde_json::to_string(&redacted).context("failed to serialize redacted code audit record")?;
+    let mut file = VtCodePaths::open_private_append_file(path).context("failed to open private code audit log")?;
+    writeln!(file, "{json}").context("failed to write code audit record")?;
+    file.flush().context("failed to flush code audit record")
 }
 
 /// Sanitize a tool name into a valid Python/JS identifier.

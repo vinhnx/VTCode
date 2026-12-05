@@ -26,6 +26,7 @@
 //! wire ignores any field it does not declare.
 
 use crate::env_helpers::default_enabled;
+use anyhow::{Context, Result, bail};
 use hashbrown::HashMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
@@ -199,6 +200,30 @@ pub struct McpProviderConfig {
     /// Absent means inherit the session policy unchanged.
     #[serde(default)]
     pub sandbox: Option<McpSandboxOverrideConfig>,
+}
+
+impl McpProviderConfig {
+    /// Validate transport destinations before any network connection is made.
+    pub fn validate(&self) -> Result<()> {
+        let McpTransportConfig::Http(http) = &self.transport else {
+            return Ok(());
+        };
+        vtcode_commons::validation::validate_secure_http_url(&http.endpoint, "mcp.providers.endpoint")
+            .with_context(|| format!("Invalid MCP provider '{}' endpoint", self.name))?;
+        if let Some(oauth) = &http.oauth {
+            vtcode_commons::validation::validate_secure_http_url(
+                &oauth.authorization_url,
+                "mcp.providers.oauth.authorization_url",
+            )
+            .with_context(|| format!("Invalid MCP provider '{}' OAuth authorization URL", self.name))?;
+            vtcode_commons::validation::validate_secure_http_url(&oauth.token_url, "mcp.providers.oauth.token_url")
+                .with_context(|| format!("Invalid MCP provider '{}' OAuth token URL", self.name))?;
+        }
+        if http.api_key_env.as_ref().is_some_and(|name| name.trim().is_empty()) {
+            bail!("MCP provider '{}' api_key_env must not be empty", self.name);
+        }
+        Ok(())
+    }
 }
 
 impl<'de> Deserialize<'de> for McpProviderConfig {
@@ -509,6 +534,20 @@ endpoint = "https://example.com/mcp"
             McpTransportConfig::Http(http) => assert_eq!(http.handshake, McpHttpHandshakeMode::Legacy),
             McpTransportConfig::Stdio(_) => panic!("expected HTTP transport"),
         }
+    }
+
+    #[test]
+    fn http_provider_validation_requires_tls_for_remote_endpoints() {
+        for endpoint in ["https://example.com/mcp", "http://127.0.0.1:8080/mcp"] {
+            let provider: McpProviderConfig =
+                toml::from_str(&format!("name = 'demo'\nendpoint = '{endpoint}'\n")).expect("parse provider");
+            provider.validate().expect("secure endpoint");
+        }
+        let provider: McpProviderConfig =
+            toml::from_str("name = 'demo'\nendpoint = 'http://example.com/mcp'\napi_key_env = 'OPENAI_API_KEY'\n")
+                .expect("parse provider");
+        let error = provider.validate().expect_err("remote HTTP must fail");
+        assert!(format!("{error:#}").contains("HTTPS"), "{error:#}");
     }
 
     #[test]

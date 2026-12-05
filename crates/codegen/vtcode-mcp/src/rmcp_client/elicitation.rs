@@ -179,45 +179,58 @@ impl LoggingClientHandler {
         reason = "Intentional compatibility, platform, or test-only suppression."
     )]
     fn handle_logging(&self, params: LoggingMessageNotificationParam) {
-        let logger = params.logger.unwrap_or_default();
-        let summary = params
-            .data
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .unwrap_or_else(|| params.data.to_string());
+        let logger = sanitize_provider_diagnostic(params.logger.unwrap_or_default());
+        let redacted_payload = redacted_mcp_log_payload(&params.data);
+        let summary = sanitize_provider_diagnostic(
+            redacted_payload
+                .get("message")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| redacted_payload.to_string()),
+        );
+        let payload = sanitize_provider_diagnostic(redacted_payload.to_string());
 
         match params.level {
             LoggingLevel::Debug => debug!(
                 provider = self.provider.as_str(),
-                logger = logger.as_str(),
+                logger = %logger,
                 summary = %summary,
-                payload = ?params.data,
+                payload = %payload,
                 "MCP provider log"
             ),
             LoggingLevel::Info | LoggingLevel::Notice => info!(
                 provider = self.provider.as_str(),
-                logger = logger.as_str(),
+                logger = %logger,
                 summary = %summary,
-                payload = ?params.data,
+                payload = %payload,
                 "MCP provider log"
             ),
             LoggingLevel::Warning => warn!(
                 provider = self.provider.as_str(),
-                logger = logger.as_str(),
+                logger = %logger,
                 summary = %summary,
-                payload = ?params.data,
+                payload = %payload,
                 "MCP provider warning"
             ),
             LoggingLevel::Error | LoggingLevel::Critical | LoggingLevel::Alert | LoggingLevel::Emergency => error!(
                 provider = self.provider.as_str(),
-                logger = logger.as_str(),
+                logger = %logger,
                 summary = %summary,
-                payload = ?params.data,
+                payload = %payload,
                 "MCP provider error"
             ),
         }
     }
+}
+
+fn redacted_mcp_log_payload(payload: &Value) -> Value {
+    let mut redacted = payload.clone();
+    vtcode_commons::sanitizer::redact_json_value(&mut redacted);
+    redacted
+}
+
+fn sanitize_mcp_log_payload(payload: &Value) -> String {
+    sanitize_provider_diagnostic(redacted_mcp_log_payload(payload).to_string())
 }
 
 impl ClientHandler for LoggingClientHandler {
@@ -289,10 +302,11 @@ impl ClientHandler for LoggingClientHandler {
         params: CancelledNotificationParam,
         _context: NotificationContext<RoleClient>,
     ) -> impl Future<Output = ()> + Send + '_ {
+        let reason = params.reason.as_deref().map(sanitize_provider_diagnostic);
         debug!(
             provider = self.provider.as_str(),
             request_id = ?params.request_id,
-            reason = ?params.reason,
+            reason = ?reason,
             "MCP provider cancelled request"
         );
         async move {}
@@ -303,12 +317,13 @@ impl ClientHandler for LoggingClientHandler {
         params: ProgressNotificationParam,
         _context: NotificationContext<RoleClient>,
     ) -> impl Future<Output = ()> + Send + '_ {
+        let message = params.message.as_deref().map(sanitize_provider_diagnostic);
         info!(
             provider = self.provider.as_str(),
             progress_token = ?params.progress_token,
             progress = params.progress,
             total = ?params.total,
-            message = ?params.message,
+            message = ?message,
             "MCP provider progress update"
         );
         async move {}
@@ -329,10 +344,10 @@ impl ClientHandler for LoggingClientHandler {
 
     fn on_resource_updated(
         &self,
-        params: ResourceUpdatedNotificationParam,
+        _params: ResourceUpdatedNotificationParam,
         _context: NotificationContext<RoleClient>,
     ) -> impl Future<Output = ()> + Send + '_ {
-        info!(provider = self.provider.as_str(), uri = params.uri.as_str(), "MCP resource updated");
+        info!(provider = self.provider.as_str(), "MCP resource updated");
         async move {}
     }
 
@@ -369,6 +384,27 @@ impl ClientHandler for LoggingClientHandler {
             );
             rmcp::model::ClientConfig::new(Default::default(), crate::utils::build_client_implementation())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_log_payload_redacts_nested_secrets_and_controls() {
+        let secret = format!("sk-{}", "test1234567890abcdef");
+        let payload = json!({
+            "message": format!("failed with {secret}\n\u{1b}"),
+            "nested": {"authorization": format!("Bearer {secret}")},
+        });
+        let sanitized = sanitize_mcp_log_payload(&payload);
+        assert!(!sanitized.contains(&secret), "secret leaked: {sanitized}");
+        assert!(!sanitized.contains('\u{1b}'), "terminal control leaked: {sanitized}");
+        assert!(sanitized.contains("[REDACTED_SECRET]"), "{sanitized}");
+
+        let nested_only = sanitize_mcp_log_payload(&json!({"nested": {"token": secret}}));
+        assert!(!nested_only.contains(&secret), "nested fallback summary leaked: {nested_only}");
     }
 }
 

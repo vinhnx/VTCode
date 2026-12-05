@@ -640,8 +640,15 @@ fn bounded_failure_sample(text: &str) -> String {
 /// Record why a harness structured response failed to decode. Without a raw
 /// sample the stop reason is bare, so serializer drift or an unexpected prose
 /// wrapper cannot be diagnosed from `parse planner response` alone.
+fn redacted_failure_sample(text: &str) -> String {
+    // Redact with the shared carry window before applying the smaller display
+    // cap, otherwise a secret crossing the cap could leave a raw prefix.
+    bounded_failure_sample(&vtcode_commons::sanitizer::sanitize_provider_diagnostic(text.trim()))
+}
+
 fn log_parse_failure(text: &str, parse_error: &Error) {
-    tracing::warn!(sample = bounded_failure_sample(text.trim()), error = %parse_error, "structured harness response failed to parse");
+    let sample = redacted_failure_sample(text);
+    tracing::warn!(sample = %sample, error = %parse_error, "structured harness response failed to parse");
 }
 
 fn parse_json_response<T>(text: &str) -> Result<T>
@@ -931,6 +938,24 @@ mod parse_failure_tests {
 
     /// The diagnostic sample is bounded, keeps its full length when under
     /// the cap, and stops before splitting a multi-byte character.
+    #[test]
+    fn failure_sample_redacts_secrets() {
+        let secret = format!("sk-{}", "test1234567890abcdef");
+        let sample = redacted_failure_sample(&format!("response contained {secret}"));
+        assert!(!sample.contains(&secret), "{sample}");
+        assert!(sample.contains("[REDACTED_SECRET]"), "{sample}");
+    }
+
+    #[test]
+    fn failure_sample_redacts_secrets_crossing_the_display_cap() {
+        let secret = format!("sk-{}", "test1234567890abcdef");
+        let input = format!("{}{secret}", "x".repeat(PLANNER_PARSE_FAILURE_SAMPLE_BYTES - 8));
+        let sample = redacted_failure_sample(&input);
+        assert!(!sample.contains("sk-test"), "partial secret crossed the display cap: {sample}");
+        assert!(sample.contains("[REDACT"), "the display cap must retain a redaction marker: {sample}");
+        assert!(sample.ends_with('…'), "the bounded display marker must remain: {sample}");
+    }
+
     #[test]
     fn bounded_failure_sample_respects_cap_and_char_boundaries() {
         let short = "short";

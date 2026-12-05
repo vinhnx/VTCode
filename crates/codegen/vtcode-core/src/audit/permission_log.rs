@@ -115,9 +115,11 @@ impl PermissionAuditLog {
     }
 
     /// Record a permission event
-    pub fn record(&mut self, event: PermissionEvent) -> Result<()> {
+    pub fn record(&mut self, mut event: PermissionEvent) -> Result<()> {
         use std::io::Write;
 
+        event.subject = vtcode_commons::sanitizer::redact_secrets(event.subject);
+        event.reason = vtcode_commons::sanitizer::redact_secrets(event.reason);
         let json = serde_json::to_string(&event).context("Failed to serialize permission event")?;
 
         let writer = self.writer_mut()?;
@@ -254,10 +256,11 @@ mod tests {
         let dir = TempDir::new()?;
         let mut log = PermissionAuditLog::new(dir.path().to_path_buf())?;
 
+        let secret = format!("sk-{}", "test1234567890abcdef");
         log.log_command_decision(
-            "cargo fmt",
+            &format!("cargo fmt --token {secret}"),
             PermissionDecision::Allowed,
-            "Allow list match",
+            &format!("Allow list match for {secret}"),
             Some(PathBuf::from("/usr/local/cargo")),
             Some("coder"),
             false,
@@ -265,6 +268,9 @@ mod tests {
 
         assert_eq!(log.event_count(), 1);
         assert!(log.log_path().exists());
+        let contents = fs::read_to_string(log.log_path())?;
+        assert!(!contents.contains(&secret), "permission audit leaked a secret: {contents}");
+        assert!(contents.contains("[REDACTED_SECRET]"), "{contents}");
         Ok(())
     }
 

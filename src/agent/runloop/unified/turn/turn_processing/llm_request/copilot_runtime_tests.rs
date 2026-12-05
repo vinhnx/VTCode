@@ -458,8 +458,8 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
     // If the test process already had the variable, an inherited value could
     // satisfy it even when forwarding is broken, so clear it first.
     let env = vtcode_commons::env_lock::lock();
-    let previous_token = std::env::var_os("ACP_TEST_TOKEN");
-    env.remove_var("ACP_TEST_TOKEN");
+    let previous_token = std::env::var_os("ACP_TEST_VALUE");
+    env.remove_var("ACP_TEST_VALUE");
     drop(env);
 
     let temp = TempDir::new().expect("temp workspace");
@@ -521,9 +521,9 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
         .handle_terminal_create(CopilotTerminalCreateRequest {
             session_id: "session-terminal".to_string(),
             command: "/usr/bin/printenv".to_string(),
-            args: vec!["ACP_TEST_TOKEN".to_string()],
+            args: vec!["ACP_TEST_VALUE".to_string()],
             env: vec![CopilotTerminalEnvVar {
-                name: "ACP_TEST_TOKEN".to_string(),
+                name: "ACP_TEST_VALUE".to_string(),
                 value: "vtcode-terminal-forwarded-a73".to_string(),
             }],
             cwd: None,
@@ -590,7 +590,7 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
     runtime_host.handle_terminal_output(&response.terminal_id).await.unwrap_err();
 
     let env = vtcode_commons::env_lock::lock();
-    env.restore_var("ACP_TEST_TOKEN", previous_token);
+    env.restore_var("ACP_TEST_VALUE", previous_token);
 }
 
 #[tokio::test]

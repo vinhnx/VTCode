@@ -83,7 +83,7 @@ async fn maybe_run_external_turn_complete_notify(
         .filter_map(|message| {
             let text = message.content.as_text();
             let trimmed = text.trim();
-            (!trimmed.is_empty()).then(|| trimmed.to_string())
+            (!trimmed.is_empty()).then(|| vtcode_commons::sanitizer::redact_secrets(trimmed.to_string()))
         })
         .rev()
         .take(4)
@@ -98,7 +98,7 @@ async fn maybe_run_external_turn_complete_notify(
                     message,
                 )
         })
-        .map(|message| message.content.as_text().trim().to_string())
+        .map(|message| vtcode_commons::sanitizer::redact_secrets(message.content.as_text().trim().to_string()))
         .filter(|text| !text.is_empty());
     let payload = serde_json::json!({
         "type": "agent-turn-complete",

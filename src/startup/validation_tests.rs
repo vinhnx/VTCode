@@ -31,6 +31,11 @@ fn save_workspace_config(workspace: &Path, config: &VTCodeConfig) {
     writeln!(file, "\n[workspace]\nuse_root_config = true").expect("write isolation marker");
 }
 
+fn save_user_config(config_root: &Path, config: &VTCodeConfig) {
+    fs::create_dir_all(config_root).expect("create user config root");
+    ConfigManager::save_config_to_path(config_root.join("vtcode.toml"), config).expect("save user config");
+}
+
 #[test]
 fn retention_warning_for_non_responses_model() {
     let mut cfg = VTCodeConfig::default();
@@ -634,7 +639,9 @@ async fn missing_codex_sidecar_falls_back_to_openai_and_persists_selection() {
     config.agent.codex_app_server.command = workspace.join("missing-codex").display().to_string();
     config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
     config.auth.openai.preferred_method = OpenAIPreferredMethod::ApiKey;
-    save_workspace_config(&workspace, &config);
+    let config_root = temp.path().join("user-config");
+    save_user_config(&config_root, &config);
+    env_guard.set_var("VTCODE_CONFIG", &config_root);
 
     // Workspace config cannot set the copilot command; use the env override.
     env_guard.set_var("VTCODE_COPILOT_COMMAND", workspace.join("missing-copilot").display().to_string());
@@ -678,7 +685,9 @@ async fn missing_codex_sidecar_falls_back_to_copilot_when_openai_is_unavailable(
     config.agent.codex_app_server.command = workspace.join("missing-codex").display().to_string();
     config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
     config.auth.openai.preferred_method = OpenAIPreferredMethod::Chatgpt;
-    save_workspace_config(&workspace, &config);
+    let config_root = temp.path().join("user-config");
+    save_user_config(&config_root, &config);
+    env_guard.set_var("VTCODE_CONFIG", &config_root);
 
     // Workspace config cannot set the copilot command; use the env override.
     env_guard.set_var("VTCODE_COPILOT_COMMAND", fake_copilot.display().to_string());
@@ -712,7 +721,9 @@ async fn missing_codex_sidecar_without_fallback_reports_actionable_error() {
     config.agent.codex_app_server.command = workspace.join("missing-codex").display().to_string();
     config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
     config.auth.openai.preferred_method = OpenAIPreferredMethod::Chatgpt;
-    save_workspace_config(&workspace, &config);
+    let config_root = temp.path().join("user-config");
+    save_user_config(&config_root, &config);
+    env_guard.set_var("VTCODE_CONFIG", &config_root);
 
     // Workspace config cannot set the copilot command; use the env override.
     env_guard.set_var("VTCODE_COPILOT_COMMAND", workspace.join("missing-copilot").display().to_string());

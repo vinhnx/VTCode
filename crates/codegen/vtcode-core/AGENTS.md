@@ -15,7 +15,8 @@ Paths are under `src/`. `core/agent/` runtime, event recording, runner, request 
 - Re-export public APIs from `lib.rs`, keep constants in `config::constants`, providers in `vtcode-llm`, WebMCP in `vtcode-webmcp`.
 - Tool names come from `config::constants::tools` (re-export of `vtcode-commons::tool_types::tool_names`); wire `type` values from `vtcode-exec-events::wire_type`/`ThreadEvent::wire_name()`. No raw identity literals.
 - Session event sinks are authoritative: preserve ordering, fail closed on saturation, and write recovery/final messages through the canonical `ThreadEvent` path rather than history-only writes.
-- Pipe, PTY, and MCP stdio children inherit filtered environment policy through the sandbox-aware launch APIs; never bypass them.
+- Pipe/PTY/Code Mode/MCP children filter credential env vars; overrides cannot re-add them.
+- MCP auto-connects only user plugins; workspace plugins need trusted config. `history.persistence = "none"` uses ephemeral events and disables trajectory/ATIF/Open Responses.
 - Workspace-controlled lifecycle hooks gate the whole engine until the exact command-set digest is approved; build with `new_with_session_gated` and never add a bypass.
 - `apply_patch` validates the turn cwd and every target against the session workspace with symlink-aware containment before mutation, and plugin MCP `command`/`cwd` are never re-resolved at spawn time.
 - Request-time history normalization and tool-result clearing are request-only: never mutate durable session history or `ThreadEvent`s, and keep native provider replay windows unpruned.

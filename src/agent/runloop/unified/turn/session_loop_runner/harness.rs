@@ -23,36 +23,47 @@ pub(super) async fn initialize_harness(
     live_event_sender: Option<vtcode_desktop_protocol::LiveEventSender>,
 ) -> Result<Option<HarnessEventEmitter>> {
     let harness_config = vt_cfg.map(|cfg| cfg.agent.harness.clone()).unwrap_or_default();
-    let legacy_path = harness_config
-        .event_log_path
-        .as_deref()
-        .filter(|path| !path.trim().is_empty())
-        .map(|path| resolve_event_log_path(path, turn_run_id));
+    let persistence_enabled = vtcode_core::utils::session_archive::history_persistence_enabled();
+    let legacy_path = persistence_enabled
+        .then(|| {
+            harness_config
+                .event_log_path
+                .as_deref()
+                .filter(|path| !path.trim().is_empty())
+                .map(|path| resolve_event_log_path(path, turn_run_id))
+        })
+        .flatten();
 
-    // Canonical persistence is mandatory. Setup errors propagate instead of
-    // silently downgrading the run to an unpersisted session.
-    let emitter = HarnessEventEmitter::new_async(workspace, &turn_run_id.0, legacy_path).await?;
+    // `history.persistence = "none"` selects an ephemeral emitter: live desktop
+    // consumers still work, but no canonical session artifact is created.
+    let emitter = if persistence_enabled {
+        HarnessEventEmitter::new_async(workspace, &turn_run_id.0, legacy_path).await?
+    } else {
+        HarnessEventEmitter::new_async_ephemeral(workspace, &turn_run_id.0).await?
+    };
     if let Some(sender) = live_event_sender {
         emitter.attach_live_event_stream(sender)?;
     }
 
-    let session_derived = vtcode_memory::session_directory(workspace, &turn_run_id.0).join("derived");
-    let features = FeatureSet::from_config(vt_cfg);
-    if features.open_responses.emit_events {
-        let open_responses_config = vt_cfg.map(|cfg| cfg.agent.open_responses.clone()).unwrap_or_default();
-        let output_path = session_derived.join("open-responses.jsonl");
-        if let Err(error) = emitter
-            .enable_open_responses_async(open_responses_config, model, Some(output_path.clone()))
-            .await
-        {
-            tracing::warn!(target: "vtcode.harness", phase = "open_responses_setup", path = %output_path.display(), error = %error, "Open Responses setup failed");
+    if persistence_enabled {
+        let session_derived = vtcode_memory::session_directory(workspace, &turn_run_id.0).join("derived");
+        let features = FeatureSet::from_config(vt_cfg);
+        if features.open_responses.emit_events {
+            let open_responses_config = vt_cfg.map(|cfg| cfg.agent.open_responses.clone()).unwrap_or_default();
+            let output_path = session_derived.join("open-responses.jsonl");
+            if let Err(error) = emitter
+                .enable_open_responses_async(open_responses_config, model, Some(output_path.clone()))
+                .await
+            {
+                tracing::warn!(target: "vtcode.harness", phase = "open_responses_setup", path = %output_path.display(), error = %error, "Open Responses setup failed");
+            }
         }
-    }
 
-    if vt_cfg.is_some_and(|cfg| cfg.telemetry.atif_enabled) {
-        let atif_path = session_derived.join("atif-trajectory.json");
-        if let Err(error) = emitter.enable_atif(model, atif_path.clone()) {
-            tracing::warn!(target: "vtcode.harness", phase = "atif_setup", path = %atif_path.display(), error = %error, "ATIF setup failed");
+        if vt_cfg.is_some_and(|cfg| cfg.telemetry.atif_enabled) {
+            let atif_path = session_derived.join("atif-trajectory.json");
+            if let Err(error) = emitter.enable_atif(model, atif_path.clone()) {
+                tracing::warn!(target: "vtcode.harness", phase = "atif_setup", path = %atif_path.display(), error = %error, "ATIF setup failed");
+            }
         }
     }
 
@@ -71,6 +82,9 @@ pub(super) async fn initialize_harness(
 /// Spawned after `initialize_session_ui` so a large `.vtcode/sessions` tree never delays
 /// the first frame. Failures are logged and non-fatal.
 pub(super) async fn run_harness_retention(workspace: &Path, vt_cfg: Option<&VTCodeConfig>, turn_run_id: &TurnRunId) {
+    if !vtcode_core::utils::session_archive::history_persistence_enabled() {
+        return;
+    }
     let harness_config = vt_cfg.map(|cfg| cfg.agent.harness.clone()).unwrap_or_default();
     if let Some(log_path) = harness_config
         .event_log_path

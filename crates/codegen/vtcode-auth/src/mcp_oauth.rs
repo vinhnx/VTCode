@@ -70,11 +70,7 @@ impl Default for McpOAuthConfig {
 /// here so a `javascript:`/`data:`/shell-metachar URL fails at prepare time,
 /// never at `webbrowser::open` or `reqwest` time.
 fn validate_endpoint_url(what: &str, provider_name: &str, raw: &str) -> Result<Url> {
-    let parsed = Url::parse(raw).with_context(|| format!("MCP provider '{provider_name}' has an invalid {what}"))?;
-    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-        bail!("MCP provider '{provider_name}' {what} must be an http(s) URL with a host");
-    }
-    Ok(parsed)
+    vtcode_commons::validation::validate_secure_http_url(raw, &format!("MCP provider '{provider_name}' {what}"))
 }
 
 impl McpOAuthConfig {
@@ -589,6 +585,8 @@ mod tests {
             ("authorization_url", "data:text/html,<script>alert(1)</script>"),
             ("token_url", "file:///etc/passwd"),
             ("token_url", "vbscript:msgbox(1)"),
+            ("token_url", "http://example.com/token"),
+            ("authorization_url", "http://example.com/auth"),
         ] {
             let mut bad = config.clone();
             if field == "authorization_url" {
@@ -597,7 +595,12 @@ mod tests {
                 bad.token_url = url.to_string();
             }
             let error = bad.validate("demo").expect_err("dangerous scheme must fail validation");
-            assert!(format!("{error:#}").contains("must be an http(s) URL"), "unexpected error for {url}: {error:#}");
+            let message = format!("{error:#}");
+            if url.starts_with("http://") {
+                assert!(message.contains("HTTPS"), "unexpected error for {url}: {message}");
+            } else {
+                assert!(message.contains("http(s) URL"), "unexpected error for {url}: {message}");
+            }
         }
         config.token_url = "http://127.0.0.1:1/token".to_string();
         config.validate("demo").expect("loopback http stays allowed");
@@ -609,7 +612,7 @@ mod tests {
         let error = service
             .prepare_login_for_resource("demo", &sample_config(), "javascript:alert(1)")
             .expect_err("dangerous resource scheme must fail");
-        assert!(format!("{error:#}").contains("must be an http(s) URL"), "unexpected error: {error:#}");
+        assert!(format!("{error:#}").contains("http(s) URL"), "unexpected error: {error:#}");
     }
 
     #[test]

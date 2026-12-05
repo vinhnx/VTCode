@@ -235,95 +235,12 @@ fn reject_unexpected_fields(
 }
 
 fn validate_remote_url(url: &str) -> Result<(), String> {
-    // Schemes are case-insensitive per RFC; compare case-folded prefixes.
-    let (scheme, rest) = if url.get(..8).is_some_and(|prefix| prefix.eq_ignore_ascii_case("https://")) {
-        ("https", url.get(8..).unwrap_or_default())
-    } else if url.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://")) {
-        ("http", url.get(7..).unwrap_or_default())
-    } else {
-        return Err("url must be absolute http or https".into());
-    };
-    if rest.is_empty() {
-        return Err("url must have a host".into());
-    }
-    if url.contains('#') {
+    let parsed =
+        vtcode_commons::validation::validate_secure_http_url(url, "url").map_err(|error| format!("{error:#}"))?;
+    if parsed.fragment().is_some() {
         return Err("url must not contain a fragment".into());
     }
-    // Authority is up to the first /, ?, or end. `/` and `?` are ASCII so the
-    // byte index is always a char boundary; use `get` to stay clippy-clean.
-    let authority_end = rest.find(['/', '?']).unwrap_or(rest.len());
-    let Some(authority) = rest.get(..authority_end) else {
-        return Err("url must have a host".into());
-    };
-    if authority.is_empty() {
-        return Err("url must have a host".into());
-    }
-    if authority.contains('@') {
-        return Err("url must not contain user information".into());
-    }
-    // Host without port and without IPv6 brackets.
-    let host_port = authority;
-    let host = if let Some(stripped) = host_port.strip_prefix('[') {
-        let Some(close) = stripped.find(']') else {
-            return Err("url has malformed IPv6 host".into());
-        };
-        let Some(inside) = stripped.get(..close) else {
-            return Err("url has malformed IPv6 host".into());
-        };
-        let Some(after) = stripped.get(close + 1..) else {
-            return Err("url has malformed host".into());
-        };
-        if !after.is_empty() && !after.starts_with(':') {
-            return Err("url has malformed host".into());
-        }
-        inside
-    } else {
-        host_port.split(':').next().unwrap_or_default()
-    };
-    if host.is_empty() {
-        return Err("url must have a host".into());
-    }
-    if scheme == "http" && !is_loopback_host(host) {
-        return Err("http url must use localhost or a loopback IP".into());
-    }
     Ok(())
-}
-
-fn is_loopback_host(host: &str) -> bool {
-    let lower = host.to_ascii_lowercase();
-    if lower == "localhost" {
-        return true;
-    }
-    if is_loopback_ipv4(&lower) {
-        return true;
-    }
-    // IPv6 loopback is exactly ::1 (compressed) or its expanded form.
-    if lower == "::1" || lower == "0:0:0:0:0:0:0:1" {
-        return true;
-    }
-    false
-}
-
-fn is_loopback_ipv4(host: &str) -> bool {
-    let mut parts = host.split('.');
-    let Some(first) = parts.next() else {
-        return false;
-    };
-    if first != "127" {
-        return false;
-    }
-    for _ in 0..3 {
-        let Some(part) = parts.next() else {
-            return false;
-        };
-        if part.is_empty() || part.len() > 3 || !part.bytes().all(|b| b.is_ascii_digit()) {
-            return false;
-        }
-        if part.parse::<u8>().is_err() {
-            return false;
-        }
-    }
-    parts.next().is_none()
 }
 
 fn validate_headers(headers: &HashMap<String, String>, server: &str) -> Result<(), ServerConfigError> {

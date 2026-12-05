@@ -12,6 +12,16 @@ fn peer_cache_config_is_bounded_fail_closed_and_partitioned() {
 }
 
 #[test]
+fn endpoint_logging_removes_userinfo_query_and_fragment() {
+    let redacted = RmcpClient::redacted_endpoint_for_log(
+        "https://user:password@example.com/mcp?access_token=secret-value#fragment",
+    );
+    assert_eq!(redacted, "https://example.com/mcp");
+    assert!(!redacted.contains("password"));
+    assert!(!redacted.contains("secret-value"));
+}
+
+#[test]
 fn discover_preferred_versions_exclude_unsupported_draft_and_remain_newest_first() {
     let versions: Vec<&str> = DISCOVER_PREFERRED_VERSIONS
         .iter()

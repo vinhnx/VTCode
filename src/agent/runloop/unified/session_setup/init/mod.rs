@@ -30,7 +30,7 @@ use vtcode_core::core::agent::state::recover_history_from_crash;
 use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::llm::factory::{ProviderConfig, create_provider_with_config, infer_provider};
 use vtcode_core::llm::provider as uni;
-use vtcode_core::mcp::plugin_providers::discover_plugin_mcp_providers;
+use vtcode_core::mcp::plugin_providers::discover_trusted_plugin_mcp_providers;
 
 use vtcode_commons::VtCodePaths;
 use vtcode_core::models::ModelId;
@@ -507,7 +507,7 @@ pub(crate) fn session_mcp_config(
         .map(|agent| primary_agent_mcp_config(cfg, agent))
         .unwrap_or_else(|| cfg.mcp.clone());
 
-    let plugin_providers = discover_plugin_mcp_providers(workspace_root);
+    let plugin_providers = discover_trusted_plugin_mcp_providers(workspace_root);
     let plugin_provider_count = plugin_providers.len();
     if !plugin_providers.is_empty() {
         mcp_config.providers.extend(plugin_providers);

@@ -390,6 +390,18 @@ impl RmcpClient {
         })
     }
 
+    fn redacted_endpoint_for_log(url: &str) -> String {
+        let Ok(mut parsed) = Url::parse(url) else {
+            return "<invalid>".to_string();
+        };
+        if parsed.set_username("").is_err() || parsed.set_password(None).is_err() {
+            return "<invalid>".to_string();
+        }
+        parsed.set_query(None);
+        parsed.set_fragment(None);
+        sanitize_provider_diagnostic(parsed.to_string())
+    }
+
     pub(super) async fn new_streamable_http_client(
         provider_name: String,
         url: &str,
@@ -402,7 +414,7 @@ impl RmcpClient {
             config = config.auth_header(token);
         }
 
-        info!("Connecting to MCP HTTP provider '{}' at {}", provider_name, url);
+        info!("Connecting to MCP HTTP provider '{}' at {}", provider_name, Self::redacted_endpoint_for_log(url));
 
         let mut client_builder = rmcp_reqwest::Client::builder();
         if !headers.is_empty() {

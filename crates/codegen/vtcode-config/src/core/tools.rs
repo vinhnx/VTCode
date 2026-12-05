@@ -138,11 +138,20 @@ pub struct CodeModeConfig {
     /// config at runtime.
     #[serde(default = "default_code_mode_enabled")]
     pub enabled: bool,
+
+    /// Persist a redacted Code Mode audit record. Default `false`; exact
+    /// generated code and tool arguments stay in memory unless explicitly
+    /// requested for diagnostics.
+    #[serde(default)]
+    pub audit_enabled: bool,
 }
 
 impl Default for CodeModeConfig {
     fn default() -> Self {
-        Self { enabled: default_code_mode_enabled() }
+        Self {
+            enabled: default_code_mode_enabled(),
+            audit_enabled: false,
+        }
     }
 }
 

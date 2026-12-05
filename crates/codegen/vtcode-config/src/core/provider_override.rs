@@ -59,10 +59,16 @@ impl ProviderOverrideConfig {
                 return Err(format!("providers[{provider_name}]: duplicate model `{trimmed}`"));
             }
         }
-        if let Some(base_url) = &self.base_url
-            && base_url.trim().is_empty()
-        {
-            return Err(format!("providers[{provider_name}]: `base_url` must not be empty"));
+        if let Some(base_url) = &self.base_url {
+            if base_url.trim().is_empty() {
+                return Err(format!("providers[{provider_name}]: `base_url` must not be empty"));
+            }
+            if let Err(error) = vtcode_commons::validation::validate_secure_http_url(
+                base_url,
+                &format!("providers[{provider_name}].base_url"),
+            ) {
+                return Err(format!("{error:#}"));
+            }
         }
         if let Some(api_key_env) = &self.api_key_env
             && api_key_env.trim().is_empty()
@@ -120,6 +126,24 @@ mod tests {
         };
         let err = config.validate("test-provider").expect_err("blank base_url should fail");
         assert!(err.contains("`base_url` must not be empty"));
+    }
+
+    #[test]
+    fn validate_requires_tls_for_remote_base_url() {
+        let remote_http = ProviderOverrideConfig {
+            models: vec!["model-a".to_string()],
+            base_url: Some("http://example.com/v1".to_string()),
+            api_key_env: None,
+        };
+        let error = remote_http.validate("test-provider").expect_err("remote HTTP must fail");
+        assert!(error.contains("HTTPS"), "{error}");
+
+        let loopback_http = ProviderOverrideConfig {
+            models: vec!["model-a".to_string()],
+            base_url: Some("http://127.0.0.1:8080/v1".to_string()),
+            api_key_env: None,
+        };
+        loopback_http.validate("test-provider").expect("loopback HTTP stays allowed");
     }
 
     #[test]

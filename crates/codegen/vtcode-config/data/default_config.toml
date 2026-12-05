@@ -224,6 +224,12 @@ exec_command = "prompt"           # Run commands; pipe-first by default, set tty
 write_stdin = "prompt"            # Send input to active command sessions
 code_search = "allow"             # Advanced bounded literal search with query-led filters
 
+# Experimental agent-written snippet execution (off by default).
+[tools.code_mode]
+enabled = false
+# Audit records are redacted and owner-only, but remain off unless requested.
+audit_enabled = false
+
 # Keyless DuckDuckGo search; full-page web_fetch remains separately authorized.
 [tools.web_search]
 provider = "duckduckgo"
@@ -605,14 +611,8 @@ show_provider_names = true
 sequential-thinking = "sequential-thinking"
 context7 = "context7"
 
-# MCP provider configuration - External services that connect via MCP
-[[mcp.providers]]
-name = "time"
-command = "uvx"
-args = ["mcp-server-time"]
-enabled = true
-max_concurrent_requests = 3
-[mcp.providers.env]
+# MCP providers are intentionally omitted. Add servers in user/system config
+# after reviewing their endpoint, credential selectors, and command permissions.
 
 # Agent Client Protocol (ACP) - IDE integration
 [acp]

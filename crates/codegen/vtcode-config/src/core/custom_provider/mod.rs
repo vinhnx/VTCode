@@ -538,6 +538,12 @@ impl CustomProviderConfig {
         if self.base_url.trim().is_empty() {
             return Err(format!("custom_providers[{}]: `base_url` must not be empty", self.name));
         }
+        if let Err(error) = vtcode_commons::validation::validate_secure_http_url(
+            &self.base_url,
+            &format!("custom_providers[{}].base_url", self.name),
+        ) {
+            return Err(format!("{error:#}"));
+        }
 
         if self.context_window == Some(0) {
             return Err(format!("custom_providers[{}]: `context_window` must be greater than 0", self.name));

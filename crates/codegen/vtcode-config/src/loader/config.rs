@@ -351,6 +351,10 @@ impl VTCodeConfig {
 
         self.webmcp.validate().context("Invalid webmcp configuration")?;
 
+        for provider in &self.mcp.providers {
+            provider.validate().context("Invalid mcp.providers configuration")?;
+        }
+
         self.computer_use.validate().context("Invalid computer_use configuration")?;
 
         self.permissions.validate().context("Invalid permissions configuration")?;

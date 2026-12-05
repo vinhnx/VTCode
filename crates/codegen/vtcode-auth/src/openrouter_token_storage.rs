@@ -53,6 +53,16 @@ impl OpenRouterTokenStorage {
         };
 
         self.save(&token, mode).context("failed to migrate legacy openrouter token")?;
+        if self
+            .backend
+            .load_json_exact_with_mode::<OpenRouterToken>(effective_mode)?
+            .is_none()
+        {
+            anyhow::bail!("failed to verify migrated openrouter token before removing legacy credentials");
+        }
+        if let Err(error) = clear_legacy_token_file() {
+            tracing::warn!(%error, "failed to remove legacy openrouter token after migration");
+        }
         Ok(Some(token))
     }
 

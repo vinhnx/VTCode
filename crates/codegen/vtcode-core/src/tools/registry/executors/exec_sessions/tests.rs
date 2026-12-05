@@ -54,6 +54,32 @@ async fn pipe_environment_uses_configured_search_paths_and_overrides() -> anyhow
     Ok(())
 }
 
+#[tokio::test]
+#[serial_test::serial]
+async fn pipe_environment_filters_inherited_and_overridden_secrets() -> anyhow::Result<()> {
+    use vtcode_commons::env_lock;
+
+    let env_guard = env_lock::lock();
+    let previous_token = std::env::var_os("VTCODE_TEST_INHERITED_TOKEN");
+    let previous_ordinary = std::env::var_os("VTCODE_TEST_ORDINARY_VALUE");
+    env_guard.set_var("VTCODE_TEST_INHERITED_TOKEN", "inherited-secret-value");
+    env_guard.set_var("VTCODE_TEST_ORDINARY_VALUE", "ordinary-value");
+    let workspace = tempfile::tempdir()?;
+    let registry = super::ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let mut overrides = hashbrown::HashMap::new();
+    overrides.insert("VTCODE_TEST_OVERRIDE_PASSWORD".to_string(), "override-secret-value".to_string());
+    overrides.insert("VTCODE_TEST_OVERRIDE_SAFE".to_string(), "override-safe-value".to_string());
+
+    let env = registry.build_pipe_session_env("/bin/sh", overrides);
+    assert!(!env.contains_key("VTCODE_TEST_INHERITED_TOKEN"));
+    assert!(!env.contains_key("VTCODE_TEST_OVERRIDE_PASSWORD"));
+    assert_eq!(env.get("VTCODE_TEST_ORDINARY_VALUE").map(String::as_str), Some("ordinary-value"));
+    assert_eq!(env.get("VTCODE_TEST_OVERRIDE_SAFE").map(String::as_str), Some("override-safe-value"));
+    env_guard.restore_var("VTCODE_TEST_INHERITED_TOKEN", previous_token);
+    env_guard.restore_var("VTCODE_TEST_ORDINARY_VALUE", previous_ordinary);
+    Ok(())
+}
+
 #[cfg(unix)]
 struct PipePeekFixture {
     registry: super::ToolRegistry,

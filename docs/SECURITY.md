@@ -68,7 +68,8 @@ VT Code includes several built-in security features:
   `.vtcode` in the repository) never run at session start or during lifecycle events until you explicitly approve the
   exact command set for that workspace; any change to those commands invalidates the approval and is skipped until
   reviewed
-- **PII Protection**: Automatic tokenization of sensitive data in code execution
+- **Sensitive-data redaction**: Secret-shaped values are redacted at tool-output, history, trajectory, diagnostic, and crash-report boundaries. General PII tokenization is available only through the legacy SDK IPC helper and is not enabled in the primary agent tool path.
+- **Repository privacy boundary**: Repository-controlled config cannot relax trusted persistence/audit/checkpoint settings, opt into debug or trajectory exports, or redirect diagnostic export paths.
 - **Token Management**: Secure handling of API keys and authentication tokens
 
 ## CI/CD Security Controls

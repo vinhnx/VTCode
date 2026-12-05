@@ -65,6 +65,20 @@ fn detached_exec_progress_and_completion_follow_the_launch_item() {
     assert_eq!(completed_lines, 1, "the detached session must close its output item exactly once");
 }
 
+#[tokio::test]
+async fn ephemeral_emitter_does_not_create_session_store() {
+    let temp = TempDir::new().expect("temp dir");
+    let turn = TurnRunId("ephemeral-session".to_string());
+    let emitter = HarnessEventEmitter::new_async_ephemeral(temp.path(), &turn.0)
+        .await
+        .expect("ephemeral emitter");
+    emitter
+        .emit(ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id: turn.0.clone() }))
+        .expect("emit live event");
+    emitter.finish().await.expect("finish ephemeral emitter");
+    assert!(!temp.path().join(".vtcode/sessions").exists(), "ephemeral mode must not persist events");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn yielded_verification_exit_reaches_live_events_without_a_poll() {
