@@ -1,4 +1,8 @@
 
 # cargo-vet audits file
 
-[audits]
+[[audits.rustls]]
+who = "vinhnx"
+criteria = "safe-to-deploy"
+delta = "0.23.46 -> 0.23.48"
+notes = "Reviewed the full 0.23.46->0.23.48 delta: no new unsafe code or ambient capabilities. PQ KEX is now unconditional and ordered X25519MLKEM768, SECP384R1, X25519, SECP256R1; ring is deprecated. Record writes now fail closed after traffic-key confidentiality exhaustion instead of silently dropping plaintext. QUIC validates the AES-128 initial suite and rejects handshake fragments spanning packet-number spaces. VT Code uses the aws-lc-rs provider and does not expose QUIC."

@@ -17,10 +17,11 @@ contents.
 
 ### Transport cryptography
 
-In normal VT Code startup, the aws-lc-rs Rustls provider makes outbound HTTPS/WSS connections (LLM providers, MCP,
-updates) prefer `X25519MLKEM768`, the hybrid key exchange combining X25519 with ML-KEM-768. A hybrid exchange stays
-secure if either half holds, and falls back to classical X25519 when the peer does not offer it. This limits
-harvest-now-decrypt-later exposure of prompts and source code while preserving endpoint interoperability. This is the
+VT Code pins Rustls 0.23.48 or newer. In normal startup, the aws-lc-rs Rustls provider makes outbound HTTPS/WSS
+connections (LLM providers, MCP, updates) prefer `X25519MLKEM768`, the hybrid key exchange combining X25519 with
+ML-KEM-768. A hybrid exchange stays secure if either half holds, and falls back to classical X25519 when the peer
+does not offer it. This limits harvest-now-decrypt-later exposure of prompts and source code while preserving endpoint
+interoperability. This is the
 default `security.post_quantum_tls = "prefer"` policy. Under `prefer`, an embedder-installed process default remains
 in place for clients using Rustls's default provider; OpenAI WebSocket uses the shared aws-lc-rs per-connection
 provider. To reject classical key exchange and AES-128-only cipher suites, opt in.
@@ -37,6 +38,11 @@ cannot negotiate those algorithms; a Rustls provider installed by an embedder mu
 constraints or startup fails. Repository-controlled workspace/project config cannot set this process-wide policy.
 Rustls installs its process-wide provider once, so changing this policy requires a restart. The OpenAI WebSocket
 transport uses the same policy with its per-connection provider.
+
+VT Code's own Rustls dependency does not enable the deprecated `ring` provider. Direct `ring` uses are limited to
+AES-GCM, HMAC, and CSPRNG operations; reqwest 0.12 can still enable the provider transitively, and the startup
+installation above ensures it does not select the TLS provider. These uses do not weaken this policy. RustSec
+advisories and dependency audits run in CI via `cargo-deny` and `cargo audit`.
 
 This setting constrains key exchange and symmetric encryption; it does not require peers to authenticate with ML-DSA.
 The pinned aws-lc-rs provider can verify ML-DSA-44/65/87 certificate signatures when the peer and trust chain use them,

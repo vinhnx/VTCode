@@ -16,6 +16,9 @@ audit-as-crates-io = true
 [policy.crossterm]
 audit-as-crates-io = true
 
+[policy.gpui-component]
+audit-as-crates-io = false
+
 [policy.gpui-pre-macos]
 audit-as-crates-io = true
 
@@ -44,6 +47,9 @@ audit-as-crates-io = false
 audit-as-crates-io = false
 
 [policy.vtcode-commons]
+audit-as-crates-io = false
+
+[policy.vtcode-computer-use]
 audit-as-crates-io = false
 
 [policy.vtcode-config]
@@ -86,6 +92,9 @@ audit-as-crates-io = false
 audit-as-crates-io = false
 
 [policy.vtcode-threads]
+audit-as-crates-io = false
+
+[policy.vtcode-tui-runtime]
 audit-as-crates-io = false
 
 [policy.vtcode-ui]

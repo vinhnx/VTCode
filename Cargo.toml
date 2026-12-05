@@ -63,8 +63,8 @@ tracing = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
 compact_str = { version = "0.10", features = ["serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "stream"] }
-# prefer-post-quantum makes aws-lc-rs offer X25519MLKEM768 first; classical fallback remains enabled.
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring", "std", "tls12", "prefer-post-quantum"] }
+# Rustls 0.23.48 always prefers PQ key exchange with aws-lc-rs; do not enable its deprecated ring provider.
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"] }
 assert_fs = "1.1"
 futures = "0.3"
 http = "1"
