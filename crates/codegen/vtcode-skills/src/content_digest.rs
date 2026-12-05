@@ -27,11 +27,27 @@ pub const MAX_DIGEST_BYTES: u64 = 32 * 1024 * 1024;
 /// Maximum directory nesting below the skill root.
 pub const MAX_DIGEST_DEPTH: usize = 16;
 
+/// A skill fingerprint plus the exact `SKILL.md` bytes it covered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillContentSnapshot {
+    /// Same value as [`skill_content_digest`].
+    pub digest: String,
+    /// The root `SKILL.md` bytes hashed into `digest`, if the skill has one.
+    pub skill_md: Option<Vec<u8>>,
+}
+
 /// Compute a stable SHA-256 fingerprint of the skill rooted at `skill_dir`.
 ///
 /// The result is a 64-character lowercase hex string. It is independent of
 /// directory iteration order and of the absolute location of `skill_dir`.
 pub fn skill_content_digest(skill_dir: &Path) -> Result<String> {
+    skill_content_snapshot(skill_dir).map(|snapshot| snapshot.digest)
+}
+
+/// Fingerprint the skill and keep the `SKILL.md` bytes that were hashed, so a
+/// caller can check what a loader parsed against exactly the reviewed bytes
+/// instead of re-reading a file that may have changed since.
+pub fn skill_content_snapshot(skill_dir: &Path) -> Result<SkillContentSnapshot> {
     let root_meta = fs::symlink_metadata(skill_dir)
         .with_context(|| format!("failed to stat skill directory {}", skill_dir.display()))?;
     if !root_meta.is_dir() {
@@ -39,6 +55,7 @@ pub fn skill_content_digest(skill_dir: &Path) -> Result<String> {
     }
 
     let mut entries: Vec<String> = Vec::new();
+    let mut skill_md = None;
     let mut total_bytes: u64 = 0;
     let mut pending: Vec<(PathBuf, usize)> = vec![(skill_dir.to_path_buf(), 0)];
 
@@ -71,6 +88,9 @@ pub fn skill_content_digest(skill_dir: &Path) -> Result<String> {
                 }
                 let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
                 entries.push(format!("{relative}\0file\0{}", calculate_sha256(&bytes)));
+                if relative == "SKILL.md" {
+                    skill_md = Some(bytes);
+                }
             } else {
                 // Sockets, FIFOs, and devices have no stable content to review.
                 bail!("skill {} contains unsupported entry {relative}", skill_dir.display());
@@ -79,7 +99,10 @@ pub fn skill_content_digest(skill_dir: &Path) -> Result<String> {
     }
 
     entries.sort_unstable();
-    Ok(calculate_sha256(entries.join("\n").as_bytes()))
+    Ok(SkillContentSnapshot {
+        digest: calculate_sha256(entries.join("\n").as_bytes()),
+        skill_md,
+    })
 }
 
 /// Forward-slash relative path, so the digest is identical across platforms.
@@ -105,6 +128,15 @@ mod tests {
         fs::write(skill.join("SKILL.md"), "---\nname: demo\n---\nbody\n").expect("write SKILL.md");
         fs::write(skill.join("scripts/run.sh"), "echo hi\n").expect("write script");
         temp
+    }
+
+    #[test]
+    fn snapshot_keeps_the_hashed_skill_md_bytes() {
+        let temp = skill_fixture();
+        let skill = temp.path().join("demo");
+        let snapshot = skill_content_snapshot(&skill).expect("snapshot");
+        assert_eq!(snapshot.digest, skill_content_digest(&skill).expect("digest"));
+        assert_eq!(snapshot.skill_md.as_deref(), Some(b"---\nname: demo\n---\nbody\n".as_slice()));
     }
 
     #[test]

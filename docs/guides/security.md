@@ -290,9 +290,10 @@ honored only for that skill at that content. The digest covers every file in the
 never followed), so a different skill, or the same skill after any edit to its `SKILL.md` or bundled scripts, prompts
 again. **Allow for Session** grants are scoped the same way. Legacy tool-level `load_skill` and name-only
 `load_skill:<name>` approvals do not grant this exemption, and a skill that cannot be resolved or hashed always prompts.
-Every approval, one-off or saved, also pins the digest it reviewed: `load_skill` re-fingerprints the skill after reading
-it and refuses to activate it if the content changed while the prompt was open, asking the agent to call it again so the
-new content gets its own review.
+Every approval, one-off or saved, also pins the digest it reviewed: after reading the skill, `load_skill`
+re-fingerprints it and requires the manifest and instructions it parsed to equal those in the exact `SKILL.md` bytes the
+matching digest covers. A skill changed while the prompt was open, or changed and reverted while it was being read, is
+refused, and the agent is asked to call `load_skill` again so the new content gets its own review.
 
 For a demonstrably safe, read-only shell command (a learned family such as `sed -n <range> <path>`, `find <dir>`, or a
 write-free `awk <program> <path>`), **Always approve** and **Allow for Session** are scoped to the family rather than the
