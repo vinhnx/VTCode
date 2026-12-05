@@ -193,7 +193,7 @@ pub(crate) fn tool_outcome_observation_event(
     )
 }
 
-pub(super) fn harness_event_with_duration(
+fn harness_event_with_duration(
     event: HarnessEventKind,
     message: Option<String>,
     path: Option<String>,

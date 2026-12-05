@@ -73,7 +73,7 @@ pub(super) fn planning_finalize_notice(outcome: PlanningRecoveryOutcome) -> &'st
 }
 
 /// Outcome of the best-effort salvaged-plan persistence in plan-mode recovery.
-pub(super) struct SalvagedPlanPersistence {
+struct SalvagedPlanPersistence {
     /// The salvaged prose, kept only when persistence passed the readiness gate.
     persisted_salvage: Option<String>,
     /// The recovered `<proposed_plan>` text, when one was persisted.
@@ -85,7 +85,7 @@ pub(super) struct SalvagedPlanPersistence {
 /// Best-effort persistence of a salvaged `<proposed_plan>`: write failures are
 /// logged and never dead-end the turn, and the salvaged prose is only surfaced
 /// when persistence passed the readiness gate.
-pub(super) async fn persist_salvaged_plan(
+async fn persist_salvaged_plan(
     plan_state: Option<&PlanningWorkflowState>,
     salvaged_text: Option<&str>,
 ) -> SalvagedPlanPersistence {
@@ -312,7 +312,7 @@ pub(in super::super) async fn complete_turn_after_failed_tool_free_recovery_with
 /// Push an `Assistant` `FinalAnswer` message only if the tail of
 /// `working_history` does not already contain the same fallback text, so
 /// repeated recovery attempts don't stack duplicate final answers.
-pub(super) fn push_final_answer_if_absent(working_history: &mut Vec<uni::Message>, text: &str) {
+fn push_final_answer_if_absent(working_history: &mut Vec<uni::Message>, text: &str) {
     let already_present = working_history.iter().rev().take(3).any(|message| {
         message.role == uni::MessageRole::Assistant
             && message.phase == Some(uni::AssistantPhase::FinalAnswer)

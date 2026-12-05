@@ -25,7 +25,7 @@ pub(super) fn redacted_failure_sample(text: &str) -> String {
     bounded_failure_sample(&vtcode_commons::sanitizer::sanitize_provider_diagnostic(text.trim()))
 }
 
-pub(super) fn log_parse_failure(text: &str, parse_error: &Error) {
+fn log_parse_failure(text: &str, parse_error: &Error) {
     let sample = redacted_failure_sample(text);
     tracing::warn!(sample = %sample, error = %parse_error, "structured harness response failed to parse");
 }
@@ -41,7 +41,7 @@ where
     parsed
 }
 
-pub(super) fn parse_json_payload<T>(text: &str) -> Result<T>
+fn parse_json_payload<T>(text: &str) -> Result<T>
 where
     T: for<'de> Deserialize<'de>,
 {
