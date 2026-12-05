@@ -137,7 +137,7 @@ async fn pre_tool_use_hook_rewrite_survives_forwarded_hook_phase() {
     .unwrap();
 
     let rewritten = json!({"path": "docs/index.md"});
-    let flow = crate::agent::runloop::unified::tool_routing::ensure_tool_permission_forwarded(
+    let flow = ensure_tool_permission_forwarded(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             // // The pipeline already ran the hook phase upstream; hooks here
             // // must not run again (command above would double-fire).

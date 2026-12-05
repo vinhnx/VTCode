@@ -231,28 +231,6 @@ use decisions::{
 #[cfg(test)]
 use decisions::{persist_segment_approval_cache_keys, persisted_segment_approval_hit_key};
 
-#[cfg(test)]
-pub(crate) fn ensure_tool_permission<'a, S: UiSession + ?Sized>(
-    ctx: ToolPermissionsContext<'a, S>,
-    tool_name: &'a str,
-    tool_args: Option<&'a Value>,
-) -> impl Future<Output = Result<ToolPermissionFlow>> + 'a {
-    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, None, None)
-}
-
-#[cfg(test)]
-/// Test-only entry that forwards a precomputed PreToolUse hook phase into the
-/// permission flow, mirroring the pipeline/validate/copilot callers.
-pub(crate) fn ensure_tool_permission_forwarded<'a, S: UiSession + ?Sized>(
-    ctx: ToolPermissionsContext<'a, S>,
-    tool_name: &'a str,
-    tool_args: Option<&'a Value>,
-    tool_call_id: Option<&'a str>,
-    hook_phase: Option<PreToolHookPhaseResult>,
-) -> impl Future<Output = Result<ToolPermissionFlow>> + 'a {
-    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, tool_call_id, hook_phase)
-}
-
 /// Outcome of the PreToolUse hook phase.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PreToolHookPhaseResult {
@@ -326,6 +304,23 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
     tool_call_id: Option<&str>,
     pipeline_pre_tool_hook_result: Option<PreToolHookPhaseResult>,
 ) -> Result<ToolPermissionFlow> {
+    let tool_registry = ctx.tool_registry;
+    let flow =
+        resolve_tool_permission_flow(ctx, tool_name, tool_args, tool_call_id, pipeline_pre_tool_hook_result).await;
+    // Only an approved call may leave a `load_skill` content pin behind.
+    if tool_name == tools::LOAD_SKILL && !matches!(flow, Ok(ToolPermissionFlow::Approved { .. })) {
+        tool_registry.clear_skill_approval();
+    }
+    flow
+}
+
+async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
+    ctx: ToolPermissionsContext<'_, S>,
+    tool_name: &str,
+    tool_args: Option<&Value>,
+    tool_call_id: Option<&str>,
+    pipeline_pre_tool_hook_result: Option<PreToolHookPhaseResult>,
+) -> Result<ToolPermissionFlow> {
     let ToolPermissionsContext {
         tool_registry,
         renderer,
@@ -372,6 +367,7 @@ pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
     let tool_args: Option<&Value> = effective_args.as_ref();
 
     let skill_digest = shell_approval::load_skill_digest(tool_registry, tool_name, tool_args).await;
+    shell_approval::pin_skill_approval(tool_registry, tool_name, tool_args, skill_digest.as_deref());
     let cache_key = cache_key(tool_name, tool_args, skill_digest.as_deref());
 
     // Check tool permission cache for persisted denials up front.

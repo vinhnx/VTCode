@@ -590,6 +590,7 @@ impl Tool for LoadSkillTool {
             }
         };
 
+        approval_digest::ensure_skill_matches_approval(&self.runtime.tool_registry, name, &skill.path).await?;
         let activation_status = match self.runtime.activate_skill(&self.active_skills, skill.clone()).await? {
             SkillActivationState::Activated => SKILL_ACTIVATED_STATUS,
             SkillActivationState::AlreadyActive => SKILL_ALREADY_ACTIVE_STATUS,

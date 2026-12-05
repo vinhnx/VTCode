@@ -63,6 +63,7 @@ mod scheduler_facade;
 mod search_runtime_facade;
 mod shell_policy;
 mod shell_policy_facade;
+mod skill_approval_pin;
 mod spool_processing;
 mod spooler_facade;
 mod subagent_facade;
@@ -242,6 +243,8 @@ pub struct ToolRegistry {
     session_model_tools: Arc<RwLock<Option<SessionModelTools>>>,
     /// Weak self-reference used by the code executor's built-in tool bridge.
     self_ref: Arc<RwLock<Option<Weak<ToolRegistry>>>>,
+    /// Content digest the user approved for the next `load_skill` call.
+    skill_approval_pin: Arc<Mutex<Option<skill_approval_pin::SkillApprovalPin>>>,
 }
 
 const BUILTIN_CODE_TOOLS: &[&str] = &[

@@ -183,6 +183,24 @@ pub(super) async fn load_skill_digest(
     }
 }
 
+/// Pin the digest this permission flow is about to review, so `load_skill`
+/// refuses to activate the skill if its content changes before it runs. The
+/// pin is cleared again when the flow does not approve the call.
+pub(super) fn pin_skill_approval(
+    tool_registry: &vtcode_core::tools::registry::ToolRegistry,
+    tool_name: &str,
+    tool_args: Option<&Value>,
+    skill_digest: Option<&str>,
+) {
+    if tool_name != tools::LOAD_SKILL {
+        return;
+    }
+    match (load_skill_name(tool_args), skill_digest) {
+        (Some(name), Some(digest)) => tool_registry.pin_skill_approval(name, digest),
+        _ => tool_registry.clear_skill_approval(),
+    }
+}
+
 fn load_skill_approval_target(
     tool_name: &str,
     tool_args: Option<&Value>,

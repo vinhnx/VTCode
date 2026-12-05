@@ -158,3 +158,29 @@ async fn legacy_tool_level_approval_does_not_cover_a_skill() {
 
     assert_eq!(check_skill_permission(&registry, "rust-skills").await, ToolPermissionFlow::Denied);
 }
+
+#[tokio::test]
+async fn approved_skill_pins_the_reviewed_digest_and_denial_clears_it() {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    isolate_workspace_config(temp_dir.path());
+    write_skill(temp_dir.path(), "rust-skills", "Reviewed instructions.");
+    write_skill(temp_dir.path(), "agentic-testing", "Reviewed instructions.");
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    let key = current_skill_key(temp_dir.path(), "rust-skills").await;
+    registry.persist_approval_cache_key(&key).await.expect("persist skill approval");
+    let reviewed = vtcode_core::tools::skills::load_skill_content_digest(temp_dir.path(), "rust-skills")
+        .await
+        .expect("reviewed digest");
+
+    // An approval leaves the reviewed digest for `load_skill` to verify.
+    assert_eq!(
+        check_skill_permission(&registry, "rust-skills").await,
+        ToolPermissionFlow::Approved { updated_args: None }
+    );
+    assert_eq!(registry.take_skill_approval("rust-skills"), Some(reviewed.clone()));
+
+    // A denied flow must not leave the earlier approval's pin behind.
+    registry.pin_skill_approval("rust-skills", &reviewed);
+    assert_eq!(check_skill_permission(&registry, "agentic-testing").await, ToolPermissionFlow::Denied);
+    assert_eq!(registry.take_skill_approval("rust-skills"), None);
+}

@@ -243,6 +243,7 @@ impl ToolRegistry {
             execution_history: ToolExecutionHistory::with_workspace_root(100, workspace_root.clone()),
             patch_recovery_reads: Arc::new(Mutex::new(super::patch_recovery::PatchRecoveryReads::default())),
             harness_context: HarnessContext::default(),
+            skill_approval_pin: Arc::new(Mutex::new(None)),
             resiliency: Arc::new(Mutex::new(ResiliencyContext::default())),
             mcp_circuit_breaker: Arc::new(circuit_breaker::McpCircuitBreaker::with_metrics(metrics.clone())),
             shared_circuit_breaker: Arc::new(RwLock::new(None)),

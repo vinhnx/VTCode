@@ -2,13 +2,13 @@ pub(super) use super::{
     AutoPermissionRuntimeContext, HitlDecision, PreToolHookPhaseResult, SessionStats, ToolPermissionFlow,
     ToolPermissionsContext, approval_learning_target,
     approval_persistence::shell_command_has_persisted_approval_prefix, approval_policy_rejects_prompt,
-    ensure_tool_permission, exact_shell_approval_target, finalize_permission_decision,
+    ensure_tool_permission_with_call_id, exact_shell_approval_target, finalize_permission_decision,
     persist_segment_approval_cache_keys, persist_shell_approval_prefix_rule, persisted_approval_hit_key,
     persisted_segment_approval_hit_key, persistent_approval_target, tool_display_labels,
 };
 pub(super) use anyhow::Result;
 pub(super) use async_trait::async_trait;
-pub(super) use serde_json::json;
+pub(super) use serde_json::{Value, json};
 pub(super) use std::collections::BTreeMap;
 pub(super) use std::fs;
 pub(super) use std::path::Path;
@@ -35,6 +35,26 @@ pub(super) use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 pub(super) use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 
 pub(super) use crate::agent::runloop::unified::state::CtrlCState;
+
+pub(super) fn ensure_tool_permission<'a, S: UiSession + ?Sized>(
+    ctx: ToolPermissionsContext<'a, S>,
+    tool_name: &'a str,
+    tool_args: Option<&'a Value>,
+) -> impl Future<Output = Result<ToolPermissionFlow>> + 'a {
+    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, None, None)
+}
+
+/// Entry that forwards a precomputed PreToolUse hook phase into the
+/// permission flow, mirroring the pipeline/validate/copilot callers.
+pub(super) fn ensure_tool_permission_forwarded<'a, S: UiSession + ?Sized>(
+    ctx: ToolPermissionsContext<'a, S>,
+    tool_name: &'a str,
+    tool_args: Option<&'a Value>,
+    tool_call_id: Option<&'a str>,
+    hook_phase: Option<PreToolHookPhaseResult>,
+) -> impl Future<Output = Result<ToolPermissionFlow>> + 'a {
+    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, tool_call_id, hook_phase)
+}
 
 fn create_headless_session() -> InlineSession {
     create_headless_session_with_capture().0
