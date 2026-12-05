@@ -287,7 +287,7 @@ Handles both:
 
 ## Compatibility
 
-- Rust 1.100.0+
+- Rust 1.100.1+
 - Tokio async runtime
 - Ollama 0.1+
 - OpenAI-compatible endpoints

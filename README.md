@@ -7,7 +7,7 @@
   <sub>VT Code is an open-source coding agent for everyone.</sub>
 </p>
 
-[![Rust](https://img.shields.io/badge/rust-1.100.0%2B-D99A4E?style=flat-square&logo=rust&logoColor=white)](https://github.com/vinhnx/vtcode)
+[![Rust](https://img.shields.io/badge/rust-1.100.1%2B-D99A4E?style=flat-square&logo=rust&logoColor=white)](https://github.com/vinhnx/vtcode)
 [![License](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-BFB38F?style=flat-square)](#license)
 [![GitHub release](https://img.shields.io/github/release/vinhnx/vtcode.svg)](https://github.com/vinhnx/vtcode/releases)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask_DeepWiki-007ec6?style=flat-square)](https://deepwiki.com/vinhnx/vtcode)
@@ -193,7 +193,7 @@ graph LR
     CORE --> UI["vtcode-ui"]
 ```
 
-Build with Rust 1.100.0+ (edition 2024); CI pins dependencies with `--locked`:
+Build with Rust 1.100.1+ (edition 2024); CI pins dependencies with `--locked`:
 
 ```bash
 git clone https://github.com/vinhnx/vtcode.git

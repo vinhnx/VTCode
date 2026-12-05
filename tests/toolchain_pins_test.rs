@@ -103,6 +103,43 @@ struct ToolchainPin {
     version: String,
 }
 
+#[derive(Debug)]
+struct RustImagePin {
+    version: String,
+    digest: Option<String>,
+}
+
+fn parse_rust_image(image: &str) -> RustImagePin {
+    let (tag, digest) = image.split_once('@').map_or((image, None), |(tag, digest)| (tag, Some(digest)));
+    let rust_tag = tag.strip_prefix("rust:").unwrap_or(tag);
+    let version = rust_tag.split_once('-').map_or(rust_tag, |(version, _)| version);
+    RustImagePin {
+        version: version.to_owned(),
+        digest: digest.map(str::to_owned),
+    }
+}
+
+fn docker_rust_image(contents: &str) -> RustImagePin {
+    let image = contents
+        .lines()
+        .find_map(|line| line.strip_prefix("FROM rust:"))
+        .expect("Dockerfile must start from a rust image");
+    let image = image.split_whitespace().next().expect("Rust image reference must not be empty");
+    parse_rust_image(image)
+}
+
+fn devcontainer_rust_image(contents: &str) -> RustImagePin {
+    let image = contents
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("\"image\":"))
+        .expect("devcontainer must declare an image")
+        .trim()
+        .trim_end_matches(',')
+        .trim()
+        .trim_matches('"');
+    parse_rust_image(image)
+}
+
 /// Inspect declared workflow pins without assuming a job or workflow filename.
 /// Nightly checks intentionally exercise a separate channel, not the MSRV pin.
 fn workflow_toolchain_pins(path: &Path, contents: &str) -> Result<Vec<ToolchainPin>, String> {
@@ -154,19 +191,17 @@ fn non_manifest_pins(root: &Path) -> Vec<ToolchainPin> {
         version: toml_string_value(&clippy, "msrv").expect("clippy.toml must set `msrv`"),
     });
 
-    let dockerfile = fs::read_to_string(root.join("Dockerfile.build")).expect("read Dockerfile.build");
-    let rust_base = dockerfile
-        .lines()
-        .find_map(|line| line.strip_prefix("FROM rust:"))
-        .expect("Dockerfile.build must start from a rust image");
-    let docker_version = rust_base
-        .split_once('-')
-        .map_or(rust_base, |(version, _)| version)
-        .trim()
-        .to_string();
+    for dockerfile in ["Dockerfile.build", ".oss-scanner/Dockerfile"] {
+        let contents = fs::read_to_string(root.join(dockerfile)).expect("read Rust Dockerfile");
+        pins.push(ToolchainPin {
+            location: format!("{dockerfile} FROM rust"),
+            version: docker_rust_image(&contents).version,
+        });
+    }
+    let devcontainer = fs::read_to_string(root.join(".devcontainer/devcontainer.json")).expect("read devcontainer");
     pins.push(ToolchainPin {
-        location: "Dockerfile.build FROM rust".into(),
-        version: docker_version,
+        location: ".devcontainer/devcontainer.json image".into(),
+        version: devcontainer_rust_image(&devcontainer).version,
     });
 
     for entry in fs::read_dir(root.join(".github/workflows")).expect("read active workflows") {
@@ -209,6 +244,33 @@ fn every_rust_toolchain_pin_agrees() {
         "rust-toolchain.toml pins {pinned}, but these disagree:\n  {}",
         mismatches.join("\n  ")
     );
+}
+
+#[test]
+fn build_and_devcontainer_images_stay_on_the_same_digest() {
+    let root = workspace_root();
+    let build = fs::read_to_string(root.join("Dockerfile.build")).expect("read Dockerfile.build");
+    let devcontainer = fs::read_to_string(root.join(".devcontainer/devcontainer.json")).expect("read devcontainer");
+    let build_image = docker_rust_image(&build);
+    let devcontainer_image = devcontainer_rust_image(&devcontainer);
+    assert!(build_image.digest.is_some(), "builder must pin an immutable Rust image digest");
+    assert_eq!(build_image.version, devcontainer_image.version, "devcontainer Rust tag drifted");
+    assert_eq!(
+        build_image.digest, devcontainer_image.digest,
+        "devcontainer must use the builder's immutable Rust image digest"
+    );
+}
+
+#[test]
+fn rust_image_parser_detects_tag_and_digest_drift() {
+    let build = docker_rust_image("FROM rust:1.100.1-slim-bookworm@sha256:builder AS builder");
+    let matching = devcontainer_rust_image("{\n  \"image\": \"rust:1.100.1-slim-bookworm@sha256:builder\",\n}");
+    let stale_tag = devcontainer_rust_image("{\n  \"image\": \"rust:1.100.0-slim-bookworm@sha256:builder\",\n}");
+    let stale_digest = devcontainer_rust_image("{\n  \"image\": \"rust:1.100.1-slim-bookworm@sha256:stale\",\n}");
+    assert_eq!(build.version, matching.version);
+    assert_eq!(build.digest, matching.digest);
+    assert_ne!(build.version, stale_tag.version);
+    assert_ne!(build.digest, stale_digest.digest);
 }
 
 #[test]

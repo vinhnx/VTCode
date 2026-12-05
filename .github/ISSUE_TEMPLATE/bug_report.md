@@ -28,7 +28,7 @@ What actually happened? Include the exact error text if there is one.
 
 - **OS:** [e.g. macOS 14.1, Ubuntu 22.04, Windows 11]
 - **VT Code version:** [e.g. 0.185.1 or a commit hash]
-- **Rust version:** [e.g. rustc 1.100.0]
+- **Rust version:** [e.g. rustc 1.100.1]
 - **Terminal:** [e.g. iTerm2, Ghostty, Windows Terminal] (skip this for the desktop app)
 - **Shell:** [e.g. bash, zsh, PowerShell]
 

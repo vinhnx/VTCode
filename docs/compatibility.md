@@ -25,9 +25,9 @@ VT Code ecosystem.
 
 ## Minimum Supported Rust Version (MSRV)
 
-### Current MSRV: Rust 1.100.0
+### Current MSRV: Rust 1.100.1
 
-All VT Code crates require Rust 1.100.0 or later under the workspace toolchain policy.
+All VT Code crates require Rust 1.100.1 or later under the workspace toolchain policy.
 The pin is workspace-wide and guarded; see [Rust Toolchain and MSRV](./development/toolchain-updates.md) before changing
 it.
 
@@ -35,34 +35,34 @@ it.
 
 | Crate                     | Version  | MSRV    | Edition | Published | Notes                                                      |
 | ------------------------- | -------- | ------- | ------- | --------- | ---------------------------------------------------------- |
-| vtcode                    | 0.133.21 | 1.100.0 | 2024    | Yes       | Binary crate                                               |
-| vtcode-core               | 0.133.21 | 1.100.0 | 2024    | Yes       | Main runtime                                               |
-| vtcode-config             | 0.133.21 | 1.100.0 | 2024    | Yes       | Configuration                                              |
-| vtcode-diff               | 0.162.3  | 1.100.0 | 2024    | Yes       | Bounded structured diffs and semantic terminal rows        |
-| vtcode-commons            | 0.133.21 | 1.100.0 | 2024    | Yes       | Shared primitives                                          |
-| vtcode-indexer            | 0.133.21 | 1.100.0 | 2024    | Yes       | File indexing + markdown storage                           |
-| vtcode-bash-runner        | 0.133.21 | 1.100.0 | 2024    | Yes       | Shell execution                                            |
-| vtcode-exec-events        | 0.133.21 | 1.100.0 | 2024    | Yes       | Event schemas                                              |
-| vtcode-computer-use       | 0.184.0  | 1.100.0 | 2024    | Yes       | Computer-use types and turn-local driver lifecycle         |
-| vtcode-webmcp             | 0.147.4  | 1.100.0 | 2024    | Yes       | Authenticated browser bridge and bounded workspace adapter |
-| vtcode-memory             | 0.133.21 | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-eval               | 0.135.4  | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-acp                | 0.133.21 | 1.100.0 | 2024    | Yes       | Agent Communication Protocol                               |
-| vtcode-auth               | 0.133.21 | 1.100.0 | 2024    | Yes       | OAuth/PKCE                                                 |
-| vtcode-macros             | 0.133.21 | 1.100.0 | 2024    | Yes       | Proc macros                                                |
-| vtcode-threads            | 0.181.9  | 1.100.0 | 2024    | Yes       | Thread identifiers and lifecycle types                     |
-| vtcode-ui                 | 0.133.21 | 1.100.0 | 2024    | Yes       | TUI framework                                              |
-| vtcode-tui-runtime        | 0.182.5  | 1.100.0 | 2024    | Yes       | TUI/ANSI rendering stack extracted from vtcode-core        |
-| vtcode-desktop            | 0.180.5  | 1.100.0 | 2024    | No        | macOS GPUI app (publish=false)                             |
-| vtcode-desktop-protocol   | 0.181.0  | 1.100.0 | 2024    | Yes       | Desktop JSON-RPC contract (required by the vtcode binary)  |
-| vtcode-utility-tool-specs | 0.133.21 | 1.100.0 | 2024    | Yes       | Tool schemas                                               |
-| vtcode-safety             | 0.133.21 | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-a2a                | 0.133.21 | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-mcp                | 0.133.21 | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-llm                | 0.133.21 | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-skills             | 0.133.21 | 1.100.0 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-agent-plugins      | 0.133.21 | 1.100.0 | 2024    | No        | Agent Plugins loader                                       |
-| xtask                     | 0.133.21 | 1.100.0 | 2024    | No        | Internal build tasks                                       |
+| vtcode                    | 0.133.21 | 1.100.1 | 2024    | Yes       | Binary crate                                               |
+| vtcode-core               | 0.133.21 | 1.100.1 | 2024    | Yes       | Main runtime                                               |
+| vtcode-config             | 0.133.21 | 1.100.1 | 2024    | Yes       | Configuration                                              |
+| vtcode-diff               | 0.162.3  | 1.100.1 | 2024    | Yes       | Bounded structured diffs and semantic terminal rows        |
+| vtcode-commons            | 0.133.21 | 1.100.1 | 2024    | Yes       | Shared primitives                                          |
+| vtcode-indexer            | 0.133.21 | 1.100.1 | 2024    | Yes       | File indexing + markdown storage                           |
+| vtcode-bash-runner        | 0.133.21 | 1.100.1 | 2024    | Yes       | Shell execution                                            |
+| vtcode-exec-events        | 0.133.21 | 1.100.1 | 2024    | Yes       | Event schemas                                              |
+| vtcode-computer-use       | 0.184.0  | 1.100.1 | 2024    | Yes       | Computer-use types and turn-local driver lifecycle         |
+| vtcode-webmcp             | 0.147.4  | 1.100.1 | 2024    | Yes       | Authenticated browser bridge and bounded workspace adapter |
+| vtcode-memory             | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-eval               | 0.135.4  | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-acp                | 0.133.21 | 1.100.1 | 2024    | Yes       | Agent Communication Protocol                               |
+| vtcode-auth               | 0.133.21 | 1.100.1 | 2024    | Yes       | OAuth/PKCE                                                 |
+| vtcode-macros             | 0.133.21 | 1.100.1 | 2024    | Yes       | Proc macros                                                |
+| vtcode-threads            | 0.181.9  | 1.100.1 | 2024    | Yes       | Thread identifiers and lifecycle types                     |
+| vtcode-ui                 | 0.133.21 | 1.100.1 | 2024    | Yes       | TUI framework                                              |
+| vtcode-tui-runtime        | 0.182.5  | 1.100.1 | 2024    | Yes       | TUI/ANSI rendering stack extracted from vtcode-core        |
+| vtcode-desktop            | 0.180.5  | 1.100.1 | 2024    | No        | macOS GPUI app (publish=false)                             |
+| vtcode-desktop-protocol   | 0.181.0  | 1.100.1 | 2024    | Yes       | Desktop JSON-RPC contract (required by the vtcode binary)  |
+| vtcode-utility-tool-specs | 0.133.21 | 1.100.1 | 2024    | Yes       | Tool schemas                                               |
+| vtcode-safety             | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-a2a                | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-mcp                | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-llm                | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-skills             | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
+| vtcode-agent-plugins      | 0.133.21 | 1.100.1 | 2024    | No        | Agent Plugins loader                                       |
+| xtask                     | 0.133.21 | 1.100.1 | 2024    | No        | Internal build tasks                                       |
 
 ---
 

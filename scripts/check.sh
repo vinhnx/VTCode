@@ -269,6 +269,12 @@ run_release_contract_tests() {
 		print_error "Homebrew cask contract tests failed."
 		failed=1
 	fi
+	if python3 scripts/tests/test_compatibility_verifiers.py; then
+		print_success "Compatibility verifier contract tests passed."
+	else
+		print_error "Compatibility verifier contract tests failed."
+		failed=1
+	fi
 	if python3 scripts/tests/test_workspace_version_unity.py; then
 		print_success "Workspace version-unity gate tests passed."
 	else

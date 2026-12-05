@@ -71,6 +71,22 @@ else
 	done
 fi
 
+# Capture verifier output so truncation cannot replace Cargo's exit status.
+VERIFIER_OUTPUT="$(mktemp)"
+trap 'rm -f "$VERIFIER_OUTPUT"' EXIT
+run_cargo_verifier() {
+	local tail_lines="$1"
+	shift
+	if cargo "$@" >"$VERIFIER_OUTPUT" 2>&1; then
+		tail -n "$tail_lines" "$VERIFIER_OUTPUT"
+		return 0
+	else
+		local status=$?
+		tail -n "$tail_lines" "$VERIFIER_OUTPUT"
+		return "$status"
+	fi
+}
+
 # Track overall status
 OVERALL_STATUS=0
 
@@ -86,7 +102,7 @@ if [[ "$RUN_MSRV" == true ]]; then
 	echo -e "${BLUE}Current Rust:${NC} $RUST_VERSION"
 
 	# Check MSRV in Cargo.toml files
-	echo -e "${BLUE}Expected MSRV:${NC} 1.100.0 (Rust 2024 Edition)"
+	echo -e "${BLUE}Expected MSRV:${NC} 1.100.1 (Rust 2024 Edition)"
 	echo ""
 
 	# Verify all crates have rust-version set
@@ -192,7 +208,7 @@ if [[ "$RUN_TARGETS" == true ]]; then
 
 	# Try to check (not build) main crate for current target
 	echo -e "${BLUE}Running cargo check on workspace...${NC}"
-	if cargo check --workspace --all-targets 2>&1 | tail -5; then
+	if run_cargo_verifier 5 check --workspace --all-targets; then
 		echo -e "${GREEN}✓ Workspace check passed${NC}"
 	else
 		echo -e "${RED}✗ Workspace check failed${NC}"
@@ -211,7 +227,7 @@ if [[ "$RUN_FEATURES" == true ]]; then
 
 	# Check default features
 	echo -e "${BLUE}Checking default features...${NC}"
-	if cargo check --workspace --all-targets 2>&1 | tail -3; then
+	if run_cargo_verifier 3 check --workspace --all-targets; then
 		echo -e "${GREEN}✓ Default features build successfully${NC}"
 	else
 		echo -e "${RED}✗ Default features build failed${NC}"
@@ -221,7 +237,7 @@ if [[ "$RUN_FEATURES" == true ]]; then
 
 	# Check with all features
 	echo -e "${BLUE}Checking all features...${NC}"
-	if cargo check --workspace --all-targets --all-features 2>&1 | tail -3; then
+	if run_cargo_verifier 3 check --workspace --all-targets --all-features; then
 		echo -e "${GREEN}✓ All features build successfully${NC}"
 	else
 		echo -e "${RED}✗ All features build failed${NC}"
@@ -231,10 +247,11 @@ if [[ "$RUN_FEATURES" == true ]]; then
 
 	# Check with no default features
 	echo -e "${BLUE}Checking no default features...${NC}"
-	if cargo check --workspace --no-default-features 2>&1 | tail -3; then
+	if run_cargo_verifier 3 check --workspace --no-default-features; then
 		echo -e "${GREEN}✓ No default features build successfully${NC}"
 	else
-		echo -e "${YELLOW}⚠ No default features build has issues${NC}"
+		echo -e "${RED}✗ No default features build failed${NC}"
+		OVERALL_STATUS=1
 	fi
 	echo ""
 
@@ -251,10 +268,11 @@ if [[ "$RUN_FEATURES" == true ]]; then
 		IFS=':' read -r crate features <<<"$crate_info"
 		if [[ -d "$crate" ]]; then
 			echo -e "  Checking $crate with features: $features"
-			if cargo check -p "$crate" --features "$features" 2>&1 | tail -1; then
+			if run_cargo_verifier 1 check -p "$crate" --features "$features"; then
 				echo -e "  ${GREEN}✓${NC} $crate features OK"
 			else
-				echo -e "  ${YELLOW}⚠${NC} $crate features have issues"
+				echo -e "  ${RED}✗${NC} $crate features failed"
+				OVERALL_STATUS=1
 			fi
 		fi
 	done
@@ -269,11 +287,11 @@ echo -e "${YELLOW}━━━ Clippy Lint Checks ━━━${NC}"
 echo ""
 
 echo -e "${BLUE}Running clippy on workspace...${NC}"
-if cargo clippy --workspace --all-targets --all-features -- -D warnings 2>&1 | tail -10; then
+if run_cargo_verifier 10 clippy --workspace --all-targets --all-features -- -D warnings; then
 	echo -e "${GREEN}✓ Clippy checks passed${NC}"
 else
-	echo -e "${YELLOW}⚠ Clippy found warnings (see above)${NC}"
-	# Don't fail overall for clippy warnings in development
+	echo -e "${RED}✗ Clippy checks failed.${NC}"
+	OVERALL_STATUS=1
 fi
 
 echo ""

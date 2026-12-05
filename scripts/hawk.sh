@@ -7,10 +7,11 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-HAWK_TOOLCHAIN="1.100.0"
+HAWK_TOOLCHAIN="1.100.1"
 # Hawk links rustc internals, so a build only runs against the exact compiler it
 # shipped with. Keep this pinned to the release built for HAWK_TOOLCHAIN.
-# 0.1.18 builds against rustc 1.100.0; 0.1.17 and older do not. Install it for
+# 0.1.18 was released for rustc 1.100.0; rebuild it for the pinned 1.100.1.
+# 0.1.17 and older also need a rebuild. Install it for
 # the pinned toolchain with:
 #   rustup toolchain install $HAWK_TOOLCHAIN --component rustc-dev
 #   RUSTC_BOOTSTRAP=1 cargo +$HAWK_TOOLCHAIN install --locked --force cargo-hawk --version $HAWK_VERSION
@@ -94,7 +95,7 @@ cargo-hawk $HAWK_VERSION is required (found: ${installed_hawk:-none}).
 Hawk links rustc internals. Build this release against rustc $HAWK_TOOLCHAIN:
 
   rustup toolchain install $HAWK_TOOLCHAIN --component rustc-dev
-  RUSTC_BOOTSTRAP=1 cargo +$HAWK_TOOLCHAIN install --locked cargo-hawk --version $HAWK_VERSION
+  RUSTC_BOOTSTRAP=1 cargo +$HAWK_TOOLCHAIN install --locked --force cargo-hawk --version $HAWK_VERSION
 
 Set HAWK_VERSION to audit with a different release.
 EOF

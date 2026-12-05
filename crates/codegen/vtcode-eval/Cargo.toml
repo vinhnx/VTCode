@@ -2,7 +2,7 @@
 name = "vtcode-eval"
 version.workspace = true
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Agent evaluation framework for VT Code: pass@k / pass^k metrics, capability and regression evals, and environment-based outcome verification."
 license.workspace = true

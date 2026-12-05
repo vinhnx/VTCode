@@ -2,7 +2,7 @@
 name = "vtcode-core"
 version.workspace = true
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Core library for VT Code - a Rust-based terminal coding agent"
 license.workspace = true

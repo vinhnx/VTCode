@@ -96,7 +96,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
 
       # All matrix targets run on ubuntu-latest and pass --target via the CLI,
@@ -282,7 +282,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
 
       # All matrix targets run on ubuntu-latest and pass --target via the CLI,
@@ -442,7 +442,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: x86_64-pc-windows-msvc
 
       - name: Cache cargo

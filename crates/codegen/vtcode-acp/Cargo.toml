@@ -2,7 +2,7 @@
 name = "vtcode-acp"
 version.workspace = true
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "ACP bridge and client implementation for VT Code"
 license.workspace = true

@@ -7,7 +7,7 @@ moving that pin.
 ## Policy
 
 - The workspace targets **one exact stable release**. `channel` is a concrete `x.y.z`, and every `rust-version`
-  matches it, including patch releases (`1.100.0`, not `1.100`).
+  matches it, including patch releases (`1.100.1`, not `1.100`).
 - The MSRV *is* that value. Crates fail closed on older compilers instead of silently compiling with a toolchain CI
   and Docker never test. Do not introduce a second (lower) MSRV floor without replacing the pin guard.
 - Edition 2024 and the dependency floors (ratatui, darling, sysinfo, zip) are documented in
@@ -49,10 +49,10 @@ First-party code compiles on the pinned stable channel and nothing else:
 | Clippy MSRV | `clippy.toml` (`msrv`) | pin test + `scripts/check_compatibility.sh --msrv` |
 | Workspace floor | `Cargo.toml` (`[package]`, `[workspace.package]`) | pin test |
 | Crate floors | each crate `Cargo.toml` (`rust-version` or `rust-version.workspace = true`) | pin test |
-| Build images | `Dockerfile.build`, `.oss-scanner/Dockerfile` | pin test (build image only); keep both in sync |
-| Dev container | `.devcontainer/devcontainer.json` | manual; keep digest in sync with `Dockerfile.build` |
+| Build images | `Dockerfile.build`, `.oss-scanner/Dockerfile` | pin test checks both Rust tags |
+| Dev container | `.devcontainer/devcontainer.json` | pin test checks its Rust tag and exact image/digest equality with `Dockerfile.build` |
 | CI | every `dtolnay/rust-toolchain` step in `.github/workflows/*.yml` | pin test (`workflow_toolchain_pins`) |
-| Human report | `scripts/check_compatibility.sh --msrv` | script compares every pin to the channel |
+| Human report | `scripts/check_compatibility.sh --msrv` | script checks manifest/Clippy/builder pins; the Rust pin test provides complete coverage. Cargo failures remain fatal despite output truncation (`scripts/tests/test_compatibility_verifiers.py`) |
 | Auxiliary analyzer | `scripts/hawk.sh` (`HAWK_TOOLCHAIN`, `HAWK_VERSION`) | manual, see below |
 
 The pin test scans the workspace, so manifests, Docker, and workflows cannot drift from `rust-toolchain.toml`
@@ -67,8 +67,8 @@ update them in the same change.
    Update the channel, `clippy.toml`, the workspace and crate manifests, both Dockerfiles, the devcontainer,
    every workflow `toolchain:` input, the compatibility script's expected value, and the docs listed above.
    `Dockerfile.build` and `.devcontainer/devcontainer.json` pin base images by digest: refresh each digest with
-   `docker buildx imagetools inspect <new-tag>`, since Docker resolves `tag@digest` by digest while the pin test
-   only reads the tag.
+   `docker buildx imagetools inspect <new-tag>` and update both together. Docker resolves `tag@digest` by digest;
+   the pin test enforces builder/devcontainer equality but cannot detect a jointly stale digest.
 3. Keep the hawk pin consistent with its upstream release (see [Auxiliary compiler pins](#auxiliary-compiler-pins)).
 4. Reformat: `cargo fmt --all` — a new rustfmt can reflow code that was previously stable.
 5. Run the fast gate: `./scripts/check-dev.sh --lints`.
@@ -87,6 +87,7 @@ add blanket crate-level allows unless the intent matches an existing documented 
 
 | Release | Gate change | Action |
 | ------- | ----------- | ------ |
+| 1.100.1 | Fixed stable `Iterator` inference when overriding `nth`/`nth_back` through `Deref::Target` ([#166229](https://github.com/rust-lang/rust/issues/166229)) | Update the exact patch pin; no source workaround needed |
 | 1.100 | Cargo changed its intermediate build artifact layout | Use Cargo JSON messages to locate intermediate artifacts; final binaries remain in the target profile directory |
 | 1.100 | Cargo reports manifest lints, including redundant homepages and unused workspace metadata | Review these separately from rustc and Clippy diagnostics; they do not change package metadata automatically |
 | 1.99 | `Atomic::*::fetch_update` deprecated in favor of `try_update` | Rename call sites; `Result` contract is unchanged |
@@ -107,8 +108,9 @@ When investigating a suspected compiler regression without changing the pin, run
 
 - **hawk** links rustc internals and only runs under the exact compiler its build shipped with.
   `scripts/hawk.sh` pins `HAWK_TOOLCHAIN` and `HAWK_VERSION` separately from the workspace. Check the release notes for
-  the rustc it tracks. Hawk 0.1.15 and 0.1.17 track rustc 1.99.0; the 1.100.0 floor makes that compiler refuse the
-  workspace, so use the from-source build
+  the rustc it tracks. Hawk 0.1.15 and 0.1.17 track rustc 1.99.0; the 1.100.1 floor makes that compiler refuse the
+  workspace. Hawk 0.1.18 was released for 1.100.0, so rebuild it from source for the pinned compiler rather
+  than reusing a prebuilt binary. Use the from-source build
   in the script's error text and keep the comment accurate until upstream publishes a matching archive.
 - **Nightly checks** are separate channels (`toolchain: nightly` or `nightly-YYYY-MM-DD`). The pin test skips them on
   purpose; never point a nightly step at the stable pin.

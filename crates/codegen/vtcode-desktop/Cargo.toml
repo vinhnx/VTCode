@@ -2,7 +2,7 @@
 name = "vtcode-desktop"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Local macOS desktop workspace for VT Code"
 license.workspace = true

@@ -2,7 +2,7 @@
 name = "vtcode"
 version = "0.188.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "A Rust-based terminal coding agent with modular architecture supporting multiple LLM providers"
 license = "MIT OR Apache-2.0"
@@ -153,7 +153,7 @@ vtcode-threads = { path = "crates/common/vtcode-threads", version = "0.188.0" }
 [workspace.package]
 version = "0.188.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vinhnx/vtcode"
 documentation = "https://docs.rs/vtcode"

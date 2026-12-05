@@ -76,7 +76,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Install cargo-vet
         uses: taiki-e/install-action@v2.90.8

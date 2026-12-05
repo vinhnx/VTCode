@@ -96,7 +96,7 @@ the same commit, and re-running `./scripts/check.sh workflow-audit` to confirm a
 - Dispatched from `scripts/release.sh` Step 3.5 via `gh workflow run`
 
 **Rust toolchain:** every Rust setup step (three in this workflow, two in `hotpath-benchmark.yml`, one each in
-`deny.yml` and `desktop-macos.yml`) explicitly selects the version in `rust-toolchain.toml`, currently 1.100.0.
+`deny.yml` and `desktop-macos.yml`) explicitly selects the version in `rust-toolchain.toml`, currently 1.100.1.
 The [setup action](https://github.com/dtolnay/rust-toolchain/blob/stable/action.yml#L12) otherwise defaults to
 floating `stable`: `actions.lock` pins the action commit, but that does not pin the compiler.
 Update the workflow inputs alongside the canonical toolchain version, following
@@ -674,7 +674,7 @@ cargo clippy -- -W clippy::all
 
 ```bash
 cargo msrv --workspace
-cargo msrv --workspace set 1.100.0  # Set specific version
+cargo msrv --workspace set 1.100.1  # Set specific version
 ```
 
 #### Dependency issues

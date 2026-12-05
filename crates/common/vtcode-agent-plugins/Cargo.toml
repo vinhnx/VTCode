@@ -2,7 +2,7 @@
 name = "vtcode-agent-plugins"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Agent Plugins loader for VT Code: portable plugin manifests, skill discovery, and MCP configuration."
 license.workspace = true

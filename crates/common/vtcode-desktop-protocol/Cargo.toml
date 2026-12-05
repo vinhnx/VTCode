@@ -2,7 +2,7 @@
 name = "vtcode-desktop-protocol"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Versioned JSON-RPC protocol shared by VT Code desktop hosts"
 license.workspace = true

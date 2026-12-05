@@ -2,7 +2,7 @@
 name = "vtcode-utility-tool-specs"
 version.workspace = true
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Passive JSON schemas for VT Code utility, file, scheduling, and collaboration tool surfaces"
 license.workspace = true

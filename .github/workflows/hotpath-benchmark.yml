@@ -44,7 +44,7 @@ jobs:
     # values: job-level `env` cannot read the `runner` context.
     env:
       HOTPATH_BENCHMARK: tui_hotpath
-      HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.100.0,profile=x-prod,valgrind=3.26.0
+      HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.100.1,profile=x-prod,valgrind=3.26.0
       HOTPATH_OUTPUT_FORMAT: json
     steps:
       - uses: actions/checkout@v7.0.1
@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
       - name: Install valgrind
         run: |
@@ -93,7 +93,7 @@ jobs:
       contents: read
     env:
       HOTPATH_BENCHMARK: tui_hotpath
-      HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.100.0,profile=x-prod,valgrind=3.26.0
+      HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.100.1,profile=x-prod,valgrind=3.26.0
       HOTPATH_OUTPUT_FORMAT: json
     steps:
       - uses: actions/checkout@v7.0.1
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
       - name: Install valgrind
         run: |

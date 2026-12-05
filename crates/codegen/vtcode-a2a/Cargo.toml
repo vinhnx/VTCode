@@ -2,7 +2,7 @@
 name = "vtcode-a2a"
 version.workspace = true
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Agent2Agent (A2A) Protocol support for VT Code"
 license.workspace = true

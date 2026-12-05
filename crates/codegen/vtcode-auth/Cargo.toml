@@ -2,7 +2,7 @@
 name = "vtcode-auth"
 version.workspace = true
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 authors = ["Vinh Nguyen"]
 description = "Authentication and OAuth flows shared across VT Code"
 license.workspace = true

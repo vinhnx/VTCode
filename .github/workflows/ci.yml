@@ -52,7 +52,7 @@ jobs:
       - name: Install Rust (rustfmt)
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: rustfmt
 
       - name: Check formatting
@@ -95,7 +95,7 @@ jobs:
       - name: Install Rust (clippy)
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: clippy
 
       - name: Cache cargo
@@ -127,7 +127,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
@@ -240,7 +240,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           # toolchain_pins_test requires an explicit version on every Rust setup step.
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
