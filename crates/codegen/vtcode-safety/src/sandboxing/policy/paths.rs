@@ -212,12 +212,11 @@ pub(super) fn vtcode_sensitive_paths(environment: &[(&str, &str)]) -> anyhow::Re
 /// and an editor's format-on-save formatter — run with the user's privileges
 /// *outside* the sandbox, so a sandboxed write there is still a host escape.
 ///
-/// Keep this in sync with the tool-level protection in
-/// `vtcode_core::permissions::is_protected_write_path`. The tool layer keeps a
-/// narrow exception for authoring project skills under `.agents/skills/`; the
-/// OS sandbox cannot carve out a subtree from a writable root, so it protects
-/// the whole directory.
-const PROTECTED_WRITABLE_ROOT_DIR_NAMES: &[&str] = &[
+/// This list is the single source of truth: the tool-level protection in
+/// `vtcode_core::permissions` matches the same names, with no subtree
+/// exceptions, so agent definitions and skills (`.vtcode/agents`,
+/// `.agents/skills`, ...) need confirmation in both layers.
+pub const PROTECTED_WRITABLE_ROOT_DIR_NAMES: &[&str] = &[
     ".git",
     ".vtcode",
     ".codex",

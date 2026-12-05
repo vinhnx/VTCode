@@ -1242,6 +1242,13 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Agent Legibility Guide?", "How does Core Rules work?", "How does
     Examples work?"
 
+- **File**: `docs/project/agent-platform-2027-gap-analysis.md`
+  - **Content**: Agent Platform 2027: Gap Analysis and Roadmap
+  - **Topics**: Summary, 1. Separation of session and conversation, 2. Agents as actors, 3. Environments and computers
+    (N agents to M computers), 4. RBAC-ed filesystem and VCS
+  - **User Questions**: "What can you tell me about Agent Platform 2027: Gap Analysis and Roadmap?", "How does Summary
+    work?", "How does 1. Separation of session and conversation work?"
+
 - **File**: `docs/skills/skills_guide.md`
   - **Content**: Agent Skills Guide
   - **Topics**: Discovery, Skill Structure, SKILL.md, Prompting Behavior, Activation Context

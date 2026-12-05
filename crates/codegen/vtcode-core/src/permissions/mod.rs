@@ -7,6 +7,7 @@ use url::Url;
 
 use crate::config::PermissionsConfig;
 use crate::config::constants::tools;
+use crate::sandboxing::PROTECTED_WRITABLE_ROOT_DIR_NAMES;
 use crate::tools::command_args;
 use crate::tools::mcp::{MCP_QUALIFIED_TOOL_PREFIX, legacy_mcp_tool_name, parse_canonical_mcp_tool_name};
 use crate::tools::tool_intent;
@@ -682,39 +683,26 @@ fn protected_write_paths(workspace_root: &Path, kind: &PermissionRequestKind) ->
         .collect()
 }
 
+/// Whether a builtin file-tool write targets agent or editor configuration that
+/// runs with the user's privileges outside any sandbox.
+///
+/// Every subtree is protected, including agent definitions and skills
+/// (`.vtcode/agents`, `.vtcode/skills`, `.agents/skills`): a definition can
+/// widen its own tools, permissions, and hooks and takes effect at the next
+/// discovery, so authoring one needs the same confirmation as `.git` hooks.
+/// The first component is compared ASCII case-insensitively because macOS and
+/// Windows filesystems resolve `.VTCODE` to `.vtcode`.
 fn is_protected_write_path(workspace_root: &Path, path: &Path) -> bool {
-    let relative = path.strip_prefix(workspace_root).ok();
-    let Some(relative) = relative else {
+    let Ok(relative) = path.strip_prefix(workspace_root) else {
         return false;
     };
-
-    let as_string = relative.to_string_lossy().replace('\\', "/");
-    if matches!(as_string.as_str(), ".vtcode/commands" | ".vtcode/agents" | ".vtcode/skills" | ".agents/skills")
-        || as_string.starts_with(".vtcode/commands/")
-        || as_string.starts_with(".vtcode/agents/")
-        || as_string.starts_with(".vtcode/skills/")
-        || as_string.starts_with(".agents/skills/")
-    {
+    let Some(first) = relative.components().next() else {
         return false;
-    }
-
-    matches!(
-        as_string.split('/').next(),
-        Some(
-            ".git"
-                | ".vtcode"
-                | ".codex"
-                | ".agents"
-                | ".claude"
-                | ".cursor"
-                | ".gemini"
-                | ".windsurf"
-                | ".opencode"
-                | ".devin"
-                | ".vscode"
-                | ".idea"
-        )
-    )
+    };
+    let first = first.as_os_str().to_string_lossy();
+    PROTECTED_WRITABLE_ROOT_DIR_NAMES
+        .iter()
+        .any(|name| first.eq_ignore_ascii_case(name))
 }
 
 fn domain_matches_allowed(domain: &str, allowed: &str) -> bool {

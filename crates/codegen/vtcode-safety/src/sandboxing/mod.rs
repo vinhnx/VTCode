@@ -79,6 +79,7 @@ pub use network_proxy::{
 };
 pub use permissions::{AdditionalPermissions, SandboxPermissions, ValidatedSandboxRequest};
 pub use policy::{
-    BLOCKED_SYSCALLS, DEFAULT_SENSITIVE_PATHS, FILTERED_SYSCALLS, NetworkAllowlistEntry, ResourceLimits,
-    SECCOMP_PROFILE_VERSION, SandboxPolicy, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
+    BLOCKED_SYSCALLS, DEFAULT_SENSITIVE_PATHS, FILTERED_SYSCALLS, NetworkAllowlistEntry,
+    PROTECTED_WRITABLE_ROOT_DIR_NAMES, ResourceLimits, SECCOMP_PROFILE_VERSION, SandboxPolicy, SeccompProfile,
+    SensitivePath, WritableRoot, default_sensitive_paths,
 };

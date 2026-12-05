@@ -151,6 +151,12 @@ relative write arguments against the same policy before launch (`cat > .git/hook
 guessed here. The preflight resolves nested `sh`/`bash`/`zsh -c` scripts and common runner prefixes (`env`, `sudo`,
 `command`) so a hidden interpreter cannot bypass the check.
 
+Builtin file tools (`apply_patch`, file edits and writes) ask for an extra confirmation before writing into any of these
+directories, using the same list. There are no subtree exceptions: agent definitions (`.vtcode/agents`), skills
+(`.vtcode/skills`, `.agents/skills`), and slash commands (`.vtcode/commands`) can widen their own tools, permissions,
+and hooks and take effect at the next discovery, so authoring them is confirmed like `.git/hooks`. The directory name
+is matched case-insensitively (`.VTCODE` is `.vtcode` on macOS and Windows) after `..` segments are resolved.
+
 Every candidate is also checked after symlink resolution (`link -> .git`, then `cat > link/config`), with the policy's
 writable roots canonicalized to the same representation so a symlinked workspace root does not cause false positives.
 This is a preflight check, not a kernel guarantee: a symlink swapped between the check and the command's `open` remains

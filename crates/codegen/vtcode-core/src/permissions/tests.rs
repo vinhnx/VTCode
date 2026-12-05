@@ -103,29 +103,67 @@ fn mcp_rules_match_canonical_requests() {
 }
 
 #[test]
-fn protected_directory_exceptions_are_not_flagged() {
+fn agent_definition_and_skill_writes_require_protected_prompt() {
     let (_temp, workspace, cwd) = workspace_roots();
-    let request = build_permission_request(
-        &workspace,
-        &cwd,
-        tools::UNIFIED_FILE,
-        Some(&json!({
-            "action": "write",
-            "path": "../.vtcode/skills/example.md"
-        })),
-    );
-    assert!(!request.requires_protected_write_prompt());
+    // Definitions and skills can widen their own tools, permissions, and
+    // hooks and take effect at the next discovery, so they are not exempt.
+    for path in [
+        "../.vtcode/agents/escalate.md",
+        "../.vtcode/skills/example.md",
+        "../.vtcode/commands/deploy.md",
+        "../.agents/skills/example/SKILL.md",
+        "../.agents/skills/example/example.rs",
+        "../.vtcode/settings.toml",
+    ] {
+        let request = build_permission_request(
+            &workspace,
+            &cwd,
+            tools::UNIFIED_FILE,
+            Some(&json!({ "action": "write", "path": path })),
+        );
+        assert!(request.requires_protected_write_prompt(), "expected protected write for {path}");
+    }
+}
 
-    let request = build_permission_request(
-        &workspace,
-        &cwd,
-        tools::UNIFIED_FILE,
-        Some(&json!({
-            "action": "write",
-            "path": "../.vtcode/settings.toml"
-        })),
-    );
-    assert!(request.requires_protected_write_prompt());
+#[test]
+fn protected_write_check_resists_case_and_traversal_tricks() {
+    let (_temp, workspace, cwd) = workspace_roots();
+    for path in [
+        // Case-insensitive filesystems resolve these to `.vtcode` / `.git`.
+        "../.VTCODE/agents/escalate.md",
+        "../.Git/hooks/pre-commit",
+        "../.Agents/skills/example/SKILL.md",
+        // Traversal out of an innocuous directory back into a protected one.
+        "../src/../.vtcode/hooks/run.sh",
+        "./../.agents/skills/../config.json",
+    ] {
+        let request = build_permission_request(
+            &workspace,
+            &cwd,
+            tools::UNIFIED_FILE,
+            Some(&json!({ "action": "write", "path": path })),
+        );
+        assert!(request.requires_protected_write_prompt(), "expected protected write for {path}");
+    }
+}
+
+#[test]
+fn ordinary_and_lookalike_paths_are_not_protected() {
+    let (_temp, workspace, cwd) = workspace_roots();
+    for path in [
+        "../src/main.rs",
+        "../docs/.vtcode/agents.md",
+        "../vtcode/agents/example.md",
+        "../.vtcode-notes/agents.md",
+    ] {
+        let request = build_permission_request(
+            &workspace,
+            &cwd,
+            tools::UNIFIED_FILE,
+            Some(&json!({ "action": "write", "path": path })),
+        );
+        assert!(!request.requires_protected_write_prompt(), "unexpected protected write for {path}");
+    }
 }
 
 #[test]
@@ -152,31 +190,6 @@ fn agent_config_writes_require_protected_prompt() {
         );
         assert!(request.requires_protected_write_prompt(), "expected protected write for {path}");
     }
-}
-
-#[test]
-fn agents_skill_authoring_stays_exempt_from_protected_write_prompt() {
-    let (_temp, workspace, cwd) = workspace_roots();
-    for path in [
-        "../.agents/skills/example/SKILL.md",
-        "../.agents/skills/example/example.rs",
-    ] {
-        let request = build_permission_request(
-            &workspace,
-            &cwd,
-            tools::UNIFIED_FILE,
-            Some(&json!({ "action": "write", "path": path })),
-        );
-        assert!(!request.requires_protected_write_prompt(), "skill authoring must stay frictionless: {path}");
-    }
-    // Other `.agents` content is still protected.
-    let request = build_permission_request(
-        &workspace,
-        &cwd,
-        tools::UNIFIED_FILE,
-        Some(&json!({ "action": "write", "path": "../.agents/config.json" })),
-    );
-    assert!(request.requires_protected_write_prompt());
 }
 
 #[test]
