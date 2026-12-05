@@ -341,10 +341,21 @@ async fn source_inspection_passing_build_never_authorizes_unseen_source() {
     )
     .unwrap();
     std::fs::write(dir.path().join("src/lib.rs"), "pub const VALUE: u8 = 7;\n").unwrap();
-    let output = registry
+    let mut output = registry
         .execute_harness_command_session(json!({"action":"run", "command":"cargo check --quiet", "yield_time_ms":1000}))
         .await
         .unwrap();
+    // A loaded machine can outlast the yield; the build must still finish.
+    if output.get("exit_code").is_none() {
+        let session = output["session_id"]
+            .as_str()
+            .expect("running build keeps its session")
+            .to_string();
+        output = registry
+            .execute_harness_command_session(json!({"action":"wait", "s":session, "wait_timeout_seconds":120}))
+            .await
+            .unwrap();
+    }
     assert_eq!(output["exit_code"], 0, "{output}");
     let result = registry
         .execute_tool(tools::APPLY_PATCH, patch("sample.md", "alpha", "blind"))
