@@ -29,7 +29,6 @@
 
 crates/codegen/vtcode-a2a/src/server.rs=924
 crates/codegen/vtcode-auth/src/codex_auth_import.rs=956
-crates/codegen/vtcode-auth/src/mcp_oauth.rs=888
 crates/codegen/vtcode-config/src/core/provider/mod.rs=830
 crates/codegen/vtcode-config/src/models/model_id/table/mod.rs=915
 crates/codegen/vtcode-config/src/root/mod.rs=991
@@ -73,7 +72,6 @@ crates/codegen/vtcode-llm/src/providers/anthropic_types.rs=844
 crates/codegen/vtcode-llm/src/providers/huggingface/mod.rs=899
 crates/codegen/vtcode-llm/src/providers/local_server.rs=901
 crates/codegen/vtcode-llm/src/providers/merge_gateway_contract.rs=896
-crates/codegen/vtcode-mcp/src/client/mod.rs=882
 crates/codegen/vtcode-memory/src/event_log/mod.rs=989
 crates/codegen/vtcode-memory/src/explanation/projection.rs=833
 crates/codegen/vtcode-memory/src/progress/mod.rs=953
