@@ -225,7 +225,9 @@ fn ansi_output_segments(text: &str, styles: &PtyLineStyles) -> Option<(Vec<Inlin
     if segments.is_empty() {
         return None;
     }
-    Some((segments.into_iter().filter(|segment| !segment.text.is_empty()).collect(), link_ranges))
+    // Segments are only pushed when `text_buffer` is nonempty, so filtering
+    // here cannot remove anything and would allocate a replacement vector.
+    Some((segments, link_ranges))
 }
 
 fn append_output_segments_with_ansi(
@@ -347,6 +349,12 @@ fn shift_link_ranges(ranges: &[InlineLinkRange], by: usize) -> Vec<InlineLinkRan
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ansi_only_output_has_no_segments() {
+        let styles = PtyLineStyles::new();
+        assert!(ansi_output_segments("\u{1b}[2K\u{1b}[1G", &styles).is_none());
+    }
 
     #[test]
     fn pty_output_extracts_osc8_hyperlinks() {

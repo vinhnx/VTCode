@@ -33,6 +33,32 @@ cargo run --release --bin vtcode --features allocator-jemalloc -- bench-allocato
 - **macOS (dev):** keep the `mimalloc` default — it is lower-latency, and jemalloc's `background_thread` is unsupported
   on this platform (it prints `background_thread currently supports pthread only` and pins like mimalloc).
 
+## Cross-thread allocation cost
+
+[If you use Tokio, you should override the default allocator](https://dial9-rs.github.io/blog/allocator-contention-in-a-tokio-service/)
+(2026-12-03) describes a failure mode that same-thread allocation loops cannot expose: a producer allocates a
+payload on one worker, Tokio moves it to another worker, and the consumer frees it there. Cross-thread frees can require
+allocator synchronization and cache-line transfers even when total CPU utilization is low. The article's Linux service
+measured substantial latency reductions after switching from glibc to jemalloc; that is not a universal result for every
+allocator or platform.
+
+VT Code already overrides the system allocator, so the actionable gap was measurement coverage rather than another
+allocator switch. `allocator_throughput` now includes `alloc_thread_topology` with a same-thread control and 1x1 and 4x4
+producer/consumer cases. Each case allocates and frees the same 16 KiB payloads; dedicated workers run outside timed
+iterations and bounded channels provide backpressure. Consumers acknowledge each payload only after dropping it, so the
+cross-thread free is inside the timed region. This isolates allocator/locality behavior from Tokio work stealing. It is
+a topology model, not a whole-agent or Tokio scheduler latency benchmark.
+
+```bash
+cargo bench --locked --bench allocator_throughput -- alloc_thread_topology
+cargo bench --locked --bench allocator_throughput --features allocator-jemalloc -- alloc_thread_topology
+```
+
+Compare allocators within each topology, keep the same-thread case as a control, and repeat on the target platform.
+Channel synchronization is included in the cross-thread timings. Do not infer production request latency or RSS
+behavior from these microbenchmarks. Request-scoped arenas remain a possible future optimization only after profiling
+identifies a specific allocation-heavy boundary with safe request-lifetime ownership.
+
 ## Memory-bounding caveats
 
 Lessons from [Memory-bounded systems and backpressure in Rust](https://totodore.github.io/memory-backpressure/)
@@ -81,7 +107,7 @@ Two tools, no provider/API key needed:
   (`peak_rss_mb`, `post_burst_mb`, `post_idle_mb`, `retained_after_idle_mb`). The diagnostic signature is `post_idle_mb`
   staying near `peak_rss_mb` (allocator not returning memory).
 - **Allocation throughput** — `cargo bench --bench allocator_throughput` (optionally `--features allocator-jemalloc`)
-  compares allocation speed of the two allocators for small, large, and mixed event-shaped allocations.
+  compares allocation speed of the two allocators for small, large, mixed event-shaped, and cross-thread allocations.
 
 Measured on macOS arm64, default workload (3 bursts x 30 events x 200 tokens, 2s idle, 2026-11-10):
 
