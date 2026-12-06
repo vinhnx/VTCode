@@ -175,6 +175,52 @@ fn steering_a_middle_row_then_the_snapshot_keeps_the_other_rows(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
+fn steer_rpc_error_releases_the_gate_and_resumes_pending_intents(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, cx| {
+        view.backend = Some(BackendHandle { commands });
+        view.selected_session_id = Some("session".into());
+        for (echo_id, entry_id) in [("echo-failed", "qe-failed"), ("echo-next", "qe-next")] {
+            view.prompt_queue.queued_submissions.push(QueuedSubmission {
+                echo_id: echo_id.into(),
+                entry_id: Some(entry_id.into()),
+                prompt: echo_id.into(),
+                user_attachments: Vec::new(),
+                acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            });
+        }
+        view.steer_queued_submission("echo-failed", cx);
+        assert!(view.prompt_queue.steer_response_pending);
+        let BackendCommand::Request { method, .. } = requests.try_recv().expect("first steer") else {
+            panic!("expected first steer");
+        };
+        assert_eq!(method, vtcode_desktop_protocol::method::TURN_STEER);
+
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::TURN_STEER.into(),
+                result: None,
+                error: Some("steer transport failed".into()),
+            },
+            cx,
+        );
+        assert!(!view.prompt_queue.steer_response_pending, "an RPC error must release the response gate");
+        assert!(view.prompt_queue.steer_pending.is_empty());
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 2, "the failed prompt stays queued");
+
+        view.prompt_queue.queued_submissions[1].intent = super::super::QueuedSubmissionIntent::Steer;
+        view.steer_acknowledged_submission(cx);
+        let BackendCommand::Request { method, params } = requests.try_recv().expect("next steer") else {
+            panic!("expected the next intent to resume");
+        };
+        assert_eq!(method, vtcode_desktop_protocol::method::TURN_STEER);
+        assert_eq!(params["entryId"], "qe-next");
+    });
+}
+
+#[gpui_kit::test]
 fn steer_result_rejection_keeps_the_row_and_reports_reason(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
     view.update(cx, |view, cx| {

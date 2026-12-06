@@ -166,9 +166,13 @@ impl DesktopView {
             self.prompt_queue.take_latest_pending = false;
         } else if method == protocol::method::TURN_STEER {
             // Leave the row queued: a rejected steer must not lose the prompt.
+            // Release both halves of the single-flight gate so later steers and
+            // take-latest are not blocked forever by this failed RPC.
+            self.prompt_queue.steer_response_pending = false;
             if let Some(echo_id) = self.prompt_queue.steer_pending.keys().next().cloned() {
                 let _ = self.prompt_queue.steer_pending.remove(&echo_id);
             }
+            self.steer_acknowledged_submission(cx);
         } else if method == protocol::method::TURN_QUEUE_EDIT {
             // Restore the pre-edit prompt the service still holds.
             if let Some((echo_id, original)) = self.prompt_queue.queue_edit_pending.take()
