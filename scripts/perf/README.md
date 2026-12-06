@@ -14,6 +14,11 @@ These scripts provide a repeatable local performance workflow for VT Code.
   .vtcode/perf/baseline.json \
   .vtcode/perf/latest.json
 
+# Compare two executables with rotating order and an A/A noise control
+python3 scripts/perf/paired_compare.py --rounds 9 --report .vtcode/perf/paired.json -- \
+  .vtcode/perf/baseline/vtcode --version -- \
+  target/release/vtcode --version
+
 # Build release binary for profiling (line tables + frame pointers)
 ./scripts/perf/profile.sh
 
@@ -33,6 +38,13 @@ comparison; none of these measurements is a CI performance gate.
 
 Criterion workloads are skipped by default so launch measurements do not wait for a full benchmark-profile rebuild. Set
 `PERF_RUN_BENCHMARKS=1` to include them in the JSON capture.
+
+`paired_compare.py` is for executable wall time, including process startup and cleanup. It interleaves baseline and
+candidate runs instead of comparing independent captures, then repeats the baseline as an A/A control. Its JSON report
+includes raw samples, medians, positive-is-slower deltas, fixed noise limits, and a `pass`/`fail`/`inconclusive` verdict
+(exit codes 0/1/2). Reports are atomically replaced with owner-only permissions after success; command lines are
+recorded verbatim, so do not pass secrets as arguments. Run it on an otherwise idle host and repeat inconclusive
+comparisons; do not turn these local limits into CI gates. See [comparison methodology](../../docs/development/performance.md#workspace-audit-and-release-matched-comparisons).
 
 ## Responsiveness replay
 

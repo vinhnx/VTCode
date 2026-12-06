@@ -205,6 +205,24 @@ samples to estimate host noise. Keep a change only when its gain exceeds that no
 no repeatable regression beyond noise. Archive Criterion samples and all failures under `.vtcode/perf/`; performance
 results remain informational, without machine-dependent CI thresholds.
 
+For executable-level wall-time comparisons, use the portable paired runner:
+
+```bash
+python3 scripts/perf/paired_compare.py --rounds 9 --report .vtcode/perf/paired.json -- \
+  .vtcode/perf/baseline/vtcode --version -- \
+  target/release/vtcode --version
+```
+
+It warms both commands, alternates their order, and measures the baseline against itself as an A/A control. The JSON
+report retains every sample and both medians. Positive deltas mean slower. The defaults are fixed policy: at most +3%
+passes, at least +5% fails, and the interval is inconclusive. An A/A difference above 3% or a candidate/control spread
+above 6 percentage points also makes the result inconclusive. Exit codes are 0 for pass, 1 for fail, and 2 for
+inconclusive or execution failure. These are local investigation limits, not CI gates. Wall time includes process
+startup and cleanup; use Criterion or a scoped runner for operation-level costs. Reports are atomically replaced with
+owner-only permissions after a successful comparison; command lines are recorded verbatim, so do not pass secrets as
+arguments. Do not tune struct alignment or code layout from a single comparison: identical code can move substantially
+with stack placement, and an alignment change can trade one workload's gain for another's regression.
+
 Keep the benchmark source identical in both builds as well as the production fixtures. Adding cases can change LTO
 layout even for unchanged code. When coverage expands during an audit, rebuild the baseline production revision with
 the expanded harness before attributing a new regression to the candidate. Preserve both comparisons and their source
