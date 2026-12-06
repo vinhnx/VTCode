@@ -155,6 +155,7 @@ pub(super) struct TestContextBacking {
     default_placeholder: Option<String>,
     active_primary_agent: ActivePrimaryAgentState,
     runtime_steering: RuntimeSteering,
+    goal_tracker: crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
     config: AgentConfig,
     provider_client: Box<dyn uni::LLMProvider>,
     traj: TrajectoryLogger,
@@ -231,6 +232,9 @@ impl TestContextBacking {
         let traj = TrajectoryLogger::disabled();
         let turn_metadata_cache = None;
 
+        let goal_tracker =
+            Arc::new(tokio::sync::Mutex::new(vtcode_memory::GoalTracker::new(temp.path().join("session-1"))));
+
         Self {
             _temp: temp,
             sample_file,
@@ -266,6 +270,7 @@ impl TestContextBacking {
             default_placeholder,
             active_primary_agent: ActivePrimaryAgentState::default(),
             runtime_steering: RuntimeSteering::default(),
+            goal_tracker,
             config,
             provider_client,
             traj,
@@ -323,6 +328,7 @@ impl TestContextBacking {
             harness_state: &mut self.harness_state,
             harness_emitter: None,
             runtime_steering: &mut self.runtime_steering,
+            goal_tracker: self.goal_tracker.clone(),
         };
 
         TurnProcessingContext::from_parts(TurnProcessingContextParts { tool, llm, ui, state })

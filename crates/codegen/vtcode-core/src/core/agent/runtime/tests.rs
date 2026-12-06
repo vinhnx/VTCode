@@ -240,6 +240,38 @@ fn follow_up_queue_has_bounded_identity_preserving_fifo() {
 }
 
 #[test]
+fn retain_pending_follow_ups_filters_queued_but_not_model_facing_intents() {
+    let mut steering = RuntimeSteering::default();
+    steering
+        .try_queue_follow_up_input("already applied".to_string())
+        .expect("queue applied");
+    assert_eq!(steering.drain_follow_up_intents_to_in_flight().len(), 1);
+    for index in 0..MAX_QUEUED_FOLLOW_UP_INTENTS {
+        steering
+            .try_queue_follow_up_input(format!("primary-{index}"))
+            .expect("fill primary");
+    }
+    steering
+        .try_queue_follow_up_input("stale overflow".to_string())
+        .expect("park stale");
+    steering
+        .try_queue_follow_up_input("keep overflow".to_string())
+        .expect("park keep");
+
+    steering.retain_pending_follow_up_intents(|intent| intent.text() != "stale overflow");
+
+    let pending: Vec<_> = steering
+        .pending_follow_up_intents_snapshot()
+        .into_iter()
+        .map(|intent| intent.text().to_string())
+        .collect();
+    assert_eq!(pending.first().map(String::as_str), Some("already applied"));
+    assert_eq!(pending.last().map(String::as_str), Some("keep overflow"));
+    assert!(!pending.iter().any(|text| text == "stale overflow"));
+    assert_eq!(pending.len(), MAX_QUEUED_FOLLOW_UP_INTENTS + 2);
+}
+
+#[test]
 fn follow_up_overflow_parks_instead_of_dropping_bursts() {
     let mut steering = RuntimeSteering::default();
     // Fill the primary FIFO.

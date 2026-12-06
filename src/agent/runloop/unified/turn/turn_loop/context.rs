@@ -84,6 +84,7 @@ pub(crate) struct TurnLoopContext<'a> {
     pub skip_confirmations: bool,
     pub full_auto: bool,
     pub runtime_steering: &'a mut RuntimeSteering,
+    pub goal_tracker: crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
 }
 
 impl<'a> TurnLoopContext<'a> {
@@ -132,6 +133,7 @@ impl<'a> TurnLoopContext<'a> {
         skip_confirmations: bool,
         full_auto: bool,
         runtime_steering: &'a mut RuntimeSteering,
+        goal_tracker: crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
     ) -> Self {
         Self {
             renderer,
@@ -176,6 +178,7 @@ impl<'a> TurnLoopContext<'a> {
             skip_confirmations,
             full_auto,
             runtime_steering,
+            goal_tracker,
         }
     }
 
@@ -273,6 +276,7 @@ impl<'a> TurnLoopContext<'a> {
             harness_state: self.harness_state,
             harness_emitter: self.harness_emitter,
             runtime_steering: self.runtime_steering,
+            goal_tracker: self.goal_tracker.clone(),
         };
 
         crate::agent::runloop::unified::turn::context::TurnProcessingContext::from_parts(

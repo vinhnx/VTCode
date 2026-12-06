@@ -150,6 +150,7 @@ pub(crate) struct TurnProcessingState<'a> {
     pub harness_state: &'a mut crate::agent::runloop::unified::run_loop_context::HarnessTurnState,
     pub harness_emitter: Option<&'a crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter>,
     pub runtime_steering: &'a mut RuntimeSteering,
+    pub goal_tracker: crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
 }
 
 pub(crate) struct TurnProcessingContextParts<'a> {
@@ -204,6 +205,7 @@ pub(crate) struct TurnProcessingContext<'a> {
     pub harness_state: &'a mut crate::agent::runloop::unified::run_loop_context::HarnessTurnState,
     pub harness_emitter: Option<&'a crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter>,
     pub runtime_steering: &'a mut RuntimeSteering,
+    pub goal_tracker: crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
 }
 
 impl<'a> TurnProcessingContext<'a> {
@@ -253,6 +255,7 @@ impl<'a> TurnProcessingContext<'a> {
             harness_state: state.harness_state,
             harness_emitter: state.harness_emitter,
             runtime_steering: state.runtime_steering,
+            goal_tracker: state.goal_tracker,
         }
     }
 
@@ -306,6 +309,7 @@ impl<'a> TurnProcessingContext<'a> {
             harness_state: self.harness_state,
             harness_emitter: self.harness_emitter,
             runtime_steering: self.runtime_steering,
+            goal_tracker: self.goal_tracker.clone(),
         };
 
         TurnProcessingContextParts { tool, llm, ui, state }
@@ -359,6 +363,7 @@ impl<'a> TurnProcessingContext<'a> {
             state.skip_confirmations,
             state.full_auto,
             state.runtime_steering,
+            state.goal_tracker.clone(),
         )
     }
 

@@ -270,6 +270,16 @@ impl RuntimeSteering {
             .collect()
     }
 
+    /// Drop queued intents that no longer satisfy the caller's admission
+    /// predicate. In-flight intents are already model-facing and are untouched.
+    pub fn retain_pending_follow_up_intents(&mut self, mut keep: impl FnMut(&QueuedFollowUpIntent) -> bool) {
+        self.queued_follow_up_inputs.retain(|intent| keep(intent));
+        self.overflow_follow_up_inputs.retain(|intent| keep(intent));
+        if self.recovered_follow_up.as_ref().is_some_and(|intent| !keep(intent)) {
+            self.recovered_follow_up = None;
+        }
+    }
+
     /// Pop every queued follow-up intent and move it to the in-flight queue,
     /// returning the intents for immediate application to live history
     /// (mid-turn steering). Until the post-turn history checkpoint succeeds,

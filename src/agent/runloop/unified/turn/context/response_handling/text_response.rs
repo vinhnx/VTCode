@@ -496,7 +496,7 @@ impl<'a> TurnProcessingContext<'a> {
         // another request sees it before the turn completes. Closing admission
         // atomically with this drain makes a later arrival rejected rather
         // than stranded in the channel.
-        if self.finalize_steering_before_completion()? {
+        if self.finalize_steering_before_completion().await? {
             return Ok(TurnHandlerOutcome::Continue);
         }
 
@@ -508,7 +508,7 @@ impl TurnProcessingContext<'_> {
     /// Drain and admit steering received during the in-flight final response,
     /// apply admitted intents to `working_history`, then close admission.
     /// Returns `true` when a steer was admitted (the turn must continue).
-    pub(crate) fn finalize_steering_before_completion(&mut self) -> anyhow::Result<bool> {
+    pub(crate) async fn finalize_steering_before_completion(&mut self) -> anyhow::Result<bool> {
         let Some(mut receiver) = self.runtime_steering.take_receiver() else {
             self.runtime_steering.close_admission();
             return Ok(false);
@@ -525,8 +525,21 @@ impl TurnProcessingContext<'_> {
             self.renderer,
             self.runtime_steering,
             self.working_history,
-        )?;
+            &self.goal_tracker,
+        )
+        .await?;
         self.runtime_steering.close_admission();
+        // Validation may await the goal tracker. Reject anything that arrived
+        // during that wait so its receipt resolves and the sender can use its
+        // normal fallback instead of leaving the prompt stranded in the channel.
+        if let Some(mut receiver) = self.runtime_steering.take_receiver() {
+            while let Ok(message) = receiver.try_recv() {
+                if let vtcode_core::core::agent::steering::SteeringMessage::FollowUpInput(steer) = message {
+                    steer.reject(vtcode_core::core::agent::steering::SteerRejection::TurnClosing);
+                }
+            }
+            self.runtime_steering.set_receiver(Some(receiver));
+        }
         Ok(admitted)
     }
 }

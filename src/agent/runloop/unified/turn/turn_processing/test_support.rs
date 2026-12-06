@@ -32,6 +32,7 @@ use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
 use crate::agent::runloop::unified::turn::context::{
     LLMContext, ToolContext, TurnProcessingContext, TurnProcessingContextParts, TurnProcessingState, UIContext,
 };
+use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
 
 #[derive(Clone)]
 struct NoopProvider;
@@ -133,6 +134,7 @@ pub(crate) struct TestTurnProcessingBacking {
     default_placeholder: Option<String>,
     active_primary_agent: ActivePrimaryAgentState,
     runtime_steering: RuntimeSteering,
+    goal_tracker: SharedGoalTracker,
     config: AgentConfig,
     provider_client: Box<dyn uni::LLMProvider>,
     traj: TrajectoryLogger,
@@ -153,6 +155,8 @@ impl TestTurnProcessingBacking {
         let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
         let approval_recorder = Arc::new(ApprovalRecorder::new(workspace.clone()));
         let session_stats = SessionStats::default();
+        let goal_tracker =
+            Arc::new(tokio::sync::Mutex::new(vtcode_memory::GoalTracker::new(temp.path().join("session-1"))));
         let plan_session =
             crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
         let mcp_panel_state = McpPanelState::default();
@@ -239,6 +243,7 @@ impl TestTurnProcessingBacking {
             default_placeholder: None,
             active_primary_agent: ActivePrimaryAgentState::default(),
             runtime_steering: RuntimeSteering::default(),
+            goal_tracker,
             config,
             provider_client: Box::new(NoopProvider),
             traj: TrajectoryLogger::disabled(),
@@ -316,6 +321,10 @@ impl TestTurnProcessingBacking {
         &mut self,
     ) -> Vec<vtcode_core::core::agent::steering::QueuedFollowUpIntent> {
         self.runtime_steering.pending_follow_up_intents_snapshot()
+    }
+
+    pub(crate) fn goal_tracker(&self) -> &SharedGoalTracker {
+        &self.goal_tracker
     }
 
     pub(crate) fn set_loop_limit(&self, tool_name: &str, limit: usize) {
@@ -470,6 +479,7 @@ impl TestTurnProcessingBacking {
             true,
             false,
             &mut self.runtime_steering,
+            self.goal_tracker.clone(),
         )
     }
 
@@ -523,6 +533,7 @@ impl TestTurnProcessingBacking {
             harness_state: &mut self.harness_state,
             harness_emitter: self.harness_emitter.as_ref(),
             runtime_steering: &mut self.runtime_steering,
+            goal_tracker: self.goal_tracker.clone(),
         };
 
         TurnProcessingContext::from_parts(TurnProcessingContextParts { tool, llm, ui, state })

@@ -12,6 +12,30 @@ use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteerRejection, SteeringMessage};
 use vtcode_core::llm::provider::MessageRole;
 
+fn set_test_goal(tracker: &mut vtcode_memory::GoalTracker) -> String {
+    use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
+    use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
+
+    commit_goal_command(
+        tracker,
+        &GoalSlashCommand::Set { objective: "ship it".into() },
+        0,
+        GoalOverrideConsent::Unconfirmed,
+    )
+    .expect("set test goal")
+    .submit
+    .expect("activation prompt")
+}
+
+fn apply_test_goal_control(
+    tracker: &mut vtcode_memory::GoalTracker,
+    control: &vtcode_desktop_protocol::slash_command::GoalSlashCommand,
+) {
+    use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
+
+    commit_goal_command(tracker, control, 0, GoalOverrideConsent::Unconfirmed).expect("apply test goal control");
+}
+
 #[test]
 fn detects_implement_the_plan_trigger() {
     assert_eq!(detect_planning_intent("Implement the plan.", false), PlanningIntent::ExitAndImplement);
@@ -379,6 +403,86 @@ async fn steering_follow_up_inputs_apply_mid_turn_in_order() {
         .collect();
     assert_eq!(snapshot, vec!["first".to_string(), "second".to_string()]);
     assert_eq!(backing.deferred_follow_up_inputs(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn mid_turn_goal_activation_is_revalidated_after_control_commands() {
+    use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
+
+    for control in [GoalSlashCommand::Clear, GoalSlashCommand::Pause] {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        backing.set_steering_receiver(receiver);
+        let prompt = set_test_goal(&mut *backing.goal_tracker().lock().await);
+        backing.queue_follow_up_input_for_test(&prompt);
+        backing.queue_follow_up_input_for_test("ordinary steering");
+        apply_test_goal_control(&mut *backing.goal_tracker().lock().await, &control);
+
+        let mut working_history = Vec::new();
+        let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+        {
+            let mut ctx = backing.turn_loop_context();
+            handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+                .await
+                .expect("handle steering");
+        }
+
+        let steered: Vec<_> = working_history
+            .iter()
+            .filter(|message| message.role == MessageRole::User)
+            .map(|message| message.content.as_text().to_string())
+            .collect();
+        assert_eq!(steered, vec!["ordinary steering".to_string()], "{control:?} must invalidate queued activation");
+        let pending: Vec<_> = backing
+            .pending_follow_up_intents_snapshot()
+            .into_iter()
+            .map(|intent| intent.text().to_string())
+            .collect();
+        assert_eq!(pending, vec!["ordinary steering".to_string()], "stale activation must not be checkpointed");
+    }
+}
+
+#[tokio::test]
+async fn final_goal_validation_waits_for_contention_before_closing_admission() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    backing.set_steering_receiver(receiver);
+    let prompt = set_test_goal(&mut *backing.goal_tracker().lock().await);
+    backing.queue_follow_up_input_for_test(&prompt);
+    backing.goal_tracker().lock().await.clear();
+    let tracker = backing.goal_tracker().clone().lock_owned().await;
+
+    let admitted = {
+        let mut ctx = backing.turn_processing_context();
+        let (admitted, ()) = tokio::join!(ctx.finalize_steering_before_completion(), async {
+            tokio::task::yield_now().await;
+            drop(tracker);
+        });
+        assert!(!admitted.as_ref().expect("final drain"), "the stale activation must not continue the turn");
+        assert!(ctx.working_history.is_empty(), "contention must not bypass activation validation");
+        admitted.expect("final drain result")
+    };
+    assert!(!admitted);
+    assert!(backing.pending_follow_up_intents_snapshot().is_empty());
+}
+
+#[tokio::test]
+async fn mid_turn_current_goal_activation_is_delivered() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    backing.set_steering_receiver(receiver);
+    let prompt = set_test_goal(&mut *backing.goal_tracker().lock().await);
+    backing.queue_follow_up_input_for_test(&prompt);
+
+    let mut working_history = Vec::new();
+    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    {
+        let mut ctx = backing.turn_loop_context();
+        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+            .await
+            .expect("handle steering");
+    }
+    assert!(working_history.iter().any(|message| message.content.as_text() == prompt));
 }
 
 #[tokio::test]

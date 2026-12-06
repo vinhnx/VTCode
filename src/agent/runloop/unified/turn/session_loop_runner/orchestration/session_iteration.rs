@@ -641,6 +641,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     effective_skip_confirmations,
                     full_auto,
                     runtime_steering,
+                    goal_tracker.clone(),
                 );
                 turn_loop_ctx.live_vt_cfg = Some(&mut *vt_cfg);
                 let thread_id_owned = thread_handle.thread_id().to_string();

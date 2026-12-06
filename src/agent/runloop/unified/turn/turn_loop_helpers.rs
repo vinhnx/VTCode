@@ -3,6 +3,9 @@ use serde_json::json;
 
 use crate::agent::runloop::unified::planning_workflow::detect_enter_planning_intent;
 use crate::agent::runloop::unified::turn::context::{TurnLoopResult, last_user_message};
+use crate::agent::runloop::unified::turn::session::slash_commands::{
+    SharedGoalTracker, goal_activation_is_current, goal_prompt_activation,
+};
 use crate::agent::runloop::unified::turn::turn_helpers::{display_error, display_status};
 use crate::agent::runloop::unified::turn::turn_loop::TurnLoopContext;
 use vtcode_core::config::constants::defaults::DEFAULT_MAX_REPEATED_TOOL_CALLS;
@@ -118,7 +121,9 @@ pub(super) async fn handle_steering_messages(
     let ctrl_c_notify = ctx.ctrl_c_notify;
 
     let Some(mut receiver) = ctx.runtime_steering.take_receiver() else {
-        let user_input = apply_pending_follow_ups_mid_turn(renderer, ctx.runtime_steering, working_history)?;
+        let user_input =
+            apply_pending_follow_ups_mid_turn(renderer, ctx.runtime_steering, working_history, &ctx.goal_tracker)
+                .await?;
         record_planning_steering_revision(ctx, user_input).await?;
         return Ok(false);
     };
@@ -190,7 +195,9 @@ pub(super) async fn handle_steering_messages(
         // in this turn already sees it. Intents move to the in-flight queue
         // and are acknowledged by the post-turn history checkpoint, exactly
         // like turn-boundary delivery.
-        let user_input = apply_pending_follow_ups_mid_turn(renderer, ctx.runtime_steering, working_history)?;
+        let user_input =
+            apply_pending_follow_ups_mid_turn(renderer, ctx.runtime_steering, working_history, &ctx.goal_tracker)
+                .await?;
         record_planning_steering_revision(ctx, user_input).await?;
     }
     if !ctx.runtime_steering.pending_follow_up_intents_snapshot().is_empty() {
@@ -246,11 +253,26 @@ fn queue_follow_up_input(
 /// completion, verification recovery) stay quiet: the full internal prompt is
 /// model-facing, so echoing it to the transcript is TUI noise. Only genuine
 /// user steering gets a `Steered into active turn` status line.
-pub(crate) fn apply_pending_follow_ups_mid_turn(
+pub(crate) async fn apply_pending_follow_ups_mid_turn(
     renderer: &mut vtcode_tui_runtime::utils::ansi::AnsiRenderer,
     runtime_steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,
     working_history: &mut Vec<uni::Message>,
+    goal_tracker: &SharedGoalTracker,
 ) -> Result<bool> {
+    // A clear, pause, or replacement can land after an activation prompt was
+    // admitted but before this boundary applies it. Revalidate under the
+    // tracker lock before any accepted intent is moved to model history.
+    let tracker = goal_tracker.lock().await;
+    runtime_steering.retain_pending_follow_up_intents(|intent| {
+        if goal_prompt_activation(intent.text()).is_none() {
+            return true;
+        }
+        let current = goal_activation_is_current(&tracker, intent.text());
+        if !current {
+            tracing::debug!("Discarded stale goal activation follow-up");
+        }
+        current
+    });
     let mut user_input = false;
     for intent in runtime_steering.drain_follow_up_intents_to_in_flight() {
         let (intent_id, input, provenance) = intent.into_parts_with_provenance();

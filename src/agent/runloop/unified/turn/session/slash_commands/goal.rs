@@ -55,6 +55,12 @@ pub(crate) fn goal_activation_for_input(tracker: &GoalTracker, input: &str) -> O
     (!input.trim_end().ends_with(GOAL_COMPLETION_CONTRACT)).then_some(active)
 }
 
+/// Whether an explicit goal activation prompt still belongs to the live goal.
+/// Ordinary follow-up text has no activation binding and remains admissible.
+pub(crate) fn goal_activation_is_current(tracker: &GoalTracker, input: &str) -> bool {
+    goal_prompt_activation(input).is_none_or(|activation| tracker.active_activation_id() == Some(activation))
+}
+
 /// Stable opening of the machine-queued goal auto-continue follow-up.
 /// Shared with `is_internal_harness_follow_up` so goal turns preserve
 /// recovery budgets instead of reading as fresh user requests. Deliberately
@@ -776,3 +782,7 @@ mod tests {
         assert!(texts(&effect).iter().any(|l| l.contains("Note: taking a break")));
     }
 }
+
+#[cfg(test)]
+#[path = "goal_activation_tests.rs"]
+mod activation_tests;

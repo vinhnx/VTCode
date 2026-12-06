@@ -160,6 +160,7 @@ impl<'a> InteractionLoopContext<'a> {
             harness_state,
             harness_emitter: self.harness_emitter,
             runtime_steering: self.runtime_steering,
+            goal_tracker: self.goal_tracker.clone(),
         };
 
         crate::agent::runloop::unified::turn::context::TurnProcessingContext::from_parts(
