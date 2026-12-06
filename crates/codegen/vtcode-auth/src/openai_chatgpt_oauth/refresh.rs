@@ -13,7 +13,7 @@ use crate::storage_paths::auth_storage_dir;
 pub use super::super::credentials::AuthCredentialsStoreMode;
 use super::super::pkce::PkceChallenge;
 use super::jwt::{parse_jwt_claims, parse_jwt_exp};
-use super::session::{OpenAIChatGptAuthStatus, OpenAIChatGptSession, active_api_bearer_token};
+use super::session::{OpenAIChatGptAuthStatus, OpenAIChatGptSession};
 use super::{
     MAX_ERROR_BODY_BYTES, OPENAI_CALLBACK_PATH, OPENAI_REFRESH_LOCK_FILE, OPENAI_TOKEN_URL, now_secs,
     resolve_oauth_client_identity,

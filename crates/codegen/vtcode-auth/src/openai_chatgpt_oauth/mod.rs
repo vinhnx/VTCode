@@ -21,27 +21,21 @@
 //!
 //! [openai/codex]: https://github.com/openai/codex
 
-use anyhow::{Context, Result, anyhow, bail};
-use async_trait::async_trait;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use fs2::FileExt;
-use reqwest::Client;
-use ring::rand::{SecureRandom, SystemRandom};
-use serde::{Deserialize, Serialize};
-use std::fmt;
+use anyhow::{Result, bail};
+#[cfg(test)]
 use std::fs;
-use std::fs::OpenOptions;
-use std::sync::{Arc, Mutex};
-use tokio::sync::Mutex as AsyncMutex;
+#[cfg(test)]
+use std::sync::Mutex;
 
-use crate::storage_paths::auth_storage_dir;
+#[cfg(test)]
 use crate::{OpenAIAuthConfig, OpenAIPreferredMethod};
 
 pub use super::credentials::AuthCredentialsStoreMode;
+#[cfg(test)]
 use super::pkce::PkceChallenge;
 #[cfg(test)]
 use crate::openai_refresh_policy::extract_error_code;
-use crate::openai_refresh_policy::{RefreshFailureAction, classify_refresh_failure};
+#[cfg(test)]
 use crate::openai_session_storage::OpenAiSessionStorage;
 #[cfg(test)]
 use crate::openai_session_storage::{

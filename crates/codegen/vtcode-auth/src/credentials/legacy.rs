@@ -17,14 +17,8 @@ pub(crate) struct LegacyAuthFile {
     pub(crate) api_key: String,
 }
 
-#[derive(Debug)]
-pub(crate) struct LegacyAuthEntry {
-    pub(crate) credentials: LegacyAuthFile,
-    pub(crate) path: std::path::PathBuf,
-}
-
 /// Find and return a legacy auth.json entry for `provider`, if one exists.
-pub(crate) fn load_for_provider(provider: &str) -> Result<Option<LegacyAuthEntry>> {
+pub(crate) fn load_for_provider(provider: &str) -> Result<Option<LegacyAuthFile>> {
     for path in legacy_auth_storage_paths()? {
         let Some(data) = read_legacy_compatible_file(&path)? else {
             continue;
@@ -37,7 +31,7 @@ pub(crate) fn load_for_provider(provider: &str) -> Result<Option<LegacyAuthEntry
         let has_key = !legacy.api_key.trim().is_empty();
 
         if matches_provider && stores_api_key && has_key {
-            return Ok(Some(LegacyAuthEntry { credentials: legacy, path }));
+            return Ok(Some(legacy));
         }
     }
     Ok(None)
@@ -99,8 +93,7 @@ mod tests {
         let entry = load_for_provider("openai")
             .expect("load legacy entry")
             .expect("nested legacy entry");
-        assert_eq!(entry.credentials.api_key, "legacy-key");
-        assert_eq!(entry.path, nested_auth);
+        assert_eq!(entry.api_key, "legacy-key");
 
         env.restore_var("VTCODE_CONFIG", previous_config);
         env.restore_var("VTCODE_HOME", previous_home);

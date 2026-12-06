@@ -7,8 +7,10 @@
 use anyhow::{Context, Result, anyhow};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ring::aead::{self, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+#[cfg(test)]
 use ring::rand::{SecureRandom, SystemRandom};
 use std::fs;
+#[cfg(test)]
 use std::path::PathBuf;
 
 use crate::credentials::{AuthCredentialsStoreMode, CredentialStorage, ResolvedStoreMode};
@@ -135,6 +137,7 @@ fn clear_legacy_token_file() -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn legacy_token_path() -> Result<PathBuf> {
     legacy_auth_file_paths(LEGACY_TOKEN_FILE)?
         .into_iter()
@@ -149,6 +152,7 @@ pub(crate) struct LegacyEncryptedToken {
     version: u8,
 }
 
+#[cfg(test)]
 pub(crate) fn encrypt_legacy_token(token: &OpenRouterToken) -> Result<LegacyEncryptedToken> {
     let key = derive_legacy_encryption_key()?;
     let rng = SystemRandom::new();

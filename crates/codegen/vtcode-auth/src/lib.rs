@@ -5,8 +5,6 @@
 )]
 #![allow(
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 //! Shared authentication and OAuth flows for VT Code.

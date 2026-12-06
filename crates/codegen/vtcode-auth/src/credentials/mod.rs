@@ -216,7 +216,7 @@ impl CustomApiKeyStorage {
             return Ok(None);
         };
 
-        if let Err(err) = self.store(&legacy_entry.credentials.api_key, mode) {
+        if let Err(err) = self.store(&legacy_entry.api_key, mode) {
             tracing::warn!(
                 "Failed to migrate legacy plaintext auth.json entry for provider '{}' into secure storage: {}",
                 self.provider,

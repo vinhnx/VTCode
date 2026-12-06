@@ -321,6 +321,7 @@ impl AuthStatus {
     }
 
     /// Get a human-readable status string.
+    #[cfg(test)]
     fn display_string(&self) -> String {
         match self {
             AuthStatus::Authenticated { label, age_seconds, expires_in } => {

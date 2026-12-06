@@ -166,7 +166,7 @@ fn read_file_with_policy(path: &Path, enforce_private_permissions: bool) -> Resu
     Ok(Some(contents))
 }
 
-#[cfg(unix)]
+#[cfg(all(test, unix))]
 fn set_private_directory_permissions(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -174,7 +174,7 @@ fn set_private_directory_permissions(path: &Path) -> Result<()> {
         .with_context(|| format!("failed to set permissions on {}", path.display()))
 }
 
-#[cfg(not(unix))]
+#[cfg(all(test, not(unix)))]
 fn set_private_directory_permissions(_path: &Path) -> Result<()> {
     Ok(())
 }

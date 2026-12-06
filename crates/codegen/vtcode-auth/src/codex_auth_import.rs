@@ -98,11 +98,13 @@ impl std::fmt::Debug for CodexAuthDotJson {
 
 /// OAuth token data stored in Codex's auth.json.
 /// Crate-private to avoid accidental token leakage through `Debug`.
+///
+/// Codex's `refresh_token` is not deserialized: VT Code never rotates
+/// Codex-owned refresh tokens, so it does not hold one in memory.
 #[derive(Clone, Deserialize)]
 pub(crate) struct CodexTokenData {
     pub id_token: String,
     pub access_token: String,
-    pub refresh_token: String,
     #[serde(default)]
     pub account_id: Option<String>,
 }
@@ -112,7 +114,6 @@ impl std::fmt::Debug for CodexTokenData {
         f.debug_struct("CodexTokenData")
             .field("id_token", &"<redacted>")
             .field("access_token", &"<redacted>")
-            .field("refresh_token", &"<redacted>")
             .field("account_id", &self.account_id)
             .finish()
     }
@@ -138,16 +139,6 @@ pub fn codex_auth_json_path() -> Result<PathBuf> {
 /// Check whether Codex's `auth.json` exists on disk.
 pub fn codex_auth_json_exists() -> bool {
     codex_auth_json_path().map(|path| path.exists()).unwrap_or(false)
-}
-
-/// Read and parse Codex's `auth.json`.
-///
-/// Crate-private: the error messages intentionally omit the absolute path to
-/// avoid leaking the user's home directory in logs or CLI output.
-pub(crate) fn read_codex_auth_json() -> Result<CodexAuthDotJson> {
-    let path = codex_auth_json_path()?;
-    let data = std::fs::read(&path).with_context(|| "failed to read codex auth.json")?;
-    serde_json::from_slice::<CodexAuthDotJson>(&data).with_context(|| "failed to parse codex auth.json")
 }
 
 /// Try to load a ChatGPT session from Codex's `auth.json` in a single attempt.
@@ -389,7 +380,6 @@ mod tests {
         assert_eq!(auth.openai_api_key.as_deref(), Some("sk-derived-key"));
         let tokens = auth.tokens.expect("tokens present");
         assert_eq!(tokens.access_token, "oauth-access");
-        assert_eq!(tokens.refresh_token, "oauth-refresh");
         assert_eq!(tokens.account_id.as_deref(), Some("acc-123"));
     }
 
@@ -408,7 +398,6 @@ mod tests {
             tokens: Some(CodexTokenData {
                 id_token: "header.eyJlbWFpbCI6InVzZXJAdGVzdC5jb20ifQ.sig".to_string(),
                 access_token: "access-tok".to_string(),
-                refresh_token: "refresh-tok".to_string(),
                 account_id: Some("acc-456".to_string()),
             }),
             last_refresh: None,
@@ -435,7 +424,6 @@ mod tests {
             tokens: Some(CodexTokenData {
                 id_token: "header.e30.sig".to_string(),
                 access_token: "access-tok".to_string(),
-                refresh_token: "refresh-tok".to_string(),
                 account_id: None,
             }),
             last_refresh: None,
@@ -672,7 +660,6 @@ mod tests {
             tokens: Some(CodexTokenData {
                 id_token: "id-secret".to_string(),
                 access_token: "access-secret".to_string(),
-                refresh_token: "refresh-secret".to_string(),
                 account_id: Some("acc-123".to_string()),
             }),
             last_refresh: None,
@@ -683,7 +670,6 @@ mod tests {
         assert!(!debug_str.contains("sk-secret-key"), "api key leaked: {debug_str}");
         assert!(!debug_str.contains("id-secret"), "id_token leaked: {debug_str}");
         assert!(!debug_str.contains("access-secret"), "access_token leaked: {debug_str}");
-        assert!(!debug_str.contains("refresh-secret"), "refresh_token leaked: {debug_str}");
         // Non-secret metadata should still be visible.
         assert!(debug_str.contains("chatgpt"), "auth_mode should be visible: {debug_str}");
         // account_id is inside the redacted tokens field, so it should NOT appear.

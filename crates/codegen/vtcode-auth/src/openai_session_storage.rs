@@ -7,8 +7,10 @@
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ring::aead::{self, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+#[cfg(test)]
 use ring::rand::{SecureRandom, SystemRandom};
 use std::fs;
+#[cfg(test)]
 use std::path::PathBuf;
 
 use crate::credentials::{AuthCredentialsStoreMode, CredentialStorage, ResolvedStoreMode};
@@ -145,6 +147,7 @@ fn clear_legacy_session_file() -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn legacy_session_path() -> Result<PathBuf> {
     legacy_auth_file_paths(LEGACY_SESSION_FILE)?
         .into_iter()
@@ -159,6 +162,7 @@ pub(crate) struct LegacyEncryptedSession {
     version: u8,
 }
 
+#[cfg(test)]
 pub(crate) fn encrypt_legacy_session(session: &OpenAIChatGptSession) -> Result<LegacyEncryptedSession> {
     let key = derive_legacy_encryption_key()?;
     let rng = SystemRandom::new();

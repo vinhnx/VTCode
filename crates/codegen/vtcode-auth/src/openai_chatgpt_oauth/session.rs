@@ -3,7 +3,6 @@
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use reqwest::Client;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -16,7 +15,7 @@ pub use super::super::credentials::AuthCredentialsStoreMode;
 use super::super::pkce::PkceChallenge;
 use super::refresh::refresh_openai_chatgpt_session_from_snapshot;
 use super::{
-    OPENAI_AUTH_URL, OPENAI_CALLBACK_PATH, OPENAI_TOKEN_URL, REFRESH_INTERVAL_SECS, REFRESH_SKEW_SECS, now_secs,
+    OPENAI_AUTH_URL, OPENAI_CALLBACK_PATH, REFRESH_INTERVAL_SECS, REFRESH_SKEW_SECS, now_secs,
     resolve_oauth_client_identity,
 };
 
@@ -195,6 +194,7 @@ impl OpenAIChatGptAuthHandle {
     }
 
     #[must_use]
+    #[cfg(test)]
     pub(super) fn using_external_tokens(&self) -> bool {
         matches!(self.refresh_strategy, OpenAIChatGptAuthRefreshStrategy::External { .. })
     }
@@ -244,6 +244,7 @@ impl OpenAIResolvedAuth {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn using_chatgpt(&self) -> bool {
         matches!(self, Self::ChatGpt { .. })
     }
