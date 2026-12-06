@@ -15,7 +15,7 @@ These scripts provide a repeatable local performance workflow for VT Code.
   .vtcode/perf/latest.json
 
 # Compare two executables with rotating order and an A/A noise control
-python3 scripts/perf/paired_compare.py --rounds 9 --report .vtcode/perf/paired.json -- \
+python3 scripts/perf/paired_compare.py --rounds 9 --timeout 30 --report .vtcode/perf/paired.json -- \
   .vtcode/perf/baseline/vtcode --version -- \
   target/release/vtcode --version
 
@@ -42,9 +42,13 @@ Criterion workloads are skipped by default so launch measurements do not wait fo
 `paired_compare.py` is for executable wall time, including process startup and cleanup. It interleaves baseline and
 candidate runs instead of comparing independent captures, then repeats the baseline as an A/A control. Its JSON report
 includes raw samples, medians, positive-is-slower deltas, fixed noise limits, and a `pass`/`fail`/`inconclusive` verdict
-(exit codes 0/1/2). Reports are atomically replaced with owner-only permissions after success; command lines are
-recorded verbatim, so do not pass secrets as arguments. Run it on an otherwise idle host and repeat inconclusive
-comparisons; do not turn these local limits into CI gates. See [comparison methodology](../../docs/development/performance.md#workspace-audit-and-release-matched-comparisons).
+(exit codes 0/1/2). Child stdin is closed. Optional `--timeout` seconds bounds each invocation and is recorded in the
+report. Expiry sends `SIGKILL` to the POSIX process group or uses `taskkill /T /F` on Windows, then reaps the direct
+child. Descendants that leave the POSIX process group are not covered. Without a timeout, a hung command can still block
+the runner. Reports are atomically replaced after success, with owner-only permissions on POSIX
+hosts; command lines are recorded verbatim, so do not pass secrets as arguments. Run it on an otherwise idle host and
+repeat inconclusive comparisons; do not turn these local limits into CI gates. See
+[comparison methodology](../../docs/development/performance.md#workspace-audit-and-release-matched-comparisons).
 
 ## Responsiveness replay
 

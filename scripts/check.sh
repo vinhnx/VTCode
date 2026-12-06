@@ -308,6 +308,16 @@ run_release_contract_tests() {
 	fi
 }
 
+run_perf_tool_tests() {
+	print_status "Running performance tool contract tests..."
+	if python3 scripts/tests/test_perf_paired_compare.py; then
+		print_success "Performance tool contract tests passed."
+		return 0
+	fi
+	print_error "Performance tool contract tests failed."
+	return 1
+}
+
 # Run focused harness regression tests called out in docs/harness/quality_score.md.
 run_harness_regression_tests() {
 	print_status "Running harness PTY/TUI regression tests..."
@@ -498,6 +508,7 @@ main() {
 	run_workflow_security_lint || ((failed_checks++))
 	run_zizmor_lint || ((failed_checks++))
 	run_release_contract_tests || ((failed_checks++))
+	run_perf_tool_tests || ((failed_checks++))
 	run_structured_logging_lint || ((failed_checks++))
 	run_zen_governance || ((failed_checks++))
 	run_repo_governance_gates || ((failed_checks++))
@@ -557,6 +568,9 @@ case "${1:-}" in
 "harness")
 	run_harness_regression_tests
 	;;
+"perf-tools")
+	run_perf_tool_tests
+	;;
 "build")
 	run_build
 	;;
@@ -574,6 +588,7 @@ case "${1:-}" in
 	echo "  headless - Verify headless vtcode-core compiles (vtcode-acp contract)"
 	echo "  test    - Run tests"
 	echo "  harness - Run focused PTY/TUI harness regression tests"
+	echo "  perf-tools - Run performance tool contract tests"
 	echo "  build   - Build the project"
 	echo "  docs    - Generate documentation and run doctests"
 	echo "  legibility - Run agent legibility hotspot checks"

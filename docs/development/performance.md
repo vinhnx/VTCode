@@ -208,7 +208,7 @@ results remain informational, without machine-dependent CI thresholds.
 For executable-level wall-time comparisons, use the portable paired runner:
 
 ```bash
-python3 scripts/perf/paired_compare.py --rounds 9 --report .vtcode/perf/paired.json -- \
+python3 scripts/perf/paired_compare.py --rounds 9 --timeout 30 --report .vtcode/perf/paired.json -- \
   .vtcode/perf/baseline/vtcode --version -- \
   target/release/vtcode --version
 ```
@@ -218,10 +218,14 @@ report retains every sample and both medians. Positive deltas mean slower. The d
 passes, at least +5% fails, and the interval is inconclusive. An A/A difference above 3% or a candidate/control spread
 above 6 percentage points also makes the result inconclusive. Exit codes are 0 for pass, 1 for fail, and 2 for
 inconclusive or execution failure. These are local investigation limits, not CI gates. Wall time includes process
-startup and cleanup; use Criterion or a scoped runner for operation-level costs. Reports are atomically replaced with
-owner-only permissions after a successful comparison; command lines are recorded verbatim, so do not pass secrets as
-arguments. Do not tune struct alignment or code layout from a single comparison: identical code can move substantially
-with stack placement, and an alignment change can trade one workload's gain for another's regression.
+startup and cleanup; use Criterion or a scoped runner for operation-level costs. Child stdin is closed. The optional
+`--timeout` bounds each invocation and is recorded in the report; expiry kills the POSIX process group with `SIGKILL`,
+or uses `taskkill /T /F` on Windows, then reaps the direct child. Descendants that leave the POSIX process group are
+not covered. Without `--timeout`, a hung command can still block the runner. Reports are atomically replaced with
+owner-only permissions on POSIX hosts after a successful comparison; command lines are recorded verbatim, so do not
+pass secrets as arguments. Do not tune struct alignment or code layout
+from a single comparison: identical code can move substantially with stack placement, and an alignment change can trade
+one workload's gain for another's regression.
 
 Keep the benchmark source identical in both builds as well as the production fixtures. Adding cases can change LTO
 layout even for unchanged code. When coverage expands during an audit, rebuild the baseline production revision with

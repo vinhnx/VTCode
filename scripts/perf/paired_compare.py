@@ -7,13 +7,16 @@ comparisons, not as a substitute for operation-level Criterion measurements.
 
 import argparse
 import json
+import math
 import os
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 
 
@@ -24,11 +27,65 @@ SPREAD_LIMIT_PCT = 6.0
 FLOAT_TOLERANCE = 1e-9
 
 
-def timed_run(command: Sequence[str]) -> float:
-    started = time.perf_counter()
-    subprocess.run(
-        command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+def positive_timeout(value: str) -> float:
+    try:
+        timeout = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("timeout must be a number") from error
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise argparse.ArgumentTypeError("timeout must be finite and greater than zero")
+    return timeout
+
+
+def terminate_process_tree(process: subprocess.Popen) -> None:
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except OSError:
+            pass
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
+def run_command(command: Sequence[str], timeout: float | None) -> None:
+    options = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
     )
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **options,
+    )
+    try:
+        process.wait(timeout=timeout)
+    except BaseException:
+        terminate_process_tree(process)
+        process.wait()
+        raise
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, command)
+
+
+def timed_run(command: Sequence[str], timeout: float | None = None) -> float:
+    started = time.perf_counter()
+    run_command(command, timeout)
     return (time.perf_counter() - started) * 1000.0
 
 
@@ -36,10 +93,15 @@ def compare(
     baseline: Sequence[str],
     candidate: Sequence[str],
     rounds: int,
-    runner: Callable[[Sequence[str]], float] = timed_run,
+    runner: Callable[[Sequence[str]], float] | None = None,
+    timeout: float | None = None,
 ) -> dict:
     if rounds < 2:
         raise ValueError("rounds must be at least 2")
+    if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+        raise ValueError("timeout must be finite and greater than zero")
+    if runner is None:
+        runner = partial(timed_run, timeout=timeout)
 
     for _ in range(2):
         runner(baseline)
@@ -97,6 +159,7 @@ def compare(
         "baseline_command": list(baseline),
         "candidate_command": list(candidate),
         "rounds": rounds,
+        "timeout_seconds": timeout,
         "warmup_runs_per_command": 2,
         "baseline_runs_ms": baseline_runs,
         "candidate_runs_ms": candidate_runs,
@@ -147,6 +210,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--report", type=str, help="also write the JSON report to this path"
     )
     parser.add_argument(
+        "--timeout",
+        type=positive_timeout,
+        help="per-command timeout in seconds; terminates the command on expiry",
+    )
+    parser.add_argument(
         "baseline", nargs=argparse.REMAINDER, help="baseline command after --"
     )
     args = parser.parse_args(argv)
@@ -162,11 +230,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("baseline and candidate commands must not be empty")
 
     try:
-        report = compare(baseline, candidate, args.rounds)
+        report = compare(baseline, candidate, args.rounds, timeout=args.timeout)
         output = json.dumps(report, indent=2) + "\n"
         if args.report:
             write_report(args.report, report)
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (
+        ValueError,
+        OSError,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+    ) as error:
         print(f"paired_compare: {error}", file=sys.stderr)
         return 2
 
