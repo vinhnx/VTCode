@@ -54,6 +54,8 @@ pub(crate) struct SessionShell {
     pub input_activity_counter: Arc<AtomicU64>,
     pub pty_counter: Arc<AtomicUsize>,
     pub settings_event_receiver: tokio::sync::mpsc::UnboundedReceiver<InlineEvent>,
+    pub steering_sender: Option<tokio::sync::mpsc::UnboundedSender<SteeringMessage>>,
+    pub goal_handle_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
     pub settings_sender:
         tokio::sync::mpsc::UnboundedSender<crate::agent::runloop::unified::session_settings::SessionSettingsControl>,
     pub editor_open_dispatcher: Arc<EditorOpenDispatcher>,
@@ -80,6 +82,7 @@ pub(crate) async fn initialize_session_shell(
         full_auto: _,
         skip_confirmations,
         steering_sender,
+        stop_slot,
         settings_sender,
         host_session,
     } = options;
@@ -165,6 +168,8 @@ pub(crate) async fn initialize_session_shell(
             input_activity_counter,
             pty_counter,
             settings_event_receiver,
+            steering_sender,
+            goal_handle_slot: stop_slot.clone(),
             settings_sender,
             editor_open_dispatcher,
             exec_sessions,
@@ -260,6 +265,8 @@ pub(crate) async fn initialize_session_shell(
         input_activity_counter,
         pty_counter,
         settings_event_receiver,
+        steering_sender,
+        goal_handle_slot: stop_slot,
         settings_sender,
         editor_open_dispatcher,
         exec_sessions,
@@ -309,8 +316,11 @@ pub(crate) fn build_session_event_callback(
                 let _ = sender.send(SteeringMessage::Resume);
             }
         }
+        InlineEvent::GoalCommand(input) => {
+            let _ = settings_events.send(InlineEvent::GoalCommand(input.clone()));
+        }
         InlineEvent::Steer(input) => {
-            if matches!(input.text.split_whitespace().next(), Some("/model")) {
+            if input.slash_command_name() == Some("model") {
                 let _ = settings_events.send(event.clone());
                 return;
             }

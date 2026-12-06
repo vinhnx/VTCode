@@ -21,6 +21,7 @@ pub(crate) fn enqueue_tab_draft(session: &mut Session) -> Option<InlineEvent> {
             Some("stop") => Some(InlineEvent::Interrupt),
             Some("pause") => Some(InlineEvent::Pause),
             Some("resume") => Some(InlineEvent::Resume),
+            Some("goal") => Some(InlineEvent::GoalCommand(submitted)),
             Some(_) => {
                 let text = submitted.text.clone();
                 session.push_queued_input(text);
@@ -97,6 +98,12 @@ pub(crate) fn handle_running_slash_command_block_for_input(session: &mut Session
         return false;
     }
 
+    // Goal controls mutate shared tracker state and steer their start/resume
+    // prompt into the live turn, so they remain available while it runs.
+    if matches!(command_name, "goal") {
+        return false;
+    }
+
     // Mode switches (agent selection, planning workflow) are locked while a turn
     // is processing; surface the dedicated notice for those commands.
     let message = if is_mode_switch {
@@ -123,7 +130,14 @@ pub(crate) fn maybe_handle_busy_steering_command(session: &mut Session) -> Optio
         return None;
     }
 
-    let event = match extract_slash_command_name(session.core.input_manager.content()) {
+    let command_name = extract_slash_command_name(session.core.input_manager.content());
+    if matches!(command_name, Some("goal")) {
+        let submitted = take_submitted_input(session)?;
+        session.mark_dirty();
+        return Some(InlineEvent::GoalCommand(submitted));
+    }
+
+    let event = match command_name {
         Some("stop") => InlineEvent::Interrupt,
         Some("pause") => InlineEvent::Pause,
         Some("resume") => InlineEvent::Resume,
@@ -136,8 +150,5 @@ pub(crate) fn maybe_handle_busy_steering_command(session: &mut Session) -> Optio
 }
 
 pub(crate) fn extract_slash_command_name(input: &str) -> Option<&str> {
-    let trimmed = input.trim_start();
-    let command_input = trimmed.strip_prefix('/')?;
-    let command = command_input.split_whitespace().next()?;
-    if command.is_empty() { None } else { Some(command) }
+    vtcode_commons::ui_protocol::slash_command_name(input)
 }

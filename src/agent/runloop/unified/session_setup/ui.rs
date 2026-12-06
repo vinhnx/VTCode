@@ -8,6 +8,7 @@
 //! - Constraints: TD-005 is active for this surface; keep this file as an orchestration root and prefer responsibility-named support modules for new helper clusters.
 //! - Verify: `cargo check -p vtcode && cargo test -p vtcode --bin vtcode inline_events::tests`
 
+mod active_goal;
 mod active_settings;
 mod header_context;
 mod local_agents;
@@ -74,6 +75,8 @@ pub(crate) struct SessionUiLaunchOptions {
     pub full_auto: bool,
     pub skip_confirmations: bool,
     pub steering_sender: Option<UnboundedSender<SteeringMessage>>,
+    /// Published goal state for busy-turn slash-command steering.
+    pub stop_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
     pub settings_sender: UnboundedSender<crate::agent::runloop::unified::session_settings::SessionSettingsControl>,
     /// Pre-created host session for non-terminal clients such as the desktop
     /// JSON-RPC service. `None` selects the normal TUI shell.
@@ -115,6 +118,7 @@ pub(crate) async fn initialize_session_ui(
         full_auto,
         skip_confirmations: _,
         steering_sender: _,
+        stop_slot: _,
         settings_sender: _,
         host_session: _,
     } = options;
@@ -127,6 +131,8 @@ pub(crate) async fn initialize_session_ui(
         input_activity_counter,
         pty_counter,
         settings_event_receiver,
+        steering_sender,
+        goal_handle_slot,
         settings_sender,
         editor_open_dispatcher,
         exec_sessions,
@@ -240,9 +246,11 @@ pub(crate) async fn initialize_session_ui(
         session.set_skip_confirmations(true);
     }
 
+    let busy_goal = active_goal::BusyGoal::new(goal_handle_slot, steering_sender);
     let settings_task_guard = BackgroundTaskGuard::new(tokio::spawn(active_settings::run(
         settings_event_receiver,
         settings_sender,
+        busy_goal,
         handle.clone(),
         config.clone(),
         ctrl_c_state.clone(),

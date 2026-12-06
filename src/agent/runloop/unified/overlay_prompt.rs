@@ -313,7 +313,10 @@ where
                 deferral?;
                 return Ok(OverlayWaitOutcome::Deferred);
             }
-            event @ (InlineEvent::Submit(_) | InlineEvent::QueueSubmit(_) | InlineEvent::Steer(_)) => {
+            event @ (InlineEvent::Submit(_)
+            | InlineEvent::QueueSubmit(_)
+            | InlineEvent::Steer(_)
+            | InlineEvent::GoalCommand(_)) => {
                 // A host can submit before it receives the startup overlay.
                 // InlineSession holds deferred events until the overlay closes.
                 // Steer must be deferred too: dropping it here silently loses

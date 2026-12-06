@@ -240,9 +240,11 @@ pub enum InlineEvent {
     /// Submit text from the WebMCP bridge without interpreting slash commands.
     WebmcpSubmit(SubmittedInput),
     QueueSubmit(SubmittedInput),
-    /// Mid-turn steer (mirrors the core protocol: external embedders plus
-    /// busy plain-Enter text when `ui.busy_enter_behavior` is `steer`).
+    /// Mid-turn steer (external embedders plus busy plain-Enter text when
+    /// `ui.busy_enter_behavior` is `steer`).
     Steer(SubmittedInput),
+    /// Execute `/goal` against live tracker state without queueing its text.
+    GoalCommand(SubmittedInput),
     ProcessLatestQueued,
     /// Edit the newest queued input (pop into input buffer)
     EditQueue,
@@ -318,6 +320,7 @@ impl From<crate::tui::core_tui::types::InlineEvent> for InlineEvent {
             crate::tui::core_tui::types::InlineEvent::Submit(text) => Self::Submit(text),
             crate::tui::core_tui::types::InlineEvent::QueueSubmit(text) => Self::QueueSubmit(text),
             crate::tui::core_tui::types::InlineEvent::Steer(text) => Self::Steer(text),
+            crate::tui::core_tui::types::InlineEvent::GoalCommand(text) => Self::GoalCommand(text),
             crate::tui::core_tui::types::InlineEvent::ProcessLatestQueued => Self::ProcessLatestQueued,
             crate::tui::core_tui::types::InlineEvent::EditQueue => Self::EditQueue,
             crate::tui::core_tui::types::InlineEvent::Overlay(event) => Self::Transient(event.into()),
@@ -369,6 +372,7 @@ pub struct InlineHandle {
     pub(crate) sender: InlineCommandSender,
     message_layout: Arc<InlineLayoutState>,
     deferred_events: Arc<Mutex<VecDeque<InlineEvent>>>,
+    deferred_notify: Arc<Notify>,
     transient_activity: Arc<TransientActivitySignal>,
     /// Whether the app session owns the authoritative transient stack. A
     /// standalone handle has no stack to resync after a close, so it updates
@@ -460,6 +464,7 @@ impl InlineSession {
                     None => return self.handle.take_deferred_event(),
                 },
                 _ = self.handle.wait_for_transient_activity_change() => {}
+                _ = self.handle.wait_for_deferred_event() => {}
             }
         }
     }

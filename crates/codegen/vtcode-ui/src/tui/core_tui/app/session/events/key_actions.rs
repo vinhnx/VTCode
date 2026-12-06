@@ -147,6 +147,7 @@ pub(super) fn handle_enter_key(
                 Some("stop") => Some(InlineEvent::Interrupt),
                 Some("pause") => Some(InlineEvent::Pause),
                 Some("resume") => Some(InlineEvent::Resume),
+                Some("goal") => Some(InlineEvent::GoalCommand(submitted)),
                 other => {
                     // Ctrl+Enter while a turn is running joins the
                     // visible queue, so the message hangs above the
@@ -198,9 +199,13 @@ pub(super) fn handle_enter_key(
     // queue snapshots in order. Each plain-Enter stays its own
     // non-batchable turn (only Ctrl+Enter merges). Unblocked slash
     // keeps the existing queue path (blockable slash is rejected
-    // earlier); Ctrl+Enter keeps the queue role. In steer mode,
+    // earlier), except `/goal` which executes live; Ctrl+Enter keeps
+    // the queue role for other commands. In steer mode,
     // plain-text input instead injects into the live turn via `Steer`.
     if session.is_running_activity() {
+        if submitted.slash_command_name() == Some("goal") {
+            return Some(InlineEvent::GoalCommand(submitted));
+        }
         if matches!(session.core.appearance.busy_enter_behavior, BusyEnterBehavior::Steer)
             && submitted.is_steerable_text()
         {

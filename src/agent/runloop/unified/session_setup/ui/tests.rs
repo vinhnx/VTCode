@@ -480,7 +480,7 @@ fn file_open_callback_defers_terminal_editors_to_idle_drain() {
 }
 
 #[test]
-fn busy_model_steer_routes_to_settings_events() {
+fn busy_model_and_goal_steers_route_to_settings_events() {
     use vtcode_core::core::agent::steering::SteeringMessage;
     let state = Arc::new(state::CtrlCState::new());
     let notify = Arc::new(Notify::new());
@@ -500,6 +500,15 @@ fn busy_model_steer_routes_to_settings_events() {
         callback(&InlineEvent::Steer(text.into()));
         let forwarded = settings_rx.try_recv().expect("model steer must reach settings task");
         assert!(matches!(forwarded, InlineEvent::Steer(_)), "expected Steer for {text}");
+        assert!(steering_rx.try_recv().is_err(), "{text} must not become follow-up steering");
+    }
+    for text in ["/goal", "/goal ship it"] {
+        callback(&InlineEvent::GoalCommand(text.into()));
+        let forwarded = settings_rx.try_recv().expect("goal command must reach settings task");
+        assert!(
+            matches!(forwarded, InlineEvent::GoalCommand(input) if input.text == text),
+            "expected GoalCommand for {text}"
+        );
         assert!(steering_rx.try_recv().is_err(), "{text} must not become follow-up steering");
     }
 }

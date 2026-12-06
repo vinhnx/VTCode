@@ -127,6 +127,8 @@ pub enum InlineEvent {
     /// `ui.busy_enter_behavior` is `steer` (default `queue` keeps
     /// `QueueSubmit`).
     Steer(SubmittedInput),
+    /// Execute `/goal` against live tracker state without queueing its text.
+    GoalCommand(SubmittedInput),
     ProcessLatestQueued,
     /// Edit the newest queued input (pop into input buffer)
     EditQueue,

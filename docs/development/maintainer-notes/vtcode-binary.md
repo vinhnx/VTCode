@@ -35,6 +35,8 @@ Matrix tracker and Local Agents rows project canonical snapshots; completion not
 
 ## Gotchas
 
+- Busy `/goal` uses `InlineEvent::GoalCommand` and `session_setup/ui/active_goal.rs`: the send-time callback executes shared goal state live, while the companion inline event is passive so raw slash text never enters the model queue. Set/resume prompts use receipted runtime steering; rejection defers the generated prompt once through `InlineHandle`, whose deferred queue notifies waiting session consumers.
+
 - A cancelled or exited turn pauses an Active goal (`GoalPauseReason::TurnStopped`) at settlement; an `Aborted` provider failure stays on the infra path. Desktop `TURN_CANCEL` and forced shutdown also pause immediately via a try-locked helper so the bar stops ticking before escalation finishes. The turn-tail pause is activation-gated so a stale tail cannot freeze a goal resumed during cancellation. `account_elapsed()` flushes and restarts the timer and is not a substitute for a pause; only `resume()` restarts it with a fresh activation id. Replacing an unfinished (`Active`/`Paused`) goal requires explicit consent from the CLI modal or the desktop attestation (bound to the goal id), enforced in the shared `commit_goal_command`.
 
 - Skill permission prompts: the safety gateway flags `load_skill`, so the option builder normally hides session/permanent allow rows. The named-skill exception is explicit (`tools::LOAD_SKILL` + `ExactInvocation` target) and must also be present on the first prompt, otherwise the user can never create the `load_skill:<name>` key that later clears the flag. See [the approval model](../../guides/security.md#layer-4-human-in-the-loop).

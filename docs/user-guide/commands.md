@@ -85,6 +85,11 @@ elapsed time and token usage while active.
 | `/goal clear` | Clear the goal entirely |
 | `/goal budget [<tokens>\|0 to clear]` | Show, set, or clear the token budget |
 
+In the CLI, `/goal` remains available while a task is running. Status and control commands update the
+shared goal immediately; setting or resuming a goal steers its activation prompt into the active turn
+instead of waiting for the turn to finish. If the turn closes before accepting that prompt, it is queued
+once for the next turn. Replacing an unfinished goal still asks for confirmation.
+
 While a goal is active, completed turns automatically continue toward the objective (up to the
 cross-turn budget; type `continue` to resume after it exhausts). Pausing, clearing, stopping, hard
 budget stops, and turns that ask for input all idle the loop instead of continuing. Stopping or

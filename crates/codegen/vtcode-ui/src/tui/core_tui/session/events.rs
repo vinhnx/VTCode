@@ -25,7 +25,9 @@ fn enqueue_tab_draft(session: &mut Session) -> Option<InlineEvent> {
     };
     session.mark_dirty();
     if session.is_running_activity() {
-        if submitted.text.trim_start().starts_with('/') {
+        if submitted.slash_command_name() == Some("goal") {
+            Some(InlineEvent::GoalCommand(submitted))
+        } else if submitted.text.trim_start().starts_with('/') {
             session.push_queued_input(submitted.text.clone());
             Some(InlineEvent::QueueSubmit(submitted))
         } else {
@@ -530,7 +532,9 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
                 // coalesce into one turn; slash stays one per turn.
                 // Mirrors the app session's Ctrl+Enter path.
                 return if session.is_running_activity() {
-                    if submitted.text.trim_start().starts_with('/') {
+                    if submitted.slash_command_name() == Some("goal") {
+                        Some(InlineEvent::GoalCommand(submitted))
+                    } else if submitted.text.trim_start().starts_with('/') {
                         session.push_queued_input(submitted.text.clone());
                         Some(InlineEvent::QueueSubmit(submitted))
                     } else {
@@ -563,6 +567,9 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
             // non-batchable turn. In steer mode, plain-text input instead
             // injects into the live turn via `Steer`.
             if session.is_running_activity() {
+                if submitted.slash_command_name() == Some("goal") {
+                    return Some(InlineEvent::GoalCommand(submitted));
+                }
                 if matches!(session.appearance.busy_enter_behavior, BusyEnterBehavior::Steer)
                     && submitted.is_steerable_text()
                 {

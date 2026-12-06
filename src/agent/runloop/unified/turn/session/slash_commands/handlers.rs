@@ -72,9 +72,10 @@ pub(super) use diagnostics::memory::config_persistence::persist_workspace_config
 pub(super) use fast::handle_toggle_fast_mode;
 pub(super) use goal::handle_goal_command;
 pub(crate) use goal::{
-    GOAL_AUTO_CONTINUE_PREFIX, GOAL_COMPLETION_CONTRACT, GoalOverrideConsent, SharedGoalTracker,
-    TURN_STOP_PAUSE_MESSAGE, commit_goal_command, goal_activation_for_input, goal_indicator_line,
-    goal_prompt_activation, pause_goal_at_session_end, pause_goal_at_turn_stop,
+    GOAL_AUTO_CONTINUE_PREFIX, GOAL_CANCEL_REPLACE_ACTION, GOAL_COMPLETION_CONTRACT, GOAL_CONFIRM_REPLACE_ACTION,
+    GoalOverrideConsent, SharedGoalTracker, TURN_STOP_PAUSE_MESSAGE, commit_goal_command, goal_activation_for_input,
+    goal_indicator_line, goal_prompt_activation, goal_replacement_needs_confirmation, pause_goal_at_session_end,
+    pause_goal_at_turn_stop, present_goal_replacement_modal,
 };
 pub(super) use interactive::{handle_show_jobs_panel, handle_toggle_tasks_panel};
 pub(super) use local_server::handle_manage_local_server;

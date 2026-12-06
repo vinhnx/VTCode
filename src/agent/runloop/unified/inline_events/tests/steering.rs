@@ -58,6 +58,7 @@ async fn steering_events_are_passive_in_idle_loop() {
             InlineEvent::Pause,
             InlineEvent::Resume,
             InlineEvent::Steer("keep going".into()),
+            InlineEvent::GoalCommand("/goal status".into()),
         ] {
             let action = context.process_event(event, &mut queue).await.expect("process steering event");
             assert!(matches!(action, InlineLoopAction::Continue));

@@ -29,6 +29,8 @@ pub(crate) type SharedGoalTracker = Arc<Mutex<GoalTracker>>;
 /// teach one vocabulary.
 pub(crate) const GOAL_COMPLETION_CONTRACT: &str = "If the goal is fully achieved and verified against current evidence, end your turn without further tool calls and with a final message whose first line is exactly \"GOAL ACHIEVED:\" followed by a one-line summary.";
 const GOAL_ACTIVATION_LABEL: &str = "\n\nGoal activation ID: ";
+pub(crate) const GOAL_CONFIRM_REPLACE_ACTION: &str = "goal:confirm-replace";
+pub(crate) const GOAL_CANCEL_REPLACE_ACTION: &str = "goal:cancel-replace";
 
 fn goal_start_prompt(tracker: &GoalTracker, prompt: &str) -> Option<String> {
     let activation_id = tracker.active_activation_id()?;
@@ -307,14 +309,27 @@ async fn confirm_goal_replacement(ctx: &mut SlashCommandContext<'_>, command: &G
         )?;
         return Ok(false);
     }
-    let GoalSlashCommand::Set { objective } = command else {
-        return Ok(true);
-    };
     let current = {
         let tracker = ctx.goal_tracker.lock().await;
         tracker.objective().unwrap_or("(no objective)").to_string()
     };
-    ctx.handle.show_list_modal(
+    present_goal_replacement_modal(ctx.handle, &current, command)?;
+    let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+        return Ok(false);
+    };
+    Ok(matches!(selection, InlineListSelection::ConfigAction(action) if action == GOAL_CONFIRM_REPLACE_ACTION))
+}
+
+/// Present the shared replacement confirmation used by idle and busy `/goal`.
+pub(crate) fn present_goal_replacement_modal(
+    handle: &vtcode_ui::tui::app::InlineHandle,
+    current: &str,
+    command: &GoalSlashCommand,
+) -> Result<()> {
+    let GoalSlashCommand::Set { objective } = command else {
+        return Ok(());
+    };
+    handle.show_list_modal(
         "Replace unfinished goal?".to_string(),
         vec![
             format!("Current goal: {current}"),
@@ -327,7 +342,7 @@ async fn confirm_goal_replacement(ctx: &mut SlashCommandContext<'_>, command: &G
                 "Clear the current goal and start the new one".to_string(),
                 Some("Confirm".to_string()),
                 Tone::Accent,
-                Some(InlineListSelection::ConfigAction("goal:confirm-replace".to_string())),
+                Some(InlineListSelection::ConfigAction(GOAL_CONFIRM_REPLACE_ACTION.to_string())),
             )
             .with_search_value("confirm replace".to_string()),
             ui_list::action(
@@ -335,17 +350,14 @@ async fn confirm_goal_replacement(ctx: &mut SlashCommandContext<'_>, command: &G
                 "Keep the current goal".to_string(),
                 None,
                 Tone::Neutral,
-                Some(InlineListSelection::ConfigAction("goal:cancel-replace".to_string())),
+                Some(InlineListSelection::ConfigAction(GOAL_CANCEL_REPLACE_ACTION.to_string())),
             )
             .with_search_value("cancel".to_string()),
         ],
-        Some(InlineListSelection::ConfigAction("goal:cancel-replace".to_string())),
+        Some(InlineListSelection::ConfigAction(GOAL_CANCEL_REPLACE_ACTION.to_string())),
         None,
     );
-    let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
-        return Ok(false);
-    };
-    Ok(matches!(selection, InlineListSelection::ConfigAction(action) if action == "goal:confirm-replace"))
+    Ok(())
 }
 
 /// Execute `/goal`: confirm a replacement when needed, then lock the shared

@@ -185,6 +185,9 @@ impl<'a> InlineEventContext<'a> {
                     self.input_processor().queue_submit(input, queue, primary_agent)
                 }
             }
+            // The send-time callback owns live goal execution. Consume the
+            // companion event here so its slash text is never queued as input.
+            InlineEvent::GoalCommand(_) => self.input_processor().passive(),
             InlineEvent::Pause | InlineEvent::Resume => {
                 self.state.reset_interrupt_state();
                 self.input_processor().passive()

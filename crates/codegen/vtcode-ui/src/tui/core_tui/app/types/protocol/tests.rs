@@ -89,6 +89,26 @@ async fn deferred_event_waits_until_transient_closes() {
 }
 
 #[tokio::test]
+async fn deferred_event_wakes_an_already_waiting_consumer() {
+    let (handle, session, _event_sender) = test_session();
+    let waiter = tokio::spawn(async move {
+        let mut session = session;
+        session.next_event().await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+
+    handle
+        .defer_event(InlineEvent::QueueSubmit("late fallback".into()))
+        .expect("defer fallback");
+
+    let event = tokio::time::timeout(std::time::Duration::from_secs(1), waiter)
+        .await
+        .expect("a newly deferred event must wake the consumer")
+        .expect("consumer task should finish");
+    assert!(matches!(event, Some(InlineEvent::QueueSubmit(input)) if input.text == "late fallback"));
+}
+
+#[tokio::test]
 async fn transient_close_wakes_waiting_deferred_event_consumer() {
     let (handle, session, _event_sender) = test_session();
 

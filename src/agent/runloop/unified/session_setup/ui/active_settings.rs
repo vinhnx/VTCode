@@ -12,6 +12,8 @@ use crate::agent::runloop::unified::session_settings::{
 };
 use crate::agent::runloop::unified::state::CtrlCState;
 
+use super::active_goal::BusyGoal;
+
 enum Picker {
     Model(Box<ModelPickerState>),
 }
@@ -19,6 +21,7 @@ enum Picker {
 pub(super) async fn run(
     mut events: mpsc::UnboundedReceiver<InlineEvent>,
     settings: mpsc::UnboundedSender<SessionSettingsControl>,
+    mut busy_goal: BusyGoal,
     handle: InlineHandle,
     config: AgentConfig,
     ctrl_c_state: Arc<CtrlCState>,
@@ -29,6 +32,15 @@ pub(super) async fn run(
     let mut picker = None;
     while let Some(event) = events.recv().await {
         match event {
+            InlineEvent::GoalCommand(input) => {
+                if picker.is_some() {
+                    let _ = renderer.line(MessageStyle::Error, "Complete or cancel the current settings picker first.");
+                    continue;
+                }
+                if let Err(error) = busy_goal.handle_command(input, &mut renderer, &handle).await {
+                    let _ = renderer.line(MessageStyle::Error, &format!("Could not apply goal: {error:#}"));
+                }
+            }
             InlineEvent::Steer(input) => {
                 let command = input.text.trim();
                 let (is_model, model_has_args) = match command.strip_prefix("/model") {
@@ -36,7 +48,7 @@ pub(super) async fn run(
                     None => (false, false),
                 };
                 if is_model {
-                    if picker.is_some() {
+                    if picker.is_some() || busy_goal.has_pending() {
                         let _ =
                             renderer.line(MessageStyle::Error, "Complete or cancel the current settings picker first.");
                         continue;
@@ -86,6 +98,9 @@ pub(super) async fn run(
                 }
             }
             InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(selection))) => {
+                if let Err(error) = busy_goal.handle_selection(selection.clone(), &mut renderer, &handle).await {
+                    let _ = renderer.line(MessageStyle::Error, &format!("Could not apply goal: {error:#}"));
+                }
                 match picker.take() {
                     Some(Picker::Model(mut state)) => match state.handle_list_selection(&mut renderer, selection) {
                         Ok(ModelPickerProgress::Completed(selection)) => {
@@ -118,7 +133,10 @@ pub(super) async fn run(
                     None => {}
                 }
             }
-            InlineEvent::Transient(TransientEvent::Cancelled) => picker = None,
+            InlineEvent::Transient(TransientEvent::Cancelled) => {
+                picker = None;
+                busy_goal.cancel();
+            }
             _ => {}
         }
     }

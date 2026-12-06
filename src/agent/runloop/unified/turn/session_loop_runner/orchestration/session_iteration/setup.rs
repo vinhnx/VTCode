@@ -104,6 +104,11 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         planning_entry_source,
     } = state;
 
+    // Goal steering also runs in the regular CLI, where no host stop slot is
+    // provided. Keep a session-local publication slot in both modes.
+    let goal_slot = stop_slot
+        .clone()
+        .unwrap_or_else(crate::agent::runloop::unified::stop_requests::new_stop_handle_slot);
     let session_started_at = Instant::now();
     let resume_request = resume_state.take();
     let resume_ref = resume_request.as_ref();
@@ -174,6 +179,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
                 full_auto,
                 skip_confirmations,
                 steering_sender: steering_sender_for_shell,
+                stop_slot: Some(goal_slot.clone()),
                 settings_sender: settings_sender.clone(),
                 host_session: host_session.take(),
             },
@@ -267,6 +273,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
             full_auto,
             skip_confirmations,
             steering_sender: None,
+            stop_slot: None,
             settings_sender: settings_sender.clone(),
             host_session: None,
         },
@@ -668,7 +675,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
             &mut session_stats,
             &mut tool_registry,
             harness_emitter.clone(),
-            stop_slot.as_ref(),
+            Some(&goal_slot),
         )
         .await,
     )

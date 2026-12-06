@@ -40,6 +40,7 @@ impl InlineHandle {
             diagnostic_observer: Default::default(),
             message_layout: Arc::new(InlineLayoutState::default()),
             deferred_events: Arc::new(Mutex::new(VecDeque::new())),
+            deferred_notify: Arc::new(Notify::new()),
             transient_activity,
             ui_owned_transient_activity,
             next_tool_output_id: Arc::new(AtomicU64::new(0)),
@@ -57,7 +58,13 @@ impl InlineHandle {
             return Err(anyhow::anyhow!("deferred input queue is full"));
         }
         deferred_events.push_back(event);
+        drop(deferred_events);
+        self.deferred_notify.notify_one();
         Ok(())
+    }
+
+    pub(crate) async fn wait_for_deferred_event(&self) {
+        self.deferred_notify.notified().await;
     }
 
     pub(crate) fn take_deferred_event(&self) -> Option<InlineEvent> {

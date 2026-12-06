@@ -296,6 +296,44 @@ fn transient_activity_signal_keeps_lower_captured_surface_after_nested_close() {
     assert!(!signal.is_active());
 }
 #[test]
+fn busy_goal_steers_from_every_submit_path_without_queueing() {
+    for key in [
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+    ] {
+        let mut session = build_session();
+        session.core.handle_command(CoreInlineCommand::SetInputStatus {
+            left: Some("Running tool: code_search".to_string()),
+            right: None,
+        });
+        session.core.set_input("/goal ship the release");
+
+        let event = session.process_key(key);
+
+        assert!(
+            matches!(&event, Some(InlineEvent::GoalCommand(input)) if input.text == "/goal ship the release"),
+            "expected live goal steering for {key:?}, got {event:?}"
+        );
+        assert!(session.core.queued_inputs.is_empty(), "goal must not enter the deferred queue");
+        assert!(!session.core.transcript_export_text().contains("disabled while a task"));
+    }
+}
+
+#[test]
+fn busy_goal_prefix_does_not_exempt_other_commands() {
+    let mut session = build_session();
+    session.core.handle_command(CoreInlineCommand::SetInputStatus {
+        left: Some("Running tool: code_search".to_string()),
+        right: None,
+    });
+    session.core.set_input("/goals ship the release");
+
+    assert!(handle_running_slash_command_block_for_input(&mut session, "/goals ship the release"));
+    assert_eq!(session.core.input_manager.content(), "/goals ship the release");
+}
+
+#[test]
 fn locked_activity_blocks_explicit_mode_switch_commands() {
     for state in [
         vtcode_commons::ui_protocol::ActivityState::Building,

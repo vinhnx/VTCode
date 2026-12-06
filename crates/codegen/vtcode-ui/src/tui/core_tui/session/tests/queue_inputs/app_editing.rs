@@ -47,6 +47,30 @@ fn app_busy_control_enter_queues_slash_command_as_non_batchable() {
     );
 }
 #[test]
+fn busy_goal_steers_from_core_submit_paths_without_queueing() {
+    for key in [
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+    ] {
+        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        session.handle_command(InlineCommand::SetInputStatus {
+            left: Some("Running tool: code_search".to_string()),
+            right: None,
+        });
+        session.set_input("/goal pause".to_string());
+
+        let event = session.process_key(key);
+
+        assert!(
+            matches!(&event, Some(InlineEvent::GoalCommand(input)) if input.text == "/goal pause"),
+            "expected live goal steering for {key:?}, got {event:?}"
+        );
+        assert!(session.queued_inputs.is_empty(), "goal must not enter the deferred queue");
+    }
+}
+
+#[test]
 fn restore_input_draft_command_preserves_attachments_in_order() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     let first_attachment = ContentPart::image("first-image", "image/png");

@@ -46,6 +46,13 @@ pub struct SubmittedInput {
     pub batchable: bool,
 }
 
+/// Extract a slash-command name without allocating or interpreting arguments.
+pub fn slash_command_name(input: &str) -> Option<&str> {
+    let command_input = input.trim_start().strip_prefix('/')?;
+    let command = command_input.split_whitespace().next()?;
+    (!command.is_empty()).then_some(command)
+}
+
 impl SubmittedInput {
     pub fn new(text: impl Into<String>, attachments: Vec<ContentPart>) -> Self {
         Self { text: text.into(), attachments, batchable: false }
@@ -75,6 +82,11 @@ impl SubmittedInput {
 
     pub fn has_attachments(&self) -> bool {
         !self.attachments.is_empty()
+    }
+
+    /// Return the slash-command name without its leading slash or arguments.
+    pub fn slash_command_name(&self) -> Option<&str> {
+        slash_command_name(&self.text)
     }
 
     /// Whether this submission may steer a live turn: plain text only.
@@ -142,6 +154,21 @@ mod tests {
             !SubmittedInput::new("describe this", vec![ContentPart::image("aGVsbG8=", "image/png")])
                 .is_steerable_text()
         );
+    }
+
+    #[test]
+    fn slash_command_name_requires_a_token_boundary() {
+        for (input, expected) in [
+            ("/goal", Some("goal")),
+            ("  /GOAL budget 10", Some("GOAL")),
+            ("/goal\nship it", Some("goal")),
+            ("/goals", Some("goals")),
+            ("/", None),
+            ("plain text", None),
+        ] {
+            assert_eq!(slash_command_name(input), expected, "{input:?}");
+            assert_eq!(SubmittedInput::from(input).slash_command_name(), expected, "{input:?}");
+        }
     }
 
     #[test]
