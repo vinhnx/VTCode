@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "Intentional compatibility, platform, or test-only suppression."
-)]
 #![expect(
     unused_results,
     clippy::let_underscore_must_use,

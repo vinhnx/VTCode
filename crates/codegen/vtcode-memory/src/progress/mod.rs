@@ -160,6 +160,7 @@ impl ProgressLedger {
     }
 
     /// Record handoff metadata from a previous session.
+    #[cfg(test)]
     fn set_handoff(&mut self, previous_session_id: &str, summary: &str, git_checkpoint: Option<String>) {
         self.previous_session_id = Some(previous_session_id.to_string());
         self.handoff_summary = Some(summary.to_string());
@@ -168,6 +169,7 @@ impl ProgressLedger {
     }
 
     /// Add a known issue carried forward from a previous session.
+    #[cfg(test)]
     fn add_known_issue(&mut self, issue: &str) {
         self.known_issues.push(issue.to_string());
         self.updated_at = Utc::now().to_rfc3339();
@@ -479,9 +481,6 @@ pub struct GoalOrchestration {
     /// Total verification rounds executed.
     #[serde(default)]
     total_verify_rounds: u32,
-    /// Whether the budget limit notification has already been emitted.
-    #[serde(skip)]
-    budget_limit_reported: bool,
     /// Tokens charged across active intervals, including across process restarts.
     #[serde(default)]
     tokens_used_high_water: i64,
@@ -529,24 +528,6 @@ pub struct GoalOrchestration {
     /// Fingerprint of the last gap signature, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_gap_fingerprint: Option<String>,
-    /// Live token count for active subagents.
-    #[serde(skip)]
-    live_subagent_tokens: u64,
-    /// Live token usage broken down by model.
-    #[serde(skip)]
-    live_tokens_by_model: Vec<(String, u64)>,
-    /// Live context window size in tokens.
-    #[serde(skip)]
-    live_context_window: u64,
-    /// Live context window utilization percentage (0-100).
-    #[serde(skip)]
-    live_context_pct: u8,
-    /// Live turn count for the current goal.
-    #[serde(skip)]
-    live_turn_count: u32,
-    /// Live tool call count for the current goal.
-    #[serde(skip)]
-    live_tool_call_count: u32,
     /// Whether a planning pass is currently in flight.
     #[serde(skip)]
     planning_in_flight: bool,
@@ -622,6 +603,7 @@ impl GoalTracker {
     }
 
     /// Return an immutable reference to the current orchestration snapshot.
+    #[cfg(test)]
     fn snapshot(&self) -> Option<&GoalOrchestration> {
         self.orchestration.as_ref()
     }
@@ -647,6 +629,7 @@ impl GoalTracker {
     }
 
     /// ID of the currently executing subagent, if any.
+    #[cfg(test)]
     fn current_subagent_id(&self) -> Option<&str> {
         self.orchestration.as_ref().and_then(|o| o.current_subagent_id.as_deref())
     }
@@ -683,7 +666,6 @@ impl GoalTracker {
             current_subagent_role: None,
             total_worker_rounds: 0,
             total_verify_rounds: 0,
-            budget_limit_reported: false,
             tokens_used_high_water: 0,
             parent_tokens_spent: 0,
             history: Vec::new(),
@@ -699,12 +681,6 @@ impl GoalTracker {
             last_strategy_recommendation: None,
             changes_baseline_commit: baseline_commit,
             last_gap_fingerprint: None,
-            live_subagent_tokens: 0,
-            live_tokens_by_model: Vec::new(),
-            live_context_window: 0,
-            live_context_pct: 0,
-            live_turn_count: 0,
-            live_tool_call_count: 0,
             planning_in_flight: false,
             verifying_in_flight: false,
         });
@@ -715,6 +691,7 @@ impl GoalTracker {
     }
 
     /// Update the execution phase of the active goal.
+    #[cfg(test)]
     fn set_phase(&mut self, phase: GoalPhase) {
         if let Some(o) = &mut self.orchestration {
             o.phase = phase;
@@ -722,6 +699,7 @@ impl GoalTracker {
     }
 
     /// Update the current subagent ID and role.
+    #[cfg(test)]
     fn set_current_subagent(&mut self, id: Option<String>, role: Option<String>) {
         if let Some(o) = &mut self.orchestration {
             o.current_subagent_id = id;
@@ -838,6 +816,7 @@ impl GoalTracker {
 
     /// Record a `NotAchieved` rejection's gap `fingerprint` and report
     /// whether the goal has stalled.
+    #[cfg(test)]
     fn record_classifier_stall(&mut self, fingerprint: &str) -> bool {
         let Some(o) = self.orchestration.as_mut() else {
             return false;
@@ -859,6 +838,7 @@ impl GoalTracker {
     }
 
     /// Clear the stall streak.
+    #[cfg(test)]
     fn reset_classifier_stall(&mut self) {
         if let Some(o) = self.orchestration.as_mut() {
             o.reset_classifier_stall_fields();
@@ -866,6 +846,7 @@ impl GoalTracker {
     }
 
     /// Increment the consecutive-`NotAchieved` streak and return the new value.
+    #[cfg(test)]
     fn record_not_achieved_streak(&mut self) -> u32 {
         match self.orchestration.as_mut() {
             Some(o) => {
@@ -897,6 +878,7 @@ impl GoalTracker {
     }
 
     /// Reset ALL strategist state.
+    #[cfg(test)]
     fn reset_strategist_state(&mut self) {
         if let Some(o) = self.orchestration.as_mut() {
             o.reset_strategist_fields();
@@ -904,6 +886,7 @@ impl GoalTracker {
     }
 
     /// Persist the strategist's latest output path + short recommendation.
+    #[cfg(test)]
     fn record_strategy_recommendation(&mut self, path: String, recommendation: String) {
         if let Some(o) = self.orchestration.as_mut() {
             o.last_strategy_path = Some(path);

@@ -352,6 +352,7 @@ pub fn default_search_min_score() -> f64 {
     0.0
 }
 
+#[cfg(test)]
 fn count_substring_matches(text: &str, lowered_query: &str) -> usize {
     if lowered_query.is_empty() {
         return 0;

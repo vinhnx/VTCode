@@ -15,8 +15,8 @@ pub(super) use crate::query::{live_sessions, query_facts, recent_sessions};
 pub(super) use crate::{
     EvictionSummaryHook, SessionStoreError,
     mailbox::{
-        InboxDrain, MailKind, MailMessage, MailOption, MailQuestion, NewMail, ack_mail, drain_inbox, find_mail,
-        read_mail, send_mail,
+        MailKind, MailMessage, MailOption, MailQuestion, NewMail, ack_mail, drain_inbox, find_mail, read_mail,
+        send_mail,
     },
     open, open_exclusive, open_with_eviction_summary,
     retention::apply_retention,

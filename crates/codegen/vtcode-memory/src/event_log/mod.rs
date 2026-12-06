@@ -1,6 +1,6 @@
 //! Append-only per-session `ThreadEvent` log plus index and manifest.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use vtcode_commons::VtCodePaths;
-use vtcode_exec_events::{EVENT_SCHEMA_VERSION, ThreadEvent, ThreadItemDetails, VersionedThreadEvent};
+use vtcode_exec_events::{EVENT_SCHEMA_VERSION, ThreadEvent, VersionedThreadEvent};
 
 use crate::error::SessionStoreError;
 
@@ -625,6 +625,7 @@ impl SessionEventLog {
     }
 
     /// Reconstruct every event belonging to `turn`.
+    #[cfg(test)]
     pub(crate) fn reconstruct_turn(&self, turn: u64) -> Result<Vec<ThreadEvent>, SessionStoreError> {
         // Keep the index snapshot and byte-range read together with cap
         // rewriting. Otherwise an eviction can replace the file between these
@@ -685,6 +686,7 @@ impl SessionEventLog {
 
     /// Number of turns recorded.
     #[must_use]
+    #[cfg(test)]
     pub(crate) fn turn_count(&self) -> u64 {
         self.shared.state.lock().map_err(poison).map_or(0, |s| s.manifest.turn_count)
     }
@@ -761,6 +763,7 @@ impl SessionEventLog {
     /// Terminal status is intentionally controlled only by a persisted
     /// `thread.completed` event. This method does not synthesize lifecycle
     /// state for callers that merely release a store handle.
+    #[cfg(test)]
     pub(crate) fn complete(&self) -> Result<(), SessionStoreError> {
         let _eviction_guard = self.shared.eviction_lock.lock().map_err(poison)?;
         let mut st = self.shared.state.lock().map_err(poison)?;
