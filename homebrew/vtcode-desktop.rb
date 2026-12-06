@@ -1,6 +1,6 @@
 cask "vtcode-desktop" do
-  version "0.188.0"
-  sha256 "e8ebf85734a7af40d4b53f8a2dfdd369c407e85ada17c33bad1b6ffbddebce48"
+  version "0.188.2"
+  sha256 "5d9567ab390a421b1c9db718179f610166fe3f69c68931f1f65af5cfae92c750"
 
   url "https://github.com/vinhnx/vtcode/releases/download/#{version}/vtcode-desktop-#{version}-aarch64-apple-darwin.zip"
   name "VT Code"
