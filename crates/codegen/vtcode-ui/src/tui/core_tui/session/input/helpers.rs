@@ -344,10 +344,21 @@ pub(super) fn effective_image_count(content: &str, attachment_count: usize) -> u
     count_input_image_tokens(content).max(attachment_count)
 }
 
+/// Logical line count, ignoring one trailing newline.
+///
+/// Clipboard content copied from a terminal usually ends with a newline.
+/// Counting it as a second line would make every single-line copy look like a
+/// multi-line paste and collapse it to a summary, so the trailing newline is
+/// not a line of its own.
+fn logical_line_count(content: &str) -> usize {
+    content.strip_suffix('\n').unwrap_or(content).split('\n').count()
+}
+
 /// Measured size of composer (or pasted) text for collapse decisions.
 ///
 /// Dimension key: `char_count` is Unicode scalar count, `line_count` is
-/// logical `\n` lines, `image_count` covers `[Image #N]` + `data:image/` +
+/// logical `\n` lines (a single trailing newline is ignored so one-line
+/// copies stay inline), `image_count` covers `[Image #N]` + `data:image/` +
 /// image paths (+ attachments via [`InputSizeMetrics::of_content`]),
 /// `file_count` is `@file` tokens. Single source of truth so the paste gate,
 /// the generic preview gate, and the paste-tracking gate cannot drift apart.
@@ -362,7 +373,7 @@ impl InputSizeMetrics {
     fn of_text(text: &str) -> Self {
         Self {
             char_count: text.chars().count(),
-            line_count: text.split('\n').count(),
+            line_count: logical_line_count(text),
             image_count: count_input_image_tokens(text),
             file_count: count_input_file_tokens(text),
         }
@@ -371,7 +382,7 @@ impl InputSizeMetrics {
     fn of_content(content: &str, attachment_count: usize) -> Self {
         Self {
             char_count: content.chars().count(),
-            line_count: content.split('\n').count(),
+            line_count: logical_line_count(content),
             image_count: effective_image_count(content, attachment_count),
             file_count: count_input_file_tokens(content),
         }
@@ -384,6 +395,17 @@ impl InputSizeMetrics {
             || self.file_count >= ui::INLINE_INPUT_COMPACT_FILE_TOKEN_THRESHOLD
     }
 
+    /// Whether a paste should be summarized instead of rendered inline.
+    ///
+    /// A paste is summarized as a one-line `[Pasted Content … N lines]` marker
+    /// when it spans more than one logical line (ignoring a trailing clipboard
+    /// newline) or crosses the same char/image/file gates as typed content.
+    /// Only the pasted block is condensed: typed text still grows the composer
+    /// up to the shared line cap.
+    fn should_collapse_paste(&self) -> bool {
+        self.line_count > 1 || self.should_collapse()
+    }
+
     fn placeholder(&self) -> String {
         format_large_input_placeholder(self.char_count, self.line_count, self.image_count, self.file_count)
     }
@@ -392,10 +414,11 @@ impl InputSizeMetrics {
 /// Summary placeholder for large composer content.
 ///
 /// Dimension key: `char_count` is Unicode scalar count, `line_count` is
-/// logical `\n` lines, `image_count` covers `[Image #N]` + `data:image/` +
-/// image paths + attachments, `file_count` is `@file` tokens. Keeps the
-/// legacy `[Pasted Content N chars]` prefix so existing transcript/status
-/// matching keeps working, appending line/image/file details when present.
+/// logical `\n` lines (a single trailing clipboard newline is ignored),
+/// `image_count` covers `[Image #N]` + `data:image/` + image paths +
+/// attachments, `file_count` is `@file` tokens. Keeps the legacy
+/// `[Pasted Content N chars]` prefix so existing transcript/status matching
+/// keeps working, appending line/image/file details when present.
 pub(super) fn format_large_input_placeholder(
     char_count: usize,
     line_count: usize,
@@ -418,6 +441,50 @@ pub(super) fn format_large_input_placeholder(
     placeholder
 }
 
+/// Validated metrics for a tracked paste range, if it qualifies for a summary.
+fn qualified_paste_metrics(content: &str, range: &std::ops::Range<usize>) -> Option<InputSizeMetrics> {
+    if range.start >= range.end
+        || range.end > content.len()
+        || !content.is_char_boundary(range.start)
+        || !content.is_char_boundary(range.end)
+    {
+        return None;
+    }
+    let metrics = InputSizeMetrics::of_text(&content[range.clone()]);
+    metrics.should_collapse_paste().then_some(metrics)
+}
+
+/// Whether the draft around a tracked paste is itself a large flood.
+///
+/// Keeps a pathological draft (a fresh 100 KB message around a small paste)
+/// bounded by the legacy snippet preview instead of laying out every typed
+/// character on each frame.
+fn surrounding_text_is_large(content: &str, range: &std::ops::Range<usize>) -> bool {
+    InputSizeMetrics::of_text(&content[..range.start]).should_collapse()
+        || InputSizeMetrics::of_text(&content[range.end..]).should_collapse()
+}
+
+/// Composer text with only the tracked paste block replaced by its summary.
+///
+/// Typed text before and after the paste is preserved so the composer keeps
+/// growing and scrolling as the user types. Returns `None` when the range does
+/// not qualify or when the surrounding draft is itself a large flood; the
+/// bounded snippet preview then takes over.
+pub(crate) fn compact_paste_display_text(content: &str, range: Option<std::ops::Range<usize>>) -> Option<String> {
+    let range = range?;
+    let metrics = qualified_paste_metrics(content, &range)?;
+    if surrounding_text_is_large(content, &range) {
+        return None;
+    }
+
+    let placeholder = metrics.placeholder();
+    let mut display = String::with_capacity(content.len() - range.len() + placeholder.len());
+    display.push_str(&content[..range.start]);
+    display.push_str(&placeholder);
+    display.push_str(&content[range.end..]);
+    Some(display)
+}
+
 /// Paste-range preview, extended beyond the legacy line-count gate.
 ///
 /// Collapses when the pasted slice itself is large by lines, chars, images,
@@ -429,19 +496,7 @@ pub(super) fn compact_paste_range_preview(
     range: Option<std::ops::Range<usize>>,
 ) -> Option<CompactInputPreview> {
     let range = range?;
-    if range.start >= range.end
-        || range.end > content.len()
-        || !content.is_char_boundary(range.start)
-        || !content.is_char_boundary(range.end)
-    {
-        return None;
-    }
-
-    let pasted = &content[range.clone()];
-    let pasted_metrics = InputSizeMetrics::of_text(pasted);
-    if !pasted_metrics.should_collapse() {
-        return None;
-    }
+    let pasted_metrics = qualified_paste_metrics(content, &range)?;
 
     let head_chars = ui::INLINE_INPUT_COMPACT_PREVIEW_HEAD_CHARS;
     let before_src = &content[..range.start];
@@ -491,9 +546,10 @@ pub(super) fn generic_large_input_preview(content: &str, attachment_count: usize
 /// Whether pasted text should be tracked as a collapsible block.
 ///
 /// Mirrors the preview gate so char-large, image-heavy, and file-heavy pastes
-/// collapse the same way line-heavy pastes already do.
+/// collapse the same way multi-line pastes already do. Multi-line pastes
+/// always collapse so the pasted block stays a single summary line.
 pub(crate) fn should_track_compact_paste(pasted: &str) -> bool {
-    InputSizeMetrics::of_text(pasted).should_collapse()
+    InputSizeMetrics::of_text(pasted).should_collapse_paste()
 }
 
 /// End byte index of the first `n` chars (char-boundary safe, no allocation).

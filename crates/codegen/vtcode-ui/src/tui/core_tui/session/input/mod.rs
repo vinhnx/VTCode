@@ -12,6 +12,7 @@ use ratatui::{
 mod helpers;
 mod tokenizer;
 
+pub(super) use helpers::compact_paste_display_text;
 pub(crate) use helpers::{InputWidgetData, should_track_compact_paste, status_requires_shimmer};
 use helpers::{
     byte_index_to_char_index, char_index_to_byte_index, compact_image_label, compact_image_placeholders,
@@ -81,7 +82,7 @@ pub(super) struct CompactInputPreview {
 }
 
 impl CompactInputPreview {
-    fn line_count(&self) -> usize {
+    pub(super) fn line_count(&self) -> usize {
         self.after_lines.len().max(1)
     }
 }
@@ -254,32 +255,6 @@ impl Session {
         }
     }
 
-    pub(crate) fn desired_input_lines(&self, inner_width: u16) -> u16 {
-        if inner_width == 0 {
-            return 1;
-        }
-
-        if self.input_compact_mode && self.input_manager.cursor() == self.input_manager.content().len() {
-            if let Some(preview) = self.input_compact_preview() {
-                return preview.line_count().min(ui::INLINE_INPUT_MAX_LINES.max(1)) as u16;
-            }
-            if self.input_compact_placeholder().is_some() {
-                return 1;
-            }
-        }
-
-        if self.input_manager.content().is_empty() {
-            return 1;
-        }
-
-        let prompt_width = display_width(self.prompt_prefix.as_str()) as u16;
-        let prompt_display_width = prompt_width.min(inner_width);
-        let layout = self.input_layout(inner_width, prompt_display_width);
-        let line_count = layout.buffers.len().max(1);
-        let capped = line_count.min(ui::INLINE_INPUT_MAX_LINES.max(1));
-        capped as u16
-    }
-
     pub(crate) fn apply_input_height(&mut self, height: u16) {
         let resolved = height.max(Self::input_block_height_for_lines(1));
         if self.input_height != resolved {
@@ -300,6 +275,16 @@ impl Session {
     }
 
     fn input_layout(&self, width: u16, prompt_display_width: u16) -> InputLayout {
+        self.input_layout_for(self.input_manager.content(), self.input_manager.cursor(), width, prompt_display_width)
+    }
+
+    pub(super) fn input_layout_for(
+        &self,
+        content: &str,
+        cursor_pos: usize,
+        width: u16,
+        prompt_display_width: u16,
+    ) -> InputLayout {
         let indent_prefix = " ".repeat(prompt_display_width as usize);
         let mut buffers = vec![InputLineBuffer::new(
             self.prompt_prefix.clone(),
@@ -309,12 +294,10 @@ impl Session {
         let secure_prompt_active = self.secure_prompt_active();
         let mut cursor_line_idx = 0usize;
         let mut cursor_column = prompt_display_width;
-        let input_content = self.input_manager.content();
-        let cursor_pos = self.input_manager.cursor();
         let mut cursor_set = cursor_pos == 0;
         let mut char_idx: usize = 0;
 
-        for (idx, ch) in input_content.char_indices() {
+        for (idx, ch) in content.char_indices() {
             if !cursor_set
                 && cursor_pos == idx
                 && let Some(current) = buffers.last()
@@ -376,14 +359,20 @@ impl Session {
         let prompt_width = display_width(self.prompt_prefix.as_str()) as u16;
         let prompt_display_width = prompt_width.min(width);
         let layout = self.input_layout(width, prompt_display_width);
+        let (start, end) = Self::input_window_for_layout(&layout, height as usize);
+        (layout, start, end)
+    }
+
+    /// Visible row window for a laid-out composer, following the cursor.
+    pub(super) fn input_window_for_layout(layout: &InputLayout, height: usize) -> (usize, usize) {
         let total_lines = layout.buffers.len();
-        let visible_limit = height.max(1).min(ui::INLINE_INPUT_MAX_LINES as u16) as usize;
+        let visible_limit = height.max(1).min(ui::INLINE_INPUT_MAX_LINES.max(1));
         let mut start = total_lines.saturating_sub(visible_limit);
         if layout.cursor_line_idx < start {
             start = layout.cursor_line_idx.saturating_sub(visible_limit - 1);
         }
         let end = (start + visible_limit).min(total_lines);
-        (layout, start, end)
+        (start, end)
     }
 
     /// Visual-row geometry of the composer.

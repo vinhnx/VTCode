@@ -174,11 +174,14 @@ impl Session {
     ///
     /// This preserves the full block (including large multi-line pastes) so the
     /// agent receives the exact content instead of dropping line breaks after
-    /// hitting the interactive input's visual limit. Large pastes — by lines,
-    /// chars, images, or file tokens — are tracked as a collapsible block so
-    /// the composer summarizes previous content instead of showing full text.
-    /// Pasting while already collapsed expands to the full text instead, so
-    /// paste-once summarizes and paste-twice reviews the complete content.
+    /// hitting the interactive input's visual limit. Multi-line pastes — and
+    /// large pastes by chars, images, or file tokens — are tracked as a
+    /// collapsible block so the composer shows a one-line marker instead of
+    /// growing to display the whole paste. Typed text still grows the composer.
+    /// Pasting again while a tracked paste block is collapsed expands it to the
+    /// full text instead, so paste-once summarizes and paste-twice reviews the
+    /// complete content. A composer that is compact for another reason (typed
+    /// flood, image-only input) still condenses the new paste.
     pub(crate) fn insert_paste_text(&mut self, text: &str) {
         let sanitized = sanitize_pasted_text(text);
 
@@ -186,7 +189,7 @@ impl Session {
             return;
         }
 
-        let was_collapsed = self.input_compact_mode;
+        let was_collapsed_paste = self.input_compact_mode && self.input_manager.compact_paste_range().is_some();
         let paste_start = self
             .input_manager
             .selection_range()
@@ -198,7 +201,7 @@ impl Session {
             self.input_manager.set_compact_paste_range(paste_start..paste_end);
         }
         self.refresh_input_edit_state();
-        if was_collapsed && self.input_compact_placeholder().is_some() {
+        if was_collapsed_paste && self.input_compact_placeholder().is_some() {
             self.input_compact_mode = false;
         }
     }

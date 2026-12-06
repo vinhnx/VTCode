@@ -59,6 +59,9 @@ Ctrl+Enter retains submission/queueing behavior. Palettes and other overlays ret
   marker, even for large pastes.
 - Text paste also flows through the terminal bracketed paste path. In many terminals this is `Ctrl+Shift+V`; use the
   paste shortcut configured by your terminal.
+- Multi-line text pastes collapse to a one-line `[Pasted Content … N lines]` summary so the composer stays compact;
+  the full text is preserved for submission. Click the summary or paste again to expand it for editing. `Shift+Ctrl+V`
+  (or `Shift+Alt+V`) skips the summary and inserts the raw text.
 - Attached images must be JPEG, PNG, GIF, or WebP — the set every supported vision API accepts. SVG files are read as
   text (they are XML, not raster images), while BMP and TIFF are rejected with a warning instead of being attached.
   `@file` references are recognized as images only for `.png`, `.jpg`, `.jpeg`, `.gif`, and `.webp`.

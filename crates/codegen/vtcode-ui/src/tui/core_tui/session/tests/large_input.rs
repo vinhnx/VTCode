@@ -6,6 +6,109 @@ use super::helpers::*;
 use crate::tui::core_tui::types::ContentPart;
 
 #[test]
+fn multi_line_paste_collapses_to_one_line_summary() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let pasted = "first line\nsecond line\nthird line";
+    session.insert_paste_text(pasted);
+
+    // Even a short two-or-more-line paste is summarized: the composer stays a
+    // single line and the full content is preserved for submission.
+    assert!(session.input_compact_mode);
+    assert_eq!(session.input_manager.content(), pasted);
+    assert_eq!(session.desired_input_lines(VIEW_WIDTH), 1);
+
+    let data = session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS);
+    let rendered = text_content(&data.text);
+    assert_eq!(rendered.lines().count(), 1, "summary must occupy one line: {rendered}");
+    assert!(rendered.contains("[Pasted Content"), "got: {rendered}");
+    assert!(rendered.contains("3 lines"), "summary must name the line count: {rendered}");
+    assert!(!rendered.contains("second line"), "full paste must not render: {rendered}");
+}
+
+#[test]
+fn single_line_paste_stays_inline() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.insert_paste_text("one line only");
+
+    assert!(!session.input_compact_mode);
+    let data = session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS);
+    let rendered = text_content(&data.text);
+    assert!(rendered.contains("one line only"));
+    assert!(!rendered.contains("[Pasted Content"));
+}
+
+#[test]
+fn single_line_paste_with_trailing_newline_stays_inline() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    // Terminal copies usually append a newline. That trailing newline must not
+    // turn a one-line copy into a "2 lines" summary.
+    session.insert_paste_text("one line only\n");
+
+    assert!(!session.input_compact_mode);
+    let data = session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS);
+    let rendered = text_content(&data.text);
+    assert!(rendered.contains("one line only"));
+    assert!(!rendered.contains("[Pasted Content"));
+}
+
+#[test]
+fn composer_grows_when_typing_newlines_after_condensed_paste() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.insert_paste_text("first line\nsecond line\nthird line");
+    assert_eq!(session.desired_input_lines(VIEW_WIDTH), 1);
+
+    // Only the paste is condensed: typed newlines still grow the composer up
+    // to the shared line cap.
+    for _ in 0..3 {
+        session.insert_char('\n');
+    }
+
+    assert_eq!(session.desired_input_lines(VIEW_WIDTH), 4);
+}
+
+#[test]
+fn typed_text_after_condensed_paste_stays_visible_and_grows_composer() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.insert_paste_text("first line\nsecond line");
+    let typed = "x".repeat(200);
+    for ch in typed.chars() {
+        session.insert_char(ch);
+    }
+
+    assert_eq!(session.input_manager.content(), format!("first line\nsecond line{typed}"));
+
+    let data = session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS);
+    let rendered = text_content(&data.text);
+    assert!(rendered.contains("[Pasted Content"), "paste marker missing: {rendered}");
+    assert_eq!(
+        rendered.chars().filter(|ch| *ch == 'x').count(),
+        typed.len(),
+        "typed text must not be truncated: {rendered}"
+    );
+    assert!(
+        session.desired_input_lines(VIEW_WIDTH) >= 3,
+        "a wrapping typed tail must grow the composer, got {}",
+        session.desired_input_lines(VIEW_WIDTH)
+    );
+}
+
+#[test]
+fn typed_lines_before_condensed_paste_stay_visible() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.set_input("typed one\ntyped two\n".to_string());
+    session.insert_paste_text("pasted one\npasted two");
+
+    let data = session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS);
+    let rendered = text_content(&data.text);
+    assert!(rendered.contains("[Pasted Content"), "got: {rendered}");
+    assert!(rendered.contains("typed one"), "typed line missing: {rendered}");
+    assert!(rendered.contains("typed two"), "typed line missing: {rendered}");
+    assert!(rendered.contains('\n'), "typed line break must survive: {rendered}");
+    assert!(!rendered.contains("pasted one"), "pasted block must stay condensed: {rendered}");
+    assert_eq!(session.desired_input_lines(VIEW_WIDTH), 3);
+}
+
+#[test]
 fn long_single_line_paste_collapses_to_summary() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = "a".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 100);
@@ -177,17 +280,46 @@ fn multibyte_flood_collapses_without_panicking() {
 }
 
 #[test]
-fn paste_with_large_before_context_truncates_far_head() {
+fn typed_context_before_condensed_paste_is_bounded_by_flood_gate() {
+    let pasted = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
+
+    // Below the flood gate the typed prefix stays in the layout.
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input(format!("{}NEAR", "A".repeat(500)));
-    let pasted = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
 
-    let data = session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS);
-    let rendered = text_content(&data.text);
+    let rendered = text_content(&session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS).text);
     assert!(rendered.contains("[Pasted Content"), "got: {rendered}");
     assert!(rendered.contains("NEAR"), "adjacent context missing: {rendered}");
-    assert!(!rendered.contains(&"A".repeat(300)), "far head must be truncated: {rendered}");
+    assert!(rendered.matches('A').count() >= 500, "typed prefix must stay visible: {rendered}");
+
+    // A flood-sized prefix falls back to the bounded snippet preview.
+    let mut flooded = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    flooded.set_input(format!("{}NEAR", "A".repeat(5000)));
+    flooded.insert_paste_text(&pasted);
+
+    let rendered = text_content(&flooded.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS).text);
+    assert!(rendered.contains("[Pasted Content"), "got: {rendered}");
+    assert!(rendered.contains("NEAR"), "adjacent context missing: {rendered}");
+    assert!(rendered.matches('A').count() < 500, "flood prefix must stay bounded: {rendered}");
+}
+
+#[test]
+fn paste_into_typed_flood_condenses_instead_of_expanding() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let typed = "A".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 100);
+    session.set_input(typed);
+    // A typed flood is compact without a tracked paste block; the first paste
+    // must still condense instead of triggering the paste-twice expansion.
+    assert!(session.input_compact_mode);
+    assert!(session.input_manager.compact_paste_range().is_none());
+
+    session.insert_paste_text("first line\nsecond line");
+
+    assert!(session.input_manager.compact_paste_range().is_some());
+    assert!(session.input_compact_mode);
+    let rendered = text_content(&session.build_input_widget_data(VIEW_WIDTH, VIEW_ROWS).text);
+    assert!(rendered.contains("[Pasted Content"), "got: {rendered}");
 }
 
 #[test]

@@ -6,7 +6,10 @@ use ratatui::text::{Line, Span};
 use tui_shimmer::shimmer_spans_with_style_at_phase;
 use unicode_width::UnicodeWidthStr;
 
-use super::input::{CompactInputPreview, InputRender, InputStatusLine, InputToken, InputTokenKind, tokenize_input};
+use super::input::{
+    CompactInputPreview, InputRender, InputStatusLine, InputToken, InputTokenKind, compact_paste_display_text,
+    tokenize_input,
+};
 use super::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
 
 /// Resolve a composer token's style from the active theme.
@@ -85,8 +88,6 @@ impl Session {
             return InputRender { text: Text::default(), cursor_x: 0, cursor_y: 0 };
         }
 
-        let max_visible_lines = height.max(1).min(ui::INLINE_INPUT_MAX_LINES as u16) as usize;
-
         let mut prompt_style = self.prompt_style.clone();
         if prompt_style.color.is_none() {
             prompt_style.color = self.theme.primary.or(self.theme.foreground);
@@ -106,6 +107,12 @@ impl Session {
         let accent_style = ratatui_style_from_inline(&self.styles.accent_inline_style(), self.theme.foreground);
 
         let cursor_at_end = self.input_manager.cursor() == self.input_manager.content().len();
+        if self.input_compact_mode
+            && cursor_at_end
+            && let Some(display) = self.compact_paste_display()
+        {
+            return self.render_input_content(&display, display.len(), width, height, prompt_style, accent_style);
+        }
         if self.input_compact_mode
             && cursor_at_end
             && let Some(preview) = self.input_compact_preview().or_else(|| {
@@ -195,8 +202,85 @@ impl Session {
             };
         }
 
-        let (layout, start, end) = self.visible_input_window(width, max_visible_lines as u16);
-        let tokens = tokenize_input(self.input_manager.content());
+        self.render_input_content(
+            self.input_manager.content(),
+            self.input_manager.cursor(),
+            width,
+            height,
+            prompt_style,
+            accent_style,
+        )
+    }
+
+    /// Visual rows the composer wants for the given inner width.
+    pub(crate) fn desired_input_lines(&self, inner_width: u16) -> u16 {
+        if inner_width == 0 {
+            return 1;
+        }
+
+        let prompt_width = display_width(self.prompt_prefix.as_str()) as u16;
+        let prompt_display_width = prompt_width.min(inner_width);
+
+        if self.input_compact_mode && self.input_manager.cursor() == self.input_manager.content().len() {
+            if let Some(display) = self.compact_paste_display() {
+                let layout = self.input_layout_for(&display, display.len(), inner_width, prompt_display_width);
+                return layout.buffers.len().max(1).min(ui::INLINE_INPUT_MAX_LINES.max(1)) as u16;
+            }
+            if let Some(preview) = self.input_compact_preview() {
+                return preview.line_count().min(ui::INLINE_INPUT_MAX_LINES.max(1)) as u16;
+            }
+            if self.input_compact_placeholder().is_some() {
+                return 1;
+            }
+        }
+
+        if self.input_manager.content().is_empty() {
+            return 1;
+        }
+
+        let layout = self.input_layout_for(
+            self.input_manager.content(),
+            self.input_manager.cursor(),
+            inner_width,
+            prompt_display_width,
+        );
+        let line_count = layout.buffers.len().max(1);
+        let capped = line_count.min(ui::INLINE_INPUT_MAX_LINES.max(1));
+        capped as u16
+    }
+
+    /// Composer text to render while a large paste is collapsed.
+    ///
+    /// Only the tracked paste block is replaced by its one-line marker; typed
+    /// text around it stays in the layout so the composer grows and scrolls as
+    /// the user types. `None` while the cursor is inside the block (editing
+    /// shows the full text) or when no qualifying range is tracked.
+    pub(super) fn compact_paste_display(&self) -> Option<String> {
+        if !self.input_compact_mode || self.input_manager.cursor() != self.input_manager.content().len() {
+            return None;
+        }
+        compact_paste_display_text(self.input_manager.content(), self.input_manager.compact_paste_range())
+    }
+
+    /// Render composer text through the shared layout and wrapping pipeline.
+    ///
+    /// `content` is either the real draft or the compact display text where a
+    /// collapsed paste block has been replaced by its summary marker.
+    fn render_input_content(
+        &self,
+        content: &str,
+        cursor: usize,
+        width: u16,
+        height: u16,
+        prompt_style: Style,
+        accent_style: Style,
+    ) -> InputRender {
+        let max_visible_lines = height.max(1).min(ui::INLINE_INPUT_MAX_LINES as u16) as usize;
+        let prompt_width = display_width(self.prompt_prefix.as_str()) as u16;
+        let prompt_display_width = prompt_width.min(width);
+        let layout = self.input_layout_for(content, cursor, width, prompt_display_width);
+        let (start, end) = Self::input_window_for_layout(&layout, max_visible_lines);
+        let tokens = tokenize_input(content);
         let cursor_y = layout.cursor_line_idx.saturating_sub(start) as u16;
 
         let vis_count = end.saturating_sub(start);
