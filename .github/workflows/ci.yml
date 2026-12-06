@@ -58,10 +58,14 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Test repository hooks and package selection
+      - name: Test repository hooks, package selection and Zen scanners
         run: |
           bash scripts/tests/test_repo_hooks.sh
           python3 -m unittest discover -s scripts/tests -p test_select_tests.py
+          python3 -m unittest \
+            scripts/tests/test_check_no_unwrap_expect_prod.py \
+            scripts/tests/test_check_no_panic_in_result_fn.py \
+            scripts/tests/test_check_zen_allowlist.py
 
       # Governance gates call scripts/common.sh — the same functions the local
       # check-dev.sh/check.sh gates use — so CI and local gates cannot drift.
