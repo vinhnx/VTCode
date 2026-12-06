@@ -3,24 +3,16 @@
 use super::*;
 
 use super::super::super::errors::is_flex_service_tier_unsupported;
-use super::super::super::responses_api::{build_standard_responses_payload, parse_responses_payload};
-use super::super::OpenAIProvider;
-use super::super::generation::payload_uses_flex_service_tier;
-use crate::error_display;
-use crate::provider::{LLMError, LLMNormalizedStream, LLMRequest, LLMResponse, NormalizedStreamEvent};
-use crate::providers::shared::{ResponsesNormalizedStreamOptions, ResponsesNormalizedStreamProcessor};
-use futures::{SinkExt, StreamExt};
+use crate::provider::{LLMError, LLMNormalizedStream, LLMRequest, NormalizedStreamEvent};
+use futures::SinkExt;
 use hashbrown::HashMap;
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
 use tokio::time::{Instant, timeout_at};
 use tokio_tungstenite::MaybeTlsStream;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
 
 type ResponsesSocket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 

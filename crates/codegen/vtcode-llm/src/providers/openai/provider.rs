@@ -3,25 +3,20 @@
     clippy::manual_contains,
     clippy::nonminimal_bool,
     clippy::single_match,
-    unused_imports,
     reason = "The OpenAI provider keeps compatibility imports and provider-specific branches for feature-gated request paths."
 )]
 
 use crate::error_display;
 use crate::provider;
 use crate::provider::LLMProvider;
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashMap;
 use reqwest::Client as HttpClient;
 use reqwest::StatusCode;
-use reqwest::header::HeaderMap;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
-#[cfg(debug_assertions)]
-use std::time::Instant;
 use tokio::sync::Mutex as AsyncMutex;
-use tracing::debug;
 use uuid::Uuid;
 use vtcode_commons::file_input::{MAX_INPUT_FILE_BYTES, decoded_base64_size};
 use vtcode_commons::model_family::find_family_for_model;
@@ -40,7 +35,7 @@ use super::harmony;
 use super::request_builder;
 use super::response_parser;
 use super::responses_api::parse_responses_completion;
-use super::types::{MAX_COMPLETION_TOKENS_FIELD, OpenAIResponsesPayload, ResponsesApiState};
+use super::types::ResponsesApiState;
 
 mod auth;
 mod cache_diagnostics;
@@ -50,11 +45,7 @@ mod streaming;
 mod websocket;
 
 use self::websocket::{OpenAIResponsesWebSocketContinuationCache, OpenAIResponsesWebSocketSession};
-use super::super::{
-    common::{extract_prompt_cache_settings, parse_client_prompt_common, resolve_model},
-    extract_reasoning_trace,
-};
-use crate::system_prompt::default_system_prompt;
+use super::super::common::{extract_prompt_cache_settings, resolve_model};
 use vtcode_config::core::CustomProviderApiFormat;
 
 const INLINE_FILE_LIMIT_ERROR_PREFIX: &str = "Inline OpenAI input_file payload exceeds the 50 MB request limit";

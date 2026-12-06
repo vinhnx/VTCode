@@ -5,12 +5,11 @@ use super::super::backend_setup::{
 };
 use super::super::tool_serialization;
 use super::*;
-use crate::provider::{LLMProvider, NormalizedStreamEvent, ParallelToolConfig};
+use crate::provider::{LLMProvider, NormalizedStreamEvent};
 use futures::StreamExt;
 use reqwest::StatusCode;
 use rig::providers::chatgpt::ChatGPTAuth as RigChatGptAuth;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 use vtcode_config::TimeoutsConfig;
@@ -37,7 +36,7 @@ mod request_policy;
 mod structured_output;
 mod tools;
 mod transport;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 // ─── Test Fixtures ───────────────────────────────────────────────────────────
