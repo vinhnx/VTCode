@@ -1,6 +1,6 @@
 use super::*;
 use crate::tui::core_tui::types::InlineTheme;
-use anstyle::RgbColor;
+use anstyle::{Color as AnsiColorEnum, RgbColor};
 
 fn kinds(input: &str) -> Vec<(InputTokenKind, String)> {
     tokenize_input(input)

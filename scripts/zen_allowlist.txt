@@ -35,7 +35,7 @@ vtcode-core/src/tools/web_fetch/html_preview.rs:31 | static html title regex
 vtcode-core/src/tools/web_fetch/html_preview.rs:32 | static html tag regex
 vtcode-skills/src/file_references.rs:13 | static markdown link regex
 vtcode-skills/src/file_references.rs:17 | static plain path regex
-vtcode-ui/src/tui/core_tui/session/input/helpers.rs:114 | static inline image path regex
+vtcode-ui/src/tui/core_tui/session/input/helpers.rs:113 | static inline image path regex
 vtcode-ui/src/tui/core_tui/session/wrapping.rs | static URL/path token regex
 vtcode-ui/src/tui/utils/transcript.rs:15 | static regex for transcript token parsing
 vtcode-ui/src/tui/utils/transcript.rs:20 | static regex for quoted transcript path parsing
@@ -53,7 +53,6 @@ vtcode-core/src/core/agent/session/mod.rs:479 | delta >= 0 checked above
 vtcode-core/src/core/agent/session/mod.rs:598 | serde_json::to_string on Value; infallible
 vtcode-core/src/core/loop_detector/normalization.rs:76 | tokens.len() >= 2 checked above
 vtcode-core/src/exec/code_executor.rs:305 | builtin_names implies a builtin executor
-vtcode-ui/src/tui/ui/markdown/mod.rs:332 | cursor is on a character boundary
 src/agent/runloop/tool_output/streams/diff_format.rs:40 | word background checked above
 src/agent/runloop/unified/plan_blocks/mod.rs:474 | cursor is on a character boundary
 src/agent/runloop/unified/plan_blocks/mod.rs:736 | cursor is on a character boundary
@@ -85,9 +84,6 @@ vtcode-core/src/marketplace/testing.rs:129 | test-helper oracle: plugin count ro
 # debug_assert! guards in Result-returning fns. The release profile keeps debug
 # assertions on, so these are deliberate crash-loud invariant checks, not
 # recoverable failures; each is established by adjacent control flow.
-vtcode-bash-runner/src/stream.rs:42 | read length bounded by available bytes above
-vtcode-bash-runner/src/stream.rs:57 | remaining space bounded by available bytes above
-vtcode-bash-runner/src/stream.rs:84 | remaining space bounded by available bytes above
 vtcode-config/src/loader/manager/repository.rs:18 | symlink metadata already resolved to a file
 vtcode-core/src/tools/registry/execution_facade/gates.rs:330 | prevalidated call rechecked under cfg(debug_assertions)
 vtcode-desktop/src/desktop/files/launch.rs:175 | terminal verified by the handoff-script gate

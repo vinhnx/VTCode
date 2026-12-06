@@ -325,9 +325,7 @@ fn selecting_input_text_auto_copies_and_keeps_selection() {
 
 #[test]
 fn transcript_copy_failure_surfaces_copy_failed_status() {
-    use crate::tui::core_tui::session::mouse_selection::{
-        clipboard_command_override, set_clipboard_command_override, set_osc52_write_override,
-    };
+    use crate::tui::core_tui::session::mouse_selection::{set_clipboard_command_override, set_osc52_write_override};
     use std::path::PathBuf;
 
     let _guard = CLIPBOARD_TEST_LOCK.lock().expect("clipboard test lock should not be poisoned");
@@ -364,9 +362,7 @@ fn transcript_copy_failure_surfaces_copy_failed_status() {
 
 #[test]
 fn input_copy_failure_is_swallowed_without_interrupt_and_never_retries() {
-    use crate::tui::core_tui::session::mouse_selection::{
-        clipboard_command_override, set_clipboard_command_override, set_osc52_write_override,
-    };
+    use crate::tui::core_tui::session::mouse_selection::{set_clipboard_command_override, set_osc52_write_override};
     use std::path::PathBuf;
 
     let _guard = CLIPBOARD_TEST_LOCK.lock().expect("clipboard test lock should not be poisoned");

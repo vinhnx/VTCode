@@ -276,14 +276,6 @@ pub(crate) fn style_sign_ansi(kind: DiffLineType, style_context: DiffRenderStyle
     style
 }
 
-/// Contrast-safe gutter style for `anstyle` rendering (line numbers + `│`) on
-/// the row tint. Avoid DIM because its result depends on the terminal palette.
-pub(crate) fn style_gutter_ansi(kind: DiffLineType, style_context: DiffRenderStyleContext) -> AnstyleStyle {
-    let background = content_background(kind, style_context).map(ratatui_color_to_anstyle);
-    let foreground = Some(ratatui_color_to_anstyle(gutter_fg(style_context)));
-    AnstyleStyle::new().fg_color(foreground).bg_color(background)
-}
-
 /// Hunk header for `anstyle` rendering: bold cyan metadata without a
 /// background.
 pub(crate) fn style_hunk_header_ansi(style_context: DiffRenderStyleContext) -> AnstyleStyle {

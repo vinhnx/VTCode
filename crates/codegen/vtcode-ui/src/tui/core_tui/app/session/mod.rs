@@ -5,7 +5,7 @@ pub(super) use ratatui::crossterm::event::{
 };
 pub(super) use ratatui::prelude::*;
 pub(super) use ratatui::widgets::Clear;
-pub(super) use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+pub(super) use tokio::sync::mpsc::UnboundedSender;
 
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::app::types::{
@@ -56,10 +56,7 @@ use crate::tui::core_tui::style::theme_from_styles;
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::theme;
 use agent_palette::AgentPalette;
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
+use std::sync::{Arc, atomic::AtomicUsize};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ToolOutputBlock {
@@ -399,7 +396,6 @@ impl AppSession {
                         history_picker::ArchivedPrompt {
                             content: e.content,
                             created_at: e.created_at,
-                            session_label: e.session_label,
                             in_workspace: e.in_workspace,
                         }
                     })

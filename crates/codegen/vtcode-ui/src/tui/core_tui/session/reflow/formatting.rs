@@ -1,5 +1,4 @@
 use ratatui::prelude::*;
-use unicode_width::UnicodeWidthStr;
 
 use super::super::super::types::InlineMessageKind;
 use super::super::{Session, text_utils};
@@ -220,7 +219,6 @@ mod tests {
     }
 
     fn line_width(line: &Line<'static>) -> usize {
-        use unicode_width::UnicodeWidthStr;
         line.spans.iter().map(|s| text_utils::display_width(s.content.as_ref())).sum()
     }
 

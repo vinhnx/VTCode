@@ -15,10 +15,8 @@ use parsing::{
 };
 use pulldown_cmark::{Event, Options, Parser};
 use tables::TableBuffer;
-use unicode_width::UnicodeWidthStr;
 use vtcode_config::loader::SyntaxHighlightingConfig;
 
-pub(crate) use code_blocks::render_diff_content_segments;
 pub use code_blocks::{
     HighlightedSegment, highlight_code_to_ansi, highlight_code_to_segments, highlight_line_for_diff,
 };
@@ -329,7 +327,9 @@ fn strip_plan_markup_tags(text: &str, inline_code_ticks: &mut Option<usize>) -> 
             continue;
         }
 
-        let character = remainder.chars().next().expect("cursor is on a character boundary");
+        let Some(character) = remainder.chars().next() else {
+            break;
+        };
         out.push(character);
         cursor += character.len_utf8();
     }

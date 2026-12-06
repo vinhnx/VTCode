@@ -325,7 +325,6 @@ pub(super) async fn load_archived_prompts_for_history(handle: &vtcode_ui::tui::a
         .map(|prompt| ArchivedPromptEntry {
             content: prompt.content,
             created_at: prompt.created_at,
-            session_label: prompt.session_id,
             in_workspace: prompt.in_workspace,
         })
         .collect();

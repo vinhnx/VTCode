@@ -87,8 +87,6 @@ mod tests {
             title: Style::default(),
             divider: Style::default(),
             background: Style::default(),
-            instruction_border: Style::default(),
-            instruction_title: Style::default(),
             instruction_bullet: Style::default(),
             instruction_body: Style::default(),
             hint: Style::default(),

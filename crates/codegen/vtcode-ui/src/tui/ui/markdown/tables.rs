@@ -6,7 +6,7 @@
 //! [DeepWiki](https://deepwiki.com/openai/codex/4.1.2-chatwidget-and-conversation-display).
 
 use super::MarkdownLine;
-use crate::tui::core_tui::session::text_utils::{char_display_width, display_width};
+use crate::tui::core_tui::session::text_utils::display_width;
 use anstyle::Style;
 use pulldown_cmark::Alignment;
 use unicode_segmentation::UnicodeSegmentation;

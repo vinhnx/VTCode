@@ -1,5 +1,8 @@
+#[cfg(test)]
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 
 use super::{DirEntryInfo, FileEntry, FilePalette};
 
@@ -31,6 +34,7 @@ pub(super) fn build_entries(palette: &mut FilePalette, files: Vec<String>, detec
     palette.all_files.sort_by_key(|a| a.relative_path.to_lowercase());
 }
 
+#[cfg(test)]
 pub(super) fn build_dir_index(palette: &mut FilePalette) {
     let root = palette.workspace_root.clone();
     let mut index: BTreeMap<PathBuf, Vec<FileEntry>> = BTreeMap::new();
@@ -56,6 +60,7 @@ pub(super) fn build_dir_index(palette: &mut FilePalette) {
     palette.dir_index = index;
 }
 
+#[cfg(test)]
 fn insert_child(
     index: &mut BTreeMap<PathBuf, Vec<FileEntry>>,
     parent: &Path,

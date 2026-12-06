@@ -12,7 +12,6 @@ use super::{MouseDragTarget, Session};
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::types::InlineMessageKind;
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct StickyPromptTarget {

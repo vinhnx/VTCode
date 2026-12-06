@@ -1,7 +1,6 @@
 use super::text_utils::display_width;
 use super::{Session, message::TranscriptLine};
 use ratatui::prelude::*;
-use unicode_width::UnicodeWidthStr;
 use vtcode_commons::preview;
 
 pub(crate) struct QueueOverlay {

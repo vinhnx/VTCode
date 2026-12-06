@@ -527,8 +527,6 @@ pub(crate) fn modal_render_styles(session: &Session) -> ModalRenderStyles {
         title: chrome_style,
         divider: muted_style,
         background: default_style,
-        instruction_border: chrome_border_style,
-        instruction_title: header_style,
         instruction_bullet: header_style,
         instruction_body: default_style,
         hint: muted_style.add_modifier(Modifier::ITALIC),
@@ -543,40 +541,6 @@ pub(crate) fn modal_render_styles(session: &Session) -> ModalRenderStyles {
             style.add_modifier(Modifier::BOLD)
         },
         accent: session.styles.modal_list_highlight_style(),
-    }
-}
-
-fn handle_tool_code_fence_marker(session: &mut Session, text: &str) -> bool {
-    let trimmed = text.trim();
-    let stripped = trimmed.strip_prefix("```").or_else(|| trimmed.strip_prefix("~~~"));
-
-    let Some(rest) = stripped else {
-        return false;
-    };
-
-    if rest.contains("```") || rest.contains("~~~") {
-        return false;
-    }
-
-    if session.in_tool_code_fence {
-        session.in_tool_code_fence = false;
-        remove_trailing_empty_tool_line(session);
-    } else {
-        session.in_tool_code_fence = true;
-    }
-
-    true
-}
-
-fn remove_trailing_empty_tool_line(session: &mut Session) {
-    let should_remove = session
-        .lines
-        .last()
-        .map(|line| line.kind == InlineMessageKind::Tool && line.segments.is_empty())
-        .unwrap_or(false);
-    if should_remove {
-        session.lines.pop();
-        session.invalidate_scroll_metrics();
     }
 }
 

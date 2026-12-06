@@ -40,6 +40,7 @@ mod diff_summary;
 
 pub use diff::highlight_line_for_diff;
 use diff::*;
+#[cfg(test)]
 pub(crate) use diff::{normalize_diff_lines, render_diff_code_block_with_context, render_diff_content_segments};
 use diff_summary::{diff_path_for_language, format_diff_summary, parse_diff_summary_line};
 

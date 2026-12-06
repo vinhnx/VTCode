@@ -99,8 +99,6 @@ fn modal_section_headers_use_chrome_color_on_base_background() {
 
     assert_eq!(styles.header.fg, Some(Color::Indexed(117)));
     assert_eq!(styles.header.bg, Some(Color::Indexed(231)));
-    assert_eq!(styles.instruction_title.fg, Some(Color::Indexed(117)));
-    assert_eq!(styles.instruction_title.bg, Some(Color::Indexed(231)));
     assert!(styles.header.add_modifier.contains(Modifier::BOLD));
 }
 

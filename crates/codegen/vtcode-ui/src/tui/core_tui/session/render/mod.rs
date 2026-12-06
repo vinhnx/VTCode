@@ -40,19 +40,3 @@ pub fn render(session: &mut Session, frame: &mut Frame<'_>) {
 fn modal_list_highlight_style(session: &Session) -> Style {
     session.styles.modal_list_highlight_style()
 }
-
-pub fn apply_view_rows(session: &mut Session, rows: u16) {
-    session.apply_view_rows(rows);
-}
-
-pub fn apply_transcript_rows(session: &mut Session, rows: u16) {
-    session.apply_transcript_rows(rows);
-}
-
-pub fn apply_transcript_width(session: &mut Session, width: u16) {
-    session.apply_transcript_width(width);
-}
-
-pub fn recalculate_transcript_rows(session: &mut Session) {
-    session.recalculate_transcript_rows();
-}

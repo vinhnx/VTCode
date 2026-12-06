@@ -1,5 +1,4 @@
 use ratatui::prelude::*;
-use unicode_width::UnicodeWidthStr;
 
 /// Ellipsis character used to indicate truncated text.
 use crate::design::constants::ELLIPSIS_CHAR as ELLIPSIS;

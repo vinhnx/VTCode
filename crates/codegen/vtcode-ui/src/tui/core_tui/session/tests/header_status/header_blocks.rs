@@ -73,7 +73,7 @@ fn header_height_expands_when_wrapping_required() {
     session.header_context.provider = format!("{}Example Provider With Extended Label", ui::HEADER_PROVIDER_PREFIX);
     session.header_context.model = format!("{}ExampleModelIdentifierWithDetail", ui::HEADER_MODEL_PREFIX);
     session.header_context.reasoning = format!("{}medium", ui::HEADER_REASONING_PREFIX);
-    session.header_context.workspace_trust = format!("{}full auto", ui::HEADER_TRUST_PREFIX);
+    session.header_context.workspace_trust = format!("{}full auto", vtcode_config::constants::ui::HEADER_TRUST_PREFIX);
     session.header_context.tools =
         format!("{}allow 11 · prompt 7 · deny 0 · extras extras extras", ui::HEADER_TOOLS_PREFIX);
     session.header_context.mcp = format!("{}enabled", ui::HEADER_MCP_PREFIX);

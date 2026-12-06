@@ -1,6 +1,5 @@
-/// TUI configuration constants split into sub-modules for defaults and UI tuning.
+/// TUI configuration constants for UI tuning.
 pub mod constants {
-    pub mod defaults;
     pub mod ui;
 }
 
@@ -9,10 +8,7 @@ pub mod types;
 
 use vtcode_commons::terminal_detection::is_ghostty_terminal;
 
-pub use types::{
-    KeyboardProtocolConfig, KeyboardProtocolMode, ReasoningEffortLevel, SystemPromptMode, ToolDocumentationMode,
-    UiSurfacePreference, VerbosityLevel,
-};
+pub use types::{KeyboardProtocolConfig, KeyboardProtocolMode, ReasoningEffortLevel, UiSurfacePreference};
 
 /// Convert KeyboardProtocolConfig to crossterm keyboard enhancement flags.
 pub fn keyboard_protocol_to_flags(config: &KeyboardProtocolConfig) -> crossterm::event::KeyboardEnhancementFlags {

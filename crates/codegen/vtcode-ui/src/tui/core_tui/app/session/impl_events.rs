@@ -3,7 +3,7 @@ use crate::tui::config::constants::ui;
 use crate::tui::core_tui::app::types::InlineEvent;
 use crate::tui::core_tui::session::MouseDragTarget;
 use crate::tui::core_tui::session::render::modal_render_styles;
-use crate::tui::core_tui::session::{TranscriptLinkClickAction, inline_list, list_panel, modal};
+use crate::tui::core_tui::session::{TranscriptLinkClickAction, list_panel, modal};
 use crate::tui::core_tui::types::{InlineEvent as CoreInlineEvent, OverlayEvent, OverlaySelectionChange};
 use crate::tui::ui::theme;
 use std::time::Instant;

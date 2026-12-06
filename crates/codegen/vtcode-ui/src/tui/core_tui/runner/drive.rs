@@ -13,8 +13,6 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError}
 use crate::tui::core_tui::types::FocusChangeCallback;
 use crate::tui::options::FullscreenInteractionSettings;
 
-#[cfg(unix)]
-use super::events::EventPauseGuard;
 use super::events::{EventChannels, EventListener, ScrollAccumulator, TerminalEvent};
 use super::terminal_io::{MousePointerShape, set_mouse_pointer_shape};
 use super::{TuiCommand, TuiSessionDriver};
@@ -34,109 +32,6 @@ fn handle_focus_change_event(event: &crossterm::event::Event, focus_callback: Op
         crossterm::event::Event::FocusLost => callback(false),
         _ => {}
     }
-}
-
-#[cfg(unix)]
-fn is_suspend_shortcut(event: &crossterm::event::Event) -> bool {
-    use ratatui::crossterm::event::{Event as CrosstermEvent, KeyCode, KeyEventKind, KeyModifiers};
-
-    matches!(
-        event,
-        CrosstermEvent::Key(key)
-            if matches!(key.kind, KeyEventKind::Press)
-                && key.modifiers.contains(KeyModifiers::CONTROL)
-                && matches!(key.code, KeyCode::Char('z') | KeyCode::Char('Z') | KeyCode::Char('\u{1A}'))
-    )
-}
-
-#[cfg(unix)]
-fn suspend_to_shell<B: Backend, S: TuiSessionDriver>(
-    terminal: &mut Terminal<B>,
-    session: &mut S,
-    inputs: &mut EventListener,
-    event_channels: &EventChannels,
-    use_alternate_screen: bool,
-    keyboard_flags: crossterm::event::KeyboardEnhancementFlags,
-    fullscreen: &FullscreenInteractionSettings,
-) -> Result<()> {
-    use ratatui::crossterm::{
-        event::{
-            DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste, EnableFocusChange,
-            EnableMouseCapture, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
-        },
-        terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
-    };
-    use signal_hook::{consts::signal::SIGTSTP, low_level::raise};
-
-    // Scope the pause so any panic in the terminal setup/teardown below
-    // restores event delivery instead of freezing the TUI permanently.
-    let _pause_guard = EventPauseGuard::new(event_channels, inputs);
-
-    let suspend_result = (|| -> Result<()> {
-        let mut stderr = io::stderr();
-        if !keyboard_flags.is_empty()
-            && let Err(error) = execute!(stderr, PopKeyboardEnhancementFlags)
-        {
-            tracing::debug!(%error, "failed to suspend keyboard enhancement flags");
-        }
-        if use_alternate_screen {
-            // Purge the alternate viewport before leaving so suspending to the
-            // shell never reveals the last TUI frame in the main scrollback
-            // (mirrors the canonical `panic_hook::restore_tui` ordering).
-            let _ = execute!(stderr, Clear(ClearType::All));
-            execute!(stderr, LeaveAlternateScreen).context("failed to leave alternate screen before suspend")?;
-        }
-
-        if let Err(error) = execute!(stderr, DisableFocusChange, DisableBracketedPaste) {
-            tracing::debug!(%error, "failed to disable terminal enhancements before suspend");
-        }
-        if fullscreen.mouse_capture
-            && let Err(error) = execute!(stderr, DisableMouseCapture)
-        {
-            tracing::debug!(%error, "failed to disable mouse capture before suspend");
-        }
-        // Drain any terminal responses from the disable sequences above
-        // while raw mode is still active so individual bytes remain readable.
-        super::terminal_io::drain_terminal_events();
-
-        if let Err(error) = disable_raw_mode() {
-            tracing::debug!(%error, "failed to disable raw mode before suspend");
-        }
-
-        raise(SIGTSTP).context("failed to suspend process with SIGTSTP")?;
-
-        enable_raw_mode().context("failed to re-enable raw mode after resume")?;
-        if let Err(error) = execute!(stderr, EnableBracketedPaste, EnableFocusChange) {
-            tracing::debug!(%error, "failed to re-enable terminal enhancements after resume");
-        }
-        if fullscreen.mouse_capture
-            && let Err(error) = execute!(stderr, EnableMouseCapture)
-        {
-            tracing::debug!(%error, "failed to restore mouse capture after resume");
-        }
-        if use_alternate_screen {
-            execute!(stderr, EnterAlternateScreen).context("failed to re-enter alternate screen after resume")?;
-            terminal
-                .clear()
-                .map_err(|error| anyhow::anyhow!("failed to clear terminal after resume: {error}"))?;
-        }
-        if !keyboard_flags.is_empty()
-            && let Err(error) = execute!(stderr, PushKeyboardEnhancementFlags(keyboard_flags))
-        {
-            tracing::debug!(%error, "failed to restore keyboard enhancement flags after resume");
-        }
-
-        Ok(())
-    })();
-
-    if suspend_result.is_ok() {
-        session.mark_dirty();
-        // SIGCONT: the terminal is back. Another program may have overwritten
-        // the resume record while suspended, so report again (OSC 7577).
-        session.reannounce_program_resume();
-    }
-
-    suspend_result
 }
 
 #[must_use]
@@ -309,10 +204,7 @@ pub(super) struct DriveRuntimeOptions<E> {
     pub(super) event_callback: Option<super::EventCallback<E>>,
     pub(super) focus_callback: Option<FocusChangeCallback>,
     pub(super) input_activity_counter: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
-    pub(super) use_alternate_screen: bool,
-    pub(super) keyboard_flags: crossterm::event::KeyboardEnhancementFlags,
     pub(super) fullscreen: FullscreenInteractionSettings,
-    pub(super) preview_callback: Option<super::PreviewCallback>,
 }
 
 fn should_count_as_user_activity(event: &crossterm::event::Event) -> bool {
@@ -404,9 +296,6 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
     runtime_options: DriveRuntimeOptions<S::Event>,
     event_stream: &mut super::EventStreamController,
 ) -> Result<()> {
-    #[cfg(not(unix))]
-    let _ = (runtime_options.use_alternate_screen, runtime_options.keyboard_flags, &runtime_options.fullscreen);
-
     let mut cursor_steady = false;
     let mut mouse_pointer = MousePointerShape::Default;
     'main: loop {

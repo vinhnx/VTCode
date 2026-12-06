@@ -124,30 +124,3 @@ pub(crate) fn render_tool_segments(line: &MessageLine, theme: &InlineTheme) -> V
     }
     spans
 }
-
-fn render_styled_action_text(
-    spans: &mut Vec<Span<'static>>,
-    action: &str,
-    body_style: &InlineTextStyle,
-    theme: &InlineTheme,
-) {
-    // Iterate directly without collecting to Vec
-    for (i, word) in action.split_whitespace().enumerate() {
-        if i > 0 {
-            spans.push(Span::raw(" "));
-        }
-
-        spans.push(Span::styled(word.to_owned(), ratatui_style_from_inline(body_style, theme.foreground)));
-    }
-}
-
-fn strip_tool_status_prefix(text: &str) -> &str {
-    let trimmed = text.trim_start();
-    const STATUS_ICONS: [&str; 4] = ["✓", "✗", "~", "✕"];
-    for icon in STATUS_ICONS {
-        if let Some(rest) = trimmed.strip_prefix(icon) {
-            return rest.trim_start();
-        }
-    }
-    text
-}

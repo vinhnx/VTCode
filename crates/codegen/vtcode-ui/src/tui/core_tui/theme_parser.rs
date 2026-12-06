@@ -44,6 +44,7 @@ impl ThemeConfigParser {
     /// # Errors
     ///
     /// Returns error if the input doesn't match Git color syntax.
+    #[cfg(test)]
     fn parse_git_style(&self, input: &str) -> Result<AnsiStyle> {
         self.cached_parser.parse_git_style(input)
     }
@@ -62,6 +63,7 @@ impl ThemeConfigParser {
     /// # Errors
     ///
     /// Returns error if the input doesn't match LS_COLORS syntax.
+    #[cfg(test)]
     fn parse_ls_colors(&self, input: &str) -> Result<AnsiStyle> {
         self.cached_parser.parse_ls_colors(input)
     }

@@ -70,7 +70,6 @@ impl SlashPaletteHighlightSegment {
 pub struct SlashPaletteItem {
     command: Option<SlashCommandItem>,
     name_segments: Vec<SlashPaletteHighlightSegment>,
-    description: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,7 +247,6 @@ impl SlashPalette {
                 SlashPaletteSuggestion::Static(command) => SlashPaletteItem {
                     command: Some(command.clone()),
                     name_segments: self.highlight_name_segments_static(command.name.as_str()),
-                    description: command.description.to_owned(),
                 },
             })
             .collect()

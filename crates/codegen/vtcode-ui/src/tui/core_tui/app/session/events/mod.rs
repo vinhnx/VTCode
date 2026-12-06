@@ -15,7 +15,6 @@ use crate::tui::core_tui::session::action::{
 use crate::tui::core_tui::session::clipboard_image::{
     ClipboardImageError, ClipboardTextError, image_paste_warning, read_clipboard_image, read_clipboard_text,
 };
-use crate::tui::core_tui::session::modal;
 use crate::tui::core_tui::session::modal::{ModalKeyModifiers, ModalListKeyResult};
 use crate::tui::core_tui::session::mode_switch_guard::{self};
 use crate::tui::core_tui::types::InlineSegment;
@@ -44,9 +43,11 @@ use paste::{
     is_image_paste_shortcut, is_raw_text_paste_shortcut,
 };
 use secure_prompt::handle_secure_prompt_key;
+#[cfg(test)]
+use submit::handle_running_slash_command_block_for_input;
 use submit::{
     clear_submitted_input, enqueue_tab_draft, extract_slash_command_name, handle_running_slash_command_block,
-    handle_running_slash_command_block_for_input, maybe_handle_busy_steering_command, take_submitted_input,
+    maybe_handle_busy_steering_command, take_submitted_input,
 };
 use viewer::{DiffPreviewKeyResult, ToolOutputViewerKeyResult, handle_diff_preview_key, handle_tool_output_viewer_key};
 
@@ -54,6 +55,7 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
     process_key_with_clipboard_readers(session, key, read_clipboard_image, read_clipboard_text)
 }
 
+#[cfg(test)]
 pub(super) fn process_key_with_clipboard_image_reader(
     session: &mut Session,
     key: KeyEvent,

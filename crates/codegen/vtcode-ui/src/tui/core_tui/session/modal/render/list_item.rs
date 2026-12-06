@@ -7,9 +7,8 @@ use crate::design::constants::GROUP_HEADER_ANCHOR;
 use crate::tui::config::constants::ui;
 use crate::tui::ui::tui::session::inline_list::{list_cursor, selection_padding, selection_padding_width};
 use crate::tui::ui::tui::types::InlineTone;
-use ratatui::{prelude::*, style::Color as RatatuiColor};
+use ratatui::prelude::*;
 use std::mem;
-use unicode_width::UnicodeWidthStr;
 
 fn wrap_line_to_width(line: &str, width: usize) -> Vec<String> {
     if width == 0 {

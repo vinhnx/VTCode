@@ -282,6 +282,7 @@ impl Session {
     }
 
     /// Exports a bounded snapshot of the visible transcript.
+    #[cfg(test)]
     pub(crate) fn transcript_export_text(&self) -> String {
         self.lines
             .iter()

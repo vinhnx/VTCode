@@ -1,6 +1,5 @@
 use super::super::types::ContentPart;
 use crate::tui::core_tui::session::list_navigator::ListNavigator;
-use crate::tui::ui::search::FuzzyQuery;
 /// History Picker - Fuzzy search for command history (Ctrl+R)
 ///
 /// Provides a visual palette for searching and selecting from command history
@@ -17,7 +16,6 @@ use crate::tui::core_tui::session::input_manager::InputManager;
 pub struct ArchivedPrompt {
     pub(crate) content: String,
     pub(crate) created_at: DateTime<Utc>,
-    pub(crate) session_label: String,
     /// Whether the owning archive belongs to the current workspace, computed
     /// once at load so the Project scope filters without path matching here.
     pub(crate) in_workspace: bool,
@@ -227,6 +225,7 @@ impl HistoryPickerState {
     }
 
     /// Get number of matches
+    #[cfg(test)]
     fn match_count(&self) -> usize {
         self.matches.len()
     }
@@ -512,13 +511,11 @@ mod tests {
             ArchivedPrompt {
                 content: "implement auth".to_string(),
                 created_at: now - Duration::hours(3),
-                session_label: "session-1".to_string(),
                 in_workspace: true,
             },
             ArchivedPrompt {
                 content: "fix login bug".to_string(),
                 created_at: now - Duration::hours(6),
-                session_label: "session-2".to_string(),
                 in_workspace: false,
             },
         ]);
@@ -540,7 +537,6 @@ mod tests {
         picker.set_archived_prompts(vec![ArchivedPrompt {
             content: "cargo build".to_string(), // same as current
             created_at: now - Duration::hours(3),
-            session_label: "session-1".to_string(),
             in_workspace: true,
         }]);
 
@@ -653,13 +649,11 @@ mod tests {
             ArchivedPrompt {
                 content: "same workspace prompt".to_string(),
                 created_at: now - Duration::hours(1),
-                session_label: "project-session".to_string(),
                 in_workspace: true,
             },
             ArchivedPrompt {
                 content: "other workspace prompt".to_string(),
                 created_at: now - Duration::hours(2),
-                session_label: "foreign-session".to_string(),
                 in_workspace: false,
             },
         ]

@@ -43,7 +43,7 @@ impl AlternateScreenSession {
     /// # Errors
     ///
     /// Returns an error if any terminal operation fails.
-    fn enter() -> Result<Self> {
+    pub fn enter() -> Result<Self> {
         let mut stdout = io::stdout();
 
         // Check if stdout is a TTY before proceeding
@@ -98,7 +98,7 @@ impl AlternateScreenSession {
     ///
     /// Returns an error if any terminal operation fails. However, this method
     /// will attempt to restore as much state as possible even if some operations fail.
-    fn exit(mut self) -> Result<()> {
+    pub fn exit(mut self) -> Result<()> {
         self.restore_state()?;
         self.entered = false; // Prevent Drop from trying again
         Ok(())
@@ -113,7 +113,7 @@ impl AlternateScreenSession {
     ///
     /// Returns an error if entering/exiting alternate screen fails, or if the
     /// closure returns an error.
-    fn run<F, T>(f: F) -> Result<T>
+    pub fn run<F, T>(f: F) -> Result<T>
     where
         F: FnOnce() -> Result<T>,
     {

@@ -19,8 +19,6 @@ pub struct ModalRenderStyles {
     /// sticks to every glyph later drawn inside the modal and mutes
     /// otherwise-bright text (see `render_modal_background`).
     pub(crate) background: Style,
-    pub(crate) instruction_border: Style,
-    pub(crate) instruction_title: Style,
     pub(crate) instruction_bullet: Style,
     pub(crate) instruction_body: Style,
     pub(crate) hint: Style,

@@ -7,7 +7,7 @@
 
 use ratatui::symbols::border;
 
-pub(crate) use crate::design::panel::{ASCII_BORDER_SET, border_set_with_fallback};
+pub(crate) use crate::design::panel::border_set_with_fallback;
 
 #[cfg(test)]
 mod test_env_overrides {
@@ -52,8 +52,6 @@ pub(crate) fn clear_test_env_override(key: &str) {
     test_env_overrides::clear(key);
 }
 
-use crate::design::panel::border_set_for_tier as border_set_for;
-
 /// Gets the appropriate border set based on terminal capabilities
 ///
 /// Heavy double dashed borders for terminals known to render the dashed
@@ -90,6 +88,7 @@ pub(crate) fn queued_input_edit_hint() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::design::panel::{ASCII_BORDER_SET, border_set_for_tier as border_set_for};
     use ratatui::widgets::BorderType;
     use std::sync::{LazyLock, Mutex};
     use vtcode_commons::terminal_capabilities::BoxGlyphTier;

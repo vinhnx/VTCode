@@ -86,21 +86,8 @@ impl ListSearchFilter {
         !self.query.is_empty()
     }
 
-    /// Match a prebuilt haystack (modal `search_value`, already lowercased).
-    pub(crate) fn matches_haystack(&mut self, haystack: &str) -> bool {
-        if !self.is_active() {
-            return true;
-        }
-        if self.fuzzy {
-            // Reuse one compiled matcher across a whole list via
-            // `filter_haystacks`; this one-shot path is for single items.
-            FuzzyQuery::new(&self.query).score(haystack).is_some()
-        } else {
-            exact_terms_match(&self.query, haystack)
-        }
-    }
-
     /// Indices of matching candidates in original order.
+    #[cfg(test)]
     pub(crate) fn filter_indices(&mut self, candidates: &[SearchCandidate<'_>]) -> Vec<usize> {
         if !self.is_active() {
             return (0..candidates.len()).collect();

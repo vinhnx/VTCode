@@ -4,7 +4,6 @@ use hashbrown::{HashMap, HashSet};
 #[derive(Debug, Clone)]
 pub struct TrustSetting {
     mode: TrustMode,
-    updated_at: String,
 }
 
 pub struct TrustManager {
@@ -30,8 +29,7 @@ impl TrustManager {
     }
 
     pub fn update_trust(&mut self, file_path: String, mode: TrustMode) {
-        let timestamp = chrono::Utc::now().to_rfc3339();
-        let setting = TrustSetting { mode, updated_at: timestamp };
+        let setting = TrustSetting { mode };
 
         match mode {
             TrustMode::AutoTrust | TrustMode::Always => {

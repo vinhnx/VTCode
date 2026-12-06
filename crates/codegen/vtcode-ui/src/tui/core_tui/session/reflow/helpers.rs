@@ -1,6 +1,5 @@
 use anstyle::Effects;
 use ratatui::prelude::*;
-use unicode_width::UnicodeWidthStr;
 
 use super::super::message::{MessageLine, TranscriptLine};
 use crate::tui::core_tui::types::InlineMessageKind;

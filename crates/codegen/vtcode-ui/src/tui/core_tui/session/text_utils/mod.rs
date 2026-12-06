@@ -4,7 +4,7 @@ use line_clipping::cohen_sutherland::clip_line;
 use line_clipping::{LineSegment, Point, Window};
 use ratatui::prelude::*;
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
 pub use vtcode_commons::ansi::strip_ansi_codes;
 
@@ -48,6 +48,7 @@ pub(crate) fn char_display_width_or(ch: char, fallback: usize) -> usize {
 }
 
 /// Simplify tool call display text for better human readability
+#[cfg(test)]
 pub fn simplify_tool_display(text: &str) -> String {
     // Common patterns to simplify for human readability
     let simplified = if text.starts_with("file ") {
@@ -78,6 +79,7 @@ pub fn simplify_tool_display(text: &str) -> String {
 }
 
 /// Format tool parameters for better readability
+#[cfg(test)]
 pub fn format_tool_parameters(text: &str) -> String {
     // Convert common parameter patterns to more readable formats
     let mut formatted = text.to_owned();

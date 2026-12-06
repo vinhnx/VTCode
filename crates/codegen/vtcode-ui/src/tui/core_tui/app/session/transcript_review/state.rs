@@ -3,6 +3,7 @@
 use super::*;
 
 impl ToolOutputViewerState {
+    #[cfg(test)]
     pub(crate) fn open(session: &Session, width: u16, height: u16) -> Self {
         Self::open_focused(session, width, height, None)
     }

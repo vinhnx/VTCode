@@ -7,7 +7,6 @@ pub(super) use super::links::{
 };
 pub(super) use super::*;
 pub(super) use crate::tui::ui::syntax_highlight::DiffScopeBackgroundRgbs;
-pub(super) use crate::tui::utils::diff_styles::DiffColorPalette;
 pub(super) use crate::tui::utils::diff_styles::{
     DiffColorLevel, DiffLineType, DiffTheme, diff_add_fg, diff_del_fg, diff_render_style_context_for,
     style_content_ansi, style_sign_ansi,

@@ -14,7 +14,6 @@ use regex::Regex;
 use std::fmt::Write;
 use std::path::Path;
 use std::sync::LazyLock;
-use unicode_width::UnicodeWidthChar;
 use vtcode_commons::formatting::contains_ignore_ascii_case;
 use vtcode_commons::fs::{is_image_path, trim_trailing_image_path_str, unescape_whitespace};
 

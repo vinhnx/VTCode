@@ -6,7 +6,6 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph},
 };
 use ratatui_cheese::input::{Input, InputState};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::{Session, ToolOutputBlock};
 use crate::tui::config::constants::ui;
@@ -137,8 +136,11 @@ mod search;
 mod sources;
 mod state;
 
+#[cfg(test)]
 pub(crate) use search::next_match_index;
-pub(crate) use sources::{build_cached_block, collect_review_sources, line_text, wrap_output_line};
+#[cfg(test)]
+pub(crate) use sources::wrap_output_line;
+pub(crate) use sources::{build_cached_block, collect_review_sources, line_text};
 
 const COMPACT_ACTIVITY_HINT_TAIL: &str = "transcript · click to expand";
 

@@ -1,6 +1,9 @@
+use super::super::state::ModalSearchState;
 use super::*;
 use crate::tui::ui::tui::InlineListItem;
+use crate::tui::ui::tui::types::{InlineItemKind, InlineListSelection, InlineTone};
 use ratatui::{Terminal, backend::TestBackend};
+use unicode_width::UnicodeWidthStr;
 
 fn line_text(line: &Line<'_>) -> String {
     line.spans
@@ -21,8 +24,6 @@ fn modal_render_styles() -> ModalRenderStyles {
         title: Style::default(),
         divider: Style::default(),
         background: Style::default(),
-        instruction_border: Style::default(),
-        instruction_title: Style::default(),
         instruction_bullet: Style::default(),
         instruction_body: Style::default(),
         hint: Style::default(),
@@ -508,8 +509,6 @@ fn config_list_summary_uses_navigation_hint_instead_of_density() {
         title: Style::default(),
         divider: Style::default(),
         background: Style::default(),
-        instruction_border: Style::default(),
-        instruction_title: Style::default(),
         instruction_bullet: Style::default(),
         instruction_body: Style::default(),
         hint: Style::default(),
@@ -559,8 +558,6 @@ fn config_list_summary_ignores_explicit_footer_hint() {
         title: Style::default(),
         divider: Style::default(),
         background: Style::default(),
-        instruction_border: Style::default(),
-        instruction_title: Style::default(),
         instruction_bullet: Style::default(),
         instruction_body: Style::default(),
         hint: Style::default(),
@@ -605,8 +602,6 @@ fn non_config_list_summary_omits_density_hint() {
         title: Style::default(),
         divider: Style::default(),
         background: Style::default(),
-        instruction_border: Style::default(),
-        instruction_title: Style::default(),
         instruction_bullet: Style::default(),
         instruction_body: Style::default(),
         hint: Style::default(),

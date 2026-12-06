@@ -2,13 +2,10 @@ use std::io;
 
 use anyhow::Result;
 use ratatui::crossterm::{
-    cursor::{RestorePosition, SavePosition},
-    event::{
-        DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste, EnableFocusChange,
-        EnableMouseCapture,
-    },
+    cursor::SavePosition,
+    event::{EnableBracketedPaste, EnableFocusChange, EnableMouseCapture},
     execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, is_raw_mode_enabled},
+    terminal::{EnterAlternateScreen, enable_raw_mode, is_raw_mode_enabled},
 };
 
 use crate::tui::options::FullscreenInteractionSettings;

@@ -29,6 +29,7 @@ impl FilePalette {
         self.select_first();
     }
 
+    #[cfg(test)]
     pub(crate) fn move_to_last(&mut self) {
         self.selected = if self.filtered_files.is_empty() {
             None

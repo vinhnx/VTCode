@@ -1,5 +1,4 @@
 use ratatui::prelude::*;
-use unicode_width::UnicodeWidthStr;
 use vtcode_commons::diff_paths::{is_diff_addition_line, is_diff_deletion_line};
 
 use super::super::super::style::{
@@ -10,8 +9,8 @@ use super::super::message::RenderedTranscriptLink;
 use super::super::styling::tool_inline_style_for;
 use super::super::{Session, TranscriptLine, render, text_utils};
 use super::helpers::{
-    diff_row_bg, has_summary_prefix, is_bullet_summary_text, is_diff_row_spans, is_tool_summary_line,
-    is_tree_detail_text, parse_tool_call_prefix, push_spacing_blanks, push_spacing_transcript_lines, split_tool_spans,
+    diff_row_bg, has_summary_prefix, is_diff_row_spans, is_tree_detail_text, parse_tool_call_prefix,
+    push_spacing_blanks, push_spacing_transcript_lines, split_tool_spans,
 };
 use crate::tui::config::constants::ui;
 
@@ -724,6 +723,7 @@ fn line_is_tool_command_header(line: &Line<'_>) -> bool {
 mod tests {
     use super::*;
     use crate::tui::core::InlineTheme;
+    use unicode_width::UnicodeWidthStr;
 
     fn span(text: &str, bg: Option<Color>) -> Span<'static> {
         let mut style = Style::default();

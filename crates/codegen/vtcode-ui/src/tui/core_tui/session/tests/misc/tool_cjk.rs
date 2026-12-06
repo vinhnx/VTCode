@@ -11,8 +11,6 @@ fn timeline_visible_selects_latest_item() {
     terminal
         .draw(|frame| session.render(frame))
         .expect("failed to render session with timeline");
-
-    assert!(session.navigation_state.selected().is_none());
 }
 #[test]
 fn tool_detail_renders_with_border_and_body_style() {

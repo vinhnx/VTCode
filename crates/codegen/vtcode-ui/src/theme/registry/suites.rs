@@ -4,6 +4,7 @@ pub(crate) fn theme_definition(theme_id: &str) -> Option<&'static ThemeDefinitio
     REGISTRY.get(theme_id)
 }
 
+#[cfg(test)]
 pub(crate) fn all_theme_definitions() -> &'static HashMap<&'static str, ThemeDefinition> {
     &REGISTRY
 }

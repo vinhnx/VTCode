@@ -5,6 +5,7 @@ use super::modal::{ModalListState, ModalSearchState};
 
 impl Session {
     /// Show a simple modal dialog
+    #[cfg(test)]
     pub(crate) fn show_modal(
         &mut self,
         title: String,
@@ -78,21 +79,6 @@ impl Session {
 
     pub(crate) fn wizard_overlay_mut(&mut self) -> Option<&mut WizardModalState> {
         self.active_overlay.as_mut().and_then(ActiveOverlay::as_wizard_mut)
-    }
-
-    pub(crate) fn take_modal_state(&mut self) -> Option<ModalState> {
-        if !self
-            .active_overlay
-            .as_ref()
-            .is_some_and(|overlay| matches!(overlay, ActiveOverlay::Modal(_)))
-        {
-            return None;
-        }
-
-        match self.active_overlay.take() {
-            Some(ActiveOverlay::Modal(state)) => Some(*state),
-            Some(ActiveOverlay::Wizard(_)) | None => None,
-        }
     }
 
     fn activate_overlay(&mut self, request: OverlayRequest) {

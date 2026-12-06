@@ -134,7 +134,7 @@ pub(crate) mod terminal_io;
 mod terminal_modes;
 
 use drive::{DriveRuntimeOptions, drive_terminal};
-use events::{EventListener, EventSender, TerminalEvent, spawn_event_loop};
+use events::{EventListener, EventSender, spawn_event_loop};
 use signal::SignalCleanupGuard;
 use surface::TerminalSurface;
 use terminal_io::{drain_terminal_events, finalize_terminal, prepare_terminal};
@@ -292,7 +292,7 @@ where
     let mut session = make_session(surface.rows());
     session.attach_program_status_terminal();
     session.attach_program_resume_terminal();
-    session.set_preview_callback(options.preview_callback.clone());
+    session.set_preview_callback(options.preview_callback);
     session.set_show_logs(options.show_logs);
     session.set_active_pty_sessions(options.active_pty_sessions);
     session.set_workspace_root(options.workspace_root.clone());
@@ -385,11 +385,8 @@ where
         DriveRuntimeOptions {
             event_callback: options.event_callback,
             focus_callback: options.focus_callback,
-            use_alternate_screen: surface.use_alternate(),
             input_activity_counter: options.input_activity_counter,
-            keyboard_flags,
             fullscreen: options.fullscreen,
-            preview_callback: options.preview_callback,
         },
         &mut event_stream,
     )

@@ -58,13 +58,6 @@ impl<'a> SessionWidget<'a> {
         }
     }
 
-    /// Set the header lines to render
-    #[must_use]
-    pub(crate) fn header_lines(mut self, lines: Vec<ratatui::text::Line<'static>>) -> Self {
-        self.header_lines = Some(std::sync::Arc::new(lines));
-        self
-    }
-
     /// Set pre-built header lines without cloning the `Vec`.
     #[must_use]
     pub(crate) fn header_lines_arc(mut self, lines: std::sync::Arc<Vec<ratatui::text::Line<'static>>>) -> Self {

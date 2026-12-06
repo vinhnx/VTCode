@@ -1,14 +1,12 @@
 use super::text_utils::display_width;
 use super::*;
 use anstyle::{Color as AnsiColorEnum, Effects};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use tui_shimmer::shimmer_spans_with_style_at_phase;
-use unicode_width::UnicodeWidthStr;
 
 use super::input::{
-    CompactInputPreview, InputRender, InputStatusLine, InputToken, InputTokenKind, compact_paste_display_text,
-    tokenize_input,
+    CompactInputPreview, InputRender, InputStatusLine, InputTokenKind, compact_paste_display_text, tokenize_input,
 };
 use super::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
 

@@ -9,7 +9,6 @@
 use std::path::Path;
 
 use ratatui::prelude::*;
-use unicode_width::UnicodeWidthStr;
 
 use super::super::style::ratatui_style_from_inline;
 use super::super::types::InlineMessageKind;

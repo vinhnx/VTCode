@@ -1,5 +1,5 @@
 use super::restore::restore_tui;
-use super::state::{self, AppMetadata};
+use super::state::{self};
 
 /// Print an application error using color-eyre when enabled, otherwise fallback formatting.
 pub fn print_error_report(error: anyhow::Error) {

@@ -85,6 +85,7 @@ impl TtyCapabilities {
 ///
 /// This is useful for deciding whether to use rich terminal features
 /// or fall back to plain text output.
+#[cfg(test)]
 fn is_interactive_session() -> bool {
     io::stderr().is_terminal() && io::stdin().is_terminal()
 }

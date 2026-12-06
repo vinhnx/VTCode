@@ -1,7 +1,6 @@
 use super::layout::{BottomPanelKind, resolve_bottom_panel_spec, split_input_and_bottom_panel_area};
 use super::task_panel;
 use super::*;
-use crate::tui::config::constants::ui;
 use crate::tui::core_tui::app::session::transient::TransientSurface;
 use crate::tui::core_tui::session::render as core_render;
 use crate::tui::core_tui::session::{list_panel, message_renderer};

@@ -86,8 +86,6 @@ pub enum DiffPreviewMode {
 #[derive(Debug, Clone)]
 pub struct DiffPreviewState {
     pub(crate) file_path: String,
-    pub(crate) before: String,
-    pub(crate) after: String,
     hunks: Vec<DiffHunk>,
     pub(crate) current_hunk: usize,
     pub(crate) trust_mode: TrustMode,
@@ -99,6 +97,7 @@ pub struct DiffPreviewState {
 }
 
 impl DiffPreviewState {
+    #[cfg(test)]
     pub(crate) fn new(file_path: String, before: String, after: String, hunks: Vec<DiffHunk>) -> Self {
         Self::new_with_mode(file_path, before, after, hunks, DiffPreviewMode::EditApproval)
     }
@@ -111,7 +110,7 @@ impl DiffPreviewState {
         mode: DiffPreviewMode,
     ) -> Self {
         let document = DiffDocument::between(&before, &after, DiffOptions::default());
-        Self::from_document(file_path, before, after, document, mode)
+        Self::from_document(file_path, document, mode)
     }
 
     /// Build review state from a retained unified preview (completed edits).
@@ -120,16 +119,10 @@ impl DiffPreviewState {
             .unwrap_or_else(|_| DiffDocument::between("", "", DiffOptions::default()));
         // Document/display lines carry the review body; do not retain a second
         // full copy of `unified` on the state.
-        Self::from_document(file_path, String::new(), String::new(), document, mode)
+        Self::from_document(file_path, document, mode)
     }
 
-    fn from_document(
-        file_path: String,
-        before: String,
-        after: String,
-        document: DiffDocument,
-        mode: DiffPreviewMode,
-    ) -> Self {
+    fn from_document(file_path: String, document: DiffDocument, mode: DiffPreviewMode) -> Self {
         let display_lines = display_lines_from_hunks(&document.hunks);
         let syntax_lines = syntax_segments_for_hunks(&document.hunks, &file_path);
         let hunks = document
@@ -145,8 +138,6 @@ impl DiffPreviewState {
             .collect();
         Self {
             file_path,
-            before,
-            after,
             hunks,
             current_hunk: 0,
             trust_mode: TrustMode::Once,

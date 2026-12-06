@@ -5,7 +5,6 @@
 
 use super::text_utils::trim_trailing_wrap_whitespace;
 use ratatui::prelude::*;
-use ratatui::widgets::Paragraph;
 use regex::Regex;
 use std::borrow::Cow;
 use std::sync::LazyLock;
@@ -364,14 +363,6 @@ pub(crate) fn wrap_lines_preserving_urls(lines: Vec<Line<'static>>, max_width: u
         .into_iter()
         .flat_map(|line| wrap_line_preserving_urls(line, max_width))
         .collect()
-}
-
-/// Calculate wrapped height using Paragraph::line_count.
-pub fn calculate_wrapped_height(text: &str, width: u16) -> usize {
-    if width == 0 {
-        return text.lines().count().max(1);
-    }
-    Paragraph::new(text).line_count(width)
 }
 
 #[cfg(test)]

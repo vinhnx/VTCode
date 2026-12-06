@@ -1,12 +1,9 @@
-use super::{
-    Action, PLACEHOLDER_COLOR, Session, measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline,
-};
-use crate::tui::{config::constants::ui, ui::tui::types::InlineTextStyle};
-use anstyle::{Color as AnsiColorEnum, Effects};
+use super::{Action, Session, measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline};
+use crate::tui::config::constants::ui;
 use ratatui::{
     buffer::Buffer,
     prelude::*,
-    widgets::{Block, Padding, Paragraph, Wrap},
+    widgets::{Block, Padding},
 };
 
 mod helpers;
@@ -20,7 +17,7 @@ use helpers::{
     inline_prompt_suggestion_suffix, render_fake_cursor,
 };
 
-pub(super) use tokenizer::{InputToken, InputTokenKind, tokenize_input};
+pub(super) use tokenizer::{InputTokenKind, tokenize_input};
 
 /// Paint pre-wrapped lines into `area` without Paragraph wrapping.
 /// `base` is the Paragraph base style; span styles patch on top.
@@ -56,10 +53,6 @@ fn paint_pre_wrapped_line(line: &Line<'static>, area: Rect, buf: &mut Buffer, ba
     }
 }
 use super::text_utils::{char_display_width, display_width};
-use tui_shimmer::shimmer_spans_with_style_at_phase;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-
-use super::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
 
 pub(super) struct InputRender {
     pub(super) text: Text<'static>,

@@ -17,12 +17,14 @@ impl FilePalette {
         path.components().any(|c| c.as_os_str() == ".git")
     }
 
+    #[cfg(test)]
     pub(crate) fn load_files(&mut self, files: Vec<String>) {
         self.populate_all_files(files);
         self.current_dir = self.workspace_root.clone();
         self.set_filter(String::new());
     }
 
+    #[cfg(test)]
     fn populate_all_files(&mut self, files: Vec<String>) {
         listing::build_entries(self, files, true);
         listing::build_dir_index(self);
@@ -87,6 +89,7 @@ impl FilePalette {
         self.selected = Some(start.min(self.filtered_files.len() - 1));
     }
 
+    #[cfg(test)]
     pub(super) fn simple_fuzzy_match(path: &str, query: &str) -> Option<usize> {
         let mut scorer = SearchScorer::new();
         scorer.set_query(query);

@@ -14,7 +14,6 @@ use tokio::sync::{
     Notify,
     mpsc::{UnboundedReceiver, UnboundedSender},
 };
-use unicode_width::UnicodeWidthStr;
 use vtcode_commons::ui_protocol::{CompactActivityMetadata, SlashCommandItem, TaskItemStatus, ToolOutputId};
 
 use super::overlay::{
@@ -67,7 +66,6 @@ impl TransientActivitySignal {
 pub struct ArchivedPromptEntry {
     pub content: String,
     pub created_at: DateTime<Utc>,
-    pub session_label: String,
     pub in_workspace: bool,
 }
 

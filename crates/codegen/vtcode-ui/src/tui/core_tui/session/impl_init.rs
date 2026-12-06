@@ -106,7 +106,6 @@ impl Session {
             input_compact_mode: false,
 
             // --- UI State ---
-            navigation_state: ListState::default(), // Kept for backward compatibility
             input_enabled: true,
             program_status: super::super::program_status::ProgramStatus::default(),
             program_resume: super::super::program_resume::ProgramResume::default(),

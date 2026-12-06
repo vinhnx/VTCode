@@ -11,7 +11,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     text::{Line, Span, Text},
-    widgets::{Clear, ListState, Widget},
+    widgets::{Clear, Widget},
 };
 use tokio::sync::mpsc::{Receiver, UnboundedSender};
 
@@ -261,7 +261,6 @@ pub struct Session {
     input_compact_mode: bool,
 
     // --- UI State ---
-    navigation_state: ListState,
     input_enabled: bool,
     pub(crate) program_status: super::program_status::ProgramStatus,
     pub(crate) program_resume: super::program_resume::ProgramResume,

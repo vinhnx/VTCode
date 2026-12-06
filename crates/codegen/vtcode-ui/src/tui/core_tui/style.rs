@@ -1,7 +1,6 @@
 use crate::tui::core_tui::session::text_utils::display_width;
 use anstyle::{Color as AnsiColorEnum, Style as AnsiStyle};
 use ratatui::style::{Color, Modifier, Style};
-use unicode_width::UnicodeWidthStr;
 
 use crate::tui::ui::theme;
 
@@ -35,10 +34,6 @@ pub(crate) fn measure_text_width(text: &str) -> u16 {
 pub(crate) fn ratatui_color_from_ansi(color: AnsiColorEnum) -> Color {
     crate::design::color::anstyle_to_ratatui_color(color)
 }
-
-/// Parse a hex color string (e.g., "#D99A4E") to a ratatui Color.
-/// Returns None if the string is invalid or cannot be parsed.
-pub(crate) use crate::design::color::hex_to_ratatui_color;
 
 /// Get the agent color style from an optional color token.
 ///

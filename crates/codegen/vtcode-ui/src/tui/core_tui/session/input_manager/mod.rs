@@ -23,7 +23,6 @@ pub(crate) enum InputOwner {
 use std::collections::HashSet;
 use std::ops::Range;
 
-use chrono::{DateTime, Utc};
 use ratatui_textarea::{CursorMove, DataCursor, TextArea};
 
 use super::super::types::ContentPart;

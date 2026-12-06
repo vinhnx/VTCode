@@ -55,7 +55,9 @@ static CATPPUCCIN_FLAVORS: &[CatppuccinFlavorKind] = &[
 mod curated;
 mod suites;
 
-pub(crate) use suites::{all_theme_definitions, theme_definition};
+#[cfg(test)]
+pub(crate) use suites::all_theme_definitions;
+pub(crate) use suites::theme_definition;
 pub use suites::{available_theme_suites, available_themes, theme_label, theme_suite_id, theme_suite_label};
 
 static REGISTRY: LazyLock<HashMap<&'static str, ThemeDefinition>> = LazyLock::new(|| {

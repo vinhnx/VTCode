@@ -1,27 +1,20 @@
 use crate::tui::config::constants::ui;
 use crate::tui::ui::markdown::render_markdown;
-use crate::tui::ui::tui::session::inline_list::{
-    InlineListRow, list_cursor, row_height, selection_padding, selection_padding_width,
-};
+use crate::tui::ui::tui::session::inline_list::{InlineListRow, row_height, selection_padding_width};
 use crate::tui::ui::tui::session::list_panel::{
     SharedListPanelSections, SharedListPanelStyles, SharedListWidgetModel, render_shared_list_panel,
 };
-use crate::tui::ui::tui::types::{InlineItemKind, InlineListSelection, InlineStatus, InlineTone, SecurePromptConfig};
+use crate::tui::ui::tui::types::InlineStatus;
 use ratatui::{
     prelude::*,
-    widgets::{Paragraph, Tabs, Wrap},
+    widgets::{Paragraph, Wrap},
 };
-use ratatui_cheese::input::{Input, InputState, InputStyles};
-use unicode_width::UnicodeWidthStr;
+use ratatui_cheese::input::InputStyles;
 
 use super::layout::{ModalBodyContext, ModalRenderStyles, ModalSection};
-use super::state::{ModalListState, ModalSearchState, WizardModalState, WizardStepState};
+use super::state::ModalListState;
 use crate::tui::core_tui::session::transcript_links::{TranscriptFileLinkTarget, decorate_detected_link_lines};
-use crate::tui::core_tui::style::ratatui_style_from_inline;
-use crate::tui::ui::shell_syntax::{ShellLineStyles, shell_syntax_segments};
 use crate::tui::ui::tui::session::wrapping;
-use ratatui::style::Color as RatatuiColor;
-use std::mem;
 use std::path::Path;
 
 mod inputs;
@@ -29,10 +22,11 @@ mod instructions;
 mod list_item;
 mod wizard;
 
-pub(crate) use inputs::*;
-pub(crate) use instructions::*;
-pub(crate) use list_item::{highlight_segments, modal_badge_style, modal_list_item_lines, tone_style};
-pub(super) use wizard::modal_text_area_aligned_with_list;
+use inputs::*;
+use instructions::*;
+#[cfg(test)]
+pub(crate) use list_item::{highlight_segments, modal_badge_style};
+pub(crate) use list_item::{modal_list_item_lines, tone_style};
 pub(crate) use wizard::*;
 
 fn markdown_to_plain_lines(text: &str) -> Vec<String> {

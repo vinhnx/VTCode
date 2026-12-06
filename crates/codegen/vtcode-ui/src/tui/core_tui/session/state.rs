@@ -12,19 +12,14 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use ratatui::layout::{Position, Rect};
-use tokio::sync::mpsc::UnboundedSender;
 
-use super::super::types::{
-    ActivePlanEntry, ActivityState, InlineEvent, InlineListSelection, ListOverlayRequest, LocalAgentEntry,
-    LocalAgentKind, ModalOverlayRequest, OverlayRequest, WizardOverlayRequest,
-};
+use super::super::types::{ActivePlanEntry, ActivityState, LocalAgentEntry, LocalAgentKind};
 use super::mouse_selection::MouseSelectionState;
 use super::reflow::is_info_box_line;
 use super::status_requires_shimmer;
 use super::{
     ActiveOverlay, InlinePromptSuggestionState, MouseDragTarget, Session, SuggestedPromptState, TranscriptFlash,
     action::Action,
-    modal::{ModalListState, ModalSearchState, ModalState, WizardModalState},
 };
 use crate::tui::config::constants::ui;
 use crate::tui::options::FullscreenInteractionSettings;
@@ -637,6 +632,7 @@ impl Session {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn background_indicator_hits(&self) -> &[Rect] {
         &self.background_indicator_hits
     }

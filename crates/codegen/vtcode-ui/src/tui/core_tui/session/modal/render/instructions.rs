@@ -5,7 +5,6 @@ use crate::tui::config::constants::ui;
 use crate::tui::core_tui::style::ratatui_style_from_inline;
 use crate::tui::ui::shell_syntax::{ShellLineStyles, shell_syntax_segments};
 use ratatui::{prelude::*, style::Color as RatatuiColor};
-use unicode_width::UnicodeWidthStr;
 
 enum DiffLineKind {
     Addition,

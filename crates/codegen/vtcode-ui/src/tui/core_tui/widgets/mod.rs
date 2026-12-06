@@ -35,9 +35,7 @@ mod theme_snapshot;
 
 pub use footer::{FooterWidget, hints as footer_hints};
 pub(crate) use header::HeaderWidget;
-pub(crate) use input::InputWidget;
 pub(crate) use layout_mode::LayoutMode;
-pub(crate) use panel::{Panel, PanelStyles};
 pub(crate) use session::SessionWidget;
-pub(crate) use sidebar::{SidebarSection, SidebarWidget};
+pub(crate) use sidebar::SidebarWidget;
 pub use transcript::TranscriptWidget;

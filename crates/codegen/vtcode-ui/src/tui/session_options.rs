@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, RecvError, SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, RecvError, sync_channel};
 use std::sync::{Arc, atomic::AtomicBool};
 
 use crate::tui::config::KeyboardProtocolConfig;

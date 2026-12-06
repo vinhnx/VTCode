@@ -2,6 +2,7 @@ use super::*;
 use std::borrow::Cow;
 use std::fs;
 use std::path::PathBuf;
+use unicode_width::UnicodeWidthStr;
 
 use crate::tui::core_tui::types::InlineTheme;
 

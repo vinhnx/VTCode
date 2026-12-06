@@ -86,28 +86,27 @@ fn effects_to_modifiers(effects: Effects) -> Modifier {
 }
 
 /// Create a `ratatui::Style` with a foreground color.
+#[cfg(test)]
 fn fg_style(color: AnstyleColor) -> Style {
     Style::default().fg(anstyle_to_ratatui_color(color))
 }
 
 /// Create a `ratatui::Style` with a background color.
+#[cfg(test)]
 fn bg_style(color: AnstyleColor) -> Style {
     Style::default().bg(anstyle_to_ratatui_color(color))
 }
 
 /// Create a `ratatui::Style` with foreground and background colors.
+#[cfg(test)]
 fn fg_bg_style(fg: AnstyleColor, bg: AnstyleColor) -> Style {
     Style::default()
         .fg(anstyle_to_ratatui_color(fg))
         .bg(anstyle_to_ratatui_color(bg))
 }
 
-/// Create a `ratatui::Style` with effects/modifiers.
-pub fn with_effects(effects: Effects) -> Style {
-    Style::default().add_modifier(effects_to_modifiers(effects))
-}
-
 /// Create a `ratatui::Style` with foreground color and effects.
+#[cfg(test)]
 fn colored_with_effects(color: AnstyleColor, effects: Effects) -> Style {
     Style::default()
         .fg(anstyle_to_ratatui_color(color))

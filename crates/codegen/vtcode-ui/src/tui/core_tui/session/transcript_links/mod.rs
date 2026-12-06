@@ -9,7 +9,6 @@ use ratatui::text::{Line, Span};
 use std::borrow::Cow;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use unicode_width::UnicodeWidthStr;
 use vtcode_commons::{EditorTarget, parse_editor_target};
 
 use super::super::types::InlineEvent;
@@ -122,6 +121,7 @@ impl Session {
         self.decorate_borrowed_transcript_links_impl(lines, area, false)
     }
 
+    #[cfg(test)]
     fn decorate_borrowed_transcript_links(&mut self, lines: &[TranscriptLine], area: Rect) -> Vec<Line<'static>> {
         self.decorate_borrowed_transcript_links_impl(lines, area, true)
     }
@@ -163,6 +163,7 @@ impl Session {
         decorated
     }
 
+    #[cfg(test)]
     pub(crate) fn decorate_visible_transcript_links(
         &mut self,
         lines: Vec<TranscriptLine>,

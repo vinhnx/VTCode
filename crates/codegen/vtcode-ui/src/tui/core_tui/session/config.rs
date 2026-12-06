@@ -209,6 +209,7 @@ impl AppearanceConfig {
         self.show_task_panel
     }
 
+    #[cfg(test)]
     fn reasoning_visible(&self) -> bool {
         match self.reasoning_display_mode {
             ReasoningDisplayMode::Always => true,
@@ -351,6 +352,7 @@ impl Default for CustomizationConfig {
 
 impl SessionConfig {
     /// Creates a new default configuration
+    #[cfg(test)]
     fn new() -> Self {
         Self::default()
     }
@@ -372,6 +374,7 @@ impl SessionConfig {
     }
 
     /// Updates a specific configuration value by key
+    #[cfg(test)]
     fn set_value(&mut self, key: &str, value: &str) -> Result<(), String> {
         // This is a simplified version - in a real implementation, we'd have more sophisticated
         // parsing and validation for different configuration types
@@ -390,6 +393,7 @@ impl SessionConfig {
     }
 
     /// Gets a configuration value by key
+    #[cfg(test)]
     fn get_value(&self, key: &str) -> Option<String> {
         match key {
             "behavior.max_input_lines" => Some(self.behavior.max_input_lines.to_string()),
@@ -399,6 +403,7 @@ impl SessionConfig {
     }
 
     /// Validates the configuration to ensure all values are within acceptable ranges
+    #[cfg(test)]
     fn validate(&self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
 
