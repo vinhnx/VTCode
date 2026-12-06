@@ -25,7 +25,6 @@ pub mod headers;
 /// LLM generation parameters
 pub mod llm_generation;
 /// MCP constants
-pub(crate) mod mcp;
 /// Memory monitoring thresholds and constants
 pub mod memory;
 /// Message role constants to avoid hardcoding strings

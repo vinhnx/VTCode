@@ -368,7 +368,7 @@ mod tests {
 
     use crate::defaults::WorkspacePathsDefaults;
     use crate::defaults::provider::with_config_defaults_provider_for_test;
-    use crate::loader::ConfigManager;
+
     use serial_test::serial;
     use vtcode_commons::reference::StaticWorkspacePaths;
 

@@ -2,7 +2,6 @@
 
 use crate::constants::tools;
 use crate::core::permissions::{AgentPermissionsConfig, PermissionDefault};
-use crate::core::tools::ToolPolicy;
 
 use super::SubagentSpec;
 

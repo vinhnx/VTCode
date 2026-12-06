@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 
-use crate::models::{Provider, ProviderModelSupport};
+use crate::models::ProviderModelSupport;
 
 use super::ModelId;
 
@@ -569,22 +569,6 @@ impl ModelId {
     /// keep their input order when used with a stable sort.
     pub fn generation_sort_key(&self) -> Reverse<Vec<u64>> {
         Reverse(generation_components(self.generation()))
-    }
-
-    /// Determine if this model supports GPT-5.1+/5.2+/5.3+ shell tool type
-    pub(crate) fn supports_shell_tool(&self) -> bool {
-        matches!(
-            self,
-            ModelId::GPT62Astra
-                | ModelId::GPT62Sol
-                | ModelId::GPT6Astra
-                | ModelId::GPT6Sol
-                | ModelId::GPT61Sol
-                | ModelId::GPT6Luna
-                | ModelId::GPT56Sol
-                | ModelId::GPT56Terra
-                | ModelId::GPT56Luna
-        )
     }
 
     /// Determine if this model supports optimized apply_patch tool

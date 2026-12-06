@@ -29,24 +29,7 @@ pub use credential_resolution::{
 /// Retained for backward compatibility. New code should use [`get_api_key`] directly —
 /// the struct is no longer consumed by the key resolution logic.
 #[derive(Debug, Clone, Default)]
-pub struct ApiKeySources {
-    gemini_env: String,
-    anthropic_env: String,
-    openai_env: String,
-    openrouter_env: String,
-    deepseek_env: String,
-    zai_env: String,
-    ollama_env: String,
-    lmstudio_env: String,
-    gemini_config: Option<String>,
-    anthropic_config: Option<String>,
-    openai_config: Option<String>,
-    openrouter_config: Option<String>,
-    deepseek_config: Option<String>,
-    zai_config: Option<String>,
-    ollama_config: Option<String>,
-    lmstudio_config: Option<String>,
-}
+pub struct ApiKeySources {}
 
 pub fn api_key_env_var(provider: &str) -> String {
     let trimmed = provider.trim();

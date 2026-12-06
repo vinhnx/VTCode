@@ -1,6 +1,8 @@
 use super::*;
+#[cfg(not(test))]
 use vtcode_commons::sync::lock_or_recover;
 
+#[cfg(not(test))]
 pub(super) type CachedManager = Arc<ConfigManager>;
 
 #[derive(Debug)]

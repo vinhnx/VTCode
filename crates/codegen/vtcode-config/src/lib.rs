@@ -2,8 +2,6 @@
     clippy::expect_used,
     clippy::unreachable,
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 #![cfg_attr(
@@ -136,10 +134,6 @@ pub use mcp::{
     McpStdioServerConfig, McpTransportConfig, McpUiConfig, McpUiMode,
 };
 pub use models::{MiMoAuthMethod, ModelId, OpenRouterMetadata};
-pub(crate) use network_allowlist::{
-    AiProviderCategories, AllowlistEntry, AllowlistMeta, DEFAULT_ALLOWLIST_TOML, LocalAiProviderEntry,
-    NetworkAllowlist, SearchCategories,
-};
 pub use optimization::{
     AgentExecutionConfig, AsyncPipelineConfig, CommandCacheConfig, FileReadCacheConfig, LLMClientConfig,
     MemoryPoolConfig, OptimizationConfig, ProfilingConfig, ToolRegistryConfig,

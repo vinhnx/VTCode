@@ -34,20 +34,6 @@ pub fn effective_title_items(items: Option<&[String]>, global_indicator: bool) -
     }
 }
 
-impl TerminalTitleConfig {
-    #[must_use]
-    fn effective_items(&self) -> Vec<String> {
-        self.items
-            .clone()
-            .unwrap_or_else(|| DEFAULT_TERMINAL_TITLE_ITEMS.iter().map(|item| (*item).to_string()).collect())
-    }
-
-    #[must_use]
-    fn manages_title(&self) -> bool {
-        self.items.as_ref().is_none_or(|items| !items.is_empty())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_TERMINAL_TITLE_ITEMS, TerminalTitleConfig, effective_title_items};
@@ -100,38 +86,5 @@ mod tests {
         // The setting defaults on through serde.
         let config: TerminalTitleConfig = toml::from_str("").expect("config should parse");
         assert!(config.global_indicator);
-    }
-
-    #[test]
-    fn missing_items_uses_default_terminal_title_items() {
-        let config = TerminalTitleConfig::default();
-
-        assert_eq!(
-            config.effective_items(),
-            DEFAULT_TERMINAL_TITLE_ITEMS
-                .iter()
-                .map(|item| (*item).to_string())
-                .collect::<Vec<_>>()
-        );
-        assert!(config.manages_title());
-    }
-
-    #[test]
-    fn explicit_empty_items_disables_terminal_title_management() {
-        let config = TerminalTitleConfig { items: Some(Vec::new()), global_indicator: true };
-
-        assert!(config.effective_items().is_empty());
-        assert!(!config.manages_title());
-    }
-
-    #[test]
-    fn explicit_items_are_preserved() {
-        let config = TerminalTitleConfig {
-            items: Some(vec!["project".to_string(), "model".to_string()]),
-            global_indicator: true,
-        };
-
-        assert_eq!(config.effective_items(), vec!["project".to_string(), "model".to_string()]);
-        assert!(config.manages_title());
     }
 }

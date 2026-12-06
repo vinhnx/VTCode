@@ -1,4 +1,4 @@
-use crate::constants::{defaults, tool_limits, tools};
+use crate::constants::{tool_limits, tools};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 

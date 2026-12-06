@@ -29,6 +29,7 @@ use crate::env_helpers::default_enabled;
 use anyhow::{Context, Result, bail};
 use hashbrown::HashMap;
 use serde::{Deserialize, Deserializer, Serialize};
+#[cfg(feature = "schema")]
 use std::collections::BTreeMap;
 use vtcode_auth::McpOAuthConfig;
 

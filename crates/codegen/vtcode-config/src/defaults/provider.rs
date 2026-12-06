@@ -16,10 +16,6 @@ static DEFAULT_SYNTAX_LANGUAGES: LazyLock<Vec<String>> = LazyLock::new(Vec::new)
 static CONFIG_DEFAULTS: LazyLock<RwLock<Arc<dyn ConfigDefaultsProvider>>> =
     LazyLock::new(|| RwLock::new(Arc::new(DefaultConfigDefaults)));
 
-fn read_env_var(key: &str) -> Option<String> {
-    crate::env_helpers::read_env_var(key)
-}
-
 /// Provides access to filesystem and syntax defaults used by the configuration
 /// loader.
 pub trait ConfigDefaultsProvider: Send + Sync {
@@ -178,7 +174,7 @@ fn resolve_vtcode_paths() -> anyhow::Result<VtCodePaths> {
         for key in ["VTCODE_CONFIG", "VTCODE_DATA"] {
             if crate::env_helpers::test_env_overrides::is_overridden(key) {
                 environment.retain(|(name, _)| name != key);
-                if let Some(value) = read_env_var(key) {
+                if let Some(value) = crate::env_helpers::read_env_var(key) {
                     environment.push((key.to_string(), value));
                 }
             }
@@ -447,10 +443,10 @@ mod tests {
     #[serial]
     fn env_guard_restores_original_value() {
         let key = "VTCODE_CONFIG";
-        let initial = super::read_env_var(key);
+        let initial = crate::env_helpers::read_env_var(key);
         with_env_var(key, Some("/tmp/vtcode-config-test"), || {
-            assert_eq!(super::read_env_var(key), Some("/tmp/vtcode-config-test".to_string()));
+            assert_eq!(crate::env_helpers::read_env_var(key), Some("/tmp/vtcode-config-test".to_string()));
         });
-        assert_eq!(super::read_env_var(key), initial);
+        assert_eq!(crate::env_helpers::read_env_var(key), initial);
     }
 }

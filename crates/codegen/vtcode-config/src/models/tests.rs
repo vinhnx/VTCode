@@ -143,7 +143,6 @@ fn test_provider_defaults() {
 #[test]
 fn test_model_defaults() {
     assert_eq!(ModelId::default(), ModelId::ClaudeSonnet5);
-    assert_eq!(ModelId::default_model(), ModelId::ClaudeSonnet5);
     assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet5);
 }
 
@@ -425,8 +424,6 @@ fn test_provider_local_helpers() {
 #[test]
 fn test_core_capability_helpers() {
     assert_eq!(ModelId::XaiGrok46.non_reasoning_variant(), None);
-    assert!(ModelId::GPT56Sol.supports_shell_tool());
-    assert!(ModelId::GPT56Sol.supports_shell_tool());
     assert!(!ModelId::GPT56Sol.supports_apply_patch_tool());
     assert!(Provider::XAI.supports_reasoning_effort(models::xai::GROK_4_6));
     assert!(ModelId::XaiGrok46.is_reasoning_variant());

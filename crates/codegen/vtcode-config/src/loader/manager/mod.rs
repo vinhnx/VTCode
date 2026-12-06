@@ -13,17 +13,19 @@ use cache::{
 use cache::{cache_get, cache_insert, cache_remove, with_cache_mut};
 use migrate::migrate_custom_api_keys_if_needed;
 
+#[cfg(not(test))]
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(not(test))]
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
 
 use crate::api_keys::{api_key_env_var, credential_metadata_key, store_credential_with_mode};
 use crate::defaults::{self};
-use crate::hooks::{HooksConfig, LifecycleHooksConfig, WorkspaceHookCommand, WorkspaceLifecycleHooks};
+use crate::hooks::{HooksConfig, WorkspaceHookCommand, WorkspaceLifecycleHooks};
 use crate::loader::config::VTCodeConfig;
 use crate::loader::layers::{
     ConfigLayerEntry, ConfigLayerMetadata, ConfigLayerSource, ConfigLayerStack, LayerDisabledReason,

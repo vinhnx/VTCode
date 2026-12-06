@@ -1,18 +1,12 @@
-use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map as JsonMap, Value as JsonValue};
+use serde_json::Value as JsonValue;
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
-use vtcode_commons::VtCodePaths;
+use std::path::PathBuf;
 use vtcode_commons::reasoning::ReasoningEffortLevel;
 
-use crate::constants::tools;
-use crate::constants::ui;
 use crate::core::permissions::{AgentPermissionsConfig, PermissionDefault};
 use crate::core::tools::ToolPolicy;
-use crate::hooks::{HookCommandConfig, HookCommandKind, HookGroupConfig, HooksConfig};
+use crate::hooks::HooksConfig;
 
 use self::permissions::is_mutating_tool_name;
 
@@ -292,25 +286,6 @@ impl SubagentSpec {
     pub fn matches_name(&self, candidate: &str) -> bool {
         self.name.eq_ignore_ascii_case(candidate)
             || self.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(candidate))
-    }
-}
-
-#[must_use]
-pub(crate) fn classify_agent_spec_field(field: &str) -> Option<AgentSpecFieldClass> {
-    match field.trim() {
-        "name" | "prompt" => Some(AgentSpecFieldClass::Shared),
-        "description" | "color" | "aliases" => Some(AgentSpecFieldClass::PrimaryMetadata),
-        "tools" | "disallowed_tools" | "disallowedTools" | "permissions" | "model" | "reasoning_effort" | "skills"
-        | "mcp_servers" | "mcpServers" | "hooks" | "memory" => Some(AgentSpecFieldClass::PrimaryRuntime),
-        "background"
-        | "max_turns"
-        | "maxTurns"
-        | "initial_prompt"
-        | "initialPrompt"
-        | "nickname_candidates"
-        | "isolation" => Some(AgentSpecFieldClass::SubagentOnly),
-        "mode" => Some(AgentSpecFieldClass::Availability),
-        _ => None,
     }
 }
 

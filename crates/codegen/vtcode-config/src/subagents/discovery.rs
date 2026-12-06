@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value as JsonValue;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::reasoning::ReasoningEffortLevel;
@@ -14,7 +14,7 @@ use super::parse::{
     parse_isolation_mode, parse_markdown_subagent, parse_memory_scope, parse_required_permissions,
     primary_agent_subagent_only_field_warnings, required_string,
 };
-use super::permissions::{normalize_subagent_tool_list, warn_legacy_permission_rules};
+use super::permissions::warn_legacy_permission_rules;
 use super::{DiscoveredSubagents, SubagentDiscoveryInput, SubagentSource, SubagentSpec, builtin_subagents};
 
 pub fn discover_subagents(input: &SubagentDiscoveryInput) -> Result<DiscoveredSubagents> {

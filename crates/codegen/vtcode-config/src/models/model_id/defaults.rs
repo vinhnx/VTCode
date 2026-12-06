@@ -15,11 +15,6 @@ impl ModelId {
         ]
     }
 
-    /// Get the default model for general use
-    pub(crate) fn default_model() -> Self {
-        ModelId::ClaudeSonnet5
-    }
-
     /// Get the default orchestrator model (more capable)
     pub fn default_orchestrator() -> Self {
         ModelId::ClaudeSonnet5

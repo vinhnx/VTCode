@@ -430,6 +430,13 @@ impl McpAllowListConfig {
     }
 
     /// Determine whether a logging channel is permitted
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "MCP logging and configuration allow-list rules are parsed but not enforced yet"
+        )
+    )]
     fn is_logging_channel_allowed(&self, provider: Option<&str>, channel: &str) -> bool {
         if !self.enforce {
             return true;
@@ -452,6 +459,13 @@ impl McpAllowListConfig {
     }
 
     /// Determine whether a configuration key can be modified
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "MCP logging and configuration allow-list rules are parsed but not enforced yet"
+        )
+    )]
     fn is_configuration_allowed(&self, provider: Option<&str>, category: &str, key: &str) -> bool {
         if !self.enforce {
             return true;
@@ -491,6 +505,13 @@ impl McpAllowListConfig {
     }
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "MCP logging and configuration allow-list rules are parsed but not enforced yet"
+    )
+)]
 fn configuration_allowed(rules: &McpAllowListRules, category: &str, key: &str) -> Option<bool> {
     rules
         .configuration

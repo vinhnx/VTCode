@@ -4,7 +4,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::env_bool_var;
 use super::modes::{NotificationBackend, NotificationDeliveryMode};
 
 /// Notification preferences for terminal and desktop alerts.

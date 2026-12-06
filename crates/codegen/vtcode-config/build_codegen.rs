@@ -292,9 +292,6 @@ fn openrouter_entry_literal(entry: &EntryData) -> TokenStream {
 // ---------------------------------------------------------------------------
 
 pub fn generate_model_capabilities(entries: &[CapabilityEntry]) -> String {
-    // ENTRIES array
-    let entry_literals: TokenStream = entries.iter().map(capability_entry_literal).collect();
-
     // PROVIDERS list
     let mut provider_map: IndexMap<&str, Vec<&CapabilityEntry>> = IndexMap::new();
     for entry in entries {
@@ -330,7 +327,7 @@ pub fn generate_model_capabilities(entries: &[CapabilityEntry]) -> String {
                     .iter()
                     .map(|entry| {
                         let id = &entry.id;
-                        let literal = capability_entry_literal_without_comma(entry);
+                        let literal = capability_entry_expr(entry);
                         quote! {
                             #id => Some(#literal),
                         }
@@ -416,10 +413,6 @@ pub fn generate_model_capabilities(entries: &[CapabilityEntry]) -> String {
             pub pricing: Pricing,
         }
 
-        pub const ENTRIES: &[Entry] = &[
-            #entry_literals
-        ];
-
         pub const PROVIDERS: &[&str] = &[
             #provider_names
         ];
@@ -430,15 +423,6 @@ pub fn generate_model_capabilities(entries: &[CapabilityEntry]) -> String {
     };
 
     output.to_string()
-}
-
-fn capability_entry_literal(entry: &CapabilityEntry) -> TokenStream {
-    let expr = capability_entry_expr(entry);
-    quote! { #expr, }
-}
-
-fn capability_entry_literal_without_comma(entry: &CapabilityEntry) -> TokenStream {
-    capability_entry_expr(entry)
 }
 
 fn capability_entry_expr(entry: &CapabilityEntry) -> TokenStream {

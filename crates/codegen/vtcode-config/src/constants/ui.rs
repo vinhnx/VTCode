@@ -83,10 +83,6 @@ pub(crate) const STATUS_LINE_COMMAND_TIMEOUT_MS: u64 = 200;
 // brighter `Light*` ANSI variant on dark terminals, the base variant on light
 // terminals. Build is the exception: it uses a fixed hex token that renders
 // identically on both appearances.
-//
-// `AGENT_HUE_NAMES` mirrors the variant table in `vtcode-ui`'s design color
-// resolver, which owns the actual RGB values.
-const AGENT_HUE_NAMES: &[&str] = &["red", "green", "blue", "magenta", "yellow", "cyan"];
 
 /// Build agent color - sage `#73a18e` (calm, implementation tone).
 pub const AGENT_COLOR_BUILD: &str = "#73a18e";
@@ -176,6 +172,10 @@ pub const SAFE_ANSI_BRIGHT_CYAN: u8 = 14;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Mirrors the variant table in `vtcode-ui`'s design color resolver,
+    /// which owns the actual RGB values.
+    const AGENT_HUE_NAMES: &[&str] = &["red", "green", "blue", "magenta", "yellow", "cyan"];
 
     /// Representative terminal backgrounds the agent badge is rendered against.
     /// A near-black dark theme (Catppuccin Mocha / Gruvbox) and a near-white

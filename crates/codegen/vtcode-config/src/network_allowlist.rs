@@ -10,16 +10,15 @@
 //! The TOML is the source of truth; the Rust types in this module are
 //! derived from the on-disk shape so we can also expose the per-category
 //! lists (e.g., for diagnostics or for the agent prompt to describe
-//! "where you can fetch from"). The flat `all_allow_domains()` view
-//! collapses every category into one deduped `Vec<String>` and is what
-//! the `WebFetchConfig` defaults consume.
+//! "where you can fetch from"). `web_fetch_relevant_domains()` collapses
+//! the public-content categories into one deduped `Vec<String>`, which the
+//! `WebFetchConfig` defaults consume.
 //!
 //! The allowlist also supports a `verify = true` flag per entry. Entries
 //! with that flag are surfaced via [`NetworkAllowlist::unverified_entries`]
 //! so a startup hook can warn the operator before they're used.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 
 /// Embedded copy of the curated allowlist TOML.
 ///
@@ -165,44 +164,6 @@ impl NetworkAllowlist {
         toml::from_str(DEFAULT_ALLOWLIST_TOML).unwrap_or_default()
     }
 
-    /// Flat list of every domain string in the allowlist, including
-    /// wildcards. Local/self-hosted entries are excluded because they
-    /// have no public domain to match against.
-    ///
-    /// Order is preserved per category so the resulting list is
-    /// deterministic for tests and config dumps. Use a `BTreeSet` when
-    /// callers want stable dedup without ordering.
-    fn all_allow_domains(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for entry in self
-            .ai_providers
-            .cloud
-            .iter()
-            .chain(self.search.web.iter())
-            .chain(self.search.specialized.iter())
-            .chain(self.web_crawl.iter())
-            .chain(self.mcp_servers.iter())
-            .chain(self.package_registries.iter())
-            .chain(self.code_hosting.iter())
-            .chain(self.auth.iter())
-            .chain(self.dev_infra.iter())
-            .chain(self.os_updates.iter())
-        {
-            if let Some(domain) = entry.domain.as_deref() {
-                let trimmed = domain.trim();
-                if !trimmed.is_empty() && !out.iter().any(|d| d == trimmed) {
-                    out.push(trimmed.to_string());
-                }
-            }
-        }
-        out
-    }
-
-    /// Deduplicated set form of `all_allow_domains()`.
-    fn all_allow_domains_set(&self) -> BTreeSet<String> {
-        self.all_allow_domains().into_iter().collect()
-    }
-
     /// Domains from the categories that are appropriate for the
     /// `web_fetch` tool's default allowlist.
     ///
@@ -280,53 +241,6 @@ impl NetworkAllowlist {
             .chain(self.dev_infra.iter())
             .chain(self.os_updates.iter())
     }
-
-    /// Total number of allowlist entries across all categories (excluding
-    /// local AI providers).
-    fn entry_count(&self) -> usize {
-        self.iter_entries().count()
-    }
-
-    /// Pretty-print the allowlist as a one-line per category summary
-    /// (e.g. `"ai_providers.cloud: 27, search.web: 11, …"`). Useful in
-    /// startup logs so operators can confirm what shipped.
-    fn category_summary(&self) -> String {
-        let mut parts = Vec::new();
-        if !self.ai_providers.cloud.is_empty() {
-            parts.push(format!("ai_providers.cloud: {}", self.ai_providers.cloud.len()));
-        }
-        if !self.ai_providers.local.is_empty() {
-            parts.push(format!("ai_providers.local: {}", self.ai_providers.local.len()));
-        }
-        if !self.search.web.is_empty() {
-            parts.push(format!("search.web: {}", self.search.web.len()));
-        }
-        if !self.search.specialized.is_empty() {
-            parts.push(format!("search.specialized: {}", self.search.specialized.len()));
-        }
-        if !self.web_crawl.is_empty() {
-            parts.push(format!("web_crawl: {}", self.web_crawl.len()));
-        }
-        if !self.mcp_servers.is_empty() {
-            parts.push(format!("mcp_servers: {}", self.mcp_servers.len()));
-        }
-        if !self.package_registries.is_empty() {
-            parts.push(format!("package_registries: {}", self.package_registries.len()));
-        }
-        if !self.code_hosting.is_empty() {
-            parts.push(format!("code_hosting: {}", self.code_hosting.len()));
-        }
-        if !self.auth.is_empty() {
-            parts.push(format!("auth: {}", self.auth.len()));
-        }
-        if !self.dev_infra.is_empty() {
-            parts.push(format!("dev_infra: {}", self.dev_infra.len()));
-        }
-        if !self.os_updates.is_empty() {
-            parts.push(format!("os_updates: {}", self.os_updates.len()));
-        }
-        parts.join(", ")
-    }
 }
 
 #[cfg(test)]
@@ -334,40 +248,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn load_default_parses_embedded_toml() {
-        let list = NetworkAllowlist::load_default();
-        // The shipped TOML has 103 entries; verify the broad shape
-        // before checking individual hosts.
-        assert!(list.entry_count() > 50, "expected many entries, got {}", list.entry_count());
-        assert!(list.entry_count() <= 200, "allowlist grew unexpectedly");
-    }
-
-    #[test]
-    fn load_default_includes_common_dev_hosts() {
-        let list = NetworkAllowlist::load_default();
-        let domains = list.all_allow_domains_set();
-        for host in [
-            "github.com",
-            "api.github.com",
-            "crates.io",
-            "registry.npmjs.org",
-            "pypi.org",
-            "defuddle.md",
-            "r.jina.ai",
-            "api.tavily.com",
-            "api.anthropic.com",
-        ] {
-            assert!(domains.contains(host), "default allowlist should include {host}; missing");
-        }
-    }
-
-    #[test]
-    fn load_default_preserves_wildcards() {
-        let list = NetworkAllowlist::load_default();
-        let domains = list.all_allow_domains_set();
-        for wildcard in ["*.auth0.com", "*.workers.dev", "*.vercel.app"] {
-            assert!(domains.contains(wildcard), "default allowlist should include wildcard {wildcard}");
-        }
+    fn embedded_toml_parses() {
+        // `load_default` falls back to an empty allowlist on a parse error,
+        // so a malformed shipped file would silently empty the web_fetch
+        // defaults. Parse it strictly here.
+        let list: NetworkAllowlist = toml::from_str(DEFAULT_ALLOWLIST_TOML).expect("shipped allowlist must parse");
+        let domains = list.web_fetch_relevant_domains();
+        assert!(domains.len() > 20, "expected many web_fetch domains, got {}", domains.len());
+        assert!(!domains.iter().any(|domain| domain == "defuddle.md"), "defuddle.md is a relay, not a fetch target");
     }
 
     #[test]
@@ -378,14 +266,5 @@ mod tests {
             unverified.iter().any(|n| n.contains("MiMo")),
             "expected MiMo to be flagged verify=true; got {unverified:?}"
         );
-    }
-
-    #[test]
-    fn category_summary_lists_populated_categories() {
-        let list = NetworkAllowlist::load_default();
-        let summary = list.category_summary();
-        assert!(summary.contains("ai_providers.cloud"));
-        assert!(summary.contains("search.web"));
-        assert!(summary.contains("code_hosting"));
     }
 }

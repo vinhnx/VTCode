@@ -1,5 +1,4 @@
 use super::*;
-use crate::constants::mcp as mcp_constants;
 use std::collections::BTreeMap;
 
 #[test]
@@ -156,12 +155,10 @@ fn test_allowlist_logging_override() {
 #[test]
 fn test_mcp_ui_renderer_resolution() {
     let mut config = McpUiConfig::default();
+    config.renderers.insert("context7".to_string(), McpRendererProfile::Context7);
     config
         .renderers
-        .insert(mcp_constants::RENDERER_CONTEXT7.to_string(), McpRendererProfile::Context7);
-    config
-        .renderers
-        .insert(mcp_constants::RENDERER_SEQUENTIAL_THINKING.to_string(), McpRendererProfile::SequentialThinking);
+        .insert("sequential-thinking".to_string(), McpRendererProfile::SequentialThinking);
 
     assert_eq!(config.renderer_for_tool("mcp_context7_lookup"), Some(McpRendererProfile::Context7));
     assert_eq!(config.renderer_for_tool("mcp_context7lookup"), Some(McpRendererProfile::Context7));

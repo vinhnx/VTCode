@@ -1,20 +1,6 @@
 use super::*;
 
 #[test]
-fn classifies_agent_spec_fields_for_primary_and_subagent_roles() {
-    assert_eq!(classify_agent_spec_field("name"), Some(AgentSpecFieldClass::Shared));
-    assert_eq!(classify_agent_spec_field("description"), Some(AgentSpecFieldClass::PrimaryMetadata));
-    assert_eq!(classify_agent_spec_field("aliases"), Some(AgentSpecFieldClass::PrimaryMetadata));
-    assert_eq!(classify_agent_spec_field("disallowedTools"), Some(AgentSpecFieldClass::PrimaryRuntime));
-    assert_eq!(classify_agent_spec_field("permissions"), Some(AgentSpecFieldClass::PrimaryRuntime));
-    assert_eq!(classify_agent_spec_field("mcpServers"), Some(AgentSpecFieldClass::PrimaryRuntime));
-    assert_eq!(classify_agent_spec_field("maxTurns"), Some(AgentSpecFieldClass::SubagentOnly));
-    assert_eq!(classify_agent_spec_field("initial_prompt"), Some(AgentSpecFieldClass::SubagentOnly));
-    assert_eq!(classify_agent_spec_field("mode"), Some(AgentSpecFieldClass::Availability));
-    assert_eq!(classify_agent_spec_field("unknown"), None);
-}
-
-#[test]
 fn parses_agent_availability_modes() -> Result<()> {
     let temp = TempDir::new()?;
     for (name, mode, expected) in [

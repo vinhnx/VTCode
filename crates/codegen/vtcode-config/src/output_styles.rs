@@ -112,20 +112,6 @@ impl OutputStyleManager {
     pub fn get_style(&self, name: &str) -> Option<&OutputStyle> {
         self.styles.get(name)
     }
-
-    fn apply_style(&self, name: &str, base_prompt: &str) -> String {
-        if let Some(style) = self.get_style(name) {
-            if style.config.keep_coding_instructions {
-                // Combine base prompt with style content
-                format!("{}\n\n{}", base_prompt, style.content)
-            } else {
-                // Replace base prompt with style content
-                style.content.clone()
-            }
-        } else {
-            base_prompt.to_string()
-        }
-    }
 }
 
 #[cfg(test)]
@@ -191,51 +177,5 @@ This is a test output style."#,
 
         let manager = OutputStyleManager::load_from_directory(temp_dir.path()).unwrap();
         assert!(manager.get_style("Test Style").is_some());
-    }
-
-    #[test]
-    fn test_apply_style_with_keep_instructions() {
-        let content = r#"---
-name: Test Style
-description: A test output style
-keep-coding-instructions: true
----
-
-## Custom Instructions
-
-Custom instructions here."#;
-
-        let style = OutputStyleManager::parse_output_style(content).unwrap();
-        let mut manager = OutputStyleManager::new();
-        manager.styles.insert("Test Style".to_string(), style);
-
-        let base_prompt = "Base system prompt";
-        let result = manager.apply_style("Test Style", base_prompt);
-
-        assert!(result.contains("Base system prompt"));
-        assert!(result.contains("Custom instructions here"));
-    }
-
-    #[test]
-    fn test_apply_style_without_keep_instructions() {
-        let content = r#"---
-name: Test Style
-description: A test output style
-keep-coding-instructions: false
----
-
-## Custom Instructions
-
-Custom instructions here."#;
-
-        let style = OutputStyleManager::parse_output_style(content).unwrap();
-        let mut manager = OutputStyleManager::new();
-        manager.styles.insert("Test Style".to_string(), style);
-
-        let base_prompt = "Base system prompt";
-        let result = manager.apply_style("Test Style", base_prompt);
-
-        assert!(!result.contains("Base system prompt"));
-        assert!(result.contains("Custom instructions here"));
     }
 }

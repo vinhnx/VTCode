@@ -3,7 +3,6 @@
 use crate::core::PromptCachingConfig;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
-use std::env;
 use std::fmt;
 use std::path::PathBuf;
 use vtcode_commons::ui_protocol::{KeyboardProtocolSettings, SessionSurface};
