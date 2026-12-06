@@ -5,6 +5,101 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.188.1 - 2026-12-06
+
+### Highlights
+
+#### Bug Fixes
+
+- Unblock release pipelines after dependency and baseline drift (68ad1848)
+- Keep projected history append-only for preserved thinking (80722ded)
+- Route Haiku 5.5 system messages natively and bound warn-once dedupe (87402ae7)
+- Keep restored output pages readable across config restarts (b5e31bfb)
+- Persist the tool-free recovery directive on turn-scoped routes (4fd33099)
+- Replay the sent request prefix verbatim across projections (c70a3601)
+- Persist planning-recovery retained context behind a typed marker (ac421279)
+- Append only new planning evidence and expire scoped restrictions off native routes (c649cedb)
+- Inset composer content while the accent ring is painted (f60dcdb5)
+- Pass script paths to the python gate and clear clippy lints (6183a1d4)
+- Harden privacy and credential boundaries (9981f58e)
+- Require protected-write prompt for agent and skill definitions (807e47ce)
+- Bind load_skill approvals to skill content digest (923dbfd6)
+- Reject unsupported isolation instead of running unisolated (5e8be32e)
+- Upgrade rustls for post-quantum defaults (b7fe0a18)
+- Fail closed on truncated model streams (6ed69e94)
+- Refuse to load a skill that changed after approval (d5012b3a)
+- Follow symlinks in the protected-write check (8a27a3a9)
+- Deliver a local terminal's final output before reporting its exit (38744b46)
+- Keep the slave open until the child exits so fast output is kept (56c1e11e)
+- Check the loaded skill against the exact bytes the approval covers (3e502bcf)
+- Condense multi-line pastes and grow composer on typed text (ae1c3e37)
+- Alert on every blocking HITL prompt (82f02a34)
+- Scope desktop alert ownership (7fa5a151)
+- Separate queued prompts from enter steering (733cd6e2)
+- Release steering gate after rpc errors (c0f36963)
+- Allow goal commands to steer active tasks (7628d6a7)
+- Reject stale goal activation steering (b1ce1806)
+
+#### Documentation
+
+- Tighten overview and quick start for first-run scan (d1954244)
+- Propose sealed-prefix watermark for append-only history (5681695d)
+- Record hazards of persisting planning-recovery context (cb6d9548)
+- List restore readers and current prefix break for retained planning context (9c41d1a1)
+- Rewrap isolation and tool policy paragraphs to the 120-column limit (2d7ffc32)
+- Rewrap redaction and privacy bullets to the 120-column limit (ffa49231)
+- Add agent platform 2027 gap analysis and roadmap (021ff277)
+- Record the inbox deferral until concurrent desktop sessions (6974cb88)
+
+#### Features
+
+- Unify fenced code blocks as viewers with faded copy action (92f31a44)
+- Show live command output in transcript (7d2c2f16)
+- Stabilize command grouping and output viewing (0983ffc4)
+- Bind preserved thinking blocks and enable Sonnet 5.5 task budgets (536c049c)
+- Summarize completed turn work in activity header (0401a9dc)
+- Add user_message thread item (86eb3afa)
+- Add message_user tool for user-facing posts (1cf0e61a)
+- Restore message_user posts as conversation rows (1d85cd44)
+- Mark sessions that need attention and badge them in the sidebar (052c9816)
+- Project the user-facing conversation from session events (826ac382)
+- Add a Needs attention filter for custom sidebar sections (f08dd0e8)
+
+### Other Changes
+
+#### Build
+
+- Adopt Rust 1.100.1 and harden checks (32ddbdab)
+
+#### Other
+
+- Drop unused Future import and redundant Value qualifier (7fb35727)
+- Order the conversation module declaration for rustfmt (ff32a7e3)
+
+#### Performance
+
+- Stream sealed-prefix digest input instead of buffering each message (ec8b404d)
+
+#### Refactors
+
+- Split over-budget modules and fix markdown lint (3864902a)
+- Enhance activity disclosure handling and improve command output rendering (e3422877)
+- Streamline activity disclosure handling and enhance output rendering (0e8f113c)
+- Simplify parsing and hot paths (7df3e292)
+- Render agent identity directly and pin core tool names to catalog (3d04668e)
+- Split oauth tests and client connection helpers under the length cap (b6a7a00e)
+- Move harness JSON decoding and tests out of orchestration (8fa32d9b)
+- Split harness event constructors and tool-free recovery under the length cap (addd53a2)
+- Narrow visibility of helpers private to their split modules (ebf87b3d)
+- Narrow TUI APIs and simplify color detection (ef04b6a7)
+
+#### Tests
+
+- Cover Conventional Commits subject gate (e74817a5)
+- Give the live terminal status test a load-tolerant deadline (9ce0ec67)
+- Wait for the masked checker whenever it outlives its yield window (9a377fb5)
+- Wait for the fixture build when it outlives its yield (1dd4a1fb)
+
 ## 0.188.0 - 2026-12-03
 
 ### Highlights
