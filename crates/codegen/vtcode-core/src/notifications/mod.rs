@@ -178,6 +178,12 @@ impl NotificationConfig {
             }
         }
 
+        // `security.hitl_notification_bell` is the legacy HITL master gate.
+        // Apply it here so every delivery backend and every prompt path shares
+        // one decision instead of threading a second flag through call sites.
+        resolved.hitl_notifications &= config.security.hitl_notification_bell;
+        resolved.policy_approval_notifications &= config.security.hitl_notification_bell;
+
         resolved
     }
 }
@@ -224,6 +230,8 @@ pub struct NotificationManager {
     config: Arc<RwLock<NotificationConfig>>,
     /// Track if the terminal is currently focused/active
     terminal_focused: Arc<AtomicBool>,
+    /// Embedded frontends can own notification delivery outright.
+    delivery_suppressed: AtomicBool,
     repeat_state: Arc<Mutex<RepeatSuppressionState>>,
 }
 
@@ -233,6 +241,7 @@ impl NotificationManager {
         Self {
             config: Arc::new(RwLock::new(NotificationConfig::default())),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
+            delivery_suppressed: AtomicBool::new(GLOBAL_NOTIFICATION_SUPPRESSED.load(Ordering::Relaxed)),
             repeat_state: Arc::new(Mutex::new(RepeatSuppressionState::default())),
         }
     }
@@ -242,6 +251,7 @@ impl NotificationManager {
         Self {
             config: Arc::new(RwLock::new(config)),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
+            delivery_suppressed: AtomicBool::new(GLOBAL_NOTIFICATION_SUPPRESSED.load(Ordering::Relaxed)),
             repeat_state: Arc::new(Mutex::new(RepeatSuppressionState::default())),
         }
     }
@@ -307,9 +317,7 @@ impl NotificationManager {
             NotificationEvent::Error { .. } => config.error_notifications,
             NotificationEvent::PolicyApprovalRequest { .. } => config.policy_approval_notifications,
             NotificationEvent::HumanInTheLoop { .. } => config.hitl_notifications,
-            NotificationEvent::PermissionPrompt { .. } => {
-                config.policy_approval_notifications || config.hitl_notifications
-            }
+            NotificationEvent::PermissionPrompt { .. } => config.policy_approval_notifications,
             NotificationEvent::IdlePrompt { .. } => config.request_notifications,
             NotificationEvent::Completion { status, .. } => match status {
                 CompletionStatus::Success => config.completion_success_notifications,
@@ -381,6 +389,11 @@ impl NotificationManager {
     }
 
     async fn send_message(&self, message: &str, config: &NotificationConfig) -> Result<()> {
+        // Suppress only external delivery. Event gating, repeat accounting,
+        // and user lifecycle hooks still run for embedded frontends.
+        if self.delivery_suppressed.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         match config.delivery_mode {
             NotificationDeliveryMode::Terminal | NotificationDeliveryMode::Unknown => {
                 self.send_terminal_bell(message).await;
@@ -657,6 +670,18 @@ impl Default for NotificationManager {
 /// Global notification manager instance for easy access
 static GLOBAL_NOTIFICATION_MANAGER: OnceLock<NotificationManager> = OnceLock::new();
 static GLOBAL_NOTIFICATION_HOOK_ENGINE: OnceLock<RwLock<Option<LifecycleHookEngine>>> = OnceLock::new();
+static GLOBAL_NOTIFICATION_SUPPRESSED: AtomicBool = AtomicBool::new(false);
+
+/// Suppress backend notification delivery when an embedded frontend owns it.
+///
+/// This is a process runtime policy, not a config rewrite: session config
+/// reloads preserve it, and it also applies to managers initialized later.
+pub fn set_global_notifications_suppressed(suppressed: bool) {
+    GLOBAL_NOTIFICATION_SUPPRESSED.store(suppressed, Ordering::Relaxed);
+    if let Some(manager) = get_global_notification_manager() {
+        manager.delivery_suppressed.store(suppressed, Ordering::Relaxed);
+    }
+}
 
 /// Initialize the global notification manager
 pub fn init_global_notification_manager() -> Result<()> {

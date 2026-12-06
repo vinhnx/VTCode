@@ -5,24 +5,18 @@ use std::sync::{Arc, RwLock as StdRwLock};
 use tokio::sync::Mutex;
 
 use vtcode_core::mcp::{ElicitationAction, McpElicitationHandler, McpElicitationRequest, McpElicitationResponse};
-use vtcode_core::utils::ansi_codes::notify_attention;
 use vtcode_core::{NotificationEvent, exec_policy::AskForApproval, send_global_notification};
 
 /// Interactive handler that prompts the user on the terminal when an MCP provider
 /// requests additional input via the elicitation flow.
 pub(crate) struct InteractiveMcpElicitationHandler {
     prompt_lock: Mutex<()>,
-    hitl_notification_bell: bool,
     approval_policy: Arc<StdRwLock<AskForApproval>>,
 }
 
 impl InteractiveMcpElicitationHandler {
-    pub(crate) fn new(hitl_notification_bell: bool, approval_policy: Arc<StdRwLock<AskForApproval>>) -> Self {
-        Self {
-            prompt_lock: Mutex::new(()),
-            hitl_notification_bell,
-            approval_policy,
-        }
+    pub(crate) fn new(approval_policy: Arc<StdRwLock<AskForApproval>>) -> Self {
+        Self { prompt_lock: Mutex::new(()), approval_policy }
     }
 }
 
@@ -65,18 +59,6 @@ impl McpElicitationHandler for InteractiveMcpElicitationHandler {
 
         let _guard = self.prompt_lock.lock().await;
 
-        // Notify the user that attention is required
-        if self.hitl_notification_bell
-            && let Err(err) = send_global_notification(NotificationEvent::PermissionPrompt {
-                title: "VT Code input required".to_string(),
-                message: format!("MCP provider `{provider}` is waiting for input."),
-            })
-            .await
-        {
-            tracing::debug!(error = %err, "Failed to emit MCP HITL notification");
-            notify_attention(true, Some("MCP input required"));
-        }
-
         tracing::info!("MCP elicitation request from '{}'", provider);
         tracing::info!("{}", elicitation_log_text(&request.message, 500));
 
@@ -96,6 +78,18 @@ impl McpElicitationHandler for InteractiveMcpElicitationHandler {
                 content: None,
                 meta: None,
             });
+        }
+
+        // Notify only once a visible terminal prompt will actually be shown.
+        // The global manager applies event, focus, and security gates; never
+        // fall back to a raw bell here, which would bypass those preferences.
+        if let Err(err) = send_global_notification(NotificationEvent::PermissionPrompt {
+            title: "VT Code input required".to_string(),
+            message: format!("MCP provider `{provider}` is waiting for input."),
+        })
+        .await
+        {
+            tracing::debug!(error = %err, "Failed to emit MCP HITL notification");
         }
 
         tracing::info!("Enter JSON to accept, press Enter to decline, or type 'cancel' to cancel the operation.");

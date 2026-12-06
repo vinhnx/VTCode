@@ -27,6 +27,59 @@ fn runtime_notification_config_respects_backend_preference() {
 }
 
 #[test]
+fn legacy_hitl_gate_disables_all_prompt_events_after_tui_overrides() {
+    let mut config = VTCodeConfig::default();
+    config.security.hitl_notification_bell = false;
+    config.ui.notifications.hitl = true;
+    config.ui.notifications.policy_approval = Some(true);
+    config.tui.notifications = Some(TuiNotificationsConfig::Events(vec![
+        TuiNotificationEvent::AgentTurnComplete,
+        TuiNotificationEvent::ApprovalRequested,
+    ]));
+
+    let runtime = NotificationConfig::from_vtcode_config(&config);
+    let manager = NotificationManager::with_config(runtime);
+
+    assert!(manager.get_config_sync().terminal_notifications_enabled);
+    assert!(manager.get_config_sync().completion_success_notifications);
+    assert!(!manager.event_enabled(
+        &NotificationEvent::PermissionPrompt { title: "approval".into(), message: String::new() },
+        &manager.get_config_sync(),
+    ));
+    assert!(!manager.event_enabled(
+        &NotificationEvent::HumanInTheLoop { prompt: "question".into(), context: String::new() },
+        &manager.get_config_sync(),
+    ));
+    assert!(manager.event_enabled(
+        &NotificationEvent::Request {
+            request_type: "generic".into(),
+            details: String::new()
+        },
+        &manager.get_config_sync(),
+    ));
+}
+
+#[test]
+fn prompt_events_respect_independent_ui_gates() {
+    let mut config = VTCodeConfig::default();
+    config.ui.notifications.hitl = false;
+    config.ui.notifications.policy_approval = Some(true);
+
+    let runtime = NotificationConfig::from_vtcode_config(&config);
+    let manager = NotificationManager::with_config(runtime);
+    let runtime = manager.get_config_sync();
+
+    assert!(manager.event_enabled(
+        &NotificationEvent::PermissionPrompt { title: "approval".into(), message: String::new() },
+        &runtime,
+    ));
+    assert!(!manager.event_enabled(
+        &NotificationEvent::HumanInTheLoop { prompt: "question".into(), context: String::new() },
+        &runtime,
+    ));
+}
+
+#[test]
 fn terminal_backend_skips_desktop_backends() {
     let manager = NotificationManager::new();
 
@@ -280,6 +333,25 @@ async fn normal_send_suppresses_while_focused() {
     // Suppressed: the repeat window consumed nothing.
     let config = manager.get_config_sync();
     assert!(matches!(manager.repeat_decision(&event, &config), RepeatDecision::Deliver));
+}
+
+#[tokio::test]
+async fn embedded_frontend_suppression_skips_delivery_without_mutating_config() {
+    let manager = NotificationManager::with_config(NotificationConfig::default());
+    manager.delivery_suppressed.store(true, Ordering::Relaxed);
+    manager.update_config_sync(NotificationConfig::default());
+    let event = NotificationEvent::Custom {
+        title: "approval".into(),
+        message: "frontend owns this alert".into(),
+    };
+
+    manager.send_notification(event.clone()).await.unwrap();
+    manager.send_notification_forced(event.clone()).await.unwrap();
+
+    let config = manager.get_config_sync();
+    assert!(matches!(manager.repeat_decision(&event, &config), RepeatDecision::Suppress));
+    assert!(config.terminal_notifications_enabled);
+    assert!(config.policy_approval_notifications);
 }
 
 #[test]

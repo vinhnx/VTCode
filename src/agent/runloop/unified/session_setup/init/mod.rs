@@ -474,7 +474,6 @@ fn create_async_mcp_manager_inner(
 
     let manager = AsyncMcpManager::new_with_sandbox(
         mcp_config,
-        cfg.security.hitl_notification_bell,
         approval_policy,
         Arc::new(|_event: mcp_events::McpEvent| {}),
         sandbox_context,

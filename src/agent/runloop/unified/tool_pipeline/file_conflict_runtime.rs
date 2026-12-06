@@ -12,7 +12,6 @@ pub(super) struct PendingFileConflictStatus {
     pub(super) approved_snapshot: Option<Value>,
     pub(super) disk_content: Option<String>,
     pub(super) intended_content: Option<String>,
-    pub(super) emit_hitl_notification: bool,
 }
 
 impl PendingFileConflictStatus {
@@ -30,7 +29,6 @@ impl PendingFileConflictStatus {
         let approved_snapshot = output.get("disk_snapshot").cloned().filter(Value::is_object);
         let disk_content = output.get("disk_content").and_then(Value::as_str).map(ToOwned::to_owned);
         let intended_content = output.get("intended_content").and_then(Value::as_str).map(ToOwned::to_owned);
-        let emit_hitl_notification = output.get("emit_hitl_notification").and_then(Value::as_bool).unwrap_or(false);
 
         Some(Self {
             output,
@@ -39,7 +37,6 @@ impl PendingFileConflictStatus {
             approved_snapshot,
             disk_content,
             intended_content,
-            emit_hitl_notification,
         })
     }
 }

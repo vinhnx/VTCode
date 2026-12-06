@@ -187,7 +187,7 @@ pub(in super::super) async fn prompt_startup_planning_workflow(
     });
 
     let outcome =
-        show_overlay_and_wait(handle, session, overlay, ctrl_c_state, ctrl_c_notify, |submission| match submission {
+        show_question_and_wait(handle, session, overlay, ctrl_c_state, ctrl_c_notify, |submission| match submission {
             TransientSubmission::Selection(InlineListSelection::ConfigAction(action))
                 if action == STARTUP_PLANNING_WORKFLOW_ENTER_ACTION =>
             {

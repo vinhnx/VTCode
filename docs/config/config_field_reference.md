@@ -762,7 +762,7 @@ python3 scripts/generate_config_field_reference.py
 | `security.gatekeeper.auto_clear_paths[]` | `string` | no | `-` | - |
 | `security.gatekeeper.auto_clear_quarantine` | `boolean` | no | `false` | Attempt to clear quarantine automatically (opt-in) |
 | `security.gatekeeper.warn_on_quarantine` | `boolean` | no | `true` | Warn when a quarantined executable is detected |
-| `security.hitl_notification_bell` | `boolean` | no | `true` | Play terminal bell notification when HITL approval is required. |
+| `security.hitl_notification_bell` | `boolean` | no | `true` | Enable notifications when HITL approval or input is required. Applies to CLI terminal and OS notification backends; per-event and focus settings under `ui.notifications` and `tui` still apply. |
 | `security.human_in_the_loop` | `boolean` | no | `true` | Require human confirmation for critical actions |
 | `security.integrity_checks` | `boolean` | no | `true` | Enable runtime integrity tagging for critical paths. |
 | `security.post_quantum_tls` | `string` | no | `"prefer"` | TLS key-exchange policy for Rustls clients. Options: "prefer" (hybrid key exchange with classical fallback) or "require" (hybrid key exchange and TLS 1.3 AES-256-GCM only). Changing it requires restart. |

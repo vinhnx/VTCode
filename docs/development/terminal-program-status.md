@@ -50,7 +50,12 @@ as a status API. Delivery caches and restoration metadata are temporary
 terminal bookkeeping, not another execution state machine. Keep desktop notification preferences independent:
 a terminal can choose to notify on status changes, potentially duplicating VT Code's configured alerts. VT Code
 may still send one-time OSC 9 / OSC 777 / bell attention signals for HITL waits; those are events, while OSC 7501
-records are state. OSC 133 shell integration continues to mark prompt/command boundaries; it cannot describe what
+records are state. Every blocking permission, question, plan-approval, or wizard wait uses the shared attention
+helpers in `src/agent/runloop/unified/overlay_prompt.rs`. They emit after the overlay is shown, apply the global
+notification configuration (including `security.hitl_notification_bell`, per-event toggles, and focus suppression),
+and include only a bounded sanitized prompt title. Generic pickers, help, and navigation overlays do not notify.
+The desktop service suppresses backend delivery because the desktop frontend owns interaction and turn alerts.
+OSC 133 shell integration continues to mark prompt/command boundaries; it cannot describe what
 the program is doing or whether it is stuck.
 
 Before the default-on change, Rex parsing was verified live (2026-10-31): vtcode-style child reports and

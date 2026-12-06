@@ -56,7 +56,9 @@ pub struct SecurityConfig {
     #[serde(default)]
     pub post_quantum_tls: PostQuantumTlsPolicy,
 
-    /// Play terminal bell notification when HITL approval is required.
+    /// Enable notifications when HITL approval or input is required.
+    /// Applies to CLI terminal and OS notification backends; per-event and
+    /// focus settings under `ui.notifications` and `tui` still apply.
     #[serde(default = "default_true")]
     pub hitl_notification_bell: bool,
 

@@ -711,7 +711,6 @@ fn build_tool_permissions_context<'a>(
         active_agent_permissions: ctx
             .active_agent_permissions
             .or_else(|| vt_cfg.and_then(|cfg| cfg.runtime_agent_permissions.as_ref())),
-        hitl_notification_bell: vt_cfg.map(|cfg| cfg.security.hitl_notification_bell).unwrap_or(true),
         approval_policy: vt_cfg
             .map(|cfg| cfg.security.human_in_the_loop)
             .map(approval_policy_from_human_in_the_loop)

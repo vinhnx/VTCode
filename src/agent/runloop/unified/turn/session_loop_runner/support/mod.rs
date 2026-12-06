@@ -1,7 +1,7 @@
 use super::archive::workspace_archive_label;
 use crate::agent::runloop::ResumeSession;
 use crate::agent::runloop::git::{DirtyWorktreeStatus, git_dirty_worktree_entries, workspace_relative_display};
-use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
+use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_question_and_wait};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
 use crate::agent::runloop::unified::turn::context::last_user_message_index;
 use anyhow::Result;

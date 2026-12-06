@@ -87,8 +87,6 @@ impl Display for McpInitStatus {
 pub(crate) struct AsyncMcpManager {
     /// Configuration for MCP client
     config: Arc<StdRwLock<McpClientConfig>>,
-    /// Whether to ring terminal bell for HITL prompts
-    hitl_notification_bell: bool,
     /// Approval policy used by MCP elicitation handling.
     approval_policy: Arc<StdRwLock<AskForApproval>>,
     /// Current initialization status
@@ -113,16 +111,14 @@ impl AsyncMcpManager {
     )]
     pub(crate) fn new(
         config: McpClientConfig,
-        hitl_notification_bell: bool,
         approval_policy: AskForApproval,
         event_callback: Arc<dyn Fn(McpEvent) + Send + Sync>,
     ) -> Self {
-        Self::new_with_sandbox(config, hitl_notification_bell, approval_policy, event_callback, None)
+        Self::new_with_sandbox(config, approval_policy, event_callback, None)
     }
 
     pub(crate) fn new_with_sandbox(
         config: McpClientConfig,
-        hitl_notification_bell: bool,
         approval_policy: AskForApproval,
         event_callback: Arc<dyn Fn(McpEvent) + Send + Sync>,
         sandbox_context: Option<McpSandboxContext>,
@@ -135,7 +131,6 @@ impl AsyncMcpManager {
 
         Self {
             config: Arc::new(StdRwLock::new(config)),
-            hitl_notification_bell,
             approval_policy: Arc::new(StdRwLock::new(approval_policy)),
             status: Arc::new(RwLock::new(init_status)),
             initialization_mutex: Arc::new(Mutex::new(())),
@@ -173,7 +168,6 @@ impl AsyncMcpManager {
         let status = Arc::clone(&self.status);
         let mutex = Arc::clone(&self.initialization_mutex);
         let event_callback = Arc::clone(&self.event_callback);
-        let hitl_notification_bell = self.hitl_notification_bell;
         let approval_policy = Arc::clone(&self.approval_policy);
         let sandbox_context = self.sandbox_context.clone();
 
@@ -201,15 +195,7 @@ impl AsyncMcpManager {
             }
 
             // Initialize MCP client
-            match Self::initialize_mcp_client(
-                config,
-                hitl_notification_bell,
-                approval_policy,
-                event_callback,
-                sandbox_context,
-            )
-            .await
-            {
+            match Self::initialize_mcp_client(config, approval_policy, event_callback, sandbox_context).await {
                 Ok(client) => {
                     let mut status_guard = status.write().await;
                     *status_guard = McpInitStatus::Ready { client: Arc::new(client) };
@@ -314,7 +300,6 @@ impl AsyncMcpManager {
 
     async fn initialize_mcp_client(
         config: McpClientConfig,
-        hitl_notification_bell: bool,
         approval_policy: Arc<StdRwLock<AskForApproval>>,
         event_callback: Arc<dyn Fn(McpEvent) + Send + Sync>,
         sandbox_context: Option<McpSandboxContext>,
@@ -334,10 +319,7 @@ impl AsyncMcpManager {
 
         // Set up elicitation handler
         use crate::agent::runloop::mcp_elicitation::InteractiveMcpElicitationHandler;
-        client.set_elicitation_handler(Arc::new(InteractiveMcpElicitationHandler::new(
-            hitl_notification_bell,
-            approval_policy,
-        )));
+        client.set_elicitation_handler(Arc::new(InteractiveMcpElicitationHandler::new(approval_policy)));
 
         // Initialize with timeout
         match timeout(startup_timeout, client.initialize()).await {
@@ -440,7 +422,7 @@ mod tests {
         let config = McpClientConfig::default();
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
 
-        let manager = AsyncMcpManager::new(config, true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
         let status = manager.get_status().await;
 
         // With default config, MCP should be disabled
@@ -463,7 +445,7 @@ mod tests {
     async fn test_start_initialization_skips_when_task_already_running() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config, true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
 
         let blocker = tokio::spawn(async {
             tokio::time::sleep(Duration::from_secs(60)).await;
@@ -491,7 +473,7 @@ mod tests {
     async fn reconfigure_active_runtime_restarts_running_initialization() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config.clone(), true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config.clone(), AskForApproval::OnRequest, event_callback);
         let initialization_guard = manager.initialization_mutex.lock().await;
 
         let blocker = tokio::spawn(async {
@@ -525,7 +507,7 @@ mod tests {
     async fn reconfigure_active_runtime_restarts_ready_client_without_registry_attachment() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config.clone(), true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config.clone(), AskForApproval::OnRequest, event_callback);
         *manager.status.write().await = McpInitStatus::Ready { client: Arc::new(McpClient::new(config.clone())) };
         let initialization_guard = manager.initialization_mutex.lock().await;
 
@@ -553,7 +535,7 @@ mod tests {
     async fn reconfigure_active_runtime_preserves_manual_activation_pending() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config.clone(), true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config.clone(), AskForApproval::OnRequest, event_callback);
 
         let restarted = manager
             .reconfigure_active_runtime(config)
@@ -601,7 +583,7 @@ mod tests {
         let config = McpClientConfig::default();
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
 
-        let manager = AsyncMcpManager::new(config, true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
         assert_eq!(manager.approval_policy(), AskForApproval::OnRequest);
 
         manager.set_approval_policy(AskForApproval::Never);
@@ -660,7 +642,7 @@ mod tests {
         config.providers.extend(providers);
 
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config, true, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
         let stored_config = manager.config();
 
         let names: Vec<_> = stored_config.providers.iter().map(|p| p.name.as_str()).collect();

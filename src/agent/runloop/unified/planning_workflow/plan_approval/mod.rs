@@ -21,7 +21,8 @@ use vtcode_ui::tui::app::{
 use crate::agent::runloop::unified::external_editor::run_blocking_with_event_loop_suspended;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::overlay_prompt::{
-    OverlayWaitOutcome, show_overlay_and_wait, wait_for_overlay_submission,
+    OverlayAttention, OverlayWaitOutcome, notify_overlay_attention, show_overlay_and_wait_with_attention,
+    wait_for_overlay_submission,
 };
 use crate::agent::runloop::unified::planning_workflow::{
     PlanArtifactError, PlanExecutionContext, ValidatedPlanArtifact, complete_approved_plan_handoff,
@@ -415,9 +416,10 @@ pub(crate) async fn execute_plan_confirmation_with_context(
         options.auto_agent_active,
     );
     let _status_wait = handle.program_status_wait(vtcode_commons::program_status::InteractionKind::Permission);
-    handle.show_transient(first_request);
+    handle.show_transient(first_request.clone());
     handle.force_redraw();
     tokio::task::yield_now().await;
+    notify_overlay_attention(OverlayAttention::Permission, &first_request).await;
     render_confirmation_prompt(handle, &plan);
     handle.force_redraw();
 
@@ -428,7 +430,7 @@ pub(crate) async fn execute_plan_confirmation_with_context(
             wait_for_overlay_submission(handle, session, ctrl_c_state, ctrl_c_notify, map_plan_confirmation_submission)
                 .await?
         } else {
-            show_overlay_and_wait(
+            show_overlay_and_wait_with_attention(
                 handle,
                 session,
                 build_plan_confirmation_request_with_context(
@@ -439,6 +441,7 @@ pub(crate) async fn execute_plan_confirmation_with_context(
                 ),
                 ctrl_c_state,
                 ctrl_c_notify,
+                OverlayAttention::Permission,
                 map_plan_confirmation_submission,
             )
             .await?

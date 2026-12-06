@@ -10,7 +10,7 @@ use vtcode_ui::tui::app::{
     InlineSegment, InlineSession, InlineTextStyle, ListOverlayRequest, TransientRequest, TransientSubmission,
 };
 
-use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
+use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_question_and_wait};
 use crate::agent::runloop::unified::state::CtrlCState;
 use crate::main_helpers::{RelaunchPreference, queue_runtime_relaunch};
 
@@ -189,7 +189,7 @@ pub(crate) async fn run_inline_update_prompt(
     workspace_root: &Path,
     notice: &StartupUpdateNotice,
 ) -> Result<InlineUpdateOutcome> {
-    let outcome = show_overlay_and_wait(
+    let outcome = show_question_and_wait(
         handle,
         session,
         build_update_prompt_request(notice),

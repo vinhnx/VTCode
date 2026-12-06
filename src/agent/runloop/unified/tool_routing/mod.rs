@@ -203,7 +203,6 @@ pub(crate) struct ToolPermissionsContext<'a, S: UiSession + ?Sized> {
     pub tool_permission_cache: Option<&'a Arc<RwLock<ToolPermissionCache>>>,
     pub permissions_state: Option<&'a Arc<RwLock<PermissionsConfig>>>,
     pub active_agent_permissions: Option<&'a vtcode_config::core::permissions::AgentPermissionsConfig>,
-    pub hitl_notification_bell: bool,
     pub approval_policy: AskForApproval,
     pub skip_confirmations: bool,
     pub permissions_config: Option<&'a PermissionsConfig>,
@@ -335,7 +334,6 @@ async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         tool_permission_cache,
         permissions_state,
         active_agent_permissions,
-        hitl_notification_bell,
         approval_policy,
         skip_confirmations,
         permissions_config,
@@ -776,7 +774,6 @@ async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         final_justification,
         Some(&persistent_approval_target),
         approval_recorder,
-        hitl_notification_bell,
         active_thread_label.filter(|label| *label != "main"),
         safety_requires_prompt,
     )

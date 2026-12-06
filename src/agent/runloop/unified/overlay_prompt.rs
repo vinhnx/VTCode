@@ -3,10 +3,86 @@ use std::sync::Arc;
 use anyhow::Result;
 use tokio::sync::Notify;
 use tokio::task;
+use vtcode_core::notifications::NotificationEvent;
+#[cfg(not(test))]
+use vtcode_core::notifications::send_global_notification;
 use vtcode_tui_runtime::interfaces::ui::UiSession;
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, TransientEvent, TransientRequest, TransientSubmission};
 
 use super::state::CtrlCState;
+
+/// Attention intent for a blocking overlay. Navigation, help, and pickers use
+/// `show_overlay_and_wait` directly and deliberately do not notify.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OverlayAttention {
+    Permission,
+    Question,
+}
+
+impl OverlayAttention {
+    fn event(self, request: &TransientRequest) -> NotificationEvent {
+        let title = match request {
+            TransientRequest::List(request) => sanitize_attention_title(&request.title),
+            TransientRequest::Wizard(request) => sanitize_attention_title(&request.title),
+            TransientRequest::Modal(_)
+            | TransientRequest::Diff(_)
+            | TransientRequest::FilePalette(_)
+            | TransientRequest::AgentPalette(_)
+            | TransientRequest::HistoryPicker
+            | TransientRequest::SlashPalette
+            | TransientRequest::TaskPanel(_)
+            | TransientRequest::LocalAgents(_) => "VT Code".to_string(),
+        };
+        match self {
+            Self::Permission => NotificationEvent::PermissionPrompt {
+                title: "VT Code approval required".to_string(),
+                message: format!("Review the `{title}` prompt in VT Code."),
+            },
+            Self::Question => NotificationEvent::HumanInTheLoop {
+                prompt: title,
+                context: "Waiting for your response in VT Code.".to_string(),
+            },
+        }
+    }
+}
+
+fn sanitize_attention_title(title: &str) -> String {
+    let sanitized = vtcode_commons::sanitizer::sanitize_terminal_text(title, 120);
+    if sanitized.trim().is_empty() {
+        "VT Code".to_string()
+    } else {
+        sanitized
+    }
+}
+
+/// Notify for a blocking overlay without including its body, choices, or
+/// user-entered content in the external notification.
+pub(crate) async fn notify_overlay_attention(attention: OverlayAttention, request: &TransientRequest) {
+    send_attention_notification(attention.event(request)).await;
+}
+
+async fn send_attention_notification(event: NotificationEvent) {
+    #[cfg(test)]
+    {
+        // Unit tests must never reach real terminal or OS notification
+        // backends. Keep the seam local to this delivery boundary.
+        ATTENTION_EVENTS.with(|events| events.borrow_mut().push(event));
+    }
+    #[cfg(not(test))]
+    if let Err(error) = send_global_notification(event).await {
+        tracing::debug!(error = %error, "Failed to emit overlay attention notification");
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static ATTENTION_EVENTS: std::cell::RefCell<Vec<NotificationEvent>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_attention_events() -> Vec<NotificationEvent> {
+    ATTENTION_EVENTS.with(|events| std::mem::take(&mut *events.borrow_mut()))
+}
 
 #[derive(Debug)]
 pub(crate) enum OverlayWaitOutcome<T> {
@@ -32,7 +108,16 @@ where
     F: FnMut(TransientSubmission) -> Option<T>,
 {
     let _wait = handle.program_status_wait(vtcode_commons::program_status::InteractionKind::Permission);
-    show_overlay_and_wait(handle, session, request, ctrl_c_state, ctrl_c_notify, map_submission).await
+    show_overlay_and_wait_with_attention(
+        handle,
+        session,
+        request,
+        ctrl_c_state,
+        ctrl_c_notify,
+        OverlayAttention::Permission,
+        map_submission,
+    )
+    .await
 }
 
 pub(crate) async fn show_question_and_wait<S, T, F>(
@@ -48,7 +133,16 @@ where
     F: FnMut(TransientSubmission) -> Option<T>,
 {
     let _wait = handle.program_status_wait(vtcode_commons::program_status::InteractionKind::Question);
-    show_overlay_and_wait(handle, session, request, ctrl_c_state, ctrl_c_notify, map_submission).await
+    show_overlay_and_wait_with_attention(
+        handle,
+        session,
+        request,
+        ctrl_c_state,
+        ctrl_c_notify,
+        OverlayAttention::Question,
+        map_submission,
+    )
+    .await
 }
 
 pub(crate) async fn show_overlay_and_wait<S, T, F>(
@@ -63,13 +157,52 @@ where
     S: UiSession + ?Sized,
     F: FnMut(TransientSubmission) -> Option<T>,
 {
+    show_overlay_and_wait_inner(handle, session, request, ctrl_c_state, ctrl_c_notify, None, map_submission).await
+}
+
+/// Show a blocking overlay that does not own a program-status wait guard but
+/// still requires an answer, such as plan approval or the update prompt.
+pub(crate) async fn show_overlay_and_wait_with_attention<S, T, F>(
+    handle: &InlineHandle,
+    session: &mut S,
+    request: TransientRequest,
+    ctrl_c_state: &Arc<CtrlCState>,
+    ctrl_c_notify: &Arc<Notify>,
+    attention: OverlayAttention,
+    map_submission: F,
+) -> Result<OverlayWaitOutcome<T>>
+where
+    S: UiSession + ?Sized,
+    F: FnMut(TransientSubmission) -> Option<T>,
+{
+    show_overlay_and_wait_inner(handle, session, request, ctrl_c_state, ctrl_c_notify, Some(attention), map_submission)
+        .await
+}
+
+async fn show_overlay_and_wait_inner<S, T, F>(
+    handle: &InlineHandle,
+    session: &mut S,
+    request: TransientRequest,
+    ctrl_c_state: &Arc<CtrlCState>,
+    ctrl_c_notify: &Arc<Notify>,
+    attention: Option<OverlayAttention>,
+    map_submission: F,
+) -> Result<OverlayWaitOutcome<T>>
+where
+    S: UiSession + ?Sized,
+    F: FnMut(TransientSubmission) -> Option<T>,
+{
     tracing::info!(
         target: "vtcode.planning_workflow",
         "show_overlay_and_wait: showing transient request"
     );
+    let notification = attention.map(|attention| attention.event(&request));
     handle.show_transient(request);
     handle.force_redraw();
     task::yield_now().await;
+    if let Some(event) = notification {
+        send_attention_notification(event).await;
+    }
     let result = wait_for_overlay_submission(handle, session, ctrl_c_state, ctrl_c_notify, map_submission).await;
     tracing::info!(
         target: "vtcode.planning_workflow",
@@ -375,6 +508,7 @@ mod tests {
     async fn program_status_wait_restores_on_denial_cancellation_and_failed_deferral() {
         use vtcode_commons::program_status::{InteractionKind, ProgramStatusUpdate};
         use vtcode_ui::tui::app::{InlineListSelection, ListOverlayRequest};
+        take_attention_events();
         let events = [
             InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
                 InlineListSelection::ToolApproval(false),
@@ -383,6 +517,7 @@ mod tests {
             InlineEvent::WebmcpSubmit("deferred".into()),
         ];
         for (index, event) in events.into_iter().enumerate() {
+            take_attention_events();
             let (sender, mut receiver) = mpsc::unbounded_channel();
             let handle = InlineHandle::new_for_tests(sender);
             let mut session = FailingDeferralSession { handle: handle.clone(), event: Some(event) };
@@ -420,6 +555,12 @@ mod tests {
                     updates.push(update);
                 }
             }
+            let attention = take_attention_events();
+            assert_eq!(attention.len(), 1, "each visible permission wait notifies exactly once");
+            assert!(matches!(
+                attention.first(),
+                Some(NotificationEvent::PermissionPrompt { title, .. }) if title == "VT Code approval required"
+            ));
             let token = match updates[0] {
                 ProgramStatusUpdate::Wait { token, kind } => {
                     assert_eq!(kind, InteractionKind::Permission);
@@ -435,6 +576,150 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[tokio::test]
+    async fn question_waits_notify_once_but_generic_overlays_do_not() {
+        use vtcode_ui::tui::app::{InlineListSelection, ListOverlayRequest};
+
+        let request = TransientRequest::List(ListOverlayRequest {
+            title: "Choose a recovery option".into(),
+            lines: Vec::new(),
+            footer_hint: None,
+            items: Vec::new(),
+            selected: None,
+            search: None,
+            hotkeys: Vec::new(),
+            status: None,
+            plan_markdown: None,
+        });
+        for question_wait in [true, false] {
+            take_attention_events();
+            let (sender, _receiver) = mpsc::unbounded_channel();
+            let handle = InlineHandle::new_for_tests(sender);
+            let mut session = FailingDeferralSession {
+                handle: handle.clone(),
+                event: Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+                    InlineListSelection::ToolApproval(true),
+                )))),
+            };
+            let result = if question_wait {
+                show_question_and_wait(
+                    &handle,
+                    &mut session,
+                    request.clone(),
+                    &Arc::new(CtrlCState::new()),
+                    &Arc::new(Notify::new()),
+                    |_| Some(()),
+                )
+                .await
+            } else {
+                show_overlay_and_wait(
+                    &handle,
+                    &mut session,
+                    request.clone(),
+                    &Arc::new(CtrlCState::new()),
+                    &Arc::new(Notify::new()),
+                    |_| Some(()),
+                )
+                .await
+            };
+            assert!(matches!(result, Ok(OverlayWaitOutcome::Submitted(()))));
+            let attention = take_attention_events();
+            if question_wait {
+                assert_eq!(attention.len(), 1);
+                assert!(matches!(
+                    attention.first(),
+                    Some(NotificationEvent::HumanInTheLoop { prompt, .. })
+                        if prompt == "Choose a recovery option"
+                ));
+            } else {
+                assert!(attention.is_empty(), "navigation overlays must not notify");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn wizard_waits_notify_once_with_the_wizard_title() {
+        use super::super::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
+        use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode, WizardStep};
+
+        take_attention_events();
+        let mut host = new_host_session();
+        host.input
+            .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(Vec::<
+                InlineListSelection,
+            >::new()))))
+            .expect("wizard answer");
+        let step = WizardStep {
+            multi_select: false,
+            title: "Input".into(),
+            question: "Private question body".into(),
+            items: Vec::new(),
+            completed: false,
+            answer: None,
+            allow_freeform: true,
+            freeform_label: None,
+            freeform_placeholder: None,
+            mask_input: false,
+            freeform_default: None,
+        };
+        let handle = host.session.handle.clone();
+        let result = show_wizard_modal_and_wait(
+            &handle,
+            &mut host.session,
+            "Request user input".into(),
+            vec![step],
+            0,
+            None,
+            WizardModalMode::MultiStep,
+            &Arc::new(CtrlCState::new()),
+            &Arc::new(Notify::new()),
+        )
+        .await
+        .expect("wizard result");
+
+        assert!(matches!(result, WizardModalOutcome::Submitted(selections) if selections.is_empty()));
+        let attention = take_attention_events();
+        assert_eq!(attention.len(), 1);
+        assert!(matches!(
+            attention.first(),
+            Some(NotificationEvent::HumanInTheLoop { prompt, .. }) if prompt == "Request user input"
+        ));
+    }
+
+    #[test]
+    fn attention_events_use_sanitized_titles_without_prompt_contents() {
+        use vtcode_ui::tui::app::ListOverlayRequest;
+
+        let request = TransientRequest::List(ListOverlayRequest {
+            title: "Review\u{1b}[2J changes".to_string(),
+            lines: vec!["secret token and command arguments".to_string()],
+            footer_hint: None,
+            items: Vec::new(),
+            selected: None,
+            search: None,
+            hotkeys: Vec::new(),
+            status: None,
+            plan_markdown: None,
+        });
+
+        let permission = OverlayAttention::Permission.event(&request);
+        let NotificationEvent::PermissionPrompt { title, message } = permission else {
+            panic!("permission attention must use the permission event");
+        };
+        assert_eq!(title, "VT Code approval required");
+        assert!(message.contains("Review\u{FFFD}[2J changes"));
+        assert!(!message.contains("secret"));
+        assert!(!message.contains('\u{1b}'));
+
+        let question = OverlayAttention::Question.event(&request);
+        let NotificationEvent::HumanInTheLoop { prompt, context } = question else {
+            panic!("question attention must use the HITL event");
+        };
+        assert_eq!(prompt, "Review\u{FFFD}[2J changes");
+        assert!(context.contains("Waiting"));
+        assert!(!context.contains("secret"));
     }
 
     /// Desktop stop dual-delivers while the wait is parked: an out-of-band

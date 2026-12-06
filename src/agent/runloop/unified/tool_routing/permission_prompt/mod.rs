@@ -8,7 +8,6 @@ use serde_json::Value;
 use tokio::sync::Notify;
 use vtcode_commons::modal_hints::{APPROVAL_NAVIGATE_CANCEL, APPROVAL_NAVIGATE_DENY, choose_handling_line};
 use vtcode_core::config::constants::tools;
-use vtcode_core::notifications::{NotificationEvent, send_global_notification};
 use vtcode_core::sandboxing::{AdditionalPermissions, SandboxPermissions as CoreSandboxPermissions};
 use vtcode_tui_runtime::interfaces::ui::UiSession;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
@@ -609,7 +608,6 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
     justification: Option<&vtcode_core::tools::ToolJustification>,
     persistent_approval_target: Option<&PersistentApprovalTarget>,
     approval_recorder: Option<&vtcode_core::tools::ApprovalRecorder>,
-    hitl_notification_bell: bool,
     source_thread_label: Option<&str>,
     safety_requires_prompt: bool,
 ) -> Result<HitlDecision> {
@@ -693,15 +691,6 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
 
     use vtcode_ui::tui::app::InlineListSelection;
     let default_selection = InlineListSelection::ToolApproval(true);
-    if hitl_notification_bell
-        && let Err(err) = send_global_notification(NotificationEvent::PermissionPrompt {
-            title: "VT Code approval required".to_string(),
-            message: format!("Review the permission prompt for tool `{tool_name}`."),
-        })
-        .await
-    {
-        tracing::debug!(error = %err, "Failed to emit HITL notification");
-    }
     handle.set_progress_phase(vtcode_commons::ui_protocol::ProgressPhase::WaitingForApproval);
     let _placeholder_guard = PlaceholderGuard::new(handle, default_placeholder);
     let outcome = show_permission_and_wait(

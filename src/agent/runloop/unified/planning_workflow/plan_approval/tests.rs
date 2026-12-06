@@ -7,8 +7,10 @@ use super::{
     execute_plan_confirmation, execute_plan_confirmation_with_context, plan_approval_route,
     plan_confirmation_submission_to_outcome, render_plan_summary, render_structured_plan,
 };
+use crate::agent::runloop::unified::overlay_prompt::take_attention_events;
 use crate::agent::runloop::unified::state::CtrlCState;
 use vtcode_core::config::EditorToolConfig;
+use vtcode_core::notifications::NotificationEvent;
 use vtcode_ui::tui::app::{
     InlineCommand, InlineEvent, InlineHandle, InlineListSelection, InlineMessageKind, InlineSession,
     ListOverlayRequest, TransientEvent, TransientHotkeyAction, TransientRequest, TransientSubmission,
@@ -322,6 +324,7 @@ fn plan_confirmation_request_carries_normalized_plan_markdown_for_hosts() {
 
 #[tokio::test]
 async fn execute_plan_confirmation_emits_confirmation_overlay() {
+    take_attention_events();
     let (command_tx, mut command_rx) = mpsc::unbounded_channel();
     let (event_tx, event_rx) = mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(command_tx);
@@ -343,6 +346,12 @@ async fn execute_plan_confirmation_emits_confirmation_overlay() {
         .await
         .expect("confirmation overlay result");
     assert_eq!(outcome, PlanConfirmationOutcome::FreshContext);
+    let attention = take_attention_events();
+    assert_eq!(attention.len(), 1);
+    assert!(matches!(
+        attention.first(),
+        Some(NotificationEvent::PermissionPrompt { message, .. }) if message.contains("Ready to code?")
+    ));
 
     let mut transcript_messages = Vec::new();
     let mut saw_markdown_append_line = false;
@@ -470,6 +479,7 @@ async fn execute_plan_confirmation_cancellation_is_not_approval() {
 
 #[tokio::test]
 async fn execute_plan_confirmation_editor_hotkey_reshows_overlay_without_edit_command() {
+    take_attention_events();
     let (command_tx, mut command_rx) = mpsc::unbounded_channel();
     let (event_tx, event_rx) = mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(command_tx);
@@ -514,6 +524,7 @@ async fn execute_plan_confirmation_editor_hotkey_reshows_overlay_without_edit_co
 
     assert_eq!(outcome, PlanConfirmationOutcome::Execute);
     assert!(edited_plan.is_none(), "disabled editor must not produce an edited plan");
+    assert_eq!(take_attention_events().len(), 2, "each re-shown approval gate must notify once");
 
     let mut show_transient_count = 0usize;
     let mut saw_edit_input = false;

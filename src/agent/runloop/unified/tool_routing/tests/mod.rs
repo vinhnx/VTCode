@@ -190,7 +190,6 @@ impl<'a, S: UiSession + ?Sized> PermissionsContextBuilder<'a, S> {
             tool_permission_cache: self.tool_permission_cache,
             permissions_state: None,
             active_agent_permissions: self.active_agent_permissions,
-            hitl_notification_bell: false,
             approval_policy: self.approval_policy,
             skip_confirmations: self.skip_confirmations,
             permissions_config: self.permissions_config,

@@ -689,7 +689,6 @@ fn build_tool_permissions_context_with_safety<'ctx, 'a>(
             .vt_cfg
             .and_then(|cfg| cfg.runtime_agent_permissions.as_ref())
             .or(Some(&ctx.active_primary_agent.active().permissions)),
-        hitl_notification_bell: ctx.vt_cfg.map(|cfg| cfg.security.hitl_notification_bell).unwrap_or(true),
         approval_policy: ctx
             .vt_cfg
             .map(|cfg| cfg.security.human_in_the_loop)

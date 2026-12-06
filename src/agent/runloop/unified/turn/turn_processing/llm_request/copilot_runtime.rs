@@ -81,7 +81,6 @@ pub(super) struct CopilotRuntimeHost<'a> {
     safety_validator: &'a Arc<ToolCallSafetyValidator>,
     lifecycle_hooks: Option<&'a vtcode_core::hooks::LifecycleHookEngine>,
     approval_policy: AskForApproval,
-    hitl_notification_bell: bool,
     skip_confirmations: bool,
     vt_cfg: Option<&'a vtcode_config::loader::VTCodeConfig>,
     traj: &'a TrajectoryLogger,
@@ -141,14 +140,9 @@ impl<'a> CopilotRuntimeHost<'a> {
             .map(str::to_string)
             .collect();
 
-        let (approval_policy, hitl_bell) = vt_cfg
-            .map(|cfg| {
-                (
-                    approval_policy_from_human_in_the_loop(cfg.security.human_in_the_loop),
-                    cfg.security.hitl_notification_bell,
-                )
-            })
-            .unwrap_or((AskForApproval::OnRequest, true));
+        let approval_policy = vt_cfg
+            .map(|cfg| approval_policy_from_human_in_the_loop(cfg.security.human_in_the_loop))
+            .unwrap_or(AskForApproval::OnRequest);
 
         Self {
             tool_registry,
@@ -169,7 +163,6 @@ impl<'a> CopilotRuntimeHost<'a> {
             safety_validator,
             lifecycle_hooks,
             approval_policy,
-            hitl_notification_bell: hitl_bell,
             skip_confirmations,
             vt_cfg,
             traj,
@@ -230,7 +223,6 @@ impl<'a> CopilotRuntimeHost<'a> {
             &summary.learning_label,
             summary.reason.as_deref(),
             Some(self.approval_recorder),
-            self.hitl_notification_bell,
             None,
         )
         .await?;
@@ -641,7 +633,6 @@ impl<'a> CopilotRuntimeHost<'a> {
             tool_permission_cache: Some(self.tool_permission_cache),
             permissions_state: Some(self.permissions_state),
             active_agent_permissions: self.active_agent_permissions,
-            hitl_notification_bell: self.hitl_notification_bell,
             approval_policy: self.approval_policy,
             skip_confirmations: self.skip_confirmations,
             permissions_config: self.vt_cfg.map(|cfg| &cfg.permissions),

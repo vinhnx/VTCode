@@ -8,7 +8,7 @@ use vtcode_ui::tui::app::{
     WizardModalMode, WizardOverlayRequest, WizardStep,
 };
 
-use super::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
+use super::overlay_prompt::{OverlayAttention, OverlayWaitOutcome, show_overlay_and_wait_with_attention};
 use super::state::CtrlCState;
 
 pub(crate) enum WizardModalOutcome {
@@ -31,12 +31,13 @@ pub(crate) async fn show_wizard_modal_and_wait(
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
 ) -> Result<WizardModalOutcome> {
-    let outcome = show_overlay_and_wait(
+    let outcome = show_overlay_and_wait_with_attention(
         handle,
         session,
         TransientRequest::Wizard(WizardOverlayRequest { title, steps, current_step, search, mode }),
         ctrl_c_state,
         ctrl_c_notify,
+        OverlayAttention::Question,
         |submission| match submission {
             TransientSubmission::Wizard(selections) => Some(selections),
             _ => None,

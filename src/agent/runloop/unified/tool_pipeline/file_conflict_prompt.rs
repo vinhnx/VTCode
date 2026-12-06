@@ -7,7 +7,6 @@ use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::notifications::{NotificationEvent, send_global_notification};
 use vtcode_core::tools::edited_file_monitor::FILE_CONFLICT_OVERRIDE_ARG;
 use vtcode_core::tools::registry::{ExecSettlementMode, ToolRegistry};
 use vtcode_core::tools::result_cache::ToolResultCache;
@@ -34,7 +33,6 @@ struct PendingFileConflict {
     approved_snapshot: Option<Value>,
     disk_content: Option<String>,
     intended_content: Option<String>,
-    emit_hitl_notification: bool,
 }
 
 enum ConflictResolution {
@@ -79,16 +77,7 @@ where
             RuntimeToolExecution::PendingFileConflict(conflict) => hydrate_pending_conflict(registry, conflict).await?,
         };
 
-        match prompt_for_conflict_resolution(
-            session,
-            handle,
-            ctrl_c_state,
-            ctrl_c_notify,
-            &conflict,
-            vt_cfg.map(|cfg| cfg.security.hitl_notification_bell).unwrap_or(true),
-        )
-        .await?
-        {
+        match prompt_for_conflict_resolution(session, handle, ctrl_c_state, ctrl_c_notify, &conflict).await? {
             OverlayWaitOutcome::Submitted(ConflictResolution::Reload) => {
                 let snapshot = registry
                     .edited_file_monitor_ref()
@@ -172,7 +161,6 @@ async fn hydrate_pending_conflict(
         approved_snapshot: conflict.approved_snapshot,
         disk_content: conflict.disk_content,
         intended_content: conflict.intended_content,
-        emit_hitl_notification: conflict.emit_hitl_notification,
     })
 }
 
@@ -182,20 +170,12 @@ async fn prompt_for_conflict_resolution<S>(
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
     conflict: &PendingFileConflict,
-    hitl_notification_bell: bool,
 ) -> Result<OverlayWaitOutcome<ConflictResolution>>
 where
     S: UiSession + ?Sized,
 {
     let can_show_diff =
         conflict.approved_snapshot.is_some() && conflict.disk_content.is_some() && conflict.intended_content.is_some();
-    if hitl_notification_bell && conflict.emit_hitl_notification {
-        let _ = send_global_notification(NotificationEvent::HumanInTheLoop {
-            prompt: "File conflict requires review".to_string(),
-            context: format!("File: {}", conflict.display_path),
-        })
-        .await;
-    }
 
     let lines = vec![
         conflict.message.clone(),
