@@ -436,10 +436,7 @@ impl SessionStats {
         self.previous_response_chains.get(provider, model)
     }
 
-    #[allow(
-        dead_code,
-        reason = "retained as the allocation-owning compatibility setter for tests and callers"
-    )]
+    #[cfg(test)]
     pub(crate) fn set_previous_response_chain(
         &mut self,
         provider: &str,

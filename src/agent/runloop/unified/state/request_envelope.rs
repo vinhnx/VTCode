@@ -97,7 +97,7 @@ impl SessionStats {
         }
     }
 
-    #[allow(dead_code, reason = "retained as a Vec-based compatibility wrapper for state tests")]
+    #[cfg(test)]
     pub(crate) fn request_envelope(
         &mut self,
         model: &str,

@@ -244,16 +244,6 @@ impl<'a> InlineQueueState<'a> {
         result
     }
 
-    #[allow(
-        dead_code,
-        reason = "Explicit clear-all path for future queue UI; interrupts preserve by design."
-    )]
-    pub(crate) fn clear(&mut self) {
-        self.queued_inputs.clear();
-        *self.prefer_latest_once = false;
-        self.mark_sync_dirty();
-    }
-
     /// Preserve queued inputs across an interrupt: reset any one-shot
     /// latest-promotion without dropping user-queued work. Returns the
     /// preserved count so the interrupt notice can report it instead of

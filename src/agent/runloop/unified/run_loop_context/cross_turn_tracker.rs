@@ -158,7 +158,7 @@ impl CrossTurnTracker {
     }
 
     /// Check if the tracker has detected a stuck pattern (for diagnostics).
-    #[allow(dead_code, reason = "Accessor kept on the live cross-turn tracker state.")]
+    #[cfg(test)]
     pub(crate) fn zero_mutation_turns(&self) -> usize {
         self.zero_mutation_turns
     }
