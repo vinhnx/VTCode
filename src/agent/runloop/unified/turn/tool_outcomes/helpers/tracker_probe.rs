@@ -51,18 +51,6 @@ pub(crate) fn tracker_probe_outcome(payload: &serde_json::Value) -> TrackerProbe
     }
 }
 
-/// Parse incomplete step labels from a `task_tracker` list payload.
-///
-/// Thin wrapper over [`tracker_probe_outcome`] for tests and call sites that
-/// only need the incomplete `Option` shape.
-#[cfg(test)]
-pub(crate) fn parse_incomplete_tracker_items(payload: &serde_json::Value) -> Option<Vec<String>> {
-    match tracker_probe_outcome(payload) {
-        TrackerProbeOutcome::Incomplete(items) => Some(items),
-        TrackerProbeOutcome::Complete | TrackerProbeOutcome::Unavailable => None,
-    }
-}
-
 /// Count completed checklist items in a `task_tracker` `action=list` payload.
 ///
 /// Used for progress-reset of the cross-turn auto-continue episode budget.

@@ -53,8 +53,6 @@ use vtcode_config::MiMoAuthMethod;
 use vtcode_config::core::AnthropicConfig;
 use vtcode_config::models::detect_mimo_auth_method;
 
-#[cfg(test)]
-use super::session_mode::active_primary_agent_from_specs;
 use super::session_mode::active_primary_agent_from_specs_for_mode;
 
 mod runtime_hydration;

@@ -74,8 +74,7 @@ pub(crate) use responses::{
 #[cfg(test)]
 pub(crate) use responses::{
     COMPLETED_TURN_FALLBACK_RESPONSE, PLANNING_COMPLETED_FALLBACK_RESPONSE,
-    RECOVERY_TOOL_CALL_RETRY_DIRECTIVE_PLAN_MODE, blocked_turn_final_response, completed_fallback_reason,
-    format_blocked_turn_final_response,
+    RECOVERY_TOOL_CALL_RETRY_DIRECTIVE_PLAN_MODE, completed_fallback_reason, format_blocked_turn_final_response,
 };
 use responses::{
     completed_turn_requires_final_response, ensure_blocked_turn_response, ensure_completed_turn_response,

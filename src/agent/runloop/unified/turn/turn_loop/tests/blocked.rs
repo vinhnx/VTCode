@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn blocked_turn_final_response_explains_pending_verification() {
-    let response = blocked_turn_final_response(PENDING_VERIFICATION_BLOCK_REASON);
+    let response = format_blocked_turn_final_response(PENDING_VERIFICATION_BLOCK_REASON);
 
     assert!(response.contains("Completion remains unverified"));
     assert!(response.contains("passing evidence"));
@@ -15,7 +15,7 @@ fn blocked_turn_final_response_explains_pending_verification() {
 #[test]
 fn blocked_turn_final_response_explains_context_capacity_failure() {
     let response =
-        blocked_turn_final_response(&format!("recovery failed: {POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON}"));
+        format_blocked_turn_final_response(&format!("recovery failed: {POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON}"));
 
     assert!(response.contains("context capacity"));
     assert!(response.contains("retained"));
@@ -28,24 +28,24 @@ fn blocked_turn_final_response_is_not_suppressed_by_prior_event_state() {
     // A prior streamed event is not evidence that this blocked outcome has a
     // final assistant item; the blocked handoff must still be selected.
     assert!(
-        blocked_turn_final_response(&format!("prior event; {PENDING_VERIFICATION_BLOCK_REASON}"))
+        format_blocked_turn_final_response(&format!("prior event; {PENDING_VERIFICATION_BLOCK_REASON}"))
             .contains("Completion remains unverified")
     );
 }
 
 #[test]
 fn blocked_turn_final_response_has_generic_fallback() {
-    let response = blocked_turn_final_response("blocked");
+    let response = format_blocked_turn_final_response("blocked");
 
     assert_eq!(response, GENERIC_BLOCKED_FINAL_RESPONSE);
 
-    let empty_response = blocked_turn_final_response("");
+    let empty_response = format_blocked_turn_final_response("");
     assert_eq!(empty_response, GENERIC_BLOCKED_FINAL_RESPONSE);
 }
 
 #[test]
 fn blocked_turn_final_response_formats_tool_call_limit() {
-    let response = blocked_turn_final_response("Blocked tool-call limit reached after 4 calls");
+    let response = format_blocked_turn_final_response("Blocked tool-call limit reached after 4 calls");
     assert_eq!(
         response,
         "The turn stopped because repeated tool calls were rejected: blocked tool-call limit reached after 4 calls. \
@@ -55,14 +55,14 @@ fn blocked_turn_final_response_formats_tool_call_limit() {
 
 #[test]
 fn blocked_turn_final_response_formats_repeated_shell() {
-    let response = blocked_turn_final_response("Repeated shell command detected");
+    let response = format_blocked_turn_final_response("Repeated shell command detected");
     assert!(response.contains("repeated identical shell commands were detected"));
     assert!(!response.contains("retained"));
 }
 
 #[test]
 fn blocked_turn_final_response_formats_specific_reason() {
-    let response = blocked_turn_final_response("specific error happened");
+    let response = format_blocked_turn_final_response("specific error happened");
     assert_eq!(
         response,
         "The turn stopped: specific error happened. Resume the request or give updated instructions to continue."
@@ -78,7 +78,7 @@ fn blocked_turn_final_response_reads_cleanly_for_sentence_reasons() {
         "Provider stream ended unexpectedly.",
         "Blocked tool-call limit reached.",
     ] {
-        let response = blocked_turn_final_response(reason);
+        let response = format_blocked_turn_final_response(reason);
         assert!(!response.contains(".."), "double period in: {response}");
         assert!(!response.contains(": T") && !response.contains(": P") && !response.contains(": B"), "{response}");
         assert!(!response.contains("before success could be confirmed"), "{response}");
@@ -90,7 +90,7 @@ fn blocked_turn_final_response_reads_cleanly_for_sentence_reasons() {
 
 #[test]
 fn blocked_turn_final_response_keeps_acronym_case_after_colon() {
-    let response = blocked_turn_final_response("API quota exhausted");
+    let response = format_blocked_turn_final_response("API quota exhausted");
     assert!(response.starts_with("The turn stopped: API quota exhausted."), "{response}");
 }
 
@@ -109,7 +109,7 @@ fn blocked_turn_final_response_returns_refusal_notice_verbatim() {
         ..uni::LLMResponse::default()
     });
 
-    let response = blocked_turn_final_response(&reason);
+    let response = format_blocked_turn_final_response(&reason);
 
     assert_eq!(
         response,

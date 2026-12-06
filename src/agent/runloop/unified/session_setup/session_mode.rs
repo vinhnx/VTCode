@@ -118,16 +118,6 @@ pub(crate) fn active_primary_agent_from_specs_for_mode(
     )
 }
 
-/// Convenience wrapper selecting the mode with no resume/full-auto context.
-/// Test-only: used by `init.rs` unit tests.
-#[cfg(test)]
-pub(crate) fn active_primary_agent_from_specs(
-    specs: &[SubagentSpec],
-    vt_cfg: Option<&VTCodeConfig>,
-) -> Result<ActivePrimaryAgentState> {
-    active_primary_agent_from_specs_for_mode(specs, vt_cfg, false, false, None)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

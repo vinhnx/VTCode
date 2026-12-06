@@ -9,8 +9,8 @@ use super::{
     COMPLETED_TURN_FALLBACK_RESPONSE, HarnessUsage, PENDING_VERIFICATION_BLOCK_REASON,
     PLANNING_COMPLETED_FALLBACK_RESPONSE, POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON, POST_TOOL_RECOVERY_REASON,
     POST_TOOL_RECOVERY_REASON_PLAN_MODE, POST_TOOL_RESUME_DIRECTIVE, POST_TOOL_TOOL_ENABLED_RETRY_DIRECTIVE,
-    PostToolFailureRecovery, RECOVERY_CONTRACT_VIOLATION_REASON, accumulate_turn_usage, blocked_turn_final_response,
-    current_turn_preserve_index, finalize_turn, has_turn_usage, maybe_recover_after_post_tool_llm_failure,
+    PostToolFailureRecovery, RECOVERY_CONTRACT_VIOLATION_REASON, accumulate_turn_usage, current_turn_preserve_index,
+    finalize_turn, format_blocked_turn_final_response, has_turn_usage, maybe_recover_after_post_tool_llm_failure,
     normalize_tool_free_recovery_break_outcome, run_turn_loop,
 };
 use std::fs;

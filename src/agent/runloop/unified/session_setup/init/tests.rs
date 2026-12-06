@@ -623,7 +623,8 @@ fn session_mcp_config_excludes_repository_plugin_providers() {
 #[test]
 fn startup_primary_agent_defaults_to_build_without_config() {
     let active =
-        active_primary_agent_from_specs(&[test_primary_agent_spec("builder")], None).expect("default primary agent");
+        active_primary_agent_from_specs_for_mode(&[test_primary_agent_spec("builder")], None, false, false, None)
+            .expect("default primary agent");
 
     assert_eq!(active.active().identity.name, "build");
     assert_eq!(active.active().identity.source, SubagentSource::Builtin);
@@ -635,14 +636,16 @@ fn startup_primary_agent_uses_default_primary_agent_config() {
         default_primary_agent: "builder".to_string(),
         ..VTCodeConfig::default()
     };
-    let active = active_primary_agent_from_specs(&[test_primary_agent_spec("builder")], Some(&cfg))
-        .expect("configured primary agent");
+    let active =
+        active_primary_agent_from_specs_for_mode(&[test_primary_agent_spec("builder")], Some(&cfg), false, false, None)
+            .expect("configured primary agent");
 
     assert_eq!(active.active().identity.name, "builder");
 
     cfg.default_primary_agent = "missing".to_string();
-    let fallback = active_primary_agent_from_specs(&[test_primary_agent_spec("builder")], Some(&cfg))
-        .expect("fallback primary agent");
+    let fallback =
+        active_primary_agent_from_specs_for_mode(&[test_primary_agent_spec("builder")], Some(&cfg), false, false, None)
+            .expect("fallback primary agent");
 
     assert_eq!(fallback.active().identity.name, "build");
     assert_eq!(fallback.active().identity.source, SubagentSource::Builtin);

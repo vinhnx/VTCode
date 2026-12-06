@@ -1,13 +1,13 @@
 use super::*;
 
 #[test]
-fn parse_incomplete_tracker_items_shapes() {
-    assert!(parse_incomplete_tracker_items(&serde_json::json!({"status":"empty"})).is_none());
+fn tracker_probe_outcome_shapes() {
+    assert_eq!(tracker_probe_outcome(&serde_json::json!({"status":"empty"})), TrackerProbeOutcome::Complete);
     let complete = serde_json::json!({
         "status":"ok",
         "checklist":{"items":[{"description":"a","status":"completed"}]}
     });
-    assert!(parse_incomplete_tracker_items(&complete).is_none());
+    assert_eq!(tracker_probe_outcome(&complete), TrackerProbeOutcome::Complete);
     let mixed = serde_json::json!({
         "status":"ok",
         "checklist":{"items":[
@@ -16,7 +16,10 @@ fn parse_incomplete_tracker_items_shapes() {
             {"index":3,"description":"verify","status":"pending"}
         ]}
     });
-    let items = parse_incomplete_tracker_items(&mixed).expect("incomplete");
+    let items = match tracker_probe_outcome(&mixed) {
+        TrackerProbeOutcome::Incomplete(items) => items,
+        other => panic!("expected incomplete, got {other:?}"),
+    };
     assert_eq!(items, vec!["#2 change (in_progress)".to_string(), "#3 verify (pending)".to_string()]);
 }
 
@@ -761,7 +764,6 @@ fn tracker_probe_cache_clears_on_complete_and_keeps_on_unavailable() {
         "checklist": {"items": [{"index": 1, "description": "a", "status": "completed"}]}
     });
     assert_eq!(tracker_probe_outcome(&complete), TrackerProbeOutcome::Complete);
-    assert!(parse_incomplete_tracker_items(&complete).is_none());
     let incomplete = serde_json::json!({
         "status": "ok",
         "checklist": {"items": [{"index": 1, "description": "a", "status": "pending"}]}
@@ -805,7 +807,10 @@ fn parse_tracker_completed_count_from_list_payload() {
         }
     });
     assert_eq!(parse_tracker_completed_count(&payload), 1);
-    assert_eq!(parse_incomplete_tracker_items(&payload).map(|items| items.len()), Some(2));
+    assert_eq!(
+        tracker_probe_outcome(&payload),
+        TrackerProbeOutcome::Incomplete(vec!["#2 b (in_progress)".to_string(), "#3 c (pending)".to_string()])
+    );
     let empty = serde_json::json!({"status": "empty"});
     assert_eq!(parse_tracker_completed_count(&empty), 0);
 }

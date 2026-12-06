@@ -173,12 +173,6 @@ pub(crate) fn contains_dsml_markup(text: &str) -> bool {
     false
 }
 
-/// Public wrapper for tests
-#[cfg(test)]
-fn parse_dsml_tool_call(text: &str) -> Option<(String, Value)> {
-    parse_dsml_tool_call_raw(text)
-}
-
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 fn parse_dsml_tool_call_raw(text: &str) -> Option<(String, Value)> {
     let invoke = find_dsml_tag(text, 0, "invoke", false)?;
@@ -269,7 +263,7 @@ mod tests {
             "</\u{ff5c}\u{ff5c}DSML\u{ff5c}\u{ff5c}invoke>",
         );
 
-        let (name, args) = parse_dsml_tool_call(text).expect("should parse");
+        let (name, args) = parse_dsml_tool_call_raw(text).expect("should parse");
         assert_eq!(name, "code_search");
         assert_eq!(args["query"], Value::String("Widget".to_string()));
         assert_eq!(args["path"], Value::String("/src".to_string()));
@@ -286,7 +280,7 @@ mod tests {
             "</\u{ff5c}\u{ff5c}DSML\u{ff5c}\u{ff5c}tool_calls>",
         );
 
-        let (name, args) = parse_dsml_tool_call(text).expect("should parse");
+        let (name, args) = parse_dsml_tool_call_raw(text).expect("should parse");
         assert_eq!(name, "read_file");
         assert_eq!(args["path"], Value::String("/tmp/foo.txt".to_string()));
     }
@@ -299,7 +293,7 @@ mod tests {
             "</\u{ff5c} \u{ff5c} DSML\u{ff5c} \u{ff5c} invoke>",
         );
 
-        let (name, args) = parse_dsml_tool_call(text).expect("spaced DSML should parse");
+        let (name, args) = parse_dsml_tool_call_raw(text).expect("spaced DSML should parse");
         assert_eq!(name, "exec_command");
         assert_eq!(args["cmd"], Value::String("true".to_string()));
         assert!(contains_dsml_markup(text));
@@ -316,7 +310,7 @@ mod tests {
             "</\u{ff5c}\u{ff5c}DSML\u{ff5c}\u{ff5c}invoke>",
         );
 
-        let (name, args) = parse_dsml_tool_call(text).expect("should parse");
+        let (name, args) = parse_dsml_tool_call_raw(text).expect("should parse");
         assert_eq!(name, "code_search");
         assert_eq!(args["a"], Value::String("1".to_string()));
         assert!(args.get("b").is_none());
@@ -324,7 +318,7 @@ mod tests {
 
     #[test]
     fn returns_none_for_non_dsml_text() {
-        assert!(parse_dsml_tool_call("plain text without any dsml tags").is_none());
+        assert!(parse_dsml_tool_call_raw("plain text without any dsml tags").is_none());
     }
 
     #[test]
@@ -335,7 +329,7 @@ mod tests {
             "</\u{ff5c}\u{ff5c}DSML\u{ff5c}\u{ff5c}invoke>",
         );
 
-        let (name, args) = parse_dsml_tool_call(text).expect("should parse");
+        let (name, args) = parse_dsml_tool_call_raw(text).expect("should parse");
         assert_eq!(name, "code_search");
         assert_eq!(args["count"], Value::Number(serde_json::Number::from(42)));
     }
@@ -347,7 +341,7 @@ mod tests {
             "</\u{ff5c}\u{ff5c}DSML\u{ff5c}\u{ff5c}invoke>",
         );
 
-        assert!(parse_dsml_tool_call(text).is_none());
+        assert!(parse_dsml_tool_call_raw(text).is_none());
     }
 
     // --- strip_dsml_markup tests ---

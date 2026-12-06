@@ -330,11 +330,6 @@ fn reason_clause(reason: &str) -> String {
     vtcode_commons::formatting::lowercase_leading_word(reason.trim().trim_end_matches(['.', '!', '?']).trim_end())
 }
 
-#[cfg(test)]
-pub(crate) fn blocked_turn_final_response(reason: &str) -> String {
-    format_blocked_turn_final_response(reason)
-}
-
 pub(super) fn ensure_blocked_turn_response(
     ctx: &mut TurnLoopContext<'_>,
     working_history: &mut Vec<uni::Message>,

@@ -106,27 +106,9 @@ impl ImprovementError {
         self.severity <= ImprovementSeverity::Error
     }
 
-    /// Format for logging
+    /// Format for logging using the canonical error display.
     pub fn to_log_entry(&self) -> String {
-        format!(
-            "[{}] {} - {} ({}{})",
-            match self.severity {
-                ImprovementSeverity::Warning => "WARN",
-                ImprovementSeverity::Error => "ERROR",
-                ImprovementSeverity::Critical => "CRIT",
-            },
-            self.operation,
-            self.context,
-            match self.kind {
-                ErrorKind::ScoringFailed => "scoring_failed",
-                ErrorKind::SelectionFailed => "selection_failed",
-                ErrorKind::ChainExecutionFailed => "chain_failed",
-                ErrorKind::CacheOperationFailed => "cache_failed",
-                ErrorKind::ConfigurationInvalid => "config_invalid",
-                _ => "unknown",
-            },
-            self.source_message.as_ref().map(|s| format!(": {s}")).unwrap_or_default()
-        )
+        self.to_string()
     }
 }
 
@@ -328,27 +310,14 @@ mod tests {
     }
 
     #[test]
-    fn test_error_logging() {
+    fn test_error_logging_preserves_display_context() {
         let err = ImprovementError::new(ErrorKind::SelectionFailed, "no candidates available", "select_tool")
             .with_source("context is empty");
 
         let log = err.to_log_entry();
+        assert_eq!(log, err.to_string());
         assert!(log.contains("ERROR"));
         assert!(log.contains("select_tool"));
-    }
-
-    #[test]
-    fn test_observability_sink() {
-        let sink = NoOpSink;
-        let event = ImprovementEvent {
-            event_type: EventType::ToolSelected,
-            component: "selector".to_string(),
-            message: "selected grep_file".to_string(),
-            metric: Some(0.95),
-            timestamp: 0,
-        };
-
-        // Should not panic
-        sink.record_event(event);
+        assert!(log.contains("context is empty"));
     }
 }
