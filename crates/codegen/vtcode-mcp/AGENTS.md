@@ -11,9 +11,9 @@
 | --------- | ----------------------------------------------------------- |
 | Client    | `client/`, `provider.rs`, `rmcp_client/`                    |
 | Transport | `rmcp_transport.rs`, `connection_pool.rs`                   |
-| Discovery | `tool_discovery.rs`, `tool_discovery_cache.rs`, `schema.rs` |
-| Types     | `types.rs`, `traits.rs`, `errors.rs`, `enhanced_config.rs`  |
-| Infra     | `conversion.rs`, `sandbox_context.rs`, `trust.rs`           |
+| Discovery | `tool_discovery.rs`                                         |
+| Types     | `types.rs`, `traits.rs`, `errors.rs`                        |
+| Infra     | `sandbox_context.rs`, `trust.rs`                            |
 | Utils     | `utils.rs`                                                  |
 
 ## Rules
@@ -23,7 +23,7 @@
 
 ## Gotchas
 
-- `enhanced_config.rs` uses `#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]`. `rmcp-reqwest` is a renamed `reqwest` with rustls features -- not the same as the workspace `reqwest`. `DEFAULT_ENV_VARS` is platform-conditional (`#[cfg(unix)]` / `#[cfg(windows)]`). `McpSandboxContext` is optional for unsandboxed `McpClient::new`; session setup must pass it through initial, pooled, and reconnect stdio launches, whose stderr is bounded and redacted.
+- `rmcp-reqwest` is a renamed `reqwest` with rustls features -- not the same as the workspace `reqwest`. `DEFAULT_ENV_VARS` is platform-conditional (`#[cfg(unix)]` / `#[cfg(windows)]`). `McpSandboxContext` is optional for unsandboxed `McpClient::new`; session setup must pass it through initial and pooled stdio launches, whose stderr is bounded and redacted. Providers are not reconnected mid-session.
 - HTTP OAuth token resolution must include the actual configured endpoint so a token cannot be reused for a different MCP resource; remote HTTP endpoints are rejected, and loopback HTTP is the only plaintext exception.
 - Server log notifications and endpoint diagnostics must be bounded and secret-redacted before tracing; never log raw payloads or URL userinfo/query/fragment.
 - `list_changed` refreshes are burst-coalesced and token-bucket limited; throttled notifications must retain a dirty bit for one refresh after refill.

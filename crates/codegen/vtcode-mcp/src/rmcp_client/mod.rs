@@ -98,7 +98,7 @@ pub(crate) fn auto_lifecycle_mode() -> ClientLifecycleMode {
 /// JSON-RPC error carries the non-correlated id `"server-error"`, surfacing in
 /// rmcp as `UncorrelatedErrorResponse { expected: 0, received: "server-error" }`
 /// with the real validation payload discarded. Capping here keeps every
-/// handshake path (`connect_server`, pool startup, `reconnect`) on a version
+/// handshake path (`connect_server`, pool startup) on a version
 /// legacy servers accept; negotiation can still settle lower.
 fn clamp_initialize_protocol_version(version: rmcp::model::ProtocolVersion) -> rmcp::model::ProtocolVersion {
     if version > stable_protocol_version() {
@@ -118,7 +118,7 @@ const LIST_CHANGED_REFILL_INTERVAL: Duration = Duration::from_secs(1);
 mod elicitation;
 
 use elicitation::{ElicitationClientService, LoggingClientHandler};
-
+#[cfg(test)]
 pub(crate) use elicitation::{build_elicitation_validator, directory_to_file_uri, validate_elicitation_payload};
 
 pub(crate) struct RmcpClient {
@@ -139,7 +139,7 @@ enum ClientState {
         service: Arc<RunningService<RoleClient, ElicitationClientService>>,
     },
     /// The underlying transport has disconnected (server crash, network loss).
-    /// The client can potentially be replaced by a new one via `McpProvider::reconnect()`.
+    /// Providers are not reconnected mid-session.
     Disconnected,
     Stopped,
 }
@@ -495,7 +495,7 @@ impl RmcpClient {
                 ClientState::Stopped => return Err(anyhow!("MCP client has been shut down")),
                 ClientState::Disconnected => {
                     return Err(anyhow!(
-                        "MCP client for {} is disconnected — use reconnect()",
+                        "MCP client for {} is disconnected; restart the session to reconnect",
                         handler.provider_name()
                     ));
                 }
@@ -623,13 +623,6 @@ impl RmcpClient {
             ClientState::Disconnected => Err(anyhow!("MCP client for '{}' has disconnected", self.provider_name)),
             ClientState::Stopped => Err(anyhow!("MCP client has been shut down")),
         }
-    }
-
-    /// Returns `true` when the client is in the `Ready` state and the
-    /// underlying transport has not been closed.
-    pub(super) async fn is_healthy(&self) -> bool {
-        let guard = self.state.lock().await;
-        matches!(&*guard, ClientState::Ready { service } if !service.is_closed())
     }
 
     pub(super) fn take_tool_list_changed(&self) -> bool {

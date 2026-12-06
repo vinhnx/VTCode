@@ -16,19 +16,18 @@ their native capabilities.
 
 ### Core Components
 
-**Location**: `crates/codegen/vtcode-core/src/mcp/`
+**Location**: `crates/codegen/vtcode-mcp/src/` (re-exported through `crates/codegen/vtcode-core/src/mcp/`)
 
 ```text
-mcp/
-├── mod.rs                    # Main MCP client and provider management
-├── cli.rs                    # MCP CLI commands and user interaction
-├── connection_pool.rs        # Connection management
-├── enhanced_config.rs        # Enhanced configuration handling
+src/
+├── lib.rs                    # Public surface and re-exports
+├── client/                   # McpClient: provider lifecycle and tool calls
+├── provider.rs               # Single provider connection
+├── connection_pool.rs        # Parallel provider startup
 ├── errors.rs                 # Error types and handling
+├── rmcp_client/              # rmcp protocol adapter, elicitation, logging
 ├── rmcp_transport.rs         # Transport layer (stdio, HTTP, child process)
-├── schema.rs                 # JSON schema validation
-├── tool_discovery.rs         # Tool discovery and caching
-└── tool_discovery_cache.rs   # Advanced caching
+└── tool_discovery.rs         # Tool discovery
 ```
 
 ### Key Abstractions

@@ -13,8 +13,8 @@ Includes connection pooling, tool discovery, and schema validation.
 | --------- | ----------------------------------------------------------- | ----------------------------------------- |
 | Client    | `client.rs`, `provider.rs`, `rmcp_client.rs`                | MCP client implementations                |
 | Transport | `rmcp_transport.rs`, `connection_pool.rs`                   | Transport layer and connection management |
-| Discovery | `tool_discovery.rs`, `tool_discovery_cache.rs`, `schema.rs` | Tool discovery and caching                |
-| Types     | `types.rs`, `traits.rs`, `errors.rs`, `enhanced_config.rs`  | Type definitions and configuration        |
+| Discovery | `tool_discovery.rs`                                         | Tool discovery                            |
+| Types     | `types.rs`, `traits.rs`, `errors.rs`                        | Type definitions                          |
 | Utils     | `utils.rs`                                                  | Utility functions                         |
 
 ## Key Components
@@ -25,15 +25,14 @@ The MCP client handles communication with MCP servers, including request/respons
 
 ### Connection Pool
 
-Connection pooling manages multiple MCP server connections efficiently, reducing overhead for repeated requests.
+`connection_pool.rs` starts configured providers in parallel with bounded concurrency and a per-provider connect
+timeout. Providers that disconnect mid-session are not reconnected.
 
 ### Tool Discovery
 
 Tool discovery automatically finds and catalogs available tools from MCP servers:
 
 - `tool_discovery.rs` — discovers tools from connected servers
-- `tool_discovery_cache.rs` — caches discovered tools for performance
-- `schema.rs` — tool schema validation
 
 ## Architecture Notes
 

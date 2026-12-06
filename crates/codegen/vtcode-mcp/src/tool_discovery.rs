@@ -93,25 +93,6 @@ pub struct ToolDiscovery {
     mcp_client: Arc<dyn crate::McpToolExecutor>,
 }
 
-fn group_results_by_provider_preserving_order(
-    tools: impl IntoIterator<Item = ToolDiscoveryResult>,
-) -> Vec<(String, Vec<ToolDiscoveryResult>)> {
-    let mut grouped: Vec<(String, Vec<ToolDiscoveryResult>)> = Vec::new();
-
-    for tool in tools {
-        let provider = tool.provider.clone();
-        if let Some((_, provider_tools)) =
-            grouped.iter_mut().find(|(existing_provider, _)| *existing_provider == provider)
-        {
-            provider_tools.push(tool);
-        } else {
-            grouped.push((provider, vec![tool]));
-        }
-    }
-
-    grouped
-}
-
 impl ToolDiscovery {
     /// Create a new tool discovery service.
     pub fn new(mcp_client: Arc<dyn crate::McpToolExecutor>) -> Self {
@@ -214,20 +195,6 @@ impl ToolDiscovery {
         }
 
         Ok(None)
-    }
-
-    /// List all available tools grouped by provider.
-    async fn list_tools_by_provider(&self) -> Result<Vec<(String, Vec<ToolDiscoveryResult>)>> {
-        let tools = self.mcp_client.list_mcp_tools().await?;
-
-        Ok(group_results_by_provider_preserving_order(tools.into_iter().map(|tool| ToolDiscoveryResult {
-            name: tool.name,
-            provider: tool.provider,
-            description: tool.description,
-            relevance_score: 1.0,
-            input_schema: None,
-            output_schema: None,
-        })))
     }
 
     /// Calculate relevance score for a tool against an already-normalized keyword.
@@ -353,38 +320,6 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn list_tools_by_provider_preserves_first_seen_provider_and_tool_order() {
-        let discovery = ToolDiscovery::new(Arc::new(MockMcpClient {
-            tools: vec![
-                mock_tool("gmail", "send_email", "Send an email."),
-                mock_tool("calendar", "create_event", "Create a calendar event."),
-                mock_tool("gmail", "read_email", "Read an email."),
-                mock_tool("docs", "search", "Search docs."),
-                mock_tool("calendar", "list_events", "List calendar events."),
-            ],
-        }));
-
-        let grouped = discovery.list_tools_by_provider().await.expect("grouped tools");
-
-        let providers = grouped.iter().map(|(provider, _)| provider.as_str()).collect::<Vec<_>>();
-        assert_eq!(providers, vec!["gmail", "calendar", "docs"]);
-
-        let tool_names = grouped
-            .into_iter()
-            .map(|(_, tools)| tools.into_iter().map(|tool| tool.name).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
-        assert_eq!(
-            tool_names,
-            vec![
-                vec!["send_email".to_string(), "read_email".to_string()],
-                vec!["create_event".to_string(), "list_events".to_string()],
-                vec!["search".to_string()],
-            ]
-        );
-    }
-
-    // Mock for testing
     #[derive(Default)]
     struct MockMcpClient {
         tools: Vec<McpToolInfo>,

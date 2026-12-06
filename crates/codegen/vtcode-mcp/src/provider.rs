@@ -26,7 +26,7 @@ use super::sandbox_context::resolve_provider_sandbox_context;
 use super::{McpClient, McpSandboxContext, RmcpClient};
 use super::{
     McpElicitationHandler, McpPromptDetail, McpPromptInfo, McpResourceData, McpResourceInfo, McpToolInfo,
-    TIMEZONE_ARGUMENT, apply_ui_extension_gate, build_headers, ensure_timezone_argument, schema_requires_field,
+    TIMEZONE_ARGUMENT, build_headers, ensure_timezone_argument, schema_requires_field,
 };
 
 pub struct McpProvider {
@@ -37,14 +37,7 @@ pub struct McpProvider {
     )]
     protocol_version: String,
     client: ArcSwap<RmcpClient>,
-    /// Stored config so we can reconnect after disconnection.
     config: McpProviderConfig,
-    /// Stored elicitation handler for reconnection.
-    elicitation_handler: Option<Arc<dyn McpElicitationHandler>>,
-    /// Whether to advertise the MCP Apps UI extension, retained for reconnects.
-    advertise_ui_apps: bool,
-    /// Sandbox inherited by stdio launches and reconnects.
-    sandbox_context: Option<McpSandboxContext>,
     pub(crate) semaphore: Arc<Semaphore>,
     caches: Mutex<ProviderCaches>,
     initialize_result: Mutex<Option<ServerPeerInfo>>,
@@ -62,7 +55,6 @@ impl McpProvider {
         config: McpProviderConfig,
         elicitation_handler: Option<Arc<dyn McpElicitationHandler>>,
         sandbox_context: Option<McpSandboxContext>,
-        advertise_ui_apps: bool,
     ) -> Result<Self> {
         if config.name.trim().is_empty() {
             return Err(anyhow!("MCP provider name cannot be empty"));
@@ -90,7 +82,7 @@ impl McpProvider {
                     working_dir,
                     Some(env),
                     elicitation_handler.clone(),
-                    sandbox_context.clone(),
+                    sandbox_context,
                 )
                 .await?;
                 (client, latest_protocol_version().to_string())
@@ -135,7 +127,7 @@ impl McpProvider {
                     &http.endpoint,
                     bearer_token,
                     headers,
-                    elicitation_handler.clone(),
+                    elicitation_handler,
                 )
                 .await?;
                 (client, http.protocol_version.clone())
@@ -147,9 +139,6 @@ impl McpProvider {
             protocol_version,
             client: ArcSwap::from_pointee(client),
             config,
-            elicitation_handler,
-            advertise_ui_apps,
-            sandbox_context,
             semaphore: Arc::new(Semaphore::new(max_requests)),
             caches: Mutex::new(ProviderCaches::default()),
             initialize_result: Mutex::new(None),
@@ -549,59 +538,6 @@ impl McpProvider {
         client.shutdown().await
     }
 
-    /// Returns `true` when the underlying transport is still connected and responsive.
-    pub(super) async fn is_healthy(&self) -> bool {
-        let client = self.client.load_full();
-        client.is_healthy().await
-    }
-
-    /// Attempt to re-establish the MCP connection using the stored configuration.
-    ///
-    /// This replaces the inner [`RmcpClient`] with a freshly connected one, then
-    /// re-initialises the provider (tools/resources/prompts caches are invalidated).
-    pub(super) async fn reconnect(
-        &self,
-        startup_timeout: Option<Duration>,
-        tool_timeout: Option<Duration>,
-        allowlist: &McpAllowListConfig,
-    ) -> Result<()> {
-        tracing::info!(provider = self.name.as_str(), "Attempting MCP reconnection");
-
-        // Shut down the old client (best-effort).
-        {
-            let old = self.client.load_full();
-            drop(old.shutdown().await);
-        }
-
-        // Create a fresh client from the stored config.
-        let new_provider = McpProvider::connect(
-            self.config.clone(),
-            self.elicitation_handler.clone(),
-            self.sandbox_context.clone(),
-            self.advertise_ui_apps,
-        )
-        .await
-        .with_context(|| format!("MCP reconnect failed for provider '{}'", self.name))?;
-
-        // Swap inner client.
-        {
-            let new_client = new_provider.client.load_full();
-            self.client.store(new_client);
-        }
-
-        // Invalidate all caches before re-initialisation.
-        self.invalidate_caches();
-
-        // Re-initialise (handshake + tool refresh).
-        let init_params = build_reconnect_initialize_params(self.advertise_ui_apps);
-        self.initialize(init_params, startup_timeout, tool_timeout, allowlist)
-            .await
-            .with_context(|| format!("MCP re-initialization failed for provider '{}'", self.name))?;
-
-        tracing::info!(provider = self.name.as_str(), "MCP reconnection successful");
-        Ok(())
-    }
-
     fn filter_tools(&self, tools: Vec<Tool>, allowlist: &McpAllowListConfig) -> Vec<McpToolInfo> {
         filter_tools_sorted(&self.name, tools, allowlist)
     }
@@ -613,14 +549,6 @@ impl McpProvider {
     fn filter_prompts(&self, prompts: Vec<Prompt>, allowlist: &McpAllowListConfig) -> Vec<McpPromptInfo> {
         filter_prompts_sorted(&self.name, prompts, allowlist)
     }
-}
-
-/// Build initialize params for a provider reconnect, retaining the UI advertisement.
-fn build_reconnect_initialize_params(advertise_ui_apps: bool) -> InitializeRequestParams {
-    let mut capabilities = rmcp::model::ClientCapabilities::default();
-    apply_ui_extension_gate(&mut capabilities, advertise_ui_apps);
-    InitializeRequestParams::new(capabilities, super::utils::build_client_implementation())
-        .with_protocol_version(latest_protocol_version())
 }
 
 // Servers may reorder lists between calls; a stable order keeps LLM prompt-cache prefixes valid.

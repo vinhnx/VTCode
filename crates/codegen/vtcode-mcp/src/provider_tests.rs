@@ -111,7 +111,7 @@ async fn stdio_provider(name: &str) -> super::McpProvider {
         }),
         ..McpProviderConfig::default()
     };
-    super::McpProvider::connect(config, None, None, false)
+    super::McpProvider::connect(config, None, None)
         .await
         .expect("stdio provider connects")
 }
@@ -126,7 +126,7 @@ async fn http_provider(name: &str, handshake: McpHttpHandshakeMode) -> super::Mc
         }),
         ..McpProviderConfig::default()
     };
-    super::McpProvider::connect(config, None, None, false)
+    super::McpProvider::connect(config, None, None)
         .await
         .expect("http provider connects")
 }
@@ -146,7 +146,7 @@ async fn connect_rejects_sandbox_overrides_without_session_context() {
         max_memory_mb: Some(256),
         ..McpSandboxOverrideConfig::default()
     });
-    let err = super::McpProvider::connect(config, None, None, false)
+    let err = super::McpProvider::connect(config, None, None)
         .await
         .err()
         .expect("overrides without session context must fail before spawn");
@@ -227,35 +227,4 @@ fn filtered_catalogs_are_sorted_regardless_of_server_order() {
         .map(|prompt| prompt.name)
         .collect();
     assert_eq!(sorted_prompts, ["Explain", "review", "review2"]);
-}
-
-#[test]
-fn reconnect_initialize_params_gate_ui_extension_on_flag() {
-    let advertised = super::build_reconnect_initialize_params(true);
-    assert!(
-        advertised
-            .capabilities
-            .extensions
-            .as_ref()
-            .is_some_and(|extensions| extensions.contains_key("io.modelcontextprotocol/ui")),
-    );
-    let silent = super::build_reconnect_initialize_params(false);
-    assert_eq!(silent.capabilities.extensions, None);
-}
-
-#[tokio::test]
-async fn connect_retains_ui_advertisement_flag_for_reconnects() {
-    let config = McpProviderConfig {
-        name: "flagged".to_string(),
-        transport: McpTransportConfig::Stdio(McpStdioServerConfig {
-            command: "true".to_string(),
-            args: Vec::new(),
-            working_directory: None,
-        }),
-        ..McpProviderConfig::default()
-    };
-    let provider = super::McpProvider::connect(config, None, None, true)
-        .await
-        .expect("stdio provider connects");
-    assert!(provider.advertise_ui_apps);
 }

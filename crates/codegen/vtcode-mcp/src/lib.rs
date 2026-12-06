@@ -1,8 +1,6 @@
 #![allow(
     clippy::large_futures,
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 //! Model Context Protocol (MCP) client management.
@@ -21,16 +19,12 @@
 
 mod client;
 pub mod connection_pool;
-pub(crate) mod conversion;
-pub mod enhanced_config;
 pub mod errors;
 mod provider;
 mod rmcp_client;
 pub mod rmcp_transport;
 mod sandbox_context;
-pub(crate) mod schema;
 pub mod tool_discovery;
-pub mod tool_discovery_cache;
 pub mod traits;
 pub mod trust;
 pub mod types;
@@ -38,9 +32,6 @@ pub(crate) mod utils;
 
 pub use client::McpClient;
 
-pub(crate) use connection_pool::{
-    ConnectionPoolStats, McpConnectionPool, McpPoolError, PooledMcpManager, PooledMcpStats,
-};
 pub use errors::{
     ErrorCode, McpResult, configuration_error, initialization_timeout, provider_not_found, provider_unavailable,
     schema_invalid, tool_invocation_failed, tool_not_found,
@@ -51,20 +42,19 @@ pub use rmcp_transport::{
     HttpTransport, create_http_transport, create_stdio_transport, create_stdio_transport_with_stderr,
 };
 pub use sandbox_context::McpSandboxContext;
-pub(crate) use schema::{validate_against_schema, validate_tool_input};
 pub use tool_discovery::{DetailLevel, ToolDiscovery, ToolDiscoveryResult};
 pub use traits::{McpElicitationHandler, McpToolExecutor};
 pub use trust::{MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES, render_untrusted_mcp_description};
 pub use types::{
-    FileParamSchemaEntry, FileUploadResult, MCP_APP_DISCLOSURE_KEY, MCP_APP_SUPPRESSED_KEY, MCP_UI_EXTENSION_ID,
+    FileParamSchemaEntry, MCP_APP_DISCLOSURE_KEY, MCP_APP_SUPPRESSED_KEY, MCP_UI_EXTENSION_ID,
     MCP_UI_RESOURCE_MIME_TYPE, MCP_UI_RESOURCE_SCHEME, McpAppDisclosure, McpClientStatus, McpElicitationRequest,
     McpElicitationResponse, McpPromptDetail, McpPromptInfo, McpResourceData, McpResourceInfo, McpToolInfo,
     McpToolVisibility, McpUiResourceMeta, McpUiToolMeta, OPENAI_FILE_PARAMS_META_KEY, OPENAI_FILE_PARAMS_VALUE,
-    ProvidedFilePayload, disclose_app_resource, parse_ui_resource_meta,
+    disclose_app_resource, parse_ui_resource_meta,
 };
 pub(crate) use utils::{
-    LOCAL_TIMEZONE_ENV_VAR, TIMEZONE_ARGUMENT, TZ_ENV_VAR, apply_ui_extension_gate, build_headers,
-    detect_local_timezone, ensure_timezone_argument, reject_unsupported_ui_apps_tier, schema_requires_field,
+    TIMEZONE_ARGUMENT, apply_ui_extension_gate, build_headers, ensure_timezone_argument,
+    reject_unsupported_ui_apps_tier, schema_requires_field,
 };
 
 use anyhow::{Result, anyhow};
@@ -480,7 +470,7 @@ mod tests {
             sandbox: None,
         };
 
-        let provider = McpProvider::connect(config, None, None, false).await.unwrap();
+        let provider = McpProvider::connect(config, None, None).await.unwrap();
         assert_eq!(provider.semaphore.available_permits(), 1);
     }
 

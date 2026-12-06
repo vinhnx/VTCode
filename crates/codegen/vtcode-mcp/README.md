@@ -22,15 +22,12 @@ implementations.
 | Module                 | Purpose                                              |
 | ---------------------- | ---------------------------------------------------- |
 | `client`               | MCP client lifecycle and provider management         |
-| `connection_pool`      | Connection pooling for MCP providers                 |
-| `enhanced_config`      | Enhanced MCP configuration with validation           |
+| `connection_pool`      | Parallel provider startup with bounded concurrency   |
 | `errors`               | MCP-specific error types                             |
 | `provider`             | MCP provider connection and interaction              |
 | `rmcp_client`          | Low-level rmcp protocol adapter                      |
 | `rmcp_transport`       | HTTP and stdio transport layers                      |
-| `schema`               | JSON Schema validation for tool inputs               |
 | `tool_discovery`       | Dynamic tool discovery from MCP providers            |
-| `tool_discovery_cache` | Caching for discovered tools                         |
 | `traits`               | `McpToolExecutor` and `McpElicitationHandler` traits |
 | `types`                | MCP protocol types (tools, prompts, resources)       |
 | `utils`                | Timezone injection, header building, schema helpers  |
@@ -39,7 +36,6 @@ implementations.
 
 - `McpClient` -- manage MCP providers and invoke tools
 - `McpProvider` -- single provider connection
-- `McpConnectionPool` / `PooledMcpManager` -- connection pooling
 - `ToolDiscovery` / `ToolDiscoveryResult` -- dynamic tool discovery
 - `McpToolExecutor` / `McpElicitationHandler` -- trait interfaces
 - `validate_mcp_config` -- configuration validation

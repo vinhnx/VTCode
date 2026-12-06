@@ -58,7 +58,6 @@ impl McpClient {
             provider_config.clone(),
             self.elicitation_handler.clone(),
             self.sandbox_context.clone(),
-            self.config.ui.apps.advertises_ui_extension(),
         )
         .await
         .with_context(|| format!("Failed to connect to MCP provider '{}'", provider_config.name))?;

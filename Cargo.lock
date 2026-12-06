@@ -12677,7 +12677,6 @@ dependencies = [
  "url",
  "vtcode-commons",
  "vtcode-config",
- "vtcode-llm",
  "vtcode-safety",
  "vtcode-utility-tool-specs",
 ]

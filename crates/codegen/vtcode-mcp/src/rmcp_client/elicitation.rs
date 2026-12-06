@@ -229,6 +229,7 @@ fn redacted_mcp_log_payload(payload: &Value) -> Value {
     redacted
 }
 
+#[cfg(test)]
 fn sanitize_mcp_log_payload(payload: &Value) -> String {
     sanitize_provider_diagnostic(redacted_mcp_log_payload(payload).to_string())
 }

@@ -39,6 +39,7 @@ impl ErrorCode {
     }
 
     /// Get human-readable error name
+    #[cfg(test)]
     fn name(&self) -> &'static str {
         match self {
             Self::ToolNotFound => "ToolNotFound",

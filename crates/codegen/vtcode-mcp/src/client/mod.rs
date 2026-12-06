@@ -2,7 +2,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
 use chrono::Utc;
 use parking_lot::RwLock;
-use rmcp::model::{CallToolResult, ClientCapabilities, InitializeRequestParams, RootsCapabilities};
+use rmcp::model::CallToolResult;
 use rustc_hash::FxHashMap;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -16,8 +16,8 @@ use vtcode_config::mcp::{McpAllowListConfig, McpClientConfig, McpProviderConfig,
 use super::McpSandboxContext;
 use super::{
     McpClientStatus, McpElicitationHandler, McpPromptDetail, McpPromptInfo, McpProvider, McpResourceData,
-    McpResourceInfo, McpToolExecutor, McpToolInfo, apply_ui_extension_gate, format_tool_markdown,
-    reject_unsupported_ui_apps_tier, sanitize_filename,
+    McpResourceInfo, McpToolExecutor, McpToolInfo, format_tool_markdown, reject_unsupported_ui_apps_tier,
+    sanitize_filename,
 };
 use crate::connection_pool::McpConnectionPool;
 
