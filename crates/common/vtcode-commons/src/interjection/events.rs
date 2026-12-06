@@ -27,11 +27,11 @@ impl<E> EventQueue<E> {
         Self { events: Arc::new(Mutex::new(Vec::new())) }
     }
 
-    pub(crate) fn push(&self, event: E) {
+    pub fn push(&self, event: E) {
         self.lock().push(event);
     }
 
-    fn push_capped(&self, event: E, max: usize) {
+    pub fn push_capped(&self, event: E, max: usize) {
         let mut q = self.lock();
         q.push(event);
         if q.len() > max {
@@ -40,26 +40,26 @@ impl<E> EventQueue<E> {
         }
     }
 
-    fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.lock().len()
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.lock().is_empty()
     }
 
-    fn drain_matching(&self, take: impl Fn(&E) -> bool) -> Vec<E> {
+    pub fn drain_matching(&self, take: impl Fn(&E) -> bool) -> Vec<E> {
         let mut q = self.lock();
         let (matched, kept): (Vec<E>, Vec<E>) = std::mem::take(&mut *q).into_iter().partition(|e| take(e));
         *q = kept;
         matched
     }
 
-    pub(crate) fn drain_all(&self) -> Vec<E> {
+    pub fn drain_all(&self) -> Vec<E> {
         std::mem::take(&mut *self.lock())
     }
 
-    fn clear(&self) {
+    pub fn clear(&self) {
         self.lock().clear();
     }
 
@@ -69,7 +69,7 @@ impl<E> EventQueue<E> {
 }
 
 impl<E: Clone> EventQueue<E> {
-    fn snapshot(&self) -> Vec<E> {
+    pub fn snapshot(&self) -> Vec<E> {
         self.lock().clone()
     }
 }

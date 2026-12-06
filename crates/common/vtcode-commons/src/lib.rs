@@ -1,8 +1,6 @@
 #![allow(
     missing_docs,
     clippy::expect_used,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 //! Shared primitives and helper types reused across VT Code crates.
@@ -119,7 +117,7 @@ pub use error_category::{
     is_retryable_llm_error_message,
 };
 pub use errors::{DisplayErrorFormatter, ErrorFormatter, ErrorReporter, MultiErrors, NoopErrorReporter};
-pub(crate) use interjection::{
+pub use interjection::{
     EventQueue, FormattedInterjection, InterjectionBuffer, LARGE_PROMPT_THRESHOLD, PendingInterjection,
     drain_formatted, format_interjection, user_query,
 };

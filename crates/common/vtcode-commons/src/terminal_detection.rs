@@ -406,7 +406,7 @@ impl TerminalType {
     }
 
     /// Check if terminal requires manual setup (vs automatic config).
-    fn requires_manual_setup(&self) -> bool {
+    pub fn requires_manual_setup(&self) -> bool {
         self.should_offer_terminal_setup()
     }
 }

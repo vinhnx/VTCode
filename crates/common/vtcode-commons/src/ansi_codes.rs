@@ -539,10 +539,10 @@ pub fn cursor_to(row: u16, col: u16) -> String {
 /// Build a portable in-place redraw prefix (`CR` + `EL2`).
 ///
 /// This is the common CLI pattern for one-line progress updates.
-const REDRAW_LINE_PREFIX: &str = "\r\x1b[2K";
+pub const REDRAW_LINE_PREFIX: &str = "\r\x1b[2K";
 
 #[inline]
-fn redraw_line_prefix() -> &'static str {
+pub fn redraw_line_prefix() -> &'static str {
     REDRAW_LINE_PREFIX
 }
 
@@ -550,7 +550,7 @@ fn redraw_line_prefix() -> &'static str {
 ///
 /// Equivalent to: `\\r\\x1b[2K{content}`.
 #[inline]
-fn format_redraw_line(content: &str) -> String {
+pub fn format_redraw_line(content: &str) -> String {
     format!("{}{}", redraw_line_prefix(), content)
 }
 

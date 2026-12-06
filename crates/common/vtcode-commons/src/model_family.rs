@@ -141,7 +141,7 @@ impl ModelFamily {
     }
 
     /// Get the explicitly configured legacy auto-compact token limit.
-    fn auto_compact_token_limit(&self) -> Option<i64> {
+    pub fn auto_compact_token_limit(&self) -> Option<i64> {
         self.auto_compact_token_limit
     }
 
@@ -151,7 +151,7 @@ impl ModelFamily {
     }
 
     /// Check if this family supports a specific feature
-    fn supports_feature(&self, feature: &str) -> bool {
+    pub fn supports_feature(&self, feature: &str) -> bool {
         match feature {
             "reasoning" | "thinking" => self.supports_thinking,
             "tool_use" | "tools" => self.supports_tool_use,

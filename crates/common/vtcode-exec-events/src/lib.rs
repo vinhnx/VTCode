@@ -1,7 +1,5 @@
 #![allow(
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 //! Structured execution telemetry events shared across VT Code crates.

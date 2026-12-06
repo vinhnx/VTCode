@@ -178,7 +178,7 @@ impl<E> MultiErrors<E> {
     }
 
     /// Extend the collection with multiple errors.
-    fn extend(&mut self, iter: impl IntoIterator<Item = E>) {
+    pub fn extend(&mut self, iter: impl IntoIterator<Item = E>) {
         self.errors.extend(iter);
     }
 
@@ -196,7 +196,7 @@ impl<E> MultiErrors<E> {
 
     /// Consume the collector and return the underlying error vector.
     #[must_use]
-    fn into_inner(self) -> Vec<E> {
+    pub fn into_inner(self) -> Vec<E> {
         self.errors
     }
 

@@ -158,25 +158,25 @@ impl Usage {
     }
 
     #[inline]
-    fn is_cache_hit(&self) -> Option<bool> {
+    pub fn is_cache_hit(&self) -> Option<bool> {
         self.has_any_cache_metrics().then(|| self.cache_read_tokens_or_fallback() > 0)
     }
 
     #[inline]
-    fn is_cache_miss(&self) -> Option<bool> {
+    pub fn is_cache_miss(&self) -> Option<bool> {
         self.has_any_cache_metrics()
             .then(|| self.cache_creation_tokens_or_zero() > 0 && self.cache_read_tokens_or_fallback() == 0)
     }
 
     #[inline]
-    fn total_cache_tokens(&self) -> u32 {
+    pub fn total_cache_tokens(&self) -> u32 {
         let read = self.cache_read_tokens_or_fallback();
         let creation = self.cache_creation_tokens_or_zero();
         read + creation
     }
 
     #[inline]
-    fn cache_savings_ratio(&self) -> Option<f64> {
+    pub fn cache_savings_ratio(&self) -> Option<f64> {
         if !self.has_cache_read_metric() {
             return None;
         }

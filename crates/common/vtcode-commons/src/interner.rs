@@ -101,7 +101,7 @@ impl StringInterner {
     }
 
     /// Get the StringId for a byte string without interning it.
-    fn get_bytes_id(&self, s: &[u8]) -> Option<StringId> {
+    pub fn get_bytes_id(&self, s: &[u8]) -> Option<StringId> {
         let hash = Self::hash_bytes(s);
         if let Some(ids) = self.lookup.get(&hash) {
             for &id in ids {
@@ -115,7 +115,7 @@ impl StringInterner {
 
     /// Get the StringId for a UTF-8 string without interning it.
     #[inline]
-    fn get_id(&self, s: &str) -> Option<StringId> {
+    pub fn get_id(&self, s: &str) -> Option<StringId> {
         self.get_bytes_id(s.as_bytes())
     }
 
@@ -138,7 +138,7 @@ impl StringInterner {
 
     /// Number of interned strings.
     #[inline]
-    fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.offsets.len()
     }
 

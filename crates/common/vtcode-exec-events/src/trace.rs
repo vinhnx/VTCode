@@ -102,7 +102,7 @@ impl TraceRecord {
     }
 
     /// Create a trace record for a specific git revision.
-    fn for_git_revision(revision: impl Into<String>) -> Self {
+    pub fn for_git_revision(revision: impl Into<String>) -> Self {
         let mut trace = Self::new();
         trace.vcs = Some(VcsInfo::git(revision));
         trace
@@ -352,7 +352,7 @@ impl TraceRange {
     }
 
     /// Compute and set content hash from content using MurmurHash3.
-    fn with_content_hash(mut self, content: &str) -> Self {
+    pub fn with_content_hash(mut self, content: &str) -> Self {
         let hash = compute_content_hash(content);
         self.content_hash = Some(hash);
         self

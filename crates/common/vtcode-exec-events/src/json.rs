@@ -7,7 +7,7 @@ pub fn to_value(event: &ThreadEvent) -> serde_json::Result<serde_json::Value> {
 }
 
 /// Serializes an event into a JSON string.
-pub(crate) fn to_string(event: &ThreadEvent) -> serde_json::Result<String> {
+pub fn to_string(event: &ThreadEvent) -> serde_json::Result<String> {
     serde_json::to_string(event)
 }
 
@@ -17,11 +17,11 @@ pub fn from_str(payload: &str) -> serde_json::Result<ThreadEvent> {
 }
 
 /// Serializes a [`VersionedThreadEvent`] wrapper.
-pub(crate) fn versioned_to_string(event: &ThreadEvent) -> serde_json::Result<String> {
+pub fn versioned_to_string(event: &ThreadEvent) -> serde_json::Result<String> {
     serde_json::to_string(&VersionedThreadEvent::new(event.clone()))
 }
 
 /// Deserializes a [`VersionedThreadEvent`] wrapper.
-pub(crate) fn versioned_from_str(payload: &str) -> serde_json::Result<VersionedThreadEvent> {
+pub fn versioned_from_str(payload: &str) -> serde_json::Result<VersionedThreadEvent> {
     serde_json::from_str(payload)
 }

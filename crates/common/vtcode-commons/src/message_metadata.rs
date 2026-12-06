@@ -166,7 +166,7 @@ impl MessageMetadata {
     }
 
     /// Mark this message as compressed, recording the original and new token counts.
-    fn mark_compressed(&mut self, original_tokens: usize, compressed_tokens: usize) {
+    pub fn mark_compressed(&mut self, original_tokens: usize, compressed_tokens: usize) {
         self.compression_status = CompressionStatus::Compressed {
             original_token_count: original_tokens,
             summary_token_count: compressed_tokens,
@@ -175,7 +175,7 @@ impl MessageMetadata {
     }
 
     /// Mark this message as summarized.
-    fn mark_summarized(&mut self, original_tokens: usize, summary_tokens: usize) {
+    pub fn mark_summarized(&mut self, original_tokens: usize, summary_tokens: usize) {
         self.compression_status = CompressionStatus::Summarized {
             original_token_count: original_tokens,
             summary_token_count: summary_tokens,
@@ -184,13 +184,13 @@ impl MessageMetadata {
     }
 
     /// Set the importance score (clamped to [0.0, 1.0]).
-    fn set_importance(&mut self, score: f64) {
+    pub fn set_importance(&mut self, score: f64) {
         self.importance_score = score.clamp(0.0, 1.0);
     }
 
     /// Returns the original (pre-compression) token count, or the current count
     /// if the message was never compressed.
-    fn original_token_count(&self) -> usize {
+    pub fn original_token_count(&self) -> usize {
         match self.compression_status {
             CompressionStatus::Uncompressed => self.estimated_tokens,
             CompressionStatus::Compressed { original_token_count, .. }
@@ -200,7 +200,7 @@ impl MessageMetadata {
     }
 
     /// Returns the effective (post-compression) token count.
-    fn effective_token_count(&self) -> usize {
+    pub fn effective_token_count(&self) -> usize {
         match self.compression_status {
             CompressionStatus::Uncompressed => self.estimated_tokens,
             CompressionStatus::Compressed { summary_token_count, .. }

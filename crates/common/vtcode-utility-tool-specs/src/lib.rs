@@ -1,7 +1,5 @@
 #![allow(
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 
@@ -37,7 +35,7 @@ pub use mcp_tool::{
 };
 pub use responses_api::{FreeformTool, FreeformToolFormat, ResponsesApiTool};
 pub use structured_items::{MESSAGE_USER_MAX_TEXT_CHARS, message_user_parameters, record_decision_parameters};
-pub(crate) use tool_kind::{CanonicalToolMeta, TokenBucket, ToolKind, ToolNamespace};
+pub use tool_kind::{CanonicalToolMeta, TokenBucket, ToolKind, ToolNamespace};
 
 pub const SEMANTIC_ANCHOR_GUIDANCE: &str =
     "Prefer stable semantic @@ anchors such as function, class, method, or impl names.";

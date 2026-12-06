@@ -74,7 +74,7 @@ pub struct SnapshotDelta {
 ///
 /// Files larger than `max_file_bytes` are fingerprinted by size + mtime only
 /// (the head hash is set to 0) to keep capture O(files) rather than O(bytes).
-fn capture(workspace: &Path, max_file_bytes: u64) -> io::Result<WorkspaceSnapshot> {
+pub fn capture(workspace: &Path, max_file_bytes: u64) -> io::Result<WorkspaceSnapshot> {
     let mut files = BTreeMap::new();
     collect(workspace, workspace, max_file_bytes, &mut files)?;
     Ok(WorkspaceSnapshot { files, captured_at: now_rfc3339() })
@@ -155,12 +155,12 @@ pub fn diff(old: &WorkspaceSnapshot, new: &WorkspaceSnapshot) -> SnapshotDelta {
 
 /// Whether the delta indicates meaningful environment drift.
 #[must_use]
-fn is_drift(delta: &SnapshotDelta) -> bool {
+pub fn is_drift(delta: &SnapshotDelta) -> bool {
     !delta.added.is_empty() || !delta.changed.is_empty() || !delta.removed.is_empty()
 }
 
 /// Persist a snapshot as JSON (e.g. as a session derived view).
-fn save_json(snapshot: &WorkspaceSnapshot, path: &Path) -> io::Result<()> {
+pub fn save_json(snapshot: &WorkspaceSnapshot, path: &Path) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -169,7 +169,7 @@ fn save_json(snapshot: &WorkspaceSnapshot, path: &Path) -> io::Result<()> {
 }
 
 /// Load a previously persisted snapshot.
-fn load_json(path: &Path) -> io::Result<WorkspaceSnapshot> {
+pub fn load_json(path: &Path) -> io::Result<WorkspaceSnapshot> {
     let bytes = std::fs::read(path)?;
     serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }

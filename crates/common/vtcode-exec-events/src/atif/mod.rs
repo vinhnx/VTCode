@@ -147,7 +147,7 @@ pub struct Step {
 
 impl Step {
     /// Create a user step.
-    fn user(step_id: u64, message: impl Into<String>) -> Self {
+    pub fn user(step_id: u64, message: impl Into<String>) -> Self {
         Self {
             step_id,
             timestamp: Some(Utc::now().to_rfc3339()),

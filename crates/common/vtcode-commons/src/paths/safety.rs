@@ -94,6 +94,7 @@ fn matches_critical_prefix(path: &str, prefix: &str) -> bool {
 /// drive, so compare normalized, drive-prefix-stripped components rather than
 /// a hardcoded `c:\...` string prefix. Kept platform-agnostic so the logic can
 /// be regression-tested on any host.
+#[cfg(any(windows, test))]
 fn is_windows_critical_path(path: &str) -> bool {
     let normalized = path.replace('/', "\\").to_lowercase();
     let without_extended = normalized.strip_prefix("\\\\?\\").unwrap_or(&normalized);

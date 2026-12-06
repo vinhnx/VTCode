@@ -150,6 +150,7 @@ impl ErrorCategory {
 
     /// Whether this error is an LLM argument mistake (should not count toward
     /// circuit breaker thresholds).
+    #[cfg(test)]
     #[inline]
     #[must_use]
     const fn is_llm_mistake(&self) -> bool {

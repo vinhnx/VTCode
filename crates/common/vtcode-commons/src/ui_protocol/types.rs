@@ -6,8 +6,6 @@
 //! Pure data types with no dependencies beyond `std` and the canonical event
 //! contract for shared status spellings.
 
-use std::str::FromStr as _;
-
 /// Message kind tag for inline transcript lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InlineMessageKind {
