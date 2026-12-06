@@ -21,4 +21,5 @@ pub(super) use vtcode_commons::canonicalize;
 mod budget_hooks;
 mod cache_preflight;
 mod planning_permissions;
+mod safety_admission;
 mod shell_stream;
