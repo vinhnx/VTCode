@@ -139,11 +139,6 @@ impl A2aServerState {
     pub fn auth_token(&self) -> &str {
         self.auth_token.as_str()
     }
-
-    /// Create a server state with default settings for VT Code
-    fn vtcode_default(base_url: impl Into<String>) -> Self {
-        Self::new(TaskManager::new(), AgentCard::vtcode_default(base_url))
-    }
 }
 
 // ============================================================================
@@ -593,7 +588,7 @@ mod tests {
 
     #[test]
     fn test_server_state_creation() {
-        let state = A2aServerState::vtcode_default("http://localhost:8080");
+        let state = A2aServerState::new(TaskManager::new(), AgentCard::vtcode_default("http://localhost:8080"));
         assert_eq!(state.agent_card.name, "vtcode-agent");
     }
 
@@ -621,7 +616,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_server_state_with_broadcast() {
-        let state = A2aServerState::vtcode_default("http://localhost:8080");
+        let state = A2aServerState::new(TaskManager::new(), AgentCard::vtcode_default("http://localhost:8080"));
 
         // Verify broadcast channel works
         let mut rx = state.event_tx.subscribe();

@@ -145,16 +145,6 @@ impl AgentCard {
         self.skills.push(skill);
         self
     }
-
-    /// Check if streaming is supported
-    fn supports_streaming(&self) -> bool {
-        self.capabilities.as_ref().map(|c| c.streaming).unwrap_or(false)
-    }
-
-    /// Check if push notifications are supported
-    fn supports_push_notifications(&self) -> bool {
-        self.capabilities.as_ref().map(|c| c.push_notifications).unwrap_or(false)
-    }
 }
 
 /// Agent provider/organization details
@@ -190,16 +180,6 @@ impl AgentCapabilities {
     pub fn with_streaming() -> Self {
         Self { streaming: true, ..Default::default() }
     }
-
-    /// Create capabilities with all features enabled
-    fn full() -> Self {
-        Self {
-            streaming: true,
-            push_notifications: true,
-            state_transition_history: true,
-            extensions: Vec::new(),
-        }
-    }
 }
 
 /// A specific capability/skill of an agent
@@ -227,39 +207,6 @@ pub struct AgentSkill {
     output_modes: Option<Vec<String>>,
 }
 
-impl AgentSkill {
-    /// Create a new skill
-    fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
-        Self {
-            id: id.into(),
-            name: name.into(),
-            description: None,
-            tags: Vec::new(),
-            examples: Vec::new(),
-            input_modes: None,
-            output_modes: None,
-        }
-    }
-
-    /// Add a description
-    fn with_description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
-        self
-    }
-
-    /// Add tags
-    fn with_tags(mut self, tags: Vec<String>) -> Self {
-        self.tags = tags;
-        self
-    }
-
-    /// Add an example
-    fn add_example(mut self, example: SkillExample) -> Self {
-        self.examples.push(example);
-        self
-    }
-}
-
 /// Example input/output for a skill
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillExample {
@@ -267,13 +214,6 @@ pub struct SkillExample {
     input: String,
     /// Example output
     output: String,
-}
-
-impl SkillExample {
-    /// Create a new example
-    fn new(input: impl Into<String>, output: impl Into<String>) -> Self {
-        Self { input: input.into(), output: output.into() }
-    }
 }
 
 /// Agent Card signature for verification
@@ -303,8 +243,9 @@ mod tests {
         let card = AgentCard::vtcode_default("http://localhost:8080");
         assert_eq!(card.name, "vtcode-agent");
         assert_eq!(card.url, "http://localhost:8080");
-        assert!(card.supports_streaming());
-        assert!(!card.supports_push_notifications());
+        let capabilities = card.capabilities.as_ref().expect("vtcode card declares capabilities");
+        assert!(capabilities.streaming);
+        assert!(!capabilities.push_notifications);
     }
 
     #[test]
@@ -313,28 +254,5 @@ mod tests {
         let json = serde_json::to_string_pretty(&card).expect("serialize");
         assert!(json.contains("\"protocolVersion\""));
         assert!(json.contains("vtcode-agent"));
-    }
-
-    #[test]
-    fn test_agent_skill() {
-        let skill = AgentSkill::new("code-gen", "Code Generation")
-            .with_description("Generate code from natural language")
-            .with_tags(vec!["coding".to_string(), "generation".to_string()])
-            .add_example(SkillExample::new(
-                "Create a Python function to sort a list",
-                "def sort_list(items): return sorted(items)",
-            ));
-
-        assert_eq!(skill.id, "code-gen");
-        assert_eq!(skill.tags.len(), 2);
-        assert_eq!(skill.examples.len(), 1);
-    }
-
-    #[test]
-    fn test_capabilities() {
-        let caps = AgentCapabilities::full();
-        assert!(caps.streaming);
-        assert!(caps.push_notifications);
-        assert!(caps.state_transition_history);
     }
 }

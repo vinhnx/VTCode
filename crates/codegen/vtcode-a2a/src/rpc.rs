@@ -129,11 +129,13 @@ impl JsonRpcResponse {
     }
 
     /// Check if this is a success response
+    #[cfg(test)]
     fn is_success(&self) -> bool {
         self.result.is_some() && self.error.is_none()
     }
 
     /// Check if this is an error response
+    #[cfg(test)]
     fn is_error(&self) -> bool {
         self.error.is_some()
     }
@@ -193,6 +195,7 @@ impl JsonRpcError {
     }
 
     /// Create a task not found error
+    #[cfg(test)]
     fn task_not_found(task_id: impl Into<String>) -> Self {
         Self::from_code(A2aErrorCode::TaskNotFound, format!("Task not found: {}", task_id.into()))
     }
@@ -466,6 +469,7 @@ impl StreamingEvent {
     }
 
     /// Get the context ID if present
+    #[cfg(test)]
     fn context_id(&self) -> Option<&str> {
         match self {
             StreamingEvent::Message { context_id, .. } => context_id.as_deref(),

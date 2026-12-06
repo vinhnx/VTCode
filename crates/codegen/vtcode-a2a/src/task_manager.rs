@@ -9,7 +9,9 @@ use tokio::sync::RwLock;
 
 use super::errors::{A2aError, A2aResult};
 use super::rpc::{ListTasksParams, ListTasksResult, TaskPushNotificationConfig};
-use super::types::{Artifact, Message, Task, TaskState, TaskStatus};
+#[cfg(test)]
+use super::types::Artifact;
+use super::types::{Message, Task, TaskState, TaskStatus};
 use super::webhook::parse_webhook_url;
 
 /// A2A Task Manager - handles task creation, updates, and queries
@@ -28,6 +30,9 @@ struct TaskManagerState {
     webhook_configs: HashMap<String, TaskPushNotificationConfig>,
 }
 
+/// Tasks kept before completed ones are evicted.
+const DEFAULT_MAX_TASKS: usize = 1000;
+
 impl Default for TaskManager {
     fn default() -> Self {
         Self::new()
@@ -35,12 +40,9 @@ impl Default for TaskManager {
 }
 
 impl TaskManager {
-    /// Create a new task manager
+    /// Create a new task manager holding up to [`DEFAULT_MAX_TASKS`] tasks.
     pub fn new() -> Self {
-        Self {
-            state: Arc::new(RwLock::new(TaskManagerState::default())),
-            max_tasks: 1000,
-        }
+        Self::with_capacity(DEFAULT_MAX_TASKS)
     }
 
     /// Create a new task manager with custom capacity
@@ -107,12 +109,14 @@ impl TaskManager {
     }
 
     /// Get a task by ID
+    #[cfg(test)]
     async fn get_task(&self, task_id: &str) -> Option<Task> {
         let state = self.state.read().await;
         state.tasks.get(task_id).cloned()
     }
 
     /// Get a task by ID, returning an error if not found
+    #[cfg(test)]
     pub(crate) async fn get_task_or_error(&self, task_id: &str) -> A2aResult<Task> {
         self.get_task(task_id)
             .await
@@ -142,15 +146,12 @@ impl TaskManager {
             .get_mut(task_id)
             .ok_or_else(|| A2aError::TaskNotFound(task_id.to_string()))?;
 
-        task.status = match message {
-            Some(msg) => TaskStatus::with_message(state, msg),
-            None => TaskStatus::new(state),
-        };
-
+        task.update_status(state, message);
         Ok(task.clone())
     }
 
     /// Add an artifact to a task
+    #[cfg(test)]
     async fn add_artifact(&self, task_id: &str, artifact: Artifact) -> A2aResult<Task> {
         let mut state = self.state.write().await;
         let task = state
@@ -291,6 +292,7 @@ impl TaskManager {
     }
 
     /// Get tasks by context ID
+    #[cfg(test)]
     async fn get_tasks_by_context(&self, context_id: &str) -> Vec<Task> {
         let state = self.state.read().await;
         state
@@ -301,6 +303,7 @@ impl TaskManager {
     }
 
     /// Get the number of tasks
+    #[cfg(test)]
     async fn task_count(&self) -> usize {
         self.state.read().await.tasks.len()
     }

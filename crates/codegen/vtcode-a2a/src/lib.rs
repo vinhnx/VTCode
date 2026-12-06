@@ -1,9 +1,14 @@
 #![allow(
     missing_docs,
     clippy::expect_used,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
+)]
+#![cfg_attr(
+    not(feature = "a2a-server"),
+    expect(
+        dead_code,
+        reason = "task, webhook, and RPC helpers are only reached by the a2a-server feature"
+    )
 )]
 //! Agent2Agent (A2A) Protocol support for VT Code.
 

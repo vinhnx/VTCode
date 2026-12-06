@@ -76,11 +76,7 @@ impl WebhookNotifier {
 
     /// Create a new webhook notifier with default settings
     pub(crate) fn new() -> Self {
-        Self {
-            client: Self::build_http_client(),
-            max_retries: 3,
-            retry_delay_ms: 1000,
-        }
+        Self::with_settings(3, 1000)
     }
 
     /// Create a webhook notifier with custom settings

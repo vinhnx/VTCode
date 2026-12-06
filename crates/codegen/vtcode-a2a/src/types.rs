@@ -219,6 +219,7 @@ impl Part {
     }
 
     /// Create a data part
+    #[cfg(test)]
     fn data(data: serde_json::Value) -> Self {
         Part::Data { data }
     }
@@ -290,6 +291,7 @@ pub struct Artifact {
 
 impl Artifact {
     /// Create a new artifact with text content
+    #[cfg(test)]
     pub(crate) fn text(id: impl Into<String>, text: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -314,12 +316,14 @@ impl Artifact {
     }
 
     /// Add a name to the artifact
+    #[cfg(test)]
     fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
     }
 
     /// Add a description to the artifact
+    #[cfg(test)]
     fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
         self
@@ -415,6 +419,7 @@ impl Task {
     }
 
     /// Get the current state
+    #[cfg(test)]
     pub(crate) fn state(&self) -> TaskState {
         self.status.state
     }
@@ -430,7 +435,7 @@ impl Task {
     }
 
     /// Update the task status
-    fn update_status(&mut self, state: TaskState, message: Option<Message>) {
+    pub(crate) fn update_status(&mut self, state: TaskState, message: Option<Message>) {
         self.status = match message {
             Some(msg) => TaskStatus::with_message(state, msg),
             None => TaskStatus::new(state),
