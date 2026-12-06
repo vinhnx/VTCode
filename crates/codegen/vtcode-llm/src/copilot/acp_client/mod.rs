@@ -269,12 +269,9 @@ use terminal::{
 // ACP message dispatch (Copilot-specific protocol)
 // ---------------------------------------------------------------------------
 use dispatch::{
-    build_tool_call_result, clear_active_prompt_state, derived_copilot_tool_name, dispatch_runtime_request,
-    enqueue_runtime_request, handle_legacy_permission_request, handle_permission_request,
-    handle_runtime_request_message, handle_session_update, handle_tool_call_request,
-    is_runtime_request_channel_closed_error, mark_prompt_degraded, send_prompt_update, send_rpc_reply,
-    spawn_runtime_response_task, tool_call_closed_reply, tool_call_unavailable_reply,
-    unsupported_client_capability_message,
+    clear_active_prompt_state, derived_copilot_tool_name, enqueue_runtime_request, handle_legacy_permission_request,
+    handle_permission_request, handle_runtime_request_message, handle_session_update, handle_tool_call_request,
+    mark_prompt_degraded, unsupported_client_capability_message,
 };
 
 // StdioTransport already handles JSON-RPC response routing (id → pending).

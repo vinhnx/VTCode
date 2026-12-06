@@ -69,13 +69,6 @@ impl HttpClientFactory {
             .unwrap_or_else(|_| vtcode_commons::http::create_origin_bound_streaming_client())
     }
 
-    /// Create an HTTP client with explicit timeout values.
-    ///
-    /// Use this when providers need custom timeout handling.
-    pub(crate) fn with_timeouts(request_timeout: Duration, connect_timeout: Duration) -> Client {
-        vtcode_commons::http::create_origin_bound_client_with_timeouts(connect_timeout, request_timeout)
-    }
-
     /// Create a default HTTP client with reasonable defaults.
     ///
     /// Uses 180s request timeout and 30s connect timeout.

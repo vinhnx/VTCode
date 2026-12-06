@@ -64,6 +64,7 @@ impl OpenRouterProvider {
         )
     }
 
+    #[cfg(test)]
     fn with_model(api_key: String, model: String) -> Self {
         Self::with_model_internal(
             api_key,
@@ -76,6 +77,7 @@ impl OpenRouterProvider {
         )
     }
 
+    #[cfg(test)]
     fn new_with_client(
         api_key: String,
         model: String,
@@ -328,10 +330,6 @@ impl OpenRouterProvider {
 
     fn build_provider_payload(&self, request: &LLMRequest) -> Result<(Value, String), LLMError> {
         Ok((self.convert_to_openrouter_format(request)?, chat_completions_url(&self.base_url)))
-    }
-
-    async fn dispatch_request(&self, url: &str, payload: &Value) -> Result<Response, LLMError> {
-        self.dispatch_request_with_session(url, payload, None).await
     }
 
     async fn dispatch_request_with_session(

@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::error_display;
-use crate::provider::{FinishReason, LLMError, NativeCall, NativeCallBody, NativeProvider, NativeResponse, ToolCall};
+use crate::provider::{LLMError, NativeCall, NativeCallBody, NativeProvider, NativeResponse, ToolCall};
 
 use super::computer_use::{declaration, decode_call};
 

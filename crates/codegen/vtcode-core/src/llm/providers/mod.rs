@@ -13,8 +13,7 @@ pub use vtcode_llm::providers::{
     MergeCatalogServiceTier, MergeCatalogSnapshot, MergeGatewayCatalogClient, MergeGatewayProvider, MetaProvider,
     MiMoProvider, MinimaxProvider, MistralProvider, MoonshotProvider, NvidiaProvider, OllamaProvider, OpenAIProvider,
     OpenCodeGoProvider, OpenCodeZenProvider, OpenResponsesProvider, OpenRouterProvider, PoolsideProvider, QwenProvider,
-    StepFunProvider, StreamingProgressBuilder, StreamingProgressCallback, StreamingProgressTracker, TagStreamSanitizer,
-    VercelProvider, XAIProvider, ZAIProvider, clean_reasoning_text, reasoning,
+    StepFunProvider, TagStreamSanitizer, VercelProvider, XAIProvider, ZAIProvider, clean_reasoning_text, reasoning,
 };
 
 // Re-export commonly used constants from vtcode-commons::tool_types
@@ -52,6 +51,5 @@ pub use vtcode_llm::providers::poolside;
 pub use vtcode_llm::providers::qwen;
 pub use vtcode_llm::providers::shared;
 pub use vtcode_llm::providers::stepfun;
-pub use vtcode_llm::providers::streaming_progress;
 pub use vtcode_llm::providers::vercel;
 pub use vtcode_llm::providers::zai;

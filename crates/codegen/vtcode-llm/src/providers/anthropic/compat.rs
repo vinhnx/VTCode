@@ -1,12 +1,15 @@
 use crate::error_display;
 use crate::provider::{
     AnthropicOptionalStringOverride, AnthropicOptionalU32Override, AnthropicRequestOverrides,
-    AnthropicThinkingDisplayOverride, AnthropicThinkingModeOverride, ContentPart, FinishReason, LLMError, LLMRequest,
-    LLMResponse, Message, MessageContent, MessageRole, ParallelToolConfig, ToolCall, ToolChoice, ToolDefinition,
+    AnthropicThinkingDisplayOverride, AnthropicThinkingModeOverride, ContentPart, LLMError, LLMRequest, Message,
+    MessageContent, MessageRole, ParallelToolConfig, ToolCall, ToolChoice, ToolDefinition,
 };
+#[cfg(feature = "anthropic-api")]
+use crate::provider::{FinishReason, LLMResponse};
 use crate::providers::anthropic_types::{
     AnthropicOutputConfig, AnthropicOutputFormat, ThinkingConfig, ThinkingDisplay,
 };
+#[cfg(feature = "anthropic-api")]
 use crate::providers::common::normalize_reasoning_detail_object;
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
@@ -25,16 +28,9 @@ pub struct AnthropicMessagesRequest {
     pub(crate) stream: bool,
     #[serde(default)]
     pub(crate) stop_sequences: Option<Vec<String>>,
-    /// Sampling parameters. Removed by API version `2026-10-21`: a request
-    /// that sends them is rejected, so they are accepted for parsing (a local
-    /// Anthropic-compatible gateway may still forward them) but never
-    /// forwarded to the upstream request.
-    #[serde(default)]
-    pub(crate) temperature: Option<f32>,
-    #[serde(default)]
-    pub(crate) top_p: Option<f32>,
-    #[serde(default)]
-    pub(crate) top_k: Option<i32>,
+    // Sampling parameters (`temperature`, `top_p`, `top_k`) were removed by API
+    // version `2026-10-21`. A local gateway may still send them; serde ignores
+    // them as unknown fields so they never reach the upstream request.
     #[serde(default)]
     pub(crate) tools: Option<Vec<AnthropicTool>>,
     #[serde(default)]
@@ -585,6 +581,7 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
     })
 }
 
+#[cfg(feature = "anthropic-api")]
 pub(crate) fn convert_llm_to_anthropic_response(response: LLMResponse) -> AnthropicMessagesResponse {
     use uuid::Uuid;
 
@@ -679,6 +676,7 @@ pub(crate) fn convert_llm_to_anthropic_response(response: LLMResponse) -> Anthro
     }
 }
 
+#[cfg(feature = "anthropic-api")]
 pub(crate) fn anthropic_stop_reason(finish_reason: FinishReason) -> String {
     match finish_reason {
         FinishReason::Stop => "end_turn".to_string(),

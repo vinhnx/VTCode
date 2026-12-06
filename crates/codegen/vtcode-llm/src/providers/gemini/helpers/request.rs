@@ -1,7 +1,7 @@
 //! GenerateContent and Interactions request construction.
 
 use super::super::sanitize::sanitize_function_parameters;
-use super::super::wire::{GenerationConfig, InlineData, StreamingError, ThinkingConfig};
+use super::super::wire::{GenerationConfig, InlineData, ThinkingConfig};
 use super::*;
 use crate::provider::{ContentPart, MessageContent, ToolDefinition};
 use crate::providers::common::{collect_history_system_directives, merge_system_prompt_with_history_directives};

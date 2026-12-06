@@ -30,7 +30,6 @@ Ollama.
 | `providers`        | Provider-specific implementations               |
 | `rig_adapter`      | Rig framework integration                       |
 | `system_prompt`    | System prompt construction                      |
-| `tool_bridge`      | Tool call bridging between LLM and local tools  |
 | `types`            | Core LLM types (messages, responses, streaming) |
 | `utils`            | Shared utilities                                |
 

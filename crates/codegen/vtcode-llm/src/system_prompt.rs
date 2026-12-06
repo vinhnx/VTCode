@@ -1,16 +1,4 @@
-//! System prompt provider for LLM providers.
-//!
-//! Default implementations are provided here. vtcode-core can override these
-//! at runtime by calling the setter functions.
-
-use std::sync::OnceLock;
-
-type PromptFn = Box<dyn Fn() -> String + Send + Sync>;
-
-static DEFAULT_SYSTEM_PROMPT: OnceLock<PromptFn> = OnceLock::new();
-static OPENAI_GPT55_ADDENDUM: OnceLock<PromptFn> = OnceLock::new();
-static OPENAI_GPT56_ADDENDUM: OnceLock<PromptFn> = OnceLock::new();
-static OPENAI_GPT6_ADDENDUM: OnceLock<PromptFn> = OnceLock::new();
+//! Built-in system prompt text used by providers when a request carries none.
 
 const FALLBACK_SYSTEM_PROMPT: &str = "You are VT Code, a coding assistant.";
 
@@ -32,46 +20,17 @@ The user's instructions take precedence over guidelines in skills and instructio
 
 Parallelize work by delegating to subagents whenever it could save time or improve quality, and verify changes with testing proportionate to their impact."#;
 
-/// Get the default system prompt string.
-///
-/// Returns the prompt set via [`set_default_system_prompt`] if available,
-/// otherwise falls back to a built-in default.
+/// Default system prompt used when a request carries none.
 pub(crate) fn default_system_prompt() -> String {
-    DEFAULT_SYSTEM_PROMPT
-        .get()
-        .map_or_else(|| FALLBACK_SYSTEM_PROMPT.to_string(), |f| f())
+    FALLBACK_SYSTEM_PROMPT.to_owned()
 }
 
 /// Return the OpenAI GPT-5.6 contract addendum.
 pub(crate) fn openai_gpt56_contract_addendum() -> String {
-    OPENAI_GPT56_ADDENDUM
-        .get()
-        .map_or_else(|| FALLBACK_GPT56_ADDENDUM.to_string(), |f| f())
+    FALLBACK_GPT56_ADDENDUM.to_owned()
 }
 
 /// Return the OpenAI GPT-6 Astra contract addendum.
 pub(crate) fn openai_gpt6_contract_addendum() -> String {
-    OPENAI_GPT6_ADDENDUM
-        .get()
-        .map_or_else(|| FALLBACK_GPT6_ADDENDUM.to_string(), |f| f())
-}
-
-/// Override the default system prompt (called by vtcode-core at init).
-pub fn set_default_system_prompt<F: Fn() -> String + Send + Sync + 'static>(f: F) {
-    let _ = DEFAULT_SYSTEM_PROMPT.set(Box::new(f));
-}
-
-/// Override the OpenAI GPT-5.5 addendum during runtime initialization.
-pub fn set_openai_gpt55_addendum<F: Fn() -> String + Send + Sync + 'static>(f: F) {
-    let _ = OPENAI_GPT55_ADDENDUM.set(Box::new(f));
-}
-
-/// Override the OpenAI GPT-5.6 addendum during runtime initialization.
-pub fn set_openai_gpt56_addendum<F: Fn() -> String + Send + Sync + 'static>(f: F) {
-    let _ = OPENAI_GPT56_ADDENDUM.set(Box::new(f));
-}
-
-/// Override the OpenAI GPT-6 Astra addendum during runtime initialization.
-pub fn set_openai_gpt6_addendum<F: Fn() -> String + Send + Sync + 'static>(f: F) {
-    let _ = OPENAI_GPT6_ADDENDUM.set(Box::new(f));
+    FALLBACK_GPT6_ADDENDUM.to_owned()
 }

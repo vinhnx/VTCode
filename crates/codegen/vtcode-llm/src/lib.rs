@@ -1,8 +1,6 @@
 #![allow(
     missing_docs,
     clippy::expect_used,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 #![expect(
@@ -29,14 +27,12 @@ pub mod model_resolver;
 pub mod open_responses;
 mod process_env;
 pub mod provider;
-pub mod provider_base;
 pub mod provider_config_types;
 pub mod providers;
 pub mod reasoning_effort;
 pub mod rig_adapter;
 pub mod single_response;
 pub(crate) mod system_prompt;
-pub mod tool_bridge;
 pub mod types;
 pub mod usage_cost;
 pub mod utils;
@@ -52,9 +48,5 @@ pub use factory_types::{ProviderConfig, infer_provider_from_model};
 pub use model_resolver::{DynamicModelMeta, DynamicModelRef, ModelAvailability, ModelResolver, ResolvedModel};
 pub use provider::{FinishReason, LLMStream, LLMStreamEvent, Usage};
 pub use provider_config_types::ProviderConfig as ProviderConfigData;
-pub use tool_bridge::{
-    CorrelationStats, IntentFulfillment, MessageCorrelationTracker, MessageToolCorrelation, ToolExecution, ToolIntent,
-    ToolIntentExtractor,
-};
 pub use types::{BackendKind, LLMError, LLMResponse};
 pub use vtcode_commons::delegate_components;

@@ -5,7 +5,7 @@ use crate::provider::{
 };
 use crate::providers::common::append_normalized_reasoning_detail_items;
 use crate::providers::openai::prompt_cache_usage::log_cache_write_lifetime_breakdown;
-use crate::providers::openai::types::{InstructionSegmentKind, MAX_COMPLETION_TOKENS_FIELD, OpenAIResponsesPayload};
+use crate::providers::openai::types::{InstructionSegmentKind, OpenAIResponsesPayload};
 use crate::providers::shared::{
     RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, collect_tool_references_from_tool_search_output,
     function_output_value_from_message_content, parse_cache_write_tokens_from_usage,

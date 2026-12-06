@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use tokio::process::Command;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;

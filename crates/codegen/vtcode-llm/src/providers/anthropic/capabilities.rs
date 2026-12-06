@@ -13,14 +13,7 @@ use vtcode_config::constants::{models, reasoning};
 const CLAUDE_OPUS_4_8: &str = "claude-opus-4-8";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ClaudeThinkingMode {
-    ManualBudget,
-    Adaptive,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ClaudeThinkingProfile {
-    pub mode: ClaudeThinkingMode,
     pub supports_manual_budget: bool,
     pub adaptive_only: bool,
     pub default_thinking_enabled: bool,
@@ -92,7 +85,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // must be checked before their 5 counterparts.
     if matches_model(requested, models::anthropic::CLAUDE_FABLE_5_1) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: true,
             default_thinking_enabled: true,
@@ -116,7 +108,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // and server-side fallback support.
     if matches_model(requested, models::anthropic::CLAUDE_FABLE_5_2) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: true,
             default_thinking_enabled: true,
@@ -141,7 +132,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // parameters are rejected outright.
     if matches_model(requested, models::anthropic::CLAUDE_SONNET_5_5) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: false,
             default_thinking_enabled: true,
@@ -161,7 +151,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
 
     if matches_model(requested, models::anthropic::CLAUDE_SONNET_5) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: false,
             default_thinking_enabled: true,
@@ -185,7 +174,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // thinking block) and it has no server-side refusal fallback.
     if matches_model(requested, models::anthropic::CLAUDE_HAIKU_5_5) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: false,
             default_thinking_enabled: true,
@@ -205,7 +193,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
 
     if matches_model(requested, models::anthropic::CLAUDE_FABLE_5) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: true,
             default_thinking_enabled: true,
@@ -228,7 +215,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // (it cannot be disabled) with a `medium` default effort.
     if matches_model(requested, models::anthropic::CLAUDE_OPUS_5_5) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: true,
             default_thinking_enabled: true,
@@ -248,7 +234,6 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
 
     if matches_model(requested, models::anthropic::CLAUDE_OPUS_5) {
         return Some(ClaudeThinkingProfile {
-            mode: ClaudeThinkingMode::Adaptive,
             supports_manual_budget: false,
             adaptive_only: false,
             default_thinking_enabled: true,
@@ -522,6 +507,7 @@ pub fn effective_context_size(model: &str) -> usize {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn rejects_sampling(model: &str, default_model: &str) -> bool {
     is_claude_5_family(resolve_model_name(model, default_model))
 }
@@ -596,7 +582,7 @@ pub(crate) fn effort_is_at_most_high(
     request: &crate::provider::LLMRequest,
     anthropic_config: &vtcode_config::core::AnthropicConfig,
 ) -> bool {
-    use crate::provider::{AnthropicOptionalStringOverride, LLMRequest};
+    use crate::provider::AnthropicOptionalStringOverride;
     use vtcode_config::types::ReasoningEffortLevel;
 
     if let Some(overrides) = request.anthropic_request_overrides.as_ref() {
@@ -754,7 +740,6 @@ mod tests {
     #[test]
     fn haiku_5_5_runs_adaptive_thinking_with_medium_default_and_no_fallback() {
         let profile = claude_thinking_profile(models::anthropic::CLAUDE_HAIKU_5_5, "").expect("haiku 5.5 profile");
-        assert_eq!(profile.mode, ClaudeThinkingMode::Adaptive);
         assert!(!profile.adaptive_only);
         assert!(profile.default_thinking_enabled);
         assert!(!profile.supports_manual_budget);

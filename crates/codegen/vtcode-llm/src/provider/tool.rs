@@ -204,12 +204,14 @@ impl ToolDefinition {
     }
 
     /// Restrict which Anthropic callers can invoke this tool programmatically.
+    #[cfg(test)]
     pub(crate) fn with_allowed_callers(mut self, allowed_callers: Vec<String>) -> Self {
         self.allowed_callers = Some(allowed_callers);
         self
     }
 
     /// Attach Anthropic tool use examples for better tool selection and argument shaping.
+    #[cfg(test)]
     pub(crate) fn with_input_examples(mut self, input_examples: Vec<Value>) -> Self {
         self.input_examples = Some(input_examples);
         self
@@ -323,6 +325,7 @@ impl ToolDefinition {
     }
 
     /// Create an OpenAI Responses file search tool definition.
+    #[cfg(test)]
     pub(crate) fn file_search(config: Value) -> Self {
         let mut tool = Self::empty("file_search");
         tool.hosted_tool_config = Some(config);
@@ -330,6 +333,7 @@ impl ToolDefinition {
     }
 
     /// Create a Gemini Code Execution tool definition.
+    #[cfg(test)]
     pub(crate) fn code_execution(config: Value) -> Self {
         let mut tool = Self::empty("code_execution");
         tool.hosted_tool_config = Some(config);
@@ -337,6 +341,7 @@ impl ToolDefinition {
     }
 
     /// Create an OpenAI Responses remote MCP tool definition.
+    #[cfg(test)]
     pub(crate) fn mcp(config: Value) -> Self {
         let mut tool = Self::empty("mcp");
         tool.hosted_tool_config = Some(config);

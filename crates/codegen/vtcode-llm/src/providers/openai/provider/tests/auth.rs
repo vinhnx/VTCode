@@ -72,35 +72,6 @@ fn openai_base_url_override_applies_to_api_key_and_subscription_paths() {
 }
 
 #[test]
-fn chatgpt_auth_backend_setup_keeps_compatibility_auth_behind_boundary() {
-    let setup = OpenAIBackendSetup::chatgpt_subscription_compatibility(CHATGPT_CODEX_BASE.to_string());
-
-    assert_eq!(
-        setup.kind(),
-        &OpenAIBackendKind::ChatGptSubscription(ChatGptSubscriptionAuthSource::CodexAppServerCompatibility)
-    );
-    assert!(
-        setup.uses_refreshable_auth(),
-        "ChatGPT compatibility auth must remain refreshable behind the backend setup boundary"
-    );
-
-    let auth = setup.request_auth_from_session(OpenAIChatGptSession {
-        openai_api_key: "exchanged-api-key".to_string(),
-        id_token: "id-token".to_string(),
-        access_token: "oauth-access".to_string(),
-        refresh_token: "refresh-token".to_string(),
-        account_id: Some("acc_123".to_string()),
-        email: Some("test@example.com".to_string()),
-        plan: Some("plus".to_string()),
-        obtained_at: 1,
-        refreshed_at: 1,
-        expires_at: None,
-    });
-    assert_eq!(auth.bearer_token, "oauth-access");
-    assert!(auth.rig_chatgpt_auth.is_none(), "compatibility fallback should not masquerade as Rig-backed auth");
-}
-
-#[test]
 fn chatgpt_auth_backend_setup_applies_account_headers_without_session_id() {
     let setup = OpenAIBackendSetup::from_chatgpt_subscription_config(None);
     let auth = setup.request_auth_from_session(OpenAIChatGptSession {

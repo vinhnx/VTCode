@@ -12,9 +12,7 @@ use anyhow::Error;
 use vtcode_commons::cgp::HasComponent;
 use vtcode_commons::{ErrorFormatter, ErrorReporter, PathScope, TelemetrySink, WorkspacePaths};
 use vtcode_config::TimeoutsConfig;
-use vtcode_config::core::{
-    AnthropicConfig, ModelConfig, OpenAIConfig, OpenRouterAttributionConfig, OpenRouterConfig, PromptCachingConfig,
-};
+use vtcode_config::core::{AnthropicConfig, ModelConfig, OpenAIConfig, OpenRouterConfig, PromptCachingConfig};
 
 /// Trait describing the configuration required to instantiate an LLM provider.
 ///
@@ -157,6 +155,7 @@ pub struct AdapterHooks<'a, Hooks: AdapterHooksProvider> {
 
 impl<'a, Hooks: AdapterHooksProvider> AdapterHooks<'a, Hooks> {
     /// Create a new adapter that enriches provider configuration conversions.
+    #[cfg(test)]
     fn new(hooks: &'a Hooks) -> Self {
         Self { hooks }
     }
@@ -278,6 +277,7 @@ mod tests {
     use std::borrow::Cow;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
+    use vtcode_config::core::OpenRouterAttributionConfig;
 
     #[derive(Clone)]
     struct TestPaths {
@@ -658,6 +658,7 @@ pub struct OwnedProviderConfig {
 }
 
 impl OwnedProviderConfig {
+    #[cfg(test)]
     fn new() -> Self {
         Self::default()
     }
@@ -677,31 +678,37 @@ impl OwnedProviderConfig {
         self
     }
 
+    #[cfg(test)]
     fn with_prompt_cache(mut self, value: PromptCachingConfig) -> Self {
         self.prompt_cache = Some(value);
         self
     }
 
+    #[cfg(test)]
     fn with_timeouts(mut self, value: TimeoutsConfig) -> Self {
         self.timeouts = Some(value);
         self
     }
 
+    #[cfg(test)]
     fn with_openai(mut self, value: OpenAIConfig) -> Self {
         self.openai = Some(value);
         self
     }
 
+    #[cfg(test)]
     fn with_anthropic(mut self, value: AnthropicConfig) -> Self {
         self.anthropic = Some(value);
         self
     }
 
+    #[cfg(test)]
     fn with_openrouter(mut self, value: OpenRouterConfig) -> Self {
         self.openrouter = Some(value);
         self
     }
 
+    #[cfg(test)]
     fn with_model_behavior(mut self, value: ModelConfig) -> Self {
         self.model_behavior = Some(value);
         self

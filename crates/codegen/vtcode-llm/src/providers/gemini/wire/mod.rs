@@ -6,12 +6,11 @@ pub mod interactions;
 pub mod models;
 pub mod streaming;
 
-pub use client::{Client, ClientConfig, RetryConfig};
+pub use client::{Client, ClientConfig};
 pub use function_calling::{FunctionCall, FunctionCallingConfig, FunctionResponse};
 pub(crate) use interactions::{
-    Interaction, InteractionContent, InteractionFunctionCall, InteractionInput, InteractionOutput, InteractionRequest,
-    InteractionResult, InteractionTool, InteractionToolChoice, InteractionTurn, InteractionTurnContent,
-    InteractionUsage,
+    Interaction, InteractionContent, InteractionInput, InteractionOutput, InteractionRequest, InteractionResult,
+    InteractionTool, InteractionToolChoice, InteractionTurn, InteractionTurnContent,
 };
 pub use models::request::{GenerationConfig, ThinkingConfig};
 pub use models::{

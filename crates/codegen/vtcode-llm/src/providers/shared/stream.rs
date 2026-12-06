@@ -3,10 +3,12 @@
 use crate::error_display;
 use crate::provider::{LLMError, LLMResponse, LLMStreamEvent, ToolCall};
 use crate::providers::common::{extract_reasoning_text_from_serialized_details, map_finish_reason_common};
+#[cfg(test)]
 use crate::providers::split_reasoning_from_text;
-use serde_json::{Map, Value};
+#[cfg(test)]
+use serde_json::Map;
+use serde_json::Value;
 
-use super::sse::find_sse_boundary;
 use super::{
     ReasoningBuffer, TagStreamSanitizer, Utf8StreamDecoder, drain_and_bound_sse_tail, extract_data_payload,
     find_sse_boundary_bytes,
@@ -53,6 +55,7 @@ pub struct StreamDelta {
 }
 
 impl StreamDelta {
+    #[cfg(test)]
     pub(crate) fn push_content(&mut self, text: &str) {
         if text.is_empty() {
             return;
@@ -64,6 +67,7 @@ impl StreamDelta {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn push_reasoning(&mut self, text: &str) {
         if text.is_empty() {
             return;
@@ -75,10 +79,12 @@ impl StreamDelta {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.fragments.is_empty()
     }
 
+    #[cfg(test)]
     pub(crate) fn into_fragments(self) -> Vec<StreamFragment> {
         self.fragments
     }
@@ -536,6 +542,7 @@ pub(crate) fn collect_tool_references_from_tool_search_output(value: &Value, too
     }
 }
 
+#[cfg(test)]
 fn append_text_with_reasoning(
     text: &str,
     aggregated_content: &mut String,
@@ -573,6 +580,7 @@ fn append_text_with_reasoning(
     }
 }
 
+#[cfg(test)]
 fn apply_tool_call_delta_from_content(
     builders: &mut Vec<ToolCallBuilder>,
     container: &Map<String, Value>,
@@ -581,6 +589,7 @@ fn apply_tool_call_delta_from_content(
     apply_tool_call_delta_with_index(builders, container, telemetry, None, None);
 }
 
+#[cfg(test)]
 fn apply_tool_call_delta_with_index(
     builders: &mut Vec<ToolCallBuilder>,
     container: &Map<String, Value>,

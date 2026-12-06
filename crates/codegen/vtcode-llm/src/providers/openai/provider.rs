@@ -178,6 +178,7 @@ impl OpenAIProvider {
         )
     }
 
+    #[cfg(test)]
     fn with_model(api_key: String, model: String) -> Self {
         Self::with_model_internal(api_key, None, model, None, None, TimeoutsConfig::default(), None, None)
     }

@@ -41,6 +41,7 @@ impl ProviderFamily {
     /// unknown identifier — most providers in this class expose the same function
     /// calling shape.
     #[must_use]
+    #[cfg(test)]
     fn from_provider_id(provider_id: &str) -> Self {
         match provider_id.to_ascii_lowercase().as_str() {
             "openai" => Self::OpenAIChat,
@@ -326,6 +327,7 @@ fn formatter_for_family(family: ProviderFamily) -> Box<dyn ProviderToolFormatter
 /// Convenience: resolve a formatter from a provider identifier. This is the entry
 /// point the runloop should use when constructing an LLM request.
 #[must_use]
+#[cfg(test)]
 fn formatter_for_provider(provider_id: &str) -> Box<dyn ProviderToolFormatter> {
     formatter_for_family(ProviderFamily::from_provider_id(provider_id))
 }

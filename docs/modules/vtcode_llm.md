@@ -18,7 +18,6 @@ This is a partial extraction from `vtcode-core`; integration-point files remain 
 | `http_client.rs`         | `HttpClientFactory` with timeout configuration                                         |
 | `lightweight_routing.rs` | Model routing for lightweight/fast inference                                           |
 | `model_resolver.rs`      | Model name resolution and provider detection                                           |
-| `tool_bridge.rs`         | Tool execution correlation and intent tracking                                         |
 | `rig_adapter.rs`         | Rig-core adapter for structured output                                                 |
 | `capabilities.rs`        | Provider capability detection                                                          |
 

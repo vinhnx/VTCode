@@ -1,7 +1,7 @@
 //! Reasoning normalization and interleaved assistant history replay.
 
 use crate::provider::{ContentPart, LLMResponse, Message, MessageContent, MessageRole};
-use serde_json::{Value, json};
+use serde_json::Value;
 use vtcode_commons::formatting::contains_ignore_ascii_case;
 use vtcode_commons::model_family::find_family_for_model;
 

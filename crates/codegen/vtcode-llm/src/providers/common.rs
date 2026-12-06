@@ -8,15 +8,18 @@ mod request;
 mod streaming;
 mod token_count;
 
+#[cfg(test)]
+pub(crate) use chat::parse_chat_request_openai_format;
 pub(crate) use chat::{
-    convert_usage_to_llm_types, map_finish_reason_common, parse_chat_request_openai_format,
-    parse_response_openai_format, parse_usage_openai_format, serialize_message_content_openai,
-    serialize_message_content_openai_for_model, serialize_message_content_openai_for_role,
-    serialize_messages_openai_format, serialize_tools_openai_format,
+    convert_usage_to_llm_types, map_finish_reason_common, parse_response_openai_format, parse_usage_openai_format,
+    serialize_message_content_openai, serialize_message_content_openai_for_model,
+    serialize_message_content_openai_for_role, serialize_messages_openai_format, serialize_tools_openai_format,
 };
+#[cfg(test)]
+pub(crate) use http::PROVIDER_ERROR_BODY_MAX_BYTES;
 pub(crate) use http::{
-    PROVIDER_ERROR_BODY_MAX_BYTES, chat_completions_url, extract_header, override_base_url, parse_json_response,
-    read_provider_error_body, send_chat_completions,
+    chat_completions_url, extract_header, override_base_url, parse_json_response, read_provider_error_body,
+    send_chat_completions,
 };
 pub use prompt_cache::forward_prompt_cache_with_state;
 pub(crate) use prompt_cache::{extract_prompt_cache_settings, extract_prompt_cache_settings_default};

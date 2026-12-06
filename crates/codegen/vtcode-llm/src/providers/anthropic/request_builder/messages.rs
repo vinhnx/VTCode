@@ -9,7 +9,6 @@ use crate::providers::anthropic_types::{
 };
 use crate::providers::common::normalize_reasoning_detail_object;
 use serde_json::{Value, json};
-use tracing::warn;
 use vtcode_config::core::AnthropicPromptCacheSettings;
 
 pub(crate) fn hoist_largest_user_message(messages: &mut Vec<Message>) {

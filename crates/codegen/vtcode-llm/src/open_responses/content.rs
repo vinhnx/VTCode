@@ -49,6 +49,7 @@ impl ContentPart {
     }
 
     /// Returns the text content if this is a text-based content part.
+    #[cfg(test)]
     fn as_text(&self) -> Option<&str> {
         match self {
             Self::OutputText(c) => Some(&c.text),

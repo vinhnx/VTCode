@@ -188,7 +188,6 @@ pub mod model_resolver;
 /// Core LLM provider trait and error types.
 pub mod provider;
 /// Shared provider utilities to eliminate duplicate code.
-pub mod provider_base;
 /// Generic provider builder with builder-pattern construction.
 pub mod provider_builder;
 /// Per-provider configuration types and the unified creation shim.
@@ -203,7 +202,6 @@ pub mod rig_adapter;
 pub use vtcode_llm::reasoning_effort;
 mod single_response;
 /// Tool-call correlation and intent extraction for LLM responses.
-pub mod tool_bridge;
 /// LLM request/response types, errors, and backend kind.
 pub mod types;
 /// Provider-normalized usage accumulation and cache-aware session cost estimation.
@@ -227,10 +225,6 @@ pub use providers::{
     OpenAIProvider, ZAIProvider,
 };
 pub use single_response::collect_single_response;
-pub use tool_bridge::{
-    CorrelationStats, IntentFulfillment, MessageCorrelationTracker, MessageToolCorrelation, ToolExecution, ToolIntent,
-    ToolIntentExtractor,
-};
 
 pub use types::{BackendKind, LLMError, LLMResponse};
 

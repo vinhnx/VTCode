@@ -3,18 +3,23 @@
 //! This module provides common functions used across multiple providers
 //! to eliminate duplicate code and reduce allocations.
 
+#[cfg(test)]
 use anyhow::{Context, Result};
 use serde_json::Value;
 use vtcode_commons::validation::NonEmptySlice;
 
-use crate::provider::{LLMRequest, LLMResponse, LLMStreamEvent, ToolCall};
+use crate::provider::LLMStreamEvent;
+#[cfg(test)]
+use crate::provider::{LLMRequest, LLMResponse, ToolCall};
 
 /// Parse chat request from OpenAI-compatible format
+#[cfg(test)]
 pub(crate) fn parse_chat_request_openai_format(value: &Value, default_model: &str) -> Option<LLMRequest> {
     crate::providers::common::parse_chat_request_openai_format(value, default_model)
 }
 
 /// Parse response from OpenAI-compatible format
+#[cfg(test)]
 pub(crate) fn parse_response_openai_format(
     response: Value,
     _provider_name: &str,
@@ -234,11 +239,13 @@ pub use vtcode_commons::tokens::{
 };
 
 /// Create a consistent error message for LLM errors
+#[cfg(test)]
 fn format_llm_error(provider_name: &str, error_message: &str) -> String {
     format!("[{}] {}", provider_name, error_message.trim())
 }
 
 /// Validate that a model string is not empty and reasonable
+#[cfg(test)]
 fn validate_model_string(model: &str) -> Result<()> {
     if model.is_empty() {
         anyhow::bail!("Model cannot be empty")

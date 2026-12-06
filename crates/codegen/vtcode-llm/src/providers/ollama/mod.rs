@@ -8,17 +8,14 @@
 
 use crate::client::LLMClient;
 use crate::provider::{
-    ContentPart, FinishReason, LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, Message,
-    MessageContent, MessageRole, ToolCall, ToolChoice, ToolDefinition, Usage,
+    ContentPart, LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, Message, MessageContent, MessageRole,
+    ToolChoice, ToolDefinition,
 };
 use anyhow::Result;
-use async_stream::try_stream;
 use async_trait::async_trait;
-use futures::StreamExt;
 use hashbrown::HashMap;
 use reqwest::Client as HttpClient;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
@@ -29,14 +26,13 @@ pub mod pull;
 pub(crate) mod url;
 
 pub(crate) use client::OllamaClient;
-pub(crate) use parser::pull_events_from_value;
-pub(crate) use pull::{CliPullProgressReporter, OllamaPullEvent, OllamaPullProgressReporter, TuiPullProgressReporter};
-pub(crate) use url::{base_url_to_host_root, is_openai_compatible_base_url};
+pub(crate) use pull::CliPullProgressReporter;
+pub(crate) use url::base_url_to_host_root;
 
 use super::common::{
     assistant_interleaved_history_text, collect_history_system_directives, extract_reasoning_text_from_detail_values,
-    extract_reasoning_text_from_serialized_details, is_minimax_m2_model, merge_system_prompt_with_history_directives,
-    override_base_url, parse_client_prompt_common, resolve_model, serialize_reasoning_detail_values,
+    is_minimax_m2_model, merge_system_prompt_with_history_directives, override_base_url, parse_client_prompt_common,
+    resolve_model,
 };
 use super::error_handling::{format_network_error, format_parse_error};
 use super::local_readiness::{invalidate_readiness_cache, resolve_local_model};

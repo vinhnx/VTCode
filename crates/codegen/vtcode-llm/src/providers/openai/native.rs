@@ -9,9 +9,7 @@
 use serde_json::Value;
 
 use crate::error_display;
-use crate::provider::{
-    FinishReason, LLMError, NativeCall, NativeCallBody, NativeProvider, NativeResponse, ToolCall, Usage,
-};
+use crate::provider::{FinishReason, LLMError, NativeCall, NativeCallBody, NativeProvider, NativeResponse, Usage};
 use crate::providers::shared::{
     RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, parse_cache_write_tokens_from_usage,
     parse_cached_prompt_tokens_from_usage, usage_u32_from_keys,

@@ -16,8 +16,11 @@ struct ApiResponseMetadata {
 }
 
 /// HTTP status codes for common error types
+#[cfg(test)]
 const STATUS_UNAUTHORIZED: u16 = 401;
+#[cfg(test)]
 const STATUS_FORBIDDEN: u16 = 403;
+#[cfg(test)]
 const STATUS_BAD_REQUEST: u16 = 400;
 const STATUS_TOO_MANY_REQUESTS: u16 = 429;
 

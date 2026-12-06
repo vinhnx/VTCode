@@ -596,7 +596,6 @@ fn gemini3_flash_medium_thinking_mapping() {
 
 #[test]
 fn gemini3_pro_medium_thinking_fallback() {
-    use vtcode_config::constants::models;
     use vtcode_config::types::ReasoningEffortLevel;
 
     let mut model_behavior = vtcode_config::core::ModelConfig::default();

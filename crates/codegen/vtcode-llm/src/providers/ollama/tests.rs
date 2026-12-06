@@ -1,7 +1,8 @@
 use super::manage::OllamaTagsResponse;
 use super::wire::{OllamaResponseFunctionCall, OllamaResponseMessage, OllamaResponseToolCall};
 use super::*;
-use crate::provider::{ContentPart, Message, MessageContent};
+use crate::provider::{ContentPart, LLMStreamEvent, Message, MessageContent, ToolCall};
+use futures::StreamExt;
 use serde_json::json;
 use vtcode_config::types::ReasoningEffortLevel;
 

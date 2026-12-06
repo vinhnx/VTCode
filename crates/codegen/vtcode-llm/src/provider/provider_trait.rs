@@ -61,22 +61,22 @@ pub(crate) fn catalog_context_window(provider: &str, model: &str, fallback: usiz
 /// Cached provider capabilities to reduce repeated trait method calls
 #[derive(Debug, Clone)]
 pub struct ProviderCapabilities {
-    pub(crate) provider_name: String,
-    pub(crate) model: String,
+    pub provider_name: String,
+    pub model: String,
     pub streaming: bool,
     pub reasoning: bool,
     pub reasoning_effort: bool,
     pub tools: bool,
     pub parallel_tool_config: bool,
-    pub(crate) structured_output: bool,
-    pub(crate) context_caching: bool,
+    pub structured_output: bool,
+    pub context_caching: bool,
     pub responses_compaction: bool,
     pub context_edits: bool,
     /// Whether the selected provider/model can carry Anthropic's native
     /// turn-scoped system-message lifecycle field on the wire.
     pub turn_scoped_system_messages: bool,
-    pub(crate) vision: bool,
-    pub(crate) context_size: usize,
+    pub vision: bool,
+    pub context_size: usize,
 }
 
 impl ProviderCapabilities {
@@ -99,10 +99,12 @@ impl ProviderCapabilities {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn has_advanced_features(&self) -> bool {
         self.reasoning || self.structured_output || self.context_caching || self.reasoning_effort
     }
 
+    #[cfg(test)]
     pub(crate) fn summary(&self) -> String {
         let mut features = Vec::new();
 

@@ -206,6 +206,7 @@ pub struct UserMessageItemParam {
 }
 
 impl UserMessageItemParam {
+    #[cfg(test)]
     fn new(text: impl Into<String>) -> Self {
         Self {
             item_type: "message".to_string(),
@@ -307,6 +308,7 @@ pub struct FunctionCallOutputItemParam {
 }
 
 impl FunctionCallOutputItemParam {
+    #[cfg(test)]
     fn new(call_id: impl Into<String>, output: impl Into<String>) -> Self {
         Self {
             item_type: "function_call_output".to_string(),
@@ -394,6 +396,7 @@ pub struct FunctionToolParam {
 }
 
 impl FunctionToolParam {
+    #[cfg(test)]
     fn new(name: impl Into<String>) -> Self {
         Self {
             tool_type: "function".to_string(),
@@ -404,11 +407,13 @@ impl FunctionToolParam {
         }
     }
 
+    #[cfg(test)]
     fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
         self
     }
 
+    #[cfg(test)]
     fn with_parameters(mut self, parameters: Value) -> Self {
         self.parameters = Some(parameters);
         self

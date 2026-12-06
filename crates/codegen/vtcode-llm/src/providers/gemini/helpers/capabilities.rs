@@ -58,6 +58,7 @@ impl GeminiProvider {
     /// Check if model supports extended thinking levels (minimal, medium)
     /// Gemini 3 Flash Preview and Nano Banana 2.1 support `minimal`; stable
     /// Gemini 3.7/3.8 Flash support low/medium/high with medium as default.
+    #[cfg(test)]
     pub(crate) fn supports_extended_thinking(model: &str) -> bool {
         models::google::EXTENDED_THINKING_MODELS
             .iter()

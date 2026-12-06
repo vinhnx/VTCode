@@ -3,7 +3,7 @@
 use super::read_provider_error_body;
 use crate::error_display;
 use crate::provider::LLMError;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// Remove generation-only controls from a payload before exact prompt-token counting.
 /// Token-count endpoints generally require only prompt-side fields.

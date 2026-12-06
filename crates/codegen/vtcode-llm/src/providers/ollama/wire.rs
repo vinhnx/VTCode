@@ -1,30 +1,9 @@
 //! Ollama chat wire structs and stream-chunk parsing.
 
-use super::*;
-use crate::provider::{
-    ContentPart, FinishReason, LLMError, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, Message, MessageContent,
-    MessageRole, ToolCall, ToolChoice, ToolDefinition, Usage,
-};
+use crate::provider::{LLMError, ToolDefinition};
 use anyhow::Result;
-use async_stream::try_stream;
-use async_trait::async_trait;
-use futures::StreamExt;
-use hashbrown::HashMap;
-use reqwest::Client as HttpClient;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-use vtcode_config::TimeoutsConfig;
-use vtcode_config::constants::{env_vars, models, urls};
-use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
-
-use crate::providers::common::{
-    assistant_interleaved_history_text, collect_history_system_directives, extract_reasoning_text_from_detail_values,
-    extract_reasoning_text_from_serialized_details, is_minimax_m2_model, merge_system_prompt_with_history_directives,
-    override_base_url, parse_client_prompt_common, resolve_model, serialize_reasoning_detail_values,
-};
-use crate::providers::error_handling::{format_network_error, format_parse_error};
-use crate::providers::local_readiness::{invalidate_readiness_cache, resolve_local_model};
-use crate::providers::local_server::LocalProvider;
+use serde_json::Value;
 
 #[derive(Debug, Serialize)]
 pub(super) struct OllamaChatRequest {

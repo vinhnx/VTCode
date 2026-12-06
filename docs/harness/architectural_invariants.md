@@ -489,7 +489,7 @@ events, so a peer that never sends a boundary fails closed.
 - **Pick the cap by role**: `ERROR_BODY_LIMIT_BYTES` for diagnostics, `CONTROL_BODY_LIMIT_BYTES` for OAuth and registry
   responses, `API_BODY_LIMIT_BYTES` for ordinary API payloads.
 - **Known limit**: direct `Response::json()` calls in individual LLM provider adapters are not yet routed through
-  `read_json_limited` (`parse_json_response` and `provider_base::handle_response` are). They are not covered by the
+  `read_json_limited` (`parse_json_response` is). They are not covered by the
   clippy ban.
 
 **Violation**: a new `.text().await` on a response; a stream loop whose buffer only grows.

@@ -121,6 +121,7 @@ impl ReasoningEffortMapper {
 
     /// Route-free variant for callers that already hold the supported levels.
     #[must_use]
+    #[cfg(test)]
     pub(crate) fn map_or_omit(
         requested: ReasoningEffortLevel,
         supported: &[&str],

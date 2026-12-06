@@ -3,7 +3,7 @@
 use crate::error_display;
 use crate::provider::LLMError;
 use futures::StreamExt;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// Caps provider error bodies before they are parsed, logged, or copied into
 /// an [`LLMError`]. The diagnostic sanitizer applies a smaller display cap;

@@ -76,6 +76,7 @@ impl AnthropicProvider {
         )
     }
 
+    #[cfg(test)]
     fn with_model(api_key: String, model: String) -> Self {
         Self::with_model_internal(
             api_key,

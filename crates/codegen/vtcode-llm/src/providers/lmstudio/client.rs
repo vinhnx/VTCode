@@ -8,6 +8,7 @@
 use std::io;
 use std::path::Path;
 
+#[cfg(test)]
 use serde_json::Value as JsonValue;
 
 use crate::process_env::provider_std_command;
@@ -28,6 +29,7 @@ pub struct LMStudioClient {
 
 impl LMStudioClient {
     /// Create a client from a base URL and verify the server is reachable.
+    #[cfg(test)]
     async fn try_from_base_url(base_url: &str) -> io::Result<Self> {
         Self::try_from_base_url_with_api_version(base_url, false).await
     }
@@ -36,6 +38,7 @@ impl LMStudioClient {
     ///
     /// - `use_native_api = false`: Use OpenAI-compatible endpoints at `/v1/*` (default)
     /// - `use_native_api = true`: Use native REST API at `/api/v0/*`
+    #[cfg(test)]
     async fn try_from_base_url_with_api_version(base_url: &str, use_native_api: bool) -> io::Result<Self> {
         // A connect-only timeout leaves `check_server`/`fetch_models` unbounded
         // when LM Studio accepts the socket but stalls; use the installed
@@ -53,6 +56,7 @@ impl LMStudioClient {
     }
 
     /// Get the models endpoint URL based on API version.
+    #[cfg(test)]
     fn models_endpoint(&self) -> String {
         let base = self.base_url.trim_end_matches('/');
         if self.use_native_api {
@@ -63,6 +67,7 @@ impl LMStudioClient {
     }
 
     /// Verify that the server is reachable.
+    #[cfg(test)]
     async fn check_server(&self) -> io::Result<()> {
         let url = self.models_endpoint();
         let response = self.client.get(&url).send().await;
@@ -79,6 +84,7 @@ impl LMStudioClient {
     }
 
     /// Fetch the list of model IDs available on the server.
+    #[cfg(test)]
     async fn fetch_models(&self) -> io::Result<Vec<String>> {
         let url = self.models_endpoint();
         let response = self

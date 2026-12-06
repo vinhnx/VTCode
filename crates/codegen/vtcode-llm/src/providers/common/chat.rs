@@ -336,6 +336,7 @@ pub(crate) fn serialize_messages_openai_format(
 ///
 /// # Returns
 /// `Some(LLMRequest)` if parsing succeeds, `None` otherwise
+#[cfg(test)]
 pub(crate) fn parse_chat_request_openai_format(value: &Value, default_model: &str) -> Option<LLMRequest> {
     parse_chat_request_openai_format_with_extractor(value, default_model, |c| {
         c.as_str().map(|s| s.to_string()).unwrap_or_default()
@@ -344,6 +345,7 @@ pub(crate) fn parse_chat_request_openai_format(value: &Value, default_model: &st
 
 /// Parses chat request with custom content extraction logic.
 /// Use this when provider has special content format (e.g., array of content blocks).
+#[cfg(test)]
 fn parse_chat_request_openai_format_with_extractor<F>(
     value: &Value,
     default_model: &str,

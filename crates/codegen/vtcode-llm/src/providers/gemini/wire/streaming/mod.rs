@@ -10,14 +10,13 @@ use std::time::{Duration, Instant};
 /// Streaming metrics for monitoring and debugging
 #[derive(Debug, Clone, Default)]
 pub struct StreamingMetrics {
-    request_start_time: Option<Instant>,
-    first_chunk_time: Option<Instant>,
-    total_chunks: usize,
-    total_bytes: usize,
-    pub(crate) total_requests: usize,
-    pub(crate) total_response_time: Duration,
-    error_count: usize,
-    retry_count: usize,
+    pub request_start_time: Option<Instant>,
+    pub first_chunk_time: Option<Instant>,
+    pub total_chunks: usize,
+    pub total_bytes: usize,
+    pub total_requests: usize,
+    pub total_response_time: Duration,
+    pub error_count: usize,
 }
 
 /// Streaming response structure

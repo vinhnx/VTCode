@@ -91,6 +91,7 @@ impl OutputTokensDetails {
 
 impl OpenUsage {
     /// Creates a new usage instance with the given token counts.
+    #[cfg(test)]
     fn new(input_tokens: u64, output_tokens: u64) -> Self {
         Self {
             input_tokens,

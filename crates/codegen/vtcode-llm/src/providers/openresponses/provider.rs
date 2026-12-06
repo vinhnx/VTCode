@@ -39,6 +39,7 @@ impl OpenResponsesProvider {
         Self::with_model_internal(model, None, api_key, TimeoutsConfig::default(), None)
     }
 
+    #[cfg(test)]
     fn new_with_client(
         api_key: String,
         model: String,

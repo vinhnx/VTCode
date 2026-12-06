@@ -1,8 +1,6 @@
 pub mod config;
-pub mod retry;
 
 pub use config::ClientConfig;
-pub use retry::RetryConfig;
 
 use super::models::{GenerateContentRequest, GenerateContentResponse};
 use super::streaming::{StreamingError, StreamingMetrics, StreamingProcessor, StreamingResponse};
@@ -19,7 +17,6 @@ pub struct Client {
     model: String,
     http: ReqwestClient,
     config: ClientConfig,
-    retry_config: RetryConfig,
     metrics: StreamingMetrics,
 }
 
@@ -48,7 +45,6 @@ impl Client {
             model,
             http: http_client,
             config,
-            retry_config: RetryConfig::default(),
             metrics: StreamingMetrics::default(),
         }
     }
@@ -56,17 +52,6 @@ impl Client {
     /// Get current client configuration
     pub fn config(&self) -> &ClientConfig {
         &self.config
-    }
-
-    /// Set retry configuration
-    pub fn with_retry_config(mut self, retry_config: RetryConfig) -> Self {
-        self.retry_config = retry_config;
-        self
-    }
-
-    /// Get current retry configuration
-    pub fn retry_config(&self) -> &RetryConfig {
-        &self.retry_config
     }
 
     /// Get streaming metrics

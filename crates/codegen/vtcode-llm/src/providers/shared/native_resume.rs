@@ -70,5 +70,4 @@ pub(crate) fn leaked_native_artifacts(serialized: &str) -> Vec<&'static str> {
         .collect()
 }
 
-#[cfg(test)]
 mod tests;

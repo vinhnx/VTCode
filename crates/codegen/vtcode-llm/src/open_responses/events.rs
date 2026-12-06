@@ -289,6 +289,7 @@ impl ResponseStreamEvent {
     }
 
     /// Returns true if this is a terminal event.
+    #[cfg(test)]
     fn is_terminal(&self) -> bool {
         matches!(self, Self::ResponseCompleted { .. } | Self::ResponseFailed { .. } | Self::ResponseIncomplete { .. })
     }
@@ -391,6 +392,7 @@ impl VecStreamEmitter {
     }
 
     /// Returns the collected events.
+    #[cfg(test)]
     fn events(&self) -> &[ResponseStreamEvent] {
         &self.events
     }

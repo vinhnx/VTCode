@@ -9,7 +9,6 @@ use std::io;
 
 use futures::StreamExt;
 use futures::stream::BoxStream;
-use semver::Version;
 use serde_json::Value as JsonValue;
 
 use super::OLLAMA_CONNECTION_ERROR;
@@ -81,31 +80,6 @@ impl OllamaClient {
             .unwrap_or_default();
 
         Ok(names)
-    }
-
-    /// Query the server for its version string, returning `None` when unavailable.
-    /// Adapted from OpenAI Codex's codex-ollama/src/client.rs
-    pub async fn fetch_version(&self) -> io::Result<Option<Version>> {
-        let version_url = format!("{}/api/version", self.host_root.trim_end_matches('/'));
-        let resp = self.client.get(version_url).send().await.map_err(io::Error::other)?;
-
-        if !resp.status().is_success() {
-            return Ok(None);
-        }
-
-        let val = resp.json::<JsonValue>().await.map_err(io::Error::other)?;
-        let Some(version_str) = val.get("version").and_then(|v| v.as_str()).map(str::trim) else {
-            return Ok(None);
-        };
-
-        let normalized = version_str.trim_start_matches('v');
-        match Version::parse(normalized) {
-            Ok(version) => Ok(Some(version)),
-            Err(err) => {
-                tracing::warn!("Failed to parse Ollama version `{version_str}`: {err}");
-                Ok(None)
-            }
-        }
     }
 
     /// Start a model pull and return a stream of events.
@@ -210,32 +184,6 @@ impl OllamaClient {
 
 #[cfg(test)]
 mod tests {
-    use semver::Version;
-
-    #[test]
-    fn test_client_creation_requires_valid_base_url() {
-        // This would require a running Ollama server to test properly.
-        // For now, we verify the URL parsing logic in url.rs tests.
-    }
-
-    #[test]
-    fn test_version_parsing() {
-        // Test that semver::Version parses Ollama version strings correctly
-        let v = Version::parse("0.14.1").expect("parse version");
-        assert_eq!(v.major, 0);
-        assert_eq!(v.minor, 14);
-        assert_eq!(v.patch, 1);
-    }
-
-    #[test]
-    fn test_version_parsing_strips_v_prefix() {
-        // Ollama may return versions with 'v' prefix
-        let version_str = "v0.13.4";
-        let normalized = version_str.trim_start_matches('v');
-        let v = Version::parse(normalized).expect("parse version");
-        assert_eq!(v, Version::new(0, 13, 4));
-    }
-
     #[tokio::test]
     async fn pull_stream_fails_closed_on_boundary_less_tail() {
         use futures::StreamExt;

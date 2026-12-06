@@ -126,6 +126,7 @@ pub(super) fn build_create_request(
 
 /// Split full conversation contents into the cached prefix and the tail that
 /// must still be sent with `cachedContent`.
+#[cfg(test)]
 pub(super) fn split_contents_for_cache(contents: &[Content], prefix_len: usize) -> (&[Content], &[Content]) {
     let split = prefix_len.min(contents.len());
     contents.split_at(split)

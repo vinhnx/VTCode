@@ -486,8 +486,6 @@ async fn native_stream_does_not_downgrade_streaming_only_routes() {
 
 #[tokio::test]
 async fn repeated_tool_turns_fail_fast_after_first_capability_rejection() {
-    use std::sync::Mutex;
-
     // The first turn burns one call proving the route has no tool vendor;
     // later turns must fail fast without touching the network.
     let server = MockServer::start().await;

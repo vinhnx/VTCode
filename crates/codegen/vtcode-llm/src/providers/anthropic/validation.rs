@@ -7,17 +7,16 @@
 
 use crate::error_display;
 use crate::provider::{
-    AnthropicOptionalStringOverride, AnthropicOptionalU32Override, AnthropicThinkingModeOverride, LLMError, LLMRequest,
-    MessageRole, ToolChoice,
+    AnthropicOptionalU32Override, AnthropicThinkingModeOverride, LLMError, LLMRequest, MessageRole, ToolChoice,
 };
 use vtcode_config::core::AnthropicConfig;
 use vtcode_config::types::ReasoningEffortLevel;
 
 use super::capabilities::{
-    adaptive_thinking_always_on, allowed_efforts_for_model, claude_thinking_profile, default_effort_for_model,
-    default_max_tokens_for_model, effort_allowed_for_model, effort_is_at_most_high, matches_model, resolve_model_name,
-    structured_output_models, supports_effort, supports_manual_interleaved_beta, supports_manual_thinking_budget,
-    supports_structured_output, supports_task_budget,
+    adaptive_thinking_always_on, allowed_efforts_for_model, claude_thinking_profile, default_max_tokens_for_model,
+    effort_allowed_for_model, effort_is_at_most_high, matches_model, resolve_model_name, structured_output_models,
+    supports_effort, supports_manual_interleaved_beta, supports_manual_thinking_budget, supports_structured_output,
+    supports_task_budget,
 };
 
 pub fn validate_request(
@@ -117,9 +116,7 @@ pub fn validate_request(
     }
 
     if request.thinking_budget.is_some()
-        && claude_thinking_profile(resolved_model, default_model).is_some_and(|profile| {
-            matches!(profile.mode, super::capabilities::ClaudeThinkingMode::Adaptive) && !profile.supports_manual_budget
-        })
+        && claude_thinking_profile(resolved_model, default_model).is_some_and(|profile| !profile.supports_manual_budget)
     {
         let formatted_error = error_display::format_llm_error(
             provider_name,
@@ -222,24 +219,12 @@ fn resolve_effective_thinking_mode(
         return EffectiveThinkingMode::Disabled;
     }
 
-    match profile.mode {
-        super::capabilities::ClaudeThinkingMode::Adaptive => {
-            if profile.supports_manual_budget
-                && let Some(budget) = request.thinking_budget
-            {
-                EffectiveThinkingMode::ManualBudget(budget)
-            } else {
-                EffectiveThinkingMode::Adaptive
-            }
-        }
-        super::capabilities::ClaudeThinkingMode::ManualBudget => {
-            let budget = effective_manual_thinking_budget(request, anthropic_config);
-            if budget >= 1024 {
-                EffectiveThinkingMode::ManualBudget(budget)
-            } else {
-                EffectiveThinkingMode::Disabled
-            }
-        }
+    if profile.supports_manual_budget
+        && let Some(budget) = request.thinking_budget
+    {
+        EffectiveThinkingMode::ManualBudget(budget)
+    } else {
+        EffectiveThinkingMode::Adaptive
     }
 }
 
@@ -251,26 +236,6 @@ fn effective_manual_thinking_budget_override(request: &LLMRequest) -> Option<u32
     }
 
     request.thinking_budget
-}
-
-fn effective_manual_thinking_budget(request: &LLMRequest, anthropic_config: &AnthropicConfig) -> u32 {
-    if let Some(budget) = request.thinking_budget {
-        return budget;
-    }
-
-    if let Some(effort) = request.reasoning_effort {
-        return match effort {
-            ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => 0,
-            ReasoningEffortLevel::Minimal => 1024,
-            ReasoningEffortLevel::Low => 4096,
-            ReasoningEffortLevel::Medium => 8192,
-            ReasoningEffortLevel::High => 16384,
-            ReasoningEffortLevel::XHigh => 32768,
-            ReasoningEffortLevel::Max => 32768,
-        };
-    }
-
-    anthropic_config.interleaved_thinking_budget_tokens
 }
 
 fn effective_task_budget_tokens(request: &LLMRequest, anthropic_config: &AnthropicConfig) -> Option<u32> {

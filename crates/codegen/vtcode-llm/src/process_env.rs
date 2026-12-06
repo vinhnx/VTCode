@@ -12,10 +12,12 @@ use vtcode_safety::sandboxing::should_filter_env_var;
 /// These are the documented authentication inputs detected by the Copilot
 /// adapter. They are re-added after the general credential filter so the
 /// runtime can authenticate without receiving unrelated provider secrets.
+#[cfg(any(feature = "copilot", test))]
 pub(crate) const COPILOT_AUTH_ENV_VARS: &[&str] = &["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
 
 /// Environment variables intentionally forwarded to the optional `gh` auth
 /// status probe.
+#[cfg(feature = "copilot")]
 pub(crate) const GITHUB_CLI_AUTH_ENV_VARS: &[&str] = &[
     "GH_TOKEN",
     "GITHUB_TOKEN",
@@ -93,8 +95,7 @@ pub(crate) fn sanitize_pty_command_environment(command: &mut portable_pty::Comma
 #[cfg(test)]
 mod tests {
     use super::{COPILOT_AUTH_ENV_VARS, filter_provider_environment, provider_tokio_command};
-    use std::ffi::{OsStr, OsString};
-    use std::path::Path;
+    use std::ffi::OsString;
     use tokio::process::Command;
 
     fn names(environment: &[(OsString, OsString)]) -> Vec<&str> {

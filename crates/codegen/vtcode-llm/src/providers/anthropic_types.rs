@@ -483,42 +483,42 @@ pub enum AnthropicStreamDelta {
 
 #[derive(Debug, Deserialize)]
 pub struct AnthropicMessageDelta {
-    pub(crate) stop_reason: Option<String>,
-    stop_sequence: Option<String>,
+    pub stop_reason: Option<String>,
+    pub stop_sequence: Option<String>,
     /// Refusal category, explanation and fallback-credit fields. Streaming
     /// responses deliver `stop_details` here rather than on `message_start`.
     #[serde(default)]
-    pub(crate) stop_details: Option<Value>,
+    pub stop_details: Option<Value>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct AnthropicStopDetails {
     #[serde(rename = "type")]
-    stop_details_type: Option<String>,
-    category: Option<String>,
-    explanation: Option<String>,
+    pub stop_details_type: Option<String>,
+    pub category: Option<String>,
+    pub explanation: Option<String>,
     /// Opaque token that represents fallback credit when retrying on another model.
     /// Present when the refusal qualifies for fallback credit.
-    fallback_credit_token: Option<String>,
+    pub fallback_credit_token: Option<String>,
     /// Whether the retry can append an assistant message continuing the refused model's
     /// partial output (`true`) or must use the unchanged request body (`false`).
-    fallback_has_prefill_claim: Option<bool>,
+    pub fallback_has_prefill_claim: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct AnthropicMessageResponse {
-    id: String,
-    role: String,
-    content: Vec<AnthropicContentBlock>,
-    pub(crate) model: String,
-    stop_reason: Option<String>,
-    stop_sequence: Option<String>,
-    stop_details: Option<AnthropicStopDetails>,
-    pub(crate) usage: AnthropicUsage,
+    pub id: String,
+    pub role: String,
+    pub content: Vec<AnthropicContentBlock>,
+    pub model: String,
+    pub stop_reason: Option<String>,
+    pub stop_sequence: Option<String>,
+    pub stop_details: Option<AnthropicStopDetails>,
+    pub usage: AnthropicUsage,
     /// Blocks the API removed or let through on the preserved-thinking check;
     /// present with the `thinking-binding-controls-2026-08-01` beta.
     #[serde(default)]
-    pub(crate) input_transformations: Option<Value>,
+    pub input_transformations: Option<Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -590,8 +590,8 @@ where
 #[derive(Debug, Deserialize)]
 pub struct AnthropicErrorBody {
     #[serde(rename = "type")]
-    error_type: String,
-    pub(crate) message: String,
+    pub error_type: String,
+    pub message: String,
 }
 
 /// Output configuration for Anthropic API (e.g., effort parameter)
@@ -659,7 +659,7 @@ where
 /// Response from Anthropic's count_tokens endpoint
 #[derive(Debug, Deserialize)]
 pub struct CountTokensResponse {
-    input_tokens: u32,
+    pub input_tokens: u32,
 }
 
 #[cfg(test)]

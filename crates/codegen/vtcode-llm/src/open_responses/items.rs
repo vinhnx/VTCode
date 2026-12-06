@@ -222,6 +222,7 @@ impl<'de> Deserialize<'de> for OutputItem {
 
 impl OutputItem {
     /// Returns the unique identifier for this item.
+    #[cfg(test)]
     fn id(&self) -> &str {
         match self {
             Self::Message(m) => &m.id,
@@ -244,6 +245,7 @@ impl OutputItem {
     }
 
     /// Returns the type name for this item.
+    #[cfg(test)]
     fn type_name(&self) -> &str {
         match self {
             Self::Message(_) => "message",
@@ -451,6 +453,7 @@ pub struct CustomItem {
 
 impl CustomItem {
     /// Creates a new custom item with VT Code prefix.
+    #[cfg(test)]
     fn vtcode(id: impl Into<OutputItemId>, name: &str, data: Value) -> Self {
         Self {
             id: id.into(),

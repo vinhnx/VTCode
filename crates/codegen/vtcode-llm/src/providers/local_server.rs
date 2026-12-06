@@ -118,11 +118,11 @@ impl LocalServerStatus {
 
 #[derive(Debug, Clone)]
 pub struct LocalServerCapabilities {
-    can_start: bool,
-    can_stop: bool,
-    binary_found: bool,
-    binary_name: &'static str,
-    binary_path: Option<String>,
+    pub can_start: bool,
+    pub can_stop: bool,
+    pub binary_found: bool,
+    pub binary_name: &'static str,
+    pub binary_path: Option<String>,
 }
 
 #[derive(Debug, Clone)]

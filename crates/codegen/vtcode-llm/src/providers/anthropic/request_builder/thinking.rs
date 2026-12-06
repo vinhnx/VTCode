@@ -3,7 +3,6 @@ use crate::providers::anthropic_types::{ThinkingConfig, ThinkingDisplay};
 use crate::rig_adapter::RigProviderCapabilities;
 use serde_json::{Value, json};
 use std::env;
-use tracing::warn;
 use vtcode_config::constants::env_vars;
 use vtcode_config::core::AnthropicConfig;
 use vtcode_config::models::Provider;
@@ -270,7 +269,7 @@ pub(crate) fn build_thinking_config(
     };
 
     if thinking_enabled {
-        if profile.is_some_and(|p| matches!(p.mode, super::super::capabilities::ClaudeThinkingMode::Adaptive)) {
+        if profile.is_some() {
             if profile.is_some_and(|p| p.supports_manual_budget)
                 && let Some(explicit_budget) = request.thinking_budget
             {
@@ -304,7 +303,7 @@ pub(crate) fn build_thinking_config(
             return Ok((Some(thinking), None));
         }
     } else if let Some(effort) = request.reasoning_effort {
-        if profile.is_some_and(|p| matches!(p.mode, super::super::capabilities::ClaudeThinkingMode::Adaptive)) {
+        if profile.is_some() {
             return Ok((None, None));
         }
 

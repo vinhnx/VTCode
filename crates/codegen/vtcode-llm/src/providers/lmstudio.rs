@@ -23,8 +23,6 @@ use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
 
 pub mod client;
 
-pub(crate) use client::LMStudioClient;
-
 #[derive(Debug, Deserialize, Serialize)]
 struct LmStudioModelsResponse {
     data: Vec<LmStudioModel>,

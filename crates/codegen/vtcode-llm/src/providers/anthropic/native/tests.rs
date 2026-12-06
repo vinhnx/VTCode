@@ -1,4 +1,5 @@
 use super::*;
+use crate::provider::FinishReason;
 use serde_json::json;
 use vtcode_computer_use::{Action, Point};
 

@@ -4,7 +4,6 @@
 
 use serde_json::{Value, json};
 use vtcode_config::core::OpenAIHostedShellConfig;
-use vtcode_config::types::ReasoningEffortLevel;
 
 use crate::{error_display, provider::LLMError};
 

@@ -22,7 +22,7 @@ use crate::providers::common::{
     ensure_model, impl_llm_client, override_base_url, parse_json_response, read_provider_error_body, resolve_model,
     sampling_param_f64, validate_supported_models,
 };
-use crate::providers::error_handling::{format_network_error, format_parse_error};
+use crate::providers::error_handling::format_network_error;
 use crate::providers::openai::tool_serialization::sanitize_openai_function_parameters;
 use crate::providers::shared::{
     ResponsesNormalizedStreamOptions, StreamAggregator, Utf8StreamDecoder, create_responses_normalized_stream,

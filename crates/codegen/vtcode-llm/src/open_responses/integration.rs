@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+#[cfg(test)]
 use crate::provider::NormalizedStreamEvent;
 use vtcode_config::OpenResponsesConfig;
 use vtcode_exec_events::ThreadEvent;
@@ -57,6 +58,7 @@ impl OpenResponsesIntegration {
     }
 
     /// Returns true if Open Responses integration is enabled.
+    #[cfg(test)]
     fn is_enabled(&self) -> bool {
         self.config.enabled
     }
@@ -102,6 +104,7 @@ impl OpenResponsesIntegration {
     }
 
     /// Processes a normalized provider stream event and emits corresponding Open Responses events.
+    #[cfg(test)]
     fn process_normalized_event(&mut self, event: &NormalizedStreamEvent) {
         if !self.config.enabled || !self.config.emit_events {
             return;
@@ -122,6 +125,7 @@ impl OpenResponsesIntegration {
     }
 
     /// Returns the current response, if any.
+    #[cfg(test)]
     fn current_response(&self) -> Option<&Response> {
         self.builder.as_ref().map(|b| b.response())
     }
@@ -132,6 +136,7 @@ impl OpenResponsesIntegration {
     }
 
     /// Returns all collected events.
+    #[cfg(test)]
     fn events(&self) -> &[ResponseStreamEvent] {
         &self.events
     }

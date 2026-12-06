@@ -93,10 +93,12 @@ pub struct EvolinkProvider {
 }
 
 impl EvolinkProvider {
+    #[cfg(test)]
     fn new(api_key: String) -> Self {
         Self::with_model(api_key, models::evolink::DEFAULT_MODEL.to_string())
     }
 
+    #[cfg(test)]
     fn with_model(api_key: String, model: String) -> Self {
         Self { core: OpenAiCompatCore::direct(api_key, model) }
     }

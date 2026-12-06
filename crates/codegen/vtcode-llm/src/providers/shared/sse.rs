@@ -42,7 +42,7 @@ pub(crate) fn drain_consumed_sse(buf: &mut Vec<u8>, offset: &mut usize) {
 }
 
 /// Per-chunk pump epilogue: drain the consumed prefix, then fail closed when
-/// the retained tail tops [`MAX_SSE_TAIL_BYTES`].
+/// the retained tail tops [`vtcode_commons::http_body::MAX_SSE_TAIL_BYTES`].
 ///
 /// Every SSE pump must call this once per chunk after its
 /// [`next_sse_event`] loop: draining keeps the wire buffer at the
@@ -53,7 +53,7 @@ pub(crate) fn drain_consumed_sse(buf: &mut Vec<u8>, offset: &mut usize) {
 /// # Errors
 ///
 /// Returns [`SseTailOverflow`] when the retained tail tops
-/// [`MAX_SSE_TAIL_BYTES`]; the caller must abort the stream.
+/// [`vtcode_commons::http_body::MAX_SSE_TAIL_BYTES`]; the caller must abort the stream.
 pub(crate) fn drain_and_bound_sse_tail(buf: &mut Vec<u8>, offset: &mut usize) -> Result<(), SseTailOverflow> {
     drain_consumed_sse(buf, offset);
     check_sse_tail_bound(buf.len())
@@ -61,7 +61,9 @@ pub(crate) fn drain_and_bound_sse_tail(buf: &mut Vec<u8>, offset: &mut usize) ->
 
 // The bound lives in `vtcode-commons` so every SSE consumer (this crate, ACP,
 // A2A) shares one limit and one overflow type.
-pub(crate) use vtcode_commons::http_body::{MAX_SSE_TAIL_BYTES, SseTailOverflow, check_sse_tail_bound};
+#[cfg(test)]
+pub(crate) use vtcode_commons::http_body::MAX_SSE_TAIL_BYTES;
+pub(crate) use vtcode_commons::http_body::{SseTailOverflow, check_sse_tail_bound};
 
 #[inline]
 pub(crate) fn extract_data_payload<'a>(event: &'a str) -> Option<Cow<'a, str>> {
@@ -103,6 +105,7 @@ pub(crate) fn extract_data_payload<'a>(event: &'a str) -> Option<Cow<'a, str>> {
 }
 
 #[inline]
+#[cfg(test)]
 pub(super) fn find_sse_boundary(buffer: &str) -> Option<(usize, usize)> {
     let newline_boundary = buffer.find("\n\n").map(|idx| (idx, 2));
     let carriage_boundary = buffer.find("\r\n\r\n").map(|idx| (idx, 4));

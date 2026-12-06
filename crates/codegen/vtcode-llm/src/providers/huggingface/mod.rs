@@ -47,6 +47,7 @@ impl HuggingFaceProvider {
         Self::with_model_internal(api_key, models::huggingface::DEFAULT_MODEL.to_string(), None, None, None)
     }
 
+    #[cfg(test)]
     fn with_model(api_key: String, model: String) -> Self {
         Self::with_model_internal(api_key, model, None, None, None)
     }

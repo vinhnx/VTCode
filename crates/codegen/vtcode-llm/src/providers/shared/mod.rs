@@ -1,5 +1,6 @@
 //! Shared provider wire helpers with stable facade imports.
 
+#[cfg(test)]
 mod native_resume;
 mod prompt_cache;
 mod responses_adapter;
@@ -12,6 +13,7 @@ mod tool_output;
 mod usage;
 
 pub use crate::providers::ReasoningBuffer;
+#[cfg(test)]
 pub(crate) use native_resume::{
     TOOL_CALL_ID, completed_computer_turn_history, interrupted_computer_turn_history, leaked_native_artifacts,
 };
@@ -24,9 +26,10 @@ pub(crate) use responses_stream::{
 pub(crate) use responses_stream::{
     ResponsesNormalizedStreamOptions, ResponsesNormalizedStreamProcessor, create_responses_normalized_stream,
 };
+#[cfg(test)]
+pub(crate) use sse::MAX_SSE_TAIL_BYTES;
 pub(crate) use sse::{
-    MAX_SSE_TAIL_BYTES, SseTailOverflow, check_sse_tail_bound, drain_and_bound_sse_tail, drain_consumed_sse,
-    extract_data_payload, find_sse_boundary_bytes, next_sse_event,
+    check_sse_tail_bound, drain_and_bound_sse_tail, extract_data_payload, find_sse_boundary_bytes, next_sse_event,
 };
 pub use stream::{
     NoopStreamTelemetry, OpenAiDeltaOrder, StreamAssemblyError, StreamDelta, StreamFragment, StreamTelemetry,

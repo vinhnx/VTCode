@@ -39,12 +39,6 @@ pub(crate) enum ChatGptSubscriptionAuthSource {
     /// `external_chatgpt_auth_retries_with_refreshed_tokens_after_401`.
     /// Remove when Rig exposes equivalent refresh/session metadata hooks.
     RigChatGpt,
-    /// Temporary bridge for VT Code's existing Codex app-server-derived request
-    /// auth shape. Kept only for an explicit fallback while the remaining
-    /// Responses request/stream parity is moved behind Rig. Protected by
-    /// `chatgpt_auth_backend_setup_keeps_compatibility_auth_behind_boundary`.
-    /// Remove once no supported config path still needs the legacy auth shape.
-    CodexAppServerCompatibility,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,14 +147,6 @@ impl OpenAIBackendSetup {
     pub(crate) fn chatgpt_subscription_rig(base_url: String) -> Self {
         Self::new(
             OpenAIBackendKind::ChatGptSubscription(ChatGptSubscriptionAuthSource::RigChatGpt),
-            base_url,
-            OpenAIBackendRefreshBehaviour::RefreshableChatGptSession,
-        )
-    }
-
-    pub(crate) fn chatgpt_subscription_compatibility(base_url: String) -> Self {
-        Self::new(
-            OpenAIBackendKind::ChatGptSubscription(ChatGptSubscriptionAuthSource::CodexAppServerCompatibility),
             base_url,
             OpenAIBackendRefreshBehaviour::RefreshableChatGptSession,
         )

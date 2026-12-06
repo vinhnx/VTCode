@@ -238,6 +238,7 @@ impl ContentPart {
         }
     }
 
+    #[cfg(any(feature = "anthropic-api", test))]
     pub(crate) fn file_from_id(file_id: String) -> Self {
         ContentPart::File {
             content_type: "file".to_owned(),
@@ -279,6 +280,7 @@ impl ContentPart {
         matches!(self, ContentPart::Image { .. })
     }
 
+    #[cfg(feature = "copilot")]
     pub(crate) fn is_file(&self) -> bool {
         matches!(self, ContentPart::File { .. })
     }

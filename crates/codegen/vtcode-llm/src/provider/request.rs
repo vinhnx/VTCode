@@ -414,11 +414,13 @@ impl ToolChoice {
     }
 
     /// Create any tool choice (force at least one tool call)
+    #[cfg(test)]
     pub(crate) fn any() -> Self {
         Self::Any
     }
 
     /// Create specific function tool choice
+    #[cfg(any(feature = "anthropic-api", test))]
     pub(crate) fn function(name: String) -> Self {
         Self::Specific(SpecificToolChoice {
             tool_type: "function".to_owned(),
@@ -568,6 +570,7 @@ impl ParallelToolConfig {
     }
 
     /// Create configuration for sequential tool use
+    #[cfg(test)]
     pub(crate) fn sequential_only() -> Self {
         Self {
             disable_parallel_tool_use: true,

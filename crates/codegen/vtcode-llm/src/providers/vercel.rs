@@ -1,6 +1,6 @@
 use vtcode_config::constants::{env_vars, models, urls};
 
-use super::openai_compat::{OpenAiCompatCore, OpenAiCompatSpec, impl_openai_compat_provider};
+use super::openai_compat::{OpenAiCompatSpec, impl_openai_compat_provider};
 
 pub struct VercelSpec;
 

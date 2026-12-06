@@ -29,7 +29,6 @@ rustls = { workspace = true }
 rustls-platform-verifier = "0.7"
 rig = { workspace = true }
 rustc-hash = { workspace = true }
-semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

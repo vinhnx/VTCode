@@ -59,6 +59,7 @@ impl ItemStatus {
 
     /// Returns `true` if this status indicates a failure.
     #[inline]
+    #[cfg(test)]
     fn is_failure(&self) -> bool {
         matches!(self, Self::Failed | Self::Incomplete)
     }

@@ -3,8 +3,6 @@
 use crate::provider::{AssistantPhase, ContentPart, Message, MessageContent, MessageRole, ToolCall};
 use serde_json::Value;
 
-use super::generate_tool_call_id;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FunctionOutputContentItem {
     InputText { text: String },

@@ -1,11 +1,8 @@
 //! Response conversion and interaction stream assembly.
 
-use super::request::GeminiToolSpec;
 use super::*;
-use crate::provider::{ContentPart, MessageContent, ToolDefinition};
+use crate::provider::ToolDefinition;
 use std::collections::BTreeMap;
-#[cfg(test)]
-use std::collections::HashSet;
 
 #[derive(Debug, Clone, Default)]
 struct InteractionStreamOutputBuilder {
