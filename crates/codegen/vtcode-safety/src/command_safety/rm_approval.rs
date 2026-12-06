@@ -1,5 +1,6 @@
 //! Context-aware approval checks for recursive `rm` commands.
 
+#[cfg(target_os = "linux")]
 use std::fs;
 use std::path::{Path, PathBuf};
 #[cfg(any(

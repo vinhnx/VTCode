@@ -1,4 +1,6 @@
+use super::paths::vtcode_sensitive_paths;
 use super::*;
+use vtcode_commons::VtCodePaths;
 
 #[test]
 fn test_read_only_policy() {

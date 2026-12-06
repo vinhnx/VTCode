@@ -133,30 +133,6 @@ impl Default for SeccompProfile {
 }
 
 impl SeccompProfile {
-    /// Syscalls this profile blocks outright.
-    #[must_use]
-    pub(crate) fn blocked_syscalls(&self) -> &[String] {
-        &self.blocked_syscalls
-    }
-
-    /// Whether new namespace creation is permitted.
-    #[must_use]
-    pub(crate) fn allow_namespaces(&self) -> bool {
-        self.allow_namespaces
-    }
-
-    /// Whether network socket creation is permitted.
-    #[must_use]
-    pub(crate) fn allow_network_sockets(&self) -> bool {
-        self.allow_network_sockets
-    }
-
-    /// Whether the profile is log-only (no filter installed).
-    #[must_use]
-    pub(crate) fn log_only(&self) -> bool {
-        self.log_only
-    }
-
     /// Create a strict profile blocking all dangerous syscalls.
     #[must_use]
     pub fn strict() -> Self {
@@ -222,6 +198,7 @@ impl SeccompProfile {
     /// Check if a syscall is blocked by this profile.
     #[inline]
     #[must_use]
+    #[cfg(test)]
     pub(super) fn is_blocked(&self, syscall: &str) -> bool {
         self.blocked_syscalls.iter().any(|s| s == syscall)
     }

@@ -56,6 +56,7 @@ impl SafetyAuditLogger {
     }
 
     /// Returns all logged entries
+    #[cfg(test)]
     pub(crate) async fn entries(&self) -> Vec<AuditEntry> {
         let entries = self.entries.lock().await;
         entries.clone()
@@ -68,6 +69,7 @@ impl SafetyAuditLogger {
     }
 
     /// Returns denied entries only
+    #[cfg(test)]
     async fn denied_entries(&self) -> Vec<AuditEntry> {
         let entries = self.entries.lock().await;
         entries.iter().filter(|e| !e.allowed).cloned().collect()
@@ -80,6 +82,7 @@ impl SafetyAuditLogger {
     }
 
     /// Returns count of entries
+    #[cfg(test)]
     pub(crate) async fn count(&self) -> usize {
         let entries = self.entries.lock().await;
         entries.len()

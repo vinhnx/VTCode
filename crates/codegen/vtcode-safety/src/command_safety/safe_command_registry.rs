@@ -54,29 +54,6 @@ pub struct CommandRule {
 }
 
 impl CommandRule {
-    /// Creates a read-only safe command rule
-    pub(crate) fn safe_readonly() -> Self {
-        Self {
-            safe_subcommands: None,
-            forbidden_options: vec![],
-            custom_check: None,
-        }
-    }
-
-    /// Creates a rule with allowed subcommands
-    pub(crate) fn with_allowed_subcommands(subcommands: Vec<&str>) -> Self {
-        Self {
-            safe_subcommands: Some(
-                subcommands
-                    .into_iter()
-                    .map(|s| s.to_string())
-                    .collect::<rustc_hash::FxHashSet<_>>(),
-            ),
-            forbidden_options: vec![],
-            custom_check: None,
-        }
-    }
-
     /// Creates a rule with forbidden options
     pub fn with_forbidden_options(options: Vec<&str>) -> Self {
         Self {

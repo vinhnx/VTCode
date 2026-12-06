@@ -59,7 +59,7 @@ pub enum RuleMatch {
 
 impl RuleMatch {
     /// Get the decision from the match.
-    fn decision(&self) -> Decision {
+    pub fn decision(&self) -> Decision {
         match self {
             Self::PrefixRuleMatch { decision, .. } => *decision,
             Self::HeuristicsRuleMatch { decision } => *decision,
@@ -67,6 +67,7 @@ impl RuleMatch {
     }
 
     /// Check if this match came from an explicit policy rule.
+    #[cfg(test)]
     fn is_policy_match(&self) -> bool {
         matches!(self, Self::PrefixRuleMatch { .. })
     }
@@ -80,6 +81,19 @@ pub struct PolicyEvaluation {
 
     /// All rules that matched.
     matched_rules: Vec<RuleMatch>,
+}
+
+impl PolicyEvaluation {
+    /// The most restrictive decision across every evaluated command.
+    pub fn decision(&self) -> Decision {
+        self.decision
+    }
+
+    /// The rule match for each evaluated command, in input order.
+    #[must_use]
+    pub fn matched_rules(&self) -> &[RuleMatch] {
+        &self.matched_rules
+    }
 }
 
 /// Execution policy containing rules for command authorization.

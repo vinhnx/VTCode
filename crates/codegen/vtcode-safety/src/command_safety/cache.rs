@@ -66,18 +66,21 @@ impl SafetyDecisionCache {
     }
 
     /// Clears all cached entries
+    #[cfg(test)]
     async fn clear(&self) {
         let mut cache = self.cache.lock().await;
         cache.clear();
     }
 
     /// Returns current cache size
+    #[cfg(test)]
     async fn size(&self) -> usize {
         let cache = self.cache.lock().await;
         cache.len()
     }
 
     /// Returns cache hit rate statistics
+    #[cfg(test)]
     async fn stats(&self) -> CacheStats {
         let cache = self.cache.lock().await;
         let total_accesses: u64 = cache.values().map(|d| d.access_count).sum();
@@ -97,6 +100,7 @@ impl Clone for SafetyDecisionCache {
 }
 
 /// Cache statistics
+#[cfg(test)]
 #[derive(Debug, Clone)]
 pub struct CacheStats {
     entry_count: usize,

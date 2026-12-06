@@ -79,9 +79,6 @@ pub struct CommandSpec {
 
     /// Sandbox permissions for this command.
     sandbox_permissions: SandboxPermissions,
-
-    /// Optional justification for why the command needs to run.
-    justification: Option<String>,
 }
 
 impl Default for CommandSpec {
@@ -93,7 +90,6 @@ impl Default for CommandSpec {
             env: HashMap::new(),
             expiration: ExecExpiration::DefaultTimeout,
             sandbox_permissions: SandboxPermissions::UseDefault,
-            justification: None,
         }
     }
 }
@@ -134,13 +130,8 @@ impl CommandSpec {
         self
     }
 
-    /// Set a justification.
-    fn with_justification(mut self, justification: impl Into<String>) -> Self {
-        self.justification = Some(justification.into());
-        self
-    }
-
     /// Get the full command as a vector.
+    #[cfg(test)]
     fn full_command(&self) -> Vec<OsString> {
         let mut cmd = vec![self.program.clone()];
         cmd.extend(self.args.iter().cloned().map(OsString::from));
@@ -318,15 +309,11 @@ mod tests {
 
     #[test]
     fn test_command_spec_builder() {
-        let spec = CommandSpec::new("cat")
-            .with_args(vec!["file.txt"])
-            .with_cwd("/tmp")
-            .with_justification("testing");
+        let spec = CommandSpec::new("cat").with_args(vec!["file.txt"]).with_cwd("/tmp");
 
         assert_eq!(spec.program, OsString::from("cat"));
         assert_eq!(spec.args, vec!["file.txt"]);
         assert_eq!(spec.cwd, PathBuf::from("/tmp"));
-        assert_eq!(spec.justification, Some("testing".to_string()));
     }
 
     #[test]

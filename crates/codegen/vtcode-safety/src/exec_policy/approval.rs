@@ -138,11 +138,13 @@ pub struct ExecPolicyAmendment {
 
 impl ExecPolicyAmendment {
     /// Create a new policy amendment.
+    #[cfg(test)]
     fn new(pattern: Vec<String>) -> Self {
         Self { pattern }
     }
 
     /// Create from a single command prefix.
+    #[cfg(test)]
     pub(crate) fn from_prefix(prefix: impl Into<String>) -> Self {
         Self { pattern: vec![prefix.into()] }
     }
@@ -153,6 +155,7 @@ impl ExecPolicyAmendment {
     }
 
     /// Convert the amendment to a policy rule string.
+    #[cfg(test)]
     fn to_rule_string(&self) -> String {
         let pattern_json = serde_json::to_string(&self.pattern).unwrap_or_default();
         format!("prefix_rule(pattern={pattern_json}, decision=\"allow\")")
@@ -243,6 +246,7 @@ impl ExecApprovalRequirement {
     }
 
     /// Check if the command can proceed (skip or approved).
+    #[cfg(test)]
     pub(crate) fn can_proceed(&self) -> bool {
         matches!(self, Self::Skip { .. })
     }

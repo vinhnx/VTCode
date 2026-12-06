@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use vtcode_commons::VtCodePaths;
 
 mod seccomp;
 
@@ -106,13 +105,13 @@ impl NetworkAllowlistEntry {
 mod paths;
 #[cfg(windows)]
 use paths::USERPROFILE_READ_ROOT_EXCLUSIONS;
-// The helper is only defined (and used) on non-Windows targets: Windows
-// matches sensitive paths through `normalize_windows_path` instead. Gating the
-// re-export with the definition keeps Windows cross-builds compiling.
-#[cfg(not(windows))]
+// The helper is defined on non-Windows targets (Windows matches sensitive
+// paths through `normalize_windows_path`), but only the Linux sandbox uses it
+// from outside `paths`, so the re-export is Linux-only.
+#[cfg(target_os = "linux")]
 pub(crate) use paths::path_starts_with_case_insensitive;
+use paths::protected_writable_root_sensitive_paths;
 pub use paths::{DEFAULT_SENSITIVE_PATHS, PROTECTED_WRITABLE_ROOT_DIR_NAMES, SensitivePath, default_sensitive_paths};
-use paths::{protected_writable_root_sensitive_paths, vtcode_sensitive_paths};
 
 /// Resource limits for sandboxed execution.
 ///
@@ -206,6 +205,7 @@ impl ResourceLimits {
 
     /// Builder: set memory limit.
     #[must_use]
+    #[cfg(test)]
     fn with_memory_mb(mut self, mb: u64) -> Self {
         self.max_memory_mb = mb;
         self
@@ -213,6 +213,7 @@ impl ResourceLimits {
 
     /// Builder: set PID limit.
     #[must_use]
+    #[cfg(test)]
     fn with_max_pids(mut self, pids: u32) -> Self {
         self.max_pids = pids;
         self
@@ -234,6 +235,7 @@ impl ResourceLimits {
 
     /// Builder: set timeout.
     #[must_use]
+    #[cfg(test)]
     fn with_timeout_secs(mut self, secs: u64) -> Self {
         self.timeout_secs = secs;
         self
@@ -242,6 +244,7 @@ impl ResourceLimits {
     /// Check if any limits are set.
     #[inline]
     #[must_use]
+    #[cfg(test)]
     fn has_limits(&self) -> bool {
         self.max_memory_mb > 0
             || self.max_pids > 0
@@ -253,6 +256,7 @@ impl ResourceLimits {
     /// Get the effective timeout in seconds.
     #[inline]
     #[must_use]
+    #[cfg(test)]
     fn effective_timeout_secs(&self) -> u64 {
         if self.timeout_secs > 0 { self.timeout_secs } else { 300 }
     }
@@ -386,6 +390,7 @@ impl SandboxPolicy {
 
     /// Create a workspace-write policy with network allowlist.
     #[must_use]
+    #[cfg(test)]
     fn workspace_write_with_network(
         writable_roots: Vec<PathBuf>,
         network_allowlist: Vec<NetworkAllowlistEntry>,
@@ -422,6 +427,7 @@ impl SandboxPolicy {
 
     /// Create a workspace-write policy without sensitive path blocking (dangerous).
     #[must_use]
+    #[cfg(test)]
     fn workspace_write_no_sensitive_blocking(writable_roots: Vec<PathBuf>) -> Self {
         Self::WorkspaceWrite {
             writable_roots: writable_roots.into_iter().map(WritableRoot::new).collect(),
@@ -438,6 +444,7 @@ impl SandboxPolicy {
     /// Create a workspace-write policy with resource limits.
     /// Useful for untrusted code that needs containment.
     #[must_use]
+    #[cfg(test)]
     fn workspace_write_with_limits(writable_roots: Vec<PathBuf>, resource_limits: ResourceLimits) -> Self {
         Self::WorkspaceWrite {
             writable_roots: writable_roots.into_iter().map(WritableRoot::new).collect(),
@@ -617,6 +624,7 @@ impl SandboxPolicy {
     /// Check if the policy allows full disk write access.
     #[inline]
     #[must_use]
+    #[cfg(test)]
     fn has_full_disk_write_access(&self) -> bool {
         matches!(self, Self::DangerFullAccess | Self::ExternalSandbox { .. })
     }
@@ -624,6 +632,7 @@ impl SandboxPolicy {
     /// Check if the policy allows full disk read access.
     #[inline]
     #[must_use]
+    #[cfg(test)]
     fn has_full_disk_read_access(&self) -> bool {
         true
     }
@@ -666,6 +675,7 @@ impl SandboxPolicy {
 
     /// Validate that another policy can be set from this one.
     /// Used to enforce policy escalation restrictions.
+    #[cfg(test)]
     fn can_set(&self, new_policy: &SandboxPolicy) -> anyhow::Result<()> {
         use SandboxPolicy::*;
 

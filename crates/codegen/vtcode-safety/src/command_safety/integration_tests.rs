@@ -5,7 +5,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::command_safety::{EvaluationReason, PolicyAwareEvaluator, UnifiedCommandEvaluator};
+    use crate::command_safety::{EvaluationReason, UnifiedCommandEvaluator};
 
     // ========== Core Safety Tests ==========
 
@@ -250,54 +250,6 @@ mod tests {
         // Note: This may or may not be caught at this level depending on trim behavior
         // Just ensure it doesn't panic
         drop(evaluator.evaluate(&cmd).await);
-    }
-
-    // ========== PolicyAwareEvaluator Tests ==========
-
-    #[tokio::test]
-    async fn test_policy_aware_without_policy() {
-        let evaluator = PolicyAwareEvaluator::new();
-        let cmd = vec!["git".to_string(), "status".to_string()];
-        let result = evaluator.evaluate(&cmd).await.unwrap();
-        assert!(result.allowed);
-    }
-
-    #[tokio::test]
-    async fn test_policy_aware_with_static_policy() {
-        let evaluator = PolicyAwareEvaluator::with_policy(false, "blocked");
-        let cmd = vec!["git".to_string(), "status".to_string()];
-        let result = evaluator.evaluate(&cmd).await.unwrap();
-        assert!(!result.allowed);
-    }
-
-    #[tokio::test]
-    async fn test_policy_aware_set_policy() {
-        let mut evaluator = PolicyAwareEvaluator::new();
-        let cmd = vec!["git".to_string(), "status".to_string()];
-
-        // Initially no policy
-        let result1 = evaluator.evaluate(&cmd).await.unwrap();
-        assert!(result1.allowed);
-
-        // Set deny policy
-        evaluator.set_policy(false, "now blocked");
-        let result2 = evaluator.evaluate(&cmd).await.unwrap();
-        assert!(!result2.allowed);
-    }
-
-    #[tokio::test]
-    async fn test_policy_aware_clear_policy() {
-        let mut evaluator = PolicyAwareEvaluator::with_policy(false, "blocked");
-        let cmd = vec!["git".to_string(), "status".to_string()];
-
-        // Initially blocked by policy
-        let result1 = evaluator.evaluate(&cmd).await.unwrap();
-        assert!(!result1.allowed);
-
-        // Clear policy
-        evaluator.clear_policy();
-        let result2 = evaluator.evaluate(&cmd).await.unwrap();
-        assert!(result2.allowed);
     }
 
     // ========== Evaluation Reason Tests ==========

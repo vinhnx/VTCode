@@ -13,7 +13,7 @@ Detailed contracts and gotchas for `crates/codegen/vtcode-safety/`, moved verbat
 | Command Safety | `command_safety/` — dangerous command detection, shell parsing, mounted-target approval (`rm_approval.rs`) |
 | Execution Policy | `exec_policy/` — policy management, approval workflows, command validation |
 | Sandboxing | `sandboxing/` — sandbox policy, permissions, execution environments |
-| Audit/Isolation | `audit_log.rs` — durable tool-invocation audit sink; `mcp_sandbox.rs` — per-MCP-server derived sandbox |
+| Isolation | `mcp_sandbox.rs` — per-MCP-server derived sandbox |
 
 ## Rules
 

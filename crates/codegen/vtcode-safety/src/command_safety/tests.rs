@@ -134,17 +134,6 @@ mod integration_tests {
     }
 
     #[test]
-    fn command_database_provides_rules() {
-        use crate::command_safety::CommandDatabase;
-
-        let rules = CommandDatabase::all_rules();
-        assert!(rules.len() > 0, "Database should have rules");
-        assert!(rules.contains_key("git"), "Should include git");
-        assert!(rules.contains_key("cargo"), "Should include cargo");
-        assert!(rules.contains_key("grep"), "Should include grep");
-    }
-
-    #[test]
     fn multi_command_safety_evaluation() {
         let registry = SafeCommandRegistry::new();
 

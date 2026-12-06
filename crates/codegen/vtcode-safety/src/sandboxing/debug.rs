@@ -193,6 +193,7 @@ pub enum DebugSubcommand {
 
 impl DebugSubcommand {
     /// Get the sandbox type for this debug subcommand.
+    #[cfg(test)]
     fn sandbox_type(&self) -> SandboxType {
         match self {
             Self::Seatbelt => SandboxType::MacosSeatbelt,

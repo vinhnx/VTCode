@@ -8,11 +8,10 @@
 //! - Audit logging & caching
 
 use crate::command_safety::{
-    AuditEntry, CommandDatabase, SafeCommandRegistry, SafetyAuditLogger, SafetyDecision, SafetyDecisionCache,
+    AuditEntry, SafeCommandRegistry, SafetyAuditLogger, SafetyDecision, SafetyDecisionCache,
     command_might_be_dangerous, parse_bash_lc_commands,
 };
 use anyhow::Result;
-use std::sync::Arc;
 
 /// Detailed reason for evaluation result
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +53,7 @@ pub struct EvaluationResult {
     /// Primary reason for decision
     pub primary_reason: EvaluationReason,
     /// Secondary reasons (e.g., policy rule that matched)
-    pub(crate) secondary_reasons: Vec<String>,
+    pub secondary_reasons: Vec<String>,
 }
 
 /// Unified command evaluator combining policies and safety rules
@@ -62,7 +61,6 @@ pub struct EvaluationResult {
 pub struct UnifiedCommandEvaluator {
     // Safety components
     registry: SafeCommandRegistry,
-    database: CommandDatabase,
     cache: SafetyDecisionCache,
     audit_logger: SafetyAuditLogger,
 }
@@ -78,7 +76,6 @@ impl UnifiedCommandEvaluator {
     pub fn new() -> Self {
         Self {
             registry: SafeCommandRegistry::new(),
-            database: CommandDatabase,
             cache: SafetyDecisionCache::new(1000),
             audit_logger: SafetyAuditLogger::new(true),
         }
@@ -236,6 +233,7 @@ impl UnifiedCommandEvaluator {
     }
 
     /// Get reference to the audit logger
+    #[cfg(test)]
     fn audit_logger(&self) -> &SafetyAuditLogger {
         &self.audit_logger
     }
@@ -243,11 +241,6 @@ impl UnifiedCommandEvaluator {
     /// Get reference to the registry
     pub fn registry(&self) -> &SafeCommandRegistry {
         &self.registry
-    }
-
-    /// Get reference to the database
-    pub fn database(&self) -> &CommandDatabase {
-        &self.database
     }
 }
 
@@ -417,120 +410,5 @@ mod tests {
         // git push is not in the allowed subcommands for git
         let result = evaluator.evaluate(&["git".to_string(), "push".to_string()]).await.unwrap();
         assert!(!result.allowed);
-    }
-}
-
-/// Policy-aware evaluator adapter for backward compatibility with CommandPolicyEvaluator
-///
-/// This adapter wraps UnifiedCommandEvaluator with policy rule evaluation,
-/// allowing gradual migration from CommandPolicyEvaluator to UnifiedCommandEvaluator.
-#[derive(Clone)]
-pub struct PolicyAwareEvaluator {
-    unified: Arc<UnifiedCommandEvaluator>,
-    /// Policy allow decision (if Some, policy layer is active)
-    allow_policy_decision: Option<bool>,
-    policy_reason: Option<String>,
-}
-
-impl PolicyAwareEvaluator {
-    /// Create a new policy-aware evaluator with default components
-    pub(crate) fn new() -> Self {
-        Self {
-            unified: Arc::new(UnifiedCommandEvaluator::new()),
-            allow_policy_decision: None,
-            policy_reason: None,
-        }
-    }
-
-    /// Create with explicit policy decision
-    pub(crate) fn with_policy(allow_policy_decision: bool, policy_reason: impl Into<String>) -> Self {
-        Self {
-            unified: Arc::new(UnifiedCommandEvaluator::new()),
-            allow_policy_decision: Some(allow_policy_decision),
-            policy_reason: Some(policy_reason.into()),
-        }
-    }
-
-    /// Evaluate command with optional policy layer
-    pub(crate) async fn evaluate(&self, command: &[String]) -> Result<EvaluationResult> {
-        // Apply policy layer if configured
-        if let (Some(policy_allowed), Some(reason)) = (&self.allow_policy_decision, &self.policy_reason) {
-            self.unified.evaluate_with_policy(command, *policy_allowed, reason).await
-        } else {
-            // No policy configured, use pure safety evaluation
-            self.unified.evaluate(command).await
-        }
-    }
-
-    /// Set policy decision (allows updating policy after creation)
-    pub(crate) fn set_policy(&mut self, allowed: bool, reason: impl Into<String>) {
-        self.allow_policy_decision = Some(allowed);
-        self.policy_reason = Some(reason.into());
-    }
-
-    /// Clear policy decision (revert to pure safety evaluation)
-    pub(crate) fn clear_policy(&mut self) {
-        self.allow_policy_decision = None;
-        self.policy_reason = None;
-    }
-
-    /// Get reference to the underlying evaluator for advanced access
-    pub fn unified(&self) -> Arc<UnifiedCommandEvaluator> {
-        Arc::clone(&self.unified)
-    }
-}
-
-impl Default for PolicyAwareEvaluator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(test)]
-mod adapter_tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn policy_aware_without_policy_uses_safety() {
-        let evaluator = PolicyAwareEvaluator::new();
-        let result = evaluator.evaluate(&["git".to_string(), "status".to_string()]).await.unwrap();
-        assert!(result.allowed);
-    }
-
-    #[tokio::test]
-    async fn policy_aware_with_deny_policy_blocks_safe_command() {
-        let evaluator = PolicyAwareEvaluator::with_policy(false, "policy blocked");
-        let result = evaluator.evaluate(&["git".to_string(), "status".to_string()]).await.unwrap();
-        assert!(!result.allowed);
-        matches!(result.primary_reason, EvaluationReason::PolicyDeny(_));
-    }
-
-    #[tokio::test]
-    async fn policy_aware_with_allow_policy_still_blocks_dangerous() {
-        let evaluator = PolicyAwareEvaluator::with_policy(true, "policy allowed");
-        let result = evaluator
-            .evaluate(&["rm".to_string(), "-rf".to_string(), "/".to_string()])
-            .await
-            .unwrap();
-        // Policy allows, but safety rules should deny
-        assert!(!result.allowed);
-    }
-
-    #[tokio::test]
-    async fn policy_aware_mutable_set_policy() {
-        let mut evaluator = PolicyAwareEvaluator::new();
-        // Initially no policy
-        let result1 = evaluator.evaluate(&["git".to_string(), "status".to_string()]).await.unwrap();
-        assert!(result1.allowed);
-
-        // Set deny policy
-        evaluator.set_policy(false, "policy blocked");
-        let result2 = evaluator.evaluate(&["git".to_string(), "status".to_string()]).await.unwrap();
-        assert!(!result2.allowed);
-
-        // Clear policy
-        evaluator.clear_policy();
-        let result3 = evaluator.evaluate(&["git".to_string(), "status".to_string()]).await.unwrap();
-        assert!(result3.allowed);
     }
 }

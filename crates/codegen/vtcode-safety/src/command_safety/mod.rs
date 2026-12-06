@@ -14,7 +14,6 @@
 
 pub mod audit;
 pub mod cache;
-pub mod command_db;
 pub mod dangerous_commands;
 pub mod rm_approval;
 pub mod safe_command_registry;
@@ -36,14 +35,13 @@ mod integration_tests;
 
 pub use audit::{AuditEntry, SafetyAuditLogger};
 pub use cache::SafetyDecisionCache;
-pub use command_db::CommandDatabase;
 pub use dangerous_commands::{
     command_might_be_dangerous, command_requires_approval, git_global_option_requires_prompt,
 };
 pub use rm_approval::recursive_rm_targets_require_approval_in_directory;
 pub use safe_command_registry::{SafeCommandRegistry, SafetyDecision};
 pub use shell_parser::{is_inline_script_shell, parse_bash_lc_commands, shell_inline_script};
-pub use unified::{EvaluationReason, EvaluationResult, PolicyAwareEvaluator, UnifiedCommandEvaluator};
+pub use unified::{EvaluationReason, EvaluationResult, UnifiedCommandEvaluator};
 #[cfg(windows)]
 pub use windows_cmdlet_db::{CmdletCategory, CmdletDatabase, CmdletInfo, CmdletSeverity};
 #[cfg(windows)]
@@ -55,6 +53,7 @@ pub use windows_registry_filter::{RegistryAccessFilter, RegistryAccessPattern, R
 
 /// Evaluates if a command is safe to execute.
 /// Returns true if the command passes all safety checks.
+#[cfg(test)]
 fn is_safe_command(registry: &SafeCommandRegistry, command: &[String]) -> bool {
     if command.is_empty() {
         return false;

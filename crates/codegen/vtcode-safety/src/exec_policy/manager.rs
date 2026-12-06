@@ -154,12 +154,14 @@ impl ExecPolicyManager {
     }
 
     /// Add a prefix rule to the policy.
+    #[cfg(test)]
     async fn add_prefix_rule(&self, pattern: &[String], decision: Decision) -> Result<()> {
         let mut policy = self.policy.write().await;
         policy.add_prefix_rule(pattern, decision)
     }
 
     /// Add a trusted pattern amendment.
+    #[cfg(test)]
     async fn add_trusted_pattern(&self, amendment: ExecPolicyAmendment) {
         let mut patterns = self.trusted_patterns.write().await;
         patterns.push(amendment);
@@ -249,12 +251,14 @@ impl ExecPolicyManager {
     }
 
     /// Mark a command as approved for this session.
+    #[cfg(test)]
     async fn approve_command(&self, command: &[String]) {
         let mut approved = self.session_approved.write().await;
         let _inserted = approved.insert(command.to_vec());
     }
 
     /// Clear all session approvals.
+    #[cfg(test)]
     async fn clear_session_approvals(&self) {
         let mut approved = self.session_approved.write().await;
         approved.clear();
