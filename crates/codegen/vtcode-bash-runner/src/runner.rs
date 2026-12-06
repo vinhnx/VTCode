@@ -61,7 +61,7 @@ where
         &self.workspace_root
     }
 
-    fn working_dir(&self) -> &Path {
+    pub fn working_dir(&self) -> &Path {
         &self.working_dir
     }
 

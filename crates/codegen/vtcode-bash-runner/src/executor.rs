@@ -130,11 +130,11 @@ impl CommandStatus {
         Self { success, code }
     }
 
-    pub(crate) fn success(&self) -> bool {
+    pub fn success(&self) -> bool {
         self.success
     }
 
-    fn code(&self) -> Option<i32> {
+    pub fn code(&self) -> Option<i32> {
         self.code
     }
 
@@ -161,7 +161,7 @@ pub struct CommandOutput {
 }
 
 impl CommandOutput {
-    fn success(stdout: impl Into<String>) -> Self {
+    pub fn success(stdout: impl Into<String>) -> Self {
         Self {
             status: CommandStatus::new(true, Some(0)),
             stdout: stdout.into(),
@@ -175,6 +175,18 @@ impl CommandOutput {
             stdout: stdout.into(),
             stderr: stderr.into(),
         }
+    }
+
+    pub fn status(&self) -> CommandStatus {
+        self.status
+    }
+
+    pub fn stdout(&self) -> &str {
+        &self.stdout
+    }
+
+    pub fn stderr(&self) -> &str {
+        &self.stderr
     }
 }
 

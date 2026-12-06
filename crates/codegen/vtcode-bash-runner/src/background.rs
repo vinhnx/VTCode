@@ -7,9 +7,9 @@ use crate::executor::{CommandExecutor, CommandInvocation, CommandOutput};
 
 #[derive(Debug, Clone)]
 pub struct BackgroundTaskHandle {
-    id: String,
-    command: String,
-    status: BackgroundTaskStatus,
+    pub id: String,
+    pub command: String,
+    pub status: BackgroundTaskStatus,
 }
 
 #[derive(Debug, Clone, PartialEq)]

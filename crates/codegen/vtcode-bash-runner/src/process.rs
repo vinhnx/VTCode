@@ -14,7 +14,6 @@ use std::io;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::sync::MutexGuard as StdMutexGuard;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -466,6 +465,7 @@ pub type SpawnedPty = SpawnedProcess;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     struct NoopTerminator;
     impl ChildTerminator for NoopTerminator {

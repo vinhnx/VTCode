@@ -1,7 +1,5 @@
 #![allow(
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 #![expect(
@@ -34,7 +32,6 @@ pub mod process_group;
 #[cfg(unix)]
 pub mod process_owner;
 pub mod runner;
-pub mod stream;
 
 // Background task management
 pub use background::{BackgroundCommandManager, BackgroundTaskHandle, BackgroundTaskStatus};
@@ -55,9 +52,6 @@ pub use policy::{AllowAllPolicy, CommandPolicy, WorkspaceGuardPolicy};
 
 // Runner
 pub use runner::{BashRunner, RmOptions};
-
-// Stream utilities
-pub(crate) use stream::{ReadLineResult, read_line_with_limit};
 
 // Pipe-based process spawning (codex-rs compatible)
 pub use pipe::{
