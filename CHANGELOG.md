@@ -5,6 +5,22 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.188.2 - 2026-12-06
+
+### Highlights
+
+#### Bug Fixes
+
+- Track skill manifest lint script (b583d3d2)
+
+### Other Changes
+
+#### Performance
+
+- Reduce PTY and allocator benchmark overhead (cb260102)
+- Add paired benchmark comparison with noise controls (f225fb4f)
+- Bound benchmark commands with process cleanup (3eb0f451)
+
 ## 0.188.1 - 2026-12-06
 
 ### Highlights
