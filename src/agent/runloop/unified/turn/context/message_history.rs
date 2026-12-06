@@ -1,6 +1,7 @@
 use vtcode_commons::diff_paths::{is_diff_addition_line, is_diff_deletion_line, is_diff_header_line};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::llm::providers::ReasoningSegment;
+use vtcode_core::tools::result_facts::ToolResultFacts;
 
 /// Index of the most recent user message in `history`, scanned from the end.
 pub(crate) fn last_user_message_index(history: &[uni::Message]) -> Option<usize> {
@@ -136,11 +137,7 @@ fn message_is_git_diff_tool_output(message: &uni::Message) -> bool {
 
     let content = message.content.as_text();
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(content.as_ref()) {
-        if value
-            .get("content_type")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|content_type| content_type == "git_diff")
-        {
+        if ToolResultFacts::from_value(&value).is_git_diff() {
             return true;
         }
         if value

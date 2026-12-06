@@ -356,9 +356,7 @@ pub(crate) fn format_unified_diff_lines(diff_content: &str) -> Vec<String> {
 }
 
 pub(crate) fn is_git_diff_payload(val: &Value) -> bool {
-    val.get("content_type")
-        .and_then(Value::as_str)
-        .is_some_and(|content_type| content_type == "git_diff")
+    ToolResultFacts::from_value(val).is_git_diff()
 }
 
 fn render_simple_tool_status(renderer: &mut AnsiRenderer, _tool_name: Option<&str>, val: &Value) -> Result<()> {

@@ -10,6 +10,9 @@ use vtcode_core::llm::{LightweightFeature, create_provider_for_model_route, reso
 use vtcode_core::tools::SpooledOutputReference;
 use vtcode_core::tools::continuation::{PtyContinuationArgs, ReadChunkContinuationArgs};
 use vtcode_core::tools::recovery_guidance::{NEXT_ACTION_KEY, RecoveryGuidance};
+use vtcode_core::tools::result_facts::{
+    CONTENT_TYPE_KEY, EXEC_INSPECT_CONTENT_TYPE, GIT_DIFF_CONTENT_TYPE, ToolResultFacts,
+};
 
 use super::error_handling::{serialize_json_for_model, truncate_text_for_model};
 use super::helpers::serialize_output;
@@ -48,10 +51,10 @@ pub(crate) fn compact_model_tool_payload(output: serde_json::Value) -> serde_jso
         || obj.contains_key("exit_code")
         || obj.contains_key("rows")
         || obj.contains_key("cols")
-        || obj
-            .get("content_type")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|content_type| matches!(content_type, "exec_inspect" | "git_diff"));
+        || matches!(
+            obj.get(CONTENT_TYPE_KEY).and_then(serde_json::Value::as_str),
+            Some(EXEC_INSPECT_CONTENT_TYPE | GIT_DIFF_CONTENT_TYPE)
+        );
     let keep_exec_success_critical_note = should_keep_exec_success_critical_note(obj, is_exec_like);
     let keep_next_action = should_keep_exec_success_next_action(obj, is_exec_like)
         || should_keep_recoverable_failure_next_action(obj)
@@ -295,10 +298,7 @@ fn tool_output_summary_feature(
         .map(serialize_json_for_model)
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let content_type = output
-        .get("content_type")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
+    let is_git_diff = ToolResultFacts::from_value(output).is_git_diff();
 
     let is_large_read = matches!(tool_name, tool_names::READ_FILE)
         || (tool_name == tool_names::UNIFIED_FILE && matches!(action, Some("read" | "read_chunk" | "cat")));
@@ -318,15 +318,12 @@ fn tool_output_summary_feature(
         }
     }
 
-    if tool_name == tool_names::WEB_FETCH || content_type == "web_page" {
+    if tool_name == tool_names::WEB_FETCH {
         return (serialized_len > 2_500).then_some(LightweightFeature::WebSummary);
     }
 
     let is_git_history = tool_name == tool_names::UNIFIED_EXEC
-        && (content_type == "git_diff"
-            || command.contains("git log")
-            || command.contains("git show")
-            || command.contains("git diff"));
+        && (is_git_diff || command.contains("git log") || command.contains("git show") || command.contains("git diff"));
     if is_git_history && serialized_len > 2_500 {
         return Some(LightweightFeature::GitHistorySummary);
     }

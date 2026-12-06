@@ -2,6 +2,7 @@ use serde_json::Value;
 
 use crate::config::constants::tools;
 use crate::tools::command_args::interactive_input_text;
+use crate::tools::result_facts::{CONTENT_TYPE_KEY, EXEC_INSPECT_CONTENT_TYPE};
 use crate::tools::tool_intent::actions::{
     action_matches_any, command_session_action_in, command_session_action_is, file_operation_action,
     file_operation_action_is,
@@ -92,11 +93,7 @@ pub fn should_use_spool_reference_only(tool_name: Option<&str>, output: &Value) 
         return true;
     }
 
-    if obj
-        .get("content_type")
-        .and_then(Value::as_str)
-        .is_some_and(|content_type| content_type == "exec_inspect")
-    {
+    if obj.get(CONTENT_TYPE_KEY).and_then(Value::as_str) == Some(EXEC_INSPECT_CONTENT_TYPE) {
         return true;
     }
 

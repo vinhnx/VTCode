@@ -130,15 +130,14 @@ fn planning_validation_payload_preserves_policy_guidance() {
 }
 
 #[test]
-fn validation_error_payload_marks_loop_detection_without_prose_hint() {
+fn validation_error_payload_carries_fallback_without_internal_flags() {
     let payload = build_validation_error_content_with_fallback(
-        "Tool 'read_file' is blocked due to excessive repetition (Loop Detected).".to_string(),
-        "loop_detection",
+        "Tool 'read_file' is temporarily disabled due to high failure rate (Circuit Breaker OPEN).".to_string(),
+        "circuit_breaker",
         Some(tool_names::EXEC_COMMAND.to_string()),
         Some(json!({"cmd":"find '.' -maxdepth 1 -mindepth 1 -print"})),
     );
     let parsed: serde_json::Value = serde_json::from_str(&payload).expect("validation payload should be json");
-    // `loop_detected` is internal control logic and is stripped from model output.
     assert!(parsed.get("loop_detected").is_none());
     assert_eq!(parsed["fallback_tool"], tool_names::EXEC_COMMAND);
     assert_eq!(parsed["fallback_tool_args"]["cmd"], "find '.' -maxdepth 1 -mindepth 1 -print");

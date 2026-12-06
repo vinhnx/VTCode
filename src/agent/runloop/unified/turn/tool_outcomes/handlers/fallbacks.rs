@@ -5,7 +5,6 @@ use vtcode_core::tools::recovery_guidance::{
     FAILURE_KIND_KEY, FALLBACK_TOOL_ARGS_KEY, FALLBACK_TOOL_KEY, IS_RECOVERABLE_KEY, NEXT_ACTION_KEY, RETRYABLE_KEY,
 };
 use vtcode_core::tools::tool_intent;
-use vtcode_core::tools::validation::condensed_schema_hint;
 
 use crate::agent::runloop::unified::request_user_input::normalize_request_user_input_fallback_args;
 use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
@@ -118,21 +117,7 @@ pub(super) fn build_validation_error_content_with_fallback(
     fallback_tool: Option<String>,
     fallback_tool_args: Option<Value>,
 ) -> String {
-    build_validation_error_content_with_schema_hint(error, validation_stage, fallback_tool, fallback_tool_args, None)
-}
-
-/// Like [`build_validation_error_content_with_fallback`], but optionally
-/// includes a condensed schema hint so the model can self-correct its
-/// arguments instead of retrying blind.
-pub(super) fn build_validation_error_content_with_schema_hint(
-    error: String,
-    validation_stage: &'static str,
-    fallback_tool: Option<String>,
-    fallback_tool_args: Option<Value>,
-    parameter_schema: Option<&Value>,
-) -> String {
     let is_recoverable = fallback_tool.is_some();
-    let loop_detected = validation_stage == "loop_detection";
     let policy_correction = vtcode_core::tools::error_messages::agent_execution::preflight_policy_correction(&error);
     let next_action = if let Some(correction) = policy_correction {
         correction
@@ -148,7 +133,6 @@ pub(super) fn build_validation_error_content_with_schema_hint(
         "validation_stage": validation_stage,
         RETRYABLE_KEY: false,
         IS_RECOVERABLE_KEY: is_recoverable,
-        "loop_detected": loop_detected,
         NEXT_ACTION_KEY: next_action,
     });
     if let Some(obj) = payload.as_object_mut() {
@@ -157,11 +141,6 @@ pub(super) fn build_validation_error_content_with_schema_hint(
         }
         if let Some(args) = fallback_tool_args {
             obj.insert(FALLBACK_TOOL_ARGS_KEY.to_string(), args);
-        }
-        // Include a condensed schema hint so the model sees the expected
-        // parameter shape instead of guessing blindly.
-        if let Some(schema) = parameter_schema.and_then(condensed_schema_hint) {
-            obj.insert("expected_schema".to_string(), schema);
         }
     }
     compact_model_tool_payload(payload).to_string()

@@ -27,6 +27,12 @@ pub const IS_TRUNCATED_KEY: &str = "is_truncated";
 pub const EXIT_CODE_KEY: &str = "exit_code";
 /// Identifier of a command that is still running.
 pub const PROCESS_ID_KEY: &str = "process_id";
+/// Kind of payload a command result carries, set by specialized executors.
+pub const CONTENT_TYPE_KEY: &str = "content_type";
+/// [`CONTENT_TYPE_KEY`] value of a `git diff` result rendered as a diff.
+pub const GIT_DIFF_CONTENT_TYPE: &str = "git_diff";
+/// [`CONTENT_TYPE_KEY`] value of a read-only inspection command result.
+pub const EXEC_INSPECT_CONTENT_TYPE: &str = "exec_inspect";
 
 /// Every key that means "the content shown is less than the content produced".
 const CONTENT_TRUNCATION_KEYS: [&str; 3] = [TRUNCATED_KEY, OUTPUT_TRUNCATED_KEY, IS_TRUNCATED_KEY];
@@ -38,6 +44,7 @@ pub struct ToolResultFacts<'a> {
     process_running: bool,
     spool_path: Option<&'a str>,
     content_truncated: bool,
+    content_type: Option<&'a str>,
 }
 
 impl<'a> ToolResultFacts<'a> {
@@ -57,6 +64,7 @@ impl<'a> ToolResultFacts<'a> {
             content_truncated: CONTENT_TRUNCATION_KEYS
                 .iter()
                 .any(|key| result.get(*key).and_then(Value::as_bool) == Some(true)),
+            content_type: result.get(CONTENT_TYPE_KEY).and_then(Value::as_str),
         }
     }
 
@@ -104,6 +112,25 @@ impl<'a> ToolResultFacts<'a> {
     pub const fn content_truncated(&self) -> bool {
         self.content_truncated
     }
+
+    /// Payload kind set by a specialized executor, such as
+    /// [`GIT_DIFF_CONTENT_TYPE`] or [`EXEC_INSPECT_CONTENT_TYPE`].
+    #[must_use]
+    pub const fn content_type(&self) -> Option<&'a str> {
+        self.content_type
+    }
+
+    /// Whether the result is a rendered `git diff`.
+    #[must_use]
+    pub fn is_git_diff(&self) -> bool {
+        self.content_type == Some(GIT_DIFF_CONTENT_TYPE)
+    }
+
+    /// Whether the result is a read-only inspection command's output.
+    #[must_use]
+    pub fn is_exec_inspect(&self) -> bool {
+        self.content_type == Some(EXEC_INSPECT_CONTENT_TYPE)
+    }
 }
 
 fn parse_exit_code(value: &Value) -> Option<i64> {
@@ -125,6 +152,20 @@ mod tests {
             let complete = json!({ key: false });
             assert!(!ToolResultFacts::from_value(&complete).content_truncated(), "{key}");
         }
+    }
+
+    #[test]
+    fn content_type_predicates_match_only_their_own_kind() {
+        let diff = json!({ CONTENT_TYPE_KEY: GIT_DIFF_CONTENT_TYPE });
+        let inspect = json!({ CONTENT_TYPE_KEY: EXEC_INSPECT_CONTENT_TYPE });
+        let other = json!({ CONTENT_TYPE_KEY: "web_page" });
+        assert!(ToolResultFacts::from_value(&diff).is_git_diff());
+        assert!(!ToolResultFacts::from_value(&diff).is_exec_inspect());
+        assert!(ToolResultFacts::from_value(&inspect).is_exec_inspect());
+        assert!(!ToolResultFacts::from_value(&inspect).is_git_diff());
+        assert_eq!(ToolResultFacts::from_value(&other).content_type(), Some("web_page"));
+        assert!(!ToolResultFacts::from_value(&other).is_git_diff());
+        assert_eq!(ToolResultFacts::from_value(&json!({})).content_type(), None);
     }
 
     #[test]

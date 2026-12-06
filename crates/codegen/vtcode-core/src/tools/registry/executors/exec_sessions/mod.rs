@@ -4,6 +4,7 @@ use super::{
 };
 use crate::config::constants::tools;
 use crate::tools::registry::ToolTimeoutCategory;
+use crate::tools::result_facts::{CONTENT_TYPE_KEY, EXEC_INSPECT_CONTENT_TYPE};
 use crate::tools::types::VTCodeExecSession;
 use crate::zsh_exec_bridge::ZshExecBridgeSession;
 use anyhow::{Context, Result, anyhow};
@@ -388,7 +389,7 @@ impl ToolRegistry {
             "output": output,
             "matched_count": matched_count,
             "truncated": truncated,
-            "content_type": "exec_inspect"
+            CONTENT_TYPE_KEY: EXEC_INSPECT_CONTENT_TYPE
         });
         // Peek, never drain: inspect promises a non-consuming snapshot.
         if let Some(session_id) = source_session_id.as_deref() {

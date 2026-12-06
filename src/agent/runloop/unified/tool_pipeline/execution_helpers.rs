@@ -123,10 +123,7 @@ fn is_command_like_output(output: &Value) -> bool {
         || output.get("spool_path").is_some()
         || output.get("is_exited").is_some()
         || output.get("exit_code").is_some()
-        || output
-            .get("content_type")
-            .and_then(Value::as_str)
-            .is_some_and(|value| value == "exec_inspect")
+        || ToolResultFacts::from_value(output).is_exec_inspect()
 }
 
 #[cfg(test)]

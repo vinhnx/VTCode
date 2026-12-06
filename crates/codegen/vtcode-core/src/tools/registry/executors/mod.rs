@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+
+use crate::tools::result_facts::{CONTENT_TYPE_KEY, GIT_DIFF_CONTENT_TYPE};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -107,7 +109,7 @@ pub(super) fn normalize_write_stdin_args(
 fn annotate_exec_run_response(response: &mut Value, is_git_diff: bool) {
     if is_git_diff {
         response["no_spool"] = json!(true);
-        response["content_type"] = json!("git_diff");
+        response[CONTENT_TYPE_KEY] = json!(GIT_DIFF_CONTENT_TYPE);
     }
 }
 
