@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Warn or enforce Conventional Commits subject format."""
+
 from __future__ import annotations
 
 import argparse
@@ -99,7 +100,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def subjects_from_git(revs: list[str]) -> list[str]:
+def subjects_from_git(revs: list[str]) -> list[str] | None:
     cmd = ["git", "log", "--format=%s"]
     if revs:
         cmd.extend(revs)
@@ -110,7 +111,7 @@ def subjects_from_git(revs: list[str]) -> list[str]:
     )
     if out.returncode != 0:
         print(f"git log failed: {out.stderr.strip()}", file=sys.stderr)
-        return []
+        return None
     return [line for line in out.stdout.splitlines() if line.strip()]
 
 
@@ -127,6 +128,10 @@ def main(argv: list[str] | None = None) -> int:
         subjects = [line for line in sys.stdin.read().splitlines() if line.strip()]
     else:
         subjects = subjects_from_git(args.commits)
+        if subjects is None:
+            # A git failure is a gate failure even in warn mode: reporting
+            # success here would claim the subjects were checked when none were.
+            return 1
     problems = []
     for subject in subjects:
         err = check_subject(subject)

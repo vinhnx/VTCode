@@ -183,9 +183,16 @@ run_repo_governance_gates() {
 		"Skill manifest problems found (run .agents/skills/vtcode-dev-helper/scripts/lint_skills.py)." \
 		.agents/skills/vtcode-dev-helper/scripts/lint_skills.py || failed=1
 	print_status "Checking recent commit subjects (Conventional Commits)..."
+	# CI checks out with fetch-depth: 2, so HEAD~20 does not exist there. Only
+	# ask for the 20-commit window when it resolves; otherwise check the tip so
+	# the gate still inspects a real subject instead of silently checking none.
+	local recent_range="HEAD"
+	if git rev-parse --verify --quiet 'HEAD~20^{commit}' >/dev/null; then
+		recent_range="HEAD~20..HEAD"
+	fi
 	run_python_gate "Recent commit subjects look conventional!" \
 		"Non-conventional commit subject found (see scripts/check_commit_msg.py)." \
-		scripts/check_commit_msg.py --mode warn HEAD~20..HEAD || failed=1
+		scripts/check_commit_msg.py --mode warn "$recent_range" || failed=1
 	return "$failed"
 }
 
