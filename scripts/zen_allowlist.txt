@@ -7,7 +7,8 @@
 # file, so reserve it for files whose entire purpose is the construct class
 # (dedicated regex/decoder modules, test fixtures); line-scope everything else
 # — a rotted line rule resurfaces as a warn finding, a bare rule hides new
-# debt. Every rule must silence at least one current finding (re-verified 2026-11-14).
+# debt. Every rule must silence at least one current finding in either scan;
+# check_zen_allowlist.py enforces this, so re-pin a rule when its line moves.
 
 # Intentional startup/static regex initialization in production paths.
 src/agent/runloop/unified/reasoning.rs | static regex initialization at module load for runtime heuristics
@@ -26,13 +27,6 @@ vtcode-core/src/scheduler/session.rs:39 | static time-only regex compiled at sta
 vtcode-core/src/tools/editing/patch/semantic.rs:37 | static regex for semantic identifier parsing
 vtcode-core/src/tools/registry/executors/cargo_failure_diagnostics.rs | static cargo diagnostic regexes
 vtcode-core/src/tools/web_fetch/classify_helpers.rs:39 | static status regex
-vtcode-core/src/tools/web_fetch/classify_helpers.rs:48 | static decimal entity regex
-vtcode-core/src/tools/web_fetch/classify_helpers.rs:50 | static hex entity regex
-vtcode-core/src/tools/web_fetch/html_preview.rs:24 | static unreadable-block regex
-vtcode-core/src/tools/web_fetch/html_preview.rs:27 | static html comment regex
-vtcode-core/src/tools/web_fetch/html_preview.rs:29 | static html head regex
-vtcode-core/src/tools/web_fetch/html_preview.rs:31 | static html title regex
-vtcode-core/src/tools/web_fetch/html_preview.rs:32 | static html tag regex
 vtcode-skills/src/file_references.rs:13 | static markdown link regex
 vtcode-skills/src/file_references.rs:17 | static plain path regex
 vtcode-ui/src/tui/core_tui/session/input/helpers.rs:113 | static inline image path regex
@@ -52,7 +46,6 @@ vtcode-core/src/components/execution.rs:84 | key iterated from map.keys() must e
 vtcode-core/src/core/agent/session/mod.rs:479 | delta >= 0 checked above
 vtcode-core/src/core/agent/session/mod.rs:598 | serde_json::to_string on Value; infallible
 vtcode-core/src/core/loop_detector/normalization.rs:76 | tokens.len() >= 2 checked above
-vtcode-core/src/exec/code_executor.rs:305 | builtin_names implies a builtin executor
 src/agent/runloop/tool_output/streams/diff_format.rs:40 | word background checked above
 src/agent/runloop/unified/plan_blocks/mod.rs:474 | cursor is on a character boundary
 src/agent/runloop/unified/plan_blocks/mod.rs:736 | cursor is on a character boundary
@@ -85,30 +78,21 @@ vtcode-core/src/marketplace/testing.rs:129 | test-helper oracle: plugin count ro
 # assertions on, so these are deliberate crash-loud invariant checks, not
 # recoverable failures; each is established by adjacent control flow.
 vtcode-config/src/loader/manager/repository.rs:18 | symlink metadata already resolved to a file
-vtcode-core/src/tools/registry/execution_facade/gates.rs:330 | prevalidated call rechecked under cfg(debug_assertions)
 vtcode-desktop/src/desktop/files/launch.rs:175 | terminal verified by the handoff-script gate
 vtcode-desktop-protocol/src/interaction_registry.rs:21 | duplicate identity checked before insertion
-src/agent/runloop/unified/planning_workflow/plan_approval/mod.rs:774 | handoff target is the approved target
 src/agent/runloop/unified/settings_interactive/path.rs:83 | cursor advanced only past a `[` byte
-src/cli/desktop_server/pump.rs:234 | turn id cloned under the same lock that gates it
 
 # Initialization-ordering invariants.
 vtcode-core/src/tools/registry/distributed.rs:45 | OnceCell initialized after first set() call
-vtcode-core/src/tools/skills/mod.rs:674 | filtered to skills with manifests
 src/agent/runloop/unified/turn/session_loop_runner/orchestration/session_iteration/setup.rs | tool registry completed before interaction (the only expect in the file)
 
 # Runtime operations that use expect() for invariant assertions
 src/agent/runloop/prompt.rs:85 | fallback_to_main_model() should succeed when called after route check
 src/agent/runloop/unified/turn/turn_loop/settings.rs:27 | settings context exists while applying selection
 src/agent/runloop/unified/turn/turn_loop/settings.rs:31 | live config exists while applying selection
-src/cli/desktop_server/catalog.rs:136 | supported speed route accepts its fast-mode preference
 src/cli/exec/prep.rs:247 | required stdin prompt should always produce content in interactive mode
 vtcode-ui/src/theme/runtime.rs:28 | DEFAULT_THEME_ID is a built-in theme; always exists
-vtcode-ui/src/tui/core_tui/runner/mod.rs:230 | terminal mode restore guard must stay armed until shutdown
-vtcode-ui/src/tui/core_tui/session/input_manager/mod.rs:290 | rep_parts has at least 2 elements when has_newlines
-vtcode-ui/src/tui/core_tui/session/input_manager/mod.rs:327 | rep_parts has at least 2 elements when has_newlines
 vtcode-ui/src/tui/core_tui/session/list_panel.rs:274 | show_divider implies divider_style is Some
-vtcode-llm/src/providers/openai/responses_api/mod.rs:307 | heading_str is None only when tool_call_id is Some; correlated
 
 # from_utf8 on validated SSE buffer segments.
 vtcode-llm/src/providers/anthropic/stream_decoder.rs | from_utf8 on validated SSE buffer segments
@@ -118,10 +102,8 @@ vtcode-llm/src/providers/openresponses/provider/provider_impl.rs:181 | from_utf8
 vtcode-llm/src/providers/openrouter/provider/provider_impl.rs | from_utf8 on validated SSE buffer segments
 vtcode-llm/src/providers/shared/stream.rs | from_utf8 on validated SSE buffer segments
 vtcode-llm/src/providers/shared/responses_stream/mod.rs | from_utf8 on validated SSE buffer segments
-vtcode-llm/src/providers/stepfun/mod.rs:573 | from_utf8 on validated SSE buffer segments
 
 # In-memory audit sink locks; single-threaded access, no poisoning.
-vtcode-safety/src/audit_log.rs | in-memory sink lock; single-threaded access, no poisoning
 
 # Test fixtures and cfg(test) harnesses with non-conventional file names.
 vtcode-core/src/tools/handlers/task_tracker/update_regressions.rs | regression test fixture; cfg(test) module infrastructure
@@ -130,3 +112,6 @@ vtcode-ui/src/tui/core_tui/widgets/theme_snapshot.rs | snapshot render test harn
 # Binary invariants.
 src/agent/runloop/model_picker/rendering.rs:58 | rendering rows are laid out before draw
 src/agent/runloop/unified/session_setup/init/mod.rs | MCP config requires a loaded VTCodeConfig (the only expect in the file)
+vtcode-core/src/tools/registry/execution_facade/gates.rs:336 | prevalidated call rechecked under cfg(debug_assertions)
+src/agent/runloop/unified/planning_workflow/plan_approval/mod.rs:777 | handoff target is the approved target
+src/cli/desktop_server/pump.rs:250 | turn id cloned under the same lock that gates it

@@ -9,6 +9,9 @@ import sys
 from fnmatch import fnmatch
 from pathlib import Path
 
+import check_no_panic_in_result_fn as panic_scan
+import check_no_unwrap_expect_prod as unwrap_scan
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -75,6 +78,26 @@ def matches_any(pattern: str, tracked: list[str]) -> bool:
     return False
 
 
+def unused_rules(allowlist_path: Path) -> list[str]:
+    """Rules that suppress no current finding in either scan that shares the list.
+
+    A line-pinned rule drifts when code above it moves. Left in place it
+    suppresses nothing today and would silently allow whatever unwrap or
+    panic later lands on that line.
+    """
+    rules = unwrap_scan.parse_allow_rules(allowlist_path)
+    for path in unwrap_scan.list_tracked_rust_files():
+        if unwrap_scan.is_test_path(path):
+            continue
+        for scan_file in (unwrap_scan.scan_file, panic_scan.scan_file):
+            try:
+                scan_file(path, rules)
+            except OSError:
+                # Removed since the ls-files snapshot.
+                break
+    return [rule.describe() for rule in rules if not rule.used]
+
+
 def main() -> int:
     args = parse_args()
     allowlist_path = args.allowlist
@@ -118,13 +141,17 @@ def main() -> int:
         if not matches_any(pattern, tracked):
             stale_rules.append(pattern)
 
+    stale = set(stale_rules)
+    unused = [rule for rule in unused_rules(allowlist_path) if rule not in stale]
+
     total_rules = len(seen)
-    violations = len(missing_rationale) + len(stale_rules) + len(duplicate_rules)
+    violations = len(missing_rationale) + len(stale_rules) + len(unused) + len(duplicate_rules)
 
     print(
         "Zen allowlist summary: "
         f"rules={total_rules}, missing_rationale={len(missing_rationale)}, "
-        f"stale={len(stale_rules)}, duplicates={len(duplicate_rules)}, mode={args.mode}"
+        f"stale={len(stale_rules)}, unused={len(unused)}, duplicates={len(duplicate_rules)}, "
+        f"mode={args.mode}"
     )
 
     if missing_rationale:
@@ -135,6 +162,11 @@ def main() -> int:
     if stale_rules:
         print("\nStale allowlist entries (no tracked files matched):")
         for item in stale_rules:
+            print(f"- {item}")
+
+    if unused:
+        print("\nUnused allowlist entries (suppress no current finding; remove or re-pin):")
+        for item in unused:
             print(f"- {item}")
 
     if duplicate_rules:
@@ -148,6 +180,7 @@ def main() -> int:
             "Remediation:\n"
             "1. Add explicit rationale for each entry: path[:line] | rationale.\n"
             "2. Remove or fix stale entries that no longer match tracked files.\n"
+            "   Remove or re-pin unused entries that suppress no current finding.\n"
             "3. Remove duplicate entries.\n"
             "4. Re-run: python3 scripts/check_zen_allowlist.py --mode enforce --allowlist scripts/zen_allowlist.txt",
             file=sys.stderr,

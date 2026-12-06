@@ -21,10 +21,10 @@ Last reviewed: 2026-10-29
 | 5 | Flat is better than nested. | Keep docs and modules discoverable and shallow where possible. | `python3 scripts/check_markdown_location.py` | Active |
 | 6 | Sparse is better than dense. | Prefer concise structures over dense prose in governance output. | Structured tables and remediation sections in checks | Active |
 | 7 | Readability counts. | Diagnostics must be readable and actionable. | Remediation-oriented messages across custom checks | Active |
-| 8 | Special cases aren't special enough to break the rules. | Exceptions must be limited and audited. | `python3 scripts/check_zen_allowlist.py --mode warn` | Added |
-| 9 | Although practicality beats purity. | Use staged rollout over disruptive hard-fail adoption. | Warn-first baselines, promoted after cleanup: unwrap/expect scan now enforced, allowlist hygiene still warn (`./scripts/check.sh zen`) | Active |
+| 8 | Special cases aren't special enough to break the rules. | Exceptions must be limited and audited. | `python3 scripts/check_zen_allowlist.py --mode enforce` | Active |
+| 9 | Although practicality beats purity. | Use staged rollout over disruptive hard-fail adoption. | Warn-first baselines, promoted after cleanup: unwrap/expect, panic-in-Result and allowlist hygiene now enforced (`./scripts/check.sh zen`) | Active |
 | 10 | Errors should never pass silently. | Checks must surface failures with details. | Non-zero exits in enforce mode + explicit findings | Active |
-| 11 | Unless explicitly silenced. | Every allowlisted exception must state rationale. | `check_zen_allowlist.py` requires `\| rationale` | Added |
+| 11 | Unless explicitly silenced. | Every allowlisted exception must state rationale. | `check_zen_allowlist.py` requires `\| rationale` and flags rules that suppress no current finding | Active |
 | 12 | In the face of ambiguity, refuse the temptation to guess. | Require explicit mode (`warn`/`enforce`) in governance checks. | Script CLI mode flags | Active |
 | 13 | There should be one-- and preferably only one --obvious way to do it. | One local governance path for developers. | `./scripts/check.sh zen` | Active |
 | 14 | Although that way may not be obvious at first unless you're Dutch. | Document the path clearly so discoverability is fast. | `docs/harness/index.md` + this file | Active |
@@ -83,7 +83,7 @@ python3 scripts/check_rust_file_length.py --mode enforce --max-lines 800 --quiet
 python3 scripts/check_file_length.py --mode enforce --max-lines 1000 --quiet
 python3 scripts/check_no_unwrap_expect_prod.py --mode enforce --allowlist scripts/zen_allowlist.txt
 python3 scripts/check_no_panic_in_result_fn.py --mode enforce --allowlist scripts/zen_allowlist.txt
-python3 scripts/check_zen_allowlist.py --mode warn --allowlist scripts/zen_allowlist.txt
+python3 scripts/check_zen_allowlist.py --mode enforce --allowlist scripts/zen_allowlist.txt
 ```
 
 ## Notes

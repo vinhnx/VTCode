@@ -20,6 +20,12 @@ UNWRAP_EXPECT_RE = re.compile(r"\.(unwrap|expect)\s*\(")
 class AllowRule:
     pattern: str
     line: int | None = None
+    # Set when the rule suppresses a finding in either Zen scan;
+    # check_zen_allowlist.py reports rules that never do.
+    used: bool = False
+
+    def describe(self) -> str:
+        return self.pattern if self.line is None else f"{self.pattern}:{self.line}"
 
 
 def parse_args() -> argparse.Namespace:
@@ -130,6 +136,7 @@ def is_allowlisted(rel_path: str, line_no: int, rules: list[AllowRule]) -> bool:
             if not fnmatch(candidate, rule.pattern):
                 continue
             if rule.line is None or rule.line == line_no:
+                rule.used = True
                 return True
     return False
 

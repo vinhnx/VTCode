@@ -339,10 +339,10 @@ run_harness_regression_tests() {
 # panic-in-Result gate covers production only: clippy's equivalent lint also
 # fires on ~500 Result<()> test functions, so it cannot be enabled workspace-wide.
 run_zen_governance() {
-	print_status "Running Zen governance checks (unwrap + panic-in-Result enforced, hygiene warn)..."
+	print_status "Running Zen governance checks (unwrap, panic-in-Result and allowlist hygiene enforced)..."
 	if python3 scripts/check_no_unwrap_expect_prod.py --mode enforce --allowlist scripts/zen_allowlist.txt &&
 		python3 scripts/check_no_panic_in_result_fn.py --mode enforce --allowlist scripts/zen_allowlist.txt &&
-		python3 scripts/check_zen_allowlist.py --mode warn --allowlist scripts/zen_allowlist.txt; then
+		python3 scripts/check_zen_allowlist.py --mode enforce --allowlist scripts/zen_allowlist.txt; then
 		print_success "Zen governance checks completed."
 		return 0
 	else
@@ -596,7 +596,7 @@ case "${1:-}" in
 	echo "  workflow-security - Validate GitHub workflow trigger/action security policy"
 	echo "  workflow-audit  - Run zizmor static analysis on CI/CD definitions (needs uv or zizmor)"
 	echo "  contracts - Run release-artifact contract tests"
-	echo "  zen     - Run Zen governance checks (unwrap + panic-in-Result enforced, hygiene warn)"
+	echo "  zen     - Run Zen governance checks (unwrap, panic-in-Result and allowlist hygiene enforced)"
 	echo "  file-length - Gate tracked text files over 1000 lines (enforce)"
 	echo "  rust-length - Gate tiered Rust file lengths: src 800, tests 1000 (enforce)"
 	echo "  unsafe-docs - Gate platform-gated unsafe missing SAFETY/unsafe_code docs"
