@@ -2,6 +2,7 @@
 
 use super::*;
 use vtcode_core::exec::events::ToolOutcome;
+use vtcode_core::tools::recovery_guidance::{FAILURE_KIND_KEY, RecoveryGuidance};
 
 /// Check if an identical tool call (same name + same args) was already executed
 /// recently in the working history. Returns the output of the most recent
@@ -88,7 +89,9 @@ fn tool_response_is_replayable(message: &uni::Message) -> bool {
 
     match serde_json::from_str::<serde_json::Value>(trimmed) {
         Ok(serde_json::Value::Object(output)) => {
-            if output.contains_key("error") || output.contains_key("error_type") || output.contains_key("failure_kind")
+            if output.contains_key("error")
+                || output.contains_key("error_type")
+                || output.contains_key(FAILURE_KIND_KEY)
             {
                 return false;
             }
@@ -227,7 +230,7 @@ pub(super) fn tool_response_is_success(message: &uni::Message) -> bool {
     let Some(output) = output.as_object() else {
         return false;
     };
-    if output.contains_key("error") || output.contains_key("error_type") || output.contains_key("failure_kind") {
+    if output.contains_key("error") || output.contains_key("error_type") || output.contains_key(FAILURE_KIND_KEY) {
         return false;
     }
     if output
@@ -257,15 +260,15 @@ fn output_has_empty_search_results(output: &serde_json::Value) -> bool {
 }
 
 fn output_has_actionable_recovery_guidance(output: &serde_json::Value) -> bool {
-    ["hint", "next_action", "critical_note", "warning"].iter().any(|key| {
-        output
-            .get(*key)
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|value| !value.trim().is_empty())
-    }) || output
-        .get("fallback_tool")
-        .and_then(serde_json::Value::as_str)
-        .is_some_and(|value| !value.trim().is_empty())
+    let recovery = RecoveryGuidance::from_value(output);
+    recovery.next_action().is_some()
+        || recovery.fallback_tool().is_some()
+        || ["hint", "critical_note", "warning"].iter().any(|key| {
+            output
+                .get(*key)
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|value| !value.trim().is_empty())
+        })
         || output.get("hints").and_then(serde_json::Value::as_array).is_some_and(|hints| {
             hints
                 .iter()

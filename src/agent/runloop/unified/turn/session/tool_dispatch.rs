@@ -23,6 +23,7 @@ use vtcode_core::config::constants::tools;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::session::SessionId;
 use vtcode_core::subagents::delegated_task_requires_clarification;
+use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 
 struct DirectSubagentInvocation {
     tool_name: &'static str,
@@ -397,14 +398,9 @@ fn direct_tool_fallback(
         .rev()
         .find(|message| message.tool_call_id.as_deref() == Some(tool_call_id))
         .and_then(|message| serde_json::from_str::<serde_json::Value>(message.get_text_content().as_ref()).ok())?;
-    let fallback_tool = payload
-        .get("fallback_tool")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|tool| !tool.is_empty() && *tool != current_tool_name)?
-        .to_string();
-    let fallback_args = payload.get("fallback_tool_args")?.clone();
-    Some((fallback_tool, fallback_args))
+    let recovery = RecoveryGuidance::from_value(&payload);
+    let fallback_tool = recovery.fallback_tool().filter(|tool| *tool != current_tool_name)?;
+    Some((fallback_tool.to_string(), recovery.fallback_tool_args()?.clone()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

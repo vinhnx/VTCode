@@ -1,5 +1,6 @@
 use super::*;
 use vtcode_core::tools::SpooledOutputReference;
+use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 
 fn structured_tool_preview_from_spool(value: &Value, _workspace_root: &Path) -> Option<String> {
     let reference = SpooledOutputReference::from_value(value)?;
@@ -183,21 +184,14 @@ pub(crate) fn build_recovery_context_previews_with_workspace(
         {
             priority = priority.max(55);
         }
-        push_unique(
-            &mut parts,
-            trimmed_json_str(obj, "next_action")
-                .or_else(|| trimmed_json_str(guidance, "next_action"))
-                .map(|n| format!("Next action: {n}")),
-        );
+        let recovery = RecoveryGuidance::from_map(obj).or(RecoveryGuidance::from_map(guidance));
+        push_unique(&mut parts, recovery.next_action().map(|n| format!("Next action: {n}")));
         if parts.iter().any(|p| p.starts_with("Next action: ")) {
             priority = priority.max(60);
         }
-        if let Some(tool) =
-            trimmed_json_str(obj, "fallback_tool").or_else(|| trimmed_json_str(guidance, "fallback_tool"))
-        {
-            let fallback = obj
-                .get("fallback_tool_args")
-                .or_else(|| guidance.get("fallback_tool_args"))
+        if let Some(tool) = recovery.fallback_tool() {
+            let fallback = recovery
+                .fallback_tool_args()
                 .and_then(compact_json_preview)
                 .map(|a| format!("Fallback tool: {tool} {a}"))
                 .unwrap_or_else(|| format!("Fallback tool: {tool}"));

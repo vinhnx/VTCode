@@ -8,6 +8,7 @@
 //! from a previous turn, injecting the error inline instead of reading.
 
 use std::path::Path;
+use vtcode_core::tools::recovery_guidance::{FALLBACK_TOOL_KEY, IS_RECOVERABLE_KEY, NEXT_ACTION_KEY};
 
 use serde_json::{Value, json};
 use vtcode_commons::formatting::truncate_byte_budget;
@@ -145,7 +146,7 @@ async fn build_spool_chunk_guard_error_content(workspace: &Path, path: &str, max
         obj.insert("loop_detected".to_string(), Value::Bool(true));
         obj.insert("recovery_required".to_string(), Value::Bool(true));
         obj.insert(
-            "next_action".to_string(),
+            NEXT_ACTION_KEY.to_string(),
             Value::String(
                 "Further chunk reads of this spool are blocked for this turn. \
                  Continue from the `inline_content` below and the conversation \
@@ -168,7 +169,7 @@ async fn build_spool_chunk_guard_error_content(workspace: &Path, path: &str, max
             );
         }
         if let Some(tool) = fallback_tool {
-            obj.insert("fallback_tool".to_string(), Value::String(tool));
+            obj.insert(FALLBACK_TOOL_KEY.to_string(), Value::String(tool));
         }
     }
 
@@ -182,9 +183,9 @@ fn build_previous_turn_error_spool_content(spool_path: &str, head: &str) -> Stri
     serde_json::json!({
         "spool_path": spool_path,
         "loop_detected": true,
-        "is_recoverable": true,
+        IS_RECOVERABLE_KEY: true,
         "error_class": "previous_turn_error_spool",
-        "next_action": "This spool holds an error payload from a previous turn that is already in the conversation history; re-reading it returns the same error. Choose a different tool or approach.",
+        NEXT_ACTION_KEY: "This spool holds an error payload from a previous turn that is already in the conversation history; re-reading it returns the same error. Choose a different tool or approach.",
         "hint": "This spool contains an error response from an earlier turn; you do not need to re-read it. Use the error message already in your history and try a different approach.",
         "inline_content": preview,
     })

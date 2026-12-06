@@ -3,6 +3,7 @@ use std::fmt::Write;
 use std::sync::{Arc, LazyLock};
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::llm::provider as uni;
+use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ReplyKind {
@@ -447,9 +448,7 @@ impl DirectToolCompletion<'_> {
         if let Some(next_action) = self
             .payload
             .as_ref()
-            .and_then(|value| value.get("next_action"))
-            .and_then(Value::as_str)
-            .filter(|text| !text.trim().is_empty())
+            .and_then(|value| RecoveryGuidance::from_value(value).next_action())
         {
             return vec![
                 next_action.to_string(),
@@ -511,8 +510,7 @@ impl DirectToolCompletion<'_> {
                     if self
                         .payload
                         .as_ref()
-                        .and_then(|value| value.get("fallback_tool"))
-                        .and_then(Value::as_str)
+                        .and_then(|value| RecoveryGuidance::from_value(value).fallback_tool())
                         == Some(tool_names::SPAWN_BACKGROUND_SUBPROCESS)
                     {
                         return vec![

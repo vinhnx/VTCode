@@ -26,6 +26,7 @@ use vtcode_core::core::agent::harness_kernel::{
     HarnessRequestPlanInput, build_harness_request_plan, stable_system_prefix_hash,
 };
 use vtcode_core::llm::provider::{self as uni, ParallelToolConfig};
+use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::context_management::resolve_context_management;
@@ -699,7 +700,8 @@ pub(super) async fn build_turn_request(
 /// or broader policy/recovery instruction families.
 fn omit_expired_preflight_directives(messages: &mut Vec<uni::Message>) {
     use crate::agent::runloop::unified::turn::tool_outcomes::handlers::{
-        PLANNING_TOOL_FREE_RECOVERY_DIRECTIVE, PREFLIGHT_CIRCUIT_RECOVERY_DIRECTIVE,
+        PLANNING_TOOL_FREE_RECOVERY_DIRECTIVE, PREFLIGHT_CIRCUIT_BREAKER_FAILURE_KIND,
+        PREFLIGHT_CIRCUIT_RECOVERY_DIRECTIVE,
     };
     let mut batch_preflight_tripped = false;
     messages.retain(|message| {
@@ -708,7 +710,10 @@ fn omit_expired_preflight_directives(messages: &mut Vec<uni::Message>) {
             uni::MessageRole::Tool => {
                 batch_preflight_tripped |= serde_json::from_str::<serde_json::Value>(&message.content.as_text())
                     .ok()
-                    .is_some_and(|payload| payload["failure_kind"] == "preflight_circuit_breaker");
+                    .is_some_and(|payload| {
+                        RecoveryGuidance::from_value(&payload).failure_kind()
+                            == Some(PREFLIGHT_CIRCUIT_BREAKER_FAILURE_KIND)
+                    });
             }
             uni::MessageRole::System => {
                 let text = message.content.as_text();

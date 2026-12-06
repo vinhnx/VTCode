@@ -3,6 +3,7 @@
 mod dispatch;
 mod gates;
 mod optimizations;
+use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use gates::{LoopGate, LoopGateOutcome};
 
 use anyhow::{Context, Result, anyhow};
@@ -44,7 +45,7 @@ fn loop_detection_block_payload(tool_name: &str, display_name: &str, repeat_coun
         obj.insert("limit".into(), json!(limit));
         obj.insert("tool".into(), json!(display_name));
         obj.insert(
-            "next_action".into(),
+            NEXT_ACTION_KEY.into(),
             json!("Identical calls to this tool are blocked. Use the data already in the conversation history; for different information, change the arguments or use another tool."),
         );
     }

@@ -1,3 +1,4 @@
+use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use regex::Regex;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
@@ -129,7 +130,7 @@ pub(super) fn cargo_selector_error_diagnostics(
         "critical_note": format!(
             "Cargo rejected `{requested_target}` as a test target. This usually means a unit test name was passed to `--test`."
         ),
-        "next_action": format!(
+        NEXT_ACTION_KEY: format!(
             "Validate whether `{requested_target}` is a unit test with: {validation_hint}"
         ),
         "command": command,
@@ -217,7 +218,7 @@ pub(super) fn cargo_test_failure_diagnostics(command: &str, output: &str, exit_c
         "source_line": source_line,
         "rerun_hint": rerun_hint,
         "critical_note": "Cargo reported a concrete failing test with a panic location.",
-        "next_action": format!("Rerun the failing test directly with: {rerun_hint}"),
+        NEXT_ACTION_KEY: format!("Rerun the failing test directly with: {rerun_hint}"),
         "command": command,
     }))
 }
@@ -235,7 +236,7 @@ pub(super) fn attach_failure_diagnostics_metadata(response: &mut Value, diagnost
             "validation_hint",
             "rerun_hint",
             "critical_note",
-            "next_action",
+            NEXT_ACTION_KEY,
         ] {
             if let Some(value) = diagnostics.get(key) {
                 obj.insert(key.to_string(), value.clone());
@@ -253,12 +254,12 @@ pub(super) fn attach_exec_recovery_guidance(response: &mut Value, command: &str,
     if is_apply_patch_shell_collision_command(command) {
         response["critical_note"] =
             json!("Command `apply_patch` is not a shell binary — use the `apply_patch` tool instead.");
-        response["next_action"] = json!(
+        response[NEXT_ACTION_KEY] = json!(
             "Call the `apply_patch` tool with `input` containing the patch (run `search_tools` first if it is deferred); do not run `apply_patch` via `exec_command`."
         );
         return;
     }
     let command_name = first_command_token(command).unwrap_or_else(|| "command".to_string());
     response["critical_note"] = json!(format!("Command `{command_name}` was not found in PATH."));
-    response["next_action"] = json!("Check the command name or install the missing binary, then rerun the command.");
+    response[NEXT_ACTION_KEY] = json!("Check the command name or install the missing binary, then rerun the command.");
 }

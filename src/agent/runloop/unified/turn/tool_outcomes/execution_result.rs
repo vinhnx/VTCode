@@ -39,6 +39,9 @@ use self::failure_path::{
 pub(crate) use super::error_handling::build_error_content;
 #[cfg(test)]
 use super::error_handling::serialize_json_for_model;
+pub(crate) use super::error_handling::{
+    REPEATED_READ_FAMILY_FAILURE_KIND, REPEATED_READ_PATH_FAILURE_KIND, TIMEOUT_FAILURE_KIND,
+};
 #[cfg(test)]
 use super::error_handling::{build_structured_error_content, fallback_from_error};
 use super::error_handling::{format_structured_tool_error_for_user, is_blocked_or_denied_failure};
@@ -500,12 +503,12 @@ async fn handle_timeout(
     batch_spinner: Option<&crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner>,
 ) -> Result<()> {
     let (user_msg, _) = format_structured_tool_error_for_user(tool_name, error);
-    notify_structured_failure(tool_name, &user_msg, Some("timeout")).await;
+    notify_structured_failure(tool_name, &user_msg, Some(TIMEOUT_FAILURE_KIND)).await;
     log_structured_failure(tool_name, error, None, "Tool timed out");
 
     record_recovery_tool_error(t_ctx.ctx, tool_name, error, RecoveryErrorType::Timeout).await;
 
-    let diagnosis = diagnose_error(t_ctx.ctx, tool_name, args_val, error, "timeout").await;
+    let diagnosis = diagnose_error(t_ctx.ctx, tool_name, args_val, error, TIMEOUT_FAILURE_KIND).await;
     let diagnostic_tool_call_id = tool_call_id.clone();
     finalize_failed_tool_response(
         t_ctx,
@@ -513,7 +516,7 @@ async fn handle_timeout(
         tool_name,
         args_val,
         error,
-        "timeout",
+        TIMEOUT_FAILURE_KIND,
         &diagnosis,
         batch_spinner,
     )

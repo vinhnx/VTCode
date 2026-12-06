@@ -1,4 +1,5 @@
 use super::*;
+use vtcode_core::tools::recovery_guidance::NEXT_ACTION_KEY;
 
 /// Validates a tool call against all safety and permission checks.
 /// Returns Some(TurnHandlerOutcome) if the turn loop should break/exit/cancel.
@@ -95,7 +96,7 @@ pub(crate) async fn validate_tool_call<'a>(
             Some(args_val),
             build_failure_error_content(
                 "Automatic preflight recovery is exhausted; resume with corrected arguments.".to_string(),
-                "preflight_circuit_breaker",
+                PREFLIGHT_CIRCUIT_BREAKER_FAILURE_KIND,
             ),
         );
         return Ok(ValidationResult::Outcome(TurnHandlerOutcome::Break(TurnLoopResult::Blocked {
@@ -409,7 +410,7 @@ pub(crate) async fn validate_tool_call<'a>(
                     "matched_rule": denial.matched_rule,
                     "matched_exception": denial.matched_exception,
                     "review_stage": denial.stage,
-                    "next_action": "Choose a safer tool or narrower action that stays within the user's explicit request."
+                    NEXT_ACTION_KEY: "Choose a safer tool or narrower action that stays within the user's explicit request."
                 })
             } else {
                 let mut error_json = ToolExecutionError::policy_violation(

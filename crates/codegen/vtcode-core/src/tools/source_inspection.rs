@@ -7,6 +7,7 @@ pub(crate) mod mutations;
 mod shell;
 pub use shell::TrustedCommandExemption;
 
+use crate::tools::recovery_guidance::FAILURE_KIND_KEY;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -140,7 +141,7 @@ impl SourceInspection {
             "source_not_retained_or_not_exposed"
         };
         let details = json!({
-            "failure_kind": "source_inspection_required", "path": path,
+            FAILURE_KIND_KEY: "source_inspection_required", "path": path,
             "reason": reason, "missing_ranges": [{"start_line": start, "end_line": start}],
             "next_read_args": {"path": path, "offset": start, "limit": 200, "max_tokens": 6000, "condense": false},
             "message": "Read the missing source, then retry a localized patch. Verification does not replace inspection."

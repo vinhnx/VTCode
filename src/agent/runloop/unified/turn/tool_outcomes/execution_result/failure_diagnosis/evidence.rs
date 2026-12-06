@@ -1,6 +1,7 @@
 //! Sanitized, bounded evidence for failure diagnosis.
 
 use serde_json::{Map, Value};
+use vtcode_core::tools::recovery_guidance::{FAILURE_KIND_KEY, IS_RECOVERABLE_KEY, RETRYABLE_KEY};
 use vtcode_core::tools::registry::ToolExecutionError;
 
 use super::{DIAGNOSIS_MAX_EVIDENCE_BYTES, DIAGNOSIS_MAX_FIELD_BYTES, DIAGNOSIS_TRUNCATION_MARKER};
@@ -31,11 +32,11 @@ pub(super) fn build_error_evidence(
     failure_kind: &str,
 ) -> String {
     let mut error_payload = Map::with_capacity(8);
-    error_payload.insert("failure_kind".to_owned(), Value::String(bounded_field(failure_kind)));
+    error_payload.insert(FAILURE_KIND_KEY.to_owned(), Value::String(bounded_field(failure_kind)));
     error_payload.insert("category".to_owned(), Value::String(error.category.user_label().to_owned()));
     error_payload.insert("message".to_owned(), Value::String(bounded_field(&error.message)));
-    error_payload.insert("retryable".to_owned(), Value::Bool(error.retryable));
-    error_payload.insert("is_recoverable".to_owned(), Value::Bool(error.is_recoverable));
+    error_payload.insert(RETRYABLE_KEY.to_owned(), Value::Bool(error.retryable));
+    error_payload.insert(IS_RECOVERABLE_KEY.to_owned(), Value::Bool(error.is_recoverable));
     error_payload.insert(
         "recovery_suggestions".to_owned(),
         Value::Array(

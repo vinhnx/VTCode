@@ -153,3 +153,29 @@ fn user_message_includes_retry_summary_and_wait() {
     assert!(message.contains("Retried 1 time before failing."));
     assert!(message.contains("Recommended wait: 1.5s."));
 }
+
+#[test]
+fn from_tool_output_reads_next_action_as_trimmed_recovery_suggestion() {
+    let error = ToolExecutionError::from_tool_output(&json!({
+        "error": "denied",
+        "next_action": "  Ask the user to approve.  ",
+    }))
+    .expect("error payload should parse");
+    assert_eq!(error.recovery_suggestions, vec![Cow::Borrowed("Ask the user to approve.")]);
+}
+
+#[test]
+fn from_tool_output_ignores_blank_next_action() {
+    // A blank next_action is no guidance; it must not replace the defaults
+    // with an empty suggestion.
+    let blank = ToolExecutionError::from_tool_output(&json!({"error": "denied", "next_action": "   "}))
+        .expect("error payload should parse");
+    let absent = ToolExecutionError::from_tool_output(&json!({"error": "denied"})).expect("error payload should parse");
+    assert_eq!(blank.recovery_suggestions, absent.recovery_suggestions);
+    assert!(
+        blank
+            .recovery_suggestions
+            .iter()
+            .all(|suggestion| !suggestion.trim().is_empty())
+    );
+}

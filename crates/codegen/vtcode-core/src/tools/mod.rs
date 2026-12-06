@@ -204,6 +204,7 @@ pub mod improvements_errors;
 pub mod improvements_registry_ext;
 pub mod output_spooler;
 pub mod pattern_engine;
+pub mod recovery_guidance;
 pub mod request_response;
 pub mod result_facts;
 pub mod spool_reference;

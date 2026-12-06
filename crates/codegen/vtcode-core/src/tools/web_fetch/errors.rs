@@ -1,5 +1,6 @@
 //! Structured error classification and error-response shaping for `web_fetch`.
 
+use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use serde_json::{Value, json};
 
 use super::classify_helpers::extract_http_status;
@@ -48,7 +49,7 @@ pub(super) fn web_fetch_error_response(url: &str, max_bytes: usize, timeout_secs
         "max_bytes": max_bytes,
         "timeout_secs": timeout_secs,
         "error_type": category,
-        "next_action": next_action,
+        NEXT_ACTION_KEY: next_action,
     });
     if let Some(status) = http_status {
         payload["http_status"] = json!(status);

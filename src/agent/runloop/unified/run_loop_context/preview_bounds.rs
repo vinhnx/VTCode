@@ -1,6 +1,7 @@
 //! Bounded preview metadata for tool results (per-result limits, never aggregate).
 
 use super::*;
+use vtcode_core::tools::recovery_guidance::{FAILURE_KIND_KEY, IS_RECOVERABLE_KEY, NEXT_ACTION_KEY, RETRYABLE_KEY};
 
 pub(super) fn preview_spool_path(object: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<String> {
     object
@@ -131,13 +132,13 @@ pub(super) fn bounded_tool_preview_metadata(tool_name: Option<&str>, content: &s
             "command_success",
             "blocked",
             "verification_required",
-            "failure_kind",
+            FAILURE_KIND_KEY,
             "status",
             "outcome",
             "output_truncated",
             "has_more",
-            "next_action",
-            "retryable",
+            NEXT_ACTION_KEY,
+            RETRYABLE_KEY,
             "is_exited",
             "spool_complete",
             "spool_pending",
@@ -250,8 +251,8 @@ pub(super) fn bounded_tool_failure_metadata_at_depth(
                 "category",
                 "message",
                 "original_error",
-                "retryable",
-                "is_recoverable",
+                RETRYABLE_KEY,
+                IS_RECOVERABLE_KEY,
                 "partial_state_possible",
                 "rollback_performed",
                 "circuit_breaker_impact",

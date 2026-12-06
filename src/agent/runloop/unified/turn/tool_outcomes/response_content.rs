@@ -9,6 +9,7 @@ use vtcode_core::llm::provider::{LLMRequest, Message as LlmMessage};
 use vtcode_core::llm::{LightweightFeature, create_provider_for_model_route, resolve_lightweight_route};
 use vtcode_core::tools::SpooledOutputReference;
 use vtcode_core::tools::continuation::{PtyContinuationArgs, ReadChunkContinuationArgs};
+use vtcode_core::tools::recovery_guidance::{NEXT_ACTION_KEY, RecoveryGuidance};
 
 use super::error_handling::{serialize_json_for_model, truncate_text_for_model};
 use super::helpers::serialize_output;
@@ -70,7 +71,7 @@ pub(crate) fn compact_model_tool_payload(output: serde_json::Value) -> serde_jso
             "id" => session_id.is_some_and(|sid| value == sid),
             "working_directory" => is_exec_like || value.is_null(),
             "critical_note" => !keep_exec_success_critical_note,
-            "next_action" => !keep_next_action,
+            NEXT_ACTION_KEY => !keep_next_action,
             "has_more" | "preferred_next_action" => {
                 next_continue_args.is_some() || next_read_args.is_some() || is_false_bool(value)
             }
@@ -593,7 +594,7 @@ fn has_error_payload(obj: &serde_json::Map<String, serde_json::Value>) -> bool {
 }
 
 fn is_recoverable_failure_payload(obj: &serde_json::Map<String, serde_json::Value>) -> bool {
-    has_error_payload(obj) && obj.get("is_recoverable").and_then(serde_json::Value::as_bool) == Some(true)
+    has_error_payload(obj) && RecoveryGuidance::from_map(obj).is_recoverable() == Some(true)
 }
 
 fn should_keep_exec_success_critical_note(
@@ -604,7 +605,7 @@ fn should_keep_exec_success_critical_note(
 }
 
 fn should_keep_exec_success_next_action(obj: &serde_json::Map<String, serde_json::Value>, is_exec_like: bool) -> bool {
-    is_exec_like && !has_error_payload(obj) && has_non_empty_string_field(obj, "next_action")
+    is_exec_like && !has_error_payload(obj) && RecoveryGuidance::from_map(obj).next_action().is_some()
 }
 
 fn should_keep_recoverable_failure_next_action(obj: &serde_json::Map<String, serde_json::Value>) -> bool {
@@ -613,12 +614,13 @@ fn should_keep_recoverable_failure_next_action(obj: &serde_json::Map<String, ser
             .get("error_class")
             .and_then(serde_json::Value::as_str)
             .is_some_and(|class| matches!(class, "policy_denied" | "policy_blocked"));
-    (is_recoverable_failure_payload(obj) || policy_denied) && has_non_empty_string_field(obj, "next_action")
+    (is_recoverable_failure_payload(obj) || policy_denied) && RecoveryGuidance::from_map(obj).next_action().is_some()
 }
 
 fn should_keep_search_recovery_success_next_action(obj: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let recovery = RecoveryGuidance::from_map(obj);
     !has_error_payload(obj)
-        && obj.get("is_recoverable").and_then(serde_json::Value::as_bool) == Some(true)
+        && recovery.is_recoverable() == Some(true)
         && (obj
             .get("matches")
             .and_then(serde_json::Value::as_array)
@@ -628,7 +630,7 @@ fn should_keep_search_recovery_success_next_action(obj: &serde_json::Map<String,
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|results| results.is_empty()))
         && has_non_empty_string_field(obj, "hint")
-        && has_non_empty_string_field(obj, "next_action")
+        && recovery.next_action().is_some()
 }
 
 #[cfg(test)]

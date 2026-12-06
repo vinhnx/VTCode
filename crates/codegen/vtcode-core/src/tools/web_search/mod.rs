@@ -16,6 +16,7 @@
 
 use super::traits::Tool;
 use crate::config::constants::tools;
+use crate::tools::recovery_guidance::{NEXT_ACTION_KEY, RETRYABLE_KEY};
 use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -337,8 +338,8 @@ fn search_error_response(query: &str, provider: &str, message: &str) -> Value {
         "query": query,
         "provider": provider,
         "error_type": classification.error_type,
-        "retryable": classification.retryable,
-        "next_action": classification.next_action,
+        RETRYABLE_KEY: classification.retryable,
+        NEXT_ACTION_KEY: classification.next_action,
     })
 }
 
@@ -357,9 +358,9 @@ fn cooldown_response(provider: &str, query: &str, wait: Duration) -> Value {
         "query": query,
         "provider": provider,
         "error_type": "cooldown",
-        "retryable": true,
+        RETRYABLE_KEY: true,
         "retry_after_ms": retry_after_ms,
-        "next_action": format!("Wait at least {retry_after_ms} ms before the next web search to avoid being rate-limited. {GITHUB_GH_FALLBACK}")
+        NEXT_ACTION_KEY: format!("Wait at least {retry_after_ms} ms before the next web search to avoid being rate-limited. {GITHUB_GH_FALLBACK}")
     })
 }
 
@@ -369,10 +370,10 @@ fn session_cap_reached_response(provider: &str, query: &str, cap: u32) -> Value 
         "query": query,
         "provider": provider,
         "error_type": "session_cap",
-        "retryable": false,
+        RETRYABLE_KEY: false,
         "session_max_requests": cap,
         "request_budget_remaining": 0,
-        "next_action": format!("This session has used its {cap} web searches. Use web_fetch on a known URL or restart the session to search again. {GITHUB_GH_FALLBACK}")
+        NEXT_ACTION_KEY: format!("This session has used its {cap} web searches. Use web_fetch on a known URL or restart the session to search again. {GITHUB_GH_FALLBACK}")
     })
 }
 

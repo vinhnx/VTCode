@@ -9,6 +9,7 @@
 
 use super::traits::Tool;
 use crate::config::constants::tools;
+use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
 use futures::stream::StreamExt;
@@ -570,7 +571,7 @@ impl WebFetchTool {
                 ),
                 "url": args.url,
                 "error_type": "empty_content",
-                "next_action": "The host returned an empty body. This may be a bot block, a JS-only page, or a real empty document. Try web_search to confirm the page exists; if it does, the content is probably JavaScript-rendered and you need a different tool."
+                NEXT_ACTION_KEY: "The host returned an empty body. This may be a bot block, a JS-only page, or a real empty document. Try web_search to confirm the page exists; if it does, the content is probably JavaScript-rendered and you need a different tool."
             }));
         }
 

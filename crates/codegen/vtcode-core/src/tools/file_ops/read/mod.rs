@@ -1,6 +1,7 @@
 use super::FileOpsTool;
 use super::is_image_path;
 use super::path_policy::PathSuggestionKind;
+use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 mod legacy;
 mod logging;
 mod segments;
@@ -552,7 +553,7 @@ impl FileOpsTool {
                                         .to_value(),
                                 );
                                 builder = builder.field(
-                                    "next_action",
+                                    NEXT_ACTION_KEY,
                                     json!(
                                         "Call file read again with the `next_read_args` object above verbatim as arguments to get the next chunk, or narrow with `exec_command.cmd` using `rg` and a specific pattern. Re-reading the same offset returns nothing new and counts toward the per-turn spool chunk cap, which blocks further reads."
                                     ),
@@ -592,7 +593,7 @@ impl FileOpsTool {
                                     ReadChunkContinuationArgs::new(requested_path.clone(), next_offset, applied_limit)
                                         .to_value(),
                                 )
-                                .field("next_action", json!(next_action));
+                                .field(NEXT_ACTION_KEY, json!(next_action));
                         }
 
                         let response = builder.build_json();

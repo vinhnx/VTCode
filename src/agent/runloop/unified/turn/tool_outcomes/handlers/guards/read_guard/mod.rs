@@ -324,7 +324,7 @@ fn enforce_spool_source_path_cap(
         block_reason.clone(),
         None,
         None,
-        "repeated_read_path",
+        super::super::super::execution_result::REPEATED_READ_PATH_FAILURE_KIND,
     )
     .to_string();
     push_guard_failure_messages(ctx, tool_call_id, canonical_tool_name, error_content, &block_reason);
@@ -360,7 +360,13 @@ fn build_repeated_file_read_family_error_content_for_mode(target: &str, planning
     let guidance = format!(
         "Repeated exploration of the same file or path ('{target}') exceeded the per-turn cap, so further reads of it are blocked this turn. {next_step}"
     );
-    super::super::super::execution_result::build_error_content(guidance, None, None, "repeated_read_family").to_string()
+    super::super::super::execution_result::build_error_content(
+        guidance,
+        None,
+        None,
+        super::super::super::execution_result::REPEATED_READ_FAMILY_FAILURE_KIND,
+    )
+    .to_string()
 }
 
 /// Returns the path if this is a read of a planning artifact (a runtime-owned
@@ -572,7 +578,7 @@ pub(crate) fn enforce_repeated_read_only_call_guard(
                 block_reason.clone(),
                 None,
                 None,
-                "repeated_read_path",
+                super::super::super::execution_result::REPEATED_READ_PATH_FAILURE_KIND,
             )
             .to_string();
             push_guard_failure_messages(ctx, tool_call_id, canonical_tool_name, error_content, &block_reason);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::tools::recovery_guidance::FAILURE_KIND_KEY;
 use crate::tools::tool_intent::{ShellActivity, classify_shell_activity};
 
 fn exemption_key(args: &Value, cwd: &Path) -> String {
@@ -111,7 +112,7 @@ impl SourceInspection {
         {
             return Ok(());
         }
-        let details = json!({"failure_kind":"source_inspection_shell_write", "message":
+        let details = json!({FAILURE_KIND_KEY:"source_inspection_shell_write", "message":
             "Route authored file changes through apply_patch or guarded file tools. Unclassified potential shell writes require a trusted user exemption for the complete invocation and working directory; ordinary shell approval is insufficient."});
         if self.mode() == InspectionMode::Warn {
             tracing::warn!(%details, "Source inspection warning");

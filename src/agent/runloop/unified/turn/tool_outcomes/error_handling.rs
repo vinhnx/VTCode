@@ -1,6 +1,9 @@
 use vtcode_commons::ErrorCategory;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::tools::error_messages::agent_execution;
+use vtcode_core::tools::recovery_guidance::{
+    FAILURE_KIND_KEY, FALLBACK_TOOL_ARGS_KEY, FALLBACK_TOOL_KEY, IS_RECOVERABLE_KEY, NEXT_ACTION_KEY, RETRYABLE_KEY,
+};
 use vtcode_core::tools::registry::ToolExecutionError;
 
 use super::helpers::check_is_argument_error;
@@ -37,7 +40,7 @@ pub(crate) fn tool_denial_diagnostic(tool_name: &str) -> Option<serde_json::Valu
         tool_names::WEB_FETCH => Some(serde_json::json!({
             "cause": "The web_fetch request was denied by the active permission or approval policy.",
             "impact": "Full-page retrieval was not authorized. Search excerpts do not grant fetch permission.",
-            "next_action": "Report the denial and ask the user to review web_fetch approval, [tools.policies], and domain restrictions. Preserve network safety checks; do not bypass the denial using another search provider, shell commands, or another route."
+            NEXT_ACTION_KEY: "Report the denial and ask the user to review web_fetch approval, [tools.policies], and domain restrictions. Preserve network safety checks; do not bypass the denial using another search provider, shell commands, or another route."
         })),
         tool_names::RUN_PTY_CMD
         | tool_names::UNIFIED_EXEC
@@ -110,7 +113,7 @@ fn push_fallback_args(
 ) {
     if let Some(obj) = payload.as_object_mut() {
         if inline_full_args {
-            obj.insert("fallback_tool_args".to_string(), args);
+            obj.insert(FALLBACK_TOOL_ARGS_KEY.to_string(), args);
         } else {
             obj.insert("fallback_tool_args_preview".to_string(), serde_json::Value::String(args_preview.to_string()));
             obj.insert("fallback_tool_args_truncated".to_string(), serde_json::Value::Bool(true));
@@ -136,41 +139,30 @@ fn fallback_args_preview_and_inline(fallback_tool_args: Option<&serde_json::Valu
     (Some(preview), should_inline_fallback_args(&serialized))
 }
 
-/// Shared by the unstructured and structured `preview_exhaustion_gate` arms.
-const PREVIEW_EXHAUSTION_NEXT_ACTION: &str = "Inspections return hidden stubs for the rest of this turn, so a retry at any scope returns another stub. \
-Edit from visible evidence, run one verifier, page a spool in small ranges, or synthesize.";
+/// `failure_kind` values that select dedicated recovery guidance below.
+pub(crate) const TIMEOUT_FAILURE_KIND: &str = "timeout";
+pub(crate) const REPEATED_READ_FAMILY_FAILURE_KIND: &str = "repeated_read_family";
+pub(crate) const REPEATED_READ_PATH_FAILURE_KIND: &str = "repeated_read_path";
 
 fn failure_guidance(error_msg: &str, failure_kind: &'static str) -> (&'static str, bool, &'static str) {
-    if failure_kind == "timeout" {
-        return ("timeout", true, "Retry with smaller scope or higher timeout.");
+    if failure_kind == TIMEOUT_FAILURE_KIND {
+        return (TIMEOUT_FAILURE_KIND, true, "Retry with smaller scope or higher timeout.");
     }
 
-    if failure_kind == "repeated_read_family" {
+    if failure_kind == REPEATED_READ_FAMILY_FAILURE_KIND {
         return (
-            "repeated_read_family",
+            REPEATED_READ_FAMILY_FAILURE_KIND,
             false,
             "Further reads of this content are blocked for the rest of this turn; it is already in the conversation history. Continue from that output: edit, run a verifier, or answer.",
         );
     }
 
-    if failure_kind == "repeated_read_path" {
+    if failure_kind == REPEATED_READ_PATH_FAILURE_KIND {
         return (
-            "repeated_read_path",
+            REPEATED_READ_PATH_FAILURE_KIND,
             false,
             "Further reads of this path are blocked for the rest of this turn. Reads of other paths, edits, and other useful actions remain available; continue from the evidence already gathered.",
         );
-    }
-
-    // Preview-budget exhaustion is budget-based, not scope-based: a narrower
-    // retry returns another contentless stub, so the generic "narrower scope"
-    // default only invites wasted retries that feed the blocked-call fuse
-    // (observed: three consecutive gate rejections on distinct reads in one
-    // execution turn). Keep the failure terminal for inspections; productive
-    // channels (edits from visible evidence, one verifier, spool paging,
-    // synthesis) are named instead. Error class and recoverability stay at
-    // the execution defaults so no control-flow behavior changes.
-    if failure_kind == "preview_exhaustion_gate" {
-        return ("execution_failure", true, PREVIEW_EXHAUSTION_NEXT_ACTION);
     }
 
     if check_is_argument_error(error_msg) {
@@ -188,18 +180,8 @@ fn structured_failure_guidance(
     error: &ToolExecutionError,
     failure_kind: &'static str,
 ) -> (&'static str, bool, &'static str) {
-    if failure_kind == "timeout" || matches!(error.category, ErrorCategory::Timeout) {
-        return ("timeout", true, "Retry with smaller scope or a higher timeout.");
-    }
-
-    // Mirror the unstructured `preview_exhaustion_gate` branch: budget-based,
-    // so a narrower retry returns another stub. Keep `error.is_recoverable`
-    // (the structured execution default) so control flow is unchanged; only
-    // the retry-inviting wording is replaced. Currently unreachable via the
-    // read-guard path (which uses `build_error_content`), kept for
-    // defense-in-depth if a structured error ever carries this kind.
-    if failure_kind == "preview_exhaustion_gate" {
-        return ("execution_failure", error.is_recoverable, PREVIEW_EXHAUSTION_NEXT_ACTION);
+    if failure_kind == TIMEOUT_FAILURE_KIND || matches!(error.category, ErrorCategory::Timeout) {
+        return (TIMEOUT_FAILURE_KIND, true, "Retry with smaller scope or a higher timeout.");
     }
 
     if matches!(error.category, ErrorCategory::InvalidParameters) || check_is_argument_error(&error.message) {
@@ -275,11 +257,11 @@ pub(crate) fn build_error_content(
     if let Some(tool) = fallback_tool {
         let mut payload = serde_json::json!({
             "error": error_text,
-            "failure_kind": failure_kind,
+            FAILURE_KIND_KEY: failure_kind,
             "error_class": error_class,
-            "is_recoverable": is_recoverable,
-            "next_action": next_action,
-            "fallback_tool": tool,
+            IS_RECOVERABLE_KEY: is_recoverable,
+            NEXT_ACTION_KEY: next_action,
+            FALLBACK_TOOL_KEY: tool,
         });
         push_error_truncation_flag(&mut payload, error_truncated);
         if let Some(args) = fallback_tool_args {
@@ -294,10 +276,10 @@ pub(crate) fn build_error_content(
     } else {
         let mut payload = serde_json::json!({
             "error": error_text,
-            "failure_kind": failure_kind,
+            FAILURE_KIND_KEY: failure_kind,
             "error_class": error_class,
-            "is_recoverable": is_recoverable,
-            "next_action": next_action,
+            IS_RECOVERABLE_KEY: is_recoverable,
+            NEXT_ACTION_KEY: next_action,
         });
         push_error_truncation_flag(&mut payload, error_truncated);
         compact_model_tool_payload(payload)
@@ -324,16 +306,16 @@ pub(super) fn build_structured_error_content(
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("error_summary".to_string(), serde_json::Value::String(error_summary));
-        obj.insert("failure_kind".to_string(), serde_json::Value::String(failure_kind.to_string()));
+        obj.insert(FAILURE_KIND_KEY.to_string(), serde_json::Value::String(failure_kind.to_string()));
         obj.insert("error_class".to_string(), serde_json::Value::String(error_class.to_string()));
         obj.insert("category".to_string(), serde_json::json!(error.category));
-        obj.insert("is_recoverable".to_string(), serde_json::Value::Bool(is_recoverable));
-        obj.insert("retryable".to_string(), serde_json::Value::Bool(error.retryable));
+        obj.insert(IS_RECOVERABLE_KEY.to_string(), serde_json::Value::Bool(is_recoverable));
+        obj.insert(RETRYABLE_KEY.to_string(), serde_json::Value::Bool(error.retryable));
         obj.insert("partial_state_possible".to_string(), serde_json::Value::Bool(error.partial_state_possible));
         obj.insert("rollback_performed".to_string(), serde_json::Value::Bool(error.rollback_performed));
         obj.insert("circuit_breaker_impact".to_string(), serde_json::Value::Bool(error.circuit_breaker_impact));
         if is_recoverable {
-            obj.insert("next_action".to_string(), serde_json::Value::String(next_action.to_string()));
+            obj.insert(NEXT_ACTION_KEY.to_string(), serde_json::Value::String(next_action.to_string()));
         }
         if !error.recovery_suggestions.is_empty() {
             obj.insert(
@@ -377,7 +359,7 @@ pub(super) fn build_structured_error_content(
 
     if let Some(tool) = fallback_tool {
         if let Some(obj) = payload.as_object_mut() {
-            obj.insert("fallback_tool".to_string(), serde_json::Value::String(tool));
+            obj.insert(FALLBACK_TOOL_KEY.to_string(), serde_json::Value::String(tool));
         }
         if let Some(args) = fallback_tool_args {
             push_fallback_args(

@@ -41,6 +41,7 @@ use vtcode_core::config::mcp::McpRendererProfile;
 use vtcode_core::tools::continuation::{
     NEXT_CONTINUE_PROMPT, NEXT_READ_PROMPT, PtyContinuationArgs, ReadChunkContinuationArgs,
 };
+use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 use vtcode_core::tools::result_facts::ToolResultFacts;
 use vtcode_core::utils::style_helpers::{ColorPalette, render_styled};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -79,11 +80,7 @@ fn tool_recovery_hint(val: &Value) -> Option<&'static str> {
     if ToolResultFacts::from_value(val).spool_path().is_some() {
         return Some("Loop detected; continue from spooled output.");
     }
-    if val
-        .get("fallback_tool")
-        .and_then(Value::as_str)
-        .is_some_and(|tool| !tool.trim().is_empty())
-    {
+    if RecoveryGuidance::from_value(val).fallback_tool().is_some() {
         return Some("Loop detected; fallback is available.");
     }
     Some("Loop detected; change approach before retrying.")
@@ -102,7 +99,7 @@ fn tool_follow_up_hints(val: &Value) -> Vec<String> {
     if let Some(hint) = tool_recovery_hint(val) {
         push_tool_follow_up_hint(&mut hints, hint);
     }
-    if let Some(next_action) = val.get("next_action").and_then(Value::as_str) {
+    if let Some(next_action) = RecoveryGuidance::from_value(val).next_action() {
         push_tool_follow_up_hint(&mut hints, next_action);
     }
     if let Some(path) = ToolResultFacts::from_value(val).spool_path() {

@@ -68,26 +68,7 @@ fn fallback_from_error_redirects_background_agent_spawn() {
 }
 
 #[test]
-fn build_error_content_preview_exhaustion_gate_is_terminal_for_inspections() {
-    // Regression: the generic "narrower scope" default invited consecutive
-    // retries (three gate rejections on distinct reads in one execution turn),
-    // each feeding the blocked-call fuse. The gate is budget-based, so a
-    // narrower retry can only return another stub.
-    let payload = build_error_content(
-        "Tool preview budget is exhausted this turn; further inspection returns hidden stubs.".to_string(),
-        None,
-        None,
-        "preview_exhaustion_gate",
-    );
-
-    assert_eq!(payload.get("failure_kind").and_then(|v| v.as_str()), Some("preview_exhaustion_gate"));
-    assert_eq!(payload.get("error_class").and_then(|v| v.as_str()), Some("execution_failure"));
-    assert_eq!(payload.get("is_recoverable").and_then(|v| v.as_bool()), Some(true));
-    let next_action = payload.get("next_action").and_then(|v| v.as_str()).expect("next_action");
-    assert!(next_action.contains("returns another stub"), "unexpected next_action: {next_action}");
-    assert!(!next_action.contains("narrower scope"), "retry-inviting wording survived: {next_action}");
-
-    // The generic default is unchanged for ordinary execution failures.
+fn build_error_content_generic_execution_failure_default() {
     let generic = build_error_content("boom".to_string(), None, None, "execution");
     assert_eq!(
         generic.get("next_action").and_then(|v| v.as_str()),
@@ -192,33 +173,6 @@ fn build_structured_error_content_preserves_retry_and_partial_state_fields() {
             .and_then(|value| value.as_bool()),
         Some(true)
     );
-}
-
-#[test]
-fn build_structured_error_content_preview_exhaustion_gate_is_terminal_for_inspections() {
-    // Mirrors the unstructured-arm regression: a structured error carrying
-    // the preview-exhaustion kind must not invite narrower-scope retries,
-    // which can only return more stubs and feed the blocked-call fuse.
-    let mut error = ToolExecutionError::new(
-        tool_names::READ_FILE.to_string(),
-        ToolErrorType::ExecutionError,
-        "Tool preview budget is exhausted this turn.".to_string(),
-    );
-    error.is_recoverable = true;
-    // No caller suggestions: the arm's default must win (suggestions-first
-    // precedence is covered by
-    // `build_structured_error_content_preserves_retry_and_partial_state_fields`).
-    error.recovery_suggestions = Vec::new();
-
-    let payload = build_structured_error_content(&error, None, None, "preview_exhaustion_gate");
-
-    assert_eq!(payload.get("failure_kind").and_then(|value| value.as_str()), Some("preview_exhaustion_gate"));
-    let next_action = payload
-        .get("next_action")
-        .and_then(|value| value.as_str())
-        .expect("next_action");
-    assert!(next_action.contains("returns another stub"), "unexpected next_action: {next_action}");
-    assert!(!next_action.contains("narrower scope"), "retry-inviting wording survived: {next_action}");
 }
 
 #[test]

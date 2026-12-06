@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use vtcode_commons::ErrorCategory;
 
 use crate::retry::{RetryDecision, RetryPolicy, RetryPolicyCoreExt};
+use crate::tools::recovery_guidance::{IS_RECOVERABLE_KEY, RETRYABLE_KEY, RecoveryGuidance};
 use crate::tools::tool_intent::is_command_tool;
 
 const EXEC_SESSION_NOT_FOUND_CODE: &str = "exec_session_not_found";
@@ -514,7 +515,7 @@ impl ToolExecutionError {
             error.category = ErrorCategory::PermissionDenied;
             error.retryable = false;
         }
-        if let Some(action) = output.get("next_action").and_then(Value::as_str) {
+        if let Some(action) = RecoveryGuidance::from_value(output).next_action() {
             error.recovery_suggestions = vec![Cow::Owned(action.to_owned())];
         }
         if let Some(delay) = output.get("retry_after_ms").and_then(Value::as_u64) {
@@ -582,8 +583,8 @@ impl ToolExecutionError {
                 "error_type": self.error_type.as_str(),
                 "category": self.category,
                 "message": self.message,
-                "retryable": self.retryable,
-                "is_recoverable": self.is_recoverable,
+                RETRYABLE_KEY: self.retryable,
+                IS_RECOVERABLE_KEY: self.is_recoverable,
                 "recovery_suggestions": self.recovery_suggestions,
                 "retry_delay_ms": self.retry_delay_ms,
                 "retry_after_ms": self.retry_after_ms,

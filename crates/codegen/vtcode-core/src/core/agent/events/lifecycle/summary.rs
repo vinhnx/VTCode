@@ -1,5 +1,6 @@
 use super::*;
 use crate::tools::file_ops::canonical_diff_previews;
+use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use vtcode_commons::line_blocks::{contains_distinct_line_blocks, contains_line_block};
 
 fn pluralize<'a>(count: u64, singular: &'a str, plural: &'a str) -> &'a str {
@@ -369,7 +370,7 @@ const STREAM_OUTPUT_METADATA_FIELDS: &[&str] = &[
     "critical_note",
     "hint",
     "message",
-    "next_action",
+    NEXT_ACTION_KEY,
     "error_message",
     MCP_APP_DISCLOSURE_KEY,
     MCP_APP_SUPPRESSED_KEY,
@@ -411,7 +412,7 @@ fn append_primary_output_context_with_exclusions(
     if let Some(text) = trimmed_error_message(output) {
         append_unique_line(parts, text);
     }
-    for key in ["message", "critical_note", "hint", "next_action", "error_message"] {
+    for key in ["message", "critical_note", "hint", NEXT_ACTION_KEY, "error_message"] {
         if let Some(text) = trimmed_string_field(output, key) {
             append_unique_line(parts, text);
         }
@@ -581,7 +582,7 @@ pub fn tool_output_payload_from_value(output: &Value) -> ToolOutputPayload {
     if let Some(text) = trimmed_error_message(output) {
         append_unique_line(&mut parts, text);
     }
-    for key in ["message", "critical_note", "hint", "next_action", "error_message"] {
+    for key in ["message", "critical_note", "hint", NEXT_ACTION_KEY, "error_message"] {
         if let Some(text) = trimmed_string_field(output, key) {
             append_unique_line(&mut parts, text);
         }

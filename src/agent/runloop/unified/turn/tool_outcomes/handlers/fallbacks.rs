@@ -1,6 +1,9 @@
 use anyhow::Error;
 use serde_json::{Value, json};
 use vtcode_core::config::constants::tools as tool_names;
+use vtcode_core::tools::recovery_guidance::{
+    FAILURE_KIND_KEY, FALLBACK_TOOL_ARGS_KEY, FALLBACK_TOOL_KEY, IS_RECOVERABLE_KEY, NEXT_ACTION_KEY, RETRYABLE_KEY,
+};
 use vtcode_core::tools::tool_intent;
 use vtcode_core::tools::validation::condensed_schema_hint;
 
@@ -140,20 +143,20 @@ pub(super) fn build_validation_error_content_with_schema_hint(
     };
     let mut payload = serde_json::json!({
         "error": error,
-        "failure_kind": "validation",
+        FAILURE_KIND_KEY: "validation",
         "error_class": if policy_correction.is_some() { "policy_denied" } else { "invalid_arguments" },
         "validation_stage": validation_stage,
-        "retryable": false,
-        "is_recoverable": is_recoverable,
+        RETRYABLE_KEY: false,
+        IS_RECOVERABLE_KEY: is_recoverable,
         "loop_detected": loop_detected,
-        "next_action": next_action,
+        NEXT_ACTION_KEY: next_action,
     });
     if let Some(obj) = payload.as_object_mut() {
         if let Some(tool) = fallback_tool {
-            obj.insert("fallback_tool".to_string(), Value::String(tool));
+            obj.insert(FALLBACK_TOOL_KEY.to_string(), Value::String(tool));
         }
         if let Some(args) = fallback_tool_args {
-            obj.insert("fallback_tool_args".to_string(), args);
+            obj.insert(FALLBACK_TOOL_ARGS_KEY.to_string(), args);
         }
         // Include a condensed schema hint so the model sees the expected
         // parameter shape instead of guessing blindly.

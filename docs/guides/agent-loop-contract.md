@@ -210,6 +210,12 @@ The UI renders an `Info` block and emits an existing `ReasoningItem` with stage 
 `ToolOutput`; this remains visible when native reasoning is hidden. Provider-native reasoning continues to follow its
 existing capability and display settings, and raw chain-of-thought is never exposed.
 
+Top-level recovery guidance on a failed tool result uses six keys: `failure_kind`, `next_action`,
+`fallback_tool`, `fallback_tool_args`, `retryable`, and `is_recoverable`. Producers write them with the constants in
+`vtcode_core::tools::recovery_guidance`, and readers parse them once through `RecoveryGuidance`: a missing, non-string,
+or blank value means no guidance, and string values are trimmed. The `diagnosis` object above has its own schema and is
+not read through that type.
+
 Execution-failure `next_action` values append HOVER revision framing from `core::agent::hypothesis`
 (Hypothesize → Observe → Verify → Evaluate → Revise → Repeat) after deterministic or model-assisted selection,
 including memoized diagnoses. The bounded action retains its corrective instructions with room for the trusted

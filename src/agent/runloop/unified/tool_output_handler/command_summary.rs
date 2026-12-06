@@ -3,6 +3,7 @@
 use super::*;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args, session_poll_key};
+use vtcode_core::tools::recovery_guidance::{FALLBACK_TOOL_ARGS_KEY, FALLBACK_TOOL_KEY, NEXT_ACTION_KEY};
 
 /// Extract the command string from tool call arguments for display.
 ///
@@ -152,7 +153,7 @@ pub(super) const STRUCTURED_COMMAND_OUTPUT_FIELDS: &[&str] = &[
     "content",
     "command",
     "critical_note",
-    "next_action",
+    NEXT_ACTION_KEY,
     "exit_code",
 ];
 
@@ -233,11 +234,11 @@ pub(super) fn has_compact_command_artifact(output: &serde_json::Value, complete_
             .any(|key| output.get(*key).is_some_and(value_has_content))
         || [
             "security_notice",
-            "next_action",
+            NEXT_ACTION_KEY,
             "next_continue_args",
             "next_read_args",
-            "fallback_tool",
-            "fallback_tool_args",
+            FALLBACK_TOOL_KEY,
+            FALLBACK_TOOL_ARGS_KEY,
         ]
         .iter()
         .any(|key| output.get(*key).is_some_and(value_has_content))

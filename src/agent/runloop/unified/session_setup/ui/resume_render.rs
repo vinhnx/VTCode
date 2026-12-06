@@ -3,6 +3,7 @@ use anyhow::Result;
 use chrono::Local;
 use hashbrown::HashMap;
 use vtcode_core::llm::provider as uni;
+use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 pub(super) fn render_resume_state_if_present(
@@ -280,13 +281,14 @@ fn format_tool_output_for_resume(content: &uni::MessageContent) -> Option<String
     // Error responses: {"error":"...","failure_kind":"...","error_class":"...","is_recoverable":...}
     if let Some(error) = obj.get("error").and_then(|v| v.as_str()) {
         let mut parts = vec![format!("Error: {}", error)];
-        if let Some(kind) = obj.get("failure_kind").and_then(|v| v.as_str()) {
+        let recovery = RecoveryGuidance::from_map(obj);
+        if let Some(kind) = recovery.failure_kind() {
             parts.push(format!("Kind: {kind}"));
         }
         if let Some(class) = obj.get("error_class").and_then(|v| v.as_str()) {
             parts.push(format!("Class: {class}"));
         }
-        if let Some(recoverable) = obj.get("is_recoverable").and_then(|v| v.as_bool()) {
+        if let Some(recoverable) = recovery.is_recoverable() {
             parts.push(format!("Recoverable: {recoverable}"));
         }
         return Some(parts.join("\n"));

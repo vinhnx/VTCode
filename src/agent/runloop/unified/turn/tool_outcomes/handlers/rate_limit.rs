@@ -1,5 +1,6 @@
 use anyhow::Result;
 use std::time::Duration;
+use vtcode_core::tools::recovery_guidance::FAILURE_KIND_KEY;
 
 use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext};
 
@@ -41,7 +42,7 @@ fn build_rate_limit_error_content(tool_name: &str, retry_after_ms: u64) -> Strin
             "Tool '{}' is temporarily rate limited. Try again after a short delay.",
             tool_name
         ),
-        "failure_kind": "rate_limit",
+        FAILURE_KIND_KEY: "rate_limit",
         "rate_limited": true,
         "retry_after_ms": retry_after_ms,
     })

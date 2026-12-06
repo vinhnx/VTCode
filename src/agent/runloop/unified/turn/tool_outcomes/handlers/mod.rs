@@ -5,6 +5,9 @@ use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::exec_policy::AskForApproval;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::primary_agent::primary_agent_allows_tool;
+use vtcode_core::tools::recovery_guidance::{
+    FAILURE_KIND_KEY, FALLBACK_TOOL_ARGS_KEY, FALLBACK_TOOL_KEY, NEXT_ACTION_KEY, RETRYABLE_KEY,
+};
 use vtcode_core::tools::registry::{ToolExecutionError, labels::tool_action_label};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
@@ -205,7 +208,7 @@ pub(crate) fn handle_preflight_failure(
         "Correct the arguments using schema_correction, then retry this tool once.".to_owned()
     };
     let failure_kind = if circuit_tripped {
-        "preflight_circuit_breaker"
+        PREFLIGHT_CIRCUIT_BREAKER_FAILURE_KIND
     } else {
         "preflight_validation"
     };
@@ -220,17 +223,17 @@ pub(crate) fn handle_preflight_failure(
                 super::execution_result::strip_preflight_prefixes(error, tool_name)
             )
         },
-        "failure_kind": failure_kind,
+        FAILURE_KIND_KEY: failure_kind,
         "tool_name": tool_name,
         "failure_count": failure_count,
         "schema_correction": schema_correction,
-        "next_action": next_action,
-        "retryable": policy_correction.is_none() && !circuit_tripped,
+        NEXT_ACTION_KEY: next_action,
+        RETRYABLE_KEY: policy_correction.is_none() && !circuit_tripped,
     });
     if let Some((fallback_tool, fallback_args)) = fallback {
         if let Some(object) = payload.as_object_mut() {
-            object.insert("fallback_tool".to_string(), serde_json::Value::String(fallback_tool));
-            object.insert("fallback_tool_args".to_string(), fallback_args);
+            object.insert(FALLBACK_TOOL_KEY.to_string(), serde_json::Value::String(fallback_tool));
+            object.insert(FALLBACK_TOOL_ARGS_KEY.to_string(), fallback_args);
         }
     }
     let diagnosis = super::execution_result::deterministic_preflight_diagnosis(
@@ -313,16 +316,16 @@ pub(crate) fn drain_preflight_circuit_responses(
         );
         let payload = serde_json::json!({
             "error": format!("Tool call '{tool_name}' was not executed: {error}"),
-            "failure_kind": "preflight_circuit_breaker",
+            FAILURE_KIND_KEY: PREFLIGHT_CIRCUIT_BREAKER_FAILURE_KIND,
             "tool_name": tool_name,
             "failure_count": failure_count,
             "schema_correction": preflight_schema_correction(tool_name, error),
-            "next_action": if ctx.is_planning_active() {
+            NEXT_ACTION_KEY: if ctx.is_planning_active() {
                 "Stop retrying this batch. Tools are disabled for the next pass — synthesize exactly one complete <proposed_plan> from the evidence already gathered."
             } else {
                 "Stop retrying this batch. Tools are disabled for the next pass — synthesize a plain-text response reporting the failure to the user."
             },
-            "retryable": false,
+            RETRYABLE_KEY: false,
         });
         let diagnosis = super::execution_result::deterministic_preflight_diagnosis(
             tool_name,
@@ -345,13 +348,17 @@ fn build_failure_error_content(error: String, failure_kind: &'static str) -> Str
 
 fn build_turn_budget_error_content(error: String) -> String {
     let mut payload = super::execution_result::build_error_content(error, None, None, "policy");
-    if let Some(next_action) = payload.get_mut("next_action") {
+    if let Some(next_action) = payload.get_mut(NEXT_ACTION_KEY) {
         *next_action = crate::agent::runloop::unified::run_loop_context::BUDGET_EXHAUSTED_SYNTHESIS_NOTE.into();
     }
     payload.to_string()
 }
 
 const INTERVIEW_DENIAL_RECOVERY_DIRECTIVE: &str = "Planning recovery: the interactive interview is unavailable in this runtime. Tools are disabled for the next pass. If you have a clarifying question, present it to the user in plain text and end your turn — the user's next message will answer it and you can continue planning. Otherwise, synthesize exactly one completed `<proposed_plan>` from the research already gathered. Do not emit tool calls or request approval until the plan is present.";
+
+/// `failure_kind` of a preflight rejection that tripped the circuit breaker.
+/// Request building matches it to expire the paired recovery directive.
+pub(crate) const PREFLIGHT_CIRCUIT_BREAKER_FAILURE_KIND: &str = "preflight_circuit_breaker";
 
 pub(crate) const PREFLIGHT_CIRCUIT_RECOVERY_DIRECTIVE: &str = "Recovery: repeated tool preflight validation failures tripped the circuit breaker, so tools are disabled for this pass. Do not emit tool calls. Summarize what you were trying to do and the validation errors above, then tell the user in plain text what you need to proceed (e.g. re-state the request so the next turn retries with correct arguments). End your turn after this response.";
 pub(crate) const PLANNING_TOOL_FREE_RECOVERY_DIRECTIVE: &str = "Planning recovery: tools are disabled for this pass. Emit exactly one complete `<proposed_plan>` from the repository evidence already gathered. Include `## Summary`, `## Implementation Steps`, `## Test Cases and Validation`, and `## Assumptions and Defaults`; every numbered step must use `Action -> files: [concrete/path] -> verify: [command or observable check]`. Do not emit tool calls or approval language.";
@@ -448,10 +455,10 @@ pub(crate) fn push_blocked_tool_recovery_response(
     let tool_name = tool_call.tool_name();
     let payload = serde_json::json!({
         "error": format!("Tool call '{tool_name}' was not executed because blocked-call recovery started."),
-        "failure_kind": "blocked_tool_call_recovery",
+        FAILURE_KIND_KEY: "blocked_tool_call_recovery",
         "tool_name": tool_name,
-        "next_action": "Do not retry this call. Tools are disabled for the next pass; synthesize a plain-text response from the available context.",
-        "retryable": false,
+        NEXT_ACTION_KEY: "Do not retry this call. Tools are disabled for the next pass; synthesize a plain-text response from the available context.",
+        RETRYABLE_KEY: false,
     });
     ctx.push_rejected_tool_response(tool_call.call_id(), Some(tool_name), tool_call.args(), payload.to_string());
 }
@@ -493,10 +500,10 @@ pub(crate) fn reconcile_missing_tool_responses(
         }
         let payload = serde_json::json!({
             "error": format!("Tool call '{}' was not executed: dispatch ended before it produced a result.", tool_call.tool_name()),
-            "failure_kind": "dispatch_incomplete",
+            FAILURE_KIND_KEY: "dispatch_incomplete",
             "tool_name": tool_call.tool_name(),
-            "next_action": "Do not retry this call blindly; re-emit it only as part of a fresh plan.",
-            "retryable": false,
+            NEXT_ACTION_KEY: "Do not retry this call blindly; re-emit it only as part of a fresh plan.",
+            RETRYABLE_KEY: false,
         });
         ctx.push_rejected_tool_response(
             tool_call.call_id(),
@@ -577,7 +584,7 @@ pub(super) fn apply_reused_read_only_loop_metadata(obj: &mut serde_json::Map<Str
     };
 
     obj.insert("loop_detected_note".to_string(), serde_json::Value::String(note.to_string()));
-    obj.insert("next_action".to_string(), serde_json::Value::String(next_action.to_string()));
+    obj.insert(NEXT_ACTION_KEY.to_string(), serde_json::Value::String(next_action.to_string()));
 }
 
 fn has_non_empty_text_content(obj: &serde_json::Map<String, serde_json::Value>) -> bool {
