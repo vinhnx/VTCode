@@ -242,7 +242,7 @@ impl PtyScrollback {
         validation_context.complete(self.utf8_buffer_remainder.len());
     }
 
-    #[allow(dead_code, reason = "Accessor kept on the live PTY scrollback buffer.")]
+    #[cfg(test)]
     pub(super) fn snapshot(&self) -> String {
         let mut output = String::with_capacity(self.current_bytes.min(self.max_bytes));
         for line in &self.lines {
@@ -278,12 +278,12 @@ impl PtyScrollback {
         !self.pending_lines.is_empty() || !self.pending_partial.is_empty()
     }
 
-    #[allow(dead_code, reason = "Accessor kept on the live PTY scrollback buffer.")]
+    #[cfg(test)]
     fn has_overflow(&self) -> bool {
         self.overflow_detected
     }
 
-    #[allow(dead_code, reason = "Accessor kept on the live PTY scrollback buffer.")]
+    #[cfg(test)]
     fn current_size_bytes(&self) -> usize {
         self.retained_bytes()
     }

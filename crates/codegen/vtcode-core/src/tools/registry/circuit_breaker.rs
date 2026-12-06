@@ -389,12 +389,11 @@ impl McpCircuitBreaker {
         CircuitBreakerDiagnostics {
             status: state.status,
             consecutive_failures: state.consecutive_failures,
-            half_open_successes: state.half_open_successes,
             last_failure_time: state.last_failure_time,
             current_timeout: timeout,
             retry_after,
+            #[cfg(test)]
             blocked_requests: state.blocked_requests,
-            is_blocking: state.status == CircuitState::Open,
         }
     }
 }
@@ -410,15 +409,11 @@ impl Default for McpCircuitBreaker {
 pub struct CircuitBreakerDiagnostics {
     pub status: CircuitState,
     pub consecutive_failures: u32,
-    #[allow(dead_code, reason = "Diagnostic field surfaced by CircuitBreakerDiagnostics.")]
-    pub half_open_successes: u32,
     pub last_failure_time: Option<Instant>,
     pub current_timeout: Duration,
     pub retry_after: Option<Duration>,
-    #[allow(dead_code, reason = "Diagnostic field surfaced by CircuitBreakerDiagnostics.")]
+    #[cfg(test)]
     pub blocked_requests: u32,
-    #[allow(dead_code, reason = "Diagnostic field surfaced by CircuitBreakerDiagnostics.")]
-    pub is_blocking: bool,
 }
 
 /// Persistable state of the circuit breaker
