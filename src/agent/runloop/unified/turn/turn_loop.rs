@@ -53,6 +53,8 @@ use error_arms::{handle_llm_request_error, handle_response_parse_error, handle_r
 use finalization::{convert_fallback_completion, finalize_turn, normalize_recovery_break};
 use loop_guards::handle_stale_approved_plan_pause;
 use settings::{apply_mid_turn_mode_switch, apply_mid_turn_settings};
+#[path = "turn_loop/block_kind.rs"]
+mod block_kind;
 #[path = "turn_loop/notifications.rs"]
 mod notifications;
 #[path = "turn_loop/post_tool_recovery/mod.rs"]
@@ -61,6 +63,7 @@ mod post_tool_recovery;
 mod recovery_compaction;
 #[path = "turn_loop/responses.rs"]
 mod responses;
+pub(crate) use block_kind::{BlockKind, known_block_kind};
 
 // Response-text surface extracted to `turn_loop/responses.rs`; re-exported so
 // `result_handler`, timeline views, orchestration, `post_tool_recovery`, and

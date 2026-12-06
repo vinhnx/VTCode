@@ -273,20 +273,6 @@ fn recoverable_block_classification_allow_list() {
 }
 
 #[test]
-fn production_block_reasons_stay_denied_by_tracker_classifier() {
-    // The deny-token tables mirror production `Blocked`-reason constants
-    // by substring. Feed the real constants (not copies) so a wording
-    // change that drops a token fails here instead of silently flipping
-    // auto-continue behavior while every hardcoded test stays green.
-    for reason in [
-        crate::agent::runloop::unified::turn::turn_loop::RECOVERY_CONTRACT_VIOLATION_REASON,
-        crate::agent::runloop::unified::turn::turn_loop::PENDING_VERIFICATION_BLOCK_REASON,
-    ] {
-        assert!(!tracker_auto_continue_is_recoverable_block(Some(reason)), "{reason}");
-    }
-}
-
-#[test]
 fn outer_queue_gate_blocks_unknown_and_contract_violation() {
     let incomplete = ["#2 change (pending)".to_string()];
     // Completed + incomplete tracker → queue when not a handoff/question.

@@ -11,6 +11,7 @@ mod continuation;
 mod message_history;
 mod planning_recovery;
 mod response_handling;
+pub(crate) use response_handling::TERMINAL_PLAN_REJECTION_REASON;
 mod runtime_context;
 mod tool_response_events;
 

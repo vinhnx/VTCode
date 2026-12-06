@@ -102,9 +102,10 @@ fn contains_any_token(lower: &str, tokens: &[&str]) -> bool {
 /// `RECOVERY_CONTRACT_VIOLATION_REASON` ("final tool-free synthesis pass" /
 /// "attempted more tool calls"), `PENDING_VERIFICATION_BLOCK_REASON`
 /// ("verification is still pending"), `POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON`
-/// ("compaction could not reduce"), and UNMATCHED_TOOL_RESULT. When one of those
-/// constants' wording changes, update the token here in the same commit — the
-/// auto-continue gates classify by substring.
+/// ("compaction could not reduce"), and UNMATCHED_TOOL_RESULT. Known production
+/// reasons are decided by `turn_loop::KNOWN_BLOCK_REASONS`; these tokens decide
+/// stored and enriched reasons, and `substring_classifier_agrees_with_the_table`
+/// fails when a constant's wording drifts away from them.
 const RECOVERABLE_BLOCK_BASE_DENY_TOKENS: &[&str] = &[
     "permission",
     "user input",
@@ -201,11 +202,24 @@ pub(crate) fn tracker_auto_continue_is_recoverable_block(reason: Option<&str>) -
     if reason.is_some_and(refusal::is_refusal_notice) {
         return false;
     }
-    let Some(reason) = reason.map(str::to_ascii_lowercase) else {
+    let Some(reason) = reason else {
         // Only used when the outer gate already marked the turn Completed.
         // Blocked { reason: None } must not auto-queue.
         return false;
     };
+    // The harness's own reasons carry their intended decision; only unknown
+    // or enriched text needs the substring tokens below.
+    if let Some(kind) = crate::agent::runloop::unified::turn::turn_loop::known_block_kind(reason) {
+        return kind == crate::agent::runloop::unified::turn::turn_loop::BlockKind::Recoverable;
+    }
+    substring_block_is_recoverable(reason)
+}
+
+/// Substring classification for blocked reasons the typed table does not
+/// decide: stored reasons from older sessions, enriched compound reasons, and
+/// reasons quoting other text. Fail-closed: any deny token wins.
+pub(crate) fn substring_block_is_recoverable(reason: &str) -> bool {
+    let reason = reason.to_ascii_lowercase();
     // Budget-exhausted verification blocks can resume on a fresh turn with
     // fresh execution budget. Still deny when harder handoff signals are
     // present (permission / safety / compaction / contract violation).

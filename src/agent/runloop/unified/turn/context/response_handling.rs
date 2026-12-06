@@ -18,7 +18,7 @@ pub(crate) const PLAN_PSEUDO_TOOL_CALL_REPROMPT_DIRECTIVE: &str = "Planning: the
 
 const EXECUTION_PLAN_REJECTION_NOTICE: &str = "The proposed plan was rejected and kept as a draft; no continuation turn was scheduled. Adjust the request or revise the plan to continue.";
 const PLANNING_PLAN_REJECTION_NOTICE: &str = "The proposed plan was rejected and kept as a draft; no continuation turn was scheduled. Revise the plan or restate the request to continue.";
-const TERMINAL_PLAN_REJECTION_REASON: &str = "plan artifact rejected; revise the plan before continuing";
+pub(crate) const TERMINAL_PLAN_REJECTION_REASON: &str = "plan artifact rejected; revise the plan before continuing";
 const PLAN_APPROVAL_WAITING_NOTICE: &str = "Plan is awaiting approval. Type `approve`, `implement`, or `yes` to begin execution, or `edit` to revise the plan.";
 const PLAN_APPROVAL_DISMISSED_NOTICE: &str = "Plan review ended without starting implementation. The plan remains available for revision or approval in a later turn.";
 

@@ -125,7 +125,7 @@ pub(crate) const COMPLETED_TURN_FALLBACK_RESPONSE: &str = "The turn stopped befo
 /// without duplicating its detail (that path knows the synthesis failed;
 /// this path only knows no final was produced).
 pub(crate) const PLANNING_COMPLETED_FALLBACK_RESPONSE: &str = "Planning remains active, but this turn ended without a final plan synthesis. The research gathered above is preserved, so the next turn can reuse it without re-reading files. Type `keep planning` (or re-state the request) to continue; the next turn should emit one complete `<proposed_plan>` with `Action -> files: [path] -> verify: [command]` steps. Each `verify:` must be a concrete command or observable check; valid examples are `verify: [cargo nextest run -p vtcode]`, `verify: [rg -n 'symbol' src/file.rs]`, `verify: [sed -n '1,40p' docs/file.md]`, and `verify: [grep -n 'symbol' src/file.rs]`, while `verify: [run checks]` and `verify: [git diff --check]` are invalid. No changes were applied.";
-const COMPLETED_TURN_FALLBACK_REASON: &str = "Turn ended with a recovery fallback; the requested work was not confirmed. The current plan and task state were retained.";
+pub(super) const COMPLETED_TURN_FALLBACK_REASON: &str = "Turn ended with a recovery fallback; the requested work was not confirmed. The current plan and task state were retained.";
 /// Planning-specific variant of [`COMPLETED_TURN_FALLBACK_REASON`]. When a
 /// plan-mode turn ends via the generic fallback path, the generic reason hides
 /// that planning remains active. Preserve the planning reason code (not full
@@ -133,7 +133,7 @@ const COMPLETED_TURN_FALLBACK_REASON: &str = "Turn ended with a recovery fallbac
 /// Worded as "without confirming" rather than "did not produce" because this
 /// call site only knows planning was active, not whether a ready draft was
 /// already persisted.
-const PLANNING_COMPLETED_TURN_FALLBACK_REASON: &str = "Planning turn ended via recovery fallback without confirming an approval-ready plan; planning remains active. The current plan and task state were retained.";
+pub(super) const PLANNING_COMPLETED_TURN_FALLBACK_REASON: &str = "Planning turn ended via recovery fallback without confirming an approval-ready plan; planning remains active. The current plan and task state were retained.";
 /// Pure selection of the Completed-to-Blocked fallback reason so the planning
 /// specificity is unit-testable without harness state. Returns the planning
 /// reason code (not full fallback prose) when planning is active.
