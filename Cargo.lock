@@ -12737,7 +12737,6 @@ dependencies = [
  "hashbrown 0.17.2",
  "include_dir",
  "libloading 0.9.1",
- "lru 0.19.2",
  "regex",
  "serde",
  "serde-saphyr 2.2.0",

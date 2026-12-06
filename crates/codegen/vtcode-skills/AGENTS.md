@@ -6,11 +6,11 @@
 
 ## Key Modules
 
-`types.rs` + `manifest.rs` core types | `limits.rs` spec limits shared by both validators | `authoring.rs` | `bundle.rs` | `templates.rs` | `container.rs` + `container_validation.rs` | `context_manager.rs` | `validation_report.rs` + `enhanced_validator.rs` | `trust.rs` prompt-boundary helpers | `native_plugin/` | `system.rs` | `document_processor.rs` | `file_references.rs` | `locations.rs` | `model.rs` | `command_skills.rs` (including `/webmcp`) | `command_slash.rs` slash-command catalog | `injection.rs` + `instructions.rs` + `prompt_integration.rs` + `render.rs` | `versioning.rs`
+`types.rs` + `manifest.rs` core types | `limits.rs` spec limits shared by both validators | `authoring.rs` | `bundle.rs` | `container_validation.rs` | `validation_report.rs` + `enhanced_validator.rs` | `trust.rs` prompt-boundary helpers | `native_plugin/` | `system.rs` | `file_references.rs` | `locations.rs` discovery bounds | `model.rs` | `command_skills.rs` (including `/webmcp`) | `command_slash.rs` slash-command catalog | `prompt_integration.rs` + `render.rs` | `versioning.rs`
 
 ## Architecture Notes
 
-- **Partial extraction** — vtcode-core's `skills/mod.rs` re-exports this crate plus keeps local sub-modules. `templates/` contains template files; `src/skills/assets/samples/` has embedded samples.
+- **Partial extraction** — vtcode-core's `skills/mod.rs` re-exports this crate plus keeps local sub-modules. `src/skills/assets/samples/` has embedded samples.
 
 ## Dependencies
 
@@ -18,7 +18,7 @@
 
 ## Coding Conventions
 
-`anyhow::Result`, `serde`, `tracing`. Manifest parsing uses `serde-saphyr` for YAML frontmatter. Reference extraction excludes Markdown delimiters and external URLs, deduplicates normalized paths, and sorts diagnostics. Template paths relative to `templates/`. Static regex literals live in `LazyLock`/`OnceLock` statics (CI-enforced by the `no-per-call-regex-literal` ast-grep rule); `clippy::expect_used` is crate-allowed for those infallible compile-time-constant initializers, and runtime patterns must be memoized, not recompiled per call.
+`anyhow::Result`, `serde`, `tracing`. Manifest parsing uses `serde-saphyr` for YAML frontmatter. Reference extraction excludes Markdown delimiters and external URLs, deduplicates normalized paths, and sorts diagnostics. Static regex literals live in `LazyLock`/`OnceLock` statics (CI-enforced by the `no-per-call-regex-literal` ast-grep rule); `clippy::expect_used` is crate-allowed for those infallible compile-time-constant initializers, and runtime patterns must be memoized, not recompiled per call.
 
 ## Gotchas
 

@@ -186,6 +186,7 @@ pub fn generate_skills_prompt_xml(skills: &[SkillMetadata]) -> String {
 }
 
 /// Generate skills prompt with format specification
+#[cfg(test)]
 fn generate_skills_prompt_with_format(
     skills: &[SkillMetadata],
     render_mode: SkillsRenderMode,
@@ -198,6 +199,7 @@ fn generate_skills_prompt_with_format(
 }
 
 /// Test helper
+#[cfg(test)]
 fn test_skills_prompt_generation() {
     use crate::types::SkillManifest;
     use std::path::PathBuf;

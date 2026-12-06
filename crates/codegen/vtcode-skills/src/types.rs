@@ -515,6 +515,7 @@ impl Skill {
     }
 
     /// Estimate token count for instructions (approximate)
+    #[cfg(test)]
     fn instruction_tokens(&self) -> usize {
         // Rough estimate: ~1 token per 4 characters
         self.instructions.len() / 4
@@ -576,6 +577,7 @@ impl SkillContext {
     }
 
     /// Estimated tokens consumed in system prompt
+    #[cfg(test)]
     fn tokens(&self) -> usize {
         match self {
             SkillContext::MetadataOnly(_, _) => 100,
@@ -583,14 +585,6 @@ impl SkillContext {
             SkillContext::Full(s) => 100 + s.instruction_tokens() + (s.resources.len() * 50),
         }
     }
-}
-
-/// Skill registry entry (loaded skill + metadata)
-#[derive(Debug, Clone)]
-pub struct SkillRegistryEntry {
-    skill: Skill,
-    enabled: bool,
-    load_time: std::time::SystemTime,
 }
 
 #[cfg(test)]

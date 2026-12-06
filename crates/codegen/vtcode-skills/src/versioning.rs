@@ -13,8 +13,19 @@ use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
 use vtcode_commons::fs::{ensure_dir_exists_sync, read_file_with_context_sync, write_file_with_context_sync};
 
-use crate::container::SkillVersion;
 use crate::types::SkillManifest;
+
+/// Requested skill version: the newest available, or a specific version ID
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SkillVersion {
+    /// Always use latest version
+    #[serde(rename = "latest")]
+    #[default]
+    Latest,
+    /// Specific version by ID (epoch timestamp for custom skills, date for Anthropic)
+    Specific(String),
+}
 
 /// A fully resolved skill reference with concrete version
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +106,7 @@ impl SkillLockfile {
     }
 
     /// Check if any skills are locked
+    #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.locked.is_empty()
     }

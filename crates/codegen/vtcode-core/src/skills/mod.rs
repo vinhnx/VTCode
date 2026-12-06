@@ -24,25 +24,13 @@ pub use vtcode_skills::command_skills::{
     built_in_command_skill_contexts, command_skill_specs, find_command_skill_by_skill_name,
     find_command_skill_by_slash_name,
 };
-pub use vtcode_skills::container::{
-    SkillContainer, SkillSource as ContainerSkillSource, SkillSpec, SkillType, SkillVersion,
-};
 pub use vtcode_skills::container_validation::{
     ContainerSkillsRequirement, ContainerSkillsValidator, ContainerValidationResult, IncompatibleSkillInfo,
 };
-pub use vtcode_skills::context_manager::{
-    ContextConfig, ContextLevel, ContextManager, ContextStats, PersistentContextManager,
-};
-pub use vtcode_skills::document_processor::{
-    DocumentMetadata, DocumentProcessor, DocumentProcessorConfig, DocumentType, ProcessedDocument,
-};
 pub use vtcode_skills::enhanced_validator::ComprehensiveSkillValidator;
 pub use vtcode_skills::file_references::FileReferenceValidator;
-pub use vtcode_skills::injection::{SkillInjections, build_skill_injections};
-pub use vtcode_skills::instructions::{SKILL_INSTRUCTIONS_PREFIX, SkillInstructions};
 pub use vtcode_skills::locations::{
-    DiscoveredSkill, DiscoveryStats as LocationDiscoveryStats, MAX_DISCOVERY_DEPTH, MAX_DISCOVERY_DIRS,
-    SKIPPED_DISCOVERY_DIRS, SkillLocation, SkillLocationType, SkillLocations, discovery_dir_skipped,
+    MAX_DISCOVERY_DEPTH, MAX_DISCOVERY_DIRS, SKIPPED_DISCOVERY_DIRS, discovery_dir_skipped,
 };
 pub use vtcode_skills::manifest::{SkillYaml, generate_skill_template, parse_skill_content, parse_skill_file};
 pub use vtcode_skills::model::{SkillErrorInfo, SkillLoadOutcome, SkillMetadata};
@@ -54,15 +42,10 @@ pub use vtcode_skills::prompt_integration::{
     SkillsRenderMode, generate_skills_prompt, generate_skills_prompt_with_mode,
 };
 pub use vtcode_skills::render::render_skills_section;
-pub use vtcode_skills::templates::{
-    SkillTemplate, SkillTemplateBuilder, TemplateEngine, TemplateType, TemplateVariable,
-};
-pub use vtcode_skills::types::{
-    Skill, SkillContext, SkillManifest, SkillNetworkPolicy, SkillRegistryEntry, SkillResource, SkillScope,
-};
+pub use vtcode_skills::types::{Skill, SkillContext, SkillManifest, SkillNetworkPolicy, SkillResource, SkillScope};
 pub use vtcode_skills::validation_report::{SkillValidationReport, ValidationIssue, ValidationLevel};
 pub use vtcode_skills::versioning::{
-    ResolvedSkillRef, SkillLockfile, SkillSource, resolve_default_version, resolve_version,
+    ResolvedSkillRef, SkillLockfile, SkillSource, SkillVersion, resolve_default_version, resolve_version,
 };
 
 // ---------------------------------------------------------------------------

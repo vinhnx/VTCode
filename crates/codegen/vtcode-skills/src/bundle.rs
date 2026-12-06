@@ -44,12 +44,12 @@ fn within_total_budget(total: u64) -> bool {
 /// Result of importing a skill bundle
 #[derive(Debug, Clone)]
 pub struct ImportedSkillInfo {
-    name: String,
-    version: Option<String>,
-    description: String,
-    path: PathBuf,
-    file_count: usize,
-    total_size: u64,
+    pub name: String,
+    pub version: Option<String>,
+    pub description: String,
+    pub path: PathBuf,
+    pub file_count: usize,
+    pub total_size: u64,
 }
 
 /// Export a skill directory to a zip bundle (bytes)

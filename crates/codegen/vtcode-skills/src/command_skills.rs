@@ -39,6 +39,7 @@ impl CommandSkillSpec {
         self.category
     }
 
+    #[cfg(test)]
     const fn is_traditional(self) -> bool {
         matches!(self.backend, CommandSkillBackend::TraditionalSkill { .. })
     }
