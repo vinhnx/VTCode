@@ -84,16 +84,3 @@ pub fn spawn_core_session(theme: InlineTheme, options: CoreSessionOptions) -> an
         options.preview_callback,
     )
 }
-
-/// Commonly used core TUI API items.
-pub mod prelude {
-    pub use super::{
-        CoreCommand, CoreEvent, CoreHandle, CoreSession, CoreSessionOptions, FullscreenInteractionSettings,
-        InlineHeaderContext, InlineHeaderHighlight, InlineHeaderStatusBadge, InlineHeaderStatusTone, InlineMessageKind,
-        InlineSegment, InlineTextStyle, InlineTheme, KeyboardProtocolSettings, LayoutModeOverride, ListOverlayRequest,
-        ModalOverlayRequest, OverlayEvent, OverlayHotkey, OverlayHotkeyAction, OverlayHotkeyKey, OverlayRequest,
-        OverlaySelectionChange, OverlaySubmission, ReasoningDisplayMode, SessionAppearanceConfig, SessionSurface,
-        UiMode, WizardModalMode, WizardOverlayRequest, WizardStep, convert_style, spawn_core_session,
-        theme_from_styles,
-    };
-}

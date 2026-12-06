@@ -723,7 +723,7 @@ fn line_is_tool_command_header(line: &Line<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::prelude::InlineTheme;
+    use crate::tui::core::InlineTheme;
 
     fn span(text: &str, bg: Option<Color>) -> Span<'static> {
         let mut style = Style::default();

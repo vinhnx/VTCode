@@ -3,7 +3,7 @@
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 use super::super::*;
-use crate::tui::prelude::InlineSegment;
+use crate::tui::core::InlineSegment;
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 use std::sync::Arc;

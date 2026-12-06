@@ -131,7 +131,7 @@ fn shift_enter_after_large_paste_inserts_newline() {
 }
 #[test]
 fn paste_expand_pins_viewport_while_following() {
-    use crate::tui::prelude::InlineSegment;
+    use crate::tui::core::InlineSegment;
 
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     session.apply_transcript_width(100);

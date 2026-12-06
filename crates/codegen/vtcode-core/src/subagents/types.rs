@@ -385,45 +385,10 @@ pub struct BackgroundRecord {
 
 // ─── Status Entry Builders ──────────────────────────────────────────────────
 
-pub trait StatusEntryBuilder {
-    type Entry;
-    fn build_status_entry(&self) -> Self::Entry;
-}
-
-impl StatusEntryBuilder for BackgroundRecord {
-    type Entry = BackgroundSubprocessEntry;
-
-    fn build_status_entry(&self) -> BackgroundSubprocessEntry {
-        BackgroundSubprocessEntry {
-            id: self.id.clone(),
-            session_id: self.session_id.clone(),
-            exec_session_id: self.exec_session_id.clone(),
-            agent_name: self.agent_name.clone(),
-            display_label: self.display_label.clone(),
-            description: self.description.clone(),
-            source: self.source.clone(),
-            color: self.color.clone(),
-            status: self.status,
-            exit_code: self.exit_code,
-            termination_requested: self.termination_requested,
-            desired_enabled: self.desired_enabled,
-            created_at: self.created_at,
-            updated_at: self.updated_at,
-            started_at: self.started_at,
-            ended_at: self.ended_at,
-            pid: self.pid,
-            summary: self.summary.clone(),
-            error: self.error.clone(),
-            archive_path: self.archive_path.clone(),
-            transcript_path: self.transcript_path.clone(),
-        }
-    }
-}
-
-impl StatusEntryBuilder for ChildRecord {
-    type Entry = SubagentStatusEntry;
-
-    fn build_status_entry(&self) -> SubagentStatusEntry {
+impl ChildRecord {
+    /// Project this record into the serializable status entry surfaced by the
+    /// controller API.
+    pub(crate) fn build_status_entry(&self) -> SubagentStatusEntry {
         SubagentStatusEntry {
             id: self.id.clone(),
             session_id: self.session_id.clone(),
@@ -445,9 +410,7 @@ impl StatusEntryBuilder for ChildRecord {
             nickname: self.spec.nickname_candidates.first().cloned(),
         }
     }
-}
 
-impl ChildRecord {
     pub(crate) fn dequeue_run(&mut self) -> Option<ChildRunRequest> {
         let prompt = self.queued_prompts.pop_front()?;
         self.status = SubagentStatus::Running;
@@ -514,6 +477,34 @@ impl ChildRecord {
 }
 
 impl BackgroundRecord {
+    /// Project this record into the serializable status entry surfaced by the
+    /// controller API.
+    pub(crate) fn build_status_entry(&self) -> BackgroundSubprocessEntry {
+        BackgroundSubprocessEntry {
+            id: self.id.clone(),
+            session_id: self.session_id.clone(),
+            exec_session_id: self.exec_session_id.clone(),
+            agent_name: self.agent_name.clone(),
+            display_label: self.display_label.clone(),
+            description: self.description.clone(),
+            source: self.source.clone(),
+            color: self.color.clone(),
+            status: self.status,
+            exit_code: self.exit_code,
+            termination_requested: self.termination_requested,
+            desired_enabled: self.desired_enabled,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            started_at: self.started_at,
+            ended_at: self.ended_at,
+            pid: self.pid,
+            summary: self.summary.clone(),
+            error: self.error.clone(),
+            archive_path: self.archive_path.clone(),
+            transcript_path: self.transcript_path.clone(),
+        }
+    }
+
     pub(crate) fn into_persisted(self) -> PersistedBackgroundRecord {
         PersistedBackgroundRecord {
             id: self.id,
