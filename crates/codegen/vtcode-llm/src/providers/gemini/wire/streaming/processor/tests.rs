@@ -133,3 +133,129 @@ fn process_buffer_accepts_complete_event_past_the_cap() {
         .expect("drained event must pass");
     assert!(buffer.is_empty());
 }
+
+mod stall_bounds {
+    use super::*;
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    const EVENT: &str =
+        "data: {\"candidates\":[{\"index\":0,\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"hi\"}]}}]}\n\n";
+    /// Outer guard: a regression hangs the test for this long, not forever.
+    const GUARD: Duration = Duration::from_secs(10);
+
+    /// How the fake server behaves after it sends the first SSE event.
+    #[derive(Clone, Copy)]
+    enum AfterFirst {
+        /// Finish the chunked body cleanly.
+        Close,
+        /// Keep the connection open and send nothing.
+        Stall,
+        /// Send a heartbeat comment line at this interval, forever.
+        Trickle(Duration),
+    }
+
+    async fn write_chunk(socket: &mut TcpStream, payload: &str) -> std::io::Result<()> {
+        socket
+            .write_all(format!("{:x}\r\n{payload}\r\n", payload.len()).as_bytes())
+            .await
+    }
+
+    async fn serve(after_first: AfterFirst) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut request = [0_u8; 4096];
+            let _ = socket.read(&mut request).await;
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n";
+            socket.write_all(head.as_bytes()).await.expect("head");
+            write_chunk(&mut socket, EVENT).await.expect("first event");
+            match after_first {
+                AfterFirst::Close => {
+                    socket.write_all(b"0\r\n\r\n").await.expect("terminator");
+                }
+                AfterFirst::Stall => tokio::time::sleep(GUARD * 2).await,
+                AfterFirst::Trickle(every) => loop {
+                    tokio::time::sleep(every).await;
+                    if write_chunk(&mut socket, ": keep-alive\n\n").await.is_err() {
+                        break;
+                    }
+                },
+            }
+        });
+        format!("http://{addr}/stream")
+    }
+
+    async fn run(
+        after_first: AfterFirst,
+        chunk_timeout: Duration,
+        total_timeout: Duration,
+    ) -> Result<String, StreamingError> {
+        let url = serve(after_first).await;
+        let response = vtcode_commons::http::create_origin_bound_streaming_client()
+            .get(url)
+            .send()
+            .await
+            .expect("response headers");
+        let config = StreamingConfig {
+            chunk_timeout,
+            first_chunk_timeout: Duration::from_secs(5),
+            total_timeout,
+            buffer_size: 256,
+        };
+        let mut processor = StreamingProcessor::with_config(config);
+        let mut text = String::new();
+        let result = timeout(
+            GUARD,
+            processor.process_stream(response, |chunk| {
+                text.push_str(chunk);
+                Ok(())
+            }),
+        )
+        .await
+        .expect("processor must return before the outer guard");
+        result.map(|_| text)
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_closes_within_budget_completes() {
+        let text = run(AfterFirst::Close, Duration::from_millis(500), Duration::from_secs(5))
+            .await
+            .expect("a finished stream succeeds");
+        assert_eq!(text, "hi");
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_stalls_after_the_first_chunk_hits_the_chunk_timeout() {
+        let error = run(AfterFirst::Stall, Duration::from_millis(200), Duration::ZERO)
+            .await
+            .expect_err("an idle stream must not hang");
+        match error {
+            StreamingError::TimeoutError { operation, duration } => {
+                assert_eq!(operation, "chunk");
+                assert_eq!(duration, Duration::from_millis(200));
+            }
+            other => panic!("expected a chunk timeout, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_trickling_stream_is_cut_off_by_the_total_timeout() {
+        // Each heartbeat arrives well inside the chunk timeout, so only the
+        // total budget can end this stream.
+        let error =
+            run(AfterFirst::Trickle(Duration::from_millis(50)), Duration::from_secs(5), Duration::from_millis(400))
+                .await
+                .expect_err("a never-ending stream must respect the total budget");
+        match error {
+            StreamingError::TimeoutError { operation, duration } => {
+                assert_eq!(operation, "streaming");
+                assert!(duration >= Duration::from_millis(400), "{duration:?}");
+                assert!(duration < Duration::from_secs(5), "{duration:?}");
+            }
+            other => panic!("expected a total timeout, got {other:?}"),
+        }
+    }
+}

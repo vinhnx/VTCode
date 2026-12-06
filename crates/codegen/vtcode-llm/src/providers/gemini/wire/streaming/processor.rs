@@ -172,12 +172,43 @@ impl StreamingProcessor {
             }
         }
 
-        // Process subsequent chunks
-        while let Some(result) = stream.next().await {
+        // Process subsequent chunks. The streaming HTTP client has no read
+        // timeout, so every wait is bounded here: by `chunk_timeout` for an
+        // idle stream and by what remains of `total_timeout` overall.
+        loop {
+            let has_total_limit = !self.config.total_timeout.is_zero();
+            let wait = if has_total_limit {
+                self.config
+                    .chunk_timeout
+                    .min(self.config.total_timeout.saturating_sub(request_start.elapsed()))
+            } else {
+                self.config.chunk_timeout
+            };
+            let next = timeout(wait, stream.next()).await;
             let elapsed = request_start.elapsed();
 
-            // Check if total timeout has been exceeded
-            if self.config.total_timeout.as_secs() > 0 {
+            let result = match next {
+                Ok(Some(result)) => result,
+                Ok(None) => break,
+                Err(_) => {
+                    self.metrics.error_count += 1;
+                    self.report_progress_at_timeout(elapsed);
+                    let total_exhausted = has_total_limit && elapsed >= self.config.total_timeout;
+                    return Err(if total_exhausted {
+                        StreamingError::TimeoutError {
+                            operation: "streaming".to_owned(),
+                            duration: elapsed,
+                        }
+                    } else {
+                        StreamingError::TimeoutError {
+                            operation: "chunk".to_owned(),
+                            duration: self.config.chunk_timeout,
+                        }
+                    });
+                }
+            };
+
+            if has_total_limit {
                 if elapsed > self.config.total_timeout {
                     self.metrics.error_count += 1;
                     self.report_progress_at_timeout(elapsed);
@@ -186,7 +217,6 @@ impl StreamingProcessor {
                         duration: elapsed,
                     });
                 }
-                // Report progress towards timeout
                 self.report_progress_with_timeout(elapsed);
             }
 
@@ -731,7 +761,7 @@ impl StreamingProcessor {
 
     /// Report progress towards the timeout threshold
     fn report_progress_with_timeout(&self, elapsed: Duration) {
-        if self.config.total_timeout.as_secs() == 0 {
+        if self.config.total_timeout.is_zero() {
             return;
         }
 
@@ -768,6 +798,7 @@ impl StreamingProcessor {
     }
 
     /// Get current streaming metrics
+    #[cfg(test)]
     fn metrics(&self) -> &StreamingMetrics {
         &self.metrics
     }
