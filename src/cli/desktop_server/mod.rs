@@ -209,8 +209,8 @@ impl Drop for DesktopWebmcpBridge {
 
 pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> Result<()> {
     // The desktop frontend maps interaction and turn events to its own in-app
-    // toasts and OS banners. Backend alerts would duplicate every HITL banner.
-    vtcode_core::notifications::set_global_notifications_suppressed(true);
+    // toasts and OS banners. Other backend notifications remain enabled.
+    vtcode_core::notifications::set_global_frontend_notification_ownership(true);
     let workspace = vtcode_commons::paths::canonicalize(&startup.workspace)
         .with_context(|| format!("failed to resolve workspace {}", startup.workspace.display()))?;
     let (notifications, mut notification_rx) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);

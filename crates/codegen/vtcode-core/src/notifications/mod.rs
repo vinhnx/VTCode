@@ -230,8 +230,8 @@ pub struct NotificationManager {
     config: Arc<RwLock<NotificationConfig>>,
     /// Track if the terminal is currently focused/active
     terminal_focused: Arc<AtomicBool>,
-    /// Embedded frontends can own notification delivery outright.
-    delivery_suppressed: AtomicBool,
+    /// Embedded frontends own alerts for selected event types.
+    frontend_owned_notifications: AtomicBool,
     repeat_state: Arc<Mutex<RepeatSuppressionState>>,
 }
 
@@ -241,7 +241,9 @@ impl NotificationManager {
         Self {
             config: Arc::new(RwLock::new(NotificationConfig::default())),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
-            delivery_suppressed: AtomicBool::new(GLOBAL_NOTIFICATION_SUPPRESSED.load(Ordering::Relaxed)),
+            frontend_owned_notifications: AtomicBool::new(
+                GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.load(Ordering::Relaxed),
+            ),
             repeat_state: Arc::new(Mutex::new(RepeatSuppressionState::default())),
         }
     }
@@ -251,7 +253,9 @@ impl NotificationManager {
         Self {
             config: Arc::new(RwLock::new(config)),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
-            delivery_suppressed: AtomicBool::new(GLOBAL_NOTIFICATION_SUPPRESSED.load(Ordering::Relaxed)),
+            frontend_owned_notifications: AtomicBool::new(
+                GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.load(Ordering::Relaxed),
+            ),
             repeat_state: Arc::new(Mutex::new(RepeatSuppressionState::default())),
         }
     }
@@ -364,8 +368,30 @@ impl NotificationManager {
 
     /// Internal method to send the actual notification
     async fn send_notification_impl(&self, event: &NotificationEvent, config: &NotificationConfig) -> Result<()> {
-        let message = self.format_notification_message(event);
-        self.send_message(&message, config).await
+        let frontend_owns_event =
+            self.frontend_owned_notifications.load(Ordering::Relaxed) && Self::frontend_owns_notification(event);
+        if !frontend_owns_event {
+            let message = self.format_notification_message(event);
+            self.send_message(&message, config).await?;
+        }
+        Ok(())
+    }
+
+    /// Event types the desktop frontend already projects into its own alerts.
+    /// Other configured backend notifications must still reach the OS.
+    fn frontend_owns_notification(event: &NotificationEvent) -> bool {
+        match event {
+            NotificationEvent::PermissionPrompt { .. } | NotificationEvent::HumanInTheLoop { .. } => true,
+            NotificationEvent::Completion { task, .. } => task == "turn",
+            NotificationEvent::Custom { .. }
+            | NotificationEvent::CommandFailure { .. }
+            | NotificationEvent::ToolFailure { .. }
+            | NotificationEvent::ToolSuccess { .. }
+            | NotificationEvent::Error { .. }
+            | NotificationEvent::PolicyApprovalRequest { .. }
+            | NotificationEvent::IdlePrompt { .. }
+            | NotificationEvent::Request { .. } => false,
+        }
     }
 
     async fn run_notification_hook_if_configured(&self, event: &NotificationEvent) {
@@ -389,11 +415,6 @@ impl NotificationManager {
     }
 
     async fn send_message(&self, message: &str, config: &NotificationConfig) -> Result<()> {
-        // Suppress only external delivery. Event gating, repeat accounting,
-        // and user lifecycle hooks still run for embedded frontends.
-        if self.delivery_suppressed.load(Ordering::Relaxed) {
-            return Ok(());
-        }
         match config.delivery_mode {
             NotificationDeliveryMode::Terminal | NotificationDeliveryMode::Unknown => {
                 self.send_terminal_bell(message).await;
@@ -670,16 +691,17 @@ impl Default for NotificationManager {
 /// Global notification manager instance for easy access
 static GLOBAL_NOTIFICATION_MANAGER: OnceLock<NotificationManager> = OnceLock::new();
 static GLOBAL_NOTIFICATION_HOOK_ENGINE: OnceLock<RwLock<Option<LifecycleHookEngine>>> = OnceLock::new();
-static GLOBAL_NOTIFICATION_SUPPRESSED: AtomicBool = AtomicBool::new(false);
+static GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP: AtomicBool = AtomicBool::new(false);
 
-/// Suppress backend notification delivery when an embedded frontend owns it.
+/// Declare which notification event types an embedded frontend owns.
 ///
 /// This is a process runtime policy, not a config rewrite: session config
 /// reloads preserve it, and it also applies to managers initialized later.
-pub fn set_global_notifications_suppressed(suppressed: bool) {
-    GLOBAL_NOTIFICATION_SUPPRESSED.store(suppressed, Ordering::Relaxed);
+/// Events outside the frontend's projection continue through backend delivery.
+pub fn set_global_frontend_notification_ownership(owned: bool) {
+    GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.store(owned, Ordering::Relaxed);
     if let Some(manager) = get_global_notification_manager() {
-        manager.delivery_suppressed.store(suppressed, Ordering::Relaxed);
+        manager.frontend_owned_notifications.store(owned, Ordering::Relaxed);
     }
 }
 

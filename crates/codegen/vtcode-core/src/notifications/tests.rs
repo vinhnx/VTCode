@@ -335,14 +335,59 @@ async fn normal_send_suppresses_while_focused() {
     assert!(matches!(manager.repeat_decision(&event, &config), RepeatDecision::Deliver));
 }
 
-#[tokio::test]
-async fn embedded_frontend_suppression_skips_delivery_without_mutating_config() {
-    let manager = NotificationManager::with_config(NotificationConfig::default());
-    manager.delivery_suppressed.store(true, Ordering::Relaxed);
-    manager.update_config_sync(NotificationConfig::default());
-    let event = NotificationEvent::Custom {
+#[test]
+fn frontend_notification_ownership_is_scoped_to_projected_events() {
+    assert!(NotificationManager::frontend_owns_notification(&NotificationEvent::PermissionPrompt {
         title: "approval".into(),
-        message: "frontend owns this alert".into(),
+        message: String::new(),
+    }));
+    assert!(NotificationManager::frontend_owns_notification(&NotificationEvent::HumanInTheLoop {
+        prompt: "question".into(),
+        context: String::new(),
+    }));
+    assert!(NotificationManager::frontend_owns_notification(&NotificationEvent::Completion {
+        task: "turn".into(),
+        status: CompletionStatus::Success,
+        details: None,
+    }));
+    for event in [
+        NotificationEvent::Custom { title: "notice".into(), message: String::new() },
+        NotificationEvent::CommandFailure {
+            command: "build".into(),
+            error: "failed".into(),
+            exit_code: Some(1),
+        },
+        NotificationEvent::ToolFailure {
+            tool_name: "shell".into(),
+            error: "failed".into(),
+            details: None,
+        },
+        NotificationEvent::Error { message: "failed".into(), context: None },
+        NotificationEvent::Completion {
+            task: "session".into(),
+            status: CompletionStatus::Success,
+            details: None,
+        },
+    ] {
+        assert!(!NotificationManager::frontend_owns_notification(&event), "backend must still deliver {event:?}");
+    }
+}
+
+#[tokio::test]
+async fn frontend_owned_turn_alerts_skip_external_delivery_without_mutating_config() {
+    let manager = NotificationManager::with_config(NotificationConfig {
+        completion_success_notifications: true,
+        ..Default::default()
+    });
+    manager.frontend_owned_notifications.store(true, Ordering::Relaxed);
+    manager.update_config_sync(NotificationConfig {
+        completion_success_notifications: true,
+        ..Default::default()
+    });
+    let event = NotificationEvent::Completion {
+        task: "turn".into(),
+        status: CompletionStatus::Success,
+        details: None,
     };
 
     manager.send_notification(event.clone()).await.unwrap();
@@ -351,7 +396,7 @@ async fn embedded_frontend_suppression_skips_delivery_without_mutating_config() 
     let config = manager.get_config_sync();
     assert!(matches!(manager.repeat_decision(&event, &config), RepeatDecision::Suppress));
     assert!(config.terminal_notifications_enabled);
-    assert!(config.policy_approval_notifications);
+    assert!(config.completion_success_notifications);
 }
 
 #[test]

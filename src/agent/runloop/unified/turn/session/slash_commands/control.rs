@@ -19,7 +19,9 @@ use crate::agent::runloop::unified::turn::session::slash_commands::{SlashCommand
 use super::apps::handle_configure_editor;
 use super::ui;
 use crate::agent::runloop::ui_list::{self, Tone};
-use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
+use crate::agent::runloop::unified::overlay_prompt::{
+    OverlayWaitOutcome, show_overlay_and_wait, show_permission_and_wait,
+};
 use vtcode_ui::tui::app::{InlineListSelection, ListOverlayRequest, TransientRequest, TransientSubmission};
 
 pub(crate) async fn handle_notify(ctx: SlashCommandContext<'_>, message: String) -> Result<SlashCommandControl> {
@@ -92,7 +94,7 @@ pub(crate) async fn handle_show_permissions(ctx: SlashCommandContext<'_>) -> Res
                     .line(MessageStyle::Warning, "Full access cannot be combined with Full auto.")?;
                 return Ok(SlashCommandControl::Continue);
             }
-            let outcome = show_overlay_and_wait(
+            let outcome = show_permission_and_wait(
                 ctx.handle,
                 ctx.session,
                 permission_choices(active, true),

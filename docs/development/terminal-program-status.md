@@ -54,7 +54,7 @@ records are state. Every blocking permission, question, plan-approval, or wizard
 helpers in `src/agent/runloop/unified/overlay_prompt.rs`. They emit after the overlay is shown, apply the global
 notification configuration (including `security.hitl_notification_bell`, per-event toggles, and focus suppression),
 and include only a bounded sanitized prompt title. Generic pickers, help, and navigation overlays do not notify.
-The desktop service suppresses backend delivery because the desktop frontend owns interaction and turn alerts.
+The desktop service suppresses backend delivery only for interaction and turn alerts already projected by the desktop frontend; other configured notifications still use backend delivery.
 OSC 133 shell integration continues to mark prompt/command boundaries; it cannot describe what
 the program is doing or whether it is stuck.
 
