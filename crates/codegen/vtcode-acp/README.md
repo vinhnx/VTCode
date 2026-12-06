@@ -5,10 +5,9 @@
 Canonical surface is the SACP stdio agent in `src/zed/` (`StandardAcpAdapter`,
 `ZedAcpAdapter`, `ZedAgent` on upstream `agent-client-protocol`).
 
-Legacy crate-internal HTTP stack (`capabilities`, `client`, `client_v2`, `session`,
-`messages`, `jsonrpc`, `transport` HTTP `/rpc`+SSE types with date versions like
-`2025-01-01`) is not the ACP stdio transport and must not be extended for new
-protocol work. See `AGENTS.md` for the module map.
+The `capabilities`, `session`, and `jsonrpc` modules hold legacy wire types with date
+versions like `2025-01-01`. They are not the ACP stdio transport and must not be extended
+for new protocol work. See `AGENTS.md` for the module map.
 
 <!-- cargo-rdme start -->
 
@@ -22,7 +21,6 @@ canonical ACP entrypoint.
 ## Public entrypoints
 
 - `StandardAcpAdapter` and `ZedAcpAdapter` for launching VT Code over ACP stdio (canonical)
-- Legacy HTTP helpers (`AcpClientV2`, `AcpClient`) are crate-internal and not ACP stdio transports
 
 ## API reference
 
@@ -31,4 +29,4 @@ See [docs.rs/vtcode-acp](https://docs.rs/vtcode-acp).
 ## Related docs
 
 - [ACP integration guide](../../../docs/acp/acp_integration.md)
-- [ACP quick reference](../../../docs/acp/acp_quick_reference.md)
+- [Zed ACP guide](../../../docs/guides/zed-acp.md)

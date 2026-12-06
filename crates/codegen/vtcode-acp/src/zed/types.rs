@@ -152,7 +152,6 @@ pub(crate) struct SessionHandle {
 pub(crate) struct SessionData {
     pub(crate) _session_id: acp::SessionId,
     pub(crate) thread: ThreadRuntimeHandle,
-    pub(crate) tool_notice_sent: AtomicBool,
     pub(crate) primary_agent: String,
     pub(crate) reasoning_effort: ReasoningEffortLevel,
     pub(crate) provider: String,

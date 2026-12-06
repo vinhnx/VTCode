@@ -75,16 +75,6 @@ pub enum JsonRpcId {
 }
 
 impl JsonRpcId {
-    /// Create a new string ID
-    fn string(s: impl Into<String>) -> Self {
-        Self::String(s.into())
-    }
-
-    /// Create a new numeric ID
-    fn number(n: i64) -> Self {
-        Self::Number(n)
-    }
-
     /// Generate a new UUID-based string ID
     pub fn new_uuid() -> Self {
         Self::String(uuid::Uuid::new_v4().to_string())
@@ -108,35 +98,11 @@ mod error_codes {
     /// Invalid request: The JSON sent is not a valid Request object
     pub const INVALID_REQUEST: i32 = -32600;
 
-    /// Method not found: The method does not exist / is not available
-    pub(crate) const METHOD_NOT_FOUND: i32 = -32601;
-
     /// Invalid params: Invalid method parameter(s)
     pub const INVALID_PARAMS: i32 = -32602;
 
     /// Internal error: Internal JSON-RPC error
     pub const INTERNAL_ERROR: i32 = -32603;
-
-    /// Server error range: -32000 to -32099 (reserved for implementation-defined server-errors)
-    pub const SERVER_ERROR_START: i32 = -32099;
-    pub const SERVER_ERROR_END: i32 = -32000;
-
-    // ACP-specific error codes (in server error range)
-
-    /// Authentication required
-    pub(crate) const AUTH_REQUIRED: i32 = -32001;
-
-    /// Permission denied
-    pub(crate) const PERMISSION_DENIED: i32 = -32002;
-
-    /// Session not found
-    pub(crate) const SESSION_NOT_FOUND: i32 = -32003;
-
-    /// Rate limited
-    pub(crate) const RATE_LIMITED: i32 = -32004;
-
-    /// Resource not found
-    pub(crate) const RESOURCE_NOT_FOUND: i32 = -32005;
 }
 
 impl JsonRpcRequest {
@@ -154,49 +120,9 @@ impl JsonRpcRequest {
     pub fn with_uuid(method: impl Into<String>, params: Option<Value>) -> Self {
         Self::new(method, params, Some(JsonRpcId::new_uuid()))
     }
-
-    /// Create a notification (request without ID, no response expected)
-    pub(crate) fn notification(method: impl Into<String>, params: Option<Value>) -> Self {
-        Self::new(method, params, None)
-    }
-
-    /// Check if this is a notification (no ID means no response expected)
-    fn is_notification(&self) -> bool {
-        self.id.is_none()
-    }
 }
 
 impl JsonRpcResponse {
-    /// Create a successful response
-    fn success(result: Value, id: Option<JsonRpcId>) -> Self {
-        Self {
-            jsonrpc: JSONRPC_VERSION.to_string(),
-            result: Some(result),
-            error: None,
-            id,
-        }
-    }
-
-    /// Create an error response
-    fn error(error: JsonRpcError, id: Option<JsonRpcId>) -> Self {
-        Self {
-            jsonrpc: JSONRPC_VERSION.to_string(),
-            result: None,
-            error: Some(error),
-            id,
-        }
-    }
-
-    /// Check if response is successful
-    fn is_success(&self) -> bool {
-        self.error.is_none() && self.result.is_some()
-    }
-
-    /// Check if response is an error
-    fn is_error(&self) -> bool {
-        self.error.is_some()
-    }
-
     /// Get result, returning error if response was an error
     pub fn into_result(self) -> Result<Value, JsonRpcError> {
         if let Some(error) = self.error {
@@ -213,11 +139,6 @@ impl JsonRpcError {
         Self { code, message: message.into(), data: None }
     }
 
-    /// Create error with additional data
-    fn with_data(code: i32, message: impl Into<String>, data: Value) -> Self {
-        Self { code, message: message.into(), data: Some(data) }
-    }
-
     /// Create a parse error
     #[cold]
     pub fn parse_error(details: impl Into<String>) -> Self {
@@ -230,12 +151,6 @@ impl JsonRpcError {
         Self::new(error_codes::INVALID_REQUEST, details)
     }
 
-    /// Create a method not found error
-    #[cold]
-    fn method_not_found(method: impl Into<String>) -> Self {
-        Self::new(error_codes::METHOD_NOT_FOUND, format!("Method not found: {}", method.into()))
-    }
-
     /// Create an invalid params error
     #[cold]
     pub fn invalid_params(details: impl Into<String>) -> Self {
@@ -246,38 +161,6 @@ impl JsonRpcError {
     #[cold]
     pub fn internal_error(details: impl Into<String>) -> Self {
         Self::new(error_codes::INTERNAL_ERROR, details)
-    }
-
-    /// Create an authentication required error with list of available methods
-    ///
-    /// Per ACP spec, includes authMethods in error data to help clients
-    /// present appropriate UI for authentication options.
-    #[cold]
-    fn auth_required(auth_methods: Vec<super::AuthMethod>) -> Self {
-        let data = serde_json::json!({
-            "authMethods": auth_methods,
-        });
-        Self::with_data(error_codes::AUTH_REQUIRED, "Authentication required", data)
-    }
-
-    /// Create a permission denied error
-    fn permission_denied(details: impl Into<String>) -> Self {
-        Self::new(error_codes::PERMISSION_DENIED, details)
-    }
-
-    /// Create a session not found error
-    fn session_not_found(session_id: impl Into<String>) -> Self {
-        Self::new(error_codes::SESSION_NOT_FOUND, format!("Session not found: {}", session_id.into()))
-    }
-
-    /// Create a rate limited error
-    fn rate_limited(details: impl Into<String>) -> Self {
-        Self::new(error_codes::RATE_LIMITED, details)
-    }
-
-    /// Create a resource not found error
-    fn resource_not_found(resource: impl Into<String>) -> Self {
-        Self::new(error_codes::RESOURCE_NOT_FOUND, format!("Resource not found: {}", resource.into()))
     }
 }
 
@@ -295,7 +178,7 @@ mod tests {
         let req = JsonRpcRequest::new(
             "initialize",
             Some(json!({"protocolVersions": ["2025-01-01"]})),
-            Some(JsonRpcId::string("req-1")),
+            Some(JsonRpcId::String("req-1".to_string())),
         );
 
         let json = serde_json::to_string(&req).unwrap();
@@ -305,103 +188,11 @@ mod tests {
     }
 
     #[test]
-    fn test_response_success() {
-        let resp = JsonRpcResponse::success(json!({"session_id": "sess-123"}), Some(JsonRpcId::string("req-1")));
-
-        assert!(resp.is_success());
-        assert!(!resp.is_error());
-    }
-
-    #[test]
-    fn test_response_error() {
-        let resp = JsonRpcResponse::error(JsonRpcError::method_not_found("unknown"), Some(JsonRpcId::string("req-1")));
-
-        assert!(resp.is_error());
-        assert!(!resp.is_success());
-    }
-
-    #[test]
-    fn test_notification() {
-        let notif = JsonRpcRequest::notification("session/update", Some(json!({"delta": "hello"})));
-
-        assert!(notif.is_notification());
-        assert!(notif.id.is_none());
-    }
-
-    #[test]
     fn test_id_types() {
-        let string_id = JsonRpcId::string("abc");
-        let number_id = JsonRpcId::number(123);
+        let string_id = JsonRpcId::String("abc".to_string());
+        let number_id = JsonRpcId::Number(123);
 
         assert_eq!(format!("{}", string_id), "abc");
         assert_eq!(format!("{}", number_id), "123");
-    }
-
-    #[test]
-    fn test_auth_required_error() {
-        use super::super::AuthMethod;
-
-        let auth_methods = vec![
-            AuthMethod::Agent {
-                id: "agent_auth".to_string(),
-                name: "Agent Auth".to_string(),
-                description: None,
-            },
-            AuthMethod::EnvVar {
-                id: "openai_key".to_string(),
-                name: "OpenAI Key".to_string(),
-                description: None,
-                var_name: "OPENAI_API_KEY".to_string(),
-                link: None,
-            },
-        ];
-
-        let error = JsonRpcError::auth_required(auth_methods);
-
-        assert_eq!(error.code, error_codes::AUTH_REQUIRED);
-        assert_eq!(error.message, "Authentication required");
-        assert!(error.data.is_some());
-
-        let data = error.data.unwrap();
-        assert!(data["authMethods"].is_array());
-        assert_eq!(data["authMethods"].as_array().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn test_auth_required_error_serialization() {
-        use super::super::AuthMethod;
-
-        let auth_methods = vec![AuthMethod::EnvVar {
-            id: "test".to_string(),
-            name: "Test".to_string(),
-            description: None,
-            var_name: "TEST_VAR".to_string(),
-            link: Some("https://example.com".to_string()),
-        }];
-
-        let error = JsonRpcError::auth_required(auth_methods);
-        let json = serde_json::to_value(&error).unwrap();
-
-        assert_eq!(json["code"], -32001);
-        assert_eq!(json["message"], "Authentication required");
-        assert_eq!(json["data"]["authMethods"][0]["type"], "env_var");
-        assert_eq!(json["data"]["authMethods"][0]["id"], "test");
-    }
-
-    #[test]
-    fn test_acp_error_helpers() {
-        let err_perm = JsonRpcError::permission_denied("Not allowed");
-        assert_eq!(err_perm.code, error_codes::PERMISSION_DENIED);
-
-        let err_session = JsonRpcError::session_not_found("sess-123");
-        assert_eq!(err_session.code, error_codes::SESSION_NOT_FOUND);
-        assert!(err_session.message.contains("sess-123"));
-
-        let err_rate = JsonRpcError::rate_limited("Too many requests");
-        assert_eq!(err_rate.code, error_codes::RATE_LIMITED);
-
-        let err_resource = JsonRpcError::resource_not_found("file.txt");
-        assert_eq!(err_resource.code, error_codes::RESOURCE_NOT_FOUND);
-        assert!(err_resource.message.contains("file.txt"));
     }
 }

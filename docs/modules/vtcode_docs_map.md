@@ -1200,17 +1200,10 @@ below based on the topic area.
 ### Other
 
 - **File**: `docs/acp/acp_integration.md`
-  - **Content**: ACP (Agent Communication Protocol) Integration Guide
-  - **Topics**: Overview, Architecture, Module Structure, Usage Examples, Initialization
-  - **User Questions**: "What can you tell me about ACP (Agent Communication Protocol) Integration Guide?", "How does
-    Overview work?", "How does Architecture work?"
-
-- **File**: `docs/acp/acp_quick_reference.md`
-  - **Content**: ACP Quick Reference
-  - **Topics**: Initialize ACP Client, Register Remote Agent, Discover Agents, Call Remote Agent (Sync), Call Remote
-    Agent (Async)
-  - **User Questions**: "What can you tell me about ACP Quick Reference?", "How does Initialize ACP Client work?", "How
-    does Register Remote Agent work?"
+  - **Content**: ACP (Agent Client Protocol) Integration
+  - **Topics**: VT Code Lifecycle Extensions
+  - **User Questions**: "What can you tell me about ACP (Agent Client Protocol) Integration?", "How does VT Code
+    Lifecycle Extensions work?"
 
 - **File**: `docs/reference/README.md`
   - **Content**: ANSI Escape Sequences Documentation Index

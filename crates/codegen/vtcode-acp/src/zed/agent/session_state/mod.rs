@@ -5,7 +5,6 @@ use std::str::FromStr;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use tracing::warn;
-use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_core::config::models::{ModelId, Provider};
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::core::threads::{ThreadBootstrap, build_thread_archive_metadata};
@@ -106,7 +105,6 @@ impl ZedAgent {
             data: Arc::new(Mutex::new(SessionData {
                 _session_id: session_id,
                 thread,
-                tool_notice_sent: std::sync::atomic::AtomicBool::new(false),
                 primary_agent,
                 reasoning_effort,
                 provider,
@@ -144,20 +142,6 @@ impl ZedAgent {
     pub(super) fn push_message(&self, session: &SessionHandle, message: Message) {
         if let Ok(data) = session.data.lock() {
             data.thread.append_message(message);
-        }
-    }
-
-    pub(super) fn should_send_tool_notice(&self, session: &SessionHandle) -> bool {
-        session
-            .data
-            .lock()
-            .map(|data| !data.tool_notice_sent.load(Ordering::Relaxed))
-            .unwrap_or(false)
-    }
-
-    pub(super) fn mark_tool_notice_sent(&self, session: &SessionHandle) {
-        if let Ok(data) = session.data.lock() {
-            data.tool_notice_sent.store(true, Ordering::Relaxed);
         }
     }
 

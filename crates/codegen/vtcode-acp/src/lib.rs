@@ -1,23 +1,17 @@
 #![allow(
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 //! ACP (Agent Communication Protocol) support for VT Code.
 //!
 //! Canonical surface is the SACP stdio agent in `zed` (`StandardAcpAdapter`,
-//! `ZedAcpAdapter`). The `capabilities`/`client`/`client_v2`/`session`/
-//! `messages`/`jsonrpc` modules are a legacy crate-internal HTTP stack and
-//! must not be extended for new protocol work.
+//! `ZedAcpAdapter`). The `capabilities`/`session`/`jsonrpc` modules
+//! hold wire types kept for compatibility and must not be extended
+//! for new protocol work.
 
 pub mod capabilities;
-pub(crate) mod client;
-pub(crate) mod client_v2;
-pub mod discovery;
 pub mod error;
 pub mod jsonrpc;
-pub mod messages;
 pub mod permissions;
 pub mod reports;
 pub mod session;
@@ -38,27 +32,9 @@ pub(crate) mod acp {
     pub(crate) use agent_client_protocol::v1::schema::*;
 }
 
-pub(crate) use capabilities::{
-    AgentCapabilities, AgentFeatures, AgentInfo as AgentInfoV2, AuthCredentials, AuthMethod, AuthRequirements,
-    AuthenticateParams, AuthenticateResult, ClientCapabilities, ClientInfo, FilesystemCapabilities, InitializeParams,
-    InitializeResult, PROTOCOL_VERSION, SUPPORTED_VERSIONS, TerminalCapabilities, ToolCapability, UiCapabilities,
-};
-pub(crate) use client_v2::{AcpClientV2, AcpClientV2Builder};
-pub(crate) use discovery::{AgentInfo, AgentRegistry};
 pub use error::{AcpError, AcpResult};
-pub(crate) use jsonrpc::{JSONRPC_VERSION, JsonRpcError, JsonRpcId, JsonRpcRequest, JsonRpcResponse};
-pub(crate) use session::{
-    AcpSession, ConversationTurn, PermissionOption, PromptContent, RequestPermissionParams, RequestPermissionResult,
-    SessionCancelParams, SessionLoadParams, SessionLoadResult, SessionNewParams, SessionNewResult, SessionPromptParams,
-    SessionPromptResult, SessionState, SessionUpdate, SessionUpdateNotification, ToolCallRecord, TurnStatus,
-};
 pub use transport::{StdioTransport, StdioTransportOptions};
 pub use zed::{StandardAcpAdapter, ZedAcpAdapter, lifecycle_schema_document};
-
-#[deprecated(since = "0.60.0", note = "Use AcpClientV2 for ACP protocol compliance")]
-pub(crate) use client::{AcpClient, AcpClientBuilder};
-#[deprecated(since = "0.60.0", note = "Use jsonrpc module types instead")]
-pub(crate) use messages::{AcpMessage, AcpRequest, AcpResponse};
 
 use std::sync::{Arc, OnceLock};
 

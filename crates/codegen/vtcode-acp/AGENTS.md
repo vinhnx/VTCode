@@ -7,9 +7,8 @@
 
 - `zed/` canonical SACP agent (`agent/handlers.rs` wiring, `connection.rs` wraps `ConnectionTo<Client>`).
 - `tooling/`, `tooling_provider.rs` tool adapters and registry bridge; `permissions/`, `workspace/`, `reports/`,
-  `error/`, `discovery/`.
-- Legacy HTTP stack, crate-internal and not an ACP transport: `capabilities/`, `client.rs`, `client_v2/`,
-  `session/`, `messages.rs`, `jsonrpc/`, `transport/`. Do not extend it.
+  `error/`, `transport/`.
+- Legacy wire types, not an ACP transport: `capabilities/`, `session/`, `jsonrpc/`. Do not extend them.
 
 ## Rules
 

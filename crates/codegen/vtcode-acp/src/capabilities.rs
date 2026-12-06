@@ -16,9 +16,6 @@ use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Current ACP protocol version supported by this implementation
-pub(crate) const PROTOCOL_VERSION: &str = "2025-01-01";
-
 /// Supported protocol versions (newest first)
 pub(crate) const SUPPORTED_VERSIONS: &[&str] = &["2025-01-01", "2024-11-01"];
 
@@ -468,7 +465,7 @@ mod tests {
     fn test_initialize_params_default() {
         let params = InitializeParams::default();
         assert!(!params.protocol_versions.is_empty());
-        assert!(params.protocol_versions.contains(&PROTOCOL_VERSION.to_string()));
+        assert_eq!(params.protocol_versions.first().map(String::as_str), SUPPORTED_VERSIONS.first().copied());
     }
 
     #[test]

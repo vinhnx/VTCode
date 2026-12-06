@@ -1,12 +1,8 @@
 use super::*;
-use crate::zed::helpers::PrimaryAgentCatalog;
 use assert_fs::TempDir;
 use chrono::Utc;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
-use vtcode_config::{SubagentDiscoveryInput, discover_subagents};
-use vtcode_core::core::agent::snapshots::{DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS};
 use vtcode_core::utils::session_archive::{SessionArchiveMetadata, SessionListing, SessionSnapshot};
 
 use super::super::handlers::build_session_provider;

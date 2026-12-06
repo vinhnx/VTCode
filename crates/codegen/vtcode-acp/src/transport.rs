@@ -222,18 +222,6 @@ impl StdioTransport {
         self.send_raw(payload)
     }
 
-    /// Send a JSON-RPC success response to an incoming server request.
-    ///
-    /// Use this to reply to messages received by the notification handler when
-    /// they carry an `id` field (i.e. they expect a response).
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if serialisation fails or the writer task has shut down.
-    fn respond(&self, id: i64, result: Value) -> AcpResult<()> {
-        self.respond_value(Value::from(id), result)
-    }
-
     pub fn respond_value(&self, id: Value, result: Value) -> AcpResult<()> {
         let mut payload = serde_json::json!({
             "jsonrpc": "2.0",
@@ -242,15 +230,6 @@ impl StdioTransport {
         });
         maybe_strip_jsonrpc_field(&mut payload, self.options);
         self.send_raw(payload)
-    }
-
-    /// Send a JSON-RPC error response to an incoming server request.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if serialisation fails or the writer task has shut down.
-    fn respond_error(&self, id: i64, code: i32, message: impl Into<String>) -> AcpResult<()> {
-        self.respond_error_value(Value::from(id), code, message)
     }
 
     pub fn respond_error_value(&self, id: Value, code: i32, message: impl Into<String>) -> AcpResult<()> {
@@ -592,7 +571,9 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(WRITE_CHANNEL_CAPACITY);
         let transport = StdioTransport::new_for_testing(tx, Duration::from_secs(5));
 
-        transport.respond(42, serde_json::json!({ "ok": true })).unwrap();
+        transport
+            .respond_value(Value::from(42), serde_json::json!({ "ok": true }))
+            .unwrap();
 
         let raw = rx.try_recv().unwrap();
         let payload: Value = serde_json::from_str(&raw).unwrap();
@@ -606,7 +587,9 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(WRITE_CHANNEL_CAPACITY);
         let transport = StdioTransport::new_for_testing(tx, Duration::from_secs(5));
 
-        transport.respond_error(9, -32601, "method not found").unwrap();
+        transport
+            .respond_error_value(Value::from(9), -32601, "method not found")
+            .unwrap();
 
         let raw = rx.try_recv().unwrap();
         let payload: Value = serde_json::from_str(&raw).unwrap();

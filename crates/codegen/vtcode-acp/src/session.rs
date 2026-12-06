@@ -64,24 +64,6 @@ pub struct AcpSession {
 }
 
 impl AcpSession {
-    /// Create a new session with the given ID
-    pub(crate) fn new(session_id: impl Into<String>) -> Self {
-        Self {
-            session_id: session_id.into(),
-            state: SessionState::Created,
-            created_at: chrono::Utc::now().to_rfc3339(),
-            last_activity_at: None,
-            metadata: HashMap::new(),
-            turn_count: 0,
-        }
-    }
-
-    /// Update session state
-    pub(crate) fn set_state(&mut self, state: SessionState) {
-        self.state = state;
-        self.last_activity_at = Some(chrono::Utc::now().to_rfc3339());
-    }
-
     /// Increment turn counter
     pub fn increment_turn(&mut self) {
         self.turn_count += 1;
@@ -194,11 +176,6 @@ pub enum PromptContent {
 }
 
 impl PromptContent {
-    /// Create text content
-    fn text(text: impl Into<String>) -> Self {
-        Self::Text { text: text.into() }
-    }
-
     /// Create context content
     pub fn context(path: impl Into<String>, content: impl Into<String>) -> Self {
         Self::Context {
@@ -482,8 +459,7 @@ pub enum SessionUpdate {
 
     /// Server requests the client to execute a tool (bidirectional ACP protocol).
     ///
-    /// Arrives via a `server/request` SSE event. After executing the tool,
-    /// send the result back with `AcpClientV2::session_tool_response`.
+    /// Legacy wire shape of a `server/request` SSE event.
     ServerRequest {
         /// The tool execution request from the agent.
         request: ToolExecutionRequest,
@@ -618,7 +594,7 @@ mod tests {
 
     #[test]
     fn test_prompt_content_text() {
-        let content = PromptContent::text("Hello, world!");
+        let content = PromptContent::Text { text: "Hello, world!".to_string() };
         let json = serde_json::to_value(&content).unwrap();
         assert_eq!(json["type"], "text");
         assert_eq!(json["text"], "Hello, world!");
@@ -696,16 +672,6 @@ mod tests {
             "update_type": "future_update"
         });
         assert!(serde_json::from_value::<SessionUpdateNotification>(unknown).is_err());
-    }
-
-    #[test]
-    fn test_session_state_transitions() {
-        let mut session = AcpSession::new("test-session");
-        assert_eq!(session.state, SessionState::Created);
-
-        session.set_state(SessionState::Active);
-        assert_eq!(session.state, SessionState::Active);
-        assert!(session.last_activity_at.is_some());
     }
 
     #[test]
