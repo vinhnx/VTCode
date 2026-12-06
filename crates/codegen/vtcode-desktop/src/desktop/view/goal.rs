@@ -248,7 +248,8 @@ impl DesktopView {
                 delivery_uncertain: false,
             };
             let retained = if self.running {
-                self.enqueue_queued_submission(draft, false, cx).err()
+                self.enqueue_queued_submission(draft, QueuedSubmissionIntent::Queue { batchable: false }, cx)
+                    .err()
             } else {
                 self.enqueue_submission(draft, cx).err()
             };

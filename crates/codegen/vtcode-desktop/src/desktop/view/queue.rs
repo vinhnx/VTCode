@@ -15,6 +15,23 @@ const STEERING_QUEUED_LABEL: gpui_kit::SharedString = gpui_kit::SharedString::ne
 const STEER_INTO_RUNNING_TURN_LABEL: gpui_kit::SharedString =
     gpui_kit::SharedString::new_static("Steer into the running turn");
 
+/// Matches the service queue's soft cap. Only dispatch ids whose submit
+/// acknowledgments have not arrived yet are retained.
+const MAX_UNMATCHED_DISPATCH_IDS: usize = 256;
+
+/// What the composer wants to do with a busy-time submission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum QueuedSubmissionIntent {
+    /// Keep the prompt in the service FIFO until its batch dispatches.
+    Queue {
+        /// Whether adjacent text-only prompts may share the next turn.
+        batchable: bool,
+    },
+    /// After the service assigns an entry id, offer the prompt to live steering.
+    /// Rejection or timeout leaves the same row in the FIFO.
+    Steer,
+}
+
 /// One prompt waiting behind the running turn.
 pub(super) struct QueuedSubmission {
     /// Stable client identity, reused when the message reaches the transcript.
@@ -27,10 +44,16 @@ pub(super) struct QueuedSubmission {
     pub(super) user_attachments: Vec<UserAttachment>,
     /// Whether the service acknowledged this entry (vs optimistic).
     pub(super) acknowledged: bool,
+    /// Composer-selected behavior once the service acknowledges the row.
+    pub(super) intent: QueuedSubmissionIntent,
 }
 
 impl QueuedSubmission {
     pub(super) fn from_draft(draft: SubmissionDraft, acknowledged: bool) -> Self {
+        Self::with_intent(draft, acknowledged, QueuedSubmissionIntent::Queue { batchable: false })
+    }
+
+    pub(super) fn with_intent(draft: SubmissionDraft, acknowledged: bool, intent: QueuedSubmissionIntent) -> Self {
         let user_attachments = Self::attachments(&draft);
         Self {
             echo_id: draft.echo_id,
@@ -38,6 +61,7 @@ impl QueuedSubmission {
             prompt: draft.prompt,
             user_attachments,
             acknowledged,
+            intent,
         }
     }
 
@@ -84,7 +108,7 @@ impl DesktopView {
     pub(super) fn enqueue_queued_submission(
         &mut self,
         draft: SubmissionDraft,
-        batchable: bool,
+        intent: QueuedSubmissionIntent,
         cx: &mut Context<Self>,
     ) -> Result<(), SubmissionDraft> {
         let Some(session_id) = self.selected_session_id.clone() else {
@@ -98,7 +122,7 @@ impl DesktopView {
             keys::SESSION_ID: session_id,
             keys::PROMPT: draft.prompt,
             keys::ATTACHMENTS: draft.attachments,
-            keys::BATCHABLE: batchable,
+            keys::BATCHABLE: matches!(intent, QueuedSubmissionIntent::Queue { batchable: true }),
         });
         self.clear_error();
         if !request_fits_frame(protocol::method::TURN_SUBMIT, &params) {
@@ -110,29 +134,19 @@ impl DesktopView {
             return Err(draft);
         }
         self.ensure_session_title(&session_id, &draft.prompt);
-        let echo_id = draft.echo_id.clone();
-        let prompt = draft.prompt.clone();
         let steerable = draft.attachments.is_empty() && !draft.prompt.trim_start().starts_with('/');
+        let intent = match intent {
+            QueuedSubmissionIntent::Queue { batchable } => QueuedSubmissionIntent::Queue { batchable },
+            QueuedSubmissionIntent::Steer if steerable => QueuedSubmissionIntent::Steer,
+            QueuedSubmissionIntent::Steer => QueuedSubmissionIntent::Queue { batchable: false },
+        };
         self.prompt_queue
             .queued_submissions
-            .push(QueuedSubmission::from_draft(draft, false));
+            .push(QueuedSubmission::with_intent(draft, false, intent));
 
-        // Promote into the live turn so a newly entered message can steer a
-        // hung turn instead of sitting behind it. The FIFO row stays visible
-        // until the runtime's terminal steer result; rejection, timeout, or
-        // no live turn leaves it queued for normal dispatch. Single-flight:
-        // response receipts are correlated by the one pending row. Text-only
-        // plain prompts only: the steering channel drops attachments, and
-        // slash commands are runloop actions, not model input.
-        if steerable && self.turn_lifecycle.active_turn_id.is_some() && self.prompt_queue.steer_pending.is_empty() {
-            let steer_params = json!({
-                keys::SESSION_ID: session_id,
-                keys::TEXT: prompt,
-            });
-            if self.request(protocol::method::TURN_STEER, steer_params) {
-                let _ = self.prompt_queue.steer_pending.insert(echo_id, String::new());
-            }
-        }
+        // Steering starts only after TURN_SUBMIT supplies the service-minted
+        // entry id. Sending it optimistically would force the service to pair
+        // duplicate prompts by text instead of addressing this exact FIFO row.
 
         // Only card metadata stays with the queue; the service owns the payload.
         self.prune_attachment_thumbnails();
@@ -161,6 +175,29 @@ impl DesktopView {
         {
             entry.title = Some(session_title_from_prompt(prompt));
         }
+    }
+
+    /// Match a late submit acknowledgment to a dispatch that arrived while its
+    /// optimistic row had no service id yet. The prompt already ran; it must
+    /// become history rather than receive a stale steer request.
+    pub(super) fn take_early_dispatched_submission(&mut self, entry_id: &str) -> bool {
+        let unmatched = &mut self.prompt_queue.unmatched_dispatch_ids;
+        let Some(index) = unmatched.iter().position(|id| id == entry_id) else {
+            return false;
+        };
+        let _ = unmatched.remove(index);
+        let Some(index) = self
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .position(|entry| !entry.acknowledged)
+        else {
+            return false;
+        };
+        let entry = self.prompt_queue.queued_submissions.remove(index);
+        self.transcript.push(entry.into_echo());
+        self.transcript.follow_latest();
+        true
     }
 
     /// Confirm the oldest unconfirmed queued entry (FIFO: the service
@@ -227,6 +264,7 @@ impl DesktopView {
     /// maps to the newest local row exactly.
     pub(super) fn take_latest_ready(&self) -> bool {
         self.prompt_queue.steer_pending.is_empty()
+            && !self.prompt_queue.steer_response_pending
             && !self.prompt_queue.take_latest_pending
             && !self.prompt_queue.queued_submissions.iter().any(|entry| !entry.acknowledged)
     }
@@ -253,6 +291,14 @@ impl DesktopView {
                 {
                     let entry = self.prompt_queue.queued_submissions.remove(index);
                     self.transcript.push(entry.into_echo());
+                } else {
+                    let unmatched = &mut self.prompt_queue.unmatched_dispatch_ids;
+                    if !unmatched.contains(&id) {
+                        unmatched.push_back(id);
+                        while unmatched.len() > MAX_UNMATCHED_DISPATCH_IDS {
+                            let _ = unmatched.pop_front();
+                        }
+                    }
                 }
             }
             self.discard_queued_entries(&status.discarded_entry_ids);
@@ -353,6 +399,36 @@ impl DesktopView {
         cx.notify();
     }
 
+    /// Start the oldest acknowledged Enter-steer row once the single-flight
+    /// steer slot is free. Queue-only rows are never considered.
+    pub(super) fn steer_acknowledged_submission(&mut self, cx: &mut Context<Self>) {
+        if !self.prompt_queue.steer_pending.is_empty() || self.prompt_queue.steer_response_pending {
+            return;
+        }
+        let Some(echo_id) = self
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .find(|entry| {
+                entry.acknowledged && entry.entry_id.is_some() && entry.intent == QueuedSubmissionIntent::Steer
+            })
+            .map(|entry| entry.echo_id.clone())
+        else {
+            return;
+        };
+        // Consume the one-shot intent before sending: a rejected steer stays
+        // queued, and must not be retried in a tight response/result loop.
+        if let Some(entry) = self
+            .prompt_queue
+            .queued_submissions
+            .iter_mut()
+            .find(|entry| entry.echo_id == echo_id)
+        {
+            entry.intent = QueuedSubmissionIntent::Queue { batchable: false };
+        }
+        self.steer_queued_submission(&echo_id, cx);
+    }
+
     /// Steer one queued prompt into the live turn instead of waiting for the
     /// FIFO dispatch. The row stays put until the service confirms delivery;
     /// without a live turn the prompt remains queued and an error is shown.
@@ -360,7 +436,7 @@ impl DesktopView {
         // Single-flight: the response/notification router binds receipts by
         // the one pending row. Allowing a second steer would mis-correlate
         // acks because responses carry no per-request identity.
-        if !self.prompt_queue.steer_pending.is_empty() {
+        if !self.prompt_queue.steer_pending.is_empty() || self.prompt_queue.steer_response_pending {
             return;
         }
         let Some(session_id) = self.selected_session_id.clone() else {
@@ -390,6 +466,7 @@ impl DesktopView {
         }
         self.clear_error();
         let _ = self.prompt_queue.steer_pending.insert(echo_id.to_string(), String::new());
+        self.prompt_queue.steer_response_pending = true;
         cx.notify();
     }
 
@@ -475,6 +552,7 @@ impl DesktopView {
                     outcome.reason.unwrap_or(protocol::TurnSteerRejection::Superseded)
                 ));
             }
+            self.steer_acknowledged_submission(cx);
             cx.notify();
         }
     }
@@ -570,10 +648,12 @@ impl DesktopView {
         self.prompt_queue.queued_submissions.clear();
         self.prompt_queue.queue_depth = 0;
         self.prompt_queue.queue_has_dispatch_ids = false;
+        self.prompt_queue.unmatched_dispatch_ids.clear();
         self.prompt_queue.queue_previews.clear();
         self.prompt_queue.queue_dropped_total = 0;
         self.prompt_queue.take_latest_pending = false;
         self.prompt_queue.steer_pending.clear();
+        self.prompt_queue.steer_response_pending = false;
         self.prompt_queue.editing_queue_echo_id = None;
         self.prompt_queue.queue_edit_pending = None;
         self.composer_panel.pending_composer_restore = None;

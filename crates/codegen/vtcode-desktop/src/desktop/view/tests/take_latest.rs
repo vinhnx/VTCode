@@ -12,10 +12,18 @@ fn take_latest_restores_newest_text_into_composer(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.enqueue_queued_submission(queued_draft("older"), false, cx)
-                .expect("queue older");
-            view.enqueue_queued_submission(queued_draft("newer"), false, cx)
-                .expect("queue newer");
+            view.enqueue_queued_submission(
+                queued_draft("older"),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue older");
+            view.enqueue_queued_submission(
+                queued_draft("newer"),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue newer");
             assert!(view.confirm_oldest_queued_submission(None));
             assert!(view.confirm_oldest_queued_submission(None));
             view.take_latest_queued(cx);
@@ -74,10 +82,18 @@ fn alt_up_keypress_pops_newest_queued_into_composer(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.enqueue_queued_submission(queued_draft("older"), false, cx)
-                .expect("queue older");
-            view.enqueue_queued_submission(queued_draft("newer"), false, cx)
-                .expect("queue newer");
+            view.enqueue_queued_submission(
+                queued_draft("older"),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue older");
+            view.enqueue_queued_submission(
+                queued_draft("newer"),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue newer");
             assert!(view.confirm_oldest_queued_submission(None));
             assert!(view.confirm_oldest_queued_submission(None));
             view.composer_panel.composer.update(cx, |state, cx| {
@@ -120,8 +136,12 @@ fn take_latest_keeps_draft_and_retains_popped_text(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
-            view.enqueue_queued_submission(queued_draft("queued"), false, cx)
-                .expect("queue");
+            view.enqueue_queued_submission(
+                queued_draft("queued"),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue");
             assert!(view.confirm_oldest_queued_submission(None));
             view.composer_panel
                 .composer

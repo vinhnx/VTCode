@@ -320,6 +320,12 @@ impl DesktopView {
                     return;
                 };
                 if accepted.queued {
+                    if let Some(entry_id) = accepted.entry_id.as_deref()
+                        && self.take_early_dispatched_submission(entry_id)
+                    {
+                        self.try_send_pending_cancel(false);
+                        return;
+                    }
                     self.prompt_queue.queue_has_dispatch_ids |= accepted.entry_id.is_some();
                     self.prompt_queue.queue_depth = accepted.queue_depth;
                     self.discard_queued_entries(&accepted.discarded_entry_ids);
@@ -336,6 +342,7 @@ impl DesktopView {
                             self.prune_attachment_thumbnails();
                         }
                     }
+                    self.steer_acknowledged_submission(cx);
                     self.try_send_pending_cancel(false);
                     return;
                 }
@@ -455,6 +462,7 @@ impl DesktopView {
                 }
             }
             protocol::method::TURN_STEER => {
+                self.prompt_queue.steer_response_pending = false;
                 let steered = serde_json::from_value::<protocol::TurnSteerResult>(result)
                     .ok()
                     .filter(|steered| self.selected_session_id.as_deref() == Some(steered.session_id.as_str()));
@@ -479,6 +487,7 @@ impl DesktopView {
                                 );
                     }
                 }
+                self.steer_acknowledged_submission(cx);
                 cx.notify();
             }
             protocol::method::TURN_CANCEL => {

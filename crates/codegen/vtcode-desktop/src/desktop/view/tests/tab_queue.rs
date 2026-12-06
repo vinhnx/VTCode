@@ -9,6 +9,7 @@ fn tab_keypress_queues_batchable_turn_while_running(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
+            view.turn_lifecycle.active_turn_id = Some("turn-live".to_string());
             view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("tabbed follow-up", window, cx);
                 state.focus(window, cx);
@@ -28,6 +29,21 @@ fn tab_keypress_queues_batchable_turn_while_running(cx: &mut TestAppContext) {
     assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
     assert_eq!(params["batchable"], true, "tab queues a batchable turn like cmd-enter");
     assert!(requests.try_recv().is_err(), "one keypress sends exactly one turn");
+    view.update(cx, |view, cx| {
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::TURN_SUBMIT.into(),
+                result: Some(json!({
+                    "sessionId": "session", "turnId": "", "queued": true,
+                    "queueDepth": 1, "entryId": "qe-tab",
+                })),
+                error: None,
+            },
+            cx,
+        );
+        assert!(view.prompt_queue.steer_pending.is_empty());
+    });
+    assert!(requests.try_recv().is_err(), "acknowledging Tab must not start a steer");
 }
 
 #[gpui_kit::test]
@@ -68,6 +84,7 @@ fn tab_with_empty_draft_keeps_focus_navigation(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
+            view.turn_lifecycle.active_turn_id = Some("turn-live".to_string());
             view.composer_panel.composer.update(cx, |state, cx| {
                 state.set_value("", window, cx);
                 state.focus(window, cx);
@@ -129,6 +146,7 @@ fn running_draft_swaps_stop_for_queue_button_and_back(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("session".to_string());
             view.running = true;
+            view.turn_lifecycle.active_turn_id = Some("turn-live".to_string());
         });
         window.render_frame(cx);
         assert!(window.try_find("cancel-turn").is_some(), "empty draft keeps stop");
@@ -164,5 +182,6 @@ fn running_draft_swaps_stop_for_queue_button_and_back(cx: &mut TestAppContext) {
         panic!("expected queued turn request");
     };
     assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
-    assert_eq!(params["batchable"], false, "the queue button queues a standalone turn like enter");
+    assert_eq!(params["batchable"], false, "the queue button queues a standalone turn");
+    assert!(requests.try_recv().is_err(), "the queue button never steers");
 }

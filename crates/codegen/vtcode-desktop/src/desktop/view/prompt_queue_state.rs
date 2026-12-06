@@ -12,6 +12,9 @@ pub(crate) struct PromptQueueState {
     pub(super) queue_depth: usize,
     /// Modern services identify dispatch and discard by entry id.
     pub(super) queue_has_dispatch_ids: bool,
+    /// Dispatch ids observed before their optimistic submit row was bound.
+    /// Bounded because a lost/late response must not grow client state forever.
+    pub(super) unmatched_dispatch_ids: std::collections::VecDeque<String>,
     /// Display previews from the latest status snapshot (backstop when local
     /// entries are missing; normally the panel renders `queued_submissions`).
     pub(super) queue_previews: Vec<String>,
@@ -23,6 +26,10 @@ pub(crate) struct PromptQueueState {
     /// still pending. An empty receipt id means the request is in flight.
     /// Rows stay visible until their receipt resolves.
     pub(super) steer_pending: std::collections::BTreeMap<String, String>,
+    /// Whether the current steer's RPC response is still outstanding. A result
+    /// may arrive first; the next steer waits so that response cannot bind its
+    /// receipt id to the following row.
+    pub(super) steer_response_pending: bool,
     /// Echo id of the queued row currently being edited inline, if any. Only
     /// one row carries the shared edit input at a time.
     pub(super) editing_queue_echo_id: Option<String>,
@@ -41,10 +48,12 @@ impl PromptQueueState {
             queued_submissions: Vec::new(),
             queue_depth: 0,
             queue_has_dispatch_ids: false,
+            unmatched_dispatch_ids: std::collections::VecDeque::new(),
             queue_previews: Vec::new(),
             queue_dropped_total: 0,
             take_latest_pending: false,
             steer_pending: std::collections::BTreeMap::new(),
+            steer_response_pending: false,
             editing_queue_echo_id: None,
             queue_edit_pending: None,
             queue_edit_input,

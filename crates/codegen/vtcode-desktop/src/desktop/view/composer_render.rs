@@ -457,8 +457,8 @@ impl DesktopView {
         // glyph from its own size tier (Large paints a 24px icon, Medium
         // 16px, same 32px frame) and its `ButtonIcon` wrapper overwrites any
         // size set on the inner `Icon`. A non-empty draft swaps the stop
-        // out for the queue commit: the send look (ArrowUp) with queue
-        // copy, since Enter would queue behind the turn from this state.
+        // out for the explicit queue commit: the send look (ArrowUp) with
+        // queue copy, distinct from Enter's live-steering intent.
         // Clearing the draft swaps the stop back in; force-cancel is
         // independent of the swap.
         if self.running {

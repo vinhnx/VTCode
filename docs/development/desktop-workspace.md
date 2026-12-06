@@ -700,11 +700,13 @@ checkpoints remain persistence-only, and the completed plan snapshot replaces th
 The service consumes an interaction response only after the active runtime accepts its typed event. Failed delivery leaves
 the interaction pending so the client can retry or let session cleanup dismiss it.
 
-While a turn is running, Tab queues a batchable draft and Enter queues a standalone draft; both are also
-optimistically steered into the live turn so a newly entered message can interrupt a hung tool instead of
-waiting behind it. The FIFO row stays visible until the runtime accepts the steer; rejection or timeout leaves
-it queued for one-by-one dispatch after the turn ends. The queue card's Steer button does the same for an
-already-queued row. A single persistent service-side driver owns all queue advancement and wakes on every
+While a turn is running, Tab and Cmd+Enter queue batchable drafts, and the Queue button queues a standalone
+draft; none of those gestures steer. Plain Enter attempts live steering for text-only prompts after the service
+acknowledges the draft with its queue entry id, so duplicate prompt text cannot select the wrong row. Enter with
+attachments or a slash command queues instead. If the turn ends before the submission is acknowledged, the draft
+starts immediately rather than receiving a stale steer. The FIFO row stays visible until the runtime accepts the
+steer; rejection or timeout leaves it queued for one-by-one dispatch after the turn ends. The queue card's Steer
+button does the same for an already-queued row. A single persistent service-side driver owns all queue advancement and wakes on every
 terminal turn event, steer release, and dispatch failure; a disconnected client never costs a queued prompt,
 because notification delivery is advisory and the batch is committed before it is published. See the
 [queue protocol and reconciliation notes](maintainer-notes/vtcode-desktop.md#gotchas).

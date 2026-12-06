@@ -341,7 +341,8 @@ impl DesktopView {
     /// Plain-Enter submit with viewport reconciliation: a non-empty draft
     /// while scrolled away from the tail first jumps to the latest message
     /// (draft and focus preserved) instead of submitting; the next Enter
-    /// submits. The Send button keeps immediate submit; only Enter detours.
+    /// submits. The Send and Queue buttons keep explicit queue semantics;
+    /// only Enter detours and requests live steering for eligible busy text.
     fn submit_or_jump_to_latest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let draft = self.composer_panel.composer.read(cx).value().to_string();
         if !draft.trim().is_empty() && !self.message_scroller.read(cx).is_following_tail() {
@@ -349,7 +350,7 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        self.submit_prompt(window, cx);
+        self.submit_steered_prompt(window, cx);
     }
 
     pub(super) fn open_model_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {

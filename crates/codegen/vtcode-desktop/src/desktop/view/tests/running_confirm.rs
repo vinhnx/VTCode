@@ -188,6 +188,7 @@ fn running_confirm_warns_about_queued_prompts_only_when_queued(cx: &mut TestAppC
             prompt: "queued behind the turn".into(),
             user_attachments: Vec::new(),
             acknowledged: false,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
     });
     cx.update_window(window, |_, window, cx| {

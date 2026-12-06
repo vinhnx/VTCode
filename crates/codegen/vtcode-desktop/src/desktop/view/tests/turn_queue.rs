@@ -48,7 +48,7 @@ fn submit_while_running_queues_with_batchable_flag(cx: &mut TestAppContext) {
         panic!("expected turn request");
     };
     assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
-    assert_eq!(params["batchable"], false, "Enter queues a standalone turn");
+    assert_eq!(params["batchable"], false, "Send and Queue submit standalone turns");
 }
 
 #[gpui_kit::test]
@@ -84,10 +84,18 @@ fn queued_ack_confirms_oldest_first_and_ignores_stale_acks(cx: &mut TestAppConte
         view.backend = Some(BackendHandle { commands });
         view.selected_session_id = Some("session".to_string());
         view.running = true;
-        view.enqueue_queued_submission(queued_draft("first"), false, cx)
-            .expect("queue first");
-        view.enqueue_queued_submission(queued_draft("second"), false, cx)
-            .expect("queue second");
+        view.enqueue_queued_submission(
+            queued_draft("first"),
+            super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            cx,
+        )
+        .expect("queue first");
+        view.enqueue_queued_submission(
+            queued_draft("second"),
+            super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            cx,
+        )
+        .expect("queue second");
 
         let ack = || {
             submit_response(
@@ -139,6 +147,7 @@ fn immediate_ack_promotes_a_queued_entry_when_idle_first(cx: &mut TestAppContext
             prompt: "promoted".to_string(),
             user_attachments: Vec::new(),
             acknowledged: false,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         view.handle_backend_event(
             submit_response(
@@ -174,6 +183,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
             prompt: "newer".to_string(),
             user_attachments: Vec::new(),
             acknowledged: false,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         view.handle_backend_event(
             submit_response(
@@ -222,7 +232,12 @@ fn queue_status_reconciles_dispatched_and_ignores_foreign_sessions(cx: &mut Test
         view.selected_session_id = Some("session".to_string());
         view.running = true;
         for prompt in ["dispatched", "waiting", "in-flight"] {
-            view.enqueue_queued_submission(queued_draft(prompt), false, cx).expect("queue");
+            view.enqueue_queued_submission(
+                queued_draft(prompt),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue");
         }
         assert!(view.confirm_oldest_queued_submission(None));
         assert!(view.confirm_oldest_queued_submission(None));
@@ -278,10 +293,18 @@ fn submit_error_drops_oldest_unconfirmed_and_keeps_the_turn(cx: &mut TestAppCont
         view.selected_session_id = Some("session".to_string());
         view.running = true;
         view.turn_lifecycle.active_turn_id = Some("turn-1".to_string());
-        view.enqueue_queued_submission(queued_draft("doomed"), false, cx)
-            .expect("queue first");
-        view.enqueue_queued_submission(queued_draft("spared"), false, cx)
-            .expect("queue second");
+        view.enqueue_queued_submission(
+            queued_draft("doomed"),
+            super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            cx,
+        )
+        .expect("queue first");
+        view.enqueue_queued_submission(
+            queued_draft("spared"),
+            super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            cx,
+        )
+        .expect("queue second");
         assert!(view.confirm_oldest_queued_submission(None));
         let rows_before = view.transcript.len();
 
@@ -322,6 +345,7 @@ fn remove_button_sends_remove_request_and_drops_the_row(cx: &mut TestAppContext)
                 prompt: "older".into(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
             view.prompt_queue.queued_submissions.push(QueuedSubmission {
                 echo_id: "echo-newer".into(),
@@ -329,6 +353,7 @@ fn remove_button_sends_remove_request_and_drops_the_row(cx: &mut TestAppContext)
                 prompt: "newer".into(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
             view.push_submission_echo(&SubmissionDraft {
                 prompt: "older".into(),
@@ -379,6 +404,7 @@ fn steer_keeps_the_row_until_the_service_confirms(cx: &mut TestAppContext) {
                 prompt: "ship it".into(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
             cx.notify();
         });
@@ -417,6 +443,7 @@ fn remove_without_a_bound_entry_id_is_suppressed(cx: &mut TestAppContext) {
             prompt: "optimistic".into(),
             user_attachments: Vec::new(),
             acknowledged: false,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         view.remove_queued_submission("echo-optimistic", cx);
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "unaddressed entry cannot be optimistically removed");
@@ -444,6 +471,7 @@ fn queue_panel_state_tracks_entries_and_depth(cx: &mut TestAppContext) {
             prompt: "queued".to_string(),
             user_attachments: Vec::new(),
             acknowledged: false,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         assert_eq!(view.queue_panel_state(), QueuePanelState::Entries);
         view.prompt_queue.queued_submissions.clear();
@@ -461,6 +489,7 @@ fn bound_queued_entry(prompt: &str) -> QueuedSubmission {
         prompt: prompt.to_string(),
         user_attachments: Vec::new(),
         acknowledged: true,
+        intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
     }
 }
 
@@ -542,6 +571,7 @@ fn inline_edit_is_unavailable_for_unbound_rows(cx: &mut TestAppContext) {
                 prompt: "new".into(),
                 user_attachments: Vec::new(),
                 acknowledged: false,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
             view.start_queue_edit("echo-optimistic", window, cx);
             assert!(view.prompt_queue.editing_queue_echo_id.is_none(), "no wire id means no service address");
@@ -635,6 +665,7 @@ fn busy_tab_and_enter_submit_queue_intents_without_a_transcript_echo(cx: &mut Te
                 view.backend = Some(BackendHandle { commands: commands.clone() });
                 view.selected_session_id = Some("session".into());
                 view.running = true;
+                view.turn_lifecycle.active_turn_id = Some("turn-live".into());
                 view.composer_panel.composer.update(cx, |state, cx| {
                     state.set_value(prompt, window, cx);
                     state.focus(window, cx);
@@ -680,6 +711,7 @@ fn queue_state_clears_on_session_reset_and_service_exit(cx: &mut TestAppContext)
             prompt: "queued".to_string(),
             user_attachments: Vec::new(),
             acknowledged: true,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         view.prompt_queue.queue_depth = 1;
         view.prompt_queue.queue_previews = vec!["queued".to_string()];
@@ -700,6 +732,7 @@ fn queue_state_clears_on_session_reset_and_service_exit(cx: &mut TestAppContext)
             prompt: "queued".to_string(),
             user_attachments: Vec::new(),
             acknowledged: false,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         view.prompt_queue.take_latest_pending = true;
         view.handle_backend_event(BackendEvent::Exited { status: None, authentication_required: false }, cx);

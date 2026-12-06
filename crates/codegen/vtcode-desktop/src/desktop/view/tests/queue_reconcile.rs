@@ -22,6 +22,7 @@ fn take_latest_empty_result_clears_confirmed_rows_to_depth(cx: &mut TestAppConte
                 prompt: echo.to_string(),
                 user_attachments: Vec::new(),
                 acknowledged,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
         }
         view.handle_backend_event(
@@ -59,6 +60,7 @@ fn take_latest_result_truncates_concurrently_dispatched_rows(cx: &mut TestAppCon
                 prompt: echo.to_string(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
         }
         // The service popped the newest while the older entry dispatched
@@ -96,7 +98,7 @@ fn take_latest_waits_for_pending_acks(cx: &mut TestAppContext) {
                     echo_id: "echo-flight".to_string(),
                     delivery_uncertain: false,
                 },
-                false,
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
                 cx,
             )
             .expect("queue");
@@ -136,6 +138,7 @@ fn remove_response_converges_depth_and_clears_panel(cx: &mut TestAppContext) {
                 prompt: echo.to_string(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
         }
         view.prompt_queue.queue_depth = 2;
@@ -184,6 +187,7 @@ fn explicit_queue_outcomes_only_echo_the_dispatched_entry(cx: &mut TestAppContex
                 prompt: "identical text".into(),
                 user_attachments: Vec::new(),
                 acknowledged: false,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
             view.handle_backend_event(
                 queue_response(

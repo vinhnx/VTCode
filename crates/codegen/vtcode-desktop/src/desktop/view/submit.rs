@@ -15,17 +15,29 @@ impl DesktopView {
         self.error = Some(provider_auth_guidance(self.configuration.as_ref()));
     }
 
+    /// Submit from Send or the explicit Queue button. Busy drafts stay in FIFO.
     pub(super) fn submit_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.submit_prompt_with_batching(window, cx, false);
+        self.submit_prompt_with_intent(window, cx, QueuedSubmissionIntent::Queue { batchable: false });
     }
 
-    /// Submit like [`Self::submit_prompt`], but a queued submission merges
-    /// with other queued text into a single turn (CLI Ctrl+Enter parity).
+    /// Submit from Tab or Cmd+Enter. Busy drafts may coalesce with adjacent
+    /// text-only queued prompts (CLI Ctrl+Enter parity).
     pub(super) fn submit_batched_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.submit_prompt_with_batching(window, cx, true);
+        self.submit_prompt_with_intent(window, cx, QueuedSubmissionIntent::Queue { batchable: true });
     }
 
-    fn submit_prompt_with_batching(&mut self, window: &mut Window, cx: &mut Context<Self>, batchable: bool) {
+    /// Plain Enter steers eligible busy text; attachments and slash commands
+    /// retain their ordinary queue path. Idle submissions start immediately.
+    pub(super) fn submit_steered_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.submit_prompt_with_intent(window, cx, QueuedSubmissionIntent::Steer);
+    }
+
+    fn submit_prompt_with_intent(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        intent: QueuedSubmissionIntent,
+    ) {
         // Reverse search types the filter into the composer: abandon the
         // search (restoring the pre-search draft) before reading anything to
         // submit, so Cmd+Enter submits the draft instead of filter text.
@@ -101,7 +113,7 @@ impl DesktopView {
                 false
             }
         } else if self.running {
-            match self.enqueue_queued_submission(draft, batchable, cx) {
+            match self.enqueue_queued_submission(draft, intent, cx) {
                 Ok(()) => true,
                 Err(draft) => {
                     self.attachment_panel.attachments = draft.attachments;

@@ -15,6 +15,7 @@ fn a_second_steer_is_suppressed_while_a_receipt_is_pending(cx: &mut TestAppConte
                 prompt: prompt.into(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
         }
         view.steer_queued_submission("echo-a", cx);
@@ -36,6 +37,7 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
             prompt: "ship it".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         view.prompt_queue.queued_submissions.push(QueuedSubmission {
             echo_id: "echo-other".into(),
@@ -43,6 +45,7 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
             prompt: "stay queued".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-1".into());
         view.handle_backend_event(
@@ -78,6 +81,7 @@ fn steer_result_that_overshoots_its_response_still_claims_the_pending_row(cx: &m
             prompt: "ship it".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         // The response has not arrived yet, so no receipt id is bound.
         let _ = view.prompt_queue.steer_pending.insert("echo-fast".into(), String::new());
@@ -119,6 +123,7 @@ fn steering_a_middle_row_then_the_snapshot_keeps_the_other_rows(cx: &mut TestApp
                 prompt: prompt.into(),
                 user_attachments: Vec::new(),
                 acknowledged: true,
+                intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
         }
         let _ = view
@@ -180,6 +185,7 @@ fn steer_result_rejection_keeps_the_row_and_reports_reason(cx: &mut TestAppConte
             prompt: "ship it".into(),
             user_attachments: Vec::new(),
             acknowledged: true,
+            intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
         let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-2".into());
         view.handle_backend_event(
