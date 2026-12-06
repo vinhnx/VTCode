@@ -1,6 +1,17 @@
 use super::super::QueuedSubmission;
 use super::*;
 
+fn queued_row(echo_id: &str, entry_id: &str, prompt: &str) -> QueuedSubmission {
+    QueuedSubmission {
+        echo_id: echo_id.to_string(),
+        entry_id: Some(entry_id.to_string()),
+        prompt: prompt.to_string(),
+        user_attachments: Vec::new(),
+        acknowledged: true,
+        intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
+    }
+}
+
 #[gpui_kit::test]
 fn a_second_steer_is_suppressed_while_a_receipt_is_pending(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
@@ -249,5 +260,243 @@ fn steer_result_rejection_keeps_the_row_and_reports_reason(cx: &mut TestAppConte
         assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "a rejected steer leaves the row available");
         assert!(view.prompt_queue.steer_pending.is_empty());
         assert!(view.error.as_deref().is_some_and(|error| error.contains("QueueFull")));
+    });
+}
+
+#[gpui_kit::test]
+fn rejected_steer_banner_clears_when_its_row_dispatches(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        view.prompt_queue
+            .queued_submissions
+            .push(queued_row("echo-steer", "qe-1", "ship it"));
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-2".into());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-2",
+                "entryId": "qe-1",
+                "accepted": false,
+                "reason": "superseded",
+                "queueDepth": 1,
+            })),
+            cx,
+        );
+        assert!(view.error.as_deref().is_some_and(|error| error.contains("Superseded")));
+
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 0,
+                "previews": [],
+                "droppedTotal": 0,
+                "dispatchedEntryIds": ["qe-1"],
+            })),
+            cx,
+        );
+
+        assert!(view.error.is_none(), "dispatch retires the stale steering banner");
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+        assert!(view.transcript.items().any(|item| item.text == "ship it"));
+    });
+}
+
+#[gpui_kit::test]
+fn dispatching_another_row_or_after_a_newer_error_keeps_the_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        view.prompt_queue
+            .queued_submissions
+            .push(queued_row("echo-older", "qe-1", "older"));
+        view.prompt_queue
+            .queued_submissions
+            .push(queued_row("echo-steer", "qe-2", "ship it"));
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-2".into());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-2",
+                "entryId": "qe-2",
+                "accepted": false,
+                "reason": "superseded",
+                "queueDepth": 2,
+            })),
+            cx,
+        );
+        let rejection = view.error.clone();
+
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 1,
+                "previews": ["ship it"],
+                "droppedTotal": 0,
+                "dispatchedEntryIds": ["qe-1"],
+            })),
+            cx,
+        );
+        assert_eq!(view.error, rejection, "another row's dispatch cannot clear the banner");
+
+        view.error = Some("newer error".to_string());
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 0,
+                "previews": [],
+                "droppedTotal": 0,
+                "dispatchedEntryIds": ["qe-2"],
+            })),
+            cx,
+        );
+        assert_eq!(view.error.as_deref(), Some("newer error"), "dispatch cannot clear a newer error");
+    });
+}
+
+#[gpui_kit::test]
+fn late_steer_rejection_after_dispatch_does_not_show_a_stale_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        let _ = view
+            .prompt_queue
+            .steer_pending
+            .insert("echo-steer".into(), "receipt-late".into());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-late",
+                "entryId": "qe-1",
+                "accepted": false,
+                "reason": "superseded",
+                "queueDepth": 0,
+            })),
+            cx,
+        );
+        assert!(view.error.is_none(), "an already-dispatched row must not regain a queued warning");
+        assert!(view.prompt_queue.steer_pending.is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn accepted_steer_retry_clears_the_previous_rejection_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        view.prompt_queue
+            .queued_submissions
+            .push(queued_row("echo-steer", "qe-1", "ship it"));
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-2".into());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-2",
+                "entryId": "qe-1",
+                "accepted": false,
+                "reason": "superseded",
+                "queueDepth": 1,
+            })),
+            cx,
+        );
+        assert!(view.error.is_some());
+
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-3".into());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-3",
+                "entryId": "qe-1",
+                "accepted": true,
+                "intentId": "intent-3",
+                "queueDepth": 0,
+            })),
+            cx,
+        );
+        assert!(view.error.is_none(), "a successful retry retires the old rejection");
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+        assert!(view.transcript.items().any(|item| item.text == "ship it"));
+    });
+}
+
+#[gpui_kit::test]
+fn immediate_steer_refusal_banner_clears_when_its_row_dispatches(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        view.prompt_queue
+            .queued_submissions
+            .push(queued_row("echo-steer", "qe-1", "ship it"));
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), String::new());
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::TURN_STEER.into(),
+                result: Some(serde_json::json!({
+                    "sessionId": "session",
+                    "steered": false,
+                    "queueDepth": 1,
+                    "pending": false,
+                    "receiptId": "receipt-immediate",
+                })),
+                error: None,
+            },
+            cx,
+        );
+        assert!(view.error.as_deref().is_some_and(|error| error.contains("It stays queued")));
+
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 0,
+                "previews": [],
+                "droppedTotal": 0,
+                "dispatchedEntryIds": ["qe-1"],
+            })),
+            cx,
+        );
+        assert!(view.error.is_none(), "dispatch retires an immediate steering refusal too");
+    });
+}
+
+#[gpui_kit::test]
+fn legacy_depth_dispatch_clears_the_steer_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.selected_session_id = Some("session".to_string());
+        view.prompt_queue
+            .queued_submissions
+            .push(queued_row("echo-steer", "qe-1", "ship it"));
+        view.prompt_queue.queue_depth = 1;
+        let _ = view.prompt_queue.steer_pending.insert("echo-steer".into(), "receipt-2".into());
+        view.handle_backend_event(
+            BackendEvent::TurnSteerResult(serde_json::json!({
+                "sessionId": "session",
+                "turnId": "turn-1",
+                "receiptId": "receipt-2",
+                "entryId": "qe-1",
+                "accepted": false,
+                "reason": "superseded",
+                "queueDepth": 1,
+            })),
+            cx,
+        );
+        assert!(view.error.is_some());
+
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 0,
+                "previews": [],
+                "droppedTotal": 0,
+            })),
+            cx,
+        );
+        assert!(view.error.is_none(), "legacy depth-based dispatch retires the banner");
+        assert!(view.prompt_queue.queued_submissions.is_empty());
     });
 }

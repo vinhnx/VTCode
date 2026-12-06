@@ -478,13 +478,15 @@ impl DesktopView {
                     _ => {
                         // Immediate refusal: no receipt is coming, so
                         // release the oldest in-flight row and keep it queued.
+                        let message =
+                            "Could not steer the prompt (no live turn, or the turn did not reach a steering point in time). It stays queued and will run after this turn."
+                                .to_string();
                         if let Some(echo_id) = self.prompt_queue.steer_pending.keys().next().cloned() {
                             let _ = self.prompt_queue.steer_pending.remove(&echo_id);
+                            self.show_queued_steer_error(&echo_id, message);
+                        } else {
+                            self.error = Some(message);
                         }
-                        self.error = Some(
-                                    "Could not steer the prompt (no live turn, or the turn did not reach a steering point in time). It stays queued and will run after this turn."
-                                        .to_string(),
-                                );
                     }
                 }
                 self.steer_acknowledged_submission(cx);

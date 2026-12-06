@@ -8,6 +8,7 @@
 //! two boundary races (client thought immediate but service queued, and vice
 //! versa) fold back into the immediate/queued paths in the ack handler.
 
+use super::prompt_queue_state::QueuedSteerError;
 use super::*;
 
 // Static steer labels are reused across queue renders.
@@ -164,6 +165,43 @@ impl DesktopView {
         ));
     }
 
+    /// Show a steering refusal that leaves its row queued. The banner retires
+    /// when that row dispatches, unless a newer error has replaced it.
+    pub(super) fn show_queued_steer_error(&mut self, echo_id: &str, message: String) {
+        if !self
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .any(|entry| entry.echo_id == echo_id)
+        {
+            return;
+        }
+        self.prompt_queue.pending_dispatch_error = Some(QueuedSteerError {
+            echo_id: echo_id.to_string(),
+            message: message.clone(),
+        });
+        self.error = Some(message);
+    }
+
+    /// Retire the steering refusal owned by a row that crossed into the runtime.
+    fn clear_queued_steer_error_for_dispatch(&mut self, echo_id: &str) {
+        if let Some(pending) = self.prompt_queue.pending_dispatch_error.as_ref()
+            && pending.echo_id == echo_id
+        {
+            let message = pending.message.clone();
+            self.prompt_queue.pending_dispatch_error = None;
+            if self.error.as_deref() == Some(message.as_str()) {
+                self.error = None;
+            }
+        }
+    }
+
+    /// Move a dispatched queue row into history and retire its stale notice.
+    fn push_dispatched_submission_echo(&mut self, entry: QueuedSubmission) {
+        self.clear_queued_steer_error_for_dispatch(&entry.echo_id);
+        self.transcript.push(entry.into_echo());
+    }
+
     /// Fill an empty session title from the submission; shared by immediate
     /// and queued submits (idempotent: only empty titles are touched).
     pub(super) fn ensure_session_title(&mut self, session_id: &str, prompt: &str) {
@@ -195,7 +233,7 @@ impl DesktopView {
             return false;
         };
         let entry = self.prompt_queue.queued_submissions.remove(index);
-        self.transcript.push(entry.into_echo());
+        self.push_dispatched_submission_echo(entry);
         self.transcript.follow_latest();
         true
     }
@@ -229,7 +267,7 @@ impl DesktopView {
             .position(|entry| !entry.acknowledged)
         {
             let entry = self.prompt_queue.queued_submissions.remove(index);
-            self.transcript.push(entry.into_echo());
+            self.push_dispatched_submission_echo(entry);
             self.transcript.follow_latest();
             true
         } else {
@@ -254,8 +292,13 @@ impl DesktopView {
             .iter()
             .filter(|entry| entry.acknowledged)
             .count();
-        for entry in self.prompt_queue.queued_submissions.drain(..confirmed.saturating_sub(depth)) {
-            self.transcript.push(entry.into_echo());
+        let dispatched: Vec<_> = self
+            .prompt_queue
+            .queued_submissions
+            .drain(..confirmed.saturating_sub(depth))
+            .collect();
+        for entry in dispatched {
+            self.push_dispatched_submission_echo(entry);
         }
     }
 
@@ -290,7 +333,7 @@ impl DesktopView {
                     .position(|entry| entry.entry_id.as_deref() == Some(&id))
                 {
                     let entry = self.prompt_queue.queued_submissions.remove(index);
-                    self.transcript.push(entry.into_echo());
+                    self.push_dispatched_submission_echo(entry);
                 } else {
                     let unmatched = &mut self.prompt_queue.unmatched_dispatch_ids;
                     if !unmatched.contains(&id) {
@@ -540,17 +583,20 @@ impl DesktopView {
                     .position(|row| row.echo_id == echo_id)
                 {
                     let row = self.prompt_queue.queued_submissions.remove(index);
-                    self.transcript.push(row.into_echo());
+                    self.push_dispatched_submission_echo(row);
                     if index < self.prompt_queue.queue_previews.len() {
                         let _ = self.prompt_queue.queue_previews.remove(index);
                     }
                 }
                 self.truncate_dispatched_to_depth(outcome.queue_depth);
             } else {
-                self.error = Some(format!(
-                    "The prompt stayed queued: steering was rejected ({:?}).",
-                    outcome.reason.unwrap_or(protocol::TurnSteerRejection::Superseded)
-                ));
+                self.show_queued_steer_error(
+                    &echo_id,
+                    format!(
+                        "The prompt stayed queued: steering was rejected ({:?}).",
+                        outcome.reason.unwrap_or(protocol::TurnSteerRejection::Superseded)
+                    ),
+                );
             }
             self.steer_acknowledged_submission(cx);
             cx.notify();
@@ -654,6 +700,7 @@ impl DesktopView {
         self.prompt_queue.take_latest_pending = false;
         self.prompt_queue.steer_pending.clear();
         self.prompt_queue.steer_response_pending = false;
+        self.prompt_queue.pending_dispatch_error = None;
         self.prompt_queue.editing_queue_echo_id = None;
         self.prompt_queue.queue_edit_pending = None;
         self.composer_panel.pending_composer_restore = None;

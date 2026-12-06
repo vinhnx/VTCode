@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// A steering refusal banner tied to the queued row that still needs to run.
+pub(super) struct QueuedSteerError {
+    pub(super) echo_id: String,
+    pub(super) message: String,
+}
+
 /// Retained per-view state owned by `DesktopView` as `prompt_queue`; field
 /// doc comments carry the invariants.
 pub(crate) struct PromptQueueState {
@@ -30,6 +36,9 @@ pub(crate) struct PromptQueueState {
     /// may arrive first; the next steer waits so that response cannot bind its
     /// receipt id to the following row.
     pub(super) steer_response_pending: bool,
+    /// Banner to retire when its queued row crosses into the runtime. The
+    /// message is retained so dispatch cannot clear a newer unrelated error.
+    pub(super) pending_dispatch_error: Option<QueuedSteerError>,
     /// Echo id of the queued row currently being edited inline, if any. Only
     /// one row carries the shared edit input at a time.
     pub(super) editing_queue_echo_id: Option<String>,
@@ -54,6 +63,7 @@ impl PromptQueueState {
             take_latest_pending: false,
             steer_pending: std::collections::BTreeMap::new(),
             steer_response_pending: false,
+            pending_dispatch_error: None,
             editing_queue_echo_id: None,
             queue_edit_pending: None,
             queue_edit_input,
