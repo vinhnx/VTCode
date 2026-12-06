@@ -78,6 +78,26 @@ async fn render_tool_output_renders_spooled_loop_recovery_hint() {
     assert!(inline_output.contains("Loop detected; continue from spooled output."));
 }
 #[tokio::test]
+async fn render_tool_output_ignores_blank_spool_path_and_fallback_tool() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+    // Blank recovery fields mean "none": no spooled or fallback hint may claim otherwise.
+    let payload = json!({
+        "loop_detected": true,
+        "spool_path": "  ",
+        "fallback_tool": ""
+    });
+
+    render_tool_output(&mut renderer, Some(vtcode_core::config::constants::tools::READ_FILE), &payload, None)
+        .await
+        .expect("blank recovery fields should render");
+
+    let inline_output = collect_inline_output(&mut receiver);
+    assert!(inline_output.contains("Loop detected; change approach before retrying."));
+    assert!(!inline_output.contains("spooled"));
+    assert!(!inline_output.contains("fallback is available"));
+}
+#[tokio::test]
 async fn render_tool_output_does_not_duplicate_loop_recovery_hint() {
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
