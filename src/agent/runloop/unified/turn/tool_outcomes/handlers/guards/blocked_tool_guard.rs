@@ -158,19 +158,6 @@ pub(crate) fn blocked_tool_call_fuse_trip(
     }
 }
 
-/// Build the block reason and error content for a blocked tool call fuse trip.
-#[allow(
-    dead_code,
-    reason = "Intentional compat wrapper; production paths use detailed variant with counters/remedy."
-)]
-pub(crate) fn blocked_tool_call_messages(
-    fuse_trip: BlockedToolCallFuseTrip,
-    recovery_mode: bool,
-    display_tool: &str,
-) -> (String, String) {
-    blocked_tool_call_messages_detailed(fuse_trip, recovery_mode, display_tool, 0, 0, "", None)
-}
-
 /// Marker present in every fuse-trip message: the limit "was exceeded for
 /// this turn". A recorded response already containing it carries the
 /// escalation, so the guard must push nothing more for that call.

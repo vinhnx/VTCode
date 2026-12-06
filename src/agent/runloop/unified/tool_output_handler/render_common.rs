@@ -48,7 +48,7 @@ pub(super) async fn render_tool_output_common(
             Ok(())
         }
     };
-    let has_spool_path = output.get("spool_path").is_some();
+    let has_spool_path = vtcode_core::tools::spool_reference::result_has_spool_reference(output);
     let complete_capture = if renderer.supports_inline_ui()
         && is_command_output_call(name, args_val)
         && (inline_run_tool || has_spool_path)

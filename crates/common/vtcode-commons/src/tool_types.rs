@@ -327,6 +327,10 @@ pub mod tool_names {
 /// Use direct tool name without alias resolution.
 /// Alias resolution is now handled by the tool registry inventory
 /// which maintains a mapping of aliases to canonical tool names.
+#[deprecated(
+    since = "0.188.3",
+    note = "identity function: it resolves no aliases. Use the name directly; alias resolution lives in the tool registry inventory."
+)]
 pub const fn canonical_tool_name(name: &str) -> &str {
     name
 }

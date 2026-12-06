@@ -14,6 +14,9 @@ pub const DEFAULT_PTY_SCROLLBACK_LINES: usize = 400;
 pub const DEFAULT_TOOL_OUTPUT_MODE: &str = ui::TOOL_OUTPUT_MODE_COMPACT;
 pub use super::tool_limits::DEFAULT_MAX_CONVERSATION_TURNS;
 pub const DEFAULT_PRIMARY_AGENT_NAME: &str = "build";
+/// Built-in primary agent that orchestrates matrix workers; the session's
+/// coordinator role (tools, prompt guidance, wait gates) keys off this name.
+pub const COORDINATOR_PRIMARY_AGENT_NAME: &str = "coordinator";
 
 pub const DEFAULT_PTY_OUTPUT_MAX_TOKENS: usize = 8_000;
 

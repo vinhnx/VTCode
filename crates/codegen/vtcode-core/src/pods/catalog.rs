@@ -126,8 +126,8 @@ impl PodProfile {
     }
 }
 
-fn default_command_template() -> String {
-    "vllm serve {{MODEL_ID}} --served-model-name {{NAME}} --port {{PORT}} {{VLLM_ARGS}}".to_string()
+pub(super) fn default_command_template() -> String {
+    r#"vllm serve "{{MODEL_ID}}" --served-model-name "{{NAME}}" --port {{PORT}} {{VLLM_ARGS}}"#.to_string()
 }
 
 #[cfg(test)]

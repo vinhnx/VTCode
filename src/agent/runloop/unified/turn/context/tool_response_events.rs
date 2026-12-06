@@ -1,6 +1,7 @@
 use super::TurnProcessingContext;
 use vtcode_core::core::agent::events::{ToolOutputPayload, tool_output_payload_from_value};
 use vtcode_core::exec::events::ToolCallStatus;
+use vtcode_core::tools::result_facts::ToolResultFacts;
 
 struct ToolCallCompletion {
     status: ToolCallStatus,
@@ -52,11 +53,9 @@ impl TurnProcessingContext<'_> {
     ) {
         let output = serde_json::from_str::<serde_json::Value>(&content)
             .unwrap_or_else(|_| serde_json::Value::String(content.clone()));
-        let exit_code = output
-            .get("exit_code")
-            .and_then(serde_json::Value::as_i64)
-            .and_then(|code| i32::try_from(code).ok());
-        let status = if exit_code.is_some_and(|code| code != 0)
+        let facts = ToolResultFacts::from_value(&output);
+        let exit_code = facts.exit_code_i32();
+        let status = if !facts.command_succeeded()
             && !crate::agent::runloop::unified::turn::tool_outcomes::is_grep_style_no_match(tool_name, args, &output)
         {
             ToolCallStatus::Failed

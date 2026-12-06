@@ -307,31 +307,7 @@ fn read_skill_tag_text(input: &str) -> (String, &str) {
 }
 
 fn parse_skill_scalar_value(raw: &str) -> Value {
-    if let Ok(value) = serde_json::from_str::<Value>(raw.trim()) {
-        return value;
-    }
-    let trimmed = raw.trim();
-    let trimmed = trimmed.trim_end_matches(&[',', ';'][..]);
-    let trimmed = trimmed.trim();
-    let trimmed = trimmed.trim_matches('"').trim_matches('\'').trim();
-    if trimmed.is_empty() {
-        return Value::String(String::new());
-    }
-    match trimmed.to_ascii_lowercase().as_str() {
-        "true" => return Value::Bool(true),
-        "false" => return Value::Bool(false),
-        "null" => return Value::Null,
-        _ => {}
-    }
-    if let Ok(int) = trimmed.parse::<i64>() {
-        return Value::Number(int.into());
-    }
-    if let Ok(float) = trimmed.parse::<f64>()
-        && let Some(number) = serde_json::Number::from_f64(float)
-    {
-        return Value::Number(number);
-    }
-    Value::String(trimmed.to_string())
+    serde_json::from_str::<Value>(raw.trim()).unwrap_or_else(|_| vtcode_commons::json_extract::parse_loose_scalar(raw))
 }
 
 /// Find the index of the `}` matching the `{` at `start`, string-aware so

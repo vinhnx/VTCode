@@ -453,45 +453,25 @@ impl StreamingSkillExecutor {
 
         let mut events = vec![];
 
-        // Try to find complete JSON objects
+        // Parse each `{` with serde_json's streaming reader so braces inside
+        // string literals cannot end an object early.
         while let Some(brace_start) = json_buffer.find('{') {
-            let mut brace_count = 0;
-            let mut end_pos = None;
-
-            // `char_indices` yields byte offsets, matching the byte-based
-            // slicing/draining below. `chars().enumerate()` would yield char
-            // indices, so any multi-byte character before the closing brace
-            // would mis-slice (`brace_start + i + 1` past a non-ASCII char) or
-            // silently drop the object.
-            for (i, ch) in json_buffer[brace_start..].char_indices() {
-                match ch {
-                    '{' => brace_count += 1,
-                    '}' => {
-                        brace_count -= 1;
-                        if brace_count == 0 {
-                            end_pos = Some(brace_start + i + 1);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
-            if let Some(end) = end_pos {
-                let json_str = &json_buffer[brace_start..end];
-
-                if let Ok(value) = serde_json::from_str::<Value>(json_str) {
-                    events.push(StreamEvent::JsonObject { value, raw: json_str.to_string() });
-
-                    // Remove processed JSON from buffer
+            let mut stream = serde_json::Deserializer::from_str(&json_buffer[brace_start..]).into_iter::<Value>();
+            match stream.next() {
+                Some(Ok(value)) => {
+                    let end = brace_start + stream.byte_offset();
+                    events.push(StreamEvent::JsonObject {
+                        value,
+                        raw: json_buffer[brace_start..end].to_string(),
+                    });
                     json_buffer.drain(..end);
-                } else {
-                    // Invalid JSON, skip this object
+                }
+                // Incomplete JSON, keep it buffered for the next chunk.
+                Some(Err(error)) if error.is_eof() => break,
+                // Not JSON at this `{`: skip past it and keep scanning.
+                Some(Err(_)) | None => {
                     json_buffer.drain(..brace_start + 1);
                 }
-            } else {
-                // Incomplete JSON, keep in buffer
-                break;
             }
         }
 
@@ -722,6 +702,41 @@ mod tests {
             StreamEvent::JsonObject { value, .. } => assert_eq!(value["emoji"], "🚀"),
             _ => panic!("Expected JsonObject event"),
         }
+    }
+
+    #[test]
+    fn test_json_extraction_ignores_braces_inside_strings_and_spans_chunks() {
+        let json_values = |events: Option<Vec<StreamEvent>>| -> Vec<Value> {
+            events
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|event| match event {
+                    StreamEvent::JsonObject { value, .. } => Some(value),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut buffer = String::new();
+
+        // A `}` inside a string used to close the object early and drop it.
+        let first = json_values(StreamingSkillExecutor::extract_json_objects(
+            &mut buffer,
+            r#"noise {not json} {"msg": "a } b", "n": {"#,
+        ));
+        assert!(first.is_empty(), "the second object is incomplete: {first:?}");
+        assert!(!buffer.contains("noise {"), "the non-JSON `{{` is skipped");
+        assert!(buffer.ends_with(r#"{"msg": "a } b", "n": {"#), "the partial object stays buffered");
+
+        let second =
+            json_values(StreamingSkillExecutor::extract_json_objects(&mut buffer, r#""k": 1}} tail {"x": "{"}"#));
+        assert_eq!(
+            second,
+            vec![
+                serde_json::json!({"msg": "a } b", "n": {"k": 1}}),
+                serde_json::json!({"x": "{"})
+            ]
+        );
+        assert_eq!(buffer, "", "consumed objects and the text between them leave the buffer");
     }
 
     async fn streamed_text(input: &'static [u8], line_based_streaming: bool) -> String {

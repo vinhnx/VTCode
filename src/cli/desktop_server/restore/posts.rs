@@ -35,7 +35,7 @@ pub(super) fn archived_post(messages: &[SessionMessage], result_index: usize) ->
     if function.name != tools::MESSAGE_USER {
         return None;
     }
-    let args = serde_json::from_str::<Value>(&function.arguments).ok()?;
+    let args = function.parsed_arguments().ok()?;
     validate_message_user_input(args).ok()
 }
 

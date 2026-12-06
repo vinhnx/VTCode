@@ -86,7 +86,7 @@ pub fn decode_apply_patch_input(args: &Value) -> anyhow::Result<Option<DecodedAp
 /// do not expose paths return an empty vector and cannot invalidate a scoped
 /// replay.
 pub fn mutation_target_paths(tool_name: &str, args: &Value) -> Vec<PathBuf> {
-    if crate::tools::names::canonical_tool_name(tool_name) == crate::config::constants::tools::APPLY_PATCH {
+    if tool_name == crate::config::constants::tools::APPLY_PATCH {
         return decode_apply_patch_input(args)
             .ok()
             .flatten()

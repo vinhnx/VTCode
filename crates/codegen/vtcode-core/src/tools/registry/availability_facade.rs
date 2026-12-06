@@ -4,7 +4,6 @@ use crate::config::ToolDocumentationMode;
 use crate::config::constants::tools;
 use crate::config::types::CapabilityLevel;
 use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
-use crate::tools::names::canonical_tool_name;
 use serde_json::Value;
 
 use super::ToolRegistry;
@@ -34,8 +33,7 @@ impl ToolRegistry {
     /// Suggest a fallback tool for a failed invocation using lightweight heuristics.
     pub async fn suggest_fallback_tool(&self, failed_tool: &str) -> Option<String> {
         let available = self.available_tools().await;
-        let failed = canonical_tool_name(failed_tool);
-        let failed_name = failed;
+        let failed_name = failed_tool;
         let seed = self.resolve_fallback_seed_tool(failed_name);
 
         if seed != failed_name && available.iter().any(|tool| tool == &seed) {

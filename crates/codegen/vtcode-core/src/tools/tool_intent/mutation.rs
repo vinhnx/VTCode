@@ -70,12 +70,10 @@ fn file_mutation_paths(name: &str, args: &serde_json::Value) -> Vec<PathBuf> {
 /// and exec-tool mutations fail closed as code edits.
 pub fn is_docs_only_write(name: &str, args: &serde_json::Value) -> bool {
     use crate::config::constants::tools as tool_names;
-    use crate::tools::names::canonical_tool_name;
     use crate::tools::tool_intent::file_operation_action;
 
-    let canonical = canonical_tool_name(name);
     let is_file_write = matches!(
-        canonical,
+        name,
         tool_names::APPLY_PATCH
             | tool_names::WRITE_FILE
             | tool_names::EDIT_FILE
@@ -89,14 +87,14 @@ pub fn is_docs_only_write(name: &str, args: &serde_json::Value) -> bool {
     if !is_file_write {
         return false;
     }
-    if canonical == tool_names::UNIFIED_FILE
+    if name == tool_names::UNIFIED_FILE
         && file_operation_action(args)
             .map(|action| action.eq_ignore_ascii_case("read"))
             .unwrap_or(false)
     {
         return false;
     }
-    let paths = file_mutation_paths(canonical, args);
+    let paths = file_mutation_paths(name, args);
     if paths.is_empty() {
         return false;
     }
@@ -105,25 +103,23 @@ pub fn is_docs_only_write(name: &str, args: &serde_json::Value) -> bool {
 
 pub fn is_plan_artifact_write(name: &str, args: &serde_json::Value) -> bool {
     use crate::config::constants::tools as tool_names;
-    use crate::tools::names::canonical_tool_name;
     use crate::tools::tool_intent::file_operation_action;
 
-    let canonical = canonical_tool_name(name);
-    if canonical == tool_names::TASK_TRACKER {
+    if name == tool_names::TASK_TRACKER {
         return true;
     }
     if !matches!(
-        canonical,
+        name,
         tool_names::UNIFIED_FILE
             | tool_names::WRITE_FILE
             | tool_names::EDIT_FILE
             | tool_names::CREATE_FILE
             | tool_names::SEARCH_REPLACE
-    ) || (canonical == tool_names::UNIFIED_FILE
+    ) || (name == tool_names::UNIFIED_FILE
         && file_operation_action(args).is_some_and(|action| action.eq_ignore_ascii_case("read")))
     {
         return false;
     }
-    let paths = file_mutation_paths(canonical, args);
+    let paths = file_mutation_paths(name, args);
     !paths.is_empty() && paths.iter().all(|path| path.to_str().is_some_and(path_targets_plan_artifact))
 }

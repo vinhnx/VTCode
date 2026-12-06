@@ -104,10 +104,9 @@ fn update_repetition_tracker_inner(
         return false;
     }
 
-    let canonical_name = canonical_tool_name(name);
-    let signature_key = signature_key_for(canonical_name, args);
+    let signature_key = signature_key_for(name, args);
     loop_tracker.record(signature_key.clone());
-    if canonical_name == vtcode_core::config::constants::tools::TASK_TRACKER {
+    if name == vtcode_core::config::constants::tools::TASK_TRACKER {
         if let ToolExecutionStatus::Success { output, .. } = &outcome.status {
             if matches!(
                 output.get("status").and_then(serde_json::Value::as_str),
@@ -124,7 +123,7 @@ fn update_repetition_tracker_inner(
                 || output.get("status").and_then(serde_json::Value::as_str) == Some("unchanged")
             {
                 let state = output.get("checklist").unwrap_or(output);
-                let observation = signature_key_for(canonical_name, state);
+                let observation = signature_key_for(name, state);
                 loop_tracker.record_low_signal(observation.clone());
                 loop_tracker.nav_signatures.insert(observation);
                 loop_tracker.consecutive_navigations = loop_tracker.consecutive_navigations.saturating_add(1);
@@ -144,12 +143,12 @@ fn update_repetition_tracker_inner(
         .pending_verifier_session_id
         .as_deref()
         .is_some_and(|pending_id| session_id == Some(pending_id));
-    let targets_diagnostic_checker = is_session_follow_up(canonical_name, args)
+    let targets_diagnostic_checker = is_session_follow_up(name, args)
         && session_id.is_some_and(|id| loop_tracker.pending_checker_session_ids.contains(id));
     let session_result_lost = matches!(&outcome.status, ToolExecutionStatus::Failure { error }
         if error.is_exec_session_not_found() || error_text_indicates_lost_session(&error.message));
     // Session cleanup never represents a workspace edit or a verifier verdict.
-    if vtcode_core::tools::tool_intent::is_exec_session_cleanup_call(canonical_name, args) {
+    if vtcode_core::tools::tool_intent::is_exec_session_cleanup_call(name, args) {
         if matches!(&outcome.status, ToolExecutionStatus::Success { .. }) && targets_pending_verifier {
             loop_tracker.pending_verifier_session_id = None;
         }
@@ -177,7 +176,7 @@ fn update_repetition_tracker_inner(
             return false;
         }
     }
-    if is_session_follow_up(canonical_name, args)
+    if is_session_follow_up(name, args)
         && targets_pending_verifier
         && let ToolExecutionStatus::Success { output, .. } = &outcome.status
         && let Some(exit_code) = output.get("exit_code").and_then(serde_json::Value::as_i64)
@@ -195,7 +194,7 @@ fn update_repetition_tracker_inner(
     // not navigation: counting it let the harness's own `cargo check` waits
     // trip the Navigation Loop guard and abandon the live verifier
     // (session 20261118T025102Z).
-    if is_session_follow_up(canonical_name, args)
+    if is_session_follow_up(name, args)
         && (targets_pending_verifier || targets_diagnostic_checker)
         && matches!(&outcome.status, ToolExecutionStatus::Success { output, .. }
             if output.get("exit_code").and_then(serde_json::Value::as_i64).is_none())
@@ -203,10 +202,8 @@ fn update_repetition_tracker_inner(
         return false;
     }
     let navigation_family =
-        crate::agent::runloop::unified::turn::tool_outcomes::handlers::low_signal_family_key(canonical_name, args);
-    let low_signal_family = navigation_family
-        .clone()
-        .filter(|_| is_low_signal_outcome(outcome, canonical_name, args));
+        crate::agent::runloop::unified::turn::tool_outcomes::handlers::low_signal_family_key(name, args);
+    let low_signal_family = navigation_family.clone().filter(|_| is_low_signal_outcome(outcome, name, args));
     let navigation_signature_key = navigation_family
         .map(|family| format!("navigation::{family}"))
         .unwrap_or_else(|| signature_key.clone());
@@ -214,7 +211,7 @@ fn update_repetition_tracker_inner(
     // never match the exact family key. Track a coarse inspection family so
     // the third repeat surfaces in diagnostics and in the turn balancer's
     // listing-loop tripwire without changing admission behavior.
-    let coarse_family = coarse_inspection_family_key(canonical_name, args);
+    let coarse_family = coarse_inspection_family_key(name, args);
     let coarse_repeat = coarse_family.as_ref().map(|family| {
         let entry = loop_tracker
             .coarse_inspection_attempts
@@ -229,7 +226,7 @@ fn update_repetition_tracker_inner(
     let mut low_signal_family = low_signal_family;
     let mut row_flagged = false;
     let mut range_suppressed = false;
-    if let Some(evidence) = navigation_evidence(outcome, canonical_name, args) {
+    if let Some(evidence) = navigation_evidence(outcome, name, args) {
         // Intersect before recording: positions seen by earlier calls decide
         // whether rows have standing on these lines.
         range_suppressed = loop_tracker.row_positions_intersect(&evidence.positions);
@@ -251,7 +248,7 @@ fn update_repetition_tracker_inner(
     // research); only a fully covered request with no novel segment counts
     // as redundant, sharing the retained-evidence coaching. Row verdicts
     // keep their existing family and naming.
-    if let Some(coverage) = shell_read_coverage(outcome, canonical_name, args) {
+    if let Some(coverage) = shell_read_coverage(outcome, name, args) {
         let covered = loop_tracker.record_shell_read_coverage(&coverage.workdir, &coverage.reads);
         if covered && !coverage.has_novel_segment && !range_suppressed && !row_flagged {
             low_signal_family = Some("navigation::reread_ranges".to_string());
@@ -275,7 +272,7 @@ fn update_repetition_tracker_inner(
     // bounded fix/diagnostic window instead of deadlocking behind a gate
     // that can no longer observe a successful verifier. When its identity is
     // known, an unrelated missing session must not discard the live verifier.
-    if is_session_follow_up(canonical_name, args)
+    if is_session_follow_up(name, args)
         && loop_tracker.verification_is_pending()
         && (loop_tracker.pending_verifier_session_id.is_none() || targets_pending_verifier)
         && session_result_lost
@@ -293,11 +290,11 @@ fn update_repetition_tracker_inner(
     // mutate state, but for the Edit-Test heuristic, any execution/verification
     // step (cargo check, cargo test, etc.) should RESET the mutation counter,
     // not increment it.
-    if is_execution_tool(canonical_name) {
+    if is_execution_tool(name) {
         // Classify the command the kernel ran, not the typed text: a verifier
         // piped only into `head`/`tail` executes standalone, so its truthful
         // exit status is the verifier's and it counts as verification.
-        let executed = shell_args_as_executed(canonical_name, args);
+        let executed = shell_args_as_executed(name, args);
         let concrete_changes = matches!(&outcome.status, ToolExecutionStatus::Success { output, modified_files, .. }
             if !modified_files.is_empty()
                 || output.get("modified_files").and_then(serde_json::Value::as_array).is_some_and(|paths| !paths.is_empty())
@@ -307,7 +304,7 @@ fn update_repetition_tracker_inner(
         } else if registered_verifier {
             ShellActivity::Verification
         } else {
-            classify_shell_activity(canonical_name, &executed)
+            classify_shell_activity(name, &executed)
         };
         match activity {
             ShellActivity::Inspection => {
@@ -425,8 +422,7 @@ fn update_repetition_tracker_inner(
                     loop_tracker.reset_navigation_window(low_signal_family.is_none());
                 } else {
                     if concrete_changes
-                        || (mutation_was_applied(outcome)
-                            && exec_mutation_should_count(canonical_name, &executed, outcome))
+                        || (mutation_was_applied(outcome) && exec_mutation_should_count(name, &executed, outcome))
                     {
                         loop_tracker.record_successful_mutation();
                     }
@@ -434,8 +430,8 @@ fn update_repetition_tracker_inner(
                 }
             }
         }
-    } else if is_plan_artifact_write(canonical_name, args) || is_docs_only_write(canonical_name, args) {
-        if is_docs_only_write(canonical_name, args) && mutation_was_applied(outcome) {
+    } else if is_plan_artifact_write(name, args) || is_docs_only_write(name, args) {
+        if is_docs_only_write(name, args) && mutation_was_applied(outcome) {
             loop_tracker.clear_navigation_evidence();
         }
         // Plan artifact writes in dedicated plan storage and docs-only prose
@@ -445,7 +441,7 @@ fn update_repetition_tracker_inner(
         // navigation, so they neither advance nor clear that window.
         loop_tracker.reset_navigation_window(false);
     } else {
-        let intent = vtcode_core::tools::tool_intent::classify_tool_intent(canonical_name, args);
+        let intent = vtcode_core::tools::tool_intent::classify_tool_intent(name, args);
         if intent.mutating {
             if mutation_was_applied(outcome) {
                 loop_tracker.record_successful_mutation();

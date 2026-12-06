@@ -253,10 +253,7 @@ pub(super) fn approval_learning_target(
             .with_pattern(pattern);
     }
 
-    ApprovalLearningTarget::new(
-        vtcode_core::tools::names::canonical_tool_name(tool_name).to_owned(),
-        default_learning_label.to_string(),
-    )
+    ApprovalLearningTarget::new(tool_name.to_owned(), default_learning_label.to_string())
 }
 
 pub(super) fn exact_shell_approval_target(

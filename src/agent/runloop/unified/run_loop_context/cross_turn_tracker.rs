@@ -45,25 +45,11 @@ impl CrossTurnTracker {
     ///   turns mean the same command fails with an unchanged error — retries
     ///   after a genuine fix change the error or succeed, so they never
     ///   extend the streak.
+    /// - `out_of_band_tool_progress`: productive provider-native tool work
+    ///   that is not represented by a normal tool-result message.
     /// - `planning_active`: whether the planning workflow is currently active.
     ///
     /// Returns a warning string if a loop or stuck pattern is detected.
-    #[allow(
-        dead_code,
-        reason = "Compatibility wrapper retained for callers using the original tracker API."
-    )]
-    pub(crate) fn seal_turn(
-        &mut self,
-        read_only_signatures: &[String],
-        written_files: &HashSet<String>,
-        shell_command: Option<&str>,
-        planning_active: bool,
-    ) -> Option<String> {
-        self.seal_turn_with_progress(read_only_signatures, written_files, shell_command, None, false, planning_active)
-    }
-
-    /// Seal a turn while accounting for productive provider-native tool work
-    /// that is not represented by a normal tool-result message.
     pub(crate) fn seal_turn_with_progress(
         &mut self,
         read_only_signatures: &[String],

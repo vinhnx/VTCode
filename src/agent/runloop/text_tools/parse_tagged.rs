@@ -70,20 +70,18 @@ fn finish_parse_standard_tagged_tool_call(
     while let Some(key_index) = rest.find(ARG_KEY_TAG) {
         found_arg_tags = true;
         rest = &rest[key_index + ARG_KEY_TAG.len()..];
-        let (raw_key, mut after_key) = read_tag_text(rest);
+        let (raw_key, after_key) = read_tag_text_until_close(rest, ARG_KEY_CLOSE);
         if raw_key.is_empty() {
             rest = after_key;
             continue;
         }
-        after_key = after_key.trim_prefix(ARG_KEY_CLOSE);
 
         rest = after_key;
         let Some(value_index) = rest.find(ARG_VALUE_TAG) else {
             break;
         };
         rest = &rest[value_index + ARG_VALUE_TAG.len()..];
-        let (raw_value, mut after_value) = read_tag_text(rest);
-        after_value = after_value.trim_prefix(ARG_VALUE_CLOSE);
+        let (raw_value, after_value) = read_tag_text_until_close(rest, ARG_VALUE_CLOSE);
         rest = after_value;
 
         let key = raw_key.trim();
@@ -341,6 +339,25 @@ fn parse_invoke_style_tool_call(working_text: &str, invoke_tag: &str, invoke_clo
     }
 
     Some((name, Value::Object(object)))
+}
+
+/// Read a tag body up to its explicit `close` tag, so values may contain `<`
+/// (`Vec<String>`, `cat < file`, HTML). The close tag only counts when it comes
+/// before the next argument or the end of the call; otherwise the tag is
+/// unclosed and the body ends at the next `<`, as before.
+fn read_tag_text_until_close<'a>(input: &'a str, close: &str) -> (String, &'a str) {
+    let Some(close_index) = input.find(close) else {
+        return read_tag_text(input);
+    };
+    let boundary = [ARG_KEY_TAG, ARG_VALUE_TAG, TOOL_TAG_CLOSE]
+        .iter()
+        .filter_map(|tag| input.find(tag))
+        .min()
+        .unwrap_or(input.len());
+    if close_index > boundary {
+        return read_tag_text(input);
+    }
+    (input[..close_index].trim().to_string(), &input[close_index + close.len()..])
 }
 
 fn read_tag_text(input: &str) -> (String, &str) {

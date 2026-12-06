@@ -121,20 +121,26 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
             _ => None,
         };
         let tracker_adoption_allowed = tool_registry.tracker_adopted_for_request();
-        let incomplete = if tracker_kill_switch && !planning_active && tracker_adoption_allowed {
-            let probe = tracker_continue::probe_tracker_incomplete(tool_registry).await;
-            // Complete clears the cache so auto-queue stops after tracker finishes.
-            session_stats.apply_tracker_probe(probe).map(|items| items.to_vec())
+        // One tracker read feeds both the incomplete-items cache and the
+        // progress counter, so they agree on the same tracker state.
+        let tracker_snapshot = if tracker_kill_switch && tracker_adoption_allowed {
+            Some(tracker_continue::probe_tracker(tool_registry).await)
         } else {
             None
+        };
+        let completed_count = tracker_snapshot.as_ref().and_then(|snapshot| snapshot.completed);
+        let incomplete = match tracker_snapshot {
+            // Complete clears the cache so auto-queue stops after tracker finishes.
+            Some(snapshot) if !planning_active => {
+                session_stats.apply_tracker_probe(snapshot.outcome).map(|items| items.to_vec())
+            }
+            _ => None,
         };
         // Progress-reset: any newly completed tracker step restores
         // the cross-turn auto-continue episode budget plus the
         // tracker continuation budget. Verification recovery stays
         // bounded to one corrective pass for the original request.
-        if tracker_kill_switch
-            && tracker_adoption_allowed
-            && let Some(completed) = tracker_continue::tracker_completed_count(tool_registry).await
+        if let Some(completed) = completed_count
             && session_stats.note_tracker_completed_count(completed)
         {
             session_stats.reset_tracker_continuation_budget();

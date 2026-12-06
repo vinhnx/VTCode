@@ -247,7 +247,7 @@ impl EscalationGate {
             None => return EscalationDecision::Proceed,
         };
         let tool_name = &func.name;
-        let args_value: serde_json::Value = serde_json::from_str(&func.arguments).unwrap_or(serde_json::Value::Null);
+        let args_value: serde_json::Value = func.parsed_arguments().unwrap_or(serde_json::Value::Null);
 
         // --- Rule 1: Action in A_irreversible ---
         if config.always_escalate_tools.iter().any(|t| t == tool_name) {

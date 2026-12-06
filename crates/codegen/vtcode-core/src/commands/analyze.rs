@@ -183,8 +183,9 @@ fn render_json_report(report: &AnalysisReport) -> String {
             .collect::<Vec<_>>(),
         "source_dirs": report.source_dirs,
     });
-    serde_json::to_string_pretty(&value)
-        .unwrap_or_else(|error| format!(r#"{{"error":"failed to format analysis: {error}"}}"#))
+    serde_json::to_string_pretty(&value).unwrap_or_else(|error| {
+        serde_json::json!({ "error": format!("failed to format analysis: {error}") }).to_string()
+    })
 }
 
 /// Extract entry names from a `list_files` tool result payload.

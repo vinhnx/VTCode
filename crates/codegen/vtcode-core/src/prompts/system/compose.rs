@@ -153,7 +153,10 @@ pub(super) fn build_prompt_sections_with_layers_option(
     );
 
     if let Some(cfg) = vtcode_config {
-        apply_coordinator_role_guidance(&mut base_prompt, cfg.default_primary_agent == "coordinator");
+        apply_coordinator_role_guidance(
+            &mut base_prompt,
+            cfg.default_primary_agent == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+        );
     }
 
     let mut sections = vec![PromptSection { kind: SectionKind::BaseContract, text: base_prompt }];

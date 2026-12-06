@@ -7,7 +7,11 @@ fn cross_turn_tracker_no_warning_on_first_turn() {
     let mut tracker = CrossTurnTracker::new();
     let read_sigs = vec!["apply_patch::read::src/main.rs".to_string()];
     let written = HashSet::new();
-    assert!(tracker.seal_turn(&read_sigs, &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&read_sigs, &written, None, None, false, false)
+            .is_none()
+    );
 }
 #[test]
 fn cross_turn_tracker_detects_repeated_turn() {
@@ -16,10 +20,14 @@ fn cross_turn_tracker_detects_repeated_turn() {
     let written = HashSet::new();
 
     // First turn: no warning
-    assert!(tracker.seal_turn(&read_sigs, &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&read_sigs, &written, None, None, false, false)
+            .is_none()
+    );
 
     // Second turn with same signatures: cross-turn loop detected
-    let warning = tracker.seal_turn(&read_sigs, &written, None, false);
+    let warning = tracker.seal_turn_with_progress(&read_sigs, &written, None, None, false, false);
     assert!(warning.is_some());
     assert!(warning.unwrap().contains("Cross-turn loop detected"));
 }
@@ -30,8 +38,16 @@ fn cross_turn_tracker_no_false_positive_different_turns() {
     let read_sigs_2 = vec!["apply_patch::read::src/lib.rs".to_string()];
     let written = HashSet::new();
 
-    assert!(tracker.seal_turn(&read_sigs_1, &written, None, false).is_none());
-    assert!(tracker.seal_turn(&read_sigs_2, &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&read_sigs_1, &written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&read_sigs_2, &written, None, None, false, false)
+            .is_none()
+    );
 }
 #[test]
 fn cross_turn_tracker_stuck_no_progress() {
@@ -44,11 +60,19 @@ fn cross_turn_tracker_stuck_no_progress() {
     let sigs_2 = vec!["apply_patch::read::src/b.rs".to_string()];
     let sigs_3 = vec!["apply_patch::read::src/c.rs".to_string()];
 
-    assert!(tracker.seal_turn(&sigs_1, &written, None, false).is_none());
-    assert!(tracker.seal_turn(&sigs_2, &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_1, &written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_2, &written, None, None, false, false)
+            .is_none()
+    );
 
     // Third consecutive read-only turn: stuck warning
-    let warning = tracker.seal_turn(&sigs_3, &written, None, false);
+    let warning = tracker.seal_turn_with_progress(&sigs_3, &written, None, None, false, false);
     assert!(warning.is_some());
     assert!(warning.unwrap().contains("No progress detected"));
 }
@@ -60,41 +84,89 @@ fn cross_turn_tracker_mutation_resets_stuck_counter() {
     // Two read-only turns with different signatures (avoid cross-turn loop)
     let sigs_a = vec!["apply_patch::read::src/a.rs".to_string()];
     let sigs_b = vec!["apply_patch::read::src/b.rs".to_string()];
-    assert!(tracker.seal_turn(&sigs_a, &empty_written, None, false).is_none());
-    assert!(tracker.seal_turn(&sigs_b, &empty_written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_a, &empty_written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_b, &empty_written, None, None, false, false)
+            .is_none()
+    );
 
     // A mutating turn resets the counter
     let mut written = HashSet::new();
     written.insert("src/main.rs".to_string());
     let sigs_c = vec!["apply_patch::read::src/c.rs".to_string()];
-    assert!(tracker.seal_turn(&sigs_c, &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_c, &written, None, None, false, false)
+            .is_none()
+    );
 
     // Two more read-only turns: no stuck warning (counter was reset)
     let sigs_d = vec!["apply_patch::read::src/d.rs".to_string()];
     let sigs_e = vec!["apply_patch::read::src/e.rs".to_string()];
-    assert!(tracker.seal_turn(&sigs_d, &empty_written, None, false).is_none());
-    assert!(tracker.seal_turn(&sigs_e, &empty_written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_d, &empty_written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_e, &empty_written, None, None, false, false)
+            .is_none()
+    );
 }
 #[test]
 fn cross_turn_tracker_command_execution_resets_stuck_counter() {
     let mut tracker = CrossTurnTracker::new();
     let written = HashSet::new();
 
-    assert!(tracker.seal_turn(&["read::a".to_string()], &written, None, false).is_none());
-    assert!(tracker.seal_turn(&["read::b".to_string()], &written, None, false).is_none());
-    assert!(tracker.seal_turn(&[], &written, Some("exec::cargo-check"), false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::a".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::b".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&[], &written, Some("exec::cargo-check"), None, false, false)
+            .is_none()
+    );
     assert_eq!(tracker.zero_mutation_turns(), 0);
 
-    assert!(tracker.seal_turn(&["read::c".to_string()], &written, None, false).is_none());
-    assert!(tracker.seal_turn(&["read::d".to_string()], &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::c".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::d".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
 }
 #[test]
 fn cross_turn_tracker_out_of_band_progress_resets_stuck_counter() {
     let mut tracker = CrossTurnTracker::new();
     let written = HashSet::new();
 
-    assert!(tracker.seal_turn(&["read::a".to_string()], &written, None, false).is_none());
-    assert!(tracker.seal_turn(&["read::b".to_string()], &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::a".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::b".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
     assert_eq!(tracker.zero_mutation_turns(), 2);
 
     assert!(
@@ -104,7 +176,11 @@ fn cross_turn_tracker_out_of_band_progress_resets_stuck_counter() {
     );
     assert_eq!(tracker.zero_mutation_turns(), 0);
 
-    assert!(tracker.seal_turn(&["read::c".to_string()], &written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&["read::c".to_string()], &written, None, None, false, false)
+            .is_none()
+    );
     assert_eq!(tracker.zero_mutation_turns(), 1);
 }
 #[test]
@@ -132,8 +208,16 @@ fn cross_turn_tracker_empty_turn_no_warning() {
     let empty_written = HashSet::new();
 
     // Empty turns should not trigger warnings or corrupt state
-    assert!(tracker.seal_turn(&empty_sigs, &empty_written, None, false).is_none());
-    assert!(tracker.seal_turn(&empty_sigs, &empty_written, None, false).is_none());
+    assert!(
+        tracker
+            .seal_turn_with_progress(&empty_sigs, &empty_written, None, None, false, false)
+            .is_none()
+    );
+    assert!(
+        tracker
+            .seal_turn_with_progress(&empty_sigs, &empty_written, None, None, false, false)
+            .is_none()
+    );
 }
 #[test]
 fn cross_turn_tracker_identical_shell_failure_warns_on_third_turn() {
@@ -222,8 +306,12 @@ fn cross_turn_tracker_order_independent_fingerprint() {
         "apply_patch::read::src/main.rs".to_string(),
     ];
 
-    assert!(tracker.seal_turn(&sigs_a, &written, None, false).is_none());
-    let warning = tracker.seal_turn(&sigs_b, &written, None, false);
+    assert!(
+        tracker
+            .seal_turn_with_progress(&sigs_a, &written, None, None, false, false)
+            .is_none()
+    );
+    let warning = tracker.seal_turn_with_progress(&sigs_b, &written, None, None, false, false);
     assert!(warning.is_some());
     assert!(warning.unwrap().contains("Cross-turn loop detected"));
 }

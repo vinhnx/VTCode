@@ -126,8 +126,7 @@ pub(crate) fn approval_granted(flow: &ToolPermissionFlow) -> bool {
 /// approval args above. Renders only the keys present so partial args
 /// degrade to fewer rows, never to a panic; empty for any other tool.
 pub(crate) fn computer_use_approval_lines(tool_name: &str, tool_args: Option<&Value>) -> Vec<String> {
-    let canonical = vtcode_core::tools::names::canonical_tool_name(tool_name);
-    if canonical != TOOL_NAME {
+    if tool_name != TOOL_NAME {
         return Vec::new();
     }
     let Some(args) = tool_args.and_then(Value::as_object) else {

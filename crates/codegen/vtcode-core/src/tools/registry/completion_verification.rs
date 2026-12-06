@@ -309,7 +309,7 @@ impl ToolRegistry {
                 pending.clear();
                 for call in message.tool_calls.iter().flatten() {
                     if let Some(function) = &call.function
-                        && let Ok(args) = serde_json::from_str::<Value>(&function.arguments)
+                        && let Ok(args) = function.parsed_arguments()
                     {
                         pending.insert(call.id.as_str(), RestoredToolCall { name: function.name.as_str(), args });
                     }
@@ -474,7 +474,7 @@ impl ToolRegistry {
 
     /// Snapshot the generation for the one repeat-limit retry of an exact missing tracker check.
     pub(super) fn completion_verifier_repeat_recovery_generation(&self, name: &str, args: &Value) -> Option<u64> {
-        if !tool_intent::is_command_tool(crate::tools::names::canonical_tool_name(name)) {
+        if !tool_intent::is_command_tool(name) {
             return None;
         }
         let command = self.completion_verifier_command(args)?;
@@ -491,7 +491,7 @@ impl ToolRegistry {
         args: &Value,
         generation: u64,
     ) -> bool {
-        if !tool_intent::is_command_tool(crate::tools::names::canonical_tool_name(name)) {
+        if !tool_intent::is_command_tool(name) {
             return false;
         }
         let Some(command) = self.completion_verifier_command(args) else {
@@ -505,8 +505,7 @@ impl ToolRegistry {
 
     /// Share verifier accounting with the pacing gate; this grants no execution permission.
     pub fn is_completion_verifier_call(&self, name: &str, args: &Value) -> bool {
-        tool_intent::is_command_tool(crate::tools::names::canonical_tool_name(name))
-            && self.completion_verifier_command(args).is_some()
+        tool_intent::is_command_tool(name) && self.completion_verifier_command(args).is_some()
     }
 
     fn completion_verifier_command(&self, args: &Value) -> Option<String> {
@@ -617,7 +616,6 @@ impl ToolRegistry {
     /// command whose syntax is not statically provable as non-mutating, so
     /// accounting would otherwise assume a code change.
     pub(super) fn exec_needs_workspace_proof(&self, name: &str, args: &Value) -> bool {
-        let name = crate::tools::names::canonical_tool_name(name);
         if !tool_intent::is_command_run_tool_call(name, args) {
             return false;
         }
@@ -646,7 +644,7 @@ impl ToolRegistry {
         let terminal = output.get("exit_code").and_then(Value::as_i64).is_some();
         if workspace_unchanged
             && terminal
-            && tool_intent::is_command_tool(crate::tools::names::canonical_tool_name(name))
+            && tool_intent::is_command_tool(name)
             && !tool_intent::activity::exec_output_has_changes(output)
         {
             return;
@@ -678,7 +676,6 @@ impl ToolRegistry {
         output: &Value,
         source: MutationEvidenceSource,
     ) {
-        let name = crate::tools::names::canonical_tool_name(name);
         // Mutation intent also covers coordination and metadata tools. Only
         // workspace writes, shell mutations, or explicit changed paths incur code debt.
         if !tool_intent::is_command_tool(name)

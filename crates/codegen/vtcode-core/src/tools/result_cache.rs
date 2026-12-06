@@ -191,7 +191,11 @@ fn cache_key_overlaps_changed_path(key: &ToolCacheKey, changed_path: &str) -> bo
         || (is_directory_scoped_tool(&key.tool) && changed_path.starts_with(cache_target))
 }
 
-fn is_directory_scoped_tool(tool_name: &str) -> bool {
+/// Tools whose cache entry covers a whole directory tree. The runloop keys
+/// their entries by directory and this cache invalidates them when any path
+/// under that directory changes, so both sides must share this predicate.
+#[must_use]
+pub fn is_directory_scoped_tool(tool_name: &str) -> bool {
     matches!(
         tool_name,
         crate::config::constants::tools::CODE_SEARCH
@@ -201,7 +205,10 @@ fn is_directory_scoped_tool(tool_name: &str) -> bool {
     )
 }
 
-fn is_stable_tool_catalog_lookup(tool_name: &str) -> bool {
+/// Tool-catalog lookups whose results do not depend on workspace files. The
+/// runloop caches them and this cache keeps them across file invalidation.
+#[must_use]
+pub fn is_stable_tool_catalog_lookup(tool_name: &str) -> bool {
     matches!(tool_name, "search_tools" | "get_errors" | "agent_info")
 }
 

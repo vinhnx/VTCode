@@ -103,7 +103,7 @@ pub fn render_launchd_plist(executable_path: &Path) -> String {
   </dict>
 </plist>
 "#,
-        xml_escape(executable_path.display().to_string())
+        vtcode_commons::untrusted_xml::escape_xml(&executable_path.display().to_string())
     )
 }
 
@@ -113,13 +113,4 @@ pub fn render_systemd_unit(executable_path: &Path) -> String {
         "[Unit]\nDescription=VT Code scheduler\n\n[Service]\nType=simple\nExecStart={} schedule serve\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n",
         shell_words::quote(executable_path.to_string_lossy().as_ref())
     )
-}
-
-fn xml_escape(value: String) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
 }

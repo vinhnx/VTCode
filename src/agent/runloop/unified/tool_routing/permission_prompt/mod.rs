@@ -339,10 +339,9 @@ fn shell_environment_row(tool_name: &str, tool_args: Option<&Value>) -> Option<S
 /// must show the exact fetch target (not just the domain) so approval is
 /// informed. No truncation is applied here; modal wrapping handles width.
 fn web_fetch_approval_url(tool_name: &str, tool_args: Option<&Value>) -> Option<String> {
-    let canonical = vtcode_core::tools::names::canonical_tool_name(tool_name);
-    let is_web_fetch = canonical == tools::WEB_FETCH
-        || canonical == tools::FETCH_URL
-        || canonical == tools::FETCH
+    let is_web_fetch = tool_name == tools::WEB_FETCH
+        || tool_name == tools::FETCH_URL
+        || tool_name == tools::FETCH
         || tool_name == tools::FETCH;
     if !is_web_fetch {
         return None;

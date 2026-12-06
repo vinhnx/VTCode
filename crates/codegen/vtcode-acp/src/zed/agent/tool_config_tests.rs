@@ -193,8 +193,6 @@ Reader prompt."#,
 
 #[tokio::test]
 async fn allows_tool_gates_deny_default_agent_by_tool_category() {
-    use vtcode_core::tools::names::canonical_tool_name;
-
     let temp = TempDir::new().unwrap();
     let agent = build_agent(temp.path()).await;
     let local_names = definition_names(agent.acp_tool_registry.definitions_for(&[], true));
@@ -210,7 +208,7 @@ async fn allows_tool_gates_deny_default_agent_by_tool_category() {
     let workspace = temp.path();
 
     for name in &local_names {
-        let canonical = canonical_tool_name(name).to_ascii_lowercase();
+        let canonical = name.to_ascii_lowercase();
         let allowed = catalog.allows_tool("sheller", &canonical, workspace);
         if canonical == tools::EXEC_COMMAND {
             assert!(allowed, "explicitly allowed exec_command must be permitted");

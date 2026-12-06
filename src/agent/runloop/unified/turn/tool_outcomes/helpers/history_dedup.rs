@@ -28,7 +28,6 @@ pub(crate) fn find_duplicate_in_history(
     let target_signature = read_normalized_signature_key(tool_name, args);
 
     let scan_start = history.len().saturating_sub(MAX_HISTORY_SCAN);
-    let target_tool_name = canonical_tool_name(tool_name);
     let mut current_batch: FxHashMap<String, (String, serde_json::Value)> = FxHashMap::default();
     let mut matching_responses = Vec::new();
 
@@ -40,9 +39,10 @@ pub(crate) fn find_duplicate_in_history(
                 if let Some(ref tool_calls) = msg.tool_calls {
                     for tc in tool_calls {
                         if let Some(ref func) = tc.function {
-                            let tc_args: serde_json::Value = serde_json::from_str(&func.arguments)
+                            let tc_args: serde_json::Value = func
+                                .parsed_arguments()
                                 .unwrap_or_else(|_| serde_json::Value::Object(serde_json::Map::new()));
-                            current_batch.insert(tc.id.clone(), (canonical_tool_name(&func.name).to_string(), tc_args));
+                            current_batch.insert(tc.id.clone(), (func.name.to_string(), tc_args));
                         }
                     }
                 }
@@ -54,7 +54,7 @@ pub(crate) fn find_duplicate_in_history(
                 let Some((batch_tool_name, tc_args)) = current_batch.get(call_id) else {
                     continue;
                 };
-                if batch_tool_name == target_tool_name
+                if batch_tool_name == tool_name
                     && read_normalized_signature_key(batch_tool_name, tc_args) == target_signature
                     && read_extent::extent_covers(tc_args, args)
                     && tool_response_is_replayable(msg)
@@ -187,7 +187,7 @@ fn history_has_scoped_mutation_after(
                     let Some(function) = tool_call.function.as_ref() else {
                         continue;
                     };
-                    let Ok(args) = serde_json::from_str::<serde_json::Value>(&function.arguments) else {
+                    let Ok(args) = function.parsed_arguments() else {
                         continue;
                     };
                     if !vtcode_core::tools::tool_intent::classify_tool_intent(&function.name, &args).mutating {
@@ -388,9 +388,8 @@ fn output_served_reads_completely(output: &serde_json::Value) -> bool {
     // Spool output may be a head/tail preview, and the model-facing response
     // can replace it with a reference. Neither establishes positioned rows.
     !(vtcode_core::tools::spool_reference::result_has_spool_reference(output)
-        || ["truncated", "output_truncated", "is_truncated", "result_ref_only"]
-            .iter()
-            .any(|key| output.get(key).and_then(serde_json::Value::as_bool) == Some(true))
+        || vtcode_core::tools::result_facts::ToolResultFacts::from_value(output).content_truncated()
+        || output.get("result_ref_only").and_then(serde_json::Value::as_bool) == Some(true)
         || output_has_error_signal(output))
 }
 

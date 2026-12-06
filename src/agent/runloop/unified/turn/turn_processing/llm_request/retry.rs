@@ -75,28 +75,23 @@ pub(super) fn compact_tool_messages_for_retry(messages: &[uni::Message]) -> Vec<
         }
 
         let text = message.content.as_text();
-        // Fast path: byte length ≤ max chars guarantees char count ≤ max chars
-        // (every char is ≥ 1 byte), avoiding the O(n) char scan.
-        if text.len() <= TOOL_RETRY_MAX_CHARS || text.chars().count() <= TOOL_RETRY_MAX_CHARS {
+        // Byte offset of the first char past the budget; `None` means the text
+        // fits. Byte length within the budget already guarantees that.
+        let cut = if text.len() <= TOOL_RETRY_MAX_CHARS {
+            None
+        } else {
+            text.char_indices().nth(TOOL_RETRY_MAX_CHARS).map(|(offset, _)| offset)
+        };
+        let Some(cut) = cut else {
             compacted.push(message.clone());
             continue;
-        }
-
-        let mut truncated = text.chars().take(TOOL_RETRY_MAX_CHARS).collect::<String>();
-        if truncated.len() < text.len() {
-            truncated.push_str("\n... [tool output truncated for retry]");
-        }
+        };
 
         let mut cloned = message.clone();
-        cloned.content = uni::MessageContent::text(truncated);
+        cloned.content = uni::MessageContent::text(format!("{}\n... [tool output truncated for retry]", &text[..cut]));
         compacted.push(cloned);
     }
-
-    if compacted.is_empty() {
-        messages.to_vec()
-    } else {
-        compacted
-    }
+    compacted
 }
 
 pub(crate) fn llm_first_progress_timeout_secs(

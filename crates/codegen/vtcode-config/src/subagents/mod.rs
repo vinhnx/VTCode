@@ -232,7 +232,7 @@ impl SubagentSpec {
             "build" => "Build",
             "duck" => "Ask",
             "plan" => "Plan",
-            "coordinator" => "Coordinator",
+            crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME => "Coordinator",
             _ => &self.name,
         }
     }

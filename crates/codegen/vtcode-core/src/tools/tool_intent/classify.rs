@@ -2,7 +2,6 @@ use serde_json::Value;
 
 use crate::config::constants::tools;
 use crate::tools::command_args::interactive_input_text;
-use crate::tools::names::canonical_tool_name;
 use crate::tools::tool_intent::actions::{
     action_matches_any, command_session_action_in, command_session_action_is, file_operation_action,
     file_operation_action_is,
@@ -16,8 +15,7 @@ use crate::tools::tool_intent::types::{ToolBehavior, ToolIntent, ToolMutationMod
 /// when planning mode is active. Returns `None` for tools that are not
 /// multi-action or have no action-level restrictions.
 pub fn planning_allowed_actions(tool_name: &str) -> Option<&'static [&'static str]> {
-    let canonical = canonical_tool_name(tool_name);
-    match canonical {
+    match tool_name {
         tools::UNIFIED_FILE => Some(&["read"]),
         tools::UNIFIED_EXEC => Some(&["run", "poll", "wait", "list", "inspect", "continue"]),
         // `code`, `write`, and `close` are always mutating and excluded.
@@ -26,8 +24,7 @@ pub fn planning_allowed_actions(tool_name: &str) -> Option<&'static [&'static st
 }
 
 pub fn builtin_tool_behavior(tool_name: &str) -> Option<ToolBehavior> {
-    let canonical = canonical_tool_name(tool_name);
-    builtin_tool_behavior_canonical(canonical)
+    builtin_tool_behavior_canonical(tool_name)
 }
 
 pub fn is_parallel_safe_call(tool_name: &str, args: &Value) -> bool {
@@ -42,11 +39,10 @@ pub fn is_parallel_safe_call(tool_name: &str, args: &Value) -> bool {
 /// branch still re-parses: parallel safety for command sessions is a separate
 /// predicate from the read-only intent.
 pub fn is_parallel_safe_call_with_intent(tool_name: &str, args: &Value, intent: &ToolIntent) -> bool {
-    let canonical = canonical_tool_name(tool_name);
-    if matches!(canonical, tools::EXEC_COMMAND | tools::UNIFIED_EXEC) && is_command_run_tool_call(canonical, args) {
+    if matches!(tool_name, tools::EXEC_COMMAND | tools::UNIFIED_EXEC) && is_command_run_tool_call(tool_name, args) {
         return is_parallel_safe_command_session_command(args);
     }
-    if let Some(behavior) = builtin_tool_behavior_canonical(canonical) {
+    if let Some(behavior) = builtin_tool_behavior_canonical(tool_name) {
         return behavior.supports_parallel_calls && !intent.mutating;
     }
 
@@ -54,15 +50,13 @@ pub fn is_parallel_safe_call_with_intent(tool_name: &str, args: &Value, intent: 
 }
 
 pub fn classify_tool_intent(tool_name: &str, args: &Value) -> ToolIntent {
-    let canonical = canonical_tool_name(tool_name);
-    builtin_tool_behavior_canonical(canonical)
+    builtin_tool_behavior_canonical(tool_name)
         .map(|behavior| behavior.classify(args))
         .unwrap_or_else(ToolIntent::mutating)
 }
 
 pub fn is_edited_file_conflict_guarded_call(tool_name: &str, args: &Value) -> bool {
-    let canonical = canonical_tool_name(tool_name);
-    match canonical {
+    match tool_name {
         tools::WRITE_FILE | tools::CREATE_FILE | tools::EDIT_FILE | tools::APPLY_PATCH => true,
         tools::UNIFIED_FILE => file_operation_action(args)
             .map(is_edited_file_conflict_guarded_file_operation_action)

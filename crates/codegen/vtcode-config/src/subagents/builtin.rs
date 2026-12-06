@@ -258,7 +258,7 @@ pub fn builtin_primary_auto_agent() -> SubagentSpec {
 /// Opt-in orchestration role; worker permissions remain inherited from the session.
 pub fn builtin_primary_coordinator_agent() -> SubagentSpec {
     let mut spec = builtin_primary_build_agent();
-    spec.name = "coordinator".to_string();
+    spec.name = crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME.to_string();
     spec.description = "Deterministic local matrix orchestration for the main session.".to_string();
     spec.prompt = BUILTIN_COORDINATOR_PRIMARY_AGENT.to_string();
     spec.tools = Some(
@@ -274,7 +274,7 @@ pub fn builtin_primary_coordinator_agent() -> SubagentSpec {
         .map(str::to_string)
         .collect(),
     );
-    spec.nickname_candidates = vec!["coordinator".to_string()];
+    spec.nickname_candidates = vec![crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME.to_string()];
     spec.aliases.clear();
     spec.tool_policy_overrides.clear();
     spec

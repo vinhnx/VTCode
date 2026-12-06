@@ -1,8 +1,3 @@
-#![expect(
-    clippy::string_slice,
-    reason = "Cargo manifest offsets come from ASCII markers and are therefore UTF-8 boundaries."
-)]
-
 //! Generic utility functions
 
 use anyhow::{Context, Result};
@@ -57,25 +52,25 @@ fn nibble_to_hex(nibble: u8) -> char {
     char::from(DIGITS.get(usize::from(nibble & 0x0f)).copied().unwrap_or(b'?'))
 }
 
-/// Extract a string value from a simple TOML key assignment within the `[package]` section
+/// Extract a string value from a simple TOML key assignment within the
+/// `[package]` section. Only the lines between the `[package]` header and the
+/// next table header are searched, so `version = "..."` under a later
+/// `[dependencies.x]` or `[workspace.package]` table is never picked up.
 pub fn extract_toml_str(content: &str, key: &str) -> Option<String> {
-    // Only consider the [package] section to avoid matching other tables
-    let pkg_section = if let Some(start) = content.find("[package]") {
-        let rest = &content[start + "[package]".len()..];
-        // Stop at next section header or end
-        if let Some(_next) = rest.find('\n') {
-            &content[start..]
-        } else {
-            &content[start..]
-        }
-    } else {
-        content
+    let pkg_section = match content.lines().position(|line| line.trim() == "[package]") {
+        Some(header) => content
+            .lines()
+            .skip(header + 1)
+            .take_while(|line| !line.trim_start().starts_with('['))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => content.to_string(),
     };
 
     // Example target: name = "vtcode"
     let pattern = format!(r#"(?m)^\s*{}\s*=\s*"([^"]+)"\s*$"#, regex::escape(key));
     let re = Regex::new(&pattern).ok()?;
-    re.captures(pkg_section)
+    re.captures(&pkg_section)
         .and_then(|caps| caps.get(1).map(|m| m.as_str().to_owned()))
 }
 
@@ -182,6 +177,29 @@ pub fn safe_replace_text(content: &str, old_str: &str, new_str: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toml_lookup_stays_inside_the_package_table() {
+        let manifest = r#"
+[package]
+name = "vtcode"
+version.workspace = true
+description = "agent"
+
+[dependencies.serde]
+version = "1.0.0"
+
+[workspace.package]
+version = "9.9.9"
+"#;
+        assert_eq!(extract_toml_str(manifest, "name").as_deref(), Some("vtcode"));
+        assert_eq!(extract_toml_str(manifest, "description").as_deref(), Some("agent"));
+        assert_eq!(extract_toml_str(manifest, "version"), None, "later tables must not leak in");
+
+        let plain = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n";
+        assert_eq!(extract_toml_str(plain, "version").as_deref(), Some("0.1.0"));
+        assert_eq!(extract_toml_str("name = \"loose\"", "name").as_deref(), Some("loose"));
+    }
 
     #[test]
     fn nibble_to_hex_covers_the_full_four_bit_domain() {

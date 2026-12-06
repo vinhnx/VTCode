@@ -184,8 +184,8 @@ fn failed_docs_verifier(history: &[uni::Message]) -> Option<String> {
                 }
                 for call in message.tool_calls.iter().flatten() {
                     let function = call.function.as_ref()?;
-                    let args: serde_json::Value = serde_json::from_str(&function.arguments).ok()?;
-                    let name = canonical_tool_name(&function.name);
+                    let args: serde_json::Value = function.parsed_arguments().ok()?;
+                    let name = &function.name;
                     if classify_shell_activity(name, &args) == ShellActivity::Verification {
                         // A newer checker supersedes earlier failed evidence,
                         // even if its completion has not been recorded yet.

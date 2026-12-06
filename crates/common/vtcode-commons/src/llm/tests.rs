@@ -88,6 +88,27 @@ fn llm_error_debug_and_json_redact_provider_secrets() {
 }
 
 #[test]
+fn parsed_arguments_closes_nested_truncation_innermost_first() {
+    // Truncated inside an array that sits inside an object: the array must
+    // close before the object, or the repair is not valid JSON.
+    let call = ToolCall::function(
+        "call_search".to_string(),
+        "code_search".to_string(),
+        r#"{"query":"ctx","file_types":["rust","toml""#.to_string(),
+    );
+
+    let parsed = call.parsed_arguments().expect("nested truncation should recover");
+    assert_eq!(parsed, json!({"query":"ctx","file_types":["rust","toml"]}));
+
+    let deeper =
+        ToolCall::function("call_edit".to_string(), "code_search".to_string(), r#"[{"a":{"b":[1,2"#.to_string());
+    assert_eq!(
+        deeper.parsed_arguments().expect("three-level truncation should recover"),
+        json!([{"a":{"b":[1,2]}}])
+    );
+}
+
+#[test]
 fn parsed_arguments_recovers_truncated_minimax_markup() {
     let call = ToolCall::function(
         "call_search".to_string(),
@@ -185,5 +206,32 @@ fn metadata_accessor_covers_every_variant() {
         LLMError::Network { message: "no meta".to_string(), metadata: None }
             .metadata()
             .is_none()
+    );
+}
+
+#[test]
+fn function_call_parsed_arguments_match_the_execution_parse() {
+    // History stores raw model text; readers that re-parse a stored
+    // `FunctionCall` must recover the same arguments execution used.
+    for raw in [
+        r#"{"path":"src/main.rs"}"#,
+        "```json\n{\"path\":\"src/main.rs\"}\n```",
+        r#"{"path":"src/main.rs"} trailing"#,
+        r#"{"path":"src/main.rs""#,
+    ] {
+        let call = ToolCall::function("call_1".to_string(), "read_file".to_string(), raw.to_string());
+        let function = call.function.as_ref().expect("function call");
+        let parsed = function.parsed_arguments().expect(raw);
+        assert_eq!(parsed, json!({"path": "src/main.rs"}), "{raw}");
+        assert_eq!(call.parsed_arguments().expect(raw), parsed, "{raw}");
+    }
+    let unparseable = ToolCall::function("call_2".to_string(), "read_file".to_string(), "not json".to_string());
+    assert!(
+        unparseable
+            .function
+            .as_ref()
+            .expect("function call")
+            .parsed_arguments()
+            .is_err()
     );
 }

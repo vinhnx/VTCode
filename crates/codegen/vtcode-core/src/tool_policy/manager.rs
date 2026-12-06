@@ -21,7 +21,6 @@ use crate::config::loader::{ConfigManager, VTCodeConfig};
 use crate::config::mcp::{McpAllowListConfig, McpAllowListRules};
 use crate::utils::error_messages::ERR_CREATE_POLICY_DIR;
 use crate::utils::file_utils::{ensure_dir_exists, read_file_with_context, write_file_atomic_with_context};
-use crate::utils::tool_name_parsing::canonical_tool_name;
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::fs::{read_private_file_no_follow, write_private_file_atomic};
 
@@ -279,14 +278,11 @@ impl ToolPolicyManager {
     }
 
     fn apply_config_policy(&mut self, tool_name: &str, policy: ToolPolicy) {
-        let canonical = canonical_tool_name(tool_name);
-        self.config.policies.insert(canonical.to_owned(), policy);
+        self.config.policies.insert(tool_name.to_owned(), policy);
     }
 
     pub(crate) fn resolve_config_policy(tools_config: &ToolsConfig, tool_name: &str) -> ToolPolicy {
-        let canonical = canonical_tool_name(tool_name);
-
-        if let Some(policy) = tools_config.policies.get(canonical) {
+        if let Some(policy) = tools_config.policies.get(tool_name) {
             return policy.clone();
         }
 
@@ -305,7 +301,7 @@ impl ToolPolicyManager {
 
         let tools: Vec<_> = self.config.available_tools.to_vec();
         for tool in tools {
-            let canonical = canonical_tool_name(&tool);
+            let canonical = &tool;
             if tools_config.policies.contains_key(canonical) || !self.config.policies.contains_key(canonical) {
                 self.apply_config_policy(&tool, Self::resolve_config_policy(tools_config, &tool));
             }
@@ -321,7 +317,7 @@ impl ToolPolicyManager {
         let mut seen = HashSet::with_capacity(tools.len());
 
         for tool in tools {
-            let canonical = canonical_tool_name(&tool).to_owned();
+            let canonical = tool.to_owned();
             if seen.insert(canonical.clone()) {
                 canonical_tools.push(canonical);
             }
@@ -506,18 +502,16 @@ impl ToolPolicyManager {
 
     /// Get policy for a specific tool
     pub fn get_policy(&self, tool_name: &str) -> ToolPolicy {
-        let canonical = canonical_tool_name(tool_name);
         if let Some((provider, tool)) = parse_mcp_policy_key(tool_name) {
             return self.get_mcp_tool_policy(&provider, &tool);
         }
 
-        self.config.policies.get(canonical).cloned().unwrap_or(ToolPolicy::Prompt)
+        self.config.policies.get(tool_name).cloned().unwrap_or(ToolPolicy::Prompt)
     }
 
     /// Get optional constraints for a specific tool
     pub fn get_constraints(&self, tool_name: &str) -> Option<&ToolConstraints> {
-        let canonical = canonical_tool_name(tool_name);
-        self.config.constraints.get(canonical)
+        self.config.constraints.get(tool_name)
     }
 
     /// Check if tool should be executed based on policy
@@ -545,13 +539,11 @@ impl ToolPolicyManager {
             };
         }
 
-        let canonical = canonical_tool_name(tool_name);
-
-        match self.get_policy(canonical) {
+        match self.get_policy(tool_name) {
             ToolPolicy::Allow => Ok(ToolExecutionDecision::Allowed),
             ToolPolicy::Deny => Ok(ToolExecutionDecision::Denied),
             ToolPolicy::Prompt => {
-                let canonical_name = canonical;
+                let canonical_name = tool_name;
                 if AUTO_ALLOW_TOOLS.contains(&canonical_name) {
                     self.set_policy(canonical_name, ToolPolicy::Allow).await?;
                     return Ok(ToolExecutionDecision::Allowed);
@@ -568,8 +560,7 @@ impl ToolPolicyManager {
     }
 
     pub fn is_auto_allow_tool(tool_name: &str) -> bool {
-        let canonical = canonical_tool_name(tool_name);
-        AUTO_ALLOW_TOOLS.contains(&canonical)
+        AUTO_ALLOW_TOOLS.contains(&tool_name)
     }
 
     /// Prompt user for tool execution permission using the configured handler.
@@ -592,14 +583,14 @@ impl ToolPolicyManager {
             return self.set_mcp_tool_policy(&provider, &tool, policy).await;
         }
 
-        let canonical = canonical_tool_name(tool_name).to_owned();
+        let canonical = tool_name.to_owned();
         self.config.policies.insert(canonical.clone(), policy.clone());
         self.save_config().await?;
         self.persist_policy_to_workspace_config(&canonical, policy)
     }
 
     pub(crate) async fn seed_default_policy(&mut self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
-        let canonical = canonical_tool_name(tool_name).to_owned();
+        let canonical = tool_name.to_owned();
         self.config.policies.insert(canonical, policy);
         self.save_config().await
     }
@@ -635,9 +626,8 @@ impl ToolPolicyManager {
             }
         }
         for tool in all_tools {
-            let canonical = canonical_tool_name(tool);
-            if !self.config.policies.contains_key(canonical) {
-                self.config.policies.insert(canonical.to_owned(), ToolPolicy::Allow);
+            if !self.config.policies.contains_key(tool) {
+                self.config.policies.insert(tool.to_owned(), ToolPolicy::Allow);
             }
         }
         self.save_config().await

@@ -706,7 +706,8 @@ acknowledges the draft with its queue entry id, so duplicate prompt text cannot 
 attachments or a slash command queues instead. If the turn ends before the submission is acknowledged, the draft
 starts immediately rather than receiving a stale steer. The FIFO row stays visible until the runtime accepts the
 steer; rejection or timeout leaves it queued for one-by-one dispatch after the turn ends. The queue card's Steer
-button does the same for an already-queued row. A single persistent service-side driver owns all queue advancement and wakes on every
+button does the same for an already-queued row. A single persistent service-side driver owns all queue advancement and
+wakes on every
 terminal turn event, steer release, and dispatch failure; a disconnected client never costs a queued prompt,
 because notification delivery is advisory and the batch is committed before it is published. See the
 [queue protocol and reconciliation notes](maintainer-notes/vtcode-desktop.md#gotchas).

@@ -1,4 +1,4 @@
-use super::catalog::{PodCatalog, PodProfile};
+use super::catalog::{PodCatalog, PodProfile, default_command_template};
 use super::state::{PodGpu, PodHealth, PodState, PodsState, RunningModel};
 use super::store::PodsStore;
 use super::transport::{PodTransport, SshTransport};
@@ -557,10 +557,6 @@ fn parse_context_size(value: &str) -> Result<u32> {
     trimmed
         .parse::<u32>()
         .with_context(|| format!("invalid context size '{value}'"))
-}
-
-fn default_command_template() -> String {
-    "vllm serve {{MODEL_ID}} --served-model-name {{NAME}} --port {{PORT}} {{VLLM_ARGS}}".to_string()
 }
 
 #[cfg(test)]

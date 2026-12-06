@@ -237,7 +237,7 @@ impl DirectToolCompletion<'_> {
             return "previous direct tool call".to_string();
         };
 
-        let args = serde_json::from_str::<Value>(&function.arguments).ok();
+        let args = function.parsed_arguments().ok();
         match function.name.as_str() {
             tool_names::SPAWN_AGENT | tool_names::SPAWN_BACKGROUND_SUBPROCESS => self
                 .payload
@@ -457,7 +457,7 @@ impl DirectToolCompletion<'_> {
             ];
         }
 
-        let args = serde_json::from_str::<Value>(&function.arguments).ok();
+        let args = function.parsed_arguments().ok();
         match function.name.as_str() {
             name if is_command_run_tool_name(name) && self.running_session_id().is_some() => vec![
                 "Call `write_stdin` with the `next_wait_args` from the command result to wait for it to exit."

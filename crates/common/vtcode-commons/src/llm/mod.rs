@@ -398,6 +398,16 @@ pub struct FunctionCall {
     pub arguments: String,
 }
 
+impl FunctionCall {
+    /// Parse the arguments the way execution does: strict JSON first, then
+    /// the same repairs (embedded, tag-polluted, or truncated JSON). History
+    /// keeps the raw model text, so readers that re-parse it must use this to
+    /// see the arguments the call actually ran with.
+    pub fn parsed_arguments(&self) -> Result<serde_json::Value, serde_json::Error> {
+        parse_tool_arguments(&self.arguments)
+    }
+}
+
 impl ToolCall {
     /// Create a new function tool call
     pub fn function(id: String, name: String, arguments: String) -> Self {
@@ -446,7 +456,7 @@ impl ToolCall {
     /// Parse the arguments as JSON Value (for function-type tools)
     pub fn parsed_arguments(&self) -> Result<serde_json::Value, serde_json::Error> {
         if let Some(ref func) = self.function {
-            parse_tool_arguments(&func.arguments)
+            func.parsed_arguments()
         } else {
             // Return an error by trying to parse invalid JSON
             serde_json::from_str("")
@@ -644,9 +654,8 @@ fn close_incomplete_json_prefix(prefix: &str) -> Option<String> {
     if in_string {
         repaired.push('"');
     }
-    for closer in expected_closers.drain(..) {
-        repaired.push(closer);
-    }
+    // Innermost container closes first: the stack unwinds in reverse.
+    repaired.extend(expected_closers.iter().rev());
 
     Some(repaired)
 }

@@ -360,7 +360,9 @@ pub(crate) async fn complete_session_registry(
         primary_agent_explicitly_configured,
         resumed_primary_agent.clone(),
     )?;
-    tool_registry.set_matrix_coordinator(active_primary_agent.active().name() == "coordinator");
+    tool_registry.set_matrix_coordinator(
+        active_primary_agent.active().name() == vtcode_core::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+    );
     // The initial agent's overrides must apply here, not just on later
     // switches, so the first turn evaluates the selected agent's contract
     // (and a later switch replaces it instead of merging into leftovers).

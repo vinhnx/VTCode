@@ -11,7 +11,6 @@ use vtcode_core::permissions::{
 };
 use vtcode_core::prompts::PromptTemplate;
 use vtcode_core::skills::find_command_skill_by_slash_name;
-use vtcode_core::tools::names::canonical_tool_name;
 use vtcode_skills::command_slash::SlashCommandInfo;
 
 pub(crate) const SESSION_CONFIG_PRIMARY_AGENT_ID: &str = "primary_agent";
@@ -166,7 +165,7 @@ impl PrimaryAgentCatalog {
         // `advertised_permission_args` matches a known `tools::*` constant.
         // Otherwise an unrecognized name falls through to a `PermissionRequestKind::Other`
         // representative request, which would over-permit for any non-deny default.
-        let canonical = canonical_tool_name(tool_name).to_ascii_lowercase();
+        let canonical = tool_name.to_ascii_lowercase();
         // Advertising cannot know future call arguments, so evaluate each
         // representative request the tool can produce and permit the tool if any
         // categorized operation is not denied (mirrors provider-native

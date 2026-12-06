@@ -62,6 +62,8 @@ impl ZedAgent {
             ));
         };
         let tool_descriptor = self.acp_tool_registry.lookup(&func_ref.name);
+        // Strict parse on purpose: repaired parsing would close truncated JSON
+        // and execute a partial call (for example a half-written file).
         let args_value_result: Result<Value, _> = serde_json::from_str(&func_ref.arguments);
         let args_value_for_input = args_value_result.as_ref().ok().cloned();
         let title = match (tool_descriptor, args_value_for_input.as_ref()) {

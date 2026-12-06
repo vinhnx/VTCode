@@ -10,20 +10,20 @@ fn output_text(value: &Value) -> Option<&str> {
 }
 
 fn complete_shell_output(args: &Value, output: &Value, text: &str, content: &str) -> bool {
+    let facts = crate::tools::result_facts::ToolResultFacts::from_value(output);
     if text != content
-        || output.get("exit_code").and_then(Value::as_i64) != Some(0)
+        || facts.exit_code() != Some(0)
+        || facts.content_truncated()
         || output.get("success").and_then(Value::as_bool) == Some(false)
         || [
             "cancelled",
             "blocked",
             "not_executed",
             "termination_requested",
-            "truncated",
             "result_ref_only",
         ]
         .iter()
         .any(|key| output.get(key).and_then(Value::as_bool) == Some(true))
-        || output.get("output_truncated").and_then(Value::as_bool) == Some(true)
         || crate::tools::spool_reference::result_has_spool_reference(output)
     {
         return false;
@@ -88,7 +88,8 @@ fn retained_signatures(messages: &[Message]) -> RetainedSignatures {
         {
             continue;
         }
-        let args = serde_json::from_str::<Value>(&function.arguments)
+        let args = function
+            .parsed_arguments()
             .unwrap_or_else(|_| Value::String(function.arguments.clone()));
         let mut call_signatures = vec![call_key(&function.name, &args)];
         if let Some(support) = read_support(&function.name, &args, &output) {

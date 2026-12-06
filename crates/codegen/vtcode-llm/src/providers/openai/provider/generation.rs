@@ -50,6 +50,23 @@ pub(super) fn payload_service_tier(payload: &Value) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
+/// Whether an OpenAI error body rejects the request's `input` payload. A JSON
+/// body is read structurally; a body that does not parse (capped at the error
+/// byte budget, or wrapped in text) falls back to a whitespace-insensitive text
+/// match, so pretty-printed `"param": "input"` is recognized either way.
+fn is_invalid_input_payload_error(error_body: &str) -> bool {
+    if let Ok(body) = serde_json::from_str::<Value>(error_body) {
+        let error = &body["error"];
+        return error["type"].as_str() == Some("invalid_request_error") && error["param"].as_str() == Some("input");
+    }
+    let compact: String = error_body
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .map(|ch| ch.to_ascii_lowercase())
+        .collect();
+    compact.contains("invalid_request_error") && compact.contains("\"param\":\"input\"")
+}
+
 fn is_ultrafast_service_tier(value: &str) -> bool {
     value.eq_ignore_ascii_case("ultrafast")
 }
@@ -427,11 +444,7 @@ impl OpenAIProvider {
                     headers = retry_response.headers().clone();
                     error_text = crate::providers::common::read_provider_error_body(retry_response).await;
                 }
-                let lower_error = error_text.to_ascii_lowercase();
-                if status == reqwest::StatusCode::BAD_REQUEST
-                    && lower_error.contains("invalid_request_error")
-                    && lower_error.contains("\"param\":\"input\"")
-                {
+                if status == reqwest::StatusCode::BAD_REQUEST && is_invalid_input_payload_error(&error_text) {
                     tracing::error!(
                         client_request_id = %client_request_id,
                         status = %status,
@@ -621,7 +634,10 @@ impl OpenAIProvider {
 
 #[cfg(test)]
 mod tests {
-    use super::{ResponsesApiState, is_ultrafast_service_tier, payload_service_tier, should_attempt_responses_api};
+    use super::{
+        ResponsesApiState, is_invalid_input_payload_error, is_ultrafast_service_tier, payload_service_tier,
+        should_attempt_responses_api,
+    };
     use serde_json::json;
 
     #[test]
@@ -640,5 +656,19 @@ mod tests {
         assert_eq!(payload_service_tier(&json!({"service_tier": "ultrafast"})), Some("ultrafast"));
         assert_eq!(payload_service_tier(&json!({"service_tier": "   "})), None);
         assert_eq!(payload_service_tier(&json!({})), None);
+    }
+
+    #[test]
+    fn invalid_input_payload_error_matches_compact_and_pretty_bodies_only() {
+        let pretty = "{\n  \"error\": {\n    \"message\": \"Invalid input\",\n    \"type\": \"invalid_request_error\",\n    \"param\": \"input\"\n  }\n}";
+        assert!(is_invalid_input_payload_error(pretty));
+        assert!(is_invalid_input_payload_error(r#"{"error":{"type":"invalid_request_error","param":"input"}}"#));
+        assert!(!is_invalid_input_payload_error(r#"{"error":{"type":"invalid_request_error","param":"model"}}"#));
+        assert!(!is_invalid_input_payload_error(r#"{"error":{"type":"server_error","param":"input"}}"#));
+        let capped = "{\n  \"error\": {\n    \"type\": \"invalid_request_error\",\n    \"param\": \"input\",\n    \"message\": \"Invalid inp";
+        assert!(is_invalid_input_payload_error(capped), "a body cut at the byte budget still matches");
+        assert!(!is_invalid_input_payload_error(
+            "{\"error\": {\"type\": \"invalid_request_error\", \"param\": \"mod"
+        ));
     }
 }

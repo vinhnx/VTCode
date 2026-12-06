@@ -436,3 +436,29 @@ fn incomplete_or_narrower_later_reads_do_not_supersede() {
     let projected = clear_old_tool_results_with_recent_batches(&messages, 1_000, 1, 1, 1, true);
     assert!(!projected[2].content.as_text().contains("later read"));
 }
+
+/// `read_file` reports a capped read with `is_truncated`, not `truncated`.
+/// Every truncation spelling must keep a partial read from superseding an
+/// earlier complete one; an explicit `false` must not.
+#[test]
+fn capped_later_read_does_not_supersede_under_any_truncation_spelling() {
+    let superseded_with = |later: serde_json::Value| {
+        let mut messages = vec![Message::user("start".to_string())];
+        read_batch(&mut messages, "a", "cat compose.rs", "compose_full ".repeat(600));
+        read_batch(&mut messages, "b", "cat compose.rs", later.to_string());
+        read_batch(&mut messages, "c", "git status --short", "ok".into());
+        let projected = clear_old_tool_results_with_recent_batches(&messages, 1_000, 1, 1, 1, true);
+        projected[2].content.as_text().contains("later read")
+    };
+
+    for key in ["is_truncated", "truncated", "output_truncated"] {
+        assert!(
+            !superseded_with(serde_json::json!({"output": "compose_head", key: true})),
+            "a later read flagged {key} must not supersede"
+        );
+    }
+    assert!(
+        superseded_with(serde_json::json!({"output": "compose_full", "is_truncated": false})),
+        "a later complete read still supersedes"
+    );
+}

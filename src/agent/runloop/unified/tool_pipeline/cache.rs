@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use vtcode_core::config::constants::tools;
-use vtcode_core::tools::result_cache::ToolCacheKey;
+use vtcode_core::tools::result_cache::{ToolCacheKey, is_directory_scoped_tool, is_stable_tool_catalog_lookup};
 use vtcode_core::tools::tool_intent;
 
 use crate::agent::runloop::unified::tool_reads::spool_chunk_read_path;
@@ -14,7 +14,7 @@ pub(super) fn is_tool_cacheable(tool_name: &str, args: &Value) -> bool {
         return true;
     }
 
-    if is_stable_tool_catalog_lookup(tool_name, args) {
+    if is_stable_tool_catalog_lookup(tool_name) {
         return true;
     }
 
@@ -37,11 +37,6 @@ fn is_readonly_repo_browsing_tool(tool_name: &str, args: &Value) -> bool {
     matches!(tool_name, tools::READ_FILE | tools::LIST_FILES | "grep_search" | "find_files")
         || tool_name == tools::CODE_SEARCH
         || (tool_name == tools::UNIFIED_FILE && tool_intent::file_operation_action_is(args, "read"))
-}
-
-fn is_stable_tool_catalog_lookup(tool_name: &str, args: &Value) -> bool {
-    let _ = args;
-    matches!(tool_name, "search_tools" | "get_errors" | "agent_info")
 }
 
 /// Enhanced cache key creation that includes workspace context in the target path
@@ -104,10 +99,6 @@ pub(super) fn cache_target_path<'a>(tool_name: &str, args: &'a Value) -> Cow<'a,
     }
 
     Cow::Owned(tool_name.to_string())
-}
-
-fn is_directory_scoped_tool(tool_name: &str) -> bool {
-    matches!(tool_name, tools::CODE_SEARCH | tools::LIST_FILES | "grep_search" | "find_files")
 }
 
 fn extract_git_diff_cache_target(tool_name: &str, args: &Value) -> Option<String> {

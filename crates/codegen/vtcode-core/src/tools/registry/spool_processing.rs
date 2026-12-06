@@ -53,9 +53,8 @@ impl OutputBudget {
 /// output fits the model's budget, so a handler-side spool marker need not
 /// replace it with the condensed default preview.
 pub(super) fn complete_output_fits_budget(value: &Value, max_output_tokens: usize) -> bool {
-    let incomplete = ["truncated", "output_truncated", "query_truncated"]
-        .into_iter()
-        .any(|field| value.get(field).and_then(Value::as_bool).unwrap_or(false));
+    let incomplete = crate::tools::result_facts::ToolResultFacts::from_value(value).content_truncated()
+        || value.get("query_truncated").and_then(Value::as_bool).unwrap_or(false);
     if incomplete {
         return false;
     }

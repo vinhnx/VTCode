@@ -10,7 +10,6 @@ use super::{ToolPermissionDecision, ToolRegistry};
 use crate::config::ToolsConfig;
 use crate::tool_policy::{ToolPolicy, ToolPolicyManager};
 use crate::tools::mcp::{is_legacy_mcp_tool_name, legacy_mcp_tool_name, parse_canonical_mcp_tool_name};
-use crate::tools::names::canonical_tool_name;
 
 fn more_restrictive_policy(left: ToolPolicy, right: ToolPolicy) -> ToolPolicy {
     match (left, right) {
@@ -56,7 +55,7 @@ impl ToolRegistry {
             return resolved.registration_name().to_string();
         }
 
-        canonical_tool_name(name).to_owned()
+        name.to_owned()
     }
 
     fn normalize_tools_config_policies(&self, tools_config: &ToolsConfig) -> ToolsConfig {

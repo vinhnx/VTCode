@@ -64,7 +64,7 @@ fn revision(content: &str) -> String {
 
 pub(super) fn call_key(name: &str, args: &Value) -> String {
     use crate::config::constants::tools;
-    let mut name = crate::tools::names::canonical_tool_name(name);
+    let mut name = name;
     if name == tools::UNIFIED_FILE {
         name = match crate::tools::tool_intent::file_operation_action(args) {
             Some("read") => tools::READ_FILE,
@@ -101,7 +101,7 @@ pub(super) fn call_key(name: &str, args: &Value) -> String {
         object.remove(crate::tools::file_ops::PATCH_READ_CACHE_NONCE);
         object.remove(crate::tools::edited_file_monitor::FILE_CONFLICT_OVERRIDE_ARG);
     }
-    revision(&format!("{}:{args}", crate::tools::names::canonical_tool_name(name)))
+    revision(&format!("{}:{args}", name))
 }
 
 impl SourceInspection {

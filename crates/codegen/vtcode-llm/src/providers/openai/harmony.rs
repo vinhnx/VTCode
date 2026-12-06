@@ -26,7 +26,7 @@ pub(super) fn uses_harmony(model: &str) -> bool {
 
 pub(super) fn parse_harmony_tool_name(recipient: &str) -> String {
     // Handle harmony format namespace mappings (e.g., "functions.code_search" -> "code_search")
-    // Direct tool name aliases are handled by canonical_tool_name() in the registry
+    // Direct tool name aliases are resolved by the tool registry inventory
     match recipient {
         "functions.code_search" => tools::CODE_SEARCH.to_string(),
         "functions.exec_command" => tools::EXEC_COMMAND.to_string(),

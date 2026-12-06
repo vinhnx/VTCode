@@ -18,7 +18,7 @@ pub fn tracker_was_adopted(history: &[crate::llm::provider::Message]) -> bool {
                 else {
                     continue;
                 };
-                let Ok(args) = serde_json::from_str::<serde_json::Value>(&function.arguments) else {
+                let Ok(args) = function.parsed_arguments() else {
                     continue;
                 };
                 if matches!(args.get("action").and_then(serde_json::Value::as_str), Some("create" | "update" | "add")) {

@@ -188,7 +188,7 @@ impl AgentRunner {
         };
         crate::prompts::apply_coordinator_role_guidance(
             system_prompt,
-            active_primary_agent.identity.name == "coordinator",
+            active_primary_agent.identity.name == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
         );
 
         system_prompt.push_str("\n\n## Active Primary Agent Runtime State\n");

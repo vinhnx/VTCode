@@ -70,8 +70,9 @@ pub(crate) async fn apply_primary_agent_tool_policy_overrides(
 }
 
 pub(crate) async fn sync_primary_agent_runtime(ctx: &mut PrimaryAgentRuntimeSyncContext<'_>) -> Result<()> {
-    ctx.tool_registry
-        .set_matrix_coordinator(ctx.active_primary_agent.name() == "coordinator");
+    ctx.tool_registry.set_matrix_coordinator(
+        ctx.active_primary_agent.name() == vtcode_core::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+    );
     let Some(cfg) = ctx.vt_cfg else {
         *ctx.lifecycle_hooks = None;
         set_global_notification_hook_engine(None);

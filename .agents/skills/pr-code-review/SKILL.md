@@ -41,7 +41,7 @@ with confidence: 1 author, 2+ reviewers, reviewer sees only the diff.
 
 Use the Task tool to delegate to the `pr-code-review` agent:
 
-```
+```text
 Task tool:
   subagent_type: pr-code-review
       prompt: "Adopt the adversarial reviewer mindset: you did NOT write this code, you see only the diff, and you assume the change is wrong. Enumerate concrete failure modes (panic, leak, UB, logic/regression, missing error path, unsound unsafe). Eliminate false positives by tracing reachability and guards. Reject fixes that need a paragraph-long comment to justify a workaround — fix the root cause. Rank bugs critical/high/medium/low. Write consolidated report with file:line refs. Apply KISS/DRY fixes to main logic only (skip tests). Re-review after every change. Loop until done."

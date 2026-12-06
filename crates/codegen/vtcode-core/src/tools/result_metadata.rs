@@ -42,11 +42,12 @@ impl ResultScorer for CodeSearchScorer {
                     };
 
                     metadata.relevance = 0.75;
-                    metadata.completeness = if map.get("truncated").and_then(Value::as_bool).unwrap_or(false) {
-                        ResultCompleteness::Partial
-                    } else {
-                        ResultCompleteness::Complete
-                    };
+                    metadata.completeness =
+                        if crate::tools::result_facts::ToolResultFacts::from_value(result).content_truncated() {
+                            ResultCompleteness::Partial
+                        } else {
+                            ResultCompleteness::Complete
+                        };
                     metadata.false_positive_likelihood = 0.05;
                 }
             }
@@ -119,7 +120,9 @@ impl ResultScorer for ShellScorer {
         match result {
             Value::Object(map) => {
                 // Check for exit code
-                let exit_code = map.get("exit_code").and_then(|v| v.as_i64()).unwrap_or(-1);
+                let exit_code = crate::tools::result_facts::ToolResultFacts::from_value(result)
+                    .exit_code()
+                    .unwrap_or(-1);
 
                 // Success means high confidence
                 if exit_code == 0 {

@@ -143,18 +143,34 @@ pub fn generate_skills_prompt_xml(skills: &[SkillMetadata]) -> String {
 
     for skill in skill_list {
         xml.push_str("  <skill>\n");
-        let _ = writeln!(xml, "    <name>{}</name>", xml_escape(&skill.name));
-        let _ = writeln!(xml, "    <description>{}</description>", xml_escape(&skill.description));
-        let _ = writeln!(xml, "    <location>{}</location>", xml_escape(&skill.path.display().to_string()));
+        let _ = writeln!(xml, "    <name>{}</name>", vtcode_commons::untrusted_xml::escape_xml(&skill.name));
+        let _ = writeln!(
+            xml,
+            "    <description>{}</description>",
+            vtcode_commons::untrusted_xml::escape_xml(&skill.description)
+        );
+        let _ = writeln!(
+            xml,
+            "    <location>{}</location>",
+            vtcode_commons::untrusted_xml::escape_xml(&skill.path.display().to_string())
+        );
 
         // Optional fields per Agent Skills spec
         if let Some(manifest) = &skill.manifest {
             if let Some(ref compatibility) = manifest.compatibility {
-                let _ = writeln!(xml, "    <compatibility>{}</compatibility>", xml_escape(compatibility));
+                let _ = writeln!(
+                    xml,
+                    "    <compatibility>{}</compatibility>",
+                    vtcode_commons::untrusted_xml::escape_xml(compatibility)
+                );
             }
 
             if let Some(ref allowed_tools) = manifest.allowed_tools {
-                let _ = writeln!(xml, "    <allowed-tools>{}</allowed-tools>", xml_escape(allowed_tools));
+                let _ = writeln!(
+                    xml,
+                    "    <allowed-tools>{}</allowed-tools>",
+                    vtcode_commons::untrusted_xml::escape_xml(allowed_tools)
+                );
             }
         }
 
@@ -167,15 +183,6 @@ pub fn generate_skills_prompt_xml(skills: &[SkillMetadata]) -> String {
 
     xml.push_str("</available_skills>\n");
     xml
-}
-
-/// Escape special XML characters
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
 }
 
 /// Generate skills prompt with format specification

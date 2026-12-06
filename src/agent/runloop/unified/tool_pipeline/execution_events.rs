@@ -6,6 +6,7 @@ use vtcode_core::core::agent::events::{
 };
 use vtcode_core::exec::events::{AppPreviewItem, ToolCallStatus, tool_outcome_from_status};
 use vtcode_core::tools::registry::ToolExecutionError;
+use vtcode_core::tools::result_facts::ToolResultFacts;
 
 use super::status::{ToolExecutionStatus, ToolPipelineOutcome};
 
@@ -122,10 +123,7 @@ pub(crate) fn emit_tool_completion_for_status(
             } else {
                 ToolCallStatus::Failed
             },
-            output
-                .get("exit_code")
-                .and_then(Value::as_i64)
-                .and_then(|code| i32::try_from(code).ok()),
+            ToolResultFacts::from_value(output).exit_code_i32(),
             tool_output_payload_from_value(output),
         ),
         ToolExecutionStatus::Failure { error } => (ToolCallStatus::Failed, None, tool_error_output_payload(error)),

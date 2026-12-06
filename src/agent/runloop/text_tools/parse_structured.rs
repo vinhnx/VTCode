@@ -2,10 +2,13 @@ use serde_json::{Map, Value};
 
 use crate::agent::runloop::text_tools::canonical::canonicalize_tool_name;
 use crate::agent::runloop::text_tools::parse_args::{
-    normalize_command_string, parse_scalar_value, split_function_arguments, split_top_level_entries,
+    find_matching_delimiter, normalize_command_string, parse_scalar_value, split_function_arguments,
+    split_top_level_entries,
 };
 use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 use crate::agent::runloop::text_tools::validate::normalize_and_validate_tool_args;
+
+const MAX_STRUCTURED_NESTING_DEPTH: usize = 256;
 
 /// A code-fence span together with the parsed tool call it contains.
 pub(super) type RustStructToolCallSpan = ((usize, usize), (String, Value, Vec<Value>));
@@ -86,25 +89,9 @@ fn parse_struct_style_block(trimmed: &str) -> Option<(String, Value, Vec<Value>)
         return None;
     }
 
-    let rest = trimmed[brace_index + 1..].trim_start();
-    let mut depth = 1i32;
-    let mut body_end = None;
-    for (idx, ch) in rest.char_indices() {
-        match ch {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    body_end = Some(idx);
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let end_index = body_end?;
-    let body = &rest[..end_index];
+    // Quote-aware: a `}` inside a string value does not end the body.
+    let end_index = find_matching_delimiter(trimmed, brace_index, '{', '}', MAX_STRUCTURED_NESTING_DEPTH)?;
+    let body = trimmed[brace_index + 1..end_index].trim();
 
     let entries = split_top_level_entries(body);
     let mut object = Map::new();
@@ -161,22 +148,7 @@ fn parse_function_call_block(block: &str) -> Option<(String, Value, Vec<Value>)>
         return None;
     }
 
-    let mut depth = 0i32;
-    let mut close_index = None;
-    for (offset, ch) in trimmed[open_index..].char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    close_index = Some(open_index + offset);
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-    let close_index = close_index?;
+    let close_index = find_matching_delimiter(trimmed, open_index, '(', ')', MAX_STRUCTURED_NESTING_DEPTH)?;
     let args_body = trimmed[open_index + 1..close_index].trim();
 
     // Reject function-call-shaped blocks whose name does not canonicalize to a

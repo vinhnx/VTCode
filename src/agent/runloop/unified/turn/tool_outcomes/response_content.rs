@@ -304,7 +304,7 @@ fn tool_output_summary_feature(
     if is_large_read {
         // Spooled output is genuinely huge (already offloaded to disk); always
         // summarize regardless of how the read was scoped.
-        if output.get("spool_path").is_some() {
+        if vtcode_core::tools::spool_reference::result_has_spool_reference(output) {
             return Some(LightweightFeature::LargeReadSummary);
         }
         // A bounded read (explicit offset/limit/line-range) is a deliberate

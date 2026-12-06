@@ -328,7 +328,10 @@ impl AgentRunner {
         let tool_registry = ToolRegistry::new(workspace.clone()).await;
         tool_registry.set_inspection_mode(session_config.effective().agent.harness.inspection.mode);
         tool_registry.set_harness_session(session_id.clone());
-        tool_registry.set_matrix_coordinator(session_config.effective().default_primary_agent == "coordinator");
+        tool_registry.set_matrix_coordinator(
+            session_config.effective().default_primary_agent
+                == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+        );
         tool_registry.set_agent_type(agent_type.to_string());
         tool_registry.initialize_async().await?;
         if let Err(err) = tool_registry
@@ -402,7 +405,9 @@ impl AgentRunner {
         let thread_handle =
             crate::core::threads::ThreadManager::new().start_thread_with_identifier(session_id.clone(), bootstrap);
         let max_turns = session_config.effective().automation.full_auto.max_turns.max(1);
-        if session_config.effective().default_primary_agent == "coordinator" {
+        if session_config.effective().default_primary_agent
+            == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME
+        {
             let controller =
                 Box::pin(crate::subagents::SubagentController::new(crate::subagents::SubagentControllerConfig {
                     workspace_root: workspace.clone(),
@@ -561,17 +566,17 @@ impl AgentRunner {
 
     /// Apply active primary-agent tool and permission policy to this runner.
     pub fn set_active_primary_agent(&mut self, active_primary_agent: ActivePrimaryAgent) {
-        self.tool_registry
-            .set_matrix_coordinator(active_primary_agent.identity.name == "coordinator");
+        self.tool_registry.set_matrix_coordinator(
+            active_primary_agent.identity.name == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+        );
         self.active_primary_agent = Some(active_primary_agent);
     }
 
     /// Enable full-auto execution with the provided allow-list.
     pub async fn enable_full_auto(&mut self, allowed_tools: &[String]) {
         let mut permission_catalog_config = self.session_tools_config.clone();
-        permission_catalog_config.planning_active = allowed_tools
-            .iter()
-            .any(|tool_name| crate::tools::names::canonical_tool_name(tool_name) == tools::CODE_SEARCH);
+        permission_catalog_config.planning_active =
+            allowed_tools.iter().any(|tool_name| tool_name == tools::CODE_SEARCH);
         self.tool_registry
             .enable_full_auto_permission_for_session(allowed_tools, permission_catalog_config)
             .await;
@@ -592,9 +597,7 @@ impl AgentRunner {
         review_candidates
             .iter()
             .filter(|tool_name| {
-                let canonical = crate::tools::names::canonical_tool_name(tool_name);
-
-                !matches!(canonical, tools::REQUEST_USER_INPUT | tools::TASK_TRACKER | tools::START_PLANNING)
+                !matches!(tool_name.as_str(), tools::REQUEST_USER_INPUT | tools::TASK_TRACKER | tools::START_PLANNING)
                     && !self.tool_registry.is_mutating_tool(tool_name)
             })
             .cloned()

@@ -143,3 +143,25 @@ fn test_detect_tagged_tool_call_parses_bare_tools_call_dialect() {
         })
     );
 }
+#[test]
+fn test_detect_tagged_tool_call_keeps_angle_brackets_inside_closed_values() {
+    // A closed `<arg_value>` runs to its close tag; stopping at the first `<`
+    // used to cut the value and parse the rest as a new argument.
+    let message = "<tool_call>exec_command<arg_key>cmd</arg_key>\
+                   <arg_value>rg -n 'Vec<String>' src && wc -l < out.txt</arg_value>\
+                   <arg_key>workdir</arg_key><arg_value>crates</arg_value></tool_call>";
+    let (name, args) = detect_textual_tool_call(message).expect("should parse");
+    assert_eq!(name, tools::EXEC_COMMAND);
+    assert_eq!(args["cmd"], serde_json::json!("rg -n 'Vec<String>' src && wc -l < out.txt"));
+    assert_eq!(args["workdir"], serde_json::json!("crates"));
+}
+#[test]
+fn test_detect_tagged_tool_call_unclosed_value_does_not_swallow_next_argument() {
+    // The first value has no close tag; a later `</arg_value>` belongs to the
+    // next argument and must not extend the first value across it.
+    let message = "<tool_call>exec_command<arg_key>cmd</arg_key><arg_value>ls -a\n\
+                   <arg_key>workdir</arg_key><arg_value>crates</arg_value></tool_call>";
+    let (_, args) = detect_textual_tool_call(message).expect("should parse");
+    assert_eq!(args["cmd"], serde_json::json!("ls -a"));
+    assert_eq!(args["workdir"], serde_json::json!("crates"));
+}

@@ -302,10 +302,9 @@ pub(crate) fn format_blocked_turn_final_response(reason: &str) -> String {
         format!("{}\n\n{evidence}", pending_verification_final_response())
     } else if reason.contains(POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON) {
         CONTEXT_CAPACITY_FINAL_RESPONSE.to_string()
-    } else if reason.contains("tool-call limit")
-        || reason.contains("Recovery tool-call limit")
-        || reason.contains("Blocked tool-call limit")
-    {
+    } else if reason.contains("tool-call limit") {
+        // Also covers the "Recovery tool-call limit" and "Blocked tool-call
+        // limit" variants, which contain this phrase.
         format!(
             "The turn stopped because repeated tool calls were rejected: {}. Resume the request with specific guidance, or adjust permissions or tools to continue.",
             reason_clause(reason)

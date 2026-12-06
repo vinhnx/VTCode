@@ -271,7 +271,7 @@ fn build_classifier_transcript(workspace_root: &Path, history: &[uni::Message]) 
                     let args = tool_call
                         .function
                         .as_ref()
-                        .and_then(|function| serde_json::from_str::<Value>(&function.arguments).ok());
+                        .and_then(|function| function.parsed_arguments().ok());
                     let payload = normalized_tool_payload(workspace_root, tool_name, args.as_ref());
                     entries.push(format!("ACTION: {}", truncate_text(payload.as_str(), MAX_ENTRY_CHARS)));
                 }
@@ -380,7 +380,7 @@ fn prior_script_context(
             let args = tool_call
                 .function
                 .as_ref()
-                .and_then(|function| serde_json::from_str::<Value>(&function.arguments).ok());
+                .and_then(|function| function.parsed_arguments().ok());
             let request = build_permission_request(workspace_root, workspace_root, tool_name, args.as_ref());
             let writes_path = match &request.kind {
                 vtcode_core::permissions::PermissionRequestKind::Edit { paths }

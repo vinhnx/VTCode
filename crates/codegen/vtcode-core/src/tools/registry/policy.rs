@@ -11,7 +11,6 @@ use crate::config::constants::tools;
 use crate::config::mcp::McpAllowListConfig;
 use crate::tool_policy::{ToolExecutionDecision, ToolPolicy, ToolPolicyManager};
 use crate::tools::handlers::SessionToolsConfig;
-use crate::tools::names::canonical_tool_name;
 use crate::tools::tool_intent::file_operation_action_is;
 
 const ERR_POLICY_MANAGER_NOT_INITIALIZED: &str = "Tool policy manager not initialized";
@@ -204,8 +203,7 @@ impl ToolPolicyGateway {
 
     pub async fn apply_policy_constraints(&self, name: &str, args: &Value) -> Result<Value> {
         let mut args = args.clone();
-        let canonical = canonical_tool_name(name);
-        let normalized = canonical;
+        let normalized = name;
         let file_operation_read = normalized == tools::UNIFIED_FILE && file_operation_action_is(&args, "read");
 
         if let Some(constraints) = self
@@ -284,10 +282,9 @@ impl ToolPolicyGateway {
 
     pub async fn set_tool_policy(&self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
         self.revision.fetch_add(1, Ordering::AcqRel);
-        let canonical = canonical_tool_name(tool_name);
         let restrictive = matches!(&policy, ToolPolicy::Deny | ToolPolicy::Prompt);
         let result = if let Some(ref mut manager) = *self.tool_policy.lock().await {
-            manager.set_policy(canonical, policy).await
+            manager.set_policy(tool_name, policy).await
         } else {
             Err(anyhow!(ERR_POLICY_MANAGER_NOT_INITIALIZED))
         };
@@ -295,7 +292,7 @@ impl ToolPolicyGateway {
             // A one-shot approval is tied to the policy that was in effect when
             // it was granted. Restrictive changes must revoke pending tokens so
             // an already-approved call cannot bypass the new policy.
-            self.revoke_preapprovals(canonical).await;
+            self.revoke_preapprovals(tool_name).await;
         }
         result
     }
@@ -307,10 +304,9 @@ impl ToolPolicyGateway {
     /// sessions nor clobber an explicit persisted policy.
     pub async fn set_runtime_tool_policy(&self, tool_name: &str, policy: ToolPolicy) {
         self.revision.fetch_add(1, Ordering::AcqRel);
-        let canonical = canonical_tool_name(tool_name);
-        self.runtime_overrides.lock().await.insert(canonical.to_owned(), policy.clone());
+        self.runtime_overrides.lock().await.insert(tool_name.to_owned(), policy.clone());
         if matches!(policy, ToolPolicy::Deny | ToolPolicy::Prompt) {
-            self.revoke_preapprovals(canonical).await;
+            self.revoke_preapprovals(tool_name).await;
         }
     }
 
@@ -386,12 +382,11 @@ impl ToolPolicyGateway {
     }
 
     pub async fn get_tool_policy(&self, tool_name: &str) -> ToolPolicy {
-        let canonical = canonical_tool_name(tool_name);
         self.tool_policy
             .lock()
             .await
             .as_ref()
-            .map(|tp| tp.get_policy(canonical))
+            .map(|tp| tp.get_policy(tool_name))
             .unwrap_or(ToolPolicy::Allow)
     }
 
@@ -413,15 +408,13 @@ impl ToolPolicyGateway {
         let wildcard = allowed_tools.iter().any(|tool| tool.trim() == tools::WILDCARD_ALL);
         if wildcard {
             for tool in available_tools {
-                let canonical = canonical_tool_name(tool);
-                normalized.insert(canonical.to_owned());
+                normalized.insert(tool.to_owned());
             }
         } else {
             for tool in allowed_tools {
                 let trimmed = tool.trim();
                 if !trimmed.is_empty() {
-                    let canonical = canonical_tool_name(trimmed);
-                    normalized.insert(canonical.to_owned());
+                    normalized.insert(trimmed.to_owned());
                 }
             }
         }
@@ -461,12 +454,7 @@ impl ToolPolicyGateway {
             return;
         }
 
-        *self.full_auto_allowlist.lock().await = Some(
-            available_tools
-                .iter()
-                .map(|tool| canonical_tool_name(tool).to_owned())
-                .collect(),
-        );
+        *self.full_auto_allowlist.lock().await = Some(available_tools.iter().map(|tool| tool.to_owned()).collect());
     }
 
     pub async fn current_full_auto_allowlist(&self) -> Option<Vec<String>> {
@@ -478,26 +466,24 @@ impl ToolPolicyGateway {
     }
 
     pub async fn is_allowed_in_full_auto(&self, name: &str) -> bool {
-        let canonical = canonical_tool_name(name);
-        if tools::is_workflow_coordination_tool(canonical) {
+        if tools::is_workflow_coordination_tool(name) {
             return true;
         }
         self.full_auto_allowlist
             .lock()
             .await
             .as_ref()
-            .map(|allowlist| allowlist.contains(canonical))
+            .map(|allowlist| allowlist.contains(name))
             .unwrap_or(true)
     }
 
     pub async fn is_denied_in_full_auto(&self, name: &str) -> bool {
         let allowlist = self.full_auto_allowlist.lock().await;
         if let Some(allowlist) = &*allowlist {
-            let canonical = canonical_tool_name(name);
-            if tools::is_workflow_coordination_tool(canonical) {
+            if tools::is_workflow_coordination_tool(name) {
                 return false;
             }
-            !allowlist.contains(canonical)
+            !allowlist.contains(name)
         } else {
             false
         }
@@ -509,8 +495,7 @@ impl ToolPolicyGateway {
         safe_mode_prompt: bool,
         default_permission: ToolPolicy,
     ) -> Result<ToolPermissionDecision> {
-        let canonical = canonical_tool_name(name);
-        let normalized = canonical;
+        let normalized = name;
 
         if self.requires_safe_mode_prompt(safe_mode_prompt) {
             tracing::debug!("Tool '{}' requires prompt in safe mode (tools_policy)", normalized);
@@ -589,22 +574,20 @@ impl ToolPolicyGateway {
     }
 
     pub async fn take_preapproved(&self, name: &str) -> bool {
-        let canonical = canonical_tool_name(name);
         let mut preapproved = self.preapproved_tools.lock().await;
-        let was_preapproved = match preapproved.get_mut(canonical) {
+        let was_preapproved = match preapproved.get_mut(name) {
             Some(count) if *count > 0 => {
                 *count -= 1;
                 true
             }
             _ => false,
         };
-        if was_preapproved && preapproved.get(canonical).is_some_and(|count| *count == 0) {
-            preapproved.remove(canonical);
+        if was_preapproved && preapproved.get(name).is_some_and(|count| *count == 0) {
+            preapproved.remove(name);
         }
         tracing::trace!(
-            "take_preapproved: tool='{}', canonical='{}', was_preapproved={}, remaining={:?}",
+            "take_preapproved: tool='{}', was_preapproved={}, remaining={:?}",
             name,
-            canonical,
             was_preapproved,
             *preapproved
         );
@@ -612,24 +595,16 @@ impl ToolPolicyGateway {
     }
 
     pub async fn preapprove(&self, name: &str) {
-        let canonical = canonical_tool_name(name);
-        let canonical_owned = canonical.to_owned();
         let mut preapproved = self.preapproved_tools.lock().await;
-        let count = preapproved.entry(canonical_owned.clone()).or_default();
+        let count = preapproved.entry(name.to_owned()).or_default();
         *count = count.saturating_add(1);
-        tracing::trace!(
-            "preapprove: tool='{}', canonical='{}', preapproved_tools={:?}",
-            name,
-            canonical_owned,
-            *preapproved
-        );
+        tracing::trace!("preapprove: tool='{}', preapproved_tools={:?}", name, *preapproved);
     }
 
     async fn revoke_preapprovals(&self, name: &str) {
-        let canonical = canonical_tool_name(name);
         let mut preapproved = self.preapproved_tools.lock().await;
-        preapproved.remove(canonical);
-        tracing::trace!(tool = %canonical, "Revoked pending one-shot approvals after restrictive policy change");
+        preapproved.remove(name);
+        tracing::trace!(tool = %name, "Revoked pending one-shot approvals after restrictive policy change");
     }
 
     async fn revoke_all_preapprovals(&self) {
@@ -639,9 +614,8 @@ impl ToolPolicyGateway {
     }
 
     pub async fn should_execute_tool(&self, name: &str) -> Result<ToolExecutionDecision> {
-        let canonical = canonical_tool_name(name);
         if let Some(policy_manager) = self.tool_policy.lock().await.as_mut() {
-            policy_manager.should_execute_tool(canonical).await
+            policy_manager.should_execute_tool(name).await
         } else {
             Ok(ToolExecutionDecision::Allowed)
         }

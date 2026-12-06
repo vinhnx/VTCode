@@ -3,7 +3,6 @@
 use crate::config::constants::tools as tool_names;
 use crate::tool_policy::ToolPolicy;
 use crate::tools::handlers::PlanningWorkflowState;
-use crate::tools::names::canonical_tool_name;
 use indexmap::IndexMap;
 
 use super::ToolRegistry;
@@ -92,12 +91,11 @@ impl ToolRegistry {
 
         let mut saved: IndexMap<String, ToolPolicy> = IndexMap::new();
         for &tool in PLAN_MODE_EXPLORATION_TOOLS {
-            let canonical = canonical_tool_name(tool);
-            let current = self.get_tool_policy(canonical).await;
+            let current = self.get_tool_policy(tool).await;
             if current != ToolPolicy::Allow {
-                saved.insert(canonical.to_owned(), current);
-                if let Err(err) = self.set_tool_policy(canonical, ToolPolicy::Allow).await {
-                    tracing::warn!(tool = %canonical, error = %err, "failed to apply plan-mode policy override");
+                saved.insert(tool.to_owned(), current);
+                if let Err(err) = self.set_tool_policy(tool, ToolPolicy::Allow).await {
+                    tracing::warn!(tool = %tool, error = %err, "failed to apply plan-mode policy override");
                 }
             }
         }
@@ -173,11 +171,10 @@ mod tests {
         registry.apply_planning_mode_policy_overrides().await;
 
         for &tool in PLAN_MODE_EXPLORATION_TOOLS {
-            let canonical = canonical_tool_name(tool);
             assert_eq!(
-                registry.get_tool_policy(canonical).await,
+                registry.get_tool_policy(tool).await,
                 ToolPolicy::Allow,
-                "{canonical} should be Allow during planning"
+                "{tool} should be Allow during planning"
             );
         }
     }
@@ -210,11 +207,10 @@ mod tests {
         registry.apply_planning_mode_policy_overrides().await;
 
         for &tool in PLAN_MODE_EXPLORATION_TOOLS {
-            let canonical = canonical_tool_name(tool);
             assert_eq!(
-                registry.get_tool_policy(canonical).await,
+                registry.get_tool_policy(tool).await,
                 ToolPolicy::Allow,
-                "{canonical} should remain Allow after double-apply"
+                "{tool} should remain Allow after double-apply"
             );
         }
     }
@@ -272,11 +268,10 @@ mod tests {
         registry.restore_post_planning_policies().await;
 
         for &tool in PLAN_MODE_EXPLORATION_TOOLS {
-            let canonical = canonical_tool_name(tool);
-            let policy = registry.get_tool_policy(canonical).await;
+            let policy = registry.get_tool_policy(tool).await;
             assert!(
                 matches!(policy, ToolPolicy::Allow | ToolPolicy::Prompt),
-                "{canonical} policy should be unchanged: {policy:?}"
+                "{tool} policy should be unchanged: {policy:?}"
             );
         }
     }

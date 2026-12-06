@@ -100,7 +100,7 @@ fn result_is_complete(message: &Message) -> bool {
     let flagged = |key: &str| value.get(key).and_then(Value::as_bool).unwrap_or(false);
     !(value.get("error").is_some()
         || crate::tools::spool_reference::result_has_spool_reference(&value)
-        || flagged("truncated")
+        || crate::tools::result_facts::ToolResultFacts::from_value(&value).content_truncated()
         || flagged("preview_truncated")
         || value.get("success").and_then(Value::as_bool) == Some(false))
 }
@@ -118,7 +118,7 @@ pub(super) fn superseded_read_results(messages: &[Message], analysis: &RequestHi
             let Some(function) = calls.get(result.call_index).and_then(|call| call.function.as_ref()) else {
                 continue;
             };
-            let Ok(args) = serde_json::from_str::<Value>(&function.arguments) else {
+            let Ok(args) = function.parsed_arguments() else {
                 continue;
             };
             if let Some(identity) = read_identity(function.name.as_str(), &args) {

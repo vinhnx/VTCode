@@ -699,6 +699,10 @@ impl FileOpsTool {
                         }),
                     );
                 }
+            } else if truncated {
+                // An unpaged read capped at the read limit is partial too; emit
+                // the shared `truncated` marker so every consumer sees it.
+                builder = builder.field("truncated", json!(true));
             }
 
             let content_kind = metadata.get("content_kind").and_then(Value::as_str).unwrap_or("text");

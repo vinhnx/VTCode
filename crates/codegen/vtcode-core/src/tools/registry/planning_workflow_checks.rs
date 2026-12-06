@@ -74,19 +74,17 @@ impl ToolRegistry {
         intent: &ToolIntent,
     ) -> bool {
         use crate::config::constants::tools;
-        use crate::tools::names::canonical_tool_name;
 
         // Keep adaptive task tracker available in all modes.
-        let canonical = canonical_tool_name(tool_name);
-        if canonical == tools::TASK_TRACKER {
+        if tool_name == tools::TASK_TRACKER {
             return true;
         }
 
         // These legacy direct mutation/session surfaces are never admitted
         // during planning. Read-only command/session exploration remains
         // available through argument-validated command tools.
-        if canonical == tools::APPLY_PATCH
-            || (canonical == tools::WRITE_STDIN
+        if tool_name == tools::APPLY_PATCH
+            || (tool_name == tools::WRITE_STDIN
                 && !matches!(
                     crate::tools::command_args::write_stdin_dispatch(args),
                     Ok(crate::tools::command_args::WriteStdinDispatch::Wait)
@@ -116,10 +114,7 @@ impl ToolRegistry {
     /// Check if a tool operation is targeting the plans directory.
     /// In planning workflow, writes to active plan storage are allowed for the agent to write its plan.
     fn is_plan_file_operation(&self, tool_name: &str, args: &Value) -> bool {
-        use crate::tools::names::canonical_tool_name;
-
-        let canonical = canonical_tool_name(tool_name);
-        let normalized = canonical;
+        let normalized = tool_name;
 
         // Only check file-writing tools
         if !FILE_WRITING_TOOLS.contains(&normalized) {

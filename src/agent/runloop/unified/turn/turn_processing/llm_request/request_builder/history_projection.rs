@@ -50,7 +50,7 @@ fn verifier_batch(messages: &[uni::Message], start: usize) -> Option<VerifierBat
         return None;
     }
     let function = call.function.as_ref()?;
-    let args: serde_json::Value = serde_json::from_str(&function.arguments).ok()?;
+    let args: serde_json::Value = function.parsed_arguments().ok()?;
     let is_wait = match function.name.as_str() {
         "exec_command" => false,
         "write_stdin" if args["action"] == "wait" => true,
@@ -310,8 +310,7 @@ fn tracker_list_checklists(messages: &[uni::Message]) -> Vec<(usize, String)> {
         .filter(|call| {
             call.function.as_ref().is_some_and(|function| {
                 function.name == vtcode_core::config::constants::tools::TASK_TRACKER
-                    && serde_json::from_str::<serde_json::Value>(&function.arguments)
-                        .is_ok_and(|args| args["action"] == "list")
+                    && function.parsed_arguments().is_ok_and(|args| args["action"] == "list")
             })
         })
         .map(|call| call.id.as_str())

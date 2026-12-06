@@ -1,4 +1,4 @@
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 use shell_words::split as shell_split;
 
 /// Shared delimiter matcher for all parsers.
@@ -17,8 +17,10 @@ pub(super) fn find_matching_delimiter(
     let mut total_depth = 0usize;
     let mut in_string: Option<char> = None;
     let mut escaped = false;
+    let mut previous: Option<char> = None;
 
     for (relative, ch) in text[start..].char_indices() {
+        let preceding = previous.replace(ch);
         if let Some(delimiter) = in_string {
             if escaped {
                 escaped = false;
@@ -34,7 +36,7 @@ pub(super) fn find_matching_delimiter(
             continue;
         }
 
-        if ch == '"' || ch == '\'' {
+        if opens_string(ch, preceding) {
             in_string = Some(ch);
             continue;
         }
@@ -209,83 +211,37 @@ pub(super) fn normalize_command_string(command: &str) -> Option<Vec<Value>> {
 }
 
 pub(super) fn parse_scalar_value(input: &str) -> Value {
-    if let Some(val) = try_parse_json_value(input) {
-        return val;
-    }
-
-    let trimmed = input.trim();
-    let trimmed = trimmed.trim_end_matches(&[',', ';'][..]);
-    let trimmed = trimmed.trim();
-    let trimmed = trimmed.trim_matches('"').trim_matches('\'').trim();
-    let trimmed = trimmed.to_string();
-    if trimmed.is_empty() {
-        return Value::String(trimmed);
-    }
-
-    match trimmed.to_ascii_lowercase().as_str() {
-        "true" => return Value::Bool(true),
-        "false" => return Value::Bool(false),
-        "null" => return Value::Null,
-        _ => {}
-    }
-
-    if let Ok(int_val) = trimmed.parse::<i64>() {
-        return Value::Number(Number::from(int_val));
-    }
-
-    if let Ok(float_val) = trimmed.parse::<f64>()
-        && let Some(num) = Number::from_f64(float_val)
-    {
-        return Value::Number(num);
-    }
-
-    Value::String(trimmed)
+    try_parse_json_value(input).unwrap_or_else(|| vtcode_commons::json_extract::parse_loose_scalar(input))
 }
 
+/// Split a struct-style body (`key: value` entries) on top-level commas and
+/// line breaks.
 pub(super) fn split_top_level_entries(body: &str) -> Vec<String> {
-    fn push_entry(entries: &mut Vec<String>, current: &mut String) {
-        let trimmed = current.trim();
-        if !trimmed.is_empty() {
-            entries.push(trimmed.trim_end_matches([',', ';']).trim().to_string());
-        }
-        current.clear();
-    }
-
-    let mut entries = Vec::new();
-    let mut current = String::new();
-    let mut depth = 0i32;
-
-    for ch in body.chars() {
-        match ch {
-            '{' | '[' => {
-                depth += 1;
-                current.push(ch);
-            }
-            '}' | ']' => {
-                if depth > 0 {
-                    depth -= 1;
-                }
-                current.push(ch);
-            }
-            ',' if depth == 0 => {
-                push_entry(&mut entries, &mut current);
-            }
-            '\n' | '\r' => {
-                if depth == 0 {
-                    push_entry(&mut entries, &mut current);
-                }
-            }
-            _ => current.push(ch),
-        }
-    }
-
-    push_entry(&mut entries, &mut current);
-
-    entries
+    split_top_level(body, true)
 }
 
+/// Split a call-style argument list on top-level commas.
 pub(super) fn split_function_arguments(body: &str) -> Vec<String> {
-    fn push_arg(entries: &mut Vec<String>, current: &mut String) {
+    split_top_level(body, false)
+}
+
+/// Whether `ch` starts a quoted string. A `'` right after a letter or digit is
+/// an apostrophe in unquoted text (`don't`), not a string opener; treating it
+/// as one would swallow the rest of the body.
+fn opens_string(ch: char, preceding: Option<char>) -> bool {
+    match ch {
+        '"' => true,
+        '\'' => !preceding.is_some_and(char::is_alphanumeric),
+        _ => false,
+    }
+}
+
+/// Split `body` on separators outside quoted strings and nested
+/// `()`/`{}`/`[]`, so `command: "echo a, b"` stays one entry. Backslash
+/// escapes are honored inside strings only. Each entry is trimmed and
+/// loses one trailing `,`/`;` run.
+fn split_top_level(body: &str, newline_separates: bool) -> Vec<String> {
+    fn push_entry(entries: &mut Vec<String>, current: &mut String) {
         let trimmed = current.trim().trim_end_matches([',', ';']).trim();
         if !trimmed.is_empty() {
             entries.push(trimmed.to_string());
@@ -295,26 +251,28 @@ pub(super) fn split_function_arguments(body: &str) -> Vec<String> {
 
     let mut entries = Vec::new();
     let mut current = String::new();
-    let mut depth = 0i32;
+    let mut depth = 0usize;
     let mut string_delim: Option<char> = None;
-    let mut chars = body.chars().peekable();
+    let mut chars = body.chars();
 
     while let Some(ch) = chars.next() {
         match ch {
-            '\\' => {
+            // Escapes only matter inside strings; outside, a trailing `\` (as in
+            // `path: C:\tmp\`) must not swallow the following separator.
+            '\\' if string_delim.is_some() => {
                 current.push(ch);
                 if let Some(next) = chars.next() {
                     current.push(next);
                 }
             }
             '"' | '\'' => {
+                let preceding = current.chars().next_back();
                 current.push(ch);
-                if let Some(delim) = string_delim {
-                    if delim == ch {
-                        string_delim = None;
-                    }
-                } else {
-                    string_delim = Some(ch);
+                match string_delim {
+                    Some(delim) if delim == ch => string_delim = None,
+                    Some(_) => {}
+                    None if opens_string(ch, preceding) => string_delim = Some(ch),
+                    None => {}
                 }
             }
             '(' | '{' | '[' if string_delim.is_none() => {
@@ -322,19 +280,18 @@ pub(super) fn split_function_arguments(body: &str) -> Vec<String> {
                 current.push(ch);
             }
             ')' | '}' | ']' if string_delim.is_none() => {
-                if depth > 0 {
-                    depth -= 1;
-                }
+                depth = depth.saturating_sub(1);
                 current.push(ch);
             }
-            ',' if string_delim.is_none() && depth == 0 => {
-                push_arg(&mut entries, &mut current);
+            ',' if string_delim.is_none() && depth == 0 => push_entry(&mut entries, &mut current),
+            '\n' | '\r' if newline_separates && string_delim.is_none() && depth == 0 => {
+                push_entry(&mut entries, &mut current);
             }
             _ => current.push(ch),
         }
     }
 
-    push_arg(&mut entries, &mut current);
+    push_entry(&mut entries, &mut current);
     entries
 }
 

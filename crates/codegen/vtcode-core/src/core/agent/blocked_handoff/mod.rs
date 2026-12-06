@@ -103,7 +103,7 @@ pub fn write_blocked_handoff_with_resume(
     );
     let archive_path = blockers_dir.join(archive_name);
 
-    let markdown = render_blocked_handoff(
+    let markdown = render::render_blocked_handoff(
         &workspace,
         session_id,
         outcome_code,
@@ -294,7 +294,7 @@ fn parse_blocked_handoff_content(content: &str) -> Option<BlockedHandoffInfo> {
             }
             if let Some((key, val)) = trimmed.split_once(':') {
                 let key = key.trim();
-                let val = val.trim().trim_matches('"').trim_matches('\'').trim().to_string();
+                let val = render::parse_scalar(val).into_owned();
                 match key {
                     "session_id" => session_id = Some(val),
                     "outcome" => outcome_code = Some(val),
@@ -544,30 +544,10 @@ fn restore_claim_without_overwrite(claim_path: &Path, current_path: &Path) -> Re
         .with_context(|| format!("failed to release blocked handoff claim {}", claim_path.display()))
 }
 
-fn front_matter_value<'a>(content: &'a str, expected_key: &str) -> Option<&'a str> {
-    let mut lines = content.lines();
-    if lines.next()?.trim() != "---" {
-        return None;
-    }
-    for line in lines {
-        let trimmed = line.trim();
-        if trimmed == "---" {
-            return None;
-        }
-        let Some((key, value)) = trimmed.split_once(':') else {
-            continue;
-        };
-        if key.trim() == expected_key {
-            return Some(value.trim().trim_matches('"').trim_matches('\''));
-        }
-    }
-    None
-}
-
 fn mark_archived_handoff_resolved(workspace: &Path, current_content: &str, session_id: &str) -> Result<()> {
-    let archive_file =
-        front_matter_value(current_content, "archive_file").context("blocked handoff archive_file is missing")?;
-    let archive_component = Path::new(archive_file);
+    let archive_file = render::front_matter_value(current_content, "archive_file")
+        .context("blocked handoff archive_file is missing")?;
+    let archive_component = Path::new(archive_file.as_ref());
     let mut components = archive_component.components();
     ensure!(
         matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none(),
@@ -673,70 +653,6 @@ const fn single_link_file(_metadata: &fs::Metadata) -> bool {
     false
 }
 
-fn render_blocked_handoff(
-    workspace: &Path,
-    session_id: &str,
-    outcome_code: &str,
-    blocker_summary: &str,
-    handoff_paths: BlockedHandoffPaths<'_>,
-    relevant_paths: &[PathBuf],
-    created_at: String,
-    resume: BlockedHandoffResume<'_>,
-    planning_active: bool,
-) -> String {
-    let mut paths = vec![
-        workspace.to_path_buf(),
-        handoff_paths.current.to_path_buf(),
-        handoff_paths.archive.to_path_buf(),
-    ];
-    for path in relevant_paths {
-        if !paths.iter().any(|existing| existing == path) {
-            paths.push(path.clone());
-        }
-    }
-
-    let relevant_paths_section = paths
-        .iter()
-        .map(|path| format!("- `{}`", path.display()))
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    let (resume_front_matter, resume_metadata, resume_actionable) = match resume {
-        BlockedHandoffResume::Available(identifier) => (
-            format!("resume_command: \"vtcode --resume {}\"\n", identifier.as_str()),
-            format!("- Resume command: `vtcode --resume {}`\n", identifier.as_str()),
-            format!("- From terminal: Run `vtcode --resume {}`\n", identifier.as_str()),
-        ),
-        BlockedHandoffResume::Unavailable(explanation) => {
-            (String::new(), format!("- Resume unavailable: {}\n", explanation.trim()), String::new())
-        }
-    };
-
-    let actionable_steps = format!(
-        "## Actionable Next Steps\n\n- In this session: Type `continue` to retry with retained history, or provide alternative instructions.\n{resume_actionable}- Archived details: `{}`.\n- Live pointer: `{}` may be cleared after this session recovers successfully.{plan_mode_actionable}",
-        handoff_paths.archive.display(),
-        handoff_paths.current.display(),
-        plan_mode_actionable = if planning_active {
-            format!("\n{PLAN_MODE_HANDOFF_GUIDANCE}")
-        } else {
-            String::new()
-        },
-    );
-    let archive_file = handoff_paths
-        .archive
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("unknown");
-
-    format!(
-        "---\nsession_id: {session_id}\noutcome: {outcome_code}\ncreated_at: {created_at}\nworkspace: {}\narchive_file: {archive_file}\n{resume_front_matter}---\n\n# Blocker Summary\n\n{}\n\n{}\n\n# Session Tracker Snapshot\n\n_Tracker snapshot unavailable: `.vtcode/tasks/current_task.md` is workspace-global and is not safe to attribute to this session._\n\n# Relevant Paths\n\n{}\n\n# Resume Metadata\n\n- Session ID: `{session_id}`\n- Outcome: `{outcome_code}`\n{resume_metadata}",
-        workspace.display(),
-        blocker_summary.trim(),
-        actionable_steps,
-        relevant_paths_section,
-    )
-}
-
 /// Artifacts produced by [`write_async_approval_blocker`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AsyncApprovalArtifacts {
@@ -779,13 +695,15 @@ pub fn write_async_approval_blocker(
     let notify_line = notify_command.map(|cmd| format!("Notify command: `{cmd}`")).unwrap_or_default();
 
     let markdown = format!(
-        "---\ntoken: {approval_token}\nsession_id: {session_id}\ntool: {tool_name}\ncreated_at: {created_at}\ntype: async_approval\n---\n\n\
+        "---\ntoken: {approval_token}\nsession_id: {quoted_session_id}\ntool: {quoted_tool_name}\ncreated_at: {created_at}\ntype: async_approval\n---\n\n\
          # Async Approval Request\n\n\
          ## Question\n\n{approval_question}\n\n\
          ## Tool\n- Name: `{tool_name}`\n- Arguments: ```json\n{args_json}\n```\n\
          {cost_line}\n{notify_line}\n\n\
          ## How to Approve\n\n\
          ```\nvtcode approve {approval_token}\nvtcode reject {approval_token}\nvtcode approve list\n```\n",
+        quoted_session_id = render::quoted_scalar(session_id),
+        quoted_tool_name = render::quoted_scalar(tool_name),
         created_at = timestamp.to_rfc3339(),
         args_json = serde_json::to_string_pretty(args).unwrap_or_else(|_| args.to_string()),
     );
@@ -794,6 +712,8 @@ pub fn write_async_approval_blocker(
 
     Ok(AsyncApprovalArtifacts { current_path, approval_token })
 }
+
+mod render;
 
 #[cfg(test)]
 mod tests;

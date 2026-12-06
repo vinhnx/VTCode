@@ -17,7 +17,7 @@ impl AgentRunner {
         if self
             .active_primary_agent
             .as_ref()
-            .is_some_and(|agent| agent.identity.name == "coordinator")
+            .is_some_and(|agent| agent.identity.name == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME)
             && let Some(controller) = self.tool_registry.subagent_controller()
             && let Some(snapshot) = controller.matrix_snapshot().await
             && (matches!(

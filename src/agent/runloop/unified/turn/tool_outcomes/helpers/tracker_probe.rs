@@ -107,22 +107,44 @@ pub(crate) async fn incomplete_tracker_items(
     }
 }
 
+/// One live `task_tracker` `action=list` read, classified for both the
+/// incomplete-items cache and the progress-reset counter, so callers that need
+/// both see the same tracker state from a single tool execution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TrackerSnapshot {
+    pub(crate) outcome: TrackerProbeOutcome,
+    /// Completed checklist items; `None` when the probe failed.
+    pub(crate) completed: Option<u32>,
+}
+
+impl TrackerSnapshot {
+    const UNAVAILABLE: Self = Self {
+        outcome: TrackerProbeOutcome::Unavailable,
+        completed: None,
+    };
+
+    pub(crate) fn from_payload(payload: &serde_json::Value) -> Self {
+        Self {
+            outcome: tracker_probe_outcome(payload),
+            completed: Some(parse_tracker_completed_count(payload)),
+        }
+    }
+}
+
+/// Run the tracker `list` action once and classify the result.
+pub(crate) async fn probe_tracker(tool_registry: &vtcode_core::tools::registry::ToolRegistry) -> TrackerSnapshot {
+    let Some(tool) = tool_registry.get_tool(vtcode_core::config::constants::tools::TASK_TRACKER) else {
+        return TrackerSnapshot::UNAVAILABLE;
+    };
+    let Ok(payload) = tool.execute(serde_json::json!({ "action": "list" })).await else {
+        return TrackerSnapshot::UNAVAILABLE;
+    };
+    TrackerSnapshot::from_payload(&payload)
+}
+
 /// Live tracker probe that distinguishes complete from unavailable.
 pub(crate) async fn probe_tracker_incomplete(
     tool_registry: &vtcode_core::tools::registry::ToolRegistry,
 ) -> TrackerProbeOutcome {
-    let Some(tool) = tool_registry.get_tool(vtcode_core::config::constants::tools::TASK_TRACKER) else {
-        return TrackerProbeOutcome::Unavailable;
-    };
-    let Ok(payload) = tool.execute(serde_json::json!({ "action": "list" })).await else {
-        return TrackerProbeOutcome::Unavailable;
-    };
-    tracker_probe_outcome(&payload)
-}
-
-/// Live completed-item count for progress-reset. Returns `None` on probe failure.
-pub(crate) async fn tracker_completed_count(tool_registry: &vtcode_core::tools::registry::ToolRegistry) -> Option<u32> {
-    let tool = tool_registry.get_tool(vtcode_core::config::constants::tools::TASK_TRACKER)?;
-    let payload = tool.execute(serde_json::json!({ "action": "list" })).await.ok()?;
-    Some(parse_tracker_completed_count(&payload))
+    probe_tracker(tool_registry).await.outcome
 }

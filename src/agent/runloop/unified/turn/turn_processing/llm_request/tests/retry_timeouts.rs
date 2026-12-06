@@ -408,3 +408,19 @@ fn llm_first_progress_timeout_planning_workflow_uses_capability_floor_for_openai
 fn llm_first_progress_timeout_respects_planning_workflow_cap() {
     assert_eq!(llm_first_progress_timeout_secs(1_200, true, true, "openai"), 180);
 }
+#[test]
+fn compact_tool_messages_for_retry_budgets_chars_not_bytes() {
+    // 1200 chars is the retry budget; `é` is two bytes, so byte length alone
+    // would wrongly truncate text that fits.
+    const MARKER: &str = "\n... [tool output truncated for retry]";
+    let fits = "é".repeat(1200);
+    let over = format!("{fits}x");
+    let messages = vec![
+        uni::Message::tool_response("call_1".to_string(), fits.clone()),
+        uni::Message::tool_response("call_2".to_string(), over),
+    ];
+
+    let compacted = compact_tool_messages_for_retry(&messages);
+    assert_eq!(compacted[0].content.as_text(), fits.as_str(), "exactly at the budget is untouched");
+    assert_eq!(compacted[1].content.as_text(), format!("{fits}{MARKER}"), "one char over keeps the budget");
+}

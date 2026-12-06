@@ -146,3 +146,31 @@ fn test_extract_code_fence_blocks_collects_languages() {
     assert_eq!(blocks[1].language.as_deref(), Some("rust"));
     assert_eq!(blocks[1].lines, vec!["run_pty_cmd {", "    command: \"ls -a\"", "}"]);
 }
+#[test]
+fn test_detect_rust_struct_tool_call_keeps_commas_and_braces_inside_strings() {
+    // A `}` or `,` inside a quoted value used to end the body or split the
+    // entry, so the command arrived cut in half.
+    let message = "```rust\nrun_pty_cmd {\n    command: \"echo 'a, b }'\",\n    workdir: \"/tmp\"\n}\n```";
+    let (name, args) = detect_textual_tool_call(message).expect("should parse");
+    assert_eq!(name, tools::EXEC_COMMAND);
+    assert_eq!(args["command"], serde_json::json!(["echo", "a, b }"]));
+    assert_eq!(args["workdir"], serde_json::json!("/tmp"));
+}
+#[test]
+fn test_detect_textual_function_keeps_parentheses_inside_strings() {
+    let message = "```\nrun(command=\"echo ')'\", workdir=\"/tmp\")\n```";
+    let (name, args) = detect_textual_tool_call(message).expect("should parse");
+    assert_eq!(name, tools::EXEC_COMMAND);
+    assert_eq!(args["command"], serde_json::json!(["echo", ")"]));
+    assert_eq!(args["workdir"], serde_json::json!("/tmp"));
+}
+#[test]
+fn test_detect_rust_struct_tool_call_treats_mid_word_apostrophes_as_text() {
+    // An apostrophe inside an unquoted value must not open a string that
+    // swallows the closing brace and the following entries.
+    let message = "```rust\nrun_pty_cmd {\n    command: echo don't stop,\n    workdir: \"/tmp\"\n}\n```";
+    let (name, args) = detect_textual_tool_call(message).expect("should parse");
+    assert_eq!(name, tools::EXEC_COMMAND);
+    assert_eq!(args["workdir"], serde_json::json!("/tmp"));
+    assert!(args["command"].to_string().contains("don't"), "{}", args["command"]);
+}

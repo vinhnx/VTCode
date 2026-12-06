@@ -120,6 +120,11 @@ pub(super) fn bounded_tool_preview_metadata(tool_name: Option<&str>, content: &s
                 metadata[key] = bounded;
             }
         }
+        // Policy-denial fix attached by tool error handling; without it a
+        // bounded stub leaves the model guessing how to act on the denial.
+        if let Some(diagnostic) = object.get("diagnostic").and_then(bounded_denial_diagnostic) {
+            metadata["diagnostic"] = diagnostic;
+        }
         for key in [
             "success",
             "exit_code",
@@ -180,6 +185,33 @@ pub(super) fn bounded_tool_preview_metadata(tool_name: Option<&str>, content: &s
             vtcode_commons::preview::condense_text_bytes(body, 2 * 1024, 2 * 1024),
         )));
     metadata.to_string()
+}
+
+/// Bound the denial diagnostic (`cause`, `impact`, `next_action`,
+/// `fix { action, files, note }`) to its known fields; its leaf values use the
+/// same string and array limits as other failure metadata.
+fn bounded_denial_diagnostic(value: &serde_json::Value) -> Option<serde_json::Value> {
+    fn bounded_fields(
+        object: &serde_json::Map<String, serde_json::Value>,
+        keys: &[&str],
+    ) -> serde_json::Map<String, serde_json::Value> {
+        keys.iter()
+            .filter_map(|key| {
+                let value = object.get(*key).filter(|value| !value.is_object())?;
+                Some(((*key).to_string(), bounded_tool_failure_metadata(value)?))
+            })
+            .collect()
+    }
+
+    let object = value.as_object()?;
+    let mut bounded = bounded_fields(object, &["cause", "impact", "next_action"]);
+    if let Some(fix) = object.get("fix").and_then(serde_json::Value::as_object) {
+        let fix = bounded_fields(fix, &["action", "files", "note"]);
+        if !fix.is_empty() {
+            bounded.insert("fix".to_string(), serde_json::Value::Object(fix));
+        }
+    }
+    (!bounded.is_empty()).then_some(serde_json::Value::Object(bounded))
 }
 
 pub(super) fn bounded_tool_failure_metadata(value: &serde_json::Value) -> Option<serde_json::Value> {

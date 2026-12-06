@@ -256,7 +256,7 @@ impl ToOpenResponse for crate::provider::LLMResponse {
             for tc in tool_calls {
                 // Extract name and arguments from the function field
                 let (name, arguments) = if let Some(ref func) = tc.function {
-                    (func.name.clone(), serde_json::from_str(&func.arguments).unwrap_or(serde_json::json!({})))
+                    (func.name.clone(), func.parsed_arguments().unwrap_or(serde_json::json!({})))
                 } else {
                     (tc.call_type.clone(), serde_json::json!({}))
                 };

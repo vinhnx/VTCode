@@ -99,7 +99,7 @@ fn display_json_stats(config: &AgentConfig, metrics: &PerformanceMetrics, tool_n
     });
 
     let rendered = serde_json::to_string_pretty(&stats)
-        .unwrap_or_else(|error| format!(r#"{{"error":"failed to format stats: {error}"}}"#));
+        .unwrap_or_else(|error| serde_json::json!({ "error": format!("failed to format stats: {error}") }).to_string());
     println!("{rendered}");
 }
 

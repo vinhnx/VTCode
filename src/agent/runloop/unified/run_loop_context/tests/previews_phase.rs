@@ -245,3 +245,28 @@ fn safety_block_stays_until_a_tool_call_is_admitted() {
     state.record_admitted_tool_call();
     assert!(!state.ended_on_safety_block(), "an admitted call proves the turn moved past the refusal");
 }
+#[test]
+fn bounded_failure_preview_keeps_the_policy_denial_diagnostic() {
+    let content = serde_json::json!({
+        "error": "Tool execution denied by policy",
+        "diagnostic": {
+            "cause": "exec_command is denied by tool policy.",
+            "fix": {"action": "Set exec_command to allow.", "files": ["vtcode.toml"]},
+            "next_action": "Use read_file instead of cat.",
+            "unrelated_payload": "y".repeat(4_000),
+        },
+        "output": "x".repeat(4_000),
+    })
+    .to_string();
+
+    let preview: serde_json::Value = serde_json::from_str(
+        &super::super::preview_bounds::bounded_tool_preview_metadata(Some("exec_command"), &content),
+    )
+    .unwrap();
+
+    assert_eq!(preview["diagnostic"]["next_action"], "Use read_file instead of cat.");
+    assert_eq!(preview["diagnostic"]["cause"], "exec_command is denied by tool policy.");
+    assert_eq!(preview["diagnostic"]["fix"]["action"], "Set exec_command to allow.");
+    assert_eq!(preview["diagnostic"]["fix"]["files"][0], "vtcode.toml");
+    assert!(preview["diagnostic"].get("unrelated_payload").is_none(), "only known diagnostic fields survive");
+}

@@ -6,7 +6,6 @@ use serde_json::json;
 use crate::config::constants::tools as tool_names;
 use crate::tools::apply_patch::{UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV, effective_max_payload_bytes};
 use crate::tools::error_messages::agent_execution;
-use crate::tools::names::canonical_tool_name;
 use crate::tools::registry::ToolCatalogSource;
 use crate::tools::tool_intent::ToolIntent;
 use crate::tools::validation::{commands, condensed_schema_hint, paths};
@@ -530,7 +529,7 @@ pub(super) fn resolve_dispatch_target(registry: &ToolRegistry, name: &str, mode:
                     return mcp_target;
                 }
             }
-            Err(anyhow!("Unknown tool: {}: {public_err}", canonical_tool_name(name)))
+            Err(anyhow!("Unknown tool: {}: {public_err}", name))
         }
     }
 }

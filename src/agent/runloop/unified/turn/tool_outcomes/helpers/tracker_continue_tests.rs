@@ -832,3 +832,43 @@ fn session_stats_resets_tracker_budget_with_verification_episode() {
     stats.reset_plan_continuation_budget();
     assert_eq!(stats.plan_continuation_turns(), 0);
 }
+
+#[test]
+fn tracker_snapshot_classifies_one_payload_for_cache_and_progress() {
+    let payload = serde_json::json!({
+        "status": "ok",
+        "checklist": {"items": [
+            {"index": 1, "description": "a", "status": "completed"},
+            {"index": 2, "description": "b", "status": "completed"},
+            {"index": 3, "description": "c", "status": "pending"},
+        ]}
+    });
+    assert_eq!(
+        TrackerSnapshot::from_payload(&payload),
+        TrackerSnapshot {
+            outcome: TrackerProbeOutcome::Incomplete(vec!["#3 c (pending)".to_string()]),
+            completed: Some(2),
+        }
+    );
+    let malformed = serde_json::json!({"status": "ok", "checklist": {}});
+    assert_eq!(
+        TrackerSnapshot::from_payload(&malformed),
+        TrackerSnapshot {
+            outcome: TrackerProbeOutcome::Unavailable,
+            completed: Some(0)
+        }
+    );
+}
+
+#[tokio::test]
+async fn live_tracker_probe_reads_an_empty_tracker_as_complete_with_zero_progress() {
+    let workspace = tempfile::TempDir::new().unwrap();
+    let registry = vtcode_core::tools::registry::ToolRegistry::new(workspace.path().to_path_buf()).await;
+    assert_eq!(
+        probe_tracker(&registry).await,
+        TrackerSnapshot {
+            outcome: TrackerProbeOutcome::Complete,
+            completed: Some(0)
+        }
+    );
+}

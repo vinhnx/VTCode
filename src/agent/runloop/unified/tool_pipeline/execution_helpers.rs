@@ -3,6 +3,7 @@ use serde_json::Value;
 use vtcode_core::config::constants::tools;
 use vtcode_core::tools::error_messages::agent_execution::is_loop_detection_block_message;
 use vtcode_core::tools::registry::{ToolErrorType, ToolExecutionError};
+use vtcode_core::tools::result_facts::ToolResultFacts;
 use vtcode_core::tools::tool_intent;
 
 use super::status::ToolExecutionStatus;
@@ -87,8 +88,7 @@ pub(crate) fn process_llm_tool_output(output: Value) -> ToolExecutionStatus {
         };
     }
 
-    let exit_code = output.get("exit_code").and_then(|value| value.as_i64()).unwrap_or(0);
-    let command_success = exit_code == 0;
+    let command_success = ToolResultFacts::from_value(&output).command_succeeded();
     let stdout = output
         .get("stdout")
         .or_else(|| {

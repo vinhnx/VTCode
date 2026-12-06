@@ -7,6 +7,7 @@
 
 use serde_json::Value;
 use vtcode_core::config::constants::tools as tool_names;
+use vtcode_core::tools::result_facts::ToolResultFacts;
 
 mod apply;
 mod dispatch;
@@ -58,22 +59,18 @@ pub(crate) fn is_grep_style_no_match(tool_name: &str, args: &Value, output: &Val
 pub(crate) fn is_empty_shell_search(tool_name: &str, args: &Value, output: &Value) -> bool {
     matches!(tool_name, tool_names::UNIFIED_EXEC | tool_names::EXEC_COMMAND)
         && vtcode_core::tools::tool_intent::is_command_run_tool_call(tool_name, args)
-        && output.get("exit_code").and_then(Value::as_i64) == Some(0)
+        && ToolResultFacts::from_value(output).exit_code() == Some(0)
         && vtcode_core::tools::tool_intent::shell_command_is_output_search(args)
         && search_output_is_fully_visible(output)
         && search_output_is_empty(output)
 }
 
 fn search_output_is_fully_visible(output: &Value) -> bool {
-    ![
-        "truncated",
-        "output_truncated",
-        "is_truncated",
-        "result_ref_only",
-        "spool_ref_only",
-    ]
-    .iter()
-    .any(|key| output.get(*key).and_then(Value::as_bool) == Some(true))
+    let facts = ToolResultFacts::from_value(output);
+    !facts.content_truncated()
+        && !["result_ref_only", "spool_ref_only"]
+            .iter()
+            .any(|key| output.get(*key).and_then(Value::as_bool) == Some(true))
         && ["total_output_bytes", "spooled_bytes", "byte_count"]
             .iter()
             .all(|key| output.get(*key).is_none_or(|value| value.as_u64() == Some(0)))

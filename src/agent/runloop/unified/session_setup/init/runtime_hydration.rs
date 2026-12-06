@@ -259,7 +259,10 @@ pub(crate) async fn hydrate_session_runtime(
     }
 
     if let Some(registry) = session_state.tool_registry.as_ref() {
-        registry.set_matrix_coordinator(session_state.active_primary_agent.active().name() == "coordinator");
+        registry.set_matrix_coordinator(
+            session_state.active_primary_agent.active().name()
+                == vtcode_core::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+        );
         // Controller specs can re-resolve the active agent above; re-apply so
         // the overlay always matches the final selection (clear-first, so a
         // previous selection's Allow cannot survive).

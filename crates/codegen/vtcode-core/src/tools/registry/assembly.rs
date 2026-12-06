@@ -4,7 +4,6 @@ use vtcode_commons::search::fuzzy_match;
 use crate::config::constants::tools;
 use crate::tool_policy::ToolPolicy;
 use crate::tools::handlers::{SessionToolCatalog, ToolCallError};
-use crate::tools::names::canonical_tool_name;
 
 use super::{ToolMetadata, ToolRegistration};
 
@@ -93,7 +92,7 @@ impl ToolAssembly {
             return Ok(resolution);
         }
         let suggestion = self.unknown_tool_suggestion(requested_name);
-        Err(ToolCallError::respond(format!("Unknown tool: {}{suggestion}", canonical_tool_name(requested_name))))
+        Err(ToolCallError::respond(format!("Unknown tool: {}{suggestion}", requested_name)))
     }
 
     /// `Did you mean` hint over currently routed public names, empty when
