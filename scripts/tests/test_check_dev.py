@@ -39,21 +39,26 @@ class CheckDevTests(unittest.TestCase):
             )
             # Stub every Python gate common.sh invokes, derived from the copied script so
             # adding a gate there cannot silently break this fixture.
+            # Gates are not only scripts/check_*.py: the skill lint lives under
+            # .agents/, so match every repo-relative .py path common.sh names.
             gates = set(
                 re.findall(
-                    r"scripts/(check_\w+\.py)", (scripts / "common.sh").read_text()
+                    r"(?<![\w./-])((?:scripts|\.agents)/[\w./-]+\.py)",
+                    (scripts / "common.sh").read_text(),
                 )
             )
-            assert "check_file_length.py" in gates, "gate discovery matched nothing"
-            for gate in sorted(gates - {"check_file_length.py"}):
+            assert "scripts/check_file_length.py" in gates, "gate discovery matched nothing"
+            for gate in sorted(gates - {"scripts/check_file_length.py"}):
                 body = "import sys\nsys.exit(0)\n"
-                if rust_warning and gate == "check_rust_file_length.py":
+                if rust_warning and gate == "scripts/check_rust_file_length.py":
                     body = (
                         "import sys\n"
                         "print('Warning mode: tiered budget findings reported')\n"
                         "sys.exit(0)\n"
                     )
-                (scripts / gate).write_text(f"#!{sys.executable}\n{body}")
+                gate_path = root / gate
+                gate_path.parent.mkdir(parents=True, exist_ok=True)
+                gate_path.write_text(f"#!{sys.executable}\n{body}")
             if quick:
                 config = root / ".config/nextest.toml"
                 config.parent.mkdir()
