@@ -1,7 +1,5 @@
 #![allow(
     missing_docs,
-    dead_code,
-    unused_imports,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 #![expect(
@@ -31,7 +29,6 @@ use ignore::{DirEntry, Walk};
 use rayon::prelude::*;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::fmt::Write as FmtWrite;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -146,6 +143,7 @@ impl SimpleIndexerConfig {
     }
 
     /// Toggles whether hidden directories (prefix `.`) are ignored.
+    #[cfg(test)]
     fn ignore_hidden(mut self, ignore_hidden: bool) -> Self {
         self.ignore_hidden = ignore_hidden;
         self
@@ -243,11 +241,13 @@ impl SimpleIndexer {
     }
 
     /// Replace the storage backend used to persist index entries.
+    #[cfg(test)]
     fn with_storage(self, storage: Arc<dyn IndexStorage>) -> Self {
         Self { storage, ..self }
     }
 
     /// Replace the traversal filter used to decide which files and directories are indexed.
+    #[cfg(test)]
     fn with_filter(self, filter: Arc<dyn TraversalFilter>) -> Self {
         Self { filter, ..self }
     }
@@ -294,6 +294,7 @@ impl SimpleIndexer {
     }
 
     /// Index a single file.
+    #[cfg(test)]
     fn index_file(&mut self, file_path: &Path) -> Result<()> {
         let cache_key = file_path.to_string_lossy().into_owned();
 
@@ -584,6 +585,7 @@ impl SimpleIndexer {
     }
 
     /// Find files by name pattern.
+    #[cfg(test)]
     fn find_files(&self, pattern: &str) -> Result<Vec<String>> {
         let regex = Regex::new(pattern)?;
         let mut results = Vec::with_capacity(self.index_cache.len());
@@ -600,6 +602,7 @@ impl SimpleIndexer {
 
     /// Get all indexed files without pattern matching.
     /// This is more efficient than using find_files(".*").
+    #[cfg(test)]
     fn all_files(&self) -> Vec<String> {
         let mut files = self.index_cache.keys().cloned().collect::<Vec<_>>();
         files.sort_unstable();
@@ -607,7 +610,10 @@ impl SimpleIndexer {
     }
 
     /// Get file content with line numbers.
+    #[cfg(test)]
     fn get_file_content(&self, file_path: &str, start_line: Option<usize>, end_line: Option<usize>) -> Result<String> {
+        use std::fmt::Write as _;
+
         let content = fs::read_to_string(file_path)?;
         let start = start_line.unwrap_or(1).max(1);
         let end = end_line.unwrap_or(usize::MAX);
@@ -818,6 +824,7 @@ impl SimpleIndexer {
             .retain(|path, _| !Path::new(path).starts_with(dir_path) || self.index_cache.contains_key(path.as_str()));
     }
 
+    #[cfg(test)]
     fn apply_snapshot_file_update(
         &mut self,
         cache_key: String,
