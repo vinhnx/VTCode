@@ -25,7 +25,7 @@
 
 ## Gotchas
 
-- Linux sandbox code never compiles on macOS, so every `unsafe` block there needs its own `// SAFETY:` comment plus a `#[allow(unsafe_code, reason = ...)]`, and seccomp `syscall_number` mappings must stay in sync with `BLOCKED_SYSCALLS`.
+- Linux sandbox code never compiles on macOS, so every `unsafe` block there needs its own `// SAFETY:` comment plus a `#[allow(unsafe_code, reason = ...)]`, and seccomp `syscall_number` mappings must stay in sync with `BLOCKED_SYSCALLS`. Never delete items as "unused" on a macOS-only signal (`SeccompProfile` accessors, `PathBuf` test imports): gate them `#[cfg(target_os = "linux")]` and verify with a real Linux check.
 - Windows-only `command_safety` DB builders are never compiled by Linux CI, so cross-check them with `cargo check --target x86_64-pc-windows-msvc`.
 - `split_shell_segments` rejects `\;` even though bash reads it literally: PowerShell uses `^` to escape, so `\;` hides `;` command chaining from this host-agnostic validator.
 - Keep `exec_policy_command_validation` fuzzing and traversal/symlink regressions aligned with containment or validation changes.

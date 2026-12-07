@@ -195,6 +195,37 @@ impl SeccompProfile {
         self
     }
 
+    /// Syscalls this profile blocks outright.
+    ///
+    /// Only the Linux launcher reads this; elsewhere the profile is opaque so
+    /// the accessor is absent rather than dead.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub(crate) fn blocked_syscalls(&self) -> &[String] {
+        &self.blocked_syscalls
+    }
+
+    /// Whether new namespace creation is permitted.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub(crate) fn allow_namespaces(&self) -> bool {
+        self.allow_namespaces
+    }
+
+    /// Whether network socket creation is permitted.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub(crate) fn allow_network_sockets(&self) -> bool {
+        self.allow_network_sockets
+    }
+
+    /// Whether the profile is log-only (no filter installed).
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub(crate) fn log_only(&self) -> bool {
+        self.log_only
+    }
+
     /// Check if a syscall is blocked by this profile.
     #[inline]
     #[must_use]

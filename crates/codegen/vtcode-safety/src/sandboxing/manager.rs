@@ -366,6 +366,8 @@ fn os_string_to_arg(value: OsString) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use std::path::PathBuf;
 
     #[test]
     fn test_no_sandbox_for_full_access() {
