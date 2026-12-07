@@ -421,6 +421,7 @@ mod tests {
                     summary: None,
                     preview: "assistant: reviewing the workspace".to_string(),
                     transcript_path: None,
+                    session_id: None,
                 },
                 crate::tui::core_tui::types::LocalAgentEntry {
                     program_status: vtcode_commons::program_status::ProgramState::Idle,
@@ -434,6 +435,7 @@ mod tests {
                     summary: None,
                     preview: "waiting for output".to_string(),
                     transcript_path: None,
+                    session_id: None,
                 },
             ])
             .context_info("Ready")
@@ -468,6 +470,7 @@ mod tests {
                 summary: None,
                 preview: "thinking: Inspecting the diff carefully".to_string(),
                 transcript_path: None,
+                session_id: None,
             }])
             .context_info("Ready")
             .render(area, &mut buf);

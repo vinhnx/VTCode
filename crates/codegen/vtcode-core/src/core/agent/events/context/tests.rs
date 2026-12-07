@@ -66,7 +66,7 @@ fn native_delegation_status_is_captured_only_for_its_recorded_parent() {
     let output = json!({
         "id":"agent-1", "session_id":"child", "parent_thread_id":"parent", "agent_name":"reviewer", "display_label":"Review", "description":"Check storage", "source":"builtin", "status":"running", "background":true, "depth":1, "created_at":"2026-10-03T00:00:00Z", "updated_at":"2026-10-03T00:00:01Z",
     });
-    let event = tracker.delegation_status_event("call", "agent", &output).unwrap();
+    let event = tracker.delegation_status_events("call", "agent", &output).pop().unwrap();
     let ThreadEvent::ItemCompleted(completed) = event else {
         panic!("status event expected")
     };
@@ -78,19 +78,68 @@ fn native_delegation_status_is_captured_only_for_its_recorded_parent() {
         panic!("harness status expected")
     };
     assert_eq!(status.status.as_deref(), Some("running"));
-    assert!(tracker.delegation_status_event("call", "exec_command", &output).is_none());
+    assert!(tracker.delegation_status_events("call", "exec_command", &output).is_empty());
     assert!(
         tracker
-            .delegation_status_event("call", "agent", &json!({"session_id":"child"}))
-            .is_none()
+            .delegation_status_events("call", "agent", &json!({"session_id":"child"}))
+            .is_empty()
     );
     let mut unrelated = output.clone();
     unrelated["parent_thread_id"] = json!("unrelated");
-    assert!(tracker.delegation_status_event("call", "agent", &unrelated).is_none());
+    assert!(tracker.delegation_status_events("call", "agent", &unrelated).is_empty());
     assert!(
         tracker
-            .delegation_status_event("wait", "agent", &json!({"completed":true,"entry":output}))
-            .is_some()
+            .delegation_status_events("wait", "agent", &json!({"completed":true,"entry":output}))
+            .len()
+            == 1
+    );
+}
+
+#[test]
+fn send_input_broadcast_emits_one_status_per_delivered_child() {
+    let mut tracker = ExecutionContextTracker::default();
+    tracker.begin("parent", "turn", "Message workers", InputOrigin::User);
+    let output = json!({
+        "delivered": 2, "failed": 1,
+        "results": [
+            {"id":"a","session_id":"child-a","display_label":"Server","delivery":"live","status":"running"},
+            {"id":"missing","error":"Unknown subagent id missing"},
+            {"id":"b","session_id":"child-b","display_label":"Desktop","delivery":"started","status":"queued"},
+        ],
+    });
+
+    let events = tracker.delegation_status_events("call", "agent", &output);
+
+    let summary = events
+        .into_iter()
+        .map(|event| {
+            let ThreadEvent::ItemCompleted(completed) = event else {
+                panic!("status event expected")
+            };
+            let context = completed.item.context.unwrap();
+            let ThreadItemDetails::Harness(status) = completed.item.details else {
+                panic!("harness status expected")
+            };
+            assert_eq!(context.parent_actor_id.as_deref(), Some("parent"));
+            (completed.item.id, context.actor_id, status.message, status.status)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        summary,
+        [
+            (
+                "call:delegated-agent:a".to_string(),
+                "child-a".to_string(),
+                Some("Messaged Server (live)".to_string()),
+                Some("running".to_string())
+            ),
+            (
+                "call:delegated-agent:b".to_string(),
+                "child-b".to_string(),
+                Some("Messaged Desktop (started)".to_string()),
+                Some("queued".to_string())
+            ),
+        ]
     );
 }
 

@@ -61,6 +61,9 @@ pub(crate) struct InspectorState {
     pub(super) selected_output_id: Option<String>,
     pub(super) output_viewer: Option<output_viewer::OutputViewer>,
     pub(super) output_viewer_trigger_focus: RefCell<HashMap<String, FocusHandle>>,
+    /// Utilities sub-tab, the shared local-agents list, and the read-only
+    /// child transcript viewer.
+    pub(super) subagents: subagents::SubagentsState,
 }
 
 impl InspectorState {
@@ -102,6 +105,7 @@ impl InspectorState {
             selected_output_id: None,
             output_viewer: None,
             output_viewer_trigger_focus: RefCell::new(HashMap::new()),
+            subagents: subagents::SubagentsState::default(),
         }
     }
 }

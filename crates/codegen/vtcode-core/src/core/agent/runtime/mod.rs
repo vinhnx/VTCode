@@ -464,6 +464,12 @@ impl AgentRuntime {
         self.steering.take_receiver()
     }
 
+    /// Remove admitted follow-ups that never reached model-facing history.
+    /// See [`RuntimeSteering::take_unapplied_follow_up_texts`].
+    pub fn take_unapplied_follow_up_texts(&mut self) -> Vec<String> {
+        self.steering.take_unapplied_follow_up_texts()
+    }
+
     /// Borrow the session state and steering controller mutably at the same time.
     pub fn split_mut(&mut self) -> (&mut AgentSessionState, &mut RuntimeSteering) {
         (&mut self.state, &mut self.steering)
@@ -480,6 +486,9 @@ impl AgentRuntime {
     pub fn run_until_idle(&mut self) -> Option<String> {
         let intent = self.steering.pop_follow_up_intent()?;
         let (intent_id, input, provenance) = intent.into_parts_with_provenance();
+        // New input reopens the task: a run that already reached completion
+        // must answer it instead of breaking on the stale completion flag.
+        self.state.is_completed = false;
         match provenance {
             FollowUpProvenance::UserInput => {
                 self.state.add_user_message_with_intent(input.clone(), Some(intent_id.clone()));

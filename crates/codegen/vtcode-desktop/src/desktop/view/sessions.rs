@@ -793,6 +793,7 @@ impl DesktopView {
         self.session_load.live_output_spools.clear();
         self.inspector.output_viewer = None;
         self.inspector.output_viewer_trigger_focus.borrow_mut().clear();
+        self.inspector.subagents.reset();
         self.session_load.output_page_pending = None;
         self.session_load.output_page_task = None;
         self.session_load.output_page_error = None;

@@ -357,8 +357,8 @@ impl HarnessEventEmitter {
             .context
             .lock()
             .map_err(|error| anyhow::anyhow!("execution context lock poisoned: {error}"))?
-            .delegation_status_event(call_item_id, tool_name, output);
-        if let Some(event) = delegation {
+            .delegation_status_events(call_item_id, tool_name, output);
+        for event in delegation {
             self.emit_single(event)?;
         }
         let tracker = self

@@ -36,6 +36,7 @@ fn open_drawer(session: &mut Session) {
             summary: Some("Reviewing the workspace".to_string()),
             preview: "assistant: reviewing the workspace".to_string(),
             transcript_path: None,
+            session_id: None,
         }],
     });
 }

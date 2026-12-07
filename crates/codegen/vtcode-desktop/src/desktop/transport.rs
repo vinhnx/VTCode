@@ -78,6 +78,7 @@ pub(crate) enum BackendEvent {
     TurnQueueStatus(Value),
     TurnSteerResult(Value),
     UiProgress(Value),
+    Subagents(protocol::SubagentsChanged),
     UpdateInstallProgress(protocol::UpdateInstallState),
     Exited {
         status: Option<i32>,
@@ -546,6 +547,10 @@ fn decode_frame(
             protocol::method::TURN_QUEUE_STATUS => Ok(Some(BackendEvent::TurnQueueStatus(params))),
             protocol::method::TURN_STEER_RESULT => Ok(Some(BackendEvent::TurnSteerResult(params))),
             protocol::method::UI_PROGRESS => Ok(Some(BackendEvent::UiProgress(params))),
+            protocol::method::SUBAGENTS_CHANGED => serde_json::from_value::<protocol::SubagentsChanged>(params)
+                .map(BackendEvent::Subagents)
+                .map(Some)
+                .map_err(|_error| ProtocolDecodeError),
             protocol::method::UPDATE_INSTALL_PROGRESS => serde_json::from_value::<protocol::UpdateInstallState>(params)
                 .map(BackendEvent::UpdateInstallProgress)
                 .map(Some)

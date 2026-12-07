@@ -254,18 +254,6 @@ pub struct SpawnBackgroundSubprocessRequest {
     pub max_turns: Option<usize>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct SendInputRequest {
-    #[serde(rename = "id")]
-    pub target: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-    #[serde(default)]
-    pub items: Vec<SubagentInputItem>,
-    #[serde(default)]
-    pub interrupt: bool,
-}
-
 // ─── Internal Records ───────────────────────────────────────────────────────
 
 pub struct ChildRecord {
@@ -304,10 +292,14 @@ pub struct ChildRecord {
     /// so grandchildren spawned by this child remain reachable for the child's
     /// lifetime.
     pub(crate) child_controller: Option<Arc<super::SubagentController>>,
+    /// Live steering channel and unconfirmed input for the current run.
+    pub(crate) live: super::messaging::LiveInbox,
 }
 
 pub(crate) struct ChildRunRequest {
     pub(crate) prompt: String,
+    /// Receiver half of the run's live steering channel.
+    pub(crate) steering: tokio::sync::mpsc::UnboundedReceiver<crate::core::agent::steering::SteeringMessage>,
     pub(crate) max_turns: Option<usize>,
     pub(crate) model_override: Option<String>,
     pub(crate) reasoning_override: Option<String>,
@@ -411,12 +403,31 @@ impl ChildRecord {
         }
     }
 
+    /// Close the live channel and move input steered into an unfinished run
+    /// back to the front of the queue. A no-op after a normal finalize.
+    pub(crate) fn requeue_unconfirmed_live_input(&mut self) {
+        self.live.close_run();
+        let steered = self.live.take_unconfirmed();
+        super::messaging::requeue_front(&mut self.queued_prompts, steered.into_iter());
+    }
+
+    /// Undelivered input this child holds: queued plus live-but-unconfirmed.
+    #[must_use]
+    pub(crate) fn pending_input_len(&self) -> usize {
+        self.queued_prompts.len() + self.live.unconfirmed_len()
+    }
+
     pub(crate) fn dequeue_run(&mut self) -> Option<ChildRunRequest> {
+        // Input steered into a run that never finalized (abort, panic) was
+        // never durably applied; it goes ahead of anything queued later.
+        self.requeue_unconfirmed_live_input();
         let prompt = self.queued_prompts.pop_front()?;
         self.status = SubagentStatus::Running;
         self.updated_at = Utc::now();
+        let steering = self.live.open_run();
         Some(ChildRunRequest {
             prompt,
+            steering,
             max_turns: self.max_turns,
             model_override: self.model_override.clone(),
             reasoning_override: self.reasoning_override.clone(),
@@ -426,8 +437,16 @@ impl ChildRecord {
     /// Apply execution result to the record state. Returns whether the child
     /// still has queued work and should continue looping.
     pub(crate) fn apply_result(&mut self, execute: anyhow::Result<ChildRunResult>) -> bool {
+        self.live.close_run();
+        let steered = self.live.take_unconfirmed();
         match execute {
-            Ok(result) => {
+            Ok(mut result) => {
+                // The run's history is kept: only input it never applied needs
+                // redelivery.
+                super::messaging::requeue_front(
+                    &mut self.queued_prompts,
+                    std::mem::take(&mut result.undelivered_inputs).into_iter(),
+                );
                 self.status = if result.outcome.is_success() {
                     SubagentStatus::Completed
                 } else {
@@ -446,6 +465,9 @@ impl ChildRecord {
                 self.stored_messages = result.messages;
             }
             Err(error) => {
+                // A failed run's history is discarded, so everything steered
+                // into it must be delivered again.
+                super::messaging::requeue_front(&mut self.queued_prompts, steered.into_iter());
                 self.status = SubagentStatus::Failed;
                 self.summary = None;
                 self.error = Some(error.to_string());
@@ -593,4 +615,6 @@ pub struct ChildRunResult {
     pub(crate) summary: String,
     pub(crate) outcome: TaskOutcome,
     pub(crate) transcript_path: Option<PathBuf>,
+    /// Steered input the run accepted but never applied to its history.
+    pub(crate) undelivered_inputs: Vec<String>,
 }

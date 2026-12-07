@@ -309,6 +309,19 @@ impl RuntimeSteering {
         self.in_flight_follow_up_intents.clear();
     }
 
+    /// Remove and return every admitted follow-up that has not reached
+    /// model-facing history yet (primary FIFO, overflow park, recovered slot),
+    /// oldest first. In-flight intents are already in history and stay put.
+    /// Used when a run ends so an embedding owner can redeliver the inputs.
+    pub fn take_unapplied_follow_up_texts(&mut self) -> Vec<String> {
+        self.queued_follow_up_inputs
+            .drain(..)
+            .chain(self.overflow_follow_up_inputs.drain(..))
+            .chain(self.recovered_follow_up.take())
+            .map(|intent| intent.into_parts().1)
+            .collect()
+    }
+
     pub fn clear_pending_follow_up_inputs(&mut self) {
         self.queued_follow_up_inputs.clear();
         self.overflow_follow_up_inputs.clear();

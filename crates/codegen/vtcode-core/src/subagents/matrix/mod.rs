@@ -299,14 +299,7 @@ impl SubagentController {
                 // Block new discovery before inspecting its reserved permits,
                 // including when restoring a matrix into a warm session.
                 self.matrix.executing.store(true, Ordering::Release);
-                if self.admission.available_permits()
-                    != self
-                        .config
-                        .vt_cfg
-                        .subagents
-                        .max_concurrent
-                        .min(vtcode_config::subagents::SUBAGENT_HARD_CONCURRENCY_LIMIT)
-                {
+                if self.admission.available_permits() != self.config.vt_cfg.subagents.effective_max_concurrent() {
                     self.matrix.update_execution_admission(&state);
                     bail!("wait for discovery workers to stop before matrix dispatch");
                 }

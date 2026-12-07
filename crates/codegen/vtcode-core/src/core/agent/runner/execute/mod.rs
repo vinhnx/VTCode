@@ -921,6 +921,7 @@ impl AgentRunner {
                     &format!("{err:#}"),
                     runtime.state.stats.turns_executed.max(1),
                 );
+                *self.undelivered_follow_ups.lock() = runtime.take_unapplied_follow_up_texts();
                 *self.steering_receiver.lock() = runtime.take_steering_receiver();
                 Err(err)
             }

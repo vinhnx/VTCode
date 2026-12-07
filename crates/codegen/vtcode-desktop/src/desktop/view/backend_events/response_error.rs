@@ -22,6 +22,10 @@ impl DesktopView {
             self.fail_history_page(error, cx);
             return;
         }
+        if method == protocol::method::SUBAGENT_HISTORY {
+            self.fail_subagent_history(error, cx);
+            return;
+        }
         if self.session_load.session_request == Some(method) {
             self.session_load.session_request = None;
         }

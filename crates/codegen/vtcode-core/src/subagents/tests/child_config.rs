@@ -51,14 +51,17 @@ async fn subagent_restart_at_cap_waits_for_aborted_launch_before_restarting() {
         for message in ["Inspect source.rs", "Also inspect the second input"] {
             let waiting = controller
                 .send_input(SendInputRequest {
-                    target: "existing".into(),
+                    target: Some("existing".into()),
+                    targets: vec![],
                     message: Some(message.into()),
                     items: vec![],
                     interrupt: false,
                 })
                 .await
                 .unwrap();
-            assert_eq!(waiting.status, SubagentStatus::Waiting);
+            let entry = &waiting.results[0];
+            assert_eq!(entry.delivery, Some(SendInputDelivery::Queued), "no live run: input waits in the queue");
+            assert_eq!(entry.status, Some(SubagentStatus::Running), "queued input must not mislabel a running child");
             assert_eq!(controller.admission.available_permits(), 0);
         }
 
@@ -66,23 +69,25 @@ async fn subagent_restart_at_cap_waits_for_aborted_launch_before_restarting() {
             .await
             .expect("resuming a waiting child must not wait for its active launch")
             .unwrap();
-        assert_eq!(resumed.status, SubagentStatus::Waiting);
+        assert_eq!(resumed.status, SubagentStatus::Running);
         assert_eq!(controller.state.read().await.children["existing"].queued_prompts.len(), 2);
         assert_eq!(controller.admission.available_permits(), 0);
 
         let restarted = if interrupt {
             controller
                 .send_input(SendInputRequest {
-                    target: "existing".into(),
+                    target: Some("existing".into()),
+                    targets: vec![],
                     message: Some("Inspect source.rs".into()),
                     items: vec![],
                     interrupt: true,
                 })
                 .await
+                .map(|_| ())
         } else {
             controller.close("existing").await.unwrap();
             assert_eq!(controller.admission.available_permits(), 1, "close must finish releasing the owned launch");
-            controller.resume("existing").await
+            controller.resume("existing").await.map(|_| ())
         };
         // Stop the replacement before it can execute provider work.
         controller.close("existing").await.unwrap();
@@ -155,15 +160,17 @@ async fn matrix_active_admission_rejects_child_resume_and_input_without_mutation
     );
     controller.matrix.executing.store(true, Ordering::Release);
     for result in [
-        controller.resume("existing").await,
+        controller.resume("existing").await.map(|_| ()),
         controller
             .send_input(SendInputRequest {
-                target: "existing".into(),
+                target: Some("existing".into()),
+                targets: vec![],
                 message: Some("Inspect source.rs".into()),
                 items: vec![],
                 interrupt: false,
             })
-            .await,
+            .await
+            .map(|_| ()),
     ] {
         assert!(result.unwrap_err().to_string().contains("scheduler-owned workers"));
     }

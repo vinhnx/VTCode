@@ -166,6 +166,8 @@ pub struct AgentRunner {
 
     /// Receiver for steering messages (e.g., stop, pause)
     steering_receiver: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>>,
+    /// Follow-ups admitted during the last run that never reached history.
+    undelivered_follow_ups: Mutex<Vec<String>>,
     /// Optional restricted tool definitions used instead of the default registry projection.
     tool_definitions_override: RwLock<Option<Vec<uni_provider::ToolDefinition>>>,
     /// Optional argument transformer applied before tool validation/execution.
@@ -445,6 +447,7 @@ impl AgentRunner {
             max_turns,
             loop_detector: Mutex::new(loop_detector),
             steering_receiver: Mutex::new(steering_receiver),
+            undelivered_follow_ups: Mutex::new(Vec::new()),
             tool_definitions_override: RwLock::new(None),
             tool_arg_transform: None,
             local_tools_only: false,
@@ -475,6 +478,18 @@ impl AgentRunner {
     /// Snapshot the runner-owned conversation messages for archive persistence.
     pub fn session_messages(&self) -> Vec<crate::llm::provider::Message> {
         self.thread_handle.messages()
+    }
+
+    /// Take back the steering receiver after a run so an embedding owner can
+    /// drain steers that arrived after the final poll.
+    pub fn take_steering_receiver(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>> {
+        self.steering_receiver.lock().take()
+    }
+
+    /// Take follow-ups the last run admitted but never applied to history,
+    /// oldest first, so the owner can redeliver them exactly once.
+    pub fn take_undelivered_follow_ups(&self) -> Vec<String> {
+        std::mem::take(&mut *self.undelivered_follow_ups.lock())
     }
 
     /// Clone the underlying thread handle so callers can capture snapshots.

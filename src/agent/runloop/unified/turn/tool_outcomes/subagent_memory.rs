@@ -221,14 +221,9 @@ pub(super) fn merge_subagent_completion_into_memory(
     tool_name: &str,
     output: &serde_json::Value,
 ) -> Result<()> {
-    if !matches!(
-        tool_name,
-        tool_names::SPAWN_AGENT
-            | tool_names::SEND_INPUT
-            | tool_names::WAIT_AGENT
-            | tool_names::RESUME_AGENT
-            | tool_names::CLOSE_AGENT
-    ) {
+    // The canonical `agent` tool and its legacy aliases all return child
+    // entries; background subprocess entries are filtered by shape below.
+    if !vtcode_core::subagents::is_subagent_tool(tool_name) {
         return Ok(());
     }
 

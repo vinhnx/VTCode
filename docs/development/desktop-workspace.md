@@ -310,7 +310,8 @@ context inspector start collapsed on each launch; stored pane widths are retaine
 Choose **Utilities** in the context inspector for a compact workspace summary. Changes shows the current
 session's addition/deletion totals and opens the existing Changes view. Recent activity shows running,
 completed, failed, and other counts from the same bounded live/restored activity projection used by Activity.
-These are tool-event counts, not a subagent roster; subagent status is not exposed by the desktop protocol.
+These are tool-event counts. The **Subagents** tab mirrors the CLI local-agents list (`session/subagents`).
+Its **View transcript** opens a read-only child transcript (`session/subagent/history`); Escape closes it.
 Draft Sources lists files attached to the next message. Activate a source to open its current workspace
 file (images in the built-in viewer, everything else externally), use the plus button to attach files through
 the native picker, or browse the Files view. Sending or

@@ -245,6 +245,7 @@ mod startup_interaction;
 mod steer_ack;
 mod stop_signal;
 mod storage;
+mod subagents;
 mod terminal_pump;
 mod turn_queue;
 mod turn_undo;

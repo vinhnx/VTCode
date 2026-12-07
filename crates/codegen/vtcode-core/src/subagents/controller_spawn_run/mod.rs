@@ -30,6 +30,7 @@ use super::*;
 
 mod background;
 mod isolation;
+mod send_input;
 
 use isolation::{SpawnTarget, ensure_isolation_supported};
 
@@ -215,52 +216,6 @@ impl SubagentController {
             request.reasoning_effort,
         )
         .await
-    }
-
-    /// Sends additional input to a running or queued subagent.
-    pub async fn send_input(&self, request: SendInputRequest) -> Result<SubagentStatusEntry> {
-        self.ensure_ordinary_delegation_allowed()?;
-        let prompt = request_prompt(request.message.as_deref(), &request.items)
-            .ok_or_else(|| anyhow!("send_input requires a message or items"))?;
-
-        let maybe_restart = {
-            let mut state = self.state.write().await;
-            let record = state
-                .children
-                .get_mut(&request.target)
-                .ok_or_else(|| anyhow!("Unknown subagent id {}", request.target))?;
-
-            if record.status == SubagentStatus::Closed || record.closing {
-                bail!("Subagent {} is closed", request.target);
-            }
-
-            record.updated_at = Utc::now();
-            record.last_prompt = Some(prompt.clone());
-
-            if request.interrupt {
-                if let Some(handle) = record.handle.as_ref() {
-                    handle.abort();
-                }
-                record.status = SubagentStatus::Queued;
-                record.queued_prompts.clear();
-                record.queued_prompts.push_back(prompt.clone());
-                true
-            } else if !record.status.is_terminal() {
-                record.status = SubagentStatus::Waiting;
-                record.queued_prompts.push_back(prompt.clone());
-                false
-            } else {
-                record.status = SubagentStatus::Queued;
-                record.queued_prompts.push_back(prompt.clone());
-                true
-            }
-        };
-
-        if maybe_restart {
-            self.restart_child(&request.target).await?;
-        }
-
-        self.status_for(&request.target).await
     }
 
     /// Resumes a closed or errored subagent and its descendants by re-queuing
@@ -762,7 +717,7 @@ impl SubagentController {
         {
             let state = self.state.read().await;
             let active = state.children.values().filter(|record| !record.status.is_terminal()).count();
-            let cap = self.config.vt_cfg.subagents.max_concurrent.min(SUBAGENT_HARD_CONCURRENCY_LIMIT);
+            let cap = self.config.vt_cfg.subagents.effective_max_concurrent();
             if active >= cap {
                 bail!("Subagent concurrency limit reached (max_concurrent={cap})");
             }
@@ -848,6 +803,7 @@ impl SubagentController {
             notify,
             worktree_path,
             child_controller: None,
+            live: Default::default(),
         };
         state.children.insert(id.clone(), entry);
         drop(state);
@@ -889,7 +845,7 @@ impl SubagentController {
         Ok(())
     }
 
-    async fn restart_child(&self, target: &str) -> Result<()> {
+    pub(super) async fn restart_child(&self, target: &str) -> Result<()> {
         let mut pending = self.shutdown_handles.lock().await;
         let finishing_handle = {
             let mut state = self.state.write().await;

@@ -67,7 +67,8 @@ async fn close_retains_child_handle_after_timeout() {
     assert!(controller.state.read().await.children["child"].closing);
     let error = controller
         .send_input(SendInputRequest {
-            target: "child".into(),
+            target: Some("child".into()),
+            targets: vec![],
             message: Some("new work".into()),
             items: vec![],
             interrupt: true,
@@ -101,20 +102,17 @@ async fn cancelled_restart_keeps_the_previous_launch_owned() {
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let handle = tokio::spawn(async move {
         let _ = entered_tx.send(());
+        // The tearing-down launch exits once released.
         let _ = release_rx.recv();
-        std::future::pending::<()>().await;
     });
     entered_rx.await.expect("child entered");
+    // A terminal child whose launch is still tearing down: `send_input`
+    // relaunches it, and the restart must wait for the old launch first.
     let mut record =
-        test_child_record("child", "child-session", "parent-session", &spec, SubagentStatus::Running, 1, None);
+        test_child_record("child", "child-session", "parent-session", &spec, SubagentStatus::Completed, 1, None);
     record.handle = Some(handle);
     controller.state.write().await.children.insert("child".into(), record);
-    let request = SendInputRequest {
-        target: "child".into(),
-        message: Some("new work".into()),
-        items: vec![],
-        interrupt: true,
-    };
+    let request = SendInputRequest::to("child", "new work");
     assert!(
         tokio::time::timeout(Duration::from_millis(250), controller.send_input(request))
             .await
@@ -555,6 +553,7 @@ async fn wait_returns_first_terminal_child() {
                     notify: Arc::new(Notify::new()),
                     worktree_path: None,
                     child_controller: None,
+                    live: Default::default(),
                 },
             );
         }

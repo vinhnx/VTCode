@@ -47,3 +47,18 @@ pub(crate) const CHILD_BLOCKED_BACKGROUND_TOOL_NAMES: &[&str] = &[tools::SPAWN_B
 
 pub(crate) const NON_MUTATING_TOOL_PREFIXES: &[&str] =
     &[tools::CODE_SEARCH, tools::LIST_SKILLS, tools::LOAD_SKILL_RESOURCE];
+
+/// Most children one `send_input` call may address.
+pub(crate) const MAX_SEND_INPUT_TARGETS: usize = 16;
+/// Largest message one `send_input` call may deliver, in bytes.
+pub(crate) const MAX_SEND_INPUT_BYTES: usize = 32 * 1024;
+/// Most inputs one child holds: queued plus everything steered into its
+/// current run. Must stay below the runtime follow-up capacity
+/// (`MAX_QUEUED_FOLLOW_UP_INTENTS`), which never releases applied intents
+/// within a run.
+pub(crate) const MAX_QUEUED_SUBAGENT_INPUTS: usize = 32;
+/// How long an interrupted child may take to honor a graceful stop before its
+/// run is aborted. Long tool calls only observe the stop at their boundary.
+pub(crate) const SUBAGENT_INTERRUPT_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
+const _: () = assert!(MAX_QUEUED_SUBAGENT_INPUTS < crate::core::agent::steering::MAX_QUEUED_FOLLOW_UP_INTENTS);

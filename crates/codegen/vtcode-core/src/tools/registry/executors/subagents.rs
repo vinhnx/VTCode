@@ -8,6 +8,34 @@ use serde_json::{Value, json};
 use std::future::Future;
 use std::sync::Arc;
 
+/// Arguments `send_input` reads; every other key is validated against the
+/// unified `agent` schema by [`drop_sibling_agent_fields`].
+const SEND_INPUT_FIELDS: &[&str] = &["id", "ids", "message", "items", "interrupt"];
+
+/// Drop unified `agent` schema keys that belong to other actions. Models often
+/// echo sibling fields (`timeout_ms`, `background`, ...) on a `send_input`
+/// call; they do not apply, while keys outside the schema still reach
+/// `SendInputRequest` and are rejected as unknown.
+fn drop_sibling_agent_fields(args: &mut Value) {
+    static SIBLING_FIELDS: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+        vtcode_utility_tool_specs::agent_parameters()["properties"]
+            .as_object()
+            .map(|properties| {
+                properties
+                    .keys()
+                    .filter(|key| !SEND_INPUT_FIELDS.contains(&key.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    });
+    if let Some(object) = args.as_object_mut() {
+        for key in SIBLING_FIELDS.iter() {
+            drop(object.remove(key));
+        }
+    }
+}
+
 impl ToolRegistry {
     fn require_subagent_controller(&self) -> Result<Arc<crate::subagents::SubagentController>> {
         self.subagent_controller()
@@ -49,8 +77,7 @@ impl ToolRegistry {
     /// Unified `agent` executor: dispatches on `action`
     /// (spawn | spawn_subprocess | send_input | resume | wait | close).
     /// For legacy alias calls that omit `action`, the action is inferred from
-    /// the argument shape: `id` + `message`/`items` implies send_input, `id`
-    /// alone implies resume, otherwise spawn. `wait` and `close` require an
+    /// the argument shape (see [`infer_agent_action`]). `close` requires an
     /// explicit `action` since the schema marks it required.
     #[cfg_attr(
         not(test),
@@ -92,15 +119,7 @@ impl ToolRegistry {
                 .get("action")
                 .and_then(Value::as_str)
                 .map(str::to_ascii_lowercase)
-                .unwrap_or_else(|| {
-                    let has_id = args.get("id").is_some();
-                    let has_input = args.get("message").is_some() || args.get("items").is_some();
-                    match (has_id, has_input) {
-                        (true, true) => "send_input".to_string(),
-                        (true, false) => "resume".to_string(),
-                        _ => "spawn".to_string(),
-                    }
-                });
+                .unwrap_or_else(|| infer_agent_action(&args).to_string());
             if let Some(obj) = args.as_object_mut() {
                 obj.remove("action");
             }
@@ -114,7 +133,7 @@ impl ToolRegistry {
                 "wait" => self.wait_agent_executor(args).await,
                 "close" => self.close_agent_executor(args).await,
                 other => Err(anyhow!(
-                    "agent: unknown action '{other}'. Use action='spawn' (delegate a task), 'spawn_subprocess' (background daemon), 'send_input' (requires id + message), 'resume' (requires id), 'wait' (requires ids), or 'close' (requires id)."
+                    "agent: unknown action '{other}'. Use action='spawn' (delegate a task), 'spawn_subprocess' (background daemon), 'send_input' (requires id or ids, plus message), 'resume' (requires id), 'wait' (requires ids), or 'close' (requires id)."
                 )),
             }
         })
@@ -142,8 +161,9 @@ impl ToolRegistry {
         })
     }
 
-    fn send_input_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
+    fn send_input_executor(&self, mut args: Value) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
+            drop_sibling_agent_fields(&mut args);
             self.execute_subagent_request::<crate::subagents::SendInputRequest, _, _, _>(
                 args,
                 "Invalid send_input arguments",
@@ -233,10 +253,72 @@ impl ToolRegistry {
     }
 }
 
+/// Infer the `agent` action for alias calls that omit it. A payload that
+/// addresses existing children (`id`/`ids`) never falls through to `spawn`, so
+/// a misrouted message cannot launch a new agent whose task is that message.
+fn infer_agent_action(args: &Value) -> &'static str {
+    let has_id = args.get("id").is_some();
+    let has_ids = args.get("ids").is_some();
+    let has_input = args.get("message").is_some() || args.get("items").is_some();
+    match (has_id || has_ids, has_input) {
+        (true, true) => "send_input",
+        (true, false) if has_ids && !has_id => "wait",
+        (true, false) => "resume",
+        (false, _) => "spawn",
+    }
+}
+
 #[cfg(test)]
 mod agent_action_dispatch_tests {
-    use super::ToolRegistry;
+    use super::{SEND_INPUT_FIELDS, ToolRegistry, drop_sibling_agent_fields, infer_agent_action};
     use serde_json::json;
+
+    #[test]
+    fn inferred_action_never_spawns_when_children_are_addressed() {
+        assert_eq!(infer_agent_action(&json!({"ids": ["a", "b"], "message": "hold"})), "send_input");
+        assert_eq!(infer_agent_action(&json!({"id": "a", "message": "hold"})), "send_input");
+        assert_eq!(infer_agent_action(&json!({"ids": ["a"]})), "wait");
+        assert_eq!(infer_agent_action(&json!({"id": "a"})), "resume");
+        assert_eq!(infer_agent_action(&json!({"message": "review src"})), "spawn");
+    }
+
+    #[test]
+    fn send_input_ignores_sibling_agent_fields_but_rejects_foreign_keys() {
+        let mut echoed = json!({
+            "id": "a",
+            "message": "hold",
+            "timeout_ms": null,
+            "background": false,
+            "agent_type": "worker",
+        });
+        drop_sibling_agent_fields(&mut echoed);
+        let request = serde_json::from_value::<crate::subagents::SendInputRequest>(echoed)
+            .expect("fields of other agent actions are tolerated");
+        assert_eq!(request.message.as_deref(), Some("hold"));
+
+        let mut foreign = json!({"agent_ids": ["a"], "message": "hold", "interupt": true});
+        drop_sibling_agent_fields(&mut foreign);
+        let error = serde_json::from_value::<crate::subagents::SendInputRequest>(foreign)
+            .expect_err("keys outside the agent schema are not silently ignored");
+        assert!(error.to_string().contains("agent_ids"), "{error}");
+    }
+
+    #[test]
+    fn send_input_fields_are_part_of_the_agent_schema() {
+        let schema = vtcode_utility_tool_specs::agent_parameters();
+        for field in SEND_INPUT_FIELDS {
+            assert!(schema["properties"].get(*field).is_some(), "{field} missing from agent schema");
+        }
+    }
+
+    #[test]
+    fn send_input_request_rejects_unknown_fields() {
+        let error = serde_json::from_value::<crate::subagents::SendInputRequest>(
+            json!({"agent_ids": ["a"], "message": "hold"}),
+        )
+        .expect_err("unknown fields must not be silently ignored");
+        assert!(error.to_string().contains("agent_ids"));
+    }
 
     /// `agent_executor` must dispatch `action='wait'`/`'close'` to
     /// `wait_agent_executor`/`close_agent_executor`. Both of those validate

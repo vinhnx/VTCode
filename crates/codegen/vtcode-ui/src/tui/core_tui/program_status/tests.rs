@@ -33,6 +33,7 @@ fn child(id: &str, kind: LocalAgentKind, state: ProgramState, updated_at: i64) -
         summary: Some("secret summary".into()),
         preview: "private path".into(),
         transcript_path: None,
+        session_id: None,
     }
 }
 

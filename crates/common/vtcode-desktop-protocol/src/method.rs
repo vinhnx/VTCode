@@ -115,6 +115,11 @@ pub const UPDATE_INSTALL_PROGRESS: &str = "update/installProgress";
 
 /// Transient UI progress for the active desktop session.
 pub const UI_PROGRESS: &str = "session/ui_progress";
+/// Publish the session's local agents (the CLI local-agents view). Coalescable:
+/// each notification carries the full bounded list.
+pub const SUBAGENTS_CHANGED: &str = "session/subagents";
+/// Read a read-only page of a child subagent's transcript.
+pub const SUBAGENT_HISTORY: &str = "session/subagent/history";
 
 /// List applicable setup repairs for the workspace (pure detection, no writes).
 pub const DIAGNOSTICS_CHECKUP: &str = "diagnostics/checkup";

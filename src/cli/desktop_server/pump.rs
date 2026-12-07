@@ -16,6 +16,8 @@ pub(super) fn spawn_session_pump(
         let mut background_active = false;
         let mut activity_active = false;
         let mut activity_blocked = false;
+        // The runloop refreshes local agents every ~2s; publish only changes.
+        let mut published_subagents: Option<protocol::SubagentsChanged> = None;
         while commands_open || events_open {
             tokio::select! {
                 command = commands.recv(), if commands_open => match command {
@@ -66,6 +68,28 @@ pub(super) fn spawn_session_pump(
                             .await
                         {
                             tracing::warn!(target: "vtcode.desktop", error = %error, "failed to publish active primary agent");
+                        }
+                        if let InlineCommand::SetLocalAgents { entries } = &command {
+                            let changed = subagents::subagents_changed(&session_id, entries);
+                            if published_subagents.as_ref() != Some(&changed)
+                                && runtime_is_current(&*state.lock().await, &session_id, generation)
+                            {
+                                match serde_json::to_value(&changed) {
+                                    Ok(params) => {
+                                        if let Err(error) = send_runtime_notification(
+                                            &notifications,
+                                            protocol::method::SUBAGENTS_CHANGED,
+                                            params,
+                                            generation,
+                                        ).await {
+                                            tracing::warn!(target: "vtcode.desktop", %error, "failed to publish subagents");
+                                        } else {
+                                            published_subagents = Some(changed);
+                                        }
+                                    }
+                                    Err(error) => tracing::warn!(target: "vtcode.desktop", %error, "failed to encode subagents"),
+                                }
+                            }
                         }
                         if let Some(view) = host_interaction_from_command(&command) {
                             if let Err(error) = publish_interaction_for_runtime(

@@ -1,8 +1,30 @@
 use super::goal::{goal_live_elapsed_label, goal_state_icon, goal_state_label};
+use super::subagents::UtilitiesTab;
 use super::*;
 
 impl DesktopView {
     pub(super) fn render_utilities(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = self.render_utilities_tabs(cx);
+        let body = match self.inspector.subagents.utilities_tab {
+            UtilitiesTab::Overview => self.render_utilities_overview(cx),
+            UtilitiesTab::Subagents => self.render_subagents_list(cx),
+        };
+        inspector_tab_body()
+            .id("utilities-pane")
+            .lock_scroll_axis()
+            .test_support()
+            .role(gpui_kit::Role::Group)
+            .aria_label(rust_i18n::t!("app.utilities.group_aria").to_string())
+            .track_scroll(&self.utilities_scroll)
+            .overflow_y_scroll()
+            .vertical_scrollbar(&self.utilities_scroll)
+            .p_3()
+            .child(tabs)
+            .child(body)
+            .into_any_element()
+    }
+
+    fn render_utilities_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let workspace = self
             .workspace_file_name()
@@ -30,16 +52,7 @@ impl DesktopView {
         } else {
             counts.summary()
         };
-        inspector_tab_body()
-            .id("utilities-pane")
-            .lock_scroll_axis()
-            .test_support()
-            .role(gpui_kit::Role::Group)
-            .aria_label(rust_i18n::t!("app.utilities.group_aria").to_string())
-            .track_scroll(&self.utilities_scroll)
-            .overflow_y_scroll()
-            .vertical_scrollbar(&self.utilities_scroll)
-            .p_3()
+        div()
             .child(accessible_group_box(
                 "utilities-workspace-group",
                 workspace.clone(),

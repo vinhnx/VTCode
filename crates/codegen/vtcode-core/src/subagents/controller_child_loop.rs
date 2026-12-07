@@ -111,6 +111,7 @@ impl SubagentController {
             let execute = Box::pin(self.run_child_once(
                 child_id,
                 request.prompt,
+                request.steering,
                 request.max_turns,
                 request.model_override,
                 request.reasoning_override,
@@ -196,6 +197,7 @@ impl SubagentController {
         &self,
         child_id: &str,
         prompt: String,
+        steering: tokio::sync::mpsc::UnboundedReceiver<crate::core::agent::steering::SteeringMessage>,
         max_turns: Option<usize>,
         model_override: Option<String>,
         reasoning_override: Option<String>,
@@ -270,7 +272,7 @@ impl SubagentController {
                 reasoning_effort: Some(child_reasoning_effort),
                 verbosity: None,
             },
-            None,
+            Some(steering),
             bootstrap,
             Some(child_cfg.clone()),
         ))
@@ -388,7 +390,18 @@ impl SubagentController {
         let mut task = Task::new(format!("subagent-{}", spec.name), format!("Subagent {}", spec.name), prompt);
         task.instructions = Some(compose_subagent_instructions(&spec, memory_appendix));
 
-        let results = Box::pin(runner.execute_task(&task, &[])).await?;
+        let execute = Box::pin(runner.execute_task(&task, &[])).await;
+        // Close live admission before draining so no parent message can land
+        // in the channel after this point; later sends queue normally.
+        {
+            let mut state = self.state.write().await;
+            if let Some(record) = state.children.get_mut(child_id) {
+                record.live.close_run();
+            }
+        }
+        let mut undelivered_inputs = runner.take_undelivered_follow_ups();
+        undelivered_inputs.extend(messaging::drain_closed_receiver(runner.take_steering_receiver()));
+        let results = execute?;
         let messages = runner.session_messages();
         let transcript_path = persist_child_archive(&archive, &messages, spec.name.as_str()).await?;
 
@@ -401,6 +414,7 @@ impl SubagentController {
             },
             outcome: results.outcome,
             transcript_path,
+            undelivered_inputs,
         })
     }
 }

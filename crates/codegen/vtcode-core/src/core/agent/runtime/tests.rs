@@ -872,3 +872,35 @@ fn update_throttle_reset_restores_initial_state() {
     assert!(throttle.is_first());
     assert!(throttle.should_emit(0, true, 1024, 64));
 }
+
+#[tokio::test]
+async fn follow_up_after_completion_reopens_the_task() {
+    let mut state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    state.is_completed = true;
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut runtime = AgentRuntime::new(state, None, Some(receiver));
+    sender
+        .send(SteeringMessage::FollowUpInput(FollowUpSteer::new("hold builds".to_string())))
+        .expect("follow-up should queue");
+    assert_eq!(runtime.poll_turn_control().await, RuntimeControl::Continue);
+
+    assert_eq!(runtime.run_until_idle().as_deref(), Some("hold builds"));
+    assert!(
+        !runtime.state.is_completed,
+        "a follow-up applied after completion must be answered, not dropped by the completion break"
+    );
+}
+
+#[tokio::test]
+async fn unapplied_follow_ups_are_handed_back_oldest_first_and_in_flight_stays() {
+    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut runtime = AgentRuntime::new(state, None, None);
+    for text in ["applied", "second", "third"] {
+        runtime.try_queue_follow_up_input(text.to_string()).expect("queue has room");
+    }
+    assert_eq!(runtime.run_until_idle().as_deref(), Some("applied"));
+
+    assert_eq!(runtime.take_unapplied_follow_up_texts(), vec!["second".to_string(), "third".to_string()]);
+    assert!(!runtime.has_pending_follow_up_inputs());
+    assert!(runtime.take_unapplied_follow_up_texts().is_empty(), "hand-back is exactly once");
+}

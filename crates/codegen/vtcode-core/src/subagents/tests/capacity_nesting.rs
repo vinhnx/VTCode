@@ -50,6 +50,7 @@ async fn spawn_rejects_fourth_active_subagent() {
                     notify: Arc::new(Notify::new()),
                     worktree_path: None,
                     child_controller: None,
+                    live: Default::default(),
                 },
             );
         }

@@ -465,7 +465,7 @@ delegate to children, but children cannot spawn their own subagents. Set it to `
 child → grandchild), `3` for two levels, and so on. A value of `0` disables delegation entirely (equivalent to
 `subagents.enabled = false`).
 
-Nested delegation is governed by the same depth check that limits the root session: a child agent may call `spawn_agent`
+Nested delegation is governed by the same depth check that limits the root session: a child agent may call `agent action=spawn`
 (and the other `agent` lifecycle actions) only while `depth + 1 <= max_depth` still holds. When the limit is reached the
 child's toolset omits the delegation tools entirely, so the depth gate is enforced both at tool exposure and at spawn
 time.
@@ -722,9 +722,30 @@ Delegated child threads keep their own history. VT Code can continue them with f
 scratch. The runtime exposes `send_input`, `resume_agent`, `wait_agent`, and `close_agent` to the model for this
 purpose.
 
-Interrupt and close wait for the owned launch to stop before its concurrency slot is reused. Follow-up input for an
-active or waiting child stays queued on that launch. A launch rejected at the concurrency cap remains failed and can be
-resumed after a slot becomes available; retry preserves the queued input without duplicating it.
+Close waits for the owned launch to stop before its concurrency slot is reused. A launch rejected at the concurrency
+cap remains failed and can be resumed after a slot becomes available; retry preserves the queued input without
+duplicating it.
+
+#### Messaging children with `send_input`
+
+`agent action=send_input` addresses one child (`id`) or broadcasts to up to 16 (`ids`). Each target is handled
+independently and reports how its message was accepted; acceptance is not a read receipt:
+
+| Delivery | Meaning |
+| --- | --- |
+| `live` | The child is running; the message is steered in at its next turn or tool boundary. |
+| `queued` | The child is between runs or not started; the message runs next, in order. |
+| `started` | The child had finished (or its launch had died); it is relaunched with the message. |
+| `interrupted` | `interrupt=true`: the child stops gracefully, then runs the message ahead of earlier queued input. |
+
+Delivery is exactly once. A steer that races the end of a run, or that the runtime admitted but never applied, is
+requeued at the front of the child's queue. If a run fails or is aborted, everything steered into it is redelivered,
+because that run's history is discarded. A graceful interrupt keeps the partial history. A child that ignores the
+stop for 10 seconds is aborted and relaunched with its queued input.
+
+Unknown or closed targets fail per entry without blocking the others; the call fails only when every target fails.
+Bounds are explicit errors, never silent drops: 16 targets, 32 KiB per message, and 32 undelivered inputs per child.
+A payload that names `id` or `ids` is never inferred as `spawn`.
 
 `wait_agent` blocks the current turn until a child finishes or the timeout expires. It accepts delegated child thread
 ids and managed background subprocess ids (`background-<name>`): launch long-lived helpers with

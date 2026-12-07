@@ -5,6 +5,7 @@ use std::io;
 mod live_events;
 mod session_attention;
 mod setup_completed;
+mod subagents;
 
 #[test]
 fn queue_edit_params_and_result_round_trip() {

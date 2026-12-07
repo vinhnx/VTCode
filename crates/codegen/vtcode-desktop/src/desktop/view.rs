@@ -188,6 +188,7 @@ mod shortcuts;
 mod shortcuts_render;
 mod skills_consent;
 mod storage;
+mod subagents;
 mod submit;
 mod tabs;
 mod terminal_panel;

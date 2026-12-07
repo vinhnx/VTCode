@@ -82,6 +82,7 @@ use webmcp::{DesktopWebmcpRuntime, ensure_session_not_held_elsewhere, start_sess
 mod restore;
 mod secret_store;
 mod storage;
+mod subagents;
 use catalog::{
     active_agent_config, catalog_models, configuration_snapshot, effective_speed_config, listing_matches_workspace,
     sanitize_public_error, update_status_snapshot, workspace_label,

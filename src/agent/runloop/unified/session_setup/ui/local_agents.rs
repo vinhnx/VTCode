@@ -76,6 +76,7 @@ async fn build_local_agent_entries(
                 summary,
                 preview,
                 transcript_path: entry.transcript_path.clone(),
+                session_id: Some(entry.session_id.clone()),
             },
         ));
     }
@@ -114,6 +115,9 @@ async fn build_local_agent_entries(
                 summary: Some(background_local_agent_summary(&entry)),
                 preview,
                 transcript_path: entry.transcript_path.clone().or(entry.archive_path.clone()),
+                // Background subprocesses archive as independent sessions, so
+                // they offer no parent-scoped transcript.
+                session_id: None,
             },
         ));
     }
@@ -134,6 +138,7 @@ async fn build_local_agent_entries(
                 summary: Some(exec_session_summary(&metadata)),
                 preview: snapshot.preview,
                 transcript_path: None,
+                session_id: None,
             },
         ));
     }

@@ -233,61 +233,73 @@ impl ExecutionContextTracker {
     }
 
     /// Preserve native delegation metadata before tool-output compaction.
-    pub fn delegation_status_event(
+    ///
+    /// Status-shaped outputs (`entry` or a bare status entry) yield one event;
+    /// a `send_input` result yields one event per delivered target, keyed by
+    /// child so a broadcast keeps every child's status.
+    pub fn delegation_status_events(
         &self,
         call_item_id: &str,
         tool_name: &str,
         output: &serde_json::Value,
-    ) -> Option<ThreadEvent> {
-        use crate::config::constants::tools;
-        use crate::exec::events::{HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ThreadItem};
-        if !matches!(
-            tool_name,
-            tools::AGENT
-                | tools::SPAWN_AGENT
-                | tools::WAIT_AGENT
-                | tools::RESUME_AGENT
-                | tools::CLOSE_AGENT
-                | tools::SEND_INPUT
-        ) {
-            return None;
+    ) -> Vec<ThreadEvent> {
+        if !crate::subagents::is_subagent_tool(tool_name) {
+            return Vec::new();
+        }
+        let Some(current) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        if let Ok(result) = serde_json::from_value::<crate::subagents::SendInputResult>(output.clone()) {
+            return result
+                .results
+                .into_iter()
+                .filter(|target| target.error.is_none())
+                .filter_map(|target| {
+                    let session_id = target.session_id?;
+                    let status = target.status?;
+                    let label = target.display_label.unwrap_or_else(|| target.id.clone());
+                    let delivery = target.delivery.map_or("delivered", |delivery| delivery.as_str());
+                    delegation_event(
+                        current,
+                        format!("{call_item_id}:delegated-agent:{}", target.id),
+                        DelegationFields {
+                            message: format!("Messaged {label} ({delivery})"),
+                            task_id: target.id,
+                            session_id,
+                            parent_thread_id: current.actor_id.clone(),
+                            status: status.as_str(),
+                            timestamp: chrono::Utc::now().to_rfc3339(),
+                        },
+                    )
+                })
+                .collect();
         }
         let value = output.get("entry").unwrap_or(output);
-        let entry: crate::subagents::SubagentStatusEntry = serde_json::from_value(value.clone()).ok()?;
-        let current = self.current.as_ref()?;
-        if entry.session_id.is_empty()
-            || entry.session_id.len() > MAX_EXEC_ID_BYTES
-            || entry.parent_thread_id != current.actor_id
-        {
-            return None;
+        let Ok(entry) = serde_json::from_value::<crate::subagents::SubagentStatusEntry>(value.clone()) else {
+            return Vec::new();
+        };
+        if entry.parent_thread_id != current.actor_id {
+            return Vec::new();
         }
-        let item: HarnessEventItem = serde_json::from_value(serde_json::json!({
-            "event": HarnessEventKind::DelegatedAgentStatus,
-            "message": format!("Delegated {}: {}", entry.display_label, entry.description),
-            "task_id": entry.id,
-            "session_id": entry.session_id,
-            "status": entry.status.as_str(),
-        }))
-        .ok()?;
-        Some(ThreadEvent::ItemCompleted(ItemCompletedEvent {
-            item: ThreadItem {
-                id: format!("{call_item_id}:delegated-agent"),
-                context: Some(Box::new(ItemContext {
-                    task_id: current.task_id.clone(),
-                    turn_id: current.turn_id.clone(),
-                    actor_id: entry.session_id,
-                    parent_actor_id: Some(entry.parent_thread_id),
-                    timestamp: entry.updated_at.to_rfc3339(),
-                    activity: None,
-                })),
-                details: ThreadItemDetails::Harness(Box::new(item)),
+        delegation_event(
+            current,
+            format!("{call_item_id}:delegated-agent"),
+            DelegationFields {
+                message: format!("Delegated {}: {}", entry.display_label, entry.description),
+                task_id: entry.id,
+                session_id: entry.session_id,
+                parent_thread_id: entry.parent_thread_id,
+                status: entry.status.as_str(),
+                timestamp: entry.updated_at.to_rfc3339(),
             },
-        }))
+        )
+        .into_iter()
+        .collect()
     }
 
     /// Preserve peer-messaging sends as harness status before tool-output compaction.
     ///
-    /// Mirrors [`Self::delegation_status_event`]: a successful `ask_session` or
+    /// Mirrors [`Self::delegation_status_events`]: a successful `ask_session` or
     /// `answer_session` call fans out a `SessionMessageSent` event carrying the
     /// peer session and the mailbox message id as `correlation_id`, so the
     /// later `SessionMessageReceived` drain event can be linked to this send.
@@ -334,7 +346,7 @@ impl ExecutionContextTracker {
 
     /// Publish a typed checklist snapshot after a `task_tracker` mutation.
     ///
-    /// Mirrors [`Self::delegation_status_event`]: parses the structured tool
+    /// Mirrors [`Self::delegation_status_events`]: parses the structured tool
     /// output (still a [`serde_json::Value`] here, before output compaction
     /// renders it into display text) into a [`ThreadEvent::TrackerUpdated`]
     /// snapshot so desktop and archive consumers replay typed state instead
@@ -686,4 +698,43 @@ impl ExecutionContextTracker {
             other => Some(other),
         }
     }
+}
+
+struct DelegationFields {
+    message: String,
+    task_id: String,
+    session_id: String,
+    parent_thread_id: String,
+    status: &'static str,
+    timestamp: String,
+}
+
+/// Build one `DelegatedAgentStatus` harness item attributed to the child.
+fn delegation_event(current: &ExecutionContext, item_id: String, fields: DelegationFields) -> Option<ThreadEvent> {
+    use crate::exec::events::{HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ThreadItem};
+    if fields.session_id.is_empty() || fields.session_id.len() > MAX_EXEC_ID_BYTES {
+        return None;
+    }
+    let item: HarnessEventItem = serde_json::from_value(serde_json::json!({
+        "event": HarnessEventKind::DelegatedAgentStatus,
+        "message": fields.message,
+        "task_id": fields.task_id,
+        "session_id": fields.session_id,
+        "status": fields.status,
+    }))
+    .ok()?;
+    Some(ThreadEvent::ItemCompleted(ItemCompletedEvent {
+        item: ThreadItem {
+            id: item_id,
+            context: Some(Box::new(ItemContext {
+                task_id: current.task_id.clone(),
+                turn_id: current.turn_id.clone(),
+                actor_id: fields.session_id,
+                parent_actor_id: Some(fields.parent_thread_id),
+                timestamp: fields.timestamp,
+                activity: None,
+            })),
+            details: ThreadItemDetails::Harness(Box::new(item)),
+        },
+    }))
 }

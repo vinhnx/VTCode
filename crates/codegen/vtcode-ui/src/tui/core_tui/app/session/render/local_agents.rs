@@ -354,6 +354,7 @@ mod tests {
             summary: Some("Reviewing the workspace".to_string()),
             preview: "assistant: reviewing the workspace".to_string(),
             transcript_path: None,
+            session_id: None,
         }
     }
 

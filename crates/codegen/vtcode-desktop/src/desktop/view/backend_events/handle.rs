@@ -255,6 +255,7 @@ impl DesktopView {
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();
             }
             BackendEvent::UiProgress(progress) => return self.handle_ui_progress(progress, cx),
+            BackendEvent::Subagents(changed) => return self.handle_subagents_changed(changed, cx),
             BackendEvent::UpdateInstallProgress(state) => {
                 // Download ticks are frequent and often identical; only a real
                 // phase change may dirty the whole window (FPS/INV lesson).

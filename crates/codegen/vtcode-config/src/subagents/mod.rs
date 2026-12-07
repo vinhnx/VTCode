@@ -333,6 +333,22 @@ pub struct SubagentRuntimeLimits {
     pub background: BackgroundSubagentConfig,
 }
 
+impl SubagentRuntimeLimits {
+    /// Children that may run at once: `max_concurrent` clamped to
+    /// [`SUBAGENT_HARD_CONCURRENCY_LIMIT`].
+    #[must_use]
+    pub fn effective_max_concurrent(&self) -> usize {
+        self.max_concurrent.min(SUBAGENT_HARD_CONCURRENCY_LIMIT)
+    }
+
+    /// Whether a controller at `depth` (the root thread is 0) may spawn
+    /// children at all.
+    #[must_use]
+    pub fn can_spawn_at_depth(&self, depth: usize) -> bool {
+        self.enabled && self.effective_max_concurrent() > 0 && depth.saturating_add(1) <= self.max_depth
+    }
+}
+
 impl Default for SubagentRuntimeLimits {
     fn default() -> Self {
         Self {

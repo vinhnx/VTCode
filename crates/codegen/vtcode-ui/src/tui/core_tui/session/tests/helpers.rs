@@ -188,6 +188,7 @@ pub(crate) fn sample_local_agent_entry_with_id(
         summary: Some("Reviewing the workspace".to_string()),
         preview: "assistant: reviewing the workspace".to_string(),
         transcript_path: None,
+        session_id: None,
     }
 }
 

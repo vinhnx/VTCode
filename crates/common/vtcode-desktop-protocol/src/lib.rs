@@ -11,7 +11,7 @@ pub mod handoff_url;
 pub mod slash_command;
 
 /// Current protocol version supported by the desktop client and service.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 49 };
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 50 };
 
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -313,6 +313,12 @@ pub use session::{
     SessionOutputReadParams, SessionSummary, ThemePreferenceSelectParams,
 };
 pub use session_lock::{SESSION_BUSY_MARKER, is_session_busy_message, session_busy_message};
+
+pub mod subagents;
+pub use subagents::{
+    MAX_SUBAGENT_ENTRIES, MAX_SUBAGENT_LABEL_BYTES, MAX_SUBAGENT_PREVIEW_BYTES, MAX_SUBAGENT_SUMMARY_BYTES,
+    SubagentHistoryParams, SubagentKind, SubagentRunState, SubagentSummary, SubagentsChanged,
+};
 
 pub mod turn;
 pub use turn::{

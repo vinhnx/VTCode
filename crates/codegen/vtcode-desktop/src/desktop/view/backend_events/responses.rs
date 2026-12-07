@@ -299,6 +299,7 @@ impl DesktopView {
                 self.begin_session_load(result, cx);
             }
             protocol::method::SESSION_HISTORY => self.begin_session_history_page(result, cx),
+            protocol::method::SUBAGENT_HISTORY => self.apply_subagent_history(result, cx),
             protocol::method::TURN_SUBMIT => {
                 let accepted = serde_json::from_value::<protocol::TurnAccepted>(result)
                     .ok()

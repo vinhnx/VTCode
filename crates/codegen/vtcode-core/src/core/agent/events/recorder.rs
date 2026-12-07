@@ -114,7 +114,7 @@ impl ExecEventRecorder {
         if let Some(event) = self.context.exec_session_output_event(call_item_id, tool_name, args, output) {
             self.record(event);
         }
-        if let Some(event) = self.context.delegation_status_event(call_item_id, tool_name, output) {
+        for event in self.context.delegation_status_events(call_item_id, tool_name, output) {
             self.record(event);
         }
         if let Some(event) = self.context.session_message_event(call_item_id, tool_name, output) {

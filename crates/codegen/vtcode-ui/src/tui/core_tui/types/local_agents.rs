@@ -92,6 +92,8 @@ pub struct LocalAgentEntry {
     pub summary: Option<String>,
     pub preview: String,
     pub transcript_path: Option<PathBuf>,
+    /// Child session id with a readable transcript, when the entry has one.
+    pub session_id: Option<String>,
 }
 
 impl LocalAgentEntry {
@@ -152,6 +154,7 @@ mod tests {
                 summary: None,
                 preview: String::new(),
                 transcript_path: None,
+                session_id: None,
             }
         }
 

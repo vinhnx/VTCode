@@ -841,6 +841,7 @@ mod slash_options;
 mod startup_interactions;
 mod steer_result;
 mod storage_settings;
+mod subagents_tab;
 mod tab_queue;
 mod take_latest;
 mod tasks_viewer;

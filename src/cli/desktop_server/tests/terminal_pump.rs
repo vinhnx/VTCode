@@ -423,6 +423,7 @@ async fn session_pump_tracks_live_background_and_blocked_states() {
         summary: None,
         preview: String::new(),
         transcript_path: None,
+        session_id: None,
     };
     commands
         .send(InlineCommand::SetLocalAgents { entries: vec![entry] })

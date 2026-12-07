@@ -9,6 +9,7 @@ mod config;
 mod constants;
 mod discovery;
 pub mod matrix;
+mod messaging;
 mod model;
 mod prompt;
 mod types;
@@ -25,6 +26,7 @@ pub use config::{
     normalize_background_child_max_turns, normalize_child_max_turns, prepare_child_runtime_config,
 };
 pub use discovery::discover_controller_subagents;
+pub use messaging::{SendInputDelivery, SendInputRequest, SendInputResult, SendInputTargetResult};
 pub use model::{
     agent_type_for_spec, load_memory_appendix, load_memory_appendix_async, load_primary_memory_appendix,
     load_primary_memory_appendix_async,
@@ -36,8 +38,8 @@ pub use prompt::{
 pub use types::{
     BackgroundCompletionEvent, BackgroundRecord, BackgroundSubprocessEntry, BackgroundSubprocessSnapshot,
     BackgroundSubprocessStatus, ChildRecord, ChildRunResult, ControllerState, PersistedBackgroundRecord,
-    PersistedBackgroundState, SendInputRequest, SpawnAgentRequest, SpawnBackgroundSubprocessRequest, SubagentInputItem,
-    SubagentStatus, SubagentStatusEntry, SubagentThreadSnapshot, TurnDelegationHints,
+    PersistedBackgroundState, SpawnAgentRequest, SpawnBackgroundSubprocessRequest, SubagentInputItem, SubagentStatus,
+    SubagentStatusEntry, SubagentThreadSnapshot, TurnDelegationHints,
 };
 
 // VerificationResult is defined in this module (below) and re-exported at the
@@ -316,9 +318,7 @@ impl SubagentController {
             .map(|record| (record.id.clone(), BackgroundRecord::from_persisted(record)))
             .collect();
         let controller = Self {
-            admission: Arc::new(tokio::sync::Semaphore::new(
-                config.vt_cfg.subagents.max_concurrent.min(SUBAGENT_HARD_CONCURRENCY_LIMIT),
-            )),
+            admission: Arc::new(tokio::sync::Semaphore::new(config.vt_cfg.subagents.effective_max_concurrent())),
             matrix: Arc::new(matrix::MatrixRuntime::default()),
             parent_session_id: Arc::new(RwLock::new(config.parent_session_id.clone())),
             lifecycle_hooks,
