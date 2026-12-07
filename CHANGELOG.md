@@ -5,6 +5,53 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.188.3 - 2026-12-07
+
+### Highlights
+
+#### Bug Fixes
+
+- Pass governance gates in shallow CI checkouts (79308559)
+- Clear stale steering banners on queue dispatch (d8e0f276)
+- Parse tool-result facts once and harden text parsing (4e29fd8f)
+- Ignore blank spool and fallback fields in tool hints (fd367740)
+- Bound Gemini stream waits (75c29198)
+- Flag allowlist rules that suppress nothing (dc5d6ba0)
+
+### Other Changes
+
+#### CI
+
+- Run Zen scanner tests (0e6424e2)
+
+#### Refactors
+
+- Remove redundant test facades (70c7d1d8)
+- Type tool-result recovery guidance (63267562)
+- Drop dead string branches and share content_type (75075a73)
+- Type known blocked-turn reasons without changing storage (2d78cdb0)
+- Remove crate-wide dead_code allow and the dead code it hid (fd887370)
+- Stop hiding dead code crate-wide (dfba620f)
+- Remove the unused legacy HTTP client stack (6d5124d9)
+- Remove unwired safety features hidden by the dead_code allow (8deaa30a)
+- Stop hiding dead code and drop the unused Codex refresh token (ef105148)
+- Remove unwired reconnect, pooling, and config code (d78af5c3)
+- Remove crate-wide dead_code allow and unwired modules (0ad9d02c)
+- Remove crate-wide dead_code allow (38cad614)
+- Remove crate-wide dead_code allow (56b42224)
+- Remove crate-wide dead_code allow and restore public API (57a725e5)
+- Remove crate-wide dead_code allow (7fd3a4b1)
+- Remove crate-wide dead_code allow (16f97e9e)
+- Remove crate-wide dead_code allows (d0f496e1)
+- Remove module-level unused-code allows (73d4ec88)
+- Replace dead_code allows with cfg(test) (61bdd2a8)
+- Drop dead_code allows on kept accessors (95aa60a1)
+
+#### Tests
+
+- Cover registry safety admission for unvalidated calls (95f4069c)
+- Stub every Python gate in the check-dev fixture (626153b6)
+
 ## 0.188.2 - 2026-12-06
 
 ### Highlights
