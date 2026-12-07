@@ -1,0 +1,422 @@
+# External ACP Agents: Gemini CLI and Antigravity
+
+Status: proposed (not started)
+Owner: TBD
+Created: 2026-12-07
+Related: [ACP integration](../acp/acp_integration.md), [Codex app-server](../config/models.md),
+[Zed ACP guide](../guides/zed-acp.md), [OAuth authentication](../guides/oauth-authentication.md)
+
+## 1. Decision
+
+Build **one** generic ACP client runtime in the VT Code binary and register two presets:
+
+| Provider id | Preset | Child command | Loop owner |
+| --- | --- | --- | --- |
+| `gemini-cli` | Gemini CLI | `gemini --acp` | Gemini CLI |
+| `antigravity` | Antigravity CLI | `agy acp` | Antigravity CLI |
+
+VT Code acts as the ACP **client**: it spawns the unmodified vendor binary, forwards prompts,
+renders session updates, answers permission requests, and proxies filesystem reads/writes where
+the agent requires it. The agent keeps its own authentication, model selection, tools, sandbox,
+and quota accounting.
+
+This mirrors the existing Codex sidecar (`src/codex_app_server/`) and reuses
+`vtcode_acp::StdioTransport`, which is already protocol-agnostic.
+
+## 2. Legal constraints (hard requirements)
+
+These are product requirements, not advisory notes. Any implementation that violates them must be
+rejected in review.
+
+### 2.1 Permitted
+
+Google Antigravity Additional Terms, clause 6, fetched 2026-12-07 from
+<https://antigravity.google/terms/>:
+
+> However, running the unmodified Antigravity harness through its supported interfaces—such as
+> wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a
+> tool or subagent from another harness, using the Antigravity CLI in headless mode, or configuring
+> it through supported customization and extension mechanisms (such as custom agents, MCP servers,
+> skills, rules, hooks, plugins, or supported prompt extensions)—is permitted.
+
+The Antigravity FAQ repeats this and adds the sanctioned alternative for direct model access:
+<https://antigravity.google/docs/faq/>
+
+> To connect a third-party coding agent directly to Gemini models outside Antigravity, use a Gemini
+> API key from Google AI Studio or Gemini Enterprise Agent Platform.
+
+Gemini CLI documents ACP mode as a supported integration surface in the official repository
+(`docs/cli/acp-mode.md`): "ACP … mode is a special operational mode of Gemini CLI designed for
+programmatic control, primarily for IDE and other developer tool integrations." Gemini CLI is
+listed in the ACP Agent Registry.
+
+### 2.2 Prohibited
+
+| Prohibited behavior | Source |
+| --- | --- |
+| Reading Antigravity OAuth tokens / entitlements and calling Google APIs from VT Code | Antigravity Terms §6(a) |
+| Repurposing the Antigravity harness as a raw model proxy for VT Code's own agent loop | Antigravity Terms §6(b) |
+| Spoofing `clientInfo` to unlock Antigravity's third-party model allowlist | Antigravity Terms §6(b) |
+| Harvesting Gemini CLI OAuth to access backend services from VT Code | Gemini CLI FAQ (`docs/resources/faq.md`) |
+| Sharing or pooling a single entitlement across users | Antigravity Terms §6(c) |
+
+Gemini CLI FAQ, verbatim:
+
+> Using third-party software, tools, or services to harvest or piggyback on Gemini CLI's OAuth
+> authentication to access our backend services is a direct violation of our applicable terms and
+> policies. Doing so bypasses our intended authentication and security structures, and such actions
+> may be grounds for immediate suspension or termination of your account.
+
+### 2.3 The dividing line
+
+The line is **who owns the agent loop**, not which transport is used.
+
+| Design | Verdict |
+| --- | --- |
+| VT Code spawns `gemini --acp` / `agy acp`, forwards prompts, renders events | Allowed |
+| VT Code invokes `agy -p` / `gemini -p` per subtask as a delegated subagent | Allowed |
+| VT Code reads `~/.gemini/oauth_creds.json` or an `agy` token store | Prohibited |
+| VT Code shells the CLI per LLM turn and treats stdout as a completion in its own loop | Prohibited |
+
+### 2.4 Do not port the OpenAI OAuth pattern
+
+`vtcode-llm/src/providers/openai/backend_setup.rs` talks to
+`https://chatgpt.com/backend-api/codex` with an in-process PKCE flow that reuses Codex's public
+client ID. VT Code's own docs already label that an "unofficial compatibility mechanism" and warn
+that a public client ID "is not authorization to reuse another tool's OAuth registration"
+(`docs/guides/oauth-authentication.md`).
+
+Checked against OpenAI's Terms of Use (effective 2026-01-01) and Service Terms (updated
+2026-11-13) on 2026-12-07. No clause names third-party reuse of an OAuth client identity or the
+Codex backend endpoint. The terms do prohibit circumventing "rate limits or restrictions" and
+"protective measures", and OpenAI runs a separate, official "Sign in with ChatGPT" program for
+third-party apps that this path bypasses. The pattern is therefore **unsupported and
+unauthorized**, even if not expressly banned.
+
+The asymmetry is the point: OpenAI wrote no prohibition; Google wrote one, published an FAQ naming
+this exact pattern, and attached a suspension remedy. The OpenAI-style direct-token provider **must
+not** be replicated for Gemini or Antigravity. There is no `vtcode login gemini` and no
+`--from-gemini-cli` fallback.
+
+### 2.5 Subscription OAuth posture
+
+Codebase rule:
+
+> Subscription OAuth reuse is a fallback only where the vendor has not prohibited it in writing.
+> Official-runtime sidecars are the default everywhere.
+
+Applied here:
+
+| Provider | Default | Fallback | Forbidden |
+| --- | --- | --- | --- |
+| OpenAI | `codex app-server` sidecar when `codex` is on `$PATH` | in-process PKCE, labeled unofficial, with a 401/403/404 tripwire | extending it to other vendors |
+| Gemini | `gemini --acp` | none; `GEMINI_API_KEY` is the supported alternative | OAuth reuse |
+| Antigravity | `agy acp` | none; `GEMINI_API_KEY` inside agy is the supported alternative | OAuth reuse |
+
+Demoting OpenAI Pattern A is a separate follow-up. It is recorded here because the rule constrains
+this plan's design, not because this plan changes the OpenAI provider.
+
+## 3. Architecture
+
+### 3.1 Runtime selection
+
+`src/agent/agents.rs` currently chooses between `UnifiedSessionRuntime` and
+`CodexSessionRuntime`. Add a third variant:
+
+```rust
+enum EitherRuntime {
+    Unified(crate::agent::runloop::unified::UnifiedSessionRuntime),
+    Codex(crate::codex_app_server::CodexSessionRuntime),
+    ExternalAcp(crate::external_acp::ExternalAcpSessionRuntime),
+}
+```
+
+Selection resolves the provider string through `ExternalAcpPreset::from_provider_id`, which is the
+single owning table for provider ids, default commands, default args, and client capabilities.
+
+### 3.2 Module layout
+
+```text
+src/external_acp/
+  mod.rs            // exports, provider id table
+  preset.rs         // ExternalAcpPreset: ids, defaults, capability flags
+  connection.rs     // AcpConnection trait + StdioTransport adapter
+  client.rs         // handshake, session lifecycle, request routing
+  events.rs         // ACP SessionUpdate -> VT Code output
+  permissions.rs    // session/request_permission -> approval flow
+  fs_proxy.rs       // fs/read_text_file, fs/write_text_file (Gemini only)
+  runtime/
+    mod.rs          // SessionRuntime impl: REPL, archive, resume
+    tests.rs
+  tests.rs
+```
+
+Configuration lives in
+`crates/codegen/vtcode-config/src/core/agent/external_acp.rs`, re-exported through `AgentConfig`.
+
+### 3.3 Data flow
+
+```text
+ user input
+    |
+    v
+ExternalAcpSessionRuntime  --session/prompt-->  agent process (gemini|agy)
+    |                                                |
+    |<--session/update (notifications)---------------|
+    |<--session/request_permission-------------------|
+    |----outcome------------------------------------>|
+    |<--fs/read_text_file / fs/write_text_file-------|   (Gemini only)
+    |----content / result--------------------------->|
+    |<--response (stopReason)------------------------|
+    v
+ renderer (Phase 2: styled terminal, Phase 4: ThreadEvent + TUI)
+```
+
+### 3.4 ACP method coverage
+
+| Method | Antigravity | Gemini CLI | VT Code behavior |
+| --- | --- | --- | --- |
+| `initialize` | yes | yes | Advertise client caps; record `agentCapabilities`, `authMethods` |
+| `authenticate` | yes | yes | Only when the user chooses a method; never auto-login |
+| `session/new` | yes | yes | cwd, `additionalDirectories`, MCP servers |
+| `session/prompt` | yes | yes | One turn; returns `stopReason` |
+| `session/cancel` | yes | yes | Esc / Ctrl-C; respond `cancelled` to pending permissions |
+| `session/load` | yes | yes | `--resume` when advertised |
+| `session/resume` | yes | agent-dependent | Prefer resume over load when advertised |
+| `session/list` / `session/close` | yes | agent-dependent | Resume picker; close on exit |
+| `session/set_mode` | no | yes | Map to approval mode |
+| `session/set_config_option` | yes | no | Model and thinking level |
+| `unstable_setSessionModel` | no | yes | Map `/model` when advertised |
+| `fs/read_text_file` | not needed | required | Proxied by client |
+| `fs/write_text_file` | not needed | required | Proxied by client |
+| `terminal/*` | not advertised | not advertised | Not supported in v1 |
+| `elicitation/create` | optional | optional | Decline in v1; Phase 4 renders a prompt |
+
+### 3.5 Update mapping
+
+Target the existing contract in `crates/common/vtcode-exec-events/src/lib.rs`; do not add parallel
+types.
+
+| ACP `sessionUpdate` | VT Code output |
+| --- | --- |
+| `agent_message_chunk` | assistant text (Phase 2: print; Phase 4: message delta) |
+| `agent_thought_chunk` | reasoning text, dimmed |
+| `user_message_chunk` | echo for replay only; never re-render live input |
+| `tool_call` | `ThreadEvent::ItemStarted` |
+| `tool_call_update` | `ThreadEvent::ItemUpdated`, terminal state -> `ItemCompleted` |
+| `plan` / `plan_update` / `plan_removed` | `ThreadEvent::PlanDelta` (Phase 4) |
+| `available_commands_update` | slash command menu (Phase 4) |
+| `current_mode_update` | status line mode |
+| `config_option_update` | status line model / thinking |
+| `session_info_update` | session title |
+| `usage_update` | token usage counter |
+| `notice` | warning line |
+| `compaction_update` / `compaction_summary_chunk` | archive boundary note |
+
+Unknown variants must be ignored with a debug log, never fatal.
+
+## 4. Configuration
+
+```toml
+[agent]
+provider = "gemini-cli"   # or "antigravity"
+default_model = ""        # optional; applied only if the agent advertises a model option
+
+[agent.external_acp]
+command = "gemini"        # optional; preset default when omitted
+args = ["--acp"]          # optional; preset default when omitted
+startup_timeout_secs = 20
+sandbox = true            # pass --sandbox when the preset supports it
+skip_permissions = false  # maps to --dangerously-skip-permissions / --yolo; opt-in only
+additional_dirs = []
+disable_telemetry = false
+env = {}
+```
+
+Rules:
+
+- `command` and `args` are `Option` so each preset keeps its own defaults. `antigravity` defaults to
+  `agy` + `["acp"]`; `gemini-cli` defaults to `gemini` + `["--acp"]`.
+- `sandbox = true` passes `--sandbox`. Never silently enable `skip_permissions`; `--full-auto` may
+  set it only after the existing workspace-trust check.
+- Config keys are added to `docs/config/config_field_reference.md` through the existing generator.
+- Provider ids are added to the known-provider list in `src/startup/validation.rs` and the
+  availability probe in `src/startup/provider_selection.rs`.
+- `GEMINI_API_KEY` present in the environment switches Gemini CLI from subscription quota to API
+  billing. Document this explicitly; do not scrub or inject it.
+
+## 5. Authentication
+
+- Detect JSON-RPC error `-32000` with "Authentication required" and print the vendor-specific fix:
+  `agy acp --login` for Antigravity, interactive `gemini` for Gemini CLI.
+- Never read `~/.gemini/oauth_creds.json`, `~/.gemini/settings.json` auth blocks, `~/.antigravity*`,
+  or any `agy` credential store.
+- Never call `authenticate` with a method the user did not select.
+- Do not add `vtcode login gemini-cli` or `vtcode login antigravity`. Authentication belongs to the
+  vendor CLI.
+
+## 6. Permissions and sandbox
+
+- Map `session/request_permission` options (`allow_once`, `allow_always`, `reject_once`,
+  `reject_always`, and any agent-specific ids) onto the existing approval UI. Phase 2 uses the same
+  `dialoguer` prompt pattern as `prompt_for_approval_decision` in the Codex runtime.
+- Fail closed: piped stdin/stdout, timeout, cancelled turn, or unknown option id all resolve to the
+  reject option. Never invent an allow.
+- `session/cancel` must resolve pending permission requests with the cancelled outcome.
+- Antigravity: pass `--sandbox` when configured. Gemini CLI: pass `--sandbox` when configured.
+- Do not forward VT Code's own sandbox guarantees as claims about the child; the child enforces its
+  own policy. State this in the docs.
+- Phase 4 emits `PermissionRequested` / `PermissionResolved` through the harness emitter so the TUI
+  and desktop surfaces stay consistent.
+
+## 7. Filesystem proxy (Gemini CLI only)
+
+Gemini CLI routes file access through the client. This makes VT Code part of the trust boundary.
+
+Requirements:
+
+- Advertise `fs.readTextFile` and `fs.writeTextFile` only for the `gemini-cli` preset.
+- Resolve `path` with `std::fs::canonicalize`; reject paths outside the session workspace plus
+  `additional_dirs`, and reject paths whose canonical form escapes via symlink.
+- Treat `PROTECTED_WRITABLE_ROOT_DIR_NAMES` from
+  `crates/codegen/vtcode-safety/src/sandboxing/policy/paths.rs` as read-only for writes, matching the
+  tool-level policy.
+- Honor `line` and `limit` for reads; cap file size before reading.
+- Writes go through a temp file plus rename in the same directory to avoid partial content.
+- Return a JSON-RPC error, not an empty success, on rejection.
+- Adversarial tests are mandatory: `..` traversal, absolute path outside root, symlink to outside,
+  symlink inside a protected directory, oversized file, invalid UTF-8.
+
+## 8. Sessions, resume, archives
+
+- `session/new` per VT Code session; store the returned `sessionId` in the session archive metadata.
+- `--resume` prefers `session/resume` when advertised, falls back to `session/load`, then to a new
+  session with a warning.
+- Reuse `SessionArchive` and `SessionContinuation`; store agent id, session id, cwd, and model.
+- On exit, call `session/close` when advertised; otherwise drop the child and reap it.
+- Kill the child on VT Code exit, including on panic paths, mirroring the Codex sidecar's process
+  handling.
+
+## 9. Phases
+
+### Phase 0: protocol spike (0.5 day)
+
+- Install `gemini` and `agy`; confirm `gemini --acp --help` and `agy acp --help`.
+- Capture raw JSON-RPC transcripts for: initialize, new session, one prompt with a tool call and a
+  permission request, cancel, load/resume.
+- Record negotiated protocol version, advertised capabilities, and auth method ids per version.
+- Exit criteria: fixtures captured, open questions in §12 answered or explicitly deferred.
+
+### Phase 1: connection and client core (2 days)
+
+Files: `src/external_acp/{mod,preset,connection,client,events}.rs`, `src/external_acp/tests.rs`.
+
+- `AcpConnection` trait: `call`, `notify`, `respond`, `set_request_handler`.
+  `StdioTransport` implements it; an in-memory double implements it for tests.
+- `initialize` handshake with client capabilities derived from the preset.
+- Session lifecycle: new, prompt, cancel, close.
+- Typed deserialization using `agent_client_protocol::v1::schema` types; keep the raw `Value` path
+  for unknown updates.
+- Preset table with provider ids, default command/args, and capability flags.
+- Exit criteria: unit tests for mapping and preset resolution; in-memory round trip; one process-level
+  test against a Python fixture agent.
+
+### Phase 2: runtime, provider, config (2 days)
+
+Files: `src/external_acp/runtime/mod.rs`, `src/external_acp/runtime/tests.rs`,
+`src/agent/agents.rs`, `src/startup/{validation,provider_selection}.rs`,
+`src/cli/dispatch/run.rs`, `crates/codegen/vtcode-config/src/core/agent/{mod,external_acp}.rs`.
+
+- `ExternalAcpSessionRuntime` implementing `SessionRuntime<ResumeSession>`.
+- Interactive REPL mirroring `run_interactive_session`: read prompt, stream output, handle Ctrl-C as
+  cancel, persist archives.
+- Non-interactive path for `vtcode ask` / `vtcode exec`, mirroring `run_codex_noninteractive`.
+- Permission prompts via `dialoguer`, fail closed on non-TTY.
+- Config struct, defaults, validation, `/config` section, docs table regeneration.
+- Exit criteria: `provider = "gemini-cli"` and `provider = "antigravity"` both complete a prompt
+  against a fake agent; `vtcode ask --provider antigravity` works; config round-trips.
+
+### Phase 3: Gemini filesystem proxy and session options (1.5 days)
+
+Files: `src/external_acp/fs_proxy.rs`, `src/external_acp/client.rs`, `src/external_acp/permissions.rs`.
+
+- fs read/write proxy with containment and adversarial tests.
+- `setSessionMode` for approval mode; `unstable_setSessionModel` for `/model` when advertised.
+- MCP permission provenance via `_meta["gemini-cli"].mcp` (server name and tool name) in the
+  approval prompt.
+- Exit criteria: traversal and symlink tests pass; a real Gemini CLI session can edit a file through
+  the proxy inside the workspace and is refused outside it.
+
+### Phase 4: TUI and event integration (2 days)
+
+Files: `src/external_acp/events.rs`, `src/agent/runloop/unified/inline_events/`,
+`src/agent/runloop/unified/turn/...` as needed.
+
+- Emit `ThreadEvent` through `HarnessEventEmitter` so the TUI, desktop protocol, and logs share one
+  contract.
+- Render streaming text, tool cards, plan updates, command menu, usage, and session title.
+- Emit `PermissionRequested` / `PermissionResolved` and drive the existing overlay.
+- Exit criteria: PTY test renders a streamed turn and a permission card; desktop protocol receives
+  the same events.
+
+### Phase 5: docs and guardrails (0.5 day)
+
+Files: `docs/acp/external-agents.md`, `docs/acp/acp_integration.md`,
+`docs/guides/oauth-authentication.md`, `docs/config/models.md`, `docs/README.md`,
+`.vtcode/memory/decisions.md`.
+
+- User guide with setup, billing implications, and troubleshooting.
+- Correct the now-false line in `docs/acp/acp_integration.md`: "VT Code does not ship an ACP client".
+- Add a "Google subscription credentials" subsection to the OAuth guide stating the prohibition and
+  the supported alternatives.
+- Record the decision and terms snapshot date in project memory.
+- Exit criteria: docs links pass; `scripts/check_docs_links.py` clean.
+
+## 10. Test plan
+
+| Layer | Coverage |
+| --- | --- |
+| Unit | preset resolution, update mapping, unknown variant tolerance, permission fail-closed, config parse |
+| In-memory integration | full turn over `AcpConnection` double, cancel race, EOF mid-turn, malformed JSON |
+| Process integration | Python fixture agent: handshake, prompt, permission, fs proxy, auth error `-32000` |
+| Adversarial | `..` traversal, symlink escape, protected directory write, oversized frame, invalid UTF-8 |
+| PTY | `cargo nextest run -p vtcode-core -E 'binary(/pty_tests/)'` for the rendered turn |
+| Manual | real `gemini --acp` and `agy acp` smoke, both auth states, resume, cancel |
+
+Focused verification while developing:
+
+```sh
+cargo nextest run -p vtcode -E 'test(external_acp)'
+cargo nextest run -p vtcode-config -E 'test(external_acp)'
+./scripts/check-dev.sh --lints
+```
+
+## 11. Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Vendor changes ACP flags or capabilities | Bridge breaks | Phase 0 fixture pinned per version; capability-driven behavior; clear error on handshake mismatch |
+| Users expect third-party models inside Antigravity | Confusion | Document that Gemini is available to all ACP clients and third-party models are allowlisted; never spoof `clientInfo` |
+| `GEMINI_API_KEY` silently changes billing | Surprise cost | Detect and print a one-line notice at session start |
+| Gemini fs proxy becomes a path-escape vector | Security | Canonicalize, containment checks, protected roots, adversarial tests |
+| Permission prompt deadlock | Hung turn | Timeout, fail closed, cancel resolves pending requests |
+| Duplicate bridge logic with Codex | Maintenance | One runtime, presets as data; Codex stays on its proprietary protocol |
+| Legal drift in vendor terms | Product risk | Terms snapshot date in docs; review before each release that touches this path |
+
+## 12. Open questions
+
+1. Negotiated protocol version and advertised capabilities for the pinned `agy` and `gemini` versions.
+2. Whether `agy acp` accepts VT Code's MCP servers in `session/new`, or requires `--ide-mcp-port`.
+3. Whether Gemini CLI exposes `session/resume` or only `session/load`.
+4. Exact `configOptions` ids for Antigravity model and thinking level.
+5. Whether either agent emits `elicitation/create` in normal operation, and with which modes.
+6. Windows support and path handling for both CLIs.
+
+## 13. Out of scope
+
+- Direct Gemini/Antigravity credential reuse in VT Code's own loop.
+- Implementing an ACP server-side surface for these agents inside `vtcode-acp`.
+- `terminal/*` client capability.
+- Third-party model allowlist workarounds.
+- Subagent/tool-mode delegation (`agy -p`), which is permitted but can be a follow-up once the ACP
+  runtime exists.

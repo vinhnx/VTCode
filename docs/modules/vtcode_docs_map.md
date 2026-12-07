@@ -1305,6 +1305,13 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Execution Plans?", "How does Why Exec Plans? work?", "How does Exec
     Plans vs Planning Workflow work?"
 
+- **File**: `docs/project/external-acp-agents-plan.md`
+  - **Content**: External ACP Agents: Gemini CLI and Antigravity
+  - **Topics**: 1. Decision, 2. Legal constraints (hard requirements), 3. Architecture, 4. Configuration, 5.
+    Authentication
+  - **User Questions**: "What can you tell me about External ACP Agents: Gemini CLI and Antigravity?", "How does 1.
+    Decision work?", "How does 2. Legal constraints (hard requirements) work?"
+
 - **File**: `docs/features/gpu_pod_manager.md`
   - **Content**: GPU Pod Manager
   - **Topics**: Overview, Commands, Behavior Notes, Testing
