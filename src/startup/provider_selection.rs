@@ -76,6 +76,23 @@ pub(super) async fn resolve_codex_fallback_selection(
     );
 }
 
+/// Startup notice for sessions still on the unofficial ChatGPT subscription
+/// path while the official Codex sidecar is installed. No provider switch
+/// happens here; `vtcode login openai` switches to the sidecar on request.
+pub(super) fn unofficial_chatgpt_startup_notice(
+    provider: &str,
+    uses_chatgpt_subscription: bool,
+    codex_installed: impl FnOnce() -> bool,
+) -> Option<String> {
+    if !provider.eq_ignore_ascii_case(Provider::OpenAI.as_ref()) || !uses_chatgpt_subscription || !codex_installed() {
+        return None;
+    }
+    Some(format!(
+        "This session uses VT Code's unofficial ChatGPT subscription login. {}",
+        crate::cli::auth::openai_route::CODEX_INSTALLED_HINT
+    ))
+}
+
 pub(super) fn openai_fallback_model(model: &str) -> String {
     if model_catalog_entry("openai", model).is_some() {
         return model.to_string();
@@ -326,5 +343,27 @@ pub(super) fn missing_api_key_message_body(
         } else {
             format!("{} {}", base, migrate_hint)
         }
+    }
+}
+
+#[cfg(test)]
+mod unofficial_notice_tests {
+    use super::unofficial_chatgpt_startup_notice;
+
+    #[test]
+    fn notice_only_for_openai_chatgpt_sessions_with_codex_installed() {
+        let notice = unofficial_chatgpt_startup_notice("OpenAI", true, || true).expect("notice expected");
+        assert!(notice.contains("unofficial"), "{notice}");
+        assert!(notice.contains("vtcode login openai"), "{notice}");
+
+        assert!(unofficial_chatgpt_startup_notice("openai", true, || false).is_none());
+        assert!(unofficial_chatgpt_startup_notice("openai", false, || true).is_none());
+        assert!(unofficial_chatgpt_startup_notice("codex", true, || true).is_none());
+    }
+
+    #[test]
+    fn notice_skips_codex_probe_for_api_key_sessions() {
+        let notice = unofficial_chatgpt_startup_notice("openai", false, || panic!("must not probe PATH"));
+        assert!(notice.is_none());
     }
 }

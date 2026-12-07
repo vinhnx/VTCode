@@ -27,6 +27,7 @@ mod auth;
 mod cache_ttl;
 mod cache_usage;
 mod caching;
+mod chatgpt_tripwire;
 mod compaction;
 mod completion;
 mod files;

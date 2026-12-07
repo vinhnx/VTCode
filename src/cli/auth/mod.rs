@@ -1,7 +1,7 @@
 use crate::agent::runloop::unified::state::CtrlCState;
 use anyhow::{Context, Result, anyhow};
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Notify;
 use vtcode_auth::{
@@ -399,12 +399,24 @@ pub(crate) async fn refresh_openai_login_if_available(
     refresh_openai_login(vt_cfg).await.map(Some)
 }
 
+/// Flags accepted by `vtcode login`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LoginFlags {
+    /// Device-code OAuth (`codex` only).
+    pub(crate) device_code: bool,
+    /// Validate Codex's auth.json instead of a browser flow (`openai` only).
+    pub(crate) from_codex: bool,
+    /// Accept the unofficial in-process ChatGPT login without a prompt (`openai` only).
+    pub(crate) unofficial: bool,
+}
+
 pub(crate) async fn handle_login_command(
     vt_cfg: Option<&VTCodeConfig>,
+    workspace: &Path,
     provider: &str,
-    device_code: bool,
-    from_codex: bool,
+    flags: LoginFlags,
 ) -> Result<()> {
+    let LoginFlags { device_code, from_codex, unofficial } = flags;
     let provider = provider.trim().to_ascii_lowercase();
     if device_code && provider != CODEX_PROVIDER {
         return Err(anyhow!("`--device-code` is currently supported only for `vtcode login codex`."));
@@ -412,63 +424,21 @@ pub(crate) async fn handle_login_command(
     if from_codex && provider != OPENAI_PROVIDER {
         return Err(anyhow!("`--from-codex` is currently supported only for `vtcode login openai`."));
     }
+    if unofficial && provider != OPENAI_PROVIDER {
+        return Err(anyhow!("`--unofficial` is currently supported only for `vtcode login openai`."));
+    }
+    if unofficial && from_codex {
+        return Err(anyhow!("`--unofficial` and `--from-codex` cannot be combined."));
+    }
 
     if provider == CODEX_PROVIDER {
-        let client = CodexAppServerClient::connect(vt_cfg).await?;
-        let status = client.account_read().await?;
-        if status.account.is_some() {
-            print_existing_codex_auth_summary(&status);
-            return Ok(());
-        }
-        if !status.requires_openai_auth {
-            println!("Codex does not currently require OpenAI authentication for this setup.");
-            return Ok(());
-        }
-
-        let response = if device_code {
-            client.account_login_chatgpt_device_code().await?
-        } else {
-            client.account_login_chatgpt().await?
-        };
-        let login_id = match response {
-            CodexLoginAccountResponse::ChatGpt { auth_url, login_id } => {
-                println!("Starting Codex ChatGPT authentication...");
-                open_browser_or_print_url(&auth_url)?;
-                login_id
-            }
-            CodexLoginAccountResponse::ChatGptDeviceCode { verification_url, user_code, login_id } => {
-                println!("Starting Codex ChatGPT device-code authentication...");
-                println!("Enter this code after signing in:");
-                println!("{user_code}");
-                vtcode_commons::ansi_codes::notify_attention(true, Some(&format!("Codex device code: {user_code}")));
-                open_browser_or_print_url(&verification_url)?;
-                login_id
-            }
-            CodexLoginAccountResponse::ApiKey => {
-                println!("Codex is configured with API key authentication.");
-                return Ok(());
-            }
-            CodexLoginAccountResponse::ChatGptAuthTokens => {
-                return Err(anyhow!(
-                    "Codex requested externally managed ChatGPT tokens; `vtcode login codex` supports only Codex-managed ChatGPT login flows"
-                ));
-            }
-        };
-        let mut events = client.subscribe();
-        let completion = wait_for_codex_account_login_completion(&mut events, Some(&login_id)).await?;
-        if !completion.success {
-            return Err(anyhow!(completion.error.unwrap_or_else(|| "Codex ChatGPT login failed".to_string())));
-        }
-        let updated = client.account_read().await?;
-        print_codex_login_summary(&updated);
-        return Ok(());
+        return openai_route::run_codex_sidecar_login(vt_cfg, device_code).await;
     }
 
     if provider == COPILOT_PROVIDER {
-        let workspace = current_auth_workspace();
         let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
         println!("Starting GitHub Copilot authentication via the official `copilot` CLI...");
-        login_with_events(&auth_cfg, &workspace, print_copilot_auth_event).await?;
+        login_with_events(&auth_cfg, workspace, print_copilot_auth_event).await?;
         println!("GitHub Copilot authentication complete.");
         return Ok(());
     }
@@ -489,8 +459,27 @@ pub(crate) async fn handle_login_command(
             Ok(())
         }
         Ok(OAuthProvider::OpenAi) => {
+            let codex_installed = openai_route::codex_sidecar_installed(vt_cfg);
             if from_codex {
+                // Codex tokens still go to the unofficial ChatGPT backend.
+                for line in openai_route::unofficial_login_notice_lines(codex_installed) {
+                    println!("{line}");
+                }
+                println!();
                 return handle_openai_login_from_codex(vt_cfg).await;
+            }
+            match openai_route::select_openai_login_route(codex_installed, unofficial) {
+                openai_route::OpenAiLoginRoute::CodexSidecar => {
+                    return openai_route::login_openai_via_codex_sidecar(vt_cfg, workspace).await;
+                }
+                openai_route::OpenAiLoginRoute::UnofficialInProcess => {
+                    if openai_route::confirm_unofficial_login_cli(unofficial, codex_installed)?
+                        == openai_route::UnofficialLoginGate::Declined
+                    {
+                        println!("OpenAI ChatGPT login cancelled.");
+                        return Ok(());
+                    }
+                }
             }
             // Inform the user if Codex fallback is already available.
             if matches!(openai_auth_status(vt_cfg)?, OpenAIChatGptAuthStatus::NotAuthenticated) {
@@ -890,6 +879,7 @@ fn cli_browser_open_approved(input: &str) -> bool {
     matches!(input.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
+pub(crate) mod openai_route;
 mod status_render;
 use status_render::{
     now_secs, print_copilot_auth_event, render_copilot_auth_status, render_openai_auth_status,

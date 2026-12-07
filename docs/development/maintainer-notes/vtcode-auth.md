@@ -14,6 +14,7 @@ Detailed contracts and gotchas for `crates/codegen/vtcode-auth/`, moved verbatim
 
 - All OAuth flows use PKCE — `generate_pkce_challenge()` is the entry point. `credentials::CredentialStorage` supports keyring and file-based backends. `oauth_server::run_auth_code_callback_server` starts a local HTTP server for OAuth callbacks.
 - Re-exported from `vtcode-config::auth` for backward compat — canonical code is here.
+- The OpenAI ChatGPT PKCE flow (Codex client id `app_EMoamEEZ73f0CkXaXp7hrann`, `chatgpt.com/backend-api/codex`) is an explicit unofficial fallback (decision 2026-12-07, [invariant 28](../../harness/architectural_invariants.md)). Login routing lives in the binary (`src/cli/auth/openai_route.rs`): Codex sidecar first when `codex` is on `$PATH`, otherwise a warning plus `[y/N]` confirm, or `--unofficial` when non-interactive. The 401/403/404 tripwire lives in `vtcode-llm` (`providers/openai/provider/chatgpt_tripwire.rs`). Do not add another vendor's subscription OAuth reuse.
 
 ## Gotchas
 

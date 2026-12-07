@@ -230,10 +230,9 @@ fn build_auth_methods() -> Vec<acp::AuthMethod> {
     // supports. vtcode's own env-var and API-key configuration is unaffected —
     // it is read from the environment/config at startup regardless.
     vec![
-        acp::AuthMethod::Agent(
-            acp::AuthMethodAgent::new("oauth-openai", "OpenAI OAuth")
-                .description("Authenticate with OpenAI via OAuth 2.0 with PKCE"),
-        ),
+        acp::AuthMethod::Agent(acp::AuthMethodAgent::new("oauth-openai", "OpenAI OAuth").description(
+            "Unofficial ChatGPT subscription login (OAuth 2.0 PKCE); prefer the Codex sidecar or an API key",
+        )),
         acp::AuthMethod::Agent(
             acp::AuthMethodAgent::new("oauth-openrouter", "OpenRouter OAuth")
                 .description("Authenticate with OpenRouter via OAuth 2.0 with PKCE"),

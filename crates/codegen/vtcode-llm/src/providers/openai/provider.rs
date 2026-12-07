@@ -39,6 +39,7 @@ use super::types::ResponsesApiState;
 
 mod auth;
 mod cache_diagnostics;
+mod chatgpt_tripwire;
 mod decisions;
 mod generation;
 mod streaming;

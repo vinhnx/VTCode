@@ -34,6 +34,8 @@ use crate::cli::auth::{
     summarize_current_openai_credentials, supports_auth_provider,
 };
 
+mod unofficial_confirm;
+
 const OAUTH_PROVIDER_PREFIX: &str = "oauth-provider:";
 const OAUTH_PROVIDER_BACK: &str = "oauth-provider:back";
 const OPENAI_MANUAL_PROMPT_ID: &str = "openai_manual_callback";
@@ -167,6 +169,11 @@ pub(crate) async fn handle_oauth_login(
                     )?;
                 }
             }
+            if !unofficial_confirm::confirm_unofficial_openai_login(&mut ctx).await? {
+                ctx.renderer.line(MessageStyle::Info, "OpenAI ChatGPT login cancelled.")?;
+                return Ok(SlashCommandControl::Continue);
+            }
+            let vt_cfg = ctx.vt_cfg.as_ref();
             ctx.renderer
                 .line(MessageStyle::Info, "Starting OpenAI ChatGPT authentication...")?;
             let prepared = prepare_openai_login(vt_cfg)?;

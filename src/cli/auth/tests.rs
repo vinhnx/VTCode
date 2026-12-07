@@ -1,11 +1,12 @@
 use super::{
-    clear_openai_login, clear_openrouter_login, cli_browser_open_approved, handle_login_command,
+    LoginFlags, clear_openai_login, clear_openrouter_login, cli_browser_open_approved, handle_login_command,
     resolve_openai_authorization_code, wait_for_callback_or_cancel,
 };
 use crate::agent::runloop::unified::state::{CtrlCSignal, CtrlCState};
 use anyhow::anyhow;
 use serial_test::serial;
 use std::future;
+use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::Notify;
 use vtcode_auth::{
@@ -147,20 +148,58 @@ async fn callback_wait_returns_cancelled_when_ctrl_c_is_pending() {
 
 #[tokio::test]
 async fn device_code_flag_is_rejected_for_non_codex_provider() {
-    let error = handle_login_command(None, "openai", true, false)
-        .await
-        .expect_err("non-codex device-code login should fail");
+    let error =
+        handle_login_command(None, Path::new("."), "openai", LoginFlags { device_code: true, ..LoginFlags::default() })
+            .await
+            .expect_err("non-codex device-code login should fail");
 
     assert!(error.to_string().contains("supported only for `vtcode login codex`"));
 }
 
 #[tokio::test]
 async fn from_codex_flag_is_rejected_for_non_openai_provider() {
-    let error = handle_login_command(None, "openrouter", false, true)
-        .await
-        .expect_err("non-openai from-codex login should fail");
+    let error = handle_login_command(
+        None,
+        Path::new("."),
+        "openrouter",
+        LoginFlags { from_codex: true, ..LoginFlags::default() },
+    )
+    .await
+    .expect_err("non-openai from-codex login should fail");
 
     assert!(error.to_string().contains("supported only for `vtcode login openai`"));
+}
+
+#[tokio::test]
+async fn unofficial_flag_is_rejected_for_non_openai_provider() {
+    let error =
+        handle_login_command(None, Path::new("."), "copilot", LoginFlags { unofficial: true, ..LoginFlags::default() })
+            .await
+            .expect_err("non-openai unofficial login should fail");
+
+    assert!(
+        error
+            .to_string()
+            .contains("`--unofficial` is currently supported only for `vtcode login openai`")
+    );
+}
+
+#[tokio::test]
+async fn unofficial_flag_cannot_combine_with_from_codex() {
+    let error = handle_login_command(
+        None,
+        Path::new("."),
+        "openai",
+        LoginFlags {
+            from_codex: true,
+            unofficial: true,
+            ..LoginFlags::default()
+        },
+    )
+    .await
+    .expect_err("unofficial plus from-codex should fail");
+
+    assert!(error.to_string().contains("cannot be combined"));
 }
 
 #[test]

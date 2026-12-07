@@ -15,6 +15,8 @@
 - Canonical code is here; `vtcode-config::auth` only re-exports it.
 - Use the `_with_mode` variants to pass the storage mode explicitly; keep writes and reads on the same mode.
 - `openai_refresh_policy` returns an action only; deletion stays in the orchestration layer.
+- ChatGPT PKCE login is an opt-in unofficial fallback; the Codex sidecar is the default. Never reuse another
+  vendor's OAuth client ([invariant 28](../../../docs/harness/architectural_invariants.md)).
 
 ## Gotchas
 

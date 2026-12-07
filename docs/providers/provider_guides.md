@@ -238,8 +238,13 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - See
   [`crates/codegen/vtcode-config/src/constants/models/openai.rs`](../../crates/codegen/vtcode-config/src/constants/models/openai.rs)
   for the latest supported models.
-- **Authentication methods (in priority order):**
-  1. **ChatGPT subscription OAuth** — `vtcode login openai` or `/login openai`. No API key needed. VT Code performs an
+- **ChatGPT subscription — official path first:** when the `codex` CLI is on `$PATH`, `vtcode login openai` signs in
+  through the Codex sidecar and saves `provider = "codex"`. The in-process login below is an explicit **unofficial
+  fallback**: it warns and asks for confirmation (or needs `--unofficial` when non-interactive). If the ChatGPT backend
+  returns 401, 403, or 404 after a refresh, the error points to `vtcode login openai` (switches to the sidecar) or `OPENAI_API_KEY`.
+- **Authentication methods for `provider = "openai"` (in priority order):**
+  1. **ChatGPT subscription OAuth (unofficial)** — `vtcode login openai --unofficial`, or `vtcode login openai` /
+     `/login openai` and confirm. No API key needed. VT Code performs an
      in-process PKCE browser login with full auto-refresh. The Codex CLI is **not** required. By default, VT Code reuses
      Codex's public OAuth client identity as an **unofficial compatibility mechanism** (OpenAI has not documented or
      guaranteed third-party reuse, and a public client ID is not authorization to reuse another tool's registration).
@@ -254,7 +259,8 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   [combined Decisions/Ultrafast setup](../guides/decisions-probe.md#eligibility). The model picker reports the auth
   source selected by this preference, rather than whichever credential generic discovery finds first.
 - **Login/logout commands:**
-  - CLI: `vtcode login openai`, `vtcode login openai --from-codex`, `vtcode logout openai`
+  - CLI: `vtcode login codex`, `vtcode login openai`, `vtcode login openai --unofficial`,
+    `vtcode login openai --from-codex`, `vtcode logout openai`
   - TUI: `/login openai`, `/logout openai`, `/auth`
 - **Logout semantics:** `vtcode logout openai` (or `/logout openai`) clears VT Code's managed session only. If Codex's
   auth.json exists, VT Code will continue using it as a fallback until you run `codex logout`.

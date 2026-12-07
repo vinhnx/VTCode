@@ -113,8 +113,9 @@ Applied here:
 | Gemini | `gemini --acp` | none; `GEMINI_API_KEY` is the supported alternative | OAuth reuse |
 | Antigravity | `agy acp` | none; `GEMINI_API_KEY` inside agy is the supported alternative | OAuth reuse |
 
-Demoting OpenAI Pattern A is a separate follow-up. It is recorded here because the rule constrains
-this plan's design, not because this plan changes the OpenAI provider.
+The OpenAI demotion shipped separately (sidecar-first `vtcode login openai`, `--unofficial` opt-in,
+and the ChatGPT backend tripwire). See invariant 28 in
+[architectural invariants](../harness/architectural_invariants.md).
 
 ## 3. Architecture
 

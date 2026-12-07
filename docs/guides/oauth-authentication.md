@@ -132,8 +132,33 @@ vtcode auth status copilot
 
 ### OpenAI ChatGPT OAuth
 
-Authenticate with your OpenAI account to use ChatGPT models. VT Code implements an OAuth 2.0 PKCE authorization-code
-flow for ChatGPT subscription auth — **the Codex CLI executable is NOT required** at runtime.
+Authenticate with your OpenAI account to use ChatGPT models. VT Code supports two ChatGPT subscription paths:
+
+- **Official (default when Codex is installed):** the Codex sidecar (`provider = "codex"`). VT Code runs
+  `codex app-server` and Codex owns login, tokens, and requests.
+- **Unofficial fallback:** VT Code's in-process OAuth 2.0 PKCE flow that calls `chatgpt.com/backend-api/codex`
+  directly. It does not need the Codex CLI, but it reuses the Codex OAuth client identity and an undocumented endpoint,
+  so it may stop working at any time.
+
+#### Sidecar-First Login
+
+`vtcode login openai` picks the path for you:
+
+| Situation | What happens |
+| --- | --- |
+| `codex` is on `$PATH` | Signs in through the Codex sidecar and saves `codex` as the VT Code provider. |
+| `codex` is not on `$PATH` | Shows an "unofficial" warning and asks `[y/N]` before the in-process login. |
+| Non-interactive, no flag | Fails closed. Install Codex, use an API key, or pass `--unofficial`. |
+| `--unofficial` | Skips the prompt and runs the in-process login, even when Codex is installed. |
+
+In the TUI, `/login openai` shows the same warning in a confirm modal with Cancel preselected. In the model picker,
+`login` only shows the warning; type `login unofficial` to continue. Existing stored sessions keep working without a new
+confirmation. While one is active and Codex is installed, startup logs a notice that suggests
+`vtcode login openai` to switch to the sidecar.
+
+If the ChatGPT backend later rejects a request with HTTP 401, 403, or 404 (after one token refresh), VT Code reports an
+error that names the unofficial path and points to `vtcode login openai` or `OPENAI_API_KEY`. Rate-limit responses and
+model-not-found fallbacks keep their normal handling.
 
 #### OAuth Client Identity (Unofficial Compatibility Flow)
 
@@ -157,18 +182,23 @@ export VTCODE_OPENAI_OAUTH_ORIGINATOR="your-originator"
 #### Setup
 
 ```bash
-# Option 1: In-process PKCE OAuth (full auto-refresh, no Codex CLI required)
-vtcode
-# Then use /login openai in the TUI, or:
-vtcode login openai
+# Recommended: official Codex sidecar (requires the `codex` CLI on $PATH)
+vtcode login openai   # with Codex installed: sidecar login, saves provider = "codex"
+vtcode login codex    # sidecar login only; does not change the saved provider
 
-# Option 2: Validate/reuse Codex CLI auth.json fallback (if you already ran `codex login`)
+# Unofficial fallback: in-process PKCE OAuth (no Codex CLI required, asks for confirmation)
+vtcode login openai
+vtcode login openai --unofficial   # skip the prompt, e.g. in scripts
+
+# Validate/reuse Codex CLI auth.json fallback (if you already ran `codex login`)
+# Codex tokens still go to the unofficial ChatGPT endpoint, so a warning is shown.
 vtcode login openai --from-codex
 ```
 
 **Authentication Methods**:
 
-- In-process PKCE OAuth: VT Code's browser-based login with full auto-refresh (no Codex CLI required)
+- Codex sidecar (official): `provider = "codex"`, login and requests handled by Codex
+- In-process PKCE OAuth (unofficial): VT Code's browser-based login with full auto-refresh (no Codex CLI required)
 - Codex auth.json fallback: Automatically detected at runtime if `~/.codex/auth.json` exists
 - API Key: Direct API key entry via `vtcode secret add openai`
 - Manual Callback: Paste authorization code manually if browser auto-open fails

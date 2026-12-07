@@ -173,7 +173,7 @@ pub(crate) fn prompt_api_key_plain(
     if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
         renderer.line(
             MessageStyle::Info,
-            "Authentication – type 'login' to sign in with your ChatGPT subscription, paste an API key, or type 'skip' to reuse a stored credential.",
+            "Authentication – paste an API key, type 'skip' to reuse a stored credential, or type 'login' for the unofficial ChatGPT subscription login.",
         )?;
         renderer.line(
             MessageStyle::Info,
@@ -295,6 +295,21 @@ pub(crate) fn show_secure_api_modal(
     ];
     let prompt_label = format!("{} API key ({})", selection.provider_label, selection.env_key);
     renderer.show_secure_prompt_modal("Secure API key • Final step", lines, prompt_label);
+}
+
+/// Typed in the API-key prompt to confirm the unofficial ChatGPT login.
+pub(crate) const OPENAI_UNOFFICIAL_LOGIN_INPUT: &str = "login unofficial";
+
+/// Explain the unofficial ChatGPT login and how to confirm or avoid it.
+pub(crate) fn render_openai_unofficial_login_notice(renderer: &mut AnsiRenderer, codex_installed: bool) -> Result<()> {
+    for line in crate::cli::auth::openai_route::unofficial_login_notice_lines(codex_installed) {
+        renderer.line(MessageStyle::Warning, line)?;
+    }
+    renderer.line(
+        MessageStyle::Info,
+        &format!("Type '{OPENAI_UNOFFICIAL_LOGIN_INPUT}' to continue with the unofficial login anyway."),
+    )?;
+    Ok(())
 }
 
 pub(crate) fn prompt_custom_model_entry(renderer: &mut AnsiRenderer) -> Result<()> {

@@ -396,8 +396,13 @@ pub enum Commands {
     /// Start an OAuth or API-key login flow for the given provider.
     /// Credentials are stored securely in the OS keychain.
     ///
+    /// `vtcode login openai` uses the official Codex sidecar when `codex` is
+    /// installed and saves `codex` as the provider. Without Codex, VT Code's
+    /// built-in ChatGPT login is unofficial and asks for confirmation.
+    ///
     /// Examples:
     ///   vtcode login openai
+    ///   vtcode login openai --unofficial
     ///   vtcode login openai --from-codex
     ///   vtcode login openrouter
     ///   vtcode login codex
@@ -423,6 +428,20 @@ pub enum Commands {
                          Currently supported only for the `openai` provider."
         )]
         from_codex: bool,
+        /// Use VT Code's built-in, unofficial ChatGPT subscription login even
+        /// when Codex is installed, without an interactive confirmation
+        /// (currently `openai` only)
+        #[arg(
+            long,
+            default_value_t = false,
+            long_help = "Use VT Code's built-in ChatGPT subscription login.\n\
+                         This path is unofficial: it reuses the Codex OAuth client and calls an\n\
+                         undocumented ChatGPT endpoint, so it may stop working at any time.\n\
+                         Prefer `vtcode login codex` (official sidecar) or an OpenAI API key.\n\
+                         Skips the confirmation prompt, so it also works non-interactively.\n\
+                         Currently supported only for the `openai` provider."
+        )]
+        unofficial: bool,
     },
 
     /// Clear stored authentication credentials for a provider

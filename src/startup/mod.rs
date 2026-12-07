@@ -19,7 +19,9 @@ pub(crate) const SETUP_RERUN_HINT: &str = "Run `vtcode setup` to reconfigure, or
 #[cfg(test)]
 use provider_selection::missing_api_key_message;
 pub(crate) use provider_selection::resolve_runtime_provider_auth;
-use provider_selection::{apply_codex_experimental_override, maybe_apply_codex_sidecar_fallback};
+use provider_selection::{
+    apply_codex_experimental_override, maybe_apply_codex_sidecar_fallback, unofficial_chatgpt_startup_notice,
+};
 mod workspace_trust;
 
 use config_loading::load_startup_config;
@@ -522,6 +524,16 @@ impl StartupContext {
 
         if let Some(notice) = codex_fallback_notice
             && !args.quiet
+        {
+            tracing::warn!("{notice}");
+        }
+
+        if !args.quiet
+            && let Some(notice) = unofficial_chatgpt_startup_notice(
+                &agent_config.provider,
+                agent_config.openai_chatgpt_auth.is_some(),
+                || crate::codex_app_server::ensure_codex_sidecar_available(Some(&config)).is_ok(),
+            )
         {
             tracing::warn!("{notice}");
         }

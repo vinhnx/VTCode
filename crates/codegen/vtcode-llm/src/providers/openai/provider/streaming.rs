@@ -110,6 +110,10 @@ impl OpenAIProvider {
                 return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
             }
 
+            if let Some(err) = self.chatgpt_backend_tripwire(status, &error_text, &headers, &client_request_id) {
+                return Err(err);
+            }
+
             if matches!(responses_state, ResponsesApiState::Allowed)
                 && is_responses_api_unsupported(status, &error_text)
                 && self.allows_chat_completions_fallback()
@@ -199,6 +203,10 @@ impl OpenAIProvider {
                     ),
                 );
                 return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+            }
+
+            if let Some(err) = self.chatgpt_backend_tripwire(status, &error_text, &headers, &client_request_id) {
+                return Err(err);
             }
 
             if matches!(responses_state, ResponsesApiState::Allowed)

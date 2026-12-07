@@ -640,8 +640,16 @@ impl ModelPickerState {
             return Err(anyhow!("API key requested before selecting a model"));
         };
 
-        if input.eq_ignore_ascii_case("login") && matches!(selection.provider_enum, Some(Provider::OpenAI)) {
-            return self.handle_openai_login(renderer, url_guard).await;
+        if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
+            if input.trim().eq_ignore_ascii_case(OPENAI_UNOFFICIAL_LOGIN_INPUT) {
+                return self.handle_openai_login(renderer, url_guard).await;
+            }
+            if input.trim().eq_ignore_ascii_case("login") {
+                let codex_installed =
+                    crate::cli::auth::openai_route::codex_sidecar_installed(self.settings.vt_cfg.as_ref());
+                render_openai_unofficial_login_notice(renderer, codex_installed)?;
+                return Ok(ModelPickerProgress::InProgress);
+            }
         }
 
         if input.eq_ignore_ascii_case("skip") {

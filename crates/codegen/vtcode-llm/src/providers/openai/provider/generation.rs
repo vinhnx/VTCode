@@ -500,6 +500,10 @@ impl OpenAIProvider {
                         ),
                     );
                     return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+                } else if let Some(err) =
+                    self.chatgpt_backend_tripwire(status, &error_text, &headers, &effective_client_request_id)
+                {
+                    return Err(err);
                 } else if matches!(responses_state, ResponsesApiState::Allowed)
                     && is_responses_api_unsupported(status, &error_text)
                 {

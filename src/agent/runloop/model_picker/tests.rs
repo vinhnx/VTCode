@@ -728,49 +728,6 @@ fn build_result_clears_inherited_reasoning_for_structured_only_route() {
     assert!(result.reasoning_changed);
 }
 
-#[tokio::test]
-async fn openai_login_stays_in_picker_when_ctrl_c_cancels_auth() {
-    let mut picker = base_picker_state("openai", "gpt-5.6-sol");
-    picker.selection = Some(SelectionDetail {
-        provider_key: "openai".to_string(),
-        provider_label: "OpenAI".to_string(),
-        provider_enum: Some(Provider::OpenAI),
-        model_id: "gpt-5.6-sol".to_string(),
-        model_display: "GPT-5.6 Sol".to_string(),
-        known_model: true,
-        context_window: None,
-        reasoning_supported: true,
-        reasoning_effort_supported: true,
-        reasoning_optional: false,
-        reasoning_off_model: None,
-        service_tier_supported: true,
-        requires_api_key: true,
-        uses_chatgpt_auth: false,
-        env_key: "OPENAI_API_KEY".to_string(),
-        mimo_auth_method: None,
-    });
-
-    let (handle, mut session) = session_with_channels();
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-    let ctrl_c_state = Arc::new(CtrlCState::new());
-    assert!(matches!(ctrl_c_state.register_signal(), crate::agent::runloop::unified::state::CtrlCSignal::Cancel));
-    let ctrl_c_notify = Arc::new(Notify::new());
-    let url_guard = crate::agent::runloop::unified::external_url_guard::ExternalUrlGuardContext::new(
-        &handle,
-        &mut session,
-        &ctrl_c_state,
-        &ctrl_c_notify,
-    );
-
-    let progress = picker
-        .handle_api_key(&mut renderer, "login", url_guard)
-        .await
-        .expect("openai login should cancel cleanly");
-
-    assert!(matches!(progress, ModelPickerProgress::InProgress));
-    assert!(picker.pending_api_key.is_none());
-}
-
 #[test]
 fn picker_provider_order_with_whitelist_filters_to_allowed() {
     use crate::agent::runloop::model_picker::options::picker_provider_order_with_whitelist;
@@ -981,3 +938,5 @@ fn handle_decisions_probe_applies_yes_no_skip() {
 }
 
 mod anthropic_speed;
+
+mod openai_login;

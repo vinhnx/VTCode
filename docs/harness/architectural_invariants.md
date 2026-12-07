@@ -516,6 +516,24 @@ runloop's "Stream ended without a completion event" path.
 truncated case with a provider that yields deltas only
 (`crates/codegen/vtcode-core/src/core/agent/runtime/tests.rs`).
 
+## 28. Official Runtimes First for Subscription Auth
+
+Subscription OAuth reuse is an explicit fallback only where the vendor has not prohibited it in writing. The vendor's
+official runtime, run as a sidecar, is the default everywhere. Never extend the reuse pattern to another vendor.
+
+- **OpenAI today**: `vtcode login openai` routes to the Codex sidecar (`provider = "codex"`) when `codex` is on
+  `$PATH` (`src/cli/auth/openai_route.rs`). The in-process PKCE login against `chatgpt.com/backend-api/codex` warns
+  and asks for confirmation, or needs `--unofficial` when non-interactive.
+- **Tripwire**: a final 401, 403, or 404 from the ChatGPT backend maps to an error that names the unofficial path and
+  points to `vtcode login openai` (which switches to the sidecar) or an API key
+  (`crates/codegen/vtcode-llm/src/providers/openai/provider/chatgpt_tripwire.rs`).
+
+**Violation**: a new provider login that borrows another tool's OAuth client or calls an undocumented subscription
+endpoint by default; an unofficial path that runs without a warning and confirmation.
+
+**Remediation**: integrate the vendor's official runtime as a sidecar, or use the vendor's documented API-key auth.
+Keep any unofficial fallback opt-in, labeled, and covered by a tripwire test.
+
 ---
 
 ## Enforcement

@@ -59,10 +59,11 @@ use options::{
     ModelOption, build_filtered_options, find_option_index, picker_provider_order, picker_provider_order_with_whitelist,
 };
 use rendering::{
-    CLOSE_THEME_MESSAGE, prompt_api_key_plain, prompt_custom_model_entry, prompt_decisions_probe_plain,
-    prompt_mimo_auth_method_plain, prompt_reasoning_plain, prompt_service_tier_plain, render_decisions_probe_inline,
-    render_mimo_auth_method_inline, render_reasoning_inline, render_service_tier_inline, render_step_one_inline,
-    render_step_one_plain, show_secure_api_modal,
+    CLOSE_THEME_MESSAGE, OPENAI_UNOFFICIAL_LOGIN_INPUT, prompt_api_key_plain, prompt_custom_model_entry,
+    prompt_decisions_probe_plain, prompt_mimo_auth_method_plain, prompt_reasoning_plain, prompt_service_tier_plain,
+    render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_unofficial_login_notice,
+    render_reasoning_inline, render_service_tier_inline, render_step_one_inline, render_step_one_plain,
+    show_secure_api_modal,
 };
 #[cfg(test)]
 use rendering::{dynamic_model_subtitle, model_search_value, static_model_subtitle};

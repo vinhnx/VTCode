@@ -98,8 +98,24 @@ fn parses_codex_login_device_code_flag() {
         Some(Commands::Login {
             ref provider,
             device_code: true,
-            from_codex: false
+            from_codex: false,
+            unofficial: false
         }) if provider == "codex"
+    ));
+}
+
+#[test]
+fn parses_openai_login_unofficial_flag() {
+    let cli = Cli::parse_from(["vtcode", "login", "openai", "--unofficial"]);
+
+    assert!(matches!(
+        cli.command,
+        Some(Commands::Login {
+            ref provider,
+            device_code: false,
+            from_codex: false,
+            unofficial: true
+        }) if provider == "openai"
     ));
 }
 
