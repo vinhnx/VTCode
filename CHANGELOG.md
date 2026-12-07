@@ -5,6 +5,16 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.188.4 - 2026-12-07
+
+### Highlights
+
+#### Documentation
+
+- Remove stale stream module docs (e9ed48f2)
+
+### Other Changes
+
 ## 0.188.3 - 2026-12-07
 
 ### Highlights
