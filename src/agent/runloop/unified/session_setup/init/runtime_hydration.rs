@@ -221,25 +221,30 @@ pub(crate) async fn hydrate_session_runtime(
 
     session_state.metadata.trajectory = build_trajectory_logger(&config.workspace, vt_cfg).await;
 
-    let available_subagents = if let Some(controller) = subagent_controller.as_ref() {
-        controller
-            .effective_specs()
-            .await
-            .into_iter()
-            .filter(|spec| spec.is_subagent())
-            .map(|spec| {
-                let read_only = spec.is_read_only();
-                (spec.name, spec.description, read_only)
-            })
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
+    // The controller exists only when `vt_cfg` enabled subagents, and it was
+    // built from that same config, so its limits are the ones advertised.
+    let subagent_roster = match (subagent_controller.as_ref(), vt_cfg) {
+        (Some(controller), Some(cfg)) => {
+            let entries = controller
+                .effective_specs()
+                .await
+                .into_iter()
+                .filter(|spec| spec.is_subagent())
+                .map(|spec| SubagentRosterEntry {
+                    read_only: spec.is_read_only(),
+                    name: spec.name,
+                    description: spec.description,
+                })
+                .collect();
+            SubagentRoster::for_root(entries, &cfg.subagents)
+        }
+        _ => None,
     };
 
     let (base_system_prompt, system_prompt_report) = read_system_prompt(
         &config.workspace,
         session_state.session_bootstrap.prompt_addendum.as_deref(),
-        &available_subagents,
+        subagent_roster.as_ref(),
     )
     .await;
     session_state.session_bootstrap.system_prompt_report = system_prompt_report;

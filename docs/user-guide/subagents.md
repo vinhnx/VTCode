@@ -458,6 +458,13 @@ Key behaviors:
 - `auto_delegate_read_only` controls whether VT Code may proactively launch read-only agents without an explicit user
   delegation request
 
+The root session's system prompt carries a `## Subagents` section built from these same values. It lists the
+delegable agents (each marked read-only or write-capable), says when to delegate through the `agent` tool, and gives
+the effective limits: concurrent children (`min(max_concurrent, 5)`) and whether children may nest. Its spawn policy
+follows `auto_delegate_read_only`, so the prompt never invites a spawn the controller would refuse. Up to 8 agents
+are listed with descriptions; larger rosters list names only, within the prompt budget. The section is omitted when
+the root cannot delegate (`enabled = false`, `max_concurrent = 0`, or `max_depth = 0`).
+
 ### Nested Delegation
 
 `max_depth` controls how deep the delegation tree may grow. A value of `1` (the default) means the root agent may

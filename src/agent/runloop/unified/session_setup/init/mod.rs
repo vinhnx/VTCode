@@ -9,7 +9,9 @@ use crate::agent::runloop::unified::async_mcp_manager::{
     AsyncMcpManager, McpInitStatus, approval_policy_from_human_in_the_loop,
 };
 use crate::agent::runloop::unified::context_manager::ContextManager;
-use crate::agent::runloop::unified::prompts::{fallback_base_system_prompt, read_system_prompt};
+use crate::agent::runloop::unified::prompts::{
+    SubagentRoster, SubagentRosterEntry, fallback_base_system_prompt, read_system_prompt,
+};
 use crate::agent::runloop::unified::state::should_enforce_safe_mode_prompts;
 use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;

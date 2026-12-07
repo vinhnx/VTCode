@@ -1,4 +1,7 @@
+mod subagent_section;
+
 use std::path::Path;
+pub(crate) use subagent_section::{SubagentRoster, SubagentRosterEntry};
 use vtcode_core::config::constants::prompt_budget as prompt_budget_constants;
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_core::config::types::SystemPromptMode;
@@ -23,7 +26,7 @@ pub(crate) fn fallback_base_system_prompt(vt_cfg: Option<&vtcode_core::config::V
 pub(crate) async fn read_system_prompt(
     workspace: &Path,
     session_addendum: Option<&str>,
-    available_subagents: &[(String, String, bool)],
+    subagent_roster: Option<&SubagentRoster>,
 ) -> (String, SystemPromptReport) {
     let mut prompt_context = PromptContext::from_workspace_tools(workspace, std::iter::empty::<String>());
     prompt_context.load_available_skills();
@@ -65,20 +68,12 @@ pub(crate) async fn read_system_prompt(
         "\n\nEffective runtime controller, tool, permission, model, reasoning, and temporal state is supplied in request runtime state.",
     );
 
-    if !available_subagents.is_empty() {
-        let subagent_chars = estimate_subagent_section_chars(available_subagents);
+    if let Some(roster) = subagent_roster {
         let max_chars =
             usize::try_from(remaining_budget.saturating_mul(vtcode_commons::tokens::CHARS_PER_TOKEN as u64))
                 .unwrap_or(usize::MAX);
-        let section = if available_subagents.len() > 3 {
-            build_summarized_subagent_section(available_subagents)
-        } else if subagent_chars > max_chars {
-            budget_subagent_section(available_subagents, max_chars)
-        } else {
-            build_full_subagent_section(available_subagents)
-        };
         prompt.push_str("\n\n");
-        prompt.push_str(&section);
+        prompt.push_str(&roster.render(max_chars));
     }
 
     let token_estimate = vtcode_commons::estimate_tokens(&prompt) as u64;
@@ -114,70 +109,6 @@ fn budget_addendum(addendum: &str, remaining_budget_tokens: u64) -> String {
     let content_budget = usize::try_from(remaining_budget_tokens - marker_tokens).unwrap_or(usize::MAX);
     let truncated = vtcode_commons::truncate_to_tokens(addendum, content_budget);
     format!("{truncated}{TRUNCATION_MARKER}")
-}
-
-/// Heading plus delegation guidance shared by the full and budgeted subagent
-/// sections, so the size estimate and both renderings stay in sync.
-const SUBAGENT_SECTION_HEADER: &str = "## Subagents\n\
-Delegated child agents available in this session. Treat the main thread as the controller: keep the next blocking \
-step local, and delegate only bounded independent work that is large enough to be worth a separate context, such as a \
-broad search or a self-contained change. Checking your own work is not independent work, so run that check yourself. \
-Read-only agents may be used proactively when their description matches; write-capable agents require explicit \
-delegation.\n\
-Users can explicitly target one with natural language or an `@agent-<name>` mention.\n\
-If the user explicitly selects a subagent for the task, delegate with `spawn_agent` to that subagent instead of \
-handling the task on the main thread. Join child results back into the parent flow before you depend on them.";
-
-fn subagent_entry(name: &str, description: &str, read_only: bool) -> String {
-    let suffix = if read_only {
-        " Read-only."
-    } else {
-        " Explicit delegation only."
-    };
-    format!("- {name}: {description}{suffix}")
-}
-
-fn estimate_subagent_section_chars(subagents: &[(String, String, bool)]) -> usize {
-    let entries: usize = subagents
-        .iter()
-        .map(|(name, desc, read_only)| subagent_entry(name, desc, *read_only).len() + 1)
-        .sum();
-    SUBAGENT_SECTION_HEADER.len() + 1 + entries
-}
-
-fn build_full_subagent_section(subagents: &[(String, String, bool)]) -> String {
-    let mut section = SUBAGENT_SECTION_HEADER.to_string();
-    for (name, description, read_only) in subagents {
-        section.push('\n');
-        section.push_str(&subagent_entry(name, description, *read_only));
-    }
-    section
-}
-
-fn build_summarized_subagent_section(subagents: &[(String, String, bool)]) -> String {
-    let count = subagents.len();
-    let read_only = subagents.iter().filter(|(_, _, ro)| *ro).count();
-    let writable = count - read_only;
-    format!(
-        "## Subagents\n{count} subagents available ({} read-only, {} writable). Use `spawn_agent` to delegate bounded independent work; keep the next blocking step, and checks of your own work, on the main thread. The user can list them with `/agent`.",
-        read_only, writable
-    )
-}
-
-fn budget_subagent_section(subagents: &[(String, String, bool)], max_chars: usize) -> String {
-    let mut section = SUBAGENT_SECTION_HEADER.to_string();
-    let mut remaining = max_chars.saturating_sub(section.len());
-    for (index, (name, description, read_only)) in subagents.iter().enumerate() {
-        let entry = subagent_entry(name, description, *read_only);
-        if entry.len() > remaining {
-            section.push_str(&format!("\n- ... ({} more agents truncated)", subagents.len() - index));
-            break;
-        }
-        remaining = remaining.saturating_sub(entry.len() + 1);
-        section.push('\n');
-        section.push_str(&entry);
-    }
-    section
 }
 
 #[cfg(test)]
@@ -226,49 +157,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_read_system_prompt_includes_explicit_subagent_execution_model() {
+    async fn test_read_system_prompt_appends_the_subagent_roster_only_when_delegable() {
         let workspace = tempfile::TempDir::new().expect("workspace");
+        let entries = vec![SubagentRosterEntry {
+            name: "explorer".to_string(),
+            description: "Read-only repo explorer".to_string(),
+            read_only: true,
+        }];
+        let limits = vtcode_config::subagents::SubagentRuntimeLimits::default();
+        let roster = SubagentRoster::for_root(entries, &limits).expect("roster");
 
-        let (prompt, _report) = read_system_prompt(
-            workspace.path(),
-            None,
-            &[("explorer".to_string(), "Read-only repo explorer".to_string(), true)],
-        )
-        .await;
+        let (prompt, report) = read_system_prompt(workspace.path(), None, Some(&roster)).await;
+        assert!(prompt.contains("## Subagents"));
+        assert!(prompt.contains("- explorer: Read-only repo explorer (read-only)"));
+        assert!(prompt.contains(&format!("up to {} children run at once", limits.effective_max_concurrent())));
+        assert_eq!(report.token_estimate, vtcode_commons::estimate_tokens(&prompt) as u64);
 
-        assert!(prompt.contains("main thread as the controller"));
-        assert!(prompt.contains("bounded independent work"));
-        assert!(prompt.contains("Join child results back into the parent flow"));
-    }
-
-    #[tokio::test]
-    async fn test_read_system_prompt_summarizes_large_subagent_list() {
-        let workspace = tempfile::TempDir::new().expect("workspace");
-        let subagents: Vec<(String, String, bool)> = (0..5)
-            .map(|i| (format!("agent-{i}"), format!("Description {i}"), i % 2 == 0))
-            .collect();
-
-        let (prompt, _report) = read_system_prompt(workspace.path(), None, &subagents).await;
-
-        assert!(prompt.contains("5 subagents available"));
-        assert!(prompt.contains("read-only"));
-        assert!(prompt.contains("writable"));
-        assert!(!prompt.contains("Description 0"));
-    }
-
-    #[tokio::test]
-    async fn test_read_system_prompt_lists_small_subagent_list_in_full() {
-        let workspace = tempfile::TempDir::new().expect("workspace");
-        let subagents = vec![
-            ("explorer".to_string(), "Read-only repo explorer".to_string(), true),
-            ("builder".to_string(), "Write-capable implementation agent".to_string(), false),
-        ];
-
-        let (prompt, _report) = read_system_prompt(workspace.path(), None, &subagents).await;
-
-        assert!(prompt.contains("explorer: Read-only repo explorer Read-only."));
-        assert!(prompt.contains("builder: Write-capable implementation agent Explicit delegation only."));
-        assert!(!prompt.contains("subagents available"));
+        let (without, _) = read_system_prompt(workspace.path(), None, None).await;
+        assert!(!without.contains("## Subagents"));
     }
 
     #[test]
