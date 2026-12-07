@@ -379,12 +379,6 @@ pub const DENIED_INNER_CALLS: &[&str] = &[
     // recursive plan execution outside the outer approval + audit record).
     "execute_code",
     "exec_command",
-    // Session / subprocess lifecycle outside the audited IPC channel.
-    "spawn_agent",
-    "spawn_background_subprocess",
-    "close_agent",
-    "send_input",
-    "wait_agent",
 ];
 
 /// Fail closed when a snippet requests a denied inner call.
@@ -395,7 +389,10 @@ pub const DENIED_INNER_CALLS: &[&str] = &[
 pub fn ensure_inner_call_allowed(tool_name: &str) -> Result<()> {
     let normalized = tool_name.trim().to_lowercase();
     let short = normalized.rsplit("::").next().unwrap_or(&normalized);
-    if DENIED_INNER_CALLS.contains(&short) {
+    // Session and subprocess lifecycle tools run outside the audited IPC
+    // channel; the subagent tool-name table covers the canonical `agent`
+    // tool and every legacy alias, so a new alias cannot reopen the gate.
+    if DENIED_INNER_CALLS.contains(&short) || crate::subagents::is_subagent_tool(short) {
         return Err(anyhow!(
             "inner call to '{tool_name}' is denied inside Code Mode snippets: nested code execution and session-lifecycle tools cannot run under the outer plan approval"
         ));

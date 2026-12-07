@@ -138,7 +138,10 @@ fn inner_call_denies_session_lifecycle_escape() {
         "close_agent",
         "send_input",
         "wait_agent",
+        "resume_agent",
+        "agent",
         "MCP::X::SPAWN_AGENT",
+        "mcp::x::agent",
     ] {
         assert!(ensure_inner_call_allowed(denied).is_err(), "{denied}");
     }
@@ -203,3 +206,4 @@ fn audit_writer_redacts_and_uses_private_permissions() {
         assert_eq!(mode, 0o600);
     }
 }
+
