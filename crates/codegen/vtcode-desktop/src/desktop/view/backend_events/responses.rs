@@ -404,6 +404,7 @@ impl DesktopView {
                 if let Some(index) = index {
                     let entry = self.prompt_queue.queued_submissions.remove(index);
                     self.transcript.remove(&entry.echo_id);
+                    self.retire_pending_dispatch_error_if_row_absent();
                 }
                 // A concurrent dispatch may have drained more than the
                 // pop; converge to the authoritative depth.

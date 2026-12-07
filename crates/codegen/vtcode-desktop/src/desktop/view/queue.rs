@@ -166,7 +166,7 @@ impl DesktopView {
     }
 
     /// Show a steering refusal that leaves its row queued. The banner retires
-    /// when that row dispatches, unless a newer error has replaced it.
+    /// when that row leaves the mirror, unless a newer error has replaced it.
     pub(super) fn show_queued_steer_error(&mut self, echo_id: &str, message: String) {
         if !self
             .prompt_queue
@@ -183,22 +183,30 @@ impl DesktopView {
         self.error = Some(message);
     }
 
-    /// Retire the steering refusal owned by a row that crossed into the runtime.
-    fn clear_queued_steer_error_for_dispatch(&mut self, echo_id: &str) {
-        if let Some(pending) = self.prompt_queue.pending_dispatch_error.as_ref()
-            && pending.echo_id == echo_id
+    /// Retire a steering refusal once its row leaves the mirror for any reason
+    /// (dispatch, discard, eviction, or removal). A newer unrelated error stays.
+    pub(super) fn retire_pending_dispatch_error_if_row_absent(&mut self) {
+        let Some(pending) = self.prompt_queue.pending_dispatch_error.as_ref() else {
+            return;
+        };
+        if self
+            .prompt_queue
+            .queued_submissions
+            .iter()
+            .any(|entry| entry.echo_id == pending.echo_id)
         {
-            let message = pending.message.clone();
-            self.prompt_queue.pending_dispatch_error = None;
-            if self.error.as_deref() == Some(message.as_str()) {
-                self.error = None;
-            }
+            return;
+        }
+        let message = pending.message.clone();
+        self.prompt_queue.pending_dispatch_error = None;
+        if self.error.as_deref() == Some(message.as_str()) {
+            self.error = None;
         }
     }
 
     /// Move a dispatched queue row into history and retire its stale notice.
     fn push_dispatched_submission_echo(&mut self, entry: QueuedSubmission) {
-        self.clear_queued_steer_error_for_dispatch(&entry.echo_id);
+        self.retire_pending_dispatch_error_if_row_absent();
         self.transcript.push(entry.into_echo());
     }
 
@@ -316,6 +324,7 @@ impl DesktopView {
         self.prompt_queue
             .queued_submissions
             .retain(|entry| entry.entry_id.as_ref().is_none_or(|id| !entry_ids.contains(id)));
+        self.retire_pending_dispatch_error_if_row_absent();
     }
 
     /// Apply service dispatch and discard outcomes, along with queue previews.
@@ -358,6 +367,7 @@ impl DesktopView {
                 .min(confirmed)
                 .min(self.prompt_queue.queued_submissions.len().saturating_sub(status.queue_depth));
             drop(self.prompt_queue.queued_submissions.drain(..evicted));
+            self.retire_pending_dispatch_error_if_row_absent();
             self.truncate_dispatched_to_depth(status.queue_depth);
             // Legacy services only provide the oldest entry ids via snapshots.
             for (entry, id) in self
@@ -435,6 +445,7 @@ impl DesktopView {
             if !self.prompt_queue.queue_has_dispatch_ids {
                 let entry = self.prompt_queue.queued_submissions.remove(position);
                 self.transcript.remove(&entry.echo_id);
+                self.retire_pending_dispatch_error_if_row_absent();
             }
         } else {
             self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
@@ -700,7 +711,7 @@ impl DesktopView {
         self.prompt_queue.take_latest_pending = false;
         self.prompt_queue.steer_pending.clear();
         self.prompt_queue.steer_response_pending = false;
-        self.prompt_queue.pending_dispatch_error = None;
+        self.retire_pending_dispatch_error_if_row_absent();
         self.prompt_queue.editing_queue_echo_id = None;
         self.prompt_queue.queue_edit_pending = None;
         self.composer_panel.pending_composer_restore = None;

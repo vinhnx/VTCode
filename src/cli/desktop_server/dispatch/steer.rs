@@ -130,8 +130,8 @@ async fn resolve_steer_receipt(
 
 /// A steer admitted after its lease expired still applied to model-facing
 /// history, so its paired queued row must be consumed or the prompt runs twice.
-/// This publishes the removal as a dispatch snapshot so the client mirror
-/// follows the server instead of showing a row that will never execute.
+/// This publishes the removal as an awaited dispatch snapshot so a full client
+/// notification queue cannot strand the mirror on a row that already ran.
 async fn consume_late_steer_row(
     state: &std::sync::Arc<Mutex<ServerState>>,
     notifications: &mpsc::Sender<protocol::Notification>,
@@ -158,8 +158,19 @@ async fn consume_late_steer_row(
         Some(status)
     };
     if let Some(status) = status {
-        publish_queue_status_sync(notifications, &status);
+        // Queue advancement must not wait for a slow or stalled client.
         turn_finished.notify_waiters();
+        match serde_json::to_value(status) {
+            Ok(params) => {
+                if let Err(error) = send_notification(notifications, protocol::method::TURN_QUEUE_STATUS, params).await
+                {
+                    tracing::warn!(target: "vtcode.desktop", %error, "late steer admission could not publish its queue removal");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(target: "vtcode.desktop", %error, "late steer admission queue snapshot could not be serialized");
+            }
+        }
     }
 }
 

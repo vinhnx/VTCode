@@ -234,11 +234,33 @@ async fn steer_admitted_after_lease_expiry_still_consumes_its_queued_row() {
     assert!(context.state.lock().await.queued_steer_entry_id.is_none());
 
     // A slow tool finally reaches its steering boundary and admits the steer.
+    // Saturate the advisory notification queue first: this terminal removal is
+    // the client's only proof that the row ran, so it must wait for capacity
+    // rather than use the droppable request-path publisher.
+    let mut queued_fillers = 0;
+    while context
+        .notifications
+        .try_send(protocol::Notification {
+            jsonrpc: "2.0".into(),
+            method: "test.fill".into(),
+            params: Value::Null,
+        })
+        .is_ok()
+    {
+        queued_fillers += 1;
+    }
+    assert!(queued_fillers > 0, "the notification channel must start with free capacity");
     steer_msg.resolve(SteerOutcome::Accepted { intent_id: "late-intent".into() });
-    let removal = timeout(Duration::from_secs(1), notifications.recv())
-        .await
-        .expect("late removal snapshot")
-        .expect("notification");
+    let removal = timeout(Duration::from_secs(1), async {
+        loop {
+            let notification = notifications.recv().await.expect("notification");
+            if notification.method == protocol::method::TURN_QUEUE_STATUS {
+                break notification;
+            }
+        }
+    })
+    .await
+    .expect("late removal snapshot");
     assert_eq!(removal.method, protocol::method::TURN_QUEUE_STATUS);
     assert!(
         removal.params["dispatchedEntryIds"]

@@ -12,6 +12,35 @@ fn queued_row(echo_id: &str, entry_id: &str, prompt: &str) -> QueuedSubmission {
     }
 }
 
+fn seed_rejected_steer_banner(
+    view: &mut DesktopView,
+    cx: &mut gpui_kit::Context<DesktopView>,
+    echo_id: &str,
+    entry_id: &str,
+) {
+    view.selected_session_id = Some("session".to_string());
+    view.prompt_queue
+        .queued_submissions
+        .push(queued_row(echo_id, entry_id, "ship it"));
+    let _ = view
+        .prompt_queue
+        .steer_pending
+        .insert(echo_id.into(), format!("receipt-{entry_id}"));
+    view.handle_backend_event(
+        BackendEvent::TurnSteerResult(serde_json::json!({
+            "sessionId": "session",
+            "turnId": "turn-1",
+            "receiptId": format!("receipt-{entry_id}"),
+            "entryId": entry_id,
+            "accepted": false,
+            "reason": "superseded",
+            "queueDepth": 1,
+        })),
+        cx,
+    );
+    assert!(view.error.as_deref().is_some_and(|error| error.contains("Superseded")));
+}
+
 #[gpui_kit::test]
 fn a_second_steer_is_suppressed_while_a_receipt_is_pending(cx: &mut TestAppContext) {
     let (_window, view) = open_desktop(cx);
@@ -498,5 +527,106 @@ fn legacy_depth_dispatch_clears_the_steer_banner(cx: &mut TestAppContext) {
         );
         assert!(view.error.is_none(), "legacy depth-based dispatch retires the banner");
         assert!(view.prompt_queue.queued_submissions.is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn discarded_steer_banner_clears_with_its_row(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        seed_rejected_steer_banner(view, cx, "echo-steer", "qe-1");
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 0,
+                "previews": [],
+                "droppedTotal": 0,
+                "dispatchedEntryIds": [],
+                "discardedEntryIds": ["qe-1"],
+            })),
+            cx,
+        );
+        assert!(view.error.is_none(), "a discarded row must not leave a stale warning");
+        assert!(view.prompt_queue.pending_dispatch_error.is_none());
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn evicted_steer_banner_clears_with_its_row(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        seed_rejected_steer_banner(view, cx, "echo-steer", "qe-1");
+        view.prompt_queue.queue_depth = 1;
+        view.handle_backend_event(
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 0,
+                "previews": [],
+                "droppedTotal": 1,
+            })),
+            cx,
+        );
+        assert!(
+            view.error.as_deref().is_some_and(|error| error.contains("dropped 1")),
+            "eviction replaces the steering warning with the drop notice"
+        );
+        assert!(view.prompt_queue.pending_dispatch_error.is_none());
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn take_latest_retires_the_steer_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, cx| {
+        seed_rejected_steer_banner(view, cx, "echo-steer", "qe-1");
+        view.backend = Some(BackendHandle { commands });
+        view.take_latest_queued(cx);
+        let BackendCommand::Request { method, .. } = requests.try_recv().expect("take latest") else {
+            panic!("expected take latest");
+        };
+        assert_eq!(method, vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST);
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::TURN_QUEUE_TAKE_LATEST.into(),
+                result: Some(serde_json::json!({
+                    "sessionId": "session",
+                    "queueDepth": 0,
+                    "entryId": "qe-1",
+                    "text": "ship it",
+                })),
+                error: None,
+            },
+            cx,
+        );
+        assert!(view.error.is_none(), "returning a rejected row to the composer retires its banner");
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+        assert_eq!(view.composer_panel.pending_composer_restore.as_deref(), Some("ship it"));
+    });
+}
+
+#[gpui_kit::test]
+fn removing_a_steer_row_retires_its_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, cx| {
+        seed_rejected_steer_banner(view, cx, "echo-steer", "qe-1");
+        view.backend = Some(BackendHandle { commands });
+        view.remove_queued_submission("echo-steer", cx);
+        assert!(view.error.is_none(), "removing a rejected row retires its stale warning");
+        assert!(view.prompt_queue.queued_submissions.is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn clearing_queue_state_retires_the_steer_banner(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        seed_rejected_steer_banner(view, cx, "echo-steer", "qe-1");
+        view.clear_queue_state();
+        assert!(view.error.is_none(), "session teardown must not leak the old queue warning");
+        assert!(view.prompt_queue.pending_dispatch_error.is_none());
     });
 }

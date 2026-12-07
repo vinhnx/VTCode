@@ -36,8 +36,8 @@ pub(crate) struct PromptQueueState {
     /// may arrive first; the next steer waits so that response cannot bind its
     /// receipt id to the following row.
     pub(super) steer_response_pending: bool,
-    /// Banner to retire when its queued row crosses into the runtime. The
-    /// message is retained so dispatch cannot clear a newer unrelated error.
+    /// Banner to retire when its queued row leaves the mirror. The message is
+    /// retained so retirement cannot clear a newer unrelated error.
     pub(super) pending_dispatch_error: Option<QueuedSteerError>,
     /// Echo id of the queued row currently being edited inline, if any. Only
     /// one row carries the shared edit input at a time.
