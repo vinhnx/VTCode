@@ -172,8 +172,8 @@ pub struct TerminalLaunch<'a> {
 /// default dispositions for job-control and termination signals, an empty
 /// signal mask, and no inherited descriptors besides stdio.
 ///
-/// Returns `Ok(None)` when the native launcher declines (see [`spawn`]), so the
-/// caller can use its `fork`-based launcher instead.
+/// Returns `Ok(None)` when the native launcher declines (see the internal
+/// `spawn` launcher), so the caller can use its `fork`-based launcher instead.
 ///
 /// # Errors
 /// Returns launch failures such as a missing program or terminal device.

@@ -21,7 +21,6 @@
 //! - [`pipe`] - Async pipe-based process spawning with unified handles
 //! - [`process`] - Process handle types for PTY and pipe backends
 //! - [`process_group`] - Process group management for reliable cleanup
-//! - [`stream`] - Stream utilities for reading output
 
 pub mod background;
 pub mod executor;
