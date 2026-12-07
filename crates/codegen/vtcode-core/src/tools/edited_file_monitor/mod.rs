@@ -840,5 +840,9 @@ fn remove_pending_mutation(entry: &mut TrackedFileState, mutation_id: u64) -> bo
     true
 }
 
+mod command_writes;
+
+pub(crate) use command_writes::CommandWriteBaseline;
+
 #[cfg(test)]
 mod tests;

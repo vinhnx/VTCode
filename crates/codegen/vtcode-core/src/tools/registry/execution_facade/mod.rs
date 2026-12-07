@@ -606,6 +606,21 @@ impl ToolRegistry {
         } else {
             None
         };
+        // Command execution is a blind spot for tool-mediated write
+        // bookkeeping: formatters, codegen, and in-place editors rewrite
+        // tracked files without calling `record_agent_write_*`. Capture a
+        // metadata-only baseline so the completed command's writes can be
+        // adopted as agent writes instead of surfacing as external conflicts.
+        // Read-only poll/wait calls still observe a running mutating session,
+        // so they capture a baseline too when that session's command can
+        // write; a read-only session must never adopt an external edit.
+        let command_write_baseline = if tool_intent::is_command_tool(&tool_name)
+            && (!readonly_classification || self.command_session_may_write(&args).await)
+        {
+            Some(self.edited_file_monitor_ref().capture_command_write_baseline().await)
+        } else {
+            None
+        };
         let exec_future = async {
             if is_mcp_tool {
                 let mcp_name = mcp_tool_name
@@ -734,6 +749,10 @@ impl ToolRegistry {
                     if !readonly_classification {
                         self.invalidate_mutated_reads(&tool_name_owned, &args_for_recording);
                     }
+                    // The command may have rewritten files before the ceiling
+                    // cancelled the future; adopt those writes so a retry does
+                    // not report a self-inflicted conflict.
+                    self.reconcile_command_writes(command_write_baseline).await;
                     record_failure(
                         tool_name_owned,
                         is_mcp_tool,
@@ -786,6 +805,9 @@ impl ToolRegistry {
                     self.decay_adaptive_timeout(timeout_category);
                 }
                 self.record_tool_latency(timeout_category, execution_started_at.elapsed());
+                if !readonly_classification && tool_intent::is_command_tool(&tool_name) {
+                    self.mark_command_session_writable(&args_for_recording, &value).await;
+                }
                 let super::execution_results::ExecutionOutput { normalized_value, structured_error } = self
                     .prepare_execution_output_with_baseline(
                         &tool_name_owned,
@@ -800,6 +822,7 @@ impl ToolRegistry {
                 if !readonly_classification {
                     self.invalidate_mutated_reads(&tool_name_owned, &args_for_recording);
                 }
+                self.reconcile_command_writes(command_write_baseline).await;
 
                 if let Some(error_msg) = structured_error {
                     self.execution_history.add_record(ToolExecutionRecord::failure(
@@ -861,6 +884,7 @@ impl ToolRegistry {
                 if !readonly_classification {
                     self.invalidate_mutated_reads(&tool_name_owned, &args_for_recording);
                 }
+                self.reconcile_command_writes(command_write_baseline).await;
 
                 let error = ToolExecutionError::from_anyhow(
                     tool_name_owned.clone(),

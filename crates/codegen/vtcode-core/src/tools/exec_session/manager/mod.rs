@@ -115,6 +115,20 @@ impl ExecSessionManager {
             .is_ok_and(|record| record.termination_requested.load(Ordering::Acquire))
     }
 
+    /// Remember that this session's process may rewrite workspace files.
+    pub(crate) async fn mark_session_may_write(&self, session_id: &str) {
+        if let Ok(record) = self.session_record(session_id).await {
+            record.may_write.store(true, Ordering::Release);
+        }
+    }
+
+    /// Whether this session's process may rewrite workspace files.
+    pub(crate) async fn session_may_write(&self, session_id: &str) -> bool {
+        self.session_record(session_id)
+            .await
+            .is_ok_and(|record| record.may_write.load(Ordering::Acquire))
+    }
+
     /// Return one retained background session snapshot for the Local Agents drawer.
     pub async fn background_session_snapshot(&self, session_id: &str) -> Result<ExecSessionUiSnapshot> {
         let record = self.session_record(session_id).await?;

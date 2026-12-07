@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::config::constants::tools;
+use crate::tools::edited_file_monitor::CommandWriteBaseline;
 use crate::tools::tool_intent;
 
 use super::spool_processing::OutputBudget;
@@ -112,6 +113,51 @@ impl ToolRegistry {
             for target in targets {
                 self.execution_history.invalidate_for_path(&target);
             }
+        }
+    }
+
+    /// Adopt disk changes produced by a completed agent command as agent
+    /// writes, so a formatter or codegen step does not resurface as an
+    /// external file conflict on the next edit.
+    pub(super) async fn reconcile_command_writes(&self, baseline: Option<CommandWriteBaseline>) {
+        let Some(baseline) = baseline else {
+            return;
+        };
+        if let Err(err) = self.edited_file_monitor_ref().adopt_command_caused_writes(baseline).await {
+            tracing::debug!(error = %err, "Command-write reconciliation failed");
+        }
+    }
+
+    /// Whether a read-only command-session continuation call observes a
+    /// process that can still write tracked files.
+    ///
+    /// `poll`, `wait`, and `inspect` send no input, so they classify as
+    /// read-only, but the session they watch may still be running a mutating
+    /// command that yielded earlier (for example a formatter started with a
+    /// short yield window). Only sessions created or driven by a mutating
+    /// command call qualify, so a long read-only session (`cargo check`,
+    /// `rg`) never adopts an unrelated external edit.
+    pub(super) async fn command_session_may_write(&self, args: &Value) -> bool {
+        let Some(session_id) = crate::tools::command_args::session_id_text(args) else {
+            return false;
+        };
+        self.exec_sessions.session_may_write(session_id).await
+    }
+
+    /// Record that the session a mutating command call created or drove may
+    /// rewrite workspace files, so its later read-only polls, waits, and
+    /// inspections capture a conflict baseline.
+    ///
+    /// A call that already observed the process exit writes nothing more, so
+    /// it does not mark the retained session for later observation.
+    pub(super) async fn mark_command_session_writable(&self, args: &Value, result: &Value) {
+        if result.get("is_exited").and_then(Value::as_bool) == Some(true) {
+            return;
+        }
+        let arg_session = crate::tools::command_args::session_id_text(args);
+        let result_session = result.get("session_id").and_then(Value::as_str);
+        for session_id in [arg_session, result_session].into_iter().flatten() {
+            self.exec_sessions.mark_session_may_write(session_id).await;
         }
     }
 }

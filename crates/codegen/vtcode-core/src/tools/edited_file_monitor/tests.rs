@@ -328,3 +328,203 @@ fn normalizes_missing_event_paths_via_canonical_parent() -> Result<()> {
     assert_eq!(normalize_event_path(&missing), canonical_parent.join("missing.txt"));
     Ok(())
 }
+
+#[tokio::test]
+async fn command_caused_write_is_adopted_without_conflict() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    std::fs::write(&file, "formatter output\n")?;
+
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 1);
+    assert!(monitor.stale_tracked_paths().is_empty());
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn command_caused_same_size_write_is_adopted_by_mtime() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "aaaa\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    // Guarantee a distinct millisecond mtime while the size stays identical.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    std::fs::write(&file, "bbbb\n")?;
+
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 1);
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn unchanged_tracked_file_is_not_adopted() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 0);
+    assert!(monitor.stale_tracked_paths().is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn unrelated_command_does_not_adopt_a_prior_external_edit() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    std::fs::write(&file, "external edit\n")?;
+    // The command does not touch the file; the external edit must survive.
+    let baseline = monitor.capture_command_write_baseline().await;
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 0);
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_some()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn external_edit_before_the_command_is_never_adopted_as_a_command_write() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    // A user edit lands after the read but before the command starts. Even if
+    // the watcher has not processed it yet, the disk metadata no longer
+    // matches the monitor's last known snapshot, so the command must not
+    // launder it.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    std::fs::write(&file, "external edit\n")?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    std::fs::write(&file, "command output\n")?;
+
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 0);
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_some()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn synthesized_agent_write_is_adopted_after_a_command_rewrite() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "patched\n")?;
+    let monitor = EditedFileMonitor::new();
+    // File tools record synthesized snapshots without disk metadata; the
+    // command that formats the file afterwards must still be attributed to
+    // the agent.
+    monitor.record_agent_write_text(&file, "patched\n")?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    std::fs::write(&file, "formatted\n")?;
+
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 1);
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn stale_file_is_not_adopted_by_a_later_command() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    std::fs::write(&file, "external edit\n")?;
+    monitor.debug_process_path_change(&file).await?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    std::fs::write(&file, "command output\n")?;
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 0);
+    assert_eq!(monitor.stale_tracked_paths(), vec![normalize_event_path(&file)]);
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_some()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn command_caused_deletion_is_adopted() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    std::fs::remove_file(&file)?;
+
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 1);
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn external_change_after_adoption_still_conflicts() -> Result<()> {
+    let temp = TempDir::new()?;
+    let file = temp.path().join("sample.txt");
+    std::fs::write(&file, "before\n")?;
+    let monitor = EditedFileMonitor::new();
+    monitor.track_read(&file).await?;
+
+    let baseline = monitor.capture_command_write_baseline().await;
+    std::fs::write(&file, "command output\n")?;
+    assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 1);
+
+    std::fs::write(&file, "later external edit\n")?;
+    assert!(
+        monitor
+            .detect_conflict(&file, Some("agent\n".to_string()), None)
+            .await?
+            .is_some()
+    );
+    Ok(())
+}

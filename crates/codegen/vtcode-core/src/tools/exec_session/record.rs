@@ -135,6 +135,10 @@ pub(crate) struct ExecSessionRecord {
     pub(crate) background_slot_reserved: AtomicBool,
     pub(crate) background_completion_published: AtomicBool,
     pub(crate) termination_requested: AtomicBool,
+    /// Whether this session's process was started (or driven) by a command
+    /// that is not classified read-only, so it can rewrite workspace files
+    /// while the agent only polls or waits for it.
+    pub(crate) may_write: AtomicBool,
     pub(crate) completed_at: ParkingMutex<Option<chrono::DateTime<Utc>>>,
     preview: ParkingMutex<SessionPreviewState>,
     last_progress_fingerprint: ParkingMutex<Option<(usize, u64)>>,
@@ -163,6 +167,7 @@ impl ExecSessionRecord {
             background_slot_reserved: AtomicBool::new(background_slot_reserved),
             background_completion_published: AtomicBool::new(false),
             termination_requested: AtomicBool::new(false),
+            may_write: AtomicBool::new(false),
             completed_at: ParkingMutex::new(None),
             preview: ParkingMutex::new(SessionPreviewState::default()),
             last_progress_fingerprint: ParkingMutex::new(None),
