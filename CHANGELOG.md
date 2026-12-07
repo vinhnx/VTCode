@@ -5,6 +5,16 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.188.5 - 2026-12-07
+
+### Highlights
+
+#### Bug Fixes
+
+- Restore Linux-gated seccomp accessors and test import (e9fb868c) (@vinhnx)
+
+### Other Changes
+
 ## 0.188.4 - 2026-12-07
 
 ### Highlights
