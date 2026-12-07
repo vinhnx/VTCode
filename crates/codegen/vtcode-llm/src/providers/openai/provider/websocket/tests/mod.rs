@@ -145,7 +145,6 @@ async fn spawn_scripted_websocket_server(
 fn websocket_test_provider(base_url: String) -> OpenAIProvider {
     OpenAIProvider::from_config(
         Some("test-key".to_string()),
-        None,
         Some("gpt-5.6".to_string()),
         Some(base_url),
         None,

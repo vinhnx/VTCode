@@ -24,7 +24,7 @@ pub use agent::{
     OpenResponsesConfig, PersistentMemoryConfig,
 };
 pub use anthropic_speed::AnthropicSpeed;
-pub use auth::{AuthConfig, CopilotAuthConfig, OpenAIAuthConfig, OpenAIPreferredMethod, OpenRouterAuthConfig};
+pub use auth::{AuthConfig, CopilotAuthConfig, OpenRouterAuthConfig};
 pub use automation::{AutomationConfig, FullAutoConfig, ScheduledTasksConfig};
 pub use commands::CommandsConfig;
 pub use custom_provider::{

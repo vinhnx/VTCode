@@ -99,15 +99,15 @@ pub use core::{
     CodeModeConfig, CommandsConfig, CopilotAuthConfig, CustomProviderApiFormat, CustomProviderCommandAuthConfig,
     CustomProviderConfig, CustomProviderProfileConfig, DockerSandboxConfig, EditorToolConfig, ExternalSandboxConfig,
     ExternalSandboxType, FullAutoConfig, GatekeeperConfig, MemoriesConfig, MicroVMSandboxConfig, MicroVmProvider,
-    ModelConfig, NetworkAllowlistEntryConfig, NetworkConfig, NetworkPolicy, OpenAIAuthConfig, OpenAIConfig,
-    OpenAIHostedShellConfig, OpenAIHostedShellDomainSecret, OpenAIHostedShellEnvironment,
-    OpenAIHostedShellNetworkPolicy, OpenAIHostedShellNetworkPolicyType, OpenAIHostedSkill,
-    OpenAIManualCompactionConfig, OpenAIPreferredMethod, OpenAIServiceTier, OpenResponsesConfig, OpenRouterAuthConfig,
-    PluginRuntimeConfig, PluginTrustLevel, PromptCacheRetention, PromptCachingConfig, ProviderOverrideConfig,
-    ProviderPromptCachingConfig, ResolvedCustomProviderProfile, ResourceLimitsConfig, ResourceLimitsPreset,
-    SandboxConfig, SandboxPolicy, SeccompConfig, SeccompProfilePreset, SecurityConfig, SensitivePathsConfig,
-    SkillsConfig, SkillsRenderMode, ThinkingDisplayMode, ThinkingPrefixMismatchBehavior, ToolPolicy, ToolProfile,
-    ToolSearchAlgorithm, ToolsConfig, WebFetchConfig, WebFetchMode, WebSearchConfig, WebSearchProvider,
+    ModelConfig, NetworkAllowlistEntryConfig, NetworkConfig, NetworkPolicy, OpenAIConfig, OpenAIHostedShellConfig,
+    OpenAIHostedShellDomainSecret, OpenAIHostedShellEnvironment, OpenAIHostedShellNetworkPolicy,
+    OpenAIHostedShellNetworkPolicyType, OpenAIHostedSkill, OpenAIManualCompactionConfig, OpenAIServiceTier,
+    OpenResponsesConfig, OpenRouterAuthConfig, PluginRuntimeConfig, PluginTrustLevel, PromptCacheRetention,
+    PromptCachingConfig, ProviderOverrideConfig, ProviderPromptCachingConfig, ResolvedCustomProviderProfile,
+    ResourceLimitsConfig, ResourceLimitsPreset, SandboxConfig, SandboxPolicy, SeccompConfig, SeccompProfilePreset,
+    SecurityConfig, SensitivePathsConfig, SkillsConfig, SkillsRenderMode, ThinkingDisplayMode,
+    ThinkingPrefixMismatchBehavior, ToolPolicy, ToolProfile, ToolSearchAlgorithm, ToolsConfig, WebFetchConfig,
+    WebFetchMode, WebSearchConfig, WebSearchProvider,
 };
 pub use debug::{DebugConfig, TraceLevel};
 pub use defaults::{
@@ -171,11 +171,9 @@ pub use workspace_env::{
 // Re-export auth module types
 pub use auth::{
     AuthStatus, CopilotAuthConfig as AuthCopilotConfig, McpOAuthConfig, McpOAuthService, McpOAuthStatus, McpOAuthToken,
-    OpenAIAccountAuthService, OpenAIChatGptAuthHandle, OpenAIChatGptAuthStatus, OpenAIChatGptSession,
-    OpenRouterOAuthConfig, OpenRouterToken, PkceChallenge, clear_oauth_token, clear_openai_chatgpt_session,
-    generate_pkce_challenge, get_auth_status, get_auth_url, get_openai_chatgpt_auth_status,
-    get_openai_chatgpt_auth_url, load_oauth_token, load_openai_chatgpt_session, resolve_openai_auth, save_oauth_token,
-    save_openai_chatgpt_session,
+    OpenRouterOAuthConfig, OpenRouterToken, PkceChallenge, clear_legacy_openai_chatgpt_session, clear_oauth_token,
+    generate_pkce_challenge, get_auth_status, get_auth_url, legacy_openai_chatgpt_session_present, load_oauth_token,
+    save_oauth_token,
 };
 pub use codex::{
     FileOpener, HistoryConfig, HistoryPersistence, NotificationCondition, TerminalNotificationMethod,

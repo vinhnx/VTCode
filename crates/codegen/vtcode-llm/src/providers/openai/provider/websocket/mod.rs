@@ -2,12 +2,11 @@ const WEBSOCKET_ACTIVE_RESPONSE_ERROR_PREFIX: &str = "Conversation already has a
 const OPENAI_BETA_RESPONSES_WEBSOCKET_V2: &str = "responses=v2";
 const WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE: &str = "websocket_connection_limit_reached";
 const PREVIOUS_RESPONSE_NOT_FOUND_CODE: &str = "previous_response_not_found";
-const WEBSOCKET_AUTH_RETRY_STATUSES: [&str; 2] = ["401", "403"];
 
 // Retained custom WebSocket transport while VTCode migrates the optional path
 // to Rig. Rig 0.40 exposes `client.responses_websocket()` behind its
 // `websocket` feature, including warm-up requests, but it does not yet cover
-// VTCode's custom auth refresh and retry policy. Keep this path separate from
+// VTCode's custom continuation and reconnect policy. Keep this path separate from
 // normal HTTP/SSE request shaping: it may use `previous_response_id` only as
 // connection-local state, and every websocket request still sends `store=false`.
 use crate::provider::LLMError;
@@ -71,11 +70,6 @@ fn is_websocket_previous_response_not_found_error(err: &LLMError) -> bool {
 
 fn is_websocket_reconnect_error(err: &LLMError) -> bool {
     matches!(err, LLMError::Network { .. })
-}
-
-fn is_websocket_auth_retryable(error: &tokio_tungstenite::tungstenite::Error) -> bool {
-    let message = error.to_string();
-    WEBSOCKET_AUTH_RETRY_STATUSES.iter().any(|status| message.contains(status))
 }
 
 mod events;

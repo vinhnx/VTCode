@@ -82,7 +82,6 @@ pub(super) async fn execute(
             None,
             ThreadBootstrap::new(None),
             Some(cfg.clone()),
-            controller.config.openai_chatgpt_auth.clone(),
         ))
         .await?;
         runner.set_quiet(true);

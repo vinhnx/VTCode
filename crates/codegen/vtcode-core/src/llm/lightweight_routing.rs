@@ -259,7 +259,6 @@ pub fn create_provider_for_model_route(
         &route.provider_name,
         ProviderConfig {
             api_key,
-            openai_chatgpt_auth: runtime_config.openai_chatgpt_auth.clone(),
             copilot_auth: vt_cfg.map(|cfg| cfg.auth.copilot.clone()),
             base_url: route
                 .provider_name
@@ -412,7 +411,6 @@ mod tests {
             model: ModelId::GPT56Sol.as_str().to_string(),
             api_key: "test-key".to_string(),
             provider: "openai".to_string(),
-            openai_chatgpt_auth: None,
             api_key_env: "OPENAI_API_KEY".to_string(),
             workspace: std::env::temp_dir().join("vtcode-lightweight-routing-tests"),
             verbose: false,

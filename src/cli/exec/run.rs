@@ -221,7 +221,6 @@ pub(super) async fn handle_exec_command_impl(
         None,
         thread_bootstrap,
         Some(run_vt_cfg.clone()),
-        run_config.openai_chatgpt_auth.clone(),
     )
     .await?;
     runner.set_active_primary_agent(active_primary_agent);

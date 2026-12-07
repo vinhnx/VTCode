@@ -138,7 +138,6 @@ impl LmStudioProvider {
         let resolved_base = Self::resolve_base_url(base_url);
         let inner = OpenAIProvider::from_config(
             api_key,
-            None,
             Some(resolved_model.clone()),
             Some(resolved_base),
             prompt_cache,
@@ -166,7 +165,6 @@ impl LmStudioProvider {
     ) -> Self {
         let inner = OpenAIProvider::new_with_client(
             "lm-studio".to_string(), // Dummy API key
-            None,
             model.clone(),
             http_client,
             base_url,

@@ -11,7 +11,6 @@ OpenAI Codex
   License: Apache License, Version 2.0
 
   Components used as architectural reference or adapted patterns:
-  - OAuth / login flow (vtcode-auth/src/openai_chatgpt_oauth.rs)
   - PTY process handling (vtcode-bash-runner/src/process.rs)
   - MCP client building blocks (vtcode-mcp/src/lib.rs)
   - Ollama provider integration (vtcode-llm/src/providers/ollama/)

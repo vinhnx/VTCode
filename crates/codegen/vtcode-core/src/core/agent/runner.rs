@@ -37,7 +37,6 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 use tracing::{info, warn};
-use vtcode_config::auth::OpenAIChatGptAuthHandle;
 
 mod completion;
 mod config_helpers;
@@ -208,12 +207,11 @@ impl AgentRunner {
             steering_receiver,
             ThreadBootstrap::new(None),
             None,
-            None,
         ))
         .await
     }
 
-    /// Create an agent runner with prebuilt thread bootstrap, config, and auth.
+    /// Create an agent runner with prebuilt thread bootstrap and config.
     #[allow(
         clippy::too_many_arguments,
         reason = "Intentional compatibility, platform, or test-only suppression."
@@ -228,7 +226,6 @@ impl AgentRunner {
         steering_receiver: Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>,
         bootstrap: ThreadBootstrap,
         vt_cfg: Option<VTCodeConfig>,
-        openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
     ) -> Result<Self> {
         Box::pin(Self::new_internal(
             agent_type,
@@ -240,15 +237,10 @@ impl AgentRunner {
             steering_receiver,
             bootstrap,
             vt_cfg,
-            openai_chatgpt_auth,
         ))
         .await
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
     async fn new_internal(
         agent_type: AgentType,
         model: ModelId,
@@ -259,7 +251,6 @@ impl AgentRunner {
         steering_receiver: Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>,
         bootstrap: ThreadBootstrap,
         vt_cfg: Option<VTCodeConfig>,
-        openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
     ) -> Result<Self> {
         // Load configuration once to seed system prompt and runtime policies
         let session_config = if let Some(vt_cfg) = vt_cfg {
@@ -286,7 +277,6 @@ impl AgentRunner {
         };
         let provider_config = ProviderConfig {
             api_key: Some(api_key.clone()),
-            openai_chatgpt_auth: openai_chatgpt_auth.clone(),
             copilot_auth: Some(session_config.effective().auth.copilot.clone()),
             base_url: None,
             model: Some(model.to_string()),
@@ -419,7 +409,6 @@ impl AgentRunner {
                         .unwrap_or(session_config.effective().agent.reasoning_effort),
                     api_key: api_key.clone(),
                     vt_cfg: session_config.effective().clone(),
-                    openai_chatgpt_auth,
                     depth: 0,
                     workspace_gated: session_config
                         .effective()

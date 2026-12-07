@@ -516,23 +516,25 @@ runloop's "Stream ended without a completion event" path.
 truncated case with a provider that yields deltas only
 (`crates/codegen/vtcode-core/src/core/agent/runtime/tests.rs`).
 
-## 28. Official Runtimes First for Subscription Auth
+## 28. Official Runtimes Only for Subscription Auth
 
-Subscription OAuth reuse is an explicit fallback only where the vendor has not prohibited it in writing. The vendor's
-official runtime, run as a sidecar, is the default everywhere. Never extend the reuse pattern to another vendor.
+VT Code never reuses another tool's OAuth client identity and never calls an undocumented subscription endpoint.
+Subscription plans run through the vendor's official runtime as a sidecar; everything else uses the vendor's documented
+API-key auth.
 
-- **OpenAI today**: `vtcode login openai` routes to the Codex sidecar (`provider = "codex"`) when `codex` is on
-  `$PATH` (`src/cli/auth/openai_route.rs`). The in-process PKCE login against `chatgpt.com/backend-api/codex` warns
-  and asks for confirmation, or needs `--unofficial` when non-interactive.
-- **Tripwire**: a final 401, 403, or 404 from the ChatGPT backend maps to an error that names the unofficial path and
-  points to `vtcode login openai` (which switches to the sidecar) or an API key
-  (`crates/codegen/vtcode-llm/src/providers/openai/provider/chatgpt_tripwire.rs`).
+- **OpenAI**: `vtcode login openai` signs in through the Codex sidecar (`provider = "codex"`) and fails when `codex` is
+  not installed (`src/cli/auth/openai_route.rs`). The in-process ChatGPT PKCE login, the
+  `chatgpt.com/backend-api/codex` backend, Codex `auth.json` reuse, and `--unofficial` / `--from-codex` were removed
+  on 2026-12-07.
+- **Retired sessions**: a ChatGPT session stored by an older release is detected but never used. Startup reports a
+  migration error that points to `vtcode login openai` or `OPENAI_API_KEY`
+  (`src/startup/provider_selection.rs`), and `vtcode logout openai` deletes it
+  (`crates/codegen/vtcode-auth/src/openai_legacy_session.rs`).
 
-**Violation**: a new provider login that borrows another tool's OAuth client or calls an undocumented subscription
-endpoint by default; an unofficial path that runs without a warning and confirmation.
+**Violation**: a provider login that borrows another tool's OAuth client, or a request path that calls an undocumented
+subscription endpoint; using a retired session as a credential.
 
 **Remediation**: integrate the vendor's official runtime as a sidecar, or use the vendor's documented API-key auth.
-Keep any unofficial fallback opt-in, labeled, and covered by a tripwire test.
 
 ---
 

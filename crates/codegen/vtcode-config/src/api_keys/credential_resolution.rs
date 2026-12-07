@@ -40,7 +40,7 @@ pub enum CredentialSource {
     Workspace,
     /// OS keyring / encrypted file storage (`CustomApiKeyStorage`).
     SecureStorage,
-    /// Active OAuth session (OpenRouter or OpenAI ChatGPT).
+    /// Active OpenRouter OAuth session.
     OAuth,
     /// Auth is managed by an external CLI (e.g. GitHub Copilot via `copilot`).
     ManagedAuth,
@@ -125,16 +125,6 @@ pub fn get_api_key_in_workspace_with_mode(
     if let Some(resolved) = resolve_credential_with_mode(&normalized_provider, &inferred_env, workspace, storage_mode)?
     {
         if let Some(secret) = resolved.secret {
-            return Ok(secret);
-        }
-
-        // A ChatGPT OAuth session is a valid OpenAI credential, but it does
-        // not provide an API key to callers that explicitly request API-key
-        // authentication. Continue to the independent key-scoped API-key
-        // entry instead of treating the OAuth marker as missing.
-        if resolved.source == CredentialSource::OAuth
-            && let Some(secret) = load_stored_api_key_with_mode(&normalized_provider, storage_mode)?
-        {
             return Ok(secret);
         }
     }
@@ -269,7 +259,7 @@ pub fn resolve_credential_with_mode(
     // Tests explicitly override an environment variable to model an unset
     // variable. Do not let host credentials make those tests depend on the
     // developer's keyring or home directory. This guard must run before the
-    // OAuth branches below: a real ChatGPT/OpenRouter session on the host
+    // OAuth branch below: a real OpenRouter session on the host
     // would otherwise leak a credential into discovery even when the test
     // explicitly set the key to None.
     #[cfg(test)]
@@ -292,16 +282,6 @@ pub fn resolve_credential_with_mode(
                 env_var: None,
             }));
         }
-        if normalized_provider == "openai"
-            && crate::auth::load_openai_chatgpt_session_with_mode(storage_mode)?.is_some()
-        {
-            return Ok(Some(ResolvedCredential {
-                identity: requested_identity.clone(),
-                source: CredentialSource::OAuth,
-                secret: None,
-                env_var: None,
-            }));
-        }
     }
 
     let storage = CustomApiKeyStorage::for_identity(requested_identity.clone())?;
@@ -315,23 +295,6 @@ pub fn resolve_credential_with_mode(
     }
 
     Ok(None)
-}
-
-/// Resolve the API-key input for OpenAI account authentication.
-pub fn resolve_openai_api_key_for_auth(
-    storage_mode: crate::auth::AuthCredentialsStoreMode,
-    allow_chatgpt_fallback: bool,
-) -> Result<Option<String>> {
-    match get_api_key_with_mode("openai", &ApiKeySources::default(), storage_mode) {
-        Ok(api_key) => Ok(Some(api_key)),
-        Err(_err)
-            if allow_chatgpt_fallback
-                && crate::auth::load_openai_chatgpt_session_with_mode(storage_mode)?.is_some() =>
-        {
-            Ok(None)
-        }
-        Err(err) => Err(err),
-    }
 }
 
 /// Load a provider's default API key from secure storage only.

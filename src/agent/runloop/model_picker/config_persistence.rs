@@ -65,15 +65,6 @@ fn apply_provider_preferences(config: &mut VTCodeConfig, selection: &ModelSelect
 }
 
 fn apply_api_key_state(config: &mut VTCodeConfig, selection: &ModelSelectionResult) -> Result<()> {
-    if selection.provider_enum == Some(Provider::OpenAI) && selection.uses_chatgpt_auth {
-        config.agent.api_key_env = selection.env_key.clone();
-        config.agent.custom_api_keys.remove(&selection.provider);
-        if let Some(metadata_key) = credential_metadata_key(&selection.provider, &selection.env_key)? {
-            config.agent.custom_api_keys.remove(&metadata_key);
-        }
-        return Ok(());
-    }
-
     if uses_provider_api_key(selection) {
         config.agent.api_key_env = selection.env_key.clone();
         if selection.api_key.is_some() && selection.credential_source.is_none() {
@@ -102,10 +93,6 @@ fn uses_provider_api_key(selection: &ModelSelectionResult) -> bool {
 }
 
 fn sync_stored_api_key(config: &mut VTCodeConfig, selection: &ModelSelectionResult) -> Result<()> {
-    if selection.provider_enum == Some(Provider::OpenAI) && selection.uses_chatgpt_auth {
-        return Ok(());
-    }
-
     if let Some(api_key) = selection.api_key.as_deref() {
         let storage_mode = config.agent.credential_storage_mode;
         store_credential_with_mode(&selection.provider, &selection.env_key, api_key, storage_mode)?;
@@ -159,7 +146,6 @@ mod tests {
             credential_source: None,
             env_key: "TEST_API_KEY".to_string(),
             requires_api_key: false,
-            uses_chatgpt_auth: false,
             mimo_auth_method: None,
         }
     }

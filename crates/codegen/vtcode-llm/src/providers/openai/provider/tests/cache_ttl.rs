@@ -42,16 +42,6 @@ fn prompt_cache_ttl_native_payload_and_negative_routes() {
     let legacy = provider.convert_to_openai_responses_format(&request).unwrap();
     assert!(legacy.get("prompt_cache_options").is_none());
     assert_eq!(legacy["prompt_cache_retention"], "24h");
-    request.model = models::openai::GPT_6_LUNA.into();
-    let mut subscription = chatgpt_backend_provider(&request.model);
-    subscription.prompt_cache_settings.prompt_cache_ttl = Some(PromptCacheTtl::H12);
-    assert!(
-        subscription
-            .convert_to_openai_responses_format(&request)
-            .unwrap()
-            .get("prompt_cache_options")
-            .is_none()
-    );
 }
 
 #[test]
@@ -78,12 +68,6 @@ fn stable_prefix_ttl_overrides_only_native_openai_instruction_anchor() {
     let inverted = provider.convert_to_openai_responses_format(&request).unwrap();
     assert_eq!(inverted.pointer("/prompt_cache_options/ttl"), Some(&json!("12h")));
     assert_eq!(inverted.pointer("/input/0/content/0/prompt_cache_breakpoint/ttl"), Some(&json!("30m")));
-
-    let mut subscription = chatgpt_backend_provider(model);
-    subscription.prompt_cache_settings.stable_prefix_ttl = Some(PromptCacheTtl::H12);
-    let chatgpt = subscription.convert_to_openai_responses_format(&request).unwrap();
-    assert!(chatgpt.get("prompt_cache_options").is_none());
-    assert!(!chatgpt.to_string().contains("prompt_cache_breakpoint"));
 
     let mut compat = test_provider("https://compatible.example/v1", "opaque-model")
         .with_api_format_override(Some(CustomProviderApiFormat::OpenAIResponses))
@@ -274,18 +258,6 @@ async fn prompt_cache_ttl_rejection_is_visible_without_downgrade() {
 }
 
 #[test]
-fn prompt_cache_gap_preserves_subscription_baseline_without_applying_configured_ttl() {
-    let model = models::openai::GPT_6_LUNA;
-    let mut provider = chatgpt_backend_provider(model);
-    let mut config = PromptCachingConfig::default();
-    config.providers.openai.prompt_cache_ttl = Some(PromptCacheTtl::H12);
-    provider.prompt_cache_settings.prompt_cache_ttl = Some(PromptCacheTtl::H12);
-    let requested_ttl = provider.requested_prompt_cache_ttl(model);
-    assert_eq!(requested_ttl, None);
-    assert_eq!(config.gap_threshold_secs_for_route("openai", model, requested_ttl), Some(1_800));
-}
-
-#[test]
 fn gpt62_system_prompt_relocation_follows_the_responses_route() {
     let gateway_model = models::merge_gateway::OPENAI_GPT_6_2_SOL;
     let compatible = test_provider("https://compatible.example/v1", gateway_model)
@@ -311,15 +283,4 @@ fn gpt62_system_prompt_relocation_follows_the_responses_route() {
     native_request.system_prompt = Some("Reusable instructions".into());
     let native_payload = native.convert_to_openai_responses_format(&native_request).unwrap();
     assert_eq!(native_payload.pointer("/input/0/content/0/prompt_cache_breakpoint/mode"), Some(&json!("explicit")));
-
-    let subscription = chatgpt_backend_provider(native_model);
-    let subscription_payload = subscription.convert_to_openai_responses_format(&native_request).unwrap();
-    assert!(
-        subscription_payload
-            .get("instructions")
-            .and_then(Value::as_str)
-            .is_some_and(|text| text.contains("Reusable instructions")),
-        "subscription routes keep their legacy instruction shape"
-    );
-    assert_eq!(subscription_payload.pointer("/input/0/role"), Some(&json!("user")));
 }

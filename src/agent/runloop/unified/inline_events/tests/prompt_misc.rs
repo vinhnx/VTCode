@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn inline_prompt_suggestion_event_maps_to_inline_action() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -28,7 +28,6 @@ async fn inline_prompt_suggestion_event_maps_to_inline_action() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,

@@ -83,7 +83,6 @@ pub async fn handle_benchmark_command(
         None,
         ThreadBootstrap::new(None),
         None,
-        config.openai_chatgpt_auth.clone(),
     )
     .await?;
     runner.enable_full_auto(&automation_cfg.allowed_tools).await;

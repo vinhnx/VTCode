@@ -23,7 +23,6 @@ async fn new_with_preloaded_config_uses_override_snapshot() {
         None,
         ThreadBootstrap::new(None),
         Some(vt_cfg),
-        None,
     ))
     .await
     .expect("runner");
@@ -51,7 +50,6 @@ async fn core_agent_config_normalizes_api_key_env_and_checkpoint_dir() {
         None,
         ThreadBootstrap::new(None),
         Some(vt_cfg),
-        None,
     ))
     .await
     .expect("runner");
@@ -79,7 +77,6 @@ async fn runner_uses_configured_provider_for_huggingface_repo_models() {
         None,
         ThreadBootstrap::new(None),
         Some(vt_cfg),
-        None,
     ))
     .await
     .expect("runner");

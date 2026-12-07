@@ -119,7 +119,6 @@ pub(crate) async fn hydrate_session_runtime(
             parent_reasoning_effort: config.reasoning_effort,
             api_key: config.api_key.clone(),
             vt_cfg: cfg.clone(),
-            openai_chatgpt_auth: config.openai_chatgpt_auth.clone(),
             depth: 0,
             workspace_gated,
             exec_sessions: tool_registry.exec_session_manager(),

@@ -734,6 +734,7 @@ fn removed_config_keys_are_pruned_on_save() {
         "[ui]\nshow_timeline_pane = false\n",
         "[context]\ntrim_to_percent = 60\n",
         "[prompt_cache.providers.anthropic]\ndefault_ttl_seconds = 300\n",
+        "[auth.openai]\npreferred_method = \"chatgpt\"\ncallback_port = 1455\n",
     );
     fs::write(&path, content).expect("existing config");
     let _manager = ConfigManager::load_from_file(&path).expect("load");
@@ -749,6 +750,9 @@ fn removed_config_keys_are_pruned_on_save() {
         "show_timeline_pane",
         "trim_to_percent",
         "default_ttl_seconds",
+        "preferred_method",
+        "callback_port",
+        "[auth.openai]",
     ] {
         assert!(!saved.contains(key), "stale key {key} should be pruned, got:\n{saved}");
     }

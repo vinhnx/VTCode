@@ -234,7 +234,6 @@ async fn run_eval_task(
         None,
         ThreadBootstrap::new(None),
         Some(vt_cfg.clone()),
-        config.openai_chatgpt_auth.clone(),
     )
     .await;
 

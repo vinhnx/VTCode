@@ -1,7 +1,6 @@
 use anyhow::{Context, Result, anyhow};
 use std::path::Path;
 use std::time::Duration;
-use vtcode_config::resolve_openai_auth;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
@@ -62,8 +61,7 @@ pub(crate) async fn finalize_model_selection(
     let workspace = config.workspace.clone();
     let auth_cfg = vt_cfg.as_ref().cloned().unwrap_or_default();
     selection.validate_speed(&auth_cfg)?;
-    let (api_key, openai_chatgpt_auth) = resolve_runtime_api_key(&workspace, Some(&auth_cfg), &selection).await?;
-    let using_chatgpt_auth = selection.provider_enum == Some(Provider::OpenAI) && openai_chatgpt_auth.is_some();
+    let api_key = resolve_runtime_api_key(&workspace, Some(&auth_cfg), &selection).await?;
     let custom_provider_enabled = auth_cfg.custom_provider(&selection.provider).is_some();
     let client_installed = selection.provider_enum.is_some() || custom_provider_enabled;
     let provider_name = selection.provider.clone();
@@ -71,7 +69,7 @@ pub(crate) async fn finalize_model_selection(
     let (new_client, rig_payload, reasoning_adjustment) = if client_installed {
         let new_client = create_provider_with_config(
             &provider_name,
-            selected_provider_config(&selection, &auth_cfg, config, &api_key, openai_chatgpt_auth.clone()),
+            selected_provider_config(&selection, &auth_cfg, config, &api_key),
         )
         .context("Failed to initialize provider for the selected model")?;
         let mapping = match ReasoningEffortMapper::resolve(
@@ -162,7 +160,6 @@ pub(crate) async fn finalize_model_selection(
     config.api_key = api_key;
     config.reasoning_effort = selection.reasoning;
     config.api_key_env = selection.env_key.clone();
-    config.openai_chatgpt_auth = openai_chatgpt_auth;
     sync_runtime_custom_api_key(config, &selection);
 
     if let Some(reasoning_adjustment) = reasoning_adjustment {
@@ -178,7 +175,7 @@ pub(crate) async fn finalize_model_selection(
         config,
         vt_cfg.as_ref(),
         session_bootstrap,
-        runtime_provider_label(&selection, using_chatgpt_auth),
+        runtime_provider_label(&selection),
         selection.model.clone(),
         provider_client.effective_context_size(&selection.model),
         reasoning_label.clone(),
@@ -349,9 +346,7 @@ pub(crate) async fn finalize_model_selection(
         )?;
     }
 
-    if using_chatgpt_auth {
-        renderer.line(MessageStyle::Info, "Using ChatGPT subscription for OpenAI.")?;
-    } else if selection.provider_enum == Some(Provider::Copilot) {
+    if selection.provider_enum == Some(Provider::Copilot) {
         renderer.line(MessageStyle::Info, "Using GitHub Copilot managed authentication.")?;
     } else if selection.provider_enum == Some(Provider::MiMo) {
         if let Some(method) = selection.mimo_auth_method {
@@ -389,7 +384,7 @@ async fn resolve_runtime_api_key(
     workspace: &Path,
     vt_cfg: Option<&VTCodeConfig>,
     selection: &ModelSelectionResult,
-) -> Result<(String, Option<vtcode_config::auth::OpenAIChatGptAuthHandle>)> {
+) -> Result<String> {
     if selection.credential_source.is_none()
         && let Some(key) = selection.api_key.as_ref()
     {
@@ -397,7 +392,7 @@ async fn resolve_runtime_api_key(
             "resolve_runtime_api_key: using pending_api_key from selection result for provider '{}'",
             selection.provider
         );
-        return Ok((key.clone(), None));
+        return Ok(key.clone());
     }
 
     if selection.provider_enum == Some(Provider::Copilot) {
@@ -406,7 +401,7 @@ async fn resolve_runtime_api_key(
         };
         let status = probe_auth_status(&cfg.auth.copilot, Some(workspace)).await;
         return match status.kind {
-            CopilotAuthStatusKind::Authenticated => Ok((String::new(), None)),
+            CopilotAuthStatusKind::Authenticated => Ok(String::new()),
             CopilotAuthStatusKind::Unauthenticated | CopilotAuthStatusKind::AuthFlowFailed => {
                 Err(anyhow!(status.message.unwrap_or_else(|| {
                     "GitHub Copilot is not authenticated. Run `vtcode login copilot`."
@@ -426,7 +421,7 @@ async fn resolve_runtime_api_key(
         && let Some(cp) = vt_cfg.and_then(|cfg| cfg.custom_provider(&selection.provider))
         && cp.uses_command_auth()
     {
-        return Ok((String::new(), None));
+        return Ok(String::new());
     }
 
     // A provider without a built-in enum must come from the loaded custom
@@ -440,7 +435,7 @@ async fn resolve_runtime_api_key(
                 selection.env_key
             ));
         }
-        return Ok((String::new(), None));
+        return Ok(String::new());
     }
 
     let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
@@ -451,21 +446,6 @@ async fn resolve_runtime_api_key(
         storage_mode,
     )?;
 
-    if selection.provider_enum == Some(Provider::OpenAI)
-        && selection.env_key.eq_ignore_ascii_case(Provider::OpenAI.default_api_key_env())
-        && let Some(cfg) = vt_cfg
-    {
-        let api_key = match resolved.as_ref().and_then(|credential| credential.secret.clone()) {
-            Some(api_key) => Some(api_key),
-            None if cfg.auth.openai.preferred_method == vtcode_config::OpenAIPreferredMethod::ApiKey => {
-                vtcode_config::api_keys::load_stored_api_key_with_mode("openai", storage_mode)?
-            }
-            None => None,
-        };
-        let auth = resolve_openai_auth(&cfg.auth.openai, storage_mode, api_key)?;
-        return Ok((auth.api_key().to_string(), auth.handle()));
-    }
-
     if let Some(credential) = resolved
         && let Some(secret) = credential.secret
     {
@@ -475,7 +455,7 @@ async fn resolve_runtime_api_key(
             credential.source,
             secret.len()
         );
-        return Ok((secret, None));
+        return Ok(secret);
     }
 
     if selection.requires_api_key {
@@ -486,7 +466,7 @@ async fn resolve_runtime_api_key(
         ));
     }
 
-    Ok((String::new(), None))
+    Ok(String::new())
 }
 
 /// Provider client configuration for a model picked mid-session. It carries
@@ -498,7 +478,6 @@ fn selected_provider_config(
     auth_cfg: &VTCodeConfig,
     config: &CoreAgentConfig,
     api_key: &str,
-    openai_chatgpt_auth: Option<vtcode_config::auth::OpenAIChatGptAuthHandle>,
 ) -> ProviderConfig {
     let mut openai = auth_cfg.provider.openai.clone();
     if selection.service_tier_supported {
@@ -512,7 +491,6 @@ fn selected_provider_config(
     }
     ProviderConfig {
         api_key: Some(api_key.to_string()),
-        openai_chatgpt_auth,
         copilot_auth: Some(auth_cfg.auth.copilot.clone()),
         base_url: (selection.provider == "anthropic")
             .then(|| {
@@ -540,10 +518,6 @@ fn read_workspace_api_key(workspace: &Path, env_key: &str) -> Result<Option<Stri
 }
 
 fn sync_runtime_custom_api_key(config: &mut CoreAgentConfig, selection: &ModelSelectionResult) {
-    if selection.provider_enum == Some(Provider::OpenAI) && selection.uses_chatgpt_auth {
-        return;
-    }
-
     if selection.api_key.is_some()
         && let Ok(Some(metadata_key)) =
             vtcode_config::api_keys::credential_metadata_key(&selection.provider, &selection.env_key)
@@ -560,10 +534,8 @@ fn sync_runtime_custom_api_key(config: &mut CoreAgentConfig, selection: &ModelSe
     }
 }
 
-fn runtime_provider_label(selection: &ModelSelectionResult, using_chatgpt_auth: bool) -> String {
-    if selection.provider_enum == Some(Provider::OpenAI) && using_chatgpt_auth {
-        "OpenAI (ChatGPT)".to_string()
-    } else if selection.provider_enum == Some(Provider::MiMo) {
+fn runtime_provider_label(selection: &ModelSelectionResult) -> String {
+    if selection.provider_enum == Some(Provider::MiMo) {
         if let Some(method) = selection.mimo_auth_method {
             format!("{} ({})", "Xiaomi MiMo", method.label())
         } else {

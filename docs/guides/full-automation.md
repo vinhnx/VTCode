@@ -67,7 +67,7 @@ Decisions. While it is off, the `/model` picker also prompts for it after choosi
 standard endpoint (`yes` enables, `no` keeps it disabled, `skip` leaves it unchanged). It applies only to the
 built-in OpenAI provider using an API key and the standard
 `https://api.openai.com/v1` endpoint. Ordinary interactive TUI sessions can use it with either Build or Auto selected,
-without full-auto or its acknowledgement profile. ChatGPT subscription access, custom providers, gateways, other
+without full-auto or its acknowledgement profile. The Codex sidecar, custom providers, gateways, other
 providers, and custom endpoints send no additional probes in normal TUI sessions. Full-auto retains its existing
 generation probe when Decisions is disabled or unsupported. The setting persists when you change providers and
 eligibility is reevaluated using the current provider and loaded settings for each dispatch.

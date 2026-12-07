@@ -55,7 +55,6 @@ fn setup_completed(workspace: &Path) -> bool {
 #[derive(Debug, Clone, Default)]
 pub(super) struct OverrideAuth {
     pub(super) api_key: String,
-    pub(super) openai_chatgpt_auth: Option<vtcode_config::auth::OpenAIChatGptAuthHandle>,
     /// Resolution failure for the override provider; `None` means authenticated.
     pub(super) error: Option<String>,
 }
@@ -103,10 +102,9 @@ pub(super) async fn resolve_override_auth(
     )
     .await
     {
-        Ok((api_key, handle)) => OverrideAuth { api_key, openai_chatgpt_auth: handle, error: None },
+        Ok(api_key) => OverrideAuth { api_key, error: None },
         Err(error) => OverrideAuth {
             api_key: String::new(),
-            openai_chatgpt_auth: None,
             error: Some(format!("{error:#}")),
         },
     }
@@ -122,11 +120,9 @@ pub(super) async fn active_agent_config(context: &ServiceContext) -> vtcode_core
         match state.model_override_auth.as_ref() {
             Some(auth) if auth.error.is_none() => {
                 config.api_key.clone_from(&auth.api_key);
-                config.openai_chatgpt_auth.clone_from(&auth.openai_chatgpt_auth);
             }
             Some(_) => {
                 config.api_key.clear();
-                config.openai_chatgpt_auth = None;
             }
             None => {}
         }
@@ -134,7 +130,6 @@ pub(super) async fn active_agent_config(context: &ServiceContext) -> vtcode_core
         // No override: a key saved in-app for the boot provider takes effect
         // for sessions started after the save, without a service restart.
         config.api_key.clone_from(&auth.api_key);
-        config.openai_chatgpt_auth.clone_from(&auth.openai_chatgpt_auth);
     }
     if let Some(effort) = state
         .session_options

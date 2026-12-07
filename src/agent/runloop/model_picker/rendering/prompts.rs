@@ -173,11 +173,11 @@ pub(crate) fn prompt_api_key_plain(
     if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
         renderer.line(
             MessageStyle::Info,
-            "Authentication – paste an API key, type 'skip' to reuse a stored credential, or type 'login' for the unofficial ChatGPT subscription login.",
+            "Authentication – paste an API key, type 'skip' to reuse a stored credential, or type 'login' to see how to use a ChatGPT plan.",
         )?;
         renderer.line(
             MessageStyle::Info,
-            "ChatGPT subscription auth will be stored securely and will not be written to your workspace environment.",
+            "The key will be saved to secure storage (OS keyring or encrypted file), not to vtcode.toml.",
         )?;
         return Ok(());
     }
@@ -297,19 +297,17 @@ pub(crate) fn show_secure_api_modal(
     renderer.show_secure_prompt_modal("Secure API key • Final step", lines, prompt_label);
 }
 
-/// Typed in the API-key prompt to confirm the unofficial ChatGPT login.
-pub(crate) const OPENAI_UNOFFICIAL_LOGIN_INPUT: &str = "login unofficial";
+/// Whether API-key input asks for ChatGPT plan login instead of a key.
+pub(crate) fn is_openai_login_request(input: &str) -> bool {
+    input
+        .split_whitespace()
+        .next()
+        .is_some_and(|word| word.eq_ignore_ascii_case("login"))
+}
 
-/// Explain the unofficial ChatGPT login and how to confirm or avoid it.
-pub(crate) fn render_openai_unofficial_login_notice(renderer: &mut AnsiRenderer, codex_installed: bool) -> Result<()> {
-    for line in crate::cli::auth::openai_route::unofficial_login_notice_lines(codex_installed) {
-        renderer.line(MessageStyle::Warning, line)?;
-    }
-    renderer.line(
-        MessageStyle::Info,
-        &format!("Type '{OPENAI_UNOFFICIAL_LOGIN_INPUT}' to continue with the unofficial login anyway."),
-    )?;
-    Ok(())
+/// Explain where ChatGPT plan login lives: the Codex sidecar, from a terminal.
+pub(crate) fn render_openai_login_hint(renderer: &mut AnsiRenderer) -> Result<()> {
+    renderer.line(MessageStyle::Info, crate::cli::auth::openai_route::OPENAI_LOGIN_TUI_HINT)
 }
 
 pub(crate) fn prompt_custom_model_entry(renderer: &mut AnsiRenderer) -> Result<()> {

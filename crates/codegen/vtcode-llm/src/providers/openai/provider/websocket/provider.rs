@@ -272,24 +272,6 @@ impl OpenAIProvider {
             .map_err(|_elapsed| websocket_deadline_error())?
             {
                 Ok((socket, _)) => socket,
-                Err(err) if self.uses_chatgpt_auth() && is_websocket_auth_retryable(&err) => {
-                    let retry_api_key = timeout_at(connection_deadline, self.refresh_api_key_for_retry())
-                        .await
-                        .map_err(|_elapsed| {
-                            format_network_error("OpenAI WebSocket connection timeout".to_string())
-                        })??;
-                    let retry_request = build_request(&retry_api_key)?;
-                    let (socket, _) = timeout_at(
-                        connection_deadline,
-                        Box::pin(connect_async_tls_with_config(retry_request, None, false, Some(connector))),
-                    )
-                    .await
-                    .map_err(|_elapsed| websocket_deadline_error())?
-                    .map_err(|retry_err| {
-                        format_network_error(format!("Failed to connect OpenAI WebSocket: {retry_err}"))
-                    })?;
-                    socket
-                }
                 Err(err) => {
                     return Err(format_network_error(format!("Failed to connect OpenAI WebSocket: {err}")));
                 }

@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use vtcode_auth::{AuthCredentialsStoreMode, OpenAIPreferredMethod};
+use vtcode_auth::AuthCredentialsStoreMode;
 use vtcode_commons::ui_protocol::{InlineStatus, InlineTone};
 use vtcode_config::VTCodeConfig;
 use vtcode_core::{config::types::AgentConfig, llm::provider::LLMProvider};
@@ -24,7 +24,6 @@ const ANSWER_ID: &str = "settings_secret";
 #[derive(Clone)]
 pub(crate) struct SecretPaletteConfig {
     mode: AuthCredentialsStoreMode,
-    openai_method: OpenAIPreferredMethod,
     targets: Vec<SecretTarget>,
 }
 
@@ -32,7 +31,6 @@ impl From<&VTCodeConfig> for SecretPaletteConfig {
     fn from(config: &VTCodeConfig) -> Self {
         Self {
             mode: storage_mode(Some(config)),
-            openai_method: config.auth.openai.preferred_method,
             targets: all_secret_targets(Some(config)),
         }
     }
@@ -125,14 +123,10 @@ pub(super) fn append_items(state: &SettingsPaletteState, view: &str, items: &mut
             hint(target, format!("{status} • {source}"))
         }));
     } else if view == ADD_VIEW {
-        items.extend(
-            targets
-                .iter()
-                .map(|target| match target.settings_add_hint(config.openai_method) {
-                    Some(detail) => hint(target, detail.to_owned()),
-                    None => provider_item(target),
-                }),
-        );
+        items.extend(targets.iter().map(|target| match target.settings_add_hint() {
+            Some(detail) => hint(target, detail.to_owned()),
+            None => provider_item(target),
+        }));
     } else {
         for target in targets.iter().filter(|target| !target.env_key.is_empty()) {
             match target.has_stored_key(mode) {
@@ -207,7 +201,7 @@ pub(crate) fn handle_action(
         .ok_or_else(|| "This provider is no longer configured.".to_owned())
         .and_then(|target| {
             if view == ADD_VIEW {
-                match target.settings_add_hint(secrets.openai_method) {
+                match target.settings_add_hint() {
                     Some(hint) => Err(format!("{} • {hint}.", target.label)),
                     None => Ok(PendingSecretOperation::Add(target.clone())),
                 }

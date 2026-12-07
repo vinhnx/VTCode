@@ -1,6 +1,4 @@
-use std::sync::Arc;
-
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::mpsc;
 use vtcode_core::config::types::AgentConfig;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, TransientEvent, TransientSubmission};
@@ -10,7 +8,6 @@ use crate::agent::runloop::unified::session_settings::{
     SessionSettingsControl, SettingsSnapshot, SharedSettingsSnapshot, publish_settings_if_changed,
     read_settings_snapshot,
 };
-use crate::agent::runloop::unified::state::CtrlCState;
 
 use super::active_goal::BusyGoal;
 
@@ -24,8 +21,6 @@ pub(super) async fn run(
     mut busy_goal: BusyGoal,
     handle: InlineHandle,
     config: AgentConfig,
-    ctrl_c_state: Arc<CtrlCState>,
-    ctrl_c_notify: Arc<Notify>,
     settings_snapshot: SharedSettingsSnapshot,
 ) {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
@@ -73,8 +68,6 @@ pub(super) async fn run(
                         Some(config.workspace.clone()),
                         provider,
                         model,
-                        Some(Arc::clone(&ctrl_c_state)),
-                        Some(Arc::clone(&ctrl_c_notify)),
                     )
                     .await
                     {
@@ -124,7 +117,7 @@ pub(super) async fn run(
                             picker = Some(Picker::Model(state));
                         }
                         Ok(ModelPickerProgress::InProgress) => picker = Some(Picker::Model(state)),
-                        Ok(ModelPickerProgress::Cancelled | ModelPickerProgress::Exit) => {}
+                        Ok(ModelPickerProgress::Cancelled) => {}
                         Err(error) => {
                             let _ = renderer.line(MessageStyle::Error, &format!("Invalid model selection: {error:#}"));
                             picker = Some(Picker::Model(state));

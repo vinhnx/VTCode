@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn plan_confirmation_events_map_to_expected_actions() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -28,7 +28,6 @@ async fn plan_confirmation_events_map_to_expected_actions() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -101,7 +100,7 @@ async fn plan_confirmation_events_map_to_expected_actions() {
 #[tokio::test]
 async fn single_ctrl_c_returns_continue_from_tui() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -126,7 +125,6 @@ async fn single_ctrl_c_returns_continue_from_tui() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -155,7 +153,7 @@ async fn single_ctrl_c_returns_continue_from_tui() {
 #[tokio::test]
 async fn repeated_tui_interrupts_only_cancel_the_current_turn() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -180,7 +178,6 @@ async fn repeated_tui_interrupts_only_cancel_the_current_turn() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -243,7 +240,6 @@ async fn stale_interrupt_echo_does_not_cancel_the_next_submission() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,

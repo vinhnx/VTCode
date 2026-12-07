@@ -273,26 +273,13 @@ fn reset_preview(workspace: &Path) -> SetupRepairPreview {
 
 /// Whether `provider_key` has a usable credential by the same rule the
 /// runtime uses: a resolvable key (covers custom providers via their env
-/// vars, and OpenRouter OAuth whose token carries a key), or — for OpenAI —
-/// whatever `vtcode_auth::summarize_openai_credentials` reports active,
-/// including the Codex fallback. Sharing the runtime rule (not reimplementing
-/// it) keeps detection and the `/doctor` verdict in lockstep.
-fn provider_has_credential(
-    provider_key: &str,
-    storage_mode: vtcode_config::auth::AuthCredentialsStoreMode,
-    auth_config: &vtcode_config::core::OpenAIAuthConfig,
-) -> bool {
+/// vars, and OpenRouter OAuth whose token carries a key). Sharing the runtime
+/// rule (not reimplementing it) keeps detection and the `/doctor` verdict in
+/// lockstep.
+fn provider_has_credential(provider_key: &str, storage_mode: vtcode_config::auth::AuthCredentialsStoreMode) -> bool {
     use vtcode_config::api_keys::{ApiKeySources, get_api_key_with_mode};
 
-    if get_api_key_with_mode(provider_key, &ApiKeySources::default(), storage_mode).is_ok() {
-        return true;
-    }
-    if !provider_key.trim().eq_ignore_ascii_case("openai") {
-        return false;
-    }
-    vtcode_auth::openai_chatgpt_oauth::summarize_openai_credentials(auth_config, storage_mode, None)
-        .map(|overview| overview.active_source.is_some())
-        .unwrap_or(false)
+    get_api_key_with_mode(provider_key, &ApiKeySources::default(), storage_mode).is_ok()
 }
 
 /// Apply a directly-appliable repair. Guided repairs must be routed by the
@@ -429,7 +416,7 @@ fn secret_repairs(manager: &ConfigManager) -> Vec<SetupRepair> {
     if !super::diagnostics::provider_requires_api_key(&config.agent.provider) {
         return Vec::new();
     }
-    if provider_has_credential(&config.agent.provider, config.agent.credential_storage_mode, &config.auth.openai) {
+    if provider_has_credential(&config.agent.provider, config.agent.credential_storage_mode) {
         return Vec::new();
     }
     Vec::from([guided_secret_repair(&config.agent.provider, &secret_env_hint(manager))])

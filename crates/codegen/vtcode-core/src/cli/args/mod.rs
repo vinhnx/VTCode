@@ -396,14 +396,12 @@ pub enum Commands {
     /// Start an OAuth or API-key login flow for the given provider.
     /// Credentials are stored securely in the OS keychain.
     ///
-    /// `vtcode login openai` uses the official Codex sidecar when `codex` is
-    /// installed and saves `codex` as the provider. Without Codex, VT Code's
-    /// built-in ChatGPT login is unofficial and asks for confirmation.
+    /// `vtcode login openai` signs in to a ChatGPT subscription through the
+    /// official Codex sidecar (requires `codex` on PATH) and saves `codex` as
+    /// the provider. Use `OPENAI_API_KEY` for API-key access instead.
     ///
     /// Examples:
     ///   vtcode login openai
-    ///   vtcode login openai --unofficial
-    ///   vtcode login openai --from-codex
     ///   vtcode login openrouter
     ///   vtcode login codex
     ///   vtcode login codex --device-code
@@ -418,30 +416,6 @@ pub enum Commands {
             long_help = "Use the device-code OAuth flow.\nCurrently supported only for the `codex` provider.\nOpens a browser URL and asks you to enter a code."
         )]
         device_code: bool,
-        /// Import ChatGPT credentials from Codex's `~/.codex/auth.json` instead
-        /// of running the browser OAuth flow (currently `openai` only)
-        #[arg(
-            long,
-            default_value_t = false,
-            long_help = "Import ChatGPT OAuth tokens from Codex's auth.json.\n\
-                         Requires that you have already run `codex login`.\n\
-                         Currently supported only for the `openai` provider."
-        )]
-        from_codex: bool,
-        /// Use VT Code's built-in, unofficial ChatGPT subscription login even
-        /// when Codex is installed, without an interactive confirmation
-        /// (currently `openai` only)
-        #[arg(
-            long,
-            default_value_t = false,
-            long_help = "Use VT Code's built-in ChatGPT subscription login.\n\
-                         This path is unofficial: it reuses the Codex OAuth client and calls an\n\
-                         undocumented ChatGPT endpoint, so it may stop working at any time.\n\
-                         Prefer `vtcode login codex` (official sidecar) or an OpenAI API key.\n\
-                         Skips the confirmation prompt, so it also works non-interactively.\n\
-                         Currently supported only for the `openai` provider."
-        )]
-        unofficial: bool,
     },
 
     /// Clear stored authentication credentials for a provider

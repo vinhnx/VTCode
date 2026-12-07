@@ -1,115 +1,38 @@
-//! OpenAI ChatGPT login routing: official Codex sidecar first, unofficial
-//! in-process PKCE login as an explicit fallback.
+//! `vtcode login openai`: ChatGPT plan sign-in through the official Codex
+//! sidecar.
 //!
-//! The in-process path reuses the Codex OAuth client identity and calls the
-//! undocumented `chatgpt.com/backend-api/codex` endpoint. It stays available
-//! only as an opt-in fallback: when the `codex` CLI is installed, login routes
-//! through the official sidecar (`provider = "codex"`); otherwise the user must
-//! confirm the unofficial path (or pass `--unofficial` when non-interactive).
+//! VT Code does not sign in to ChatGPT itself. A ChatGPT plan is used only
+//! through the official `codex app-server` sidecar, so this login runs the
+//! Codex login and saves `provider = "codex"`. OpenAI API access uses an API
+//! key. Sessions stored by older releases' built-in ChatGPT login are only
+//! detected (for migration guidance) and deleted on `vtcode logout openai`.
 
 use super::{
     CODEX_PROVIDER, CodexAppServerClient, CodexLoginAccountResponse, open_browser_or_print_url,
     print_codex_login_summary, print_existing_codex_auth_summary, wait_for_codex_account_login_completion,
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use std::path::Path;
 use vtcode_config::VTCodeConfig;
 
-/// Shared warning shown before the unofficial ChatGPT subscription login.
-pub(crate) const UNOFFICIAL_CHATGPT_WARNING: &str = "Warning: VT Code's built-in ChatGPT subscription login is \
-     unofficial. It reuses the Codex OAuth client and calls an undocumented ChatGPT endpoint, so it may stop \
-     working or conflict with OpenAI's terms at any time.";
+/// Shown when ChatGPT plan login is requested but `codex` is not available.
+pub(crate) const CODEX_REQUIRED_FOR_CHATGPT: &str = "Signing in with a ChatGPT plan uses the official Codex \
+     sidecar, and the `codex` CLI was not found. Install Codex, then rerun `vtcode login openai`. To use the \
+     OpenAI API instead, set OPENAI_API_KEY or run `vtcode secret add openai`.";
 
-/// Shared recommendation pointing at the supported alternatives.
-pub(crate) const OFFICIAL_ALTERNATIVES_HINT: &str = "Recommended: install Codex, then run `vtcode login openai` to \
-     sign in through the official Codex sidecar, or use an OpenAI API key (`OPENAI_API_KEY`).";
-
-/// Shown when `codex` is installed but the user asked for the unofficial path.
-pub(crate) const CODEX_INSTALLED_HINT: &str = "Codex is installed. Run `vtcode login openai` (without \
-     `--unofficial`) to sign in through the official Codex sidecar and switch VT Code to it.";
-
-const NON_INTERACTIVE_REFUSAL: &str = "The unofficial ChatGPT login needs confirmation from an interactive \
-     terminal. Install Codex and rerun `vtcode login openai`, use an OpenAI API key (`OPENAI_API_KEY`), or pass \
-     `--unofficial` to accept the unofficial login.";
-
-/// How `vtcode login openai` authenticates a ChatGPT subscription.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum OpenAiLoginRoute {
-    /// Official Codex app-server sidecar; persists `provider = "codex"`.
-    CodexSidecar,
-    /// Unofficial in-process PKCE login against the ChatGPT backend.
-    UnofficialInProcess,
-}
+/// Shown inside the TUI, where the sidecar login cannot run inline.
+pub(crate) const OPENAI_LOGIN_TUI_HINT: &str = "To use a ChatGPT plan, run `vtcode login openai` in a terminal: \
+     it signs in through the official Codex sidecar and switches VT Code to the `codex` provider. To use the \
+     OpenAI API, add a key with `/secret` or set OPENAI_API_KEY.";
 
 /// Whether the configured Codex sidecar command resolves on `$PATH`.
 pub(crate) fn codex_sidecar_installed(vt_cfg: Option<&VTCodeConfig>) -> bool {
     crate::codex_app_server::ensure_codex_sidecar_available(vt_cfg).is_ok()
 }
 
-/// Pick the login route. `--unofficial` always forces the in-process path.
-pub(crate) fn select_openai_login_route(codex_installed: bool, unofficial: bool) -> OpenAiLoginRoute {
-    if codex_installed && !unofficial {
-        OpenAiLoginRoute::CodexSidecar
-    } else {
-        OpenAiLoginRoute::UnofficialInProcess
-    }
-}
-
-/// Lines explaining the unofficial path, shared by the CLI and the TUI.
-pub(crate) fn unofficial_login_notice_lines(codex_installed: bool) -> Vec<&'static str> {
-    let mut lines = vec![UNOFFICIAL_CHATGPT_WARNING];
-    lines.push(if codex_installed {
-        CODEX_INSTALLED_HINT
-    } else {
-        OFFICIAL_ALTERNATIVES_HINT
-    });
-    lines
-}
-
-/// Outcome of gating the unofficial login before it starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum UnofficialLoginGate {
-    Proceed,
-    Declined,
-}
-
-/// Decide the unofficial-login gate from the flag, terminal mode, and the
-/// user's answer. `read_answer` runs only when an interactive prompt is due.
-pub(crate) fn gate_unofficial_login<F>(
-    unofficial: bool,
-    interactive: bool,
-    read_answer: F,
-) -> Result<UnofficialLoginGate>
-where
-    F: FnOnce() -> Result<String>,
-{
-    if unofficial {
-        return Ok(UnofficialLoginGate::Proceed);
-    }
-    if !interactive {
-        bail!("{NON_INTERACTIVE_REFUSAL}");
-    }
-    let answer = read_answer()?;
-    Ok(if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
-        UnofficialLoginGate::Proceed
-    } else {
-        UnofficialLoginGate::Declined
-    })
-}
-
-/// Print the warning and confirm the unofficial login on the CLI.
-pub(super) fn confirm_unofficial_login_cli(unofficial: bool, codex_installed: bool) -> Result<UnofficialLoginGate> {
-    for line in unofficial_login_notice_lines(codex_installed) {
-        println!("{line}");
-    }
-    println!();
-    let interactive =
-        !vtcode_tui_runtime::ui::terminal::is_piped_input() && !vtcode_tui_runtime::ui::terminal::is_piped_output();
-    gate_unofficial_login(unofficial, interactive, || {
-        print!("Continue with the unofficial ChatGPT login? [y/N]: ");
-        vtcode_tui_runtime::ui::terminal::flush_stdout();
-        vtcode_tui_runtime::ui::terminal::read_line().map_err(|err| anyhow!("stdin read failed: {err}"))
-    })
+/// Error for `vtcode login openai` when the Codex sidecar is unavailable.
+fn codex_required_error() -> anyhow::Error {
+    anyhow!("{CODEX_REQUIRED_FOR_CHATGPT} {}", crate::codex_app_server::codex_sidecar_requirement_note())
 }
 
 /// Run the official Codex sidecar ChatGPT login (`vtcode login codex`).
@@ -164,14 +87,37 @@ pub(super) async fn run_codex_sidecar_login(vt_cfg: Option<&VTCodeConfig>, devic
     Ok(())
 }
 
-/// `vtcode login openai` with Codex installed: sign in through the sidecar and
-/// make `codex` the saved provider so the session uses the official runtime.
+/// `vtcode login openai`: sign in through the Codex sidecar and make `codex`
+/// the saved provider so the session uses the official runtime.
 pub(super) async fn login_openai_via_codex_sidecar(vt_cfg: Option<&VTCodeConfig>, workspace: &Path) -> Result<()> {
-    println!("Codex is installed; using the official Codex sidecar for ChatGPT login.");
-    println!("Pass `--unofficial` to use VT Code's built-in (unofficial) ChatGPT login instead.");
+    if !codex_sidecar_installed(vt_cfg) {
+        return Err(codex_required_error());
+    }
+    println!("Signing in with your ChatGPT plan through the official Codex sidecar.");
     run_codex_sidecar_login(vt_cfg, false).await?;
     if save_codex_provider(workspace).await? {
         println!("Saved `codex` as the VT Code provider for this workspace.");
+    }
+    if vtcode_auth::legacy_openai_chatgpt_session_present() {
+        println!(
+            "A ChatGPT session from an older VT Code release is still stored; run `vtcode logout openai` to delete it."
+        );
+    }
+    Ok(())
+}
+
+/// `vtcode logout openai`: delete the ChatGPT session an older release stored.
+/// API keys are untouched; they are managed with `vtcode secret`.
+///
+/// Cleanup always runs: the presence probe treats unreadable entries (for
+/// example an undecryptable file) as absent, and those must still be deleted.
+pub(super) fn logout_openai_legacy_session() -> Result<()> {
+    let was_present = vtcode_auth::legacy_openai_chatgpt_session_present();
+    vtcode_auth::clear_legacy_openai_chatgpt_session()?;
+    if was_present {
+        println!("Removed the ChatGPT session stored by an older VT Code release.");
+    } else {
+        println!("No stored ChatGPT session to remove. OpenAI API keys are managed with `vtcode secret`.");
     }
     Ok(())
 }
@@ -211,50 +157,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn route_prefers_codex_sidecar_when_installed() {
-        assert_eq!(select_openai_login_route(true, false), OpenAiLoginRoute::CodexSidecar);
-    }
-
-    #[test]
-    fn route_falls_back_to_unofficial_without_codex() {
-        assert_eq!(select_openai_login_route(false, false), OpenAiLoginRoute::UnofficialInProcess);
-    }
-
-    #[test]
-    fn unofficial_flag_overrides_installed_codex() {
-        assert_eq!(select_openai_login_route(true, true), OpenAiLoginRoute::UnofficialInProcess);
-        assert_eq!(select_openai_login_route(false, true), OpenAiLoginRoute::UnofficialInProcess);
-    }
-
-    #[test]
-    fn notice_lines_point_to_codex_only_when_installed() {
-        let installed = unofficial_login_notice_lines(true);
-        let missing = unofficial_login_notice_lines(false);
-        assert_eq!(installed, vec![UNOFFICIAL_CHATGPT_WARNING, CODEX_INSTALLED_HINT]);
-        assert_eq!(missing, vec![UNOFFICIAL_CHATGPT_WARNING, OFFICIAL_ALTERNATIVES_HINT]);
-    }
-
-    #[test]
-    fn gate_non_interactive_without_flag_fails_closed() {
-        let err = gate_unofficial_login(false, false, || panic!("must not prompt")).expect_err("must refuse");
-        assert!(err.to_string().contains("--unofficial"), "{err}");
-        assert!(err.to_string().contains("rerun `vtcode login openai`"), "{err}");
-    }
-
-    #[test]
-    fn gate_flag_skips_prompt_even_when_non_interactive() {
-        let gate = gate_unofficial_login(true, false, || panic!("must not prompt")).expect("flag proceeds");
-        assert_eq!(gate, UnofficialLoginGate::Proceed);
-    }
-
-    #[test]
-    fn gate_interactive_requires_explicit_yes() {
-        let yes = gate_unofficial_login(false, true, || Ok(" Yes\n".to_string())).expect("prompt");
-        let empty = gate_unofficial_login(false, true, || Ok("\n".to_string())).expect("prompt");
-        let no = gate_unofficial_login(false, true, || Ok("n".to_string())).expect("prompt");
-        assert_eq!(yes, UnofficialLoginGate::Proceed);
-        assert_eq!(empty, UnofficialLoginGate::Declined);
-        assert_eq!(no, UnofficialLoginGate::Declined);
+    fn codex_required_message_names_both_supported_paths() {
+        let message = codex_required_error().to_string();
+        assert!(message.contains("rerun `vtcode login openai`"), "{message}");
+        assert!(message.contains("OPENAI_API_KEY"), "{message}");
+        assert!(!message.contains("--unofficial"), "{message}");
     }
 
     #[test]
@@ -275,11 +182,5 @@ mod tests {
         assert!(saved.config().provider.openai.service_tier.is_some(), "service tier must survive");
 
         assert_eq!(write_codex_provider(workspace.path()).expect("second write"), None);
-    }
-
-    #[test]
-    fn gate_propagates_read_errors() {
-        let err = gate_unofficial_login(false, true, || Err(anyhow!("stdin closed"))).expect_err("read error");
-        assert!(err.to_string().contains("stdin closed"));
     }
 }

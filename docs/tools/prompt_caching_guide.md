@@ -57,7 +57,7 @@ prompt_cache_key_mode = "session" # session | off
   use `prompt_cache_options.ttl` instead; their TTL is not extended by configuring legacy 24h retention.
 - `prompt_cache_ttl` accepts `"30m"` and `"12h"`. Explicit configuration takes precedence over the model catalog,
   then defaults to `"30m"`. It applies to eligible native GPT-5.6+ Responses requests and explicitly opted-in custom
-  `openai-responses` routes. Chat Completions, ChatGPT subscriptions, and other endpoints omit the new options.
+  `openai-responses` routes. Chat Completions and other endpoints omit the new options.
   Existing explicit breakpoints inherit the request lifetime by default. `stable_prefix_ttl` opts native GPT-5.6+
   routes into a separate lifetime for the stable developer-instruction anchor; other breakpoints and the request
   keep `prompt_cache_ttl`. Default: inherit. Use `"12h"` only when that prefix survives idle gaps long enough to
@@ -77,13 +77,13 @@ prompt_cache_key_mode = "session" # session | off
   those endpoints reject `prompt_cache_breakpoint`. This matters because GPT-6.2 appends top-level
   `instructions` after `input`, beyond eligible cache breakpoints, and bills those tokens at the uncached
   input rate on every request. A leading developer message is an eligible implicit cache boundary, so the
-  stable prefix stays reusable. ChatGPT subscription routes and requests with explicit cache hints
+  stable prefix stays reusable. Requests with explicit cache hints
   disabled keep their legacy instruction shape.
 - Volatile runtime sections and history system reminders stay in a trailing developer-role `[System reminder]` item
   with no explicit marker on native GPT-5.6/GPT-6 cache-enabled requests. A developer message after the initial
   developer group is not an implicit cache boundary, so the implicit write covers the latest reusable user message
   or tool result. A temporary user-role reminder would consume that write and be replaced on the next request,
-  preventing reuse of the growing tool history. Older models, ChatGPT subscriptions, third-party endpoints, and
+  preventing reuse of the growing tool history. Older models, third-party endpoints, and
   requests with explicit cache hints disabled keep their compatible user-role reminder shape.
 - Keys remain stable per session. On GPT-5.6 and later, keys separate cache accounting; older models use them to
   help routing locality. Use `prompt_cache_key_mode = "off"` when separate accounting is unnecessary.
@@ -285,7 +285,7 @@ and HTTP header `X-Session-Id`, both equal to the session lineage id (the cache 
 
 | Provider path                                          | Session / cache identity                             | Notes                                                                                                                       |
 | ------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI native / ChatGPT / OpenResponses                | `prompt_cache_key` = `vtcode:openai:{lineage}`       | Routing hint on earlier models; optional separate cache accounting on GPT-5.6+                                              |
+| OpenAI native / OpenResponses                          | `prompt_cache_key` = `vtcode:openai:{lineage}`       | Routing hint on earlier models; optional separate cache accounting on GPT-5.6+                                              |
 | Merge Gateway native                                   | `session_id` + `X-Session-Id` (+ `prompt_cache_key`) | Automatic caching on many upstream routes; no explicit `prompt_cache_breakpoint` markers (Merge rejects the field with 400) |
 | OpenRouter                                             | body `session_id` + header `x-session-id`            | Sticky provider routing; body wins over header; **requires global `[prompt_cache] enabled=true`**                           |
 | xAI native Chat Completions                            | header `x-grok-conv-id` + body `prompt_cache_key`    | Per-server cache affinity; **requires global `[prompt_cache] enabled=true`**                                                |

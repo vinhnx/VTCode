@@ -3,7 +3,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use anyhow::Result;
-use vtcode_auth::{AuthCredentialsStoreMode, OpenAIPreferredMethod, resolve_openai_auth};
+use vtcode_auth::AuthCredentialsStoreMode;
 use vtcode_commons::ui_protocol::{InlineStatus, InlineTone};
 use vtcode_config::VTCodeConfig;
 use vtcode_config::api_keys::{CredentialSource, ResolvedCredential};
@@ -47,16 +47,8 @@ impl SecretTarget {
         }
     }
 
-    pub(crate) fn settings_add_hint(&self, openai_method: OpenAIPreferredMethod) -> Option<&'static str> {
-        self.static_key_hint().or_else(|| {
-            (self.is_default_openai_key() && openai_method == OpenAIPreferredMethod::Chatgpt)
-                .then_some("ChatGPT OAuth • use /login openai")
-        })
-    }
-
-    fn is_default_openai_key(&self) -> bool {
-        self.provider == Some(Provider::OpenAI)
-            && self.env_key.eq_ignore_ascii_case(Provider::OpenAI.default_api_key_env())
+    pub(crate) fn settings_add_hint(&self) -> Option<&'static str> {
+        self.static_key_hint()
     }
 
     pub(crate) fn add_question(&self) -> String {
@@ -408,32 +400,10 @@ fn rebuild_active_credential(
 ) -> Result<CredentialSource, ()> {
     let mode = storage_mode(vt_cfg);
     let resolved = target.resolve(&config.workspace, mode).map_err(|_resolve| ())?;
-    let mut source = resolved.as_ref().map(|credential| credential.source);
-    let key = resolved.and_then(|credential| credential.secret);
+    let source = resolved.as_ref().map(|credential| credential.source).ok_or(())?;
     let mut replacement = config.clone();
     replacement.api_key_env.clone_from(&target.env_key);
-    if target.is_default_openai_key() {
-        let auth_config = vt_cfg.map(|cfg| cfg.auth.openai.clone()).unwrap_or_default();
-        let key = if key.is_none() && auth_config.preferred_method == OpenAIPreferredMethod::ApiKey {
-            let stored = SecretStorage::new(mode)
-                .load_stored(&target.provider_name, &target.env_key)
-                .map_err(|_load| ())?;
-            source = stored.as_ref().map(|_| CredentialSource::SecureStorage);
-            stored
-        } else {
-            key
-        };
-        let auth = resolve_openai_auth(&auth_config, mode, key).map_err(|_auth| ())?;
-        replacement.api_key = auth.api_key().to_string();
-        replacement.openai_chatgpt_auth = auth.handle();
-        if replacement.openai_chatgpt_auth.is_some() {
-            source = Some(CredentialSource::OAuth);
-        }
-    } else {
-        replacement.api_key = key.ok_or(())?;
-        replacement.openai_chatgpt_auth = None;
-    }
-    let source = source.ok_or(())?;
+    replacement.api_key = resolved.and_then(|credential| credential.secret).ok_or(())?;
 
     let replacement_client = create_provider_client(&replacement, vt_cfg).map_err(|_build| ())?;
     *client = replacement_client;

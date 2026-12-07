@@ -596,7 +596,6 @@ usage_tips = ["Keep requests focused"]
             checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
             max_conversation_turns: 1000,
             model_behavior: None,
-            openai_chatgpt_auth: None,
         };
         let bootstrap = SessionBootstrap::default();
 

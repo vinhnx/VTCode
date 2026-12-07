@@ -62,7 +62,7 @@ marketplaces. The CLI command does not install the plugin or configure a host.
 
 Changes apply to subsequent requests and persist through the same configuration path as `/model`.
 Enabling on another route explains which models to select; it does not switch models. Disabling also works after
-switching to an unsupported route or ChatGPT subscription authentication. Each accepted command saves the choice and
+switching to an unsupported route. Each accepted command saves the choice and
 rebuilds the client to reconcile configuration reloads; repeated settings produce the same configuration.
 See the [fast mode guide](../development/fast-mode.md).
 

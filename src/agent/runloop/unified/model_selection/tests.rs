@@ -33,7 +33,6 @@ fn selection(
         credential_source: None,
         env_key: env_key.to_string(),
         requires_api_key,
-        uses_chatgpt_auth: false,
         mimo_auth_method: None,
     }
 }
@@ -59,7 +58,6 @@ fn runtime_config() -> vtcode_core::config::types::AgentConfig {
         checkpointing_max_age_days: None,
         max_conversation_turns: 1000,
         model_behavior: None,
-        openai_chatgpt_auth: None,
     }
 }
 
@@ -74,7 +72,7 @@ fn resolve_runtime_api_key_prefers_workspace_env_file() {
         .block_on(resolve_runtime_api_key(dir.path(), None, &selection))
         .expect("workspace env should resolve");
 
-    assert_eq!(resolved.0, "workspace-key");
+    assert_eq!(resolved, "workspace-key");
 }
 
 #[test]
@@ -88,7 +86,7 @@ fn resolve_runtime_api_key_does_not_write_user_supplied_key_to_workspace_env() {
         .expect("user key should resolve");
     let written = read_workspace_api_key(dir.path(), "OPENAI_API_KEY").expect("workspace env read");
 
-    assert_eq!(resolved.0, "user-key");
+    assert_eq!(resolved, "user-key");
     assert_eq!(written, None);
 }
 
@@ -133,8 +131,7 @@ fn resolve_runtime_api_key_accepts_custom_provider_command_auth_without_key() {
         .block_on(resolve_runtime_api_key(dir.path(), Some(&config), &selection))
         .expect("command-auth custom provider should not require a static key");
 
-    assert!(resolved.0.is_empty());
-    assert!(resolved.1.is_none());
+    assert!(resolved.is_empty());
 }
 
 #[test]
@@ -145,7 +142,7 @@ fn selected_provider_config_carries_workspace_anthropic_settings() {
     let selection = selection("anthropic", Some(Provider::Anthropic), "ANTHROPIC_API_KEY", None, true);
     let config = runtime_config();
 
-    let provider_config = selected_provider_config(&selection, &auth_cfg, &config, "key", None);
+    let provider_config = selected_provider_config(&selection, &auth_cfg, &config, "key");
     let anthropic = provider_config
         .anthropic
         .expect("a model switch must pass [provider.anthropic] like the startup client");
@@ -165,7 +162,7 @@ fn selected_provider_config_applies_claude_speed_and_endpoint_without_changing_o
         Some("https://gateway.example/v1".to_owned());
     let mut selection = selection("anthropic", Some(Provider::Anthropic), "ANTHROPIC_API_KEY", None, true);
     selection.anthropic_speed = Some(vtcode_config::AnthropicSpeed::Standard);
-    let provider_config = selected_provider_config(&selection, &auth_cfg, &runtime_config(), "key", None);
+    let provider_config = selected_provider_config(&selection, &auth_cfg, &runtime_config(), "key");
     assert_eq!(provider_config.base_url.as_deref(), Some("https://gateway.example/v1"));
     assert_eq!(provider_config.anthropic.unwrap().speed, Some(vtcode_config::AnthropicSpeed::Standard));
     assert_eq!(provider_config.openai.unwrap().service_tier, Some(vtcode_config::OpenAIServiceTier::Ultrafast));
@@ -179,7 +176,7 @@ fn selected_provider_config_applies_picked_openai_service_tier() {
     selection.service_tier = Some(vtcode_config::OpenAIServiceTier::Priority);
     let config = runtime_config();
 
-    let provider_config = selected_provider_config(&selection, &auth_cfg, &config, "key", None);
+    let provider_config = selected_provider_config(&selection, &auth_cfg, &config, "key");
 
     assert_eq!(
         provider_config.openai.and_then(|openai| openai.service_tier),

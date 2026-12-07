@@ -59,15 +59,3 @@ fn payloads_ignore_json_mode_and_non_strict_schemas() {
         .convert_to_openai_responses_format(&request)
         .expect("non-strict schemas are exempt");
 }
-
-#[test]
-fn chatgpt_backend_drops_descriptor_instead_of_validating_it() {
-    // ChatGPT subscription routes never emit `text.format`, so an invalid
-    // strict schema there must not fail the request — the descriptor is absent.
-    let provider = chatgpt_backend_provider(models::openai::GPT_5_6);
-    let request = strict_request(json!({"type": "string"}));
-    let payload = provider
-        .convert_to_openai_responses_format(&request)
-        .expect("descriptor is dropped before validation matters");
-    assert!(payload.get("text").and_then(|text| text.get("format")).is_none());
-}

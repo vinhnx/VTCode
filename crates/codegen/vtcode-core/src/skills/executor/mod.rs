@@ -37,7 +37,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::{debug, info, warn};
-use vtcode_config::auth::OpenAIChatGptAuthHandle;
 
 use super::skill_policy::{
     SkillToolScope, filter_registered_tools_for_skill, merge_skill_command_permissions, skill_function_tool_permitted,
@@ -74,7 +73,6 @@ pub struct ForkSkillRuntimeConfig {
     pub workspace: PathBuf,
     pub model: String,
     pub api_key: String,
-    pub openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
     pub vt_cfg: Option<VTCodeConfig>,
 }
 
@@ -112,7 +110,6 @@ impl ChildAgentSkillExecutor {
                 None,
                 crate::core::threads::ThreadBootstrap::new(None),
                 Some(vt_cfg),
-                self.runtime.openai_chatgpt_auth.clone(),
             ))
             .await?
         } else {
@@ -126,7 +123,6 @@ impl ChildAgentSkillExecutor {
                 None,
                 crate::core::threads::ThreadBootstrap::new(None),
                 None,
-                self.runtime.openai_chatgpt_auth.clone(),
             ))
             .await?
         };

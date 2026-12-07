@@ -25,7 +25,6 @@ async fn headless_runtime_preserves_workspace_active_tools_section() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -76,7 +75,6 @@ async fn headless_planning_prompt_preserves_canonical_contract_at_both_densities
                     None,
                     ThreadBootstrap::new(None),
                     Some(config),
-                    None,
                 ))
                 .await
                 .expect("runner");
@@ -130,7 +128,6 @@ async fn full_auto_allowlist_retains_explicit_internal_tool_without_advertising_
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -158,7 +155,6 @@ async fn runner_uses_public_tool_resolution_for_validation() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -200,7 +196,6 @@ async fn build_universal_tools_matches_registry_agent_runner_snapshot() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -273,7 +268,6 @@ async fn advanced_tool_profile_reaches_agent_runner_catalogue_and_validation() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -297,7 +291,6 @@ async fn build_universal_tools_uses_override_when_present() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -327,7 +320,6 @@ async fn active_primary_agent_policy_filters_provider_exposure_and_execution() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -428,7 +420,6 @@ async fn advertisement_and_admission_preserve_global_and_agent_permission_preced
             None,
             ThreadBootstrap::new(None),
             Some(config),
-            None,
         ))
         .await
         .expect("runner");
@@ -472,7 +463,6 @@ async fn advertisement_keeps_multi_action_tools_conservative_with_and_without_an
                 None,
                 ThreadBootstrap::new(None),
                 Some(config),
-                None,
             ))
             .await
             .expect("runner");
@@ -498,7 +488,6 @@ async fn explicit_tool_policy_deny_filters_runtime_state_and_allowed_tools() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -538,7 +527,6 @@ async fn category_read_deny_filters_advertised_active_tools() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -563,7 +551,6 @@ async fn category_bash_deny_filters_advertised_active_tools_and_allowed_tools() 
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -594,7 +581,6 @@ async fn category_edit_deny_filters_advertised_file_tool_conservatively() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -619,7 +605,6 @@ async fn category_write_deny_keeps_edit_only_apply_patch_exposed() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -645,7 +630,6 @@ async fn webfetch_domain_deny_does_not_filter_code_search() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -670,7 +654,6 @@ async fn planning_mode_filters_provider_facing_mutating_tools() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -713,7 +696,6 @@ async fn runner_task_tracker_snapshot_schema_tracks_planning_state() {
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -741,7 +723,6 @@ async fn active_primary_agent_policy_filters_provider_snapshot_to_allowed_tools(
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -778,7 +759,6 @@ async fn normalize_tool_args_applies_transform_after_defaults() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -809,7 +789,6 @@ async fn review_tool_allowlist_excludes_mutating_and_plan_only_tools() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -840,7 +819,6 @@ async fn review_tool_allowlist_expands_wildcard_read_only() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -890,7 +868,6 @@ async fn delegated_child_policy_denies_at_concrete_admission() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");

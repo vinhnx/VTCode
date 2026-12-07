@@ -72,25 +72,8 @@ pub(super) async fn resolve_codex_fallback_selection(
     }
 
     bail!(
-        "No authenticated fallback provider is available. Authenticate OpenAI (`vtcode login openai` or OPENAI_API_KEY) or GitHub Copilot (`vtcode login copilot`)."
+        "No authenticated fallback provider is available. Authenticate OpenAI (OPENAI_API_KEY or `vtcode secret add openai`) or GitHub Copilot (`vtcode login copilot`)."
     );
-}
-
-/// Startup notice for sessions still on the unofficial ChatGPT subscription
-/// path while the official Codex sidecar is installed. No provider switch
-/// happens here; `vtcode login openai` switches to the sidecar on request.
-pub(super) fn unofficial_chatgpt_startup_notice(
-    provider: &str,
-    uses_chatgpt_subscription: bool,
-    codex_installed: impl FnOnce() -> bool,
-) -> Option<String> {
-    if !provider.eq_ignore_ascii_case(Provider::OpenAI.as_ref()) || !uses_chatgpt_subscription || !codex_installed() {
-        return None;
-    }
-    Some(format!(
-        "This session uses VT Code's unofficial ChatGPT subscription login. {}",
-        crate::cli::auth::openai_route::CODEX_INSTALLED_HINT
-    ))
 }
 
 pub(super) fn openai_fallback_model(model: &str) -> String {
@@ -133,53 +116,32 @@ pub(crate) async fn resolve_runtime_provider_auth(
     selection: &RuntimeModelSelection,
     first_run_occurred: bool,
     command: Option<&Commands>,
-) -> Result<(String, Option<OpenAIChatGptAuthHandle>)> {
+) -> Result<String> {
     if selection.provider.eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER) {
-        return Ok((String::new(), None));
+        return Ok(String::new());
     }
 
-    if selection.provider.eq_ignore_ascii_case("openai") {
-        if !selection
-            .api_key_env
-            .eq_ignore_ascii_case(Provider::OpenAI.default_api_key_env())
-        {
-            let resolved = vtcode_config::api_keys::resolve_credential_with_mode(
-                &selection.provider,
-                &selection.api_key_env,
-                Some(workspace),
-                config.agent.credential_storage_mode,
-            )?;
-            let api_key = resolved.and_then(|credential| credential.secret).ok_or_else(|| {
-                anyhow!("{}", missing_api_key_message(config, selection, first_run_occurred, command, workspace))
-            })?;
-            let mut auth_config = config.auth.openai.clone();
-            auth_config.preferred_method = OpenAIPreferredMethod::ApiKey;
-            let auth = resolve_openai_auth(&auth_config, config.agent.credential_storage_mode, Some(api_key))?;
-            return Ok((auth.api_key().to_string(), auth.handle()));
-        }
-        let storage_mode = config.agent.credential_storage_mode;
-        let resolved = vtcode_config::api_keys::resolve_credential_with_mode(
+    if selection.provider.eq_ignore_ascii_case(Provider::OpenAI.as_ref()) {
+        let api_key = vtcode_config::api_keys::resolve_credential_with_mode(
             &selection.provider,
             &selection.api_key_env,
             Some(workspace),
-            storage_mode,
-        )?;
-        let api_key = match resolved.and_then(|credential| credential.secret) {
-            Some(api_key) => Some(api_key),
-            None if config.auth.openai.preferred_method == OpenAIPreferredMethod::ApiKey => {
-                vtcode_config::api_keys::load_stored_api_key_with_mode("openai", storage_mode)?
+            config.agent.credential_storage_mode,
+        )?
+        .and_then(|credential| credential.secret);
+        return api_key.ok_or_else(|| {
+            if vtcode_auth::legacy_openai_chatgpt_session_present() {
+                anyhow!("{OPENAI_CHATGPT_SESSION_RETIRED}")
+            } else {
+                anyhow!("{}", missing_api_key_message(config, selection, first_run_occurred, command, workspace))
             }
-            None => None,
-        };
-        let resolved = resolve_openai_auth(&config.auth.openai, config.agent.credential_storage_mode, api_key)
-            .with_context(|| missing_api_key_message(config, selection, first_run_occurred, command, workspace))?;
-        return Ok((resolved.api_key().to_string(), resolved.handle()));
+        });
     }
 
     if selection.provider.eq_ignore_ascii_case("copilot") {
         let status = probe_auth_status(&config.auth.copilot, Some(workspace)).await;
         return match status.kind {
-            CopilotAuthStatusKind::Authenticated => Ok((String::new(), None)),
+            CopilotAuthStatusKind::Authenticated => Ok(String::new()),
             CopilotAuthStatusKind::Unauthenticated | CopilotAuthStatusKind::AuthFlowFailed => {
                 Err(anyhow::anyhow!(status.message.unwrap_or_else(|| {
                     missing_api_key_message(config, selection, first_run_occurred, command, workspace)
@@ -195,12 +157,12 @@ pub(crate) async fn resolve_runtime_provider_auth(
     }
 
     if is_local_model_without_remote_auth(selection) {
-        return Ok((String::new(), None));
+        return Ok(String::new());
     }
 
     if let Some(custom_provider) = config.custom_provider(&selection.provider) {
         if custom_provider.uses_command_auth() {
-            return Ok((String::new(), None));
+            return Ok(String::new());
         }
         if let Some(credential) = vtcode_config::api_keys::resolve_credential_with_mode(
             &selection.provider,
@@ -209,7 +171,7 @@ pub(crate) async fn resolve_runtime_provider_auth(
             config.agent.credential_storage_mode,
         )? {
             if let Some(api_key) = credential.secret {
-                return Ok((api_key, None));
+                return Ok(api_key);
             }
         }
     }
@@ -222,8 +184,17 @@ pub(crate) async fn resolve_runtime_provider_auth(
     )?
     .and_then(|credential| credential.secret)
     .ok_or_else(|| anyhow!("{}", missing_api_key_message(config, selection, first_run_occurred, command, workspace)))?;
-    Ok((api_key, None))
+    Ok(api_key)
 }
+
+/// Migration guidance shown when OpenAI has no API key but a session from the
+/// removed in-process ChatGPT login is still stored. The stored session is
+/// never used; it only explains why a previously working setup stopped.
+pub(crate) const OPENAI_CHATGPT_SESSION_RETIRED: &str = "VT Code no longer uses its built-in ChatGPT \
+subscription login, and the stored ChatGPT session will not be used. To keep using your ChatGPT plan, \
+install Codex and run `vtcode login openai` (switches to the official Codex sidecar). To use the OpenAI \
+API instead, set OPENAI_API_KEY or run `vtcode secret add openai`. Run `vtcode logout openai` to delete \
+the old session.";
 
 pub(super) fn is_local_model_without_remote_auth(selection: &RuntimeModelSelection) -> bool {
     let provider = selection.provider.trim().to_ascii_lowercase();
@@ -316,7 +287,7 @@ pub(super) fn missing_api_key_message_body(
 
     if selection.provider.eq_ignore_ascii_case("openai") {
         let base = format!(
-            "Authentication not found for OpenAI. {tui_hint} Or {env_hint} {config_hint}, or run `vtcode login openai`."
+            "Authentication not found for OpenAI. {tui_hint} Or {env_hint} {config_hint}. To use a ChatGPT plan instead, run `vtcode login openai` (official Codex sidecar)."
         );
         if migrate_hint.is_empty() {
             return base;
@@ -343,27 +314,5 @@ pub(super) fn missing_api_key_message_body(
         } else {
             format!("{} {}", base, migrate_hint)
         }
-    }
-}
-
-#[cfg(test)]
-mod unofficial_notice_tests {
-    use super::unofficial_chatgpt_startup_notice;
-
-    #[test]
-    fn notice_only_for_openai_chatgpt_sessions_with_codex_installed() {
-        let notice = unofficial_chatgpt_startup_notice("OpenAI", true, || true).expect("notice expected");
-        assert!(notice.contains("unofficial"), "{notice}");
-        assert!(notice.contains("vtcode login openai"), "{notice}");
-
-        assert!(unofficial_chatgpt_startup_notice("openai", true, || false).is_none());
-        assert!(unofficial_chatgpt_startup_notice("openai", false, || true).is_none());
-        assert!(unofficial_chatgpt_startup_notice("codex", true, || true).is_none());
-    }
-
-    #[test]
-    fn notice_skips_codex_probe_for_api_key_sessions() {
-        let notice = unofficial_chatgpt_startup_notice("openai", false, || panic!("must not probe PATH"));
-        assert!(notice.is_none());
     }
 }

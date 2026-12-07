@@ -395,11 +395,12 @@ fn removed_config_key_paths_detect_stale_keys() {
          [telemetry]\nsample_interval_ms = 1000\nretention_days = 14\nbottleneck_tracing = false\n\n\
          [ui]\nshow_timeline_pane = false\n\n\
          [context]\ntrim_to_percent = 60\n\n\
-         [prompt_cache.providers.anthropic]\ndefault_ttl_seconds = 300\n",
+         [prompt_cache.providers.anthropic]\ndefault_ttl_seconds = 300\n\n\
+         [auth.openai]\npreferred_method = \"chatgpt\"\n",
     )
     .unwrap();
     let found = removed_config_key_paths_present(&stale);
-    assert_eq!(found.len(), 9, "every removed config key path must be detected");
+    assert_eq!(found.len(), 10, "every removed config key path must be detected");
 
     let clean: toml::Value = toml::from_str("[tools]\nmax_repeated_tool_calls = 2\n").unwrap();
     assert!(removed_config_key_paths_present(&clean).is_empty());

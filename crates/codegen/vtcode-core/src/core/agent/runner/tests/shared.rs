@@ -414,7 +414,6 @@ pub async fn make_runner_for_model(
         None,
         ThreadBootstrap::new(None),
         Some(vt_cfg),
-        None,
     ))
     .await
     .expect("runner");

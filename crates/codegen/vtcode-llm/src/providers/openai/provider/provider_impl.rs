@@ -39,7 +39,7 @@ impl provider::LLMProvider for OpenAIProvider {
             model
         };
 
-        !self.is_chatgpt_backend() && !Self::requires_streaming_responses(requested)
+        !Self::requires_streaming_responses(requested)
     }
 
     fn supports_structured_output(&self, model: &str) -> bool {
@@ -49,11 +49,9 @@ impl provider::LLMProvider for OpenAIProvider {
             model
         };
 
-        // ChatGPT subscription routes reject Responses `text.format` descriptors,
-        // so callers must keep their prompt-level schema fallback there. Other
         // OpenAI routes accept strict json_schema on Responses-backed models,
         // including compatible endpoints reached through a base-URL override.
-        !self.is_chatgpt_backend() && models::openai::RESPONSES_API_MODELS.contains(&requested)
+        models::openai::RESPONSES_API_MODELS.contains(&requested)
     }
 
     fn effective_context_size(&self, model: &str) -> usize {
@@ -118,7 +116,6 @@ impl provider::LLMProvider for OpenAIProvider {
 
     fn requested_prompt_cache_ttl(&self, model: &str) -> Option<vtcode_config::core::prompt_cache::PromptCacheTtl> {
         (self.prompt_cache_hints_enabled
-            && !self.is_chatgpt_backend()
             && !matches!(self.responses_api_state(model), super::super::types::ResponsesApiState::Disabled)
             && ((self.is_native_openai_api() && super::super::request_builder::supports_prompt_cache_options(model))
                 || self.prompt_cache_options_models.iter().any(|configured| configured == model)))
@@ -131,9 +128,6 @@ impl provider::LLMProvider for OpenAIProvider {
     }
 
     fn supports_responses_compaction(&self, model: &str) -> bool {
-        if self.is_chatgpt_backend() {
-            return false;
-        }
         let requested = if model.trim().is_empty() {
             self.model.as_ref()
         } else {

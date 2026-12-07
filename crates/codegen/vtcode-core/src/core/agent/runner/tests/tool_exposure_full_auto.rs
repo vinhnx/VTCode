@@ -23,7 +23,6 @@ async fn exec_full_auto_default_allowlist_exposes_tools_without_native_allowed_t
         None,
         ThreadBootstrap::new(None),
         Some(config.clone()),
-        None,
     ))
     .await
     .expect("runner");
@@ -99,7 +98,6 @@ async fn stale_full_auto_allowlist_falls_back_to_full_catalog_on_local_like_rout
         None,
         ThreadBootstrap::new(None),
         Some(config),
-        None,
     ))
     .await
     .expect("runner");
@@ -150,7 +148,6 @@ async fn empty_full_auto_allowlist_still_advertises_no_tools() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");
@@ -181,7 +178,6 @@ async fn narrow_valid_allowlist_filters_without_triggering_stale_fallback() {
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
-        None,
     ))
     .await
     .expect("runner");

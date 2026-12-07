@@ -74,17 +74,14 @@ flowchart TD
 ```
 
 Eligible backends are narrow by design: only the built-in OpenAI provider with API-key authentication at the standard
-`https://api.openai.com/v1` endpoint. ChatGPT subscription access, custom providers, gateways, custom endpoints, and
-other providers send no Decisions requests. Eligibility is reevaluated from the current provider and loaded settings
+`https://api.openai.com/v1` endpoint. The Codex sidecar (ChatGPT plans), custom providers, gateways, custom endpoints,
+and other providers send no Decisions requests. Eligibility is reevaluated from the current provider and loaded settings
 for every dispatch, so switching providers mid-session takes effect immediately.
 
-To use Decisions alongside Ultrafast generation, configure API-key authentication explicitly. The default `auto`
-auth preference selects an available ChatGPT subscription, even when an API key is also stored:
+To use Decisions alongside Ultrafast generation, set `OPENAI_API_KEY` (or run `vtcode secret add openai`) and enable
+both options:
 
 ```toml
-[auth.openai]
-preferred_method = "api_key"
-
 [provider.openai]
 service_tier = "ultrafast"
 websocket_mode = true
@@ -143,7 +140,7 @@ use_decisions_probe = false
   acknowledgement profile required.
 - `/model` offers an OpenAI-only follow-up when you pick a direct OpenAI API-key model at the standard endpoint
   while the toggle is disabled: `yes` enables it, `no` keeps it disabled, `skip` leaves it unchanged. Other
-  providers, ChatGPT subscription auth, and custom endpoints skip the prompt.
+  providers, the Codex sidecar, and custom endpoints skip the prompt.
 - The toggle persists across provider changes and settings reloads via the ordinary configuration layers.
 - While disabled, an eligible interactive session shows one informational suggestion at an idle boundary. It sends no
   API request and does not enable the option.

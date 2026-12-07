@@ -166,7 +166,6 @@ fn create_llm_client(config: &AgentConfig) -> Result<AnyClient> {
         &provider_name,
         ProviderConfig {
             api_key: Some(config.api_key.clone()),
-            openai_chatgpt_auth: config.openai_chatgpt_auth.clone(),
             copilot_auth: None,
             base_url: None,
             model: Some(config.model.clone()),
@@ -258,7 +257,6 @@ mod tests {
             quiet: false,
             max_conversation_turns: 1000,
             model_behavior: None,
-            openai_chatgpt_auth: None,
         };
 
         let components = AgentComponentBuilder::new(&agent_config)
@@ -294,7 +292,6 @@ mod tests {
             quiet: false,
             max_conversation_turns: 1000,
             model_behavior: None,
-            openai_chatgpt_auth: None,
         };
 
         let custom_session = SessionInfo {
@@ -366,7 +363,6 @@ mod tests {
             quiet: false,
             max_conversation_turns: 1000,
             model_behavior: None,
-            openai_chatgpt_auth: None,
         }
     }
 }

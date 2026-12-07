@@ -36,6 +36,9 @@ use super::state::CtrlCState;
 use super::state::SessionStats;
 use super::status_line::InputStatusState;
 
+/// Where a ChatGPT plan is used now that VT Code has no built-in ChatGPT login.
+const OPENAI_CHATGPT_PLAN_HINT: &str = "run `vtcode login openai` in a terminal (official Codex sidecar)";
+
 type LoadedSkillsMap = hashbrown::HashMap<String, vtcode_core::skills::types::Skill>;
 
 pub(crate) struct SessionStatusContext<'a> {
@@ -51,13 +54,6 @@ pub(crate) struct SessionStatusContext<'a> {
 }
 
 pub(crate) async fn display_session_status(renderer: &mut AnsiRenderer, ctx: SessionStatusContext<'_>) -> Result<()> {
-    let openai_session = match crate::cli::auth::refresh_openai_login_if_available(ctx.vt_cfg).await {
-        Ok(session) => session,
-        Err(err) => {
-            renderer.line(MessageStyle::Warning, &format!("OpenAI OAuth refresh failed during /status: {err}"))?;
-            crate::cli::auth::load_openai_session(ctx.vt_cfg)?
-        }
-    };
     let session_id = current_session_id();
     let ide_info = detect_ide_info();
     let terminal_info = detect_terminal_info();
@@ -84,7 +80,7 @@ pub(crate) async fn display_session_status(renderer: &mut AnsiRenderer, ctx: Ses
     };
     renderer.line(MessageStyle::Info, &format!("  Provider: {provider_label}"))?;
     renderer.line(MessageStyle::Info, &format!("  Model: {}", ctx.config.model))?;
-    render_auth_usage_status(renderer, &ctx, openai_session.as_ref()).await?;
+    render_auth_usage_status(renderer, &ctx).await?;
     renderer.line(MessageStyle::Info, &format!("  IDE: {ide_info}"))?;
     renderer.line(MessageStyle::Info, &format!("  Terminal: {terminal_info}"))?;
     renderer.line(MessageStyle::Info, &format!("  MCP servers: {mcp_info}"))?;
@@ -109,59 +105,36 @@ pub(crate) async fn display_session_status(renderer: &mut AnsiRenderer, ctx: Ses
     Ok(())
 }
 
-async fn render_auth_usage_status(
-    renderer: &mut AnsiRenderer,
-    ctx: &SessionStatusContext<'_>,
-    openai_session: Option<&vtcode_auth::OpenAIChatGptSession>,
-) -> Result<()> {
+async fn render_auth_usage_status(renderer: &mut AnsiRenderer, ctx: &SessionStatusContext<'_>) -> Result<()> {
     let openrouter_status = crate::cli::auth::openrouter_auth_status(ctx.vt_cfg)?;
-    let openai_status = crate::cli::auth::openai_auth_status(ctx.vt_cfg)?;
     let copilot_auth_cfg = ctx.vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
     let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&ctx.config.workspace)).await;
-    let openai_connected = matches!(openai_status, vtcode_auth::OpenAIChatGptAuthStatus::Authenticated { .. })
-        || ctx.config.openai_chatgpt_auth.is_some();
+    let storage_mode = ctx.vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+    let openai_api_key = get_api_key_with_mode("openai", &ApiKeySources::default(), storage_mode).ok();
     render_status_heading(renderer, "Authentication info")?;
     renderer.line(
         MessageStyle::Info,
-        &format!("  OpenAI: {}", if openai_connected { "connected" } else { "not connected" }),
+        &format!(
+            "  OpenAI: {}",
+            if openai_api_key.is_some() {
+                "API key configured"
+            } else {
+                "no API key"
+            }
+        ),
     )?;
-    if let Some(session) = openai_session {
-        if let Some(email) = session.email.as_deref() {
-            renderer.line(MessageStyle::Info, &format!("    Account: {email}"))?;
-        }
-        if let Some(plan) = session.plan.as_deref() {
-            renderer.line(MessageStyle::Info, &format!("    Plan: {plan}"))?;
-        }
-    }
     renderer
         .line(MessageStyle::Info, &format!("  OpenRouter: {}", short_oauth_status_openrouter(&openrouter_status)))?;
     renderer.line(MessageStyle::Info, &format!("  GitHub Copilot: {}", short_copilot_status(&copilot_status)))?;
 
-    let storage_mode = ctx.vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
     if ctx.config.provider.eq_ignore_ascii_case("openai") {
-        let default_auth = vtcode_auth::OpenAIAuthConfig::default();
-        let auth_cfg = ctx.vt_cfg.map(|cfg| &cfg.auth.openai).unwrap_or(&default_auth);
-        let api_key = get_api_key_with_mode("openai", &ApiKeySources::default(), storage_mode).ok();
-        let overview = vtcode_config::auth::summarize_openai_credentials(auth_cfg, storage_mode, api_key)?;
-        let usage_status = if ctx.config.openai_chatgpt_auth.is_some() {
-            "using ChatGPT subscription"
+        let usage_status = if openai_api_key.is_some() {
+            "using OPENAI_API_KEY"
         } else {
-            match overview.active_source {
-                Some(vtcode_config::auth::OpenAIResolvedAuthSource::ChatGpt) => "using ChatGPT subscription",
-                Some(vtcode_config::auth::OpenAIResolvedAuthSource::ApiKey) => "using OPENAI_API_KEY",
-                None => "no active OpenAI credential",
-            }
+            "no active OpenAI credential"
         };
-        renderer.line(
-            MessageStyle::Info,
-            &format!("  Usage status: {} (preferred_method = {})", usage_status, overview.preferred_method.as_str()),
-        )?;
-        if let Some(notice) = overview.notice.as_deref() {
-            renderer.line(MessageStyle::Info, &format!("  Notice: {notice}"))?;
-        }
-        if let Some(recommendation) = overview.recommendation.as_deref() {
-            renderer.line(MessageStyle::Info, &format!("  Recommendation: {recommendation}"))?;
-        }
+        renderer.line(MessageStyle::Info, &format!("  Usage status: {usage_status}"))?;
+        renderer.line(MessageStyle::Info, &format!("  ChatGPT plan: {OPENAI_CHATGPT_PLAN_HINT}"))?;
     } else if ctx.config.provider.eq_ignore_ascii_case("openrouter") {
         let api_key = get_api_key_with_mode("openrouter", &ApiKeySources::default(), storage_mode).ok();
         let usage_status = match openrouter_status {

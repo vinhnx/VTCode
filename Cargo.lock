@@ -12230,7 +12230,6 @@ dependencies = [
  "anyhow",
  "apple-native-keyring-store",
  "assert_fs",
- "async-trait",
  "axum",
  "base64 0.23.1",
  "dbus-secret-service-keyring-store",

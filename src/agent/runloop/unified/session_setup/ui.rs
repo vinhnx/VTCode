@@ -253,8 +253,6 @@ pub(crate) async fn initialize_session_ui(
         busy_goal,
         handle.clone(),
         config.clone(),
-        ctrl_c_state.clone(),
-        ctrl_c_notify.clone(),
         settings_snapshot.clone(),
     )));
     // Merge prompt-template slash commands without blocking first paint.

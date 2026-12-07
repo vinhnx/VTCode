@@ -1,9 +1,5 @@
 use super::selection::supports_gpt5_none_reasoning;
 use super::*;
-use crate::agent::runloop::unified::external_url_guard::{
-    ExternalUrlGuardContext, ExternalUrlOpenOutcome, request_external_url_open,
-};
-use crate::cli::auth::{complete_openai_login_with_tui_cancel, is_oauth_flow_cancelled, prepare_openai_login};
 
 impl ModelPickerState {
     pub(super) fn handle_reasoning(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
@@ -192,7 +188,6 @@ impl ModelPickerState {
             renderer.line(MessageStyle::Info, &message)?;
         } else {
             selection.requires_api_key = true;
-            selection.uses_chatgpt_auth = false;
         }
         self.selection = Some(selection);
 
@@ -252,9 +247,6 @@ impl ModelPickerState {
             return false;
         };
         if selection.provider_enum != Some(Provider::OpenAI) {
-            return false;
-        }
-        if selection.uses_chatgpt_auth {
             return false;
         }
         if let Some(base_url) = configured_openai_base_url(self.settings.vt_cfg.as_ref())
@@ -476,7 +468,6 @@ impl ModelPickerState {
             credential_source: self.pending_credential_source,
             env_key: selection.env_key.clone(),
             requires_api_key: selection.requires_api_key,
-            uses_chatgpt_auth: selection.uses_chatgpt_auth,
             mimo_auth_method: selection.mimo_auth_method.or(self.selected_mimo_auth),
         })
     }
@@ -531,15 +522,6 @@ impl ModelPickerState {
                 let message = existing_credential_message(&selection, &resolved);
                 self.apply_resolved_credential(&mut selection, resolved);
                 renderer.line(MessageStyle::Info, &message)?;
-            } else if selection.provider_enum == Some(Provider::OpenAI)
-                && self
-                    .settings
-                    .vt_cfg
-                    .as_ref()
-                    .is_some_and(|cfg| cfg.auth.openai.preferred_method == vtcode_config::OpenAIPreferredMethod::ApiKey)
-            {
-                selection.requires_api_key = true;
-                selection.uses_chatgpt_auth = false;
             }
         }
 
@@ -634,22 +616,14 @@ impl ModelPickerState {
         &mut self,
         renderer: &mut AnsiRenderer,
         input: &str,
-        url_guard: ExternalUrlGuardContext<'_>,
     ) -> Result<ModelPickerProgress> {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("API key requested before selecting a model"));
         };
 
-        if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
-            if input.trim().eq_ignore_ascii_case(OPENAI_UNOFFICIAL_LOGIN_INPUT) {
-                return self.handle_openai_login(renderer, url_guard).await;
-            }
-            if input.trim().eq_ignore_ascii_case("login") {
-                let codex_installed =
-                    crate::cli::auth::openai_route::codex_sidecar_installed(self.settings.vt_cfg.as_ref());
-                render_openai_unofficial_login_notice(renderer, codex_installed)?;
-                return Ok(ModelPickerProgress::InProgress);
-            }
+        if matches!(selection.provider_enum, Some(Provider::OpenAI)) && is_openai_login_request(input) {
+            render_openai_login_hint(renderer)?;
+            return Ok(ModelPickerProgress::InProgress);
         }
 
         if input.eq_ignore_ascii_case("skip") {
@@ -661,81 +635,6 @@ impl ModelPickerState {
         self.pending_credential_source = None;
         renderer.close_modal();
 
-        self.maybe_prompt_decisions_probe(renderer)
-    }
-
-    async fn handle_openai_login(
-        &mut self,
-        renderer: &mut AnsiRenderer,
-        url_guard: ExternalUrlGuardContext<'_>,
-    ) -> Result<ModelPickerProgress> {
-        if let Some(ctrl_c_state) = self.settings.ctrl_c_state.as_ref() {
-            if ctrl_c_state.is_exit_requested() {
-                return Ok(ModelPickerProgress::Exit);
-            }
-            if ctrl_c_state.is_cancel_requested() {
-                ctrl_c_state.mark_cancel_handled();
-                renderer.line(MessageStyle::Info, "OpenAI ChatGPT authentication cancelled.")?;
-                return Ok(ModelPickerProgress::InProgress);
-            }
-        }
-
-        let prepared = prepare_openai_login(self.settings.vt_cfg.as_ref())?;
-        let auth_url = prepared.auth_url.clone();
-        match request_external_url_open(url_guard, &auth_url).await? {
-            ExternalUrlOpenOutcome::Opened => {
-                renderer.line(MessageStyle::Info, "Opening browser for OpenAI ChatGPT authentication...")?;
-                renderer.hyperlink_line(MessageStyle::Response, &auth_url)?;
-            }
-            ExternalUrlOpenOutcome::OpenFailed(err) => {
-                renderer.line(MessageStyle::Info, "Opening browser for OpenAI ChatGPT authentication...")?;
-                renderer.hyperlink_line(MessageStyle::Response, &auth_url)?;
-                renderer.line(MessageStyle::Error, &format!("Failed to open browser automatically: {err}"))?;
-                renderer.line(MessageStyle::Info, "Please open the URL manually in your browser.")?;
-            }
-            ExternalUrlOpenOutcome::Cancelled => {
-                renderer.line(MessageStyle::Info, "Cancelled opening authentication link.")?;
-                return Ok(ModelPickerProgress::InProgress);
-            }
-            ExternalUrlOpenOutcome::Exit => {
-                return Ok(ModelPickerProgress::Exit);
-            }
-            ExternalUrlOpenOutcome::Unsupported => {
-                renderer.line(MessageStyle::Error, "Blocked unsupported authentication link target.")?;
-                return Ok(ModelPickerProgress::InProgress);
-            }
-        }
-        let started = crate::cli::auth::begin_openai_login(prepared).await?;
-        let Some(ctrl_c_state) = self.settings.ctrl_c_state.as_ref() else {
-            return Err(anyhow!("OAuth login requires Ctrl+C state"));
-        };
-        let Some(ctrl_c_notify) = self.settings.ctrl_c_notify.as_ref() else {
-            return Err(anyhow!("OAuth login requires Ctrl+C notifications"));
-        };
-        let _auth_wait = renderer.program_status_wait(vtcode_commons::program_status::InteractionKind::Auth);
-        let login_result = complete_openai_login_with_tui_cancel(started, ctrl_c_state, ctrl_c_notify).await;
-        self.status_wait = None;
-        match login_result {
-            Ok(_) => {}
-            Err(err) if is_oauth_flow_cancelled(&err) => {
-                if ctrl_c_state.is_exit_requested() {
-                    return Ok(ModelPickerProgress::Exit);
-                }
-                renderer.line(MessageStyle::Info, "OpenAI ChatGPT authentication cancelled.")?;
-                return Ok(ModelPickerProgress::Cancelled);
-            }
-            Err(err) => return Err(err),
-        }
-        if self.settings.inline_enabled {
-            renderer.close_modal();
-        }
-        renderer.line(MessageStyle::Info, "Using ChatGPT subscription for OpenAI.")?;
-        self.pending_api_key = None;
-        self.pending_credential_source = Some(vtcode_config::api_keys::CredentialSource::OAuth);
-        if let Some(current) = self.selection.as_mut() {
-            current.requires_api_key = false;
-            current.uses_chatgpt_auth = true;
-        }
         self.maybe_prompt_decisions_probe(renderer)
     }
 
@@ -775,47 +674,12 @@ impl ModelPickerState {
         &self,
         selection: &SelectionDetail,
     ) -> Result<Option<vtcode_config::api_keys::ResolvedCredential>> {
-        let mut resolved = vtcode_config::api_keys::resolve_credential_with_mode(
+        vtcode_config::api_keys::resolve_credential_with_mode(
             &selection.provider_key,
             &selection.env_key,
             self.settings.workspace.as_deref(),
             self.storage_mode(),
-        )?;
-        if selection.provider_enum == Some(Provider::OpenAI)
-            && selection.env_key.eq_ignore_ascii_case(Provider::OpenAI.default_api_key_env())
-            && let Some(cfg) = self.settings.vt_cfg.as_ref()
-        {
-            // Generic key discovery can prefer an API key even when runtime
-            // auth prefers ChatGPT. Resolve the same policy before displaying
-            // the source or offering the API-key-only Decisions follow-up.
-            if cfg.auth.openai.preferred_method == vtcode_config::OpenAIPreferredMethod::ApiKey
-                && resolved.as_ref().and_then(|credential| credential.secret.as_ref()).is_none()
-            {
-                resolved = if let Some(secret) =
-                    vtcode_config::api_keys::load_stored_api_key_with_mode("openai", self.storage_mode())?
-                {
-                    let identity = vtcode_config::api_keys::credential_identity("openai", &selection.env_key)?
-                        .ok_or_else(|| anyhow!("OpenAI credential identity is unavailable"))?;
-                    Some(vtcode_config::api_keys::ResolvedCredential {
-                        identity,
-                        source: vtcode_config::api_keys::CredentialSource::SecureStorage,
-                        secret: Some(secret),
-                        env_var: None,
-                    })
-                } else {
-                    None
-                };
-            }
-            if let Some(credential) = resolved.take() {
-                let auth = vtcode_config::resolve_openai_auth(
-                    &cfg.auth.openai,
-                    self.storage_mode(),
-                    credential.secret.clone(),
-                )?;
-                return Ok(Some(credential_for_openai_auth(credential, auth)));
-            }
-        }
-        Ok(resolved)
+        )
     }
 
     fn apply_resolved_credential(
@@ -825,27 +689,9 @@ impl ModelPickerState {
     ) {
         selection.env_key = resolved.identity.key_name().to_owned();
         selection.requires_api_key = false;
-        selection.uses_chatgpt_auth = resolved.source == vtcode_config::api_keys::CredentialSource::OAuth
-            && matches!(selection.provider_enum, Some(Provider::OpenAI))
-            && resolved.secret.is_none();
         self.pending_api_key = resolved.secret;
         self.pending_credential_source = Some(resolved.source);
     }
-}
-
-fn credential_for_openai_auth(
-    mut credential: vtcode_config::api_keys::ResolvedCredential,
-    auth: vtcode_config::auth::OpenAIResolvedAuth,
-) -> vtcode_config::api_keys::ResolvedCredential {
-    match auth {
-        vtcode_config::auth::OpenAIResolvedAuth::ApiKey { api_key } => credential.secret = Some(api_key),
-        vtcode_config::auth::OpenAIResolvedAuth::ChatGpt { .. } => {
-            credential.source = vtcode_config::api_keys::CredentialSource::OAuth;
-            credential.secret = None;
-            credential.env_var = None;
-        }
-    }
-    credential
 }
 
 fn existing_credential_message(
@@ -877,9 +723,7 @@ fn existing_credential_message(
 }
 
 fn oauth_auth_message(selection: &SelectionDetail) -> String {
-    if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
-        "Using ChatGPT subscription for OpenAI.".to_string()
-    } else if matches!(selection.provider_enum, Some(Provider::Copilot)) {
+    if matches!(selection.provider_enum, Some(Provider::Copilot)) {
         "Using managed authentication via GitHub Copilot CLI.".to_string()
     } else {
         format!("Using OAuth authentication for {}", selection.provider_label)
@@ -915,6 +759,3 @@ pub(crate) fn configured_openai_base_url(vt_cfg: Option<&VTCodeConfig>) -> Optio
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
 }
-
-#[cfg(test)]
-mod tests;

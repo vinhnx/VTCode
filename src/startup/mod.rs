@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail};
 use vtcode_core::dotfile_protection::init_global_guardian;
 use vtcode_core::utils::validation::validate_path_exists;
 
@@ -19,9 +19,7 @@ pub(crate) const SETUP_RERUN_HINT: &str = "Run `vtcode setup` to reconfigure, or
 #[cfg(test)]
 use provider_selection::missing_api_key_message;
 pub(crate) use provider_selection::resolve_runtime_provider_auth;
-use provider_selection::{
-    apply_codex_experimental_override, maybe_apply_codex_sidecar_fallback, unofficial_chatgpt_startup_notice,
-};
+use provider_selection::{apply_codex_experimental_override, maybe_apply_codex_sidecar_fallback};
 mod workspace_trust;
 
 use config_loading::load_startup_config;
@@ -31,9 +29,8 @@ use resume::{resolve_session_resume, validate_resume_all_usage};
 use theme::determine_theme;
 pub(crate) use validation::validate_runtime_provider;
 use validation::{apply_cli_permission_overrides, validate_full_auto_configuration, validate_startup_configuration};
-use vtcode_config::auth::{OpenAIChatGptAuthHandle, resolve_openai_auth};
+use vtcode_config::PromptCacheRetention;
 use vtcode_config::workspace_env::read_workspace_env_value;
-use vtcode_config::{OpenAIPreferredMethod, PromptCacheRetention};
 use vtcode_core::cli::args::{Cli, Commands};
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::models::{Provider, model_catalog_entry};
@@ -441,7 +438,7 @@ impl StartupContext {
         };
         let auth_fut = async {
             if skip_auth {
-                return Ok::<_, anyhow::Error>((String::new(), None, None));
+                return Ok::<_, anyhow::Error>((String::new(), None));
             }
             match resolve_runtime_provider_auth(
                 &config,
@@ -452,10 +449,10 @@ impl StartupContext {
             )
             .await
             {
-                Ok((api_key, handle)) => Ok((api_key, handle, None)),
+                Ok(api_key) => Ok((api_key, None)),
                 Err(err) if startup_policy.allow_missing_provider_auth() => {
                     tracing::warn!("starting VT Code without provider auth: {err}");
-                    Ok((String::new(), None, Some(format!("{err:#}"))))
+                    Ok((String::new(), Some(format!("{err:#}"))))
                 }
                 Err(err) => Err(err),
             }
@@ -486,7 +483,7 @@ impl StartupContext {
             None
         });
 
-        let (api_key, openai_chatgpt_auth, provider_auth_error) = auth_res?;
+        let (api_key, provider_auth_error) = auth_res?;
         vtcode_commons::startup_trace::record_phase("auth", auth_phase);
         tracing::debug!(
             target = "vtcode.startup",
@@ -495,9 +492,8 @@ impl StartupContext {
             "startup phase complete"
         );
 
-        let mut agent_config =
+        let agent_config =
             build_runtime_agent_config(args, &config, loaded.workspace.clone(), selection, api_key, theme_selection);
-        agent_config.openai_chatgpt_auth = openai_chatgpt_auth;
 
         // Explicit flags win; otherwise the persisted first-run permission
         // default applies so the wizard's choice survives restarts.
@@ -524,16 +520,6 @@ impl StartupContext {
 
         if let Some(notice) = codex_fallback_notice
             && !args.quiet
-        {
-            tracing::warn!("{notice}");
-        }
-
-        if !args.quiet
-            && let Some(notice) = unofficial_chatgpt_startup_notice(
-                &agent_config.provider,
-                agent_config.openai_chatgpt_auth.is_some(),
-                || crate::codex_app_server::ensure_codex_sidecar_available(Some(&config)).is_ok(),
-            )
         {
             tracing::warn!("{notice}");
         }

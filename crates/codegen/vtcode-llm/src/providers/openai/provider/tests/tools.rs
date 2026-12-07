@@ -133,18 +133,6 @@ fn responses_payload_emits_allowed_tools_for_native_openai_from_stable_catalogue
 }
 
 #[test]
-fn responses_payload_emits_allowed_tools_for_chatgpt_backend() {
-    let provider = chatgpt_backend_provider(models::openai::GPT_5);
-    let request = responses_allowed_tools_request(models::openai::GPT_5);
-    let payload = provider
-        .convert_to_openai_responses_format(&request)
-        .expect("conversion should succeed");
-
-    assert_eq!(payload["tool_choice"]["type"].as_str(), Some("allowed_tools"));
-    assert_eq!(payload["tool_choice"]["tools"][0], json!({"type":"function", "name":"search_workspace"}));
-}
-
-#[test]
 fn responses_allowed_tools_references_match_serialized_catalogue_and_deduplicate() {
     let provider = native_openai_provider(models::openai::GPT_5);
     let mut request = responses_allowed_tools_request(models::openai::GPT_5);

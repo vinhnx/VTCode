@@ -103,62 +103,26 @@ export AI_GATEWAY_API_KEY="..."   # Vercel AI Gateway
 export MERGE_GATEWAY_API_KEY="..." # Merge Gateway
 ```
 
-## Authentication (OAuth / ChatGPT Subscription)
+## Authentication (OpenAI and ChatGPT Plans)
 
-VT Code supports three ways to authenticate with OpenAI:
-
-### 1. In-process ChatGPT OAuth (unofficial Codex compatibility flow)
-
-No Codex CLI or app required — VT Code performs an in-process PKCE browser login:
+### OpenAI API key
 
 ```bash
-vtcode login openai       # browser-based ChatGPT subscription login
-vtcode logout openai      # clear the stored VT Code session
-vtcode auth               # show auth status for all providers
+export OPENAI_API_KEY="sk-..."   # or: vtcode secret add openai
 ```
 
-Inside the TUI, use the equivalent slash commands:
+### ChatGPT plan (official Codex sidecar)
 
-```text
-/login openai    /logout openai    /auth
-```
-
-> **⚠️ Unofficial compatibility mechanism:** By default, VT Code reuses the Codex CLI's public PKCE client ID as an
-> unofficial, unguaranteed compatibility approach. OpenAI has not documented or guaranteed third-party reuse of this
-> client identity, and a public client ID is not authorization to reuse another tool's OAuth registration. Organizations
-> with their own OpenAI-issued client pair can override via `VTCODE_OPENAI_OAUTH_CLIENT_ID` /
-> `VTCODE_OPENAI_OAUTH_ORIGINATOR` (both must be set together).
-
-### 2. Codex CLI fallback (automatic)
-
-If you already ran `codex login`, VT Code automatically detects and uses `~/.codex/auth.json` at runtime — no extra
-setup needed. To validate those credentials explicitly without starting a new browser flow:
+Install the Codex CLI, then:
 
 ```bash
-vtcode login openai --from-codex   # validate Codex credentials (does not persist)
+vtcode login openai   # signs in through Codex and saves provider = "codex"
+vtcode auth           # show auth status for all providers
 ```
 
-> **Note:** `--from-codex` validates and reuses Codex's runtime credentials but does **not** persist a separate VT Code
-> session. Codex-owned tokens are not rotated by VT Code — copying or redeeming them could race Codex's refresh cycle or
-> invalidate Codex-maintained credentials. Instead, VT Code re-reads `auth.json` when tokens need refreshing. Run
-> `codex login` to refresh expired Codex tokens.
-
-### 3. API key
-
-```bash
-export OPENAI_API_KEY="sk-..."
-```
-
-### Credential precedence
-
-When `auth.openai.preferred_method = "auto"` (the default):
-
-1. VT Code ChatGPT session from the in-process PKCE flow (full auto-refresh)
-2. Codex `auth.json` fallback (managed by Codex)
-3. `OPENAI_API_KEY` environment variable
-
-Logout only clears VT Code's own session. To remove Codex fallback credentials, run `codex logout` separately. See
-[OAuth Authentication Guide](../guides/oauth-authentication.md) for details.
+In the TUI, `/login openai` prints the same instructions. VT Code has no built-in ChatGPT login: the in-process PKCE
+flow, `--unofficial`, `--from-codex`, and `[auth.openai]` were removed. A session stored by an older release is never
+used; `vtcode logout openai` deletes it. See [OAuth Authentication Guide](../guides/oauth-authentication.md).
 
 ### Managing API-key secrets
 

@@ -213,7 +213,6 @@ pub fn create_provider_for_model(
         &provider_name,
         ProviderConfig {
             api_key: Some(api_key),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some(model.to_string()),

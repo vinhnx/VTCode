@@ -104,7 +104,6 @@ use crate::tools::exec_session::ExecSessionManager;
 use crate::tools::pty::{PtyManager, PtySize};
 use crate::utils::session_archive::{SessionArchive, find_session_by_identifier};
 use vtcode_config::SubagentSpec;
-use vtcode_config::auth::OpenAIChatGptAuthHandle;
 
 use self::background::*;
 use self::config::*;
@@ -193,8 +192,6 @@ pub struct SubagentControllerConfig {
     pub api_key: String,
     /// Full VT Code configuration.
     pub vt_cfg: VTCodeConfig,
-    /// Optional OpenAI ChatGPT authentication handle.
-    pub openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
     /// Current nesting depth of the subagent hierarchy.
     pub depth: usize,
     /// Whether the subagent lifecycle engine must be workspace-gated. Mirrors

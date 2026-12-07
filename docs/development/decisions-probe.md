@@ -9,12 +9,11 @@ Enable it through `/settings` → **Approvals & Security** in an ordinary intera
 are eligible without a full-auto flag or acknowledgement profile. The `/model` picker also offers an OpenAI-only
 follow-up after selecting a direct OpenAI API-key model at the standard endpoint while the toggle is off: `yes` enables,
 `no` keeps it disabled, and `skip` leaves the value unchanged. The picker mirrors the same eligibility gate as
-`supports_decisions()` (OpenAI enum, no ChatGPT subscription auth, parsed standard endpoint) without credential lookup
+`supports_decisions()` (OpenAI enum, API-key backend, parsed standard endpoint) without credential lookup
 or dispatch, and persists the choice with the model selection. Existing enabled settings activate this path after
 upgrade. Manual approvals and tool permissions keep their existing behavior; the output classifier is advisory.
-The picker resolves the configured OpenAI auth preference before reporting the credential source or offering this
-follow-up. Generic API-key discovery must not mark an `auto`/ChatGPT runtime as Decisions-eligible. Explicit
-`api_key` preference also checks stored API keys when generic discovery finds an OAuth session first.
+OpenAI authenticates with an API key only, so the picker reports the resolved key source before offering this
+follow-up.
 
 ## Implementation Boundaries
 
@@ -70,7 +69,7 @@ There is no request, modal, automatic enablement, or model-facing instruction/to
 flowchart LR
     Probe["runloop auto_permission/probe.rs\nshared 8s deadline, cancel,\nfallback, per-attempt accounting"] --> Trait["LLMProvider trait\nsupports_decisions /\ndecide_choice\n(default: unsupported)"]
     Trait --> Fwd["ContextWindowProvider\nforwards both to inner"]
-    Fwd --> OpenAI["OpenAI provider\ndecisions_eligible:\nno key/endpoint overrides,\nno ChatGPT auth, ApiKey backend,\nkey set, https://api.openai.com/v1"]
+    Fwd --> OpenAI["OpenAI provider\ndecisions_eligible:\nno key/endpoint overrides,\nApiKey backend,\nkey set, https://api.openai.com/v1"]
     OpenAI --> Client["Origin-bound client\nrejects redirects, existing\ntimeouts + proxy, one shot,\nno app retries"]
     Client --> Post["POST /v1/decisions\nmodel gpt-6-luna\nchoice tool_output_injection"]
     Post --> Validate["Validate: exactly 1 choice answer,\nname match, finite 0-1 confidence\nand per-option probabilities"]

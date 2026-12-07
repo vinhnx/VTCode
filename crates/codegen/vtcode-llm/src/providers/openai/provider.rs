@@ -21,7 +21,6 @@ use uuid::Uuid;
 use vtcode_commons::file_input::{MAX_INPUT_FILE_BYTES, decoded_base64_size};
 use vtcode_commons::model_family::find_family_for_model;
 use vtcode_config::TimeoutsConfig;
-use vtcode_config::auth::{OpenAIChatGptAuthHandle, OpenAIChatGptSession};
 use vtcode_config::constants::models;
 use vtcode_config::core::{
     AnthropicConfig, ModelConfig, OpenAIConfig, OpenAIHostedShellConfig, OpenAIPromptCacheSettings, OpenAIServiceTier,
@@ -39,7 +38,6 @@ use super::types::ResponsesApiState;
 
 mod auth;
 mod cache_diagnostics;
-mod chatgpt_tripwire;
 mod decisions;
 mod generation;
 mod streaming;
@@ -61,7 +59,6 @@ pub struct OpenAIProvider {
     provider_display_override: Option<Arc<str>>,
     custom_provider_auth: Option<CustomProviderAuthHandle>,
     api_format_override: Option<CustomProviderApiFormat>,
-    openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
     http_client: HttpClient,
     decisions_client: Result<HttpClient, reqwest::Error>,
     base_url: Arc<str>,
@@ -119,10 +116,10 @@ impl OpenAIProvider {
     /// every request. Native GPT-5.6+/6.x routes already relocate the prompt
     /// with an explicit breakpoint; compatible `openai-responses` routes need
     /// the same shape without the marker because they reject
-    /// `prompt_cache_breakpoint`. ChatGPT subscription routes and requests with
-    /// cache hints disabled keep their legacy representation.
+    /// `prompt_cache_breakpoint`. Requests with cache hints disabled keep their
+    /// legacy representation.
     fn relocates_system_prompt_to_input(&self, request: &provider::LLMRequest, is_native_openai: bool) -> bool {
-        if !self.prompt_cache_hints_enabled || self.is_chatgpt_backend() {
+        if !self.prompt_cache_hints_enabled {
             return false;
         }
         if self.responses_api_state(&request.model) == ResponsesApiState::Disabled {
@@ -160,7 +157,6 @@ impl OpenAIProvider {
     pub fn new(api_key: String) -> Self {
         Self::with_model_internal(
             api_key,
-            None,
             models::openai::DEFAULT_MODEL.to_string(),
             None,
             None,
@@ -172,12 +168,11 @@ impl OpenAIProvider {
 
     #[cfg(test)]
     fn with_model(api_key: String, model: String) -> Self {
-        Self::with_model_internal(api_key, None, model, None, None, TimeoutsConfig::default(), None, None)
+        Self::with_model_internal(api_key, model, None, None, TimeoutsConfig::default(), None, None)
     }
 
     pub(crate) fn new_with_client(
         api_key: String,
-        openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
         model: String,
         http_client: reqwest::Client,
         base_url: String,
@@ -187,11 +182,7 @@ impl OpenAIProvider {
         use std::sync::Arc;
         use std::sync::Mutex;
 
-        let backend_setup = if openai_chatgpt_auth.is_some() {
-            OpenAIBackendSetup::chatgpt_subscription_rig(base_url.clone())
-        } else {
-            OpenAIBackendSetup::api_key(base_url.clone())
-        };
+        let backend_setup = OpenAIBackendSetup::api_key(base_url.clone());
 
         Self {
             api_key: Arc::from(api_key.as_str()),
@@ -199,7 +190,6 @@ impl OpenAIProvider {
             provider_display_override: None,
             custom_provider_auth: None,
             api_format_override: None,
-            openai_chatgpt_auth,
             http_client,
             decisions_client: crate::http_client::HttpClientFactory::for_llm_without_redirects(&timeouts),
             base_url: Arc::from(base_url.as_str()),
@@ -235,7 +225,6 @@ impl OpenAIProvider {
 
     pub fn from_config(
         api_key: Option<String>,
-        openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
         model: Option<String>,
         base_url: Option<String>,
         prompt_cache: Option<PromptCachingConfig>,
@@ -249,7 +238,6 @@ impl OpenAIProvider {
 
         Self::with_model_internal(
             api_key_value,
-            openai_chatgpt_auth,
             model_value,
             prompt_cache,
             base_url,
@@ -279,7 +267,6 @@ impl OpenAIProvider {
     ) -> Self {
         let mut provider = Self::from_config(
             api_key,
-            None, // no chatgpt auth for custom providers
             model,
             base_url,
             prompt_cache,
@@ -317,7 +304,6 @@ impl OpenAIProvider {
 
     fn with_model_internal(
         api_key: String,
-        openai_chatgpt_auth: Option<OpenAIChatGptAuthHandle>,
         model: String,
         prompt_cache: Option<PromptCachingConfig>,
         base_url: Option<String>,
@@ -334,16 +320,11 @@ impl OpenAIProvider {
             |cfg, provider_settings| cfg.enabled && provider_settings.enabled,
         );
 
-        let backend_setup = if openai_chatgpt_auth.is_some() {
-            OpenAIBackendSetup::from_chatgpt_subscription_config(base_url)
-        } else {
-            OpenAIBackendSetup::from_api_key_config(base_url)
-        };
+        let backend_setup = OpenAIBackendSetup::from_api_key_config(base_url);
         let resolved_base_url = backend_setup.base_url().to_string();
 
         let mut responses_api_modes = HashMap::new();
         let default_state = Self::default_responses_state(&model);
-        let is_chatgpt_backend = backend_setup.is_chatgpt_codex_backend();
         let is_xai = resolved_base_url.contains("api.x.ai");
         let websocket_mode = openai.as_ref().map(|cfg| cfg.websocket_mode).unwrap_or(false);
         let responses_store = openai.as_ref().and_then(|cfg| cfg.responses_store);
@@ -363,11 +344,6 @@ impl OpenAIProvider {
 
         let initial_state = if is_xai {
             ResponsesApiState::Disabled
-        } else if is_chatgpt_backend {
-            match default_state {
-                ResponsesApiState::Disabled => ResponsesApiState::Allowed,
-                state => state,
-            }
         } else {
             default_state
         };
@@ -383,7 +359,6 @@ impl OpenAIProvider {
             provider_display_override: None,
             custom_provider_auth: None,
             api_format_override: None,
-            openai_chatgpt_auth,
             http_client,
             base_url: Arc::from(resolved_base_url.as_str()),
             decisions_client,
@@ -422,9 +397,7 @@ impl OpenAIProvider {
     }
 
     fn supports_manual_openai_compaction_for_model(&self, model: &str) -> bool {
-        self.is_native_openai_api()
-            && !self.uses_chatgpt_auth()
-            && !matches!(self.responses_api_state(model), ResponsesApiState::Disabled)
+        self.is_native_openai_api() && !matches!(self.responses_api_state(model), ResponsesApiState::Disabled)
     }
 
     fn manual_openai_compaction_unavailable_message_for_model(&self, model: &str) -> String {
@@ -434,12 +407,7 @@ impl OpenAIProvider {
             model
         };
 
-        let (backend, reason) = if self.uses_chatgpt_auth() {
-            (
-                "ChatGPT subscription auth via chatgpt.com backend".to_string(),
-                "ChatGPT subscription auth does not expose the standalone `/responses/compact` endpoint".to_string(),
-            )
-        } else if self.provider_key_override.is_some() {
+        let (backend, reason) = if self.provider_key_override.is_some() {
             (
                 format!("custom OpenAI-compatible provider endpoint ({})", self.base_url),
                 "custom OpenAI-compatible provider endpoints do not expose the standalone `/responses/compact` endpoint"
@@ -467,9 +435,7 @@ impl OpenAIProvider {
     }
 
     fn websocket_mode_enabled(&self, model: &str) -> bool {
-        self.websocket_mode
-            && self.backend_setup.transport().websocket
-            && !matches!(self.responses_api_state(model), ResponsesApiState::Disabled)
+        self.websocket_mode && !matches!(self.responses_api_state(model), ResponsesApiState::Disabled)
     }
 
     fn hosted_shell_for_model(&self, model: &str) -> Option<&OpenAIHostedShellConfig> {
@@ -486,7 +452,7 @@ impl OpenAIProvider {
         // Disabled) is the single source of truth for eligibility here.
         self.supports_tools(model)
             && !matches!(self.responses_api_state(model), ResponsesApiState::Disabled)
-            && (self.is_native_openai_api() || self.is_chatgpt_backend())
+            && self.is_native_openai_api()
     }
 
     fn authorize_with_api_key(
@@ -497,20 +463,8 @@ impl OpenAIProvider {
         self.backend_setup.authorize_request(builder, auth)
     }
 
-    fn uses_chatgpt_auth(&self) -> bool {
-        self.backend_setup.uses_chatgpt_subscription_auth()
-    }
-
     fn uses_refreshable_auth(&self) -> bool {
         self.backend_setup.uses_refreshable_auth() || self.custom_provider_auth.is_some()
-    }
-
-    fn is_chatgpt_backend(&self) -> bool {
-        self.backend_setup.is_chatgpt_codex_backend()
-    }
-
-    fn allows_chat_completions_fallback(&self) -> bool {
-        self.backend_setup.transport().chat_completions_fallback
     }
 
     fn supports_temperature_parameter(model: &str) -> bool {
@@ -634,7 +588,7 @@ impl OpenAIProvider {
             supports_temperature: Self::supports_temperature_parameter(&request.model),
             prompt_cache_key,
             default_service_tier,
-            include_structured_output: !self.is_chatgpt_backend(),
+            include_structured_output: true,
         };
 
         request_builder::build_chat_request(request, &ctx)
@@ -644,7 +598,7 @@ impl OpenAIProvider {
         Self::validate_inline_file_inputs(request)?;
 
         let is_native_openai = self.is_native_openai_api();
-        let prompt_cache_key = if self.prompt_cache_hints_enabled && (is_native_openai || self.is_chatgpt_backend()) {
+        let prompt_cache_key = if self.prompt_cache_hints_enabled && is_native_openai {
             request.prompt_cache_key.as_deref()
         } else {
             None
@@ -654,15 +608,13 @@ impl OpenAIProvider {
         } else {
             None
         };
-        let backend_defaults = self.backend_setup.responses_defaults();
         let requested_ttl = self.requested_prompt_cache_ttl(&request.model);
         // The Responses API defaults to server-side storage (30 days of
         // application state). Keep the ZDR-safe `store: false` default unless
-        // the user explicitly opts in with `responses_store = true`; the
-        // backend flag remains an absolute guard (ChatGPT subscription routes
-        // never accept server-side storage). ZDR organizations override an
-        // opt-in server-side, so this cannot bypass an org-level policy.
-        let force_response_store_false = backend_defaults.force_store_false || self.responses_store != Some(true);
+        // the user explicitly opts in with `responses_store = true`. ZDR
+        // organizations override an opt-in server-side, so this cannot bypass
+        // an org-level policy.
+        let force_response_store_false = self.responses_store != Some(true);
         let ctx = request_builder::ResponsesRequestContext {
             supports_tools: self.supports_tools(&request.model),
             supports_allowed_tools: self.supports_responses_allowed_tools(&request.model),
@@ -673,13 +625,12 @@ impl OpenAIProvider {
             supports_reasoning: self.supports_reasoning(&request.model),
             is_responses_api_model: Self::is_responses_api_model(&request.model),
             include_max_output_tokens: is_native_openai,
-            include_output_types: !is_native_openai && backend_defaults.include_output_types,
-            include_sampling_parameters: backend_defaults.include_sampling_parameters,
+            include_output_types: !is_native_openai,
+            include_sampling_parameters: true,
             force_response_store_false,
             include_assistant_phase: is_native_openai,
             prompt_cache_key,
-            include_prompt_cache_retention: self.prompt_cache_hints_enabled
-                && backend_defaults.include_prompt_cache_retention,
+            include_prompt_cache_retention: self.prompt_cache_hints_enabled,
             supports_prompt_cache_options: requested_ttl.is_some(),
             prompt_cache_ttl: self.prompt_cache_settings.prompt_cache_ttl,
             stable_prefix_ttl: requested_ttl.and(self.prompt_cache_settings.stable_prefix_ttl),
@@ -690,14 +641,14 @@ impl OpenAIProvider {
             default_response_store: self.responses_store,
             default_responses_include: (!self.responses_include.is_empty())
                 .then_some(self.responses_include.as_slice()),
-            include_encrypted_reasoning: backend_defaults.include_encrypted_reasoning,
+            include_encrypted_reasoning: false,
             hosted_shell: self.hosted_shell_for_model(&request.model),
-            include_structured_history_in_input: backend_defaults.include_structured_history_in_input,
-            preserve_structured_history_on_replay: backend_defaults.preserve_structured_history_on_replay,
+            include_structured_history_in_input: true,
+            preserve_structured_history_on_replay: false,
             preserve_assistant_phase_on_replay: false,
             reasoning_context: None,
             safety_identifier: None,
-            include_structured_output: !self.is_chatgpt_backend(),
+            include_structured_output: true,
         };
 
         let mut payload = request_builder::build_responses_request(request, &ctx)?;

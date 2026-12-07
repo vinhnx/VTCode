@@ -17,6 +17,9 @@ pub(in crate::loader) const REMOVED_CONFIG_KEY_PATHS: &[&[&str]] = &[
     &["ui", "show_timeline_pane"],
     &["context", "trim_to_percent"],
     &["prompt_cache", "providers", "anthropic", "default_ttl_seconds"],
+    // VT Code no longer signs in to ChatGPT itself; subscription access uses
+    // the Codex sidecar (`provider = "codex"`).
+    &["auth", "openai"],
 ];
 
 pub(in crate::loader) fn removed_config_key_paths_present(value: &toml::Value) -> Vec<&'static [&'static str]> {

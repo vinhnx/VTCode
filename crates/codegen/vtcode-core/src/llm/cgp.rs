@@ -127,7 +127,6 @@ where
     fn build_provider(config: FactoryProviderConfig) -> Box<dyn LLMProvider> {
         let FactoryProviderConfig {
             api_key,
-            openai_chatgpt_auth: _,
             base_url,
             model,
             prompt_cache,
@@ -149,7 +148,6 @@ impl ProviderBuildProvider<AnthropicProviderConfig> for AnthropicProviderBuild {
     fn build_provider(config: FactoryProviderConfig) -> Box<dyn LLMProvider> {
         let FactoryProviderConfig {
             api_key,
-            openai_chatgpt_auth: _,
             base_url,
             model,
             prompt_cache,
@@ -179,7 +177,6 @@ impl ProviderBuildProvider<OpenAIProviderConfig> for OpenAIProviderBuild {
     fn build_provider(config: FactoryProviderConfig) -> Box<dyn LLMProvider> {
         let FactoryProviderConfig {
             api_key,
-            openai_chatgpt_auth,
             base_url,
             model,
             prompt_cache,
@@ -192,7 +189,6 @@ impl ProviderBuildProvider<OpenAIProviderConfig> for OpenAIProviderBuild {
 
         Box::new(vtcode_llm::providers::OpenAIProvider::from_config(
             api_key,
-            openai_chatgpt_auth,
             model,
             base_url,
             prompt_cache,
@@ -211,7 +207,6 @@ impl ProviderBuildProvider<OpenRouterProviderConfig> for OpenRouterProviderBuild
     fn build_provider(config: FactoryProviderConfig) -> Box<dyn LLMProvider> {
         let FactoryProviderConfig {
             api_key,
-            openai_chatgpt_auth: _,
             base_url,
             model,
             prompt_cache,
@@ -415,7 +410,6 @@ mod tests {
     fn standard_build_consumer_builds_provider() {
         let provider = <GeminiProviderConfig as CanBuildProvider>::build_provider(FactoryProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some(vtcode_config::constants::models::google::GEMINI_3_FLASH_PREVIEW.to_string()),
@@ -435,7 +429,6 @@ mod tests {
     fn openai_build_consumer_accepts_provider_specific_config() {
         let provider = <OpenAIProviderConfig as CanBuildProvider>::build_provider(FactoryProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some(vtcode_config::constants::models::openai::DEFAULT_MODEL.to_string()),
@@ -455,7 +448,6 @@ mod tests {
     fn anthropic_build_consumer_accepts_provider_specific_config() {
         let provider = <AnthropicProviderConfig as CanBuildProvider>::build_provider(FactoryProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some(vtcode_config::constants::models::anthropic::DEFAULT_MODEL.to_string()),

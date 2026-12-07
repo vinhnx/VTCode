@@ -47,7 +47,6 @@ pub async fn handle_ask_command(
         &provider_name,
         ProviderConfig {
             api_key: Some(config.api_key.clone()),
-            openai_chatgpt_auth: config.openai_chatgpt_auth.clone(),
             copilot_auth: None,
             base_url: None,
             model: Some(request.model.clone()),

@@ -143,7 +143,6 @@ fn fast_service_tier_rebuilt_client_payloads_follow_configuration() {
         for tier in [Some(vtcode_config::OpenAIServiceTier::Ultrafast), None] {
             let provider = OpenAIProvider::from_config(
                 Some("fixture-key".to_string()),
-                None,
                 Some(model.to_string()),
                 None,
                 None,

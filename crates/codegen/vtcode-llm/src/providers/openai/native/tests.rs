@@ -126,7 +126,6 @@ async fn computer_use_native_accepts_arbitrary_model_and_endpoint() {
     let model = "gpt-6-luna-preview";
     let provider = OpenAIProvider::new_with_client(
         "test-key".into(),
-        None,
         model.into(),
         reqwest::Client::builder().no_proxy().build().unwrap(),
         server.uri(),

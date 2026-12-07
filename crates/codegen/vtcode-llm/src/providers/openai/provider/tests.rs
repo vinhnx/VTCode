@@ -1,19 +1,14 @@
 use super::super::CustomProviderAuthHandle;
-use super::super::backend_setup::{
-    CHATGPT_CODEX_BASE, ChatGptSubscriptionAuthSource, OpenAIBackendKind, OpenAIBackendRefreshBehaviour,
-    OpenAIBackendSetup,
-};
+use super::super::backend_setup::{OpenAIBackendKind, OpenAIBackendSetup};
 use super::super::tool_serialization;
 use super::*;
 use crate::provider::{LLMProvider, NormalizedStreamEvent};
 use futures::StreamExt;
 use reqwest::StatusCode;
-use rig::providers::chatgpt::ChatGPTAuth as RigChatGptAuth;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 use vtcode_config::TimeoutsConfig;
-use vtcode_config::auth::{AuthCredentialsStoreMode, OpenAIChatGptAuthHandle, OpenAIChatGptSession};
 use vtcode_config::constants::{env_vars, urls};
 use vtcode_config::core::CustomProviderCommandAuthConfig;
 use vtcode_config::core::{
@@ -21,13 +16,11 @@ use vtcode_config::core::{
     OpenAIHostedShellNetworkPolicy, OpenAIHostedShellNetworkPolicyType, OpenAIHostedSkill, OpenAIHostedSkillVersion,
     OpenAIServiceTier, PromptCacheRetention,
 };
-use vtcode_config::{OpenAIAuthConfig, auth::OpenAIChatGptSessionRefresher};
 
 mod auth;
 mod cache_ttl;
 mod cache_usage;
 mod caching;
-mod chatgpt_tripwire;
 mod compaction;
 mod completion;
 mod files;
@@ -39,24 +32,6 @@ mod tools;
 mod transport;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
-
-// ─── Test Fixtures ───────────────────────────────────────────────────────────
-struct ExternalSessionRefresher {
-    calls: Arc<Mutex<usize>>,
-}
-
-#[async_trait::async_trait]
-impl OpenAIChatGptSessionRefresher for ExternalSessionRefresher {
-    async fn refresh_session(&self, current: &OpenAIChatGptSession) -> anyhow::Result<OpenAIChatGptSession> {
-        let mut calls = self.calls.lock().expect("mutex should lock");
-        *calls += 1;
-        let mut refreshed = current.clone();
-        refreshed.access_token = "oauth-access-refreshed".to_string();
-        refreshed.refreshed_at = current.refreshed_at.saturating_add(1);
-        refreshed.expires_at = None;
-        Ok(refreshed)
-    }
-}
 
 fn write_token_lines(dir: &std::path::Path, tokens: &[&str]) {
     std::fs::write(dir.join("tokens.txt"), tokens.join("\n")).expect("write tokens");
@@ -161,7 +136,6 @@ fn test_provider(base_url: &str, model: &str) -> OpenAIProvider {
     let http_client = reqwest::Client::builder().no_proxy().build().expect("test client should build");
     OpenAIProvider::new_with_client(
         "test-key".to_string(),
-        None,
         model.to_string(),
         http_client,
         base_url.to_string(),
@@ -171,29 +145,6 @@ fn test_provider(base_url: &str, model: &str) -> OpenAIProvider {
 
 fn native_openai_mock_base_url(server: &MockServer) -> String {
     server.uri().replacen("http://", "http://api.openai.com@", 1)
-}
-
-fn chatgpt_mock_base_url(server: &MockServer) -> String {
-    server.uri().replacen("http://", "http://chatgpt.com@", 1)
-}
-
-fn sample_chatgpt_auth_handle() -> OpenAIChatGptAuthHandle {
-    OpenAIChatGptAuthHandle::new(
-        OpenAIChatGptSession {
-            openai_api_key: String::new(),
-            id_token: "id-token".to_string(),
-            access_token: "oauth-access".to_string(),
-            refresh_token: "refresh-token".to_string(),
-            account_id: Some("acc_123".to_string()),
-            email: Some("test@example.com".to_string()),
-            plan: Some("plus".to_string()),
-            obtained_at: 1,
-            refreshed_at: u64::MAX / 2,
-            expires_at: None,
-        },
-        OpenAIAuthConfig::default(),
-        AuthCredentialsStoreMode::File,
-    )
 }
 
 // ─── Config builders ─────────────────────────────────────────────────────────
@@ -228,20 +179,6 @@ fn hosted_shell_openai_config() -> OpenAIConfig {
     }
 }
 
-fn chatgpt_backend_provider(model: &str) -> OpenAIProvider {
-    OpenAIProvider::from_config(
-        Some(String::new()),
-        Some(sample_chatgpt_auth_handle()),
-        Some(model.to_string()),
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-    )
-}
-
 fn native_openai_provider(model: &str) -> OpenAIProvider {
     OpenAIProvider::with_model(String::new(), model.to_string())
 }
@@ -249,7 +186,6 @@ fn native_openai_provider(model: &str) -> OpenAIProvider {
 fn compatible_endpoint_provider(model: &str, base_url: &str) -> OpenAIProvider {
     OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(model.to_string()),
         Some(base_url.to_string()),
         None,
@@ -273,104 +209,11 @@ fn assert_absent(value: &Value, key: &str) {
     assert!(value.get(key).is_none(), "field '{key}' should be absent");
 }
 
-fn without_responses_backend_fields(mut payload: Value) -> Value {
-    let map = payload.as_object_mut().expect("responses payload should be an object");
-    for field in [
-        "include",
-        "output_types",
-        "previous_response_id",
-        "prompt_cache_options",
-        "prompt_cache_retention",
-        "sampling_parameters",
-        "store",
-        "text",
-    ] {
-        map.remove(field);
-    }
-    payload
-}
-
-fn without_responses_backend_capability_fields(mut payload: Value) -> Value {
-    let map = payload.as_object_mut().expect("responses payload should be an object");
-    for field in [
-        "include",
-        "output_types",
-        "prompt_cache_options",
-        "prompt_cache_retention",
-        "sampling_parameters",
-        "text",
-    ] {
-        map.remove(field);
-    }
-    payload
-}
-
-fn without_native_cache_projection(mut payload: Value) -> Value {
-    if let Some(items) = payload.get_mut("input").and_then(Value::as_array_mut) {
-        // Compare shared history after checking the intentional native/legacy
-        // reminder-role difference separately at the call site.
-        if let Some(reminder) = items.last_mut()
-            && reminder
-                .pointer("/content/0/text")
-                .and_then(Value::as_str)
-                .is_some_and(|text| text.starts_with("[System reminder — runtime context, not a user request]"))
-        {
-            reminder["role"] = json!("user");
-        }
-        for item in items {
-            if let Some(blocks) = item.get_mut("content").and_then(Value::as_array_mut) {
-                for block in blocks {
-                    if let Some(map) = block.as_object_mut() {
-                        map.remove("prompt_cache_breakpoint");
-                    }
-                }
-            }
-        }
-    }
-    payload
-}
-
-fn count_input_breakpoints(payload: &Value) -> usize {
-    payload
-        .get("input")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("content").and_then(Value::as_array))
-                .flat_map(|blocks| blocks.iter())
-                .filter(|block| block.get("prompt_cache_breakpoint").is_some())
-                .count()
-        })
-        .unwrap_or(0)
-}
-
 fn get_input_array(payload: &Value) -> &[Value] {
     payload
         .get("input")
         .and_then(Value::as_array)
         .expect("input array should exist")
-}
-
-fn input_role_at(payload: &Value, index: usize) -> Option<&str> {
-    get_input_array(payload)
-        .get(index)
-        .and_then(|v| v.get("role"))
-        .and_then(Value::as_str)
-}
-
-fn input_type_at(payload: &Value, index: usize) -> Option<&str> {
-    get_input_array(payload)
-        .get(index)
-        .and_then(|v| v.get("type"))
-        .and_then(Value::as_str)
-}
-
-fn input_call_id_at(payload: &Value, index: usize) -> Option<&str> {
-    get_input_array(payload)
-        .get(index)
-        .and_then(|v| v.get("call_id"))
-        .and_then(Value::as_str)
 }
 
 fn responses_payload_for(model: &str, provider: &OpenAIProvider) -> Value {
@@ -491,26 +334,7 @@ fn responses_api_response_body(text: &str) -> Value {
 
 // ─── Specialized Tool Types ──────────────────────────────────────────────────
 
-// ─── ChatGPT Backend History Tests ───────────────────────────────────────────
-
-// Helper to build ChatGPT backend history payload
-fn chatgpt_codex_payload(messages: Vec<provider::Message>, model: &str) -> Value {
-    let provider = chatgpt_backend_provider(model);
-    let request = provider::LLMRequest {
-        messages: messages.into(),
-        model: model.to_string(),
-        ..Default::default()
-    };
-    provider
-        .convert_to_openai_responses_format(&request)
-        .expect("conversion should succeed")
-}
-
-// Parametrized phase omission tests for ChatGPT backend models
-
 // Phase behavior: native OpenAI includes assistant phase, non-native omits it
-
-// ─── ChatGPT Backend Omissions ───────────────────────────────────────────────
 
 // ─── Compaction & Responses API State ────────────────────────────────────────
 

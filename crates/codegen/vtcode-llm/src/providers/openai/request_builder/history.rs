@@ -68,8 +68,7 @@ pub(super) fn augment_openai_instructions(model: &str, instructions: String) -> 
 /// Rig 0.40 has typed Responses input items, but does not preserve VTCode's
 /// assistant `phase` replay field, open-ended include strings such as
 /// `output_text.annotations`, synthetic missing tool outputs, or the exact
-/// instruction fallback used for ChatGPT replay parity. Protective tests:
-/// `api_key_and_chatgpt_subscription_share_responses_item_history_builder`,
+/// instruction fallback used for replay parity. Protective tests:
 /// `openai_request_builder_preserves_custom_include_strings_around_typed_include`,
 /// and the `responses_api` history tests. Remove this boundary once Rig exposes
 /// open custom include values and VTCode-compatible structured history hooks.
@@ -216,8 +215,8 @@ pub(super) fn build_responses_item_history(
 
     // Explicit breakpoints add chosen stable-prefix writes alongside implicit
     // caching, which can also look up earlier eligible message boundaries.
-    // Gated on the Responses model family (not the TTL flag) so the API-key
-    // and ChatGPT backends keep sharing one item/history builder, and on the
+    // Gated on the Responses model family (not the TTL flag) so every
+    // Responses route keeps sharing one item/history builder, and on the
     // backend flag so third-party endpoints never receive markers.
     // Older models reject the field outright, enforced inside the helper, and
     // non-native endpoints never receive markers (they 400 on the field).

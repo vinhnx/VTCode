@@ -269,34 +269,31 @@ pub(crate) async fn run_checkup_diagnostics(
         runtime_provider.as_str()
     };
 
-    let api_key_result =
-        if provider_for_api_check.eq_ignore_ascii_case("openai") && config.openai_chatgpt_auth.is_some() {
-            DoctorCheckOutcome::Pass("ChatGPT subscription active for OpenAI".to_string())
-        } else if let Some(guidance) = managed_auth_guidance(provider_for_api_check) {
-            DoctorCheckOutcome::Pass(guidance)
-        } else if provider_requires_api_key(provider_for_api_check) {
-            let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
-            match get_api_key_with_mode(provider_for_api_check, &ApiKeySources::default(), storage_mode) {
-                Ok(_) => DoctorCheckOutcome::Pass(format!("API key configured for '{provider_for_api_check}'")),
-                Err(err) => {
-                    let detail = err.to_string();
-                    if detail.contains("Unsupported provider") {
-                        DoctorCheckOutcome::Warn(format!(
-                            "Skipped API-key validation for unsupported provider '{provider_for_api_check}'"
-                        ))
-                    } else {
-                        DoctorCheckOutcome::Fail(format!(
-                            "Missing API key for '{}': {} (expected: {})",
-                            provider_for_api_check,
-                            detail,
-                            api_key_env_hint(provider_for_api_check)
-                        ))
-                    }
+    let api_key_result = if let Some(guidance) = managed_auth_guidance(provider_for_api_check) {
+        DoctorCheckOutcome::Pass(guidance)
+    } else if provider_requires_api_key(provider_for_api_check) {
+        let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+        match get_api_key_with_mode(provider_for_api_check, &ApiKeySources::default(), storage_mode) {
+            Ok(_) => DoctorCheckOutcome::Pass(format!("API key configured for '{provider_for_api_check}'")),
+            Err(err) => {
+                let detail = err.to_string();
+                if detail.contains("Unsupported provider") {
+                    DoctorCheckOutcome::Warn(format!(
+                        "Skipped API-key validation for unsupported provider '{provider_for_api_check}'"
+                    ))
+                } else {
+                    DoctorCheckOutcome::Fail(format!(
+                        "Missing API key for '{}': {} (expected: {})",
+                        provider_for_api_check,
+                        detail,
+                        api_key_env_hint(provider_for_api_check)
+                    ))
                 }
             }
-        } else {
-            DoctorCheckOutcome::Pass(format!("Not required for local provider '{provider_for_api_check}'"))
-        };
+        }
+    } else {
+        DoctorCheckOutcome::Pass(format!("Not required for local provider '{provider_for_api_check}'"))
+    };
     render_doctor_check(renderer, &mut summary, "API Key", api_key_result)?;
 
     if options.quick {

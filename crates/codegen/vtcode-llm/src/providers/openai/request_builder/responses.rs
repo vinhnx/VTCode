@@ -122,7 +122,7 @@ pub(crate) fn build_responses_request(
 /// for VTCode's `output_types`, nested `sampling_parameters`,
 /// `context_management`, text verbosity, and provider-specific tool payloads.
 /// Protective tests: `openai_request_builder_serialises_rig_typed_state_fields`,
-/// `chatgpt_backend_forces_store_false_and_omits_output_sampling_cache`, and
+/// `restricted_request_context_forces_store_false_and_omits_output_sampling`, and
 /// `responses_payload_includes_prompt_cache_retention_for_native_openai`.
 /// Remove this boundary when Rig exposes those fields with identical streaming
 /// and request JSON parity. Normal HTTP/SSE requests deliberately never set

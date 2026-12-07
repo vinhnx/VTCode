@@ -50,7 +50,6 @@ async fn responses_http_completion_controls_final_text_and_success() {
         let model = models::openai::GPT_5;
         let mut provider = OpenAIProvider::new_with_client(
             "test-key".to_string(),
-            None,
             model.to_string(),
             reqwest::Client::builder().no_proxy().build().unwrap(),
             urls::OPENAI_API_BASE.to_string(),
@@ -114,7 +113,6 @@ async fn responses_http_rejects_invalid_utf8_and_oversized_unterminated_event() 
 
     let provider = OpenAIProvider::new_with_client(
         "test-key".to_string(),
-        None,
         "gpt-5".to_string(),
         reqwest::Client::builder().no_proxy().build().unwrap(),
         native_openai_mock_base_url(&server),
@@ -150,7 +148,6 @@ async fn responses_http_proxy_completion_policy_uses_the_actual_host() {
     let model = models::openai::GPT_5;
     let mut provider = OpenAIProvider::new_with_client(
         "test-key".to_string(),
-        None,
         model.to_string(),
         reqwest::Client::builder().no_proxy().build().unwrap(),
         "https://gateway.example/api.openai.com/v1".to_string(),

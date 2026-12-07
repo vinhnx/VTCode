@@ -268,8 +268,6 @@ pub(super) async fn start_model_picker(ctx: SlashCommandContext<'_>) -> Result<S
             workspace_hint,
             ctx.config.provider.clone(),
             ctx.config.model.clone(),
-            Some(std::sync::Arc::clone(ctx.ctrl_c_state)),
-            Some(std::sync::Arc::clone(ctx.ctrl_c_notify)),
         )
         .await;
         drop(loading_spinner);

@@ -287,34 +287,6 @@ fn keyless_custom_provider_offers_guided_secret() {
 
 #[test]
 #[serial_test::serial]
-fn codex_fallback_session_counts_as_credential_and_stays_silent() {
-    // A valid Codex ChatGPT session authenticates the runtime (same rule as
-    // startup), so no secret repair may be offered. The fixture forces
-    // silence; any machine-local credential can only agree.
-    let harness = RepairHarness::new(Some("[agent]\nprovider = \"openai\"\n"), UserLayer::Empty);
-    let auth_json = r#"{
-        "tokens": {
-            "id_token": "header.e30.sig",
-            "access_token": "header.e30.sig",
-            "refresh_token": "oauth-refresh"
-        }
-    }"#;
-    let codex_home = harness.workspace.join("codex-home");
-    std::fs::create_dir_all(&codex_home).expect("codex home");
-    std::fs::write(codex_home.join("auth.json"), auth_json).expect("codex auth.json");
-    let guard = vtcode_commons::env_lock::lock();
-    let previous_codex = std::env::var_os("CODEX_HOME");
-    let previous_key = std::env::var_os("OPENAI_API_KEY");
-    guard.set_var("CODEX_HOME", &codex_home);
-    guard.remove_var("OPENAI_API_KEY");
-    let repairs = secret_repairs(&harness.manager());
-    guard.restore_var("CODEX_HOME", previous_codex.as_deref());
-    guard.restore_var("OPENAI_API_KEY", previous_key.as_deref());
-    assert!(repairs.is_empty(), "codex fallback must stay silent: {repairs:?}");
-}
-
-#[test]
-#[serial_test::serial]
 fn local_provider_needs_no_secret_repair() {
     let harness = RepairHarness::new(Some("[agent]\nprovider = \"ollama\"\n"), UserLayer::Empty);
     let manager = harness.manager();

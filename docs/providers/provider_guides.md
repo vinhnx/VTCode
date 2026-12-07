@@ -238,36 +238,20 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - See
   [`crates/codegen/vtcode-config/src/constants/models/openai.rs`](../../crates/codegen/vtcode-config/src/constants/models/openai.rs)
   for the latest supported models.
-- **ChatGPT subscription — official path first:** when the `codex` CLI is on `$PATH`, `vtcode login openai` signs in
-  through the Codex sidecar and saves `provider = "codex"`. The in-process login below is an explicit **unofficial
-  fallback**: it warns and asks for confirmation (or needs `--unofficial` when non-interactive). If the ChatGPT backend
-  returns 401, 403, or 404 after a refresh, the error points to `vtcode login openai` (switches to the sidecar) or `OPENAI_API_KEY`.
-- **Authentication methods for `provider = "openai"` (in priority order):**
-  1. **ChatGPT subscription OAuth (unofficial)** — `vtcode login openai --unofficial`, or `vtcode login openai` /
-     `/login openai` and confirm. No API key needed. VT Code performs an
-     in-process PKCE browser login with full auto-refresh. The Codex CLI is **not** required. By default, VT Code reuses
-     Codex's public OAuth client identity as an **unofficial compatibility mechanism** (OpenAI has not documented or
-     guaranteed third-party reuse, and a public client ID is not authorization to reuse another tool's registration).
-     Organizations with their own OpenAI-issued client pair can override via `VTCODE_OPENAI_OAUTH_CLIENT_ID` /
-     `VTCODE_OPENAI_OAUTH_ORIGINATOR` (both must be set together).
-  2. **Codex auth.json fallback** — if you have Codex CLI installed and authenticated (`codex login`), VT Code
-     automatically detects `~/.codex/auth.json` and uses it at runtime when no VT Code-managed session is stored.
-     Validate with `vtcode login openai --from-codex`.
-  3. **API key** — `vtcode secret add openai` or set `OPENAI_API_KEY`. Use `/secret` to manage stored keys.
-- **Explicit API-key preference:** set `[auth.openai] preferred_method = "api_key"` to use the API key even when a
-  ChatGPT/Codex subscription session exists. This is required for the API-only Decisions probe; use the
-  [combined Decisions/Ultrafast setup](../guides/decisions-probe.md#eligibility). The model picker reports the auth
-  source selected by this preference, rather than whichever credential generic discovery finds first.
+- **Authentication for `provider = "openai"`:** API key only. Run `vtcode secret add openai` or set
+  `OPENAI_API_KEY`; use `/secret` to manage stored keys.
+- **ChatGPT plans:** install the Codex CLI and run `vtcode login openai`. It signs in through the official Codex
+  sidecar and saves `provider = "codex"`; without Codex it fails and leaves the provider unchanged. VT Code no longer
+  has its own ChatGPT login: `--unofficial`, `--from-codex`, Codex `auth.json` reuse, and `[auth.openai]` were removed
+  on 2026-12-07.
+- **Sessions from older releases:** a stored ChatGPT session is never used. With no API key, startup fails with a
+  migration message; `vtcode logout openai` (or `/logout openai`) deletes the session.
 - **Login/logout commands:**
-  - CLI: `vtcode login codex`, `vtcode login openai`, `vtcode login openai --unofficial`,
-    `vtcode login openai --from-codex`, `vtcode logout openai`
-  - TUI: `/login openai`, `/logout openai`, `/auth`
-- **Logout semantics:** `vtcode logout openai` (or `/logout openai`) clears VT Code's managed session only. If Codex's
-  auth.json exists, VT Code will continue using it as a fallback until you run `codex logout`.
+  - CLI: `vtcode login openai`, `vtcode login codex`, `vtcode logout openai`, `vtcode auth openai`
+  - TUI: `/login openai` (prints the Codex instructions), `/logout openai`, `/auth`
 - See the [OAuth authentication guide](../guides/oauth-authentication.md) for full details.
 - **Endpoint override (`OPENAI_BASE_URL`):** intentional and stable. Resolution order is explicit config `base_url` →
-  `OPENAI_BASE_URL` → built-in default, and the same override applies to both the API-key path
-  (`https://api.openai.com/v1`) and the ChatGPT-subscription path (`https://chatgpt.com/backend-api/codex`), so a
+  `OPENAI_BASE_URL` → built-in default (`https://api.openai.com/v1`), so a
   local recording proxy works without code changes or TLS interception. Point it at a proxy for one run to capture the
   full exchange, then replay offline:
 
@@ -286,9 +270,8 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   rules.
 - **Structured Outputs:** auxiliary calls that request a JSON schema (persistent memory, tool-failure diagnosis) send
   strict `text.format` on `/responses` or `response_format` on `/v1/chat/completions`; JSON mode is sent as
-  `{"type":"json_object"}`. This applies to API-key and compatible Responses routes — ChatGPT subscription routes omit
-  `text.format` and keep the prompt-level schema fallback. A `refusal` finish reason is surfaced as a typed refusal
-  (with `message.refusal` text) instead of being reported as a generic error.
+  `{"type":"json_object"}`. This applies to API-key and compatible Responses routes. A `refusal` finish reason is
+  surfaced as a typed refusal (with `message.refusal` text) instead of being reported as a generic error.
 - Deprecated models (gpt-5, gpt-5-mini, gpt-5-nano, o3, o4-mini, gpt-5-codex, gpt-5.1-codex, gpt-5.1, gpt-5.3-codex,
   gpt-5.4-nano, gpt-4o, gpt-4o-mini, gpt-4.1, gpt-4.1-mini, etc.) are removed from the
   model picker but retained in routing constants for backward compatibility with existing configs.
@@ -349,7 +332,7 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   file attachments for native OpenAI Responses sessions on `api.openai.com`.
 - Remote external document URLs such as `@https://example.com/letter.pdf` are also only elevated to structured
   `file_url` inputs for native OpenAI Responses sessions.
-- ChatGPT subscription sessions, OpenAI-compatible endpoints, and other providers keep non-image `@file` refs as plain
+- OpenAI-compatible endpoints and other providers keep non-image `@file` refs as plain
   text plus file-reference metadata so the agent can resolve the path and read the file with tools.
 - Raw image paths still use the existing multimodal image path flow. Non-image files require explicit `@...` references.
 - Official OpenAI Responses replays now preserve assistant phase metadata for replayed assistant history (`commentary`

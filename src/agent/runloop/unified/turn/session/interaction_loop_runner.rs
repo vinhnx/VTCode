@@ -15,7 +15,6 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use super::interaction_loop::{InteractionLoopContext, InteractionOutcome, InteractionState};
 use crate::agent::runloop::model_picker::ModelPickerProgress;
 use crate::agent::runloop::unified::display::display_user_message;
-use crate::agent::runloop::unified::external_url_guard::ExternalUrlGuardContext;
 use crate::agent::runloop::unified::inline_events::{
     InlineEventLoopResources, InlineInterruptCoordinator, InlineLoopAction, poll_inline_loop_action,
 };
@@ -260,7 +259,6 @@ pub(super) async fn run_interaction_loop_impl(
             vt_cfg: ctx.vt_cfg,
             provider_client: ctx.provider_client,
             ctrl_c_state: ctx.ctrl_c_state,
-            ctrl_c_notify: ctx.ctrl_c_notify,
             session_bootstrap: ctx.session_bootstrap,
             full_auto: ctx.full_auto,
             startup_update_notice_rx: ctx.startup_update_notice_rx,
@@ -581,13 +579,7 @@ pub(super) async fn run_interaction_loop_impl(
         }
 
         if let Some(picker) = state.model_picker_state.as_mut() {
-            let progress = picker
-                .handle_input(
-                    ctx.renderer,
-                    input_owned.as_str(),
-                    ExternalUrlGuardContext::new(ctx.handle, ctx.session, ctx.ctrl_c_state, ctx.ctrl_c_notify),
-                )
-                .await?;
+            let progress = picker.handle_input(ctx.renderer, input_owned.as_str()).await?;
             match progress {
                 ModelPickerProgress::InProgress => continue,
                 ModelPickerProgress::NeedsRefresh => {
@@ -598,11 +590,6 @@ pub(super) async fn run_interaction_loop_impl(
                     *state.model_picker_state = None;
                     finish_planning_model_selection(ctx, false).await?;
                     continue;
-                }
-                ModelPickerProgress::Exit => {
-                    *state.model_picker_state = None;
-                    finish_planning_model_selection(ctx, false).await?;
-                    return Ok(InteractionOutcome::Exit { reason: SessionEndReason::Exit });
                 }
                 ModelPickerProgress::Completed(selection) => {
                     let Some(picker_state) = state.model_picker_state.take() else {

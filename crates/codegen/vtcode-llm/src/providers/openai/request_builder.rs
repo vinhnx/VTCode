@@ -67,11 +67,8 @@ pub(crate) struct ResponsesRequestContext<'a> {
     /// Emit explicit `prompt_cache_breakpoint` markers on the stable prefix.
     /// Only native api.openai.com honors them: third-party
     /// Responses-compatible endpoints (e.g. Merge Gateway via a base-URL
-    /// override) reject the field with 400 `invalid_parameter`, and the
-    /// ChatGPT subscription backend rejects it with 400
-    /// `prompt_cache_breakpoint is not supported on this model` (observed
-    /// live on `gpt-6.1-sol`). Implicit breakpoints still cover the latest
-    /// message on those backends.
+    /// override) reject the field with 400 `invalid_parameter`. Implicit
+    /// breakpoints still cover the latest message on those backends.
     pub include_explicit_cache_breakpoints: bool,
     pub default_service_tier: Option<&'a str>,
     pub default_response_store: Option<bool>,

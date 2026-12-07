@@ -71,7 +71,6 @@ pub(super) async fn build_agent_with_policies(
         checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
         max_conversation_turns: 1000,
         model_behavior: None,
-        openai_chatgpt_auth: None,
     };
 
     let mut discovery_input = SubagentDiscoveryInput::new(workspace.to_path_buf());

@@ -13,7 +13,7 @@ fn accept_steer(state: &Arc<CtrlCState>, text: &str) {
 #[tokio::test]
 async fn steering_events_are_passive_in_idle_loop() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -38,7 +38,6 @@ async fn steering_events_are_passive_in_idle_loop() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -73,7 +72,7 @@ async fn steering_events_are_passive_in_idle_loop() {
 #[tokio::test]
 async fn steered_input_already_delivered_is_not_queued_twice() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -98,7 +97,6 @@ async fn steered_input_already_delivered_is_not_queued_twice() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -137,7 +135,7 @@ async fn steered_input_already_delivered_is_not_queued_twice() {
 #[tokio::test]
 async fn rapid_delivered_steers_are_not_double_queued() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -162,7 +160,6 @@ async fn rapid_delivered_steers_are_not_double_queued() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -198,7 +195,7 @@ async fn rapid_delivered_steers_are_not_double_queued() {
 #[tokio::test]
 async fn rejected_steer_falls_back_to_the_inline_queue_exactly_once() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -223,7 +220,6 @@ async fn rejected_steer_falls_back_to_the_inline_queue_exactly_once() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -258,7 +254,7 @@ async fn rejected_steer_falls_back_to_the_inline_queue_exactly_once() {
 #[tokio::test]
 async fn steer_with_attachments_restores_full_draft_and_continues() {
     let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -283,7 +279,6 @@ async fn steer_with_attachments_restores_full_draft_and_continues() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -330,7 +325,7 @@ async fn steer_with_attachments_restores_full_draft_and_continues() {
 #[tokio::test]
 async fn process_latest_queued_event_primes_newest_queue_priority() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -355,7 +350,6 @@ async fn process_latest_queued_event_primes_newest_queue_priority() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,

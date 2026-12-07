@@ -89,12 +89,12 @@ grounding/citation rules that only activate when the task is research or citatio
 8. **OpenAI-only non-image file inputs**: VT Code upgrades local non-image file refs such as `@report.pdf` and
    `@"Quarterly Deck.pptx"` into structured file attachments only for native OpenAI Responses sessions on
    `api.openai.com`. Remote external document URLs such as `@https://example.com/letter.pdf` are elevated to structured
-   `file_url` inputs on that same path only. ChatGPT subscription sessions, OpenAI-compatible endpoints, and other
+   `file_url` inputs on that same path only. OpenAI-compatible endpoints and other
    providers keep non-image `@file` refs as plain text plus file-reference metadata so the agent can resolve the path
    and read it with tools.
 
 9. **Assistant phase continuity**: VT Code preserves assistant phase metadata on official OpenAI Responses replays,
-   including native `api.openai.com` requests and ChatGPT-backed manual history replays, when the target GPT model
+   including native `api.openai.com` requests and manual history replays, when the target GPT model
    supports it. Tool-oriented turns are sent as `commentary`; completed answers are sent as `final_answer`. This
    protocol metadata does not require a natural-language pre-tool announcement. The field is omitted for Chat
    Completions, tool/user items, and non-native OpenAI-compatible endpoints.
@@ -124,8 +124,8 @@ grounding/citation rules that only activate when the task is research or citatio
 
 13. **OpenAI WebSocket mode stays opt-in and applies to OpenAI-compatible non-streaming Responses turns**: When
     `[provider.openai].websocket_mode = true`, VT Code uses the `/v1/responses` WebSocket transport for non-streaming
-    Responses requests on native `api.openai.com` and configured OpenAI-compatible Responses endpoints. ChatGPT-backed
-    sessions stay on the HTTP path. The transport keeps a reusable in-memory continuation cache per provider instance,
+    Responses requests on native `api.openai.com` and configured OpenAI-compatible Responses endpoints. The transport
+    keeps a reusable in-memory continuation cache per provider instance,
     sends only incremental `input` when the next turn is a verified prefix extension, and otherwise starts a new chain
     with the full input window.
 

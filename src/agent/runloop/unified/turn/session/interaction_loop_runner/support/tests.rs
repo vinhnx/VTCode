@@ -598,15 +598,15 @@ fn selected_model_image_support_uses_alias_modality_metadata() {
 }
 
 #[test]
-fn selected_model_image_support_accepts_chatgpt_provider_label() {
-    assert!(selected_model_supports_image_input("OpenAI (ChatGPT)", "gpt-5.6-sol", false));
+fn selected_model_image_support_accepts_display_provider_label() {
+    assert!(selected_model_supports_image_input("OpenAI", "gpt-5.6-sol", false));
 }
 
 #[test]
 fn selected_model_image_support_accepts_display_model_label() {
     // Picker-style labels may carry a context suffix; the stripped prefix
     // must still resolve to the model's modality metadata.
-    assert!(selected_model_supports_image_input("OpenAI (ChatGPT)", "gpt-5.6-sol (128K)", false));
+    assert!(selected_model_supports_image_input("OpenAI", "gpt-5.6-sol (128K)", false));
 }
 
 #[test]

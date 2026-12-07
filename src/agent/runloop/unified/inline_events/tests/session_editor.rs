@@ -23,7 +23,7 @@ async fn focused_exec_session_does_not_capture_slash_commands() {
         .expect("focus background session");
 
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -48,7 +48,6 @@ async fn focused_exec_session_does_not_capture_slash_commands() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -106,7 +105,7 @@ async fn force_cancel_with_registry_closes_live_foreground_session() {
     let exec_sessions = registry.exec_session_manager();
 
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -131,7 +130,6 @@ async fn force_cancel_with_registry_closes_live_foreground_session() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -180,7 +178,7 @@ async fn background_without_shortcut_result_requests_promotion() {
     let exec_sessions = registry.exec_session_manager();
 
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -205,7 +203,6 @@ async fn background_without_shortcut_result_requests_promotion() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -236,7 +233,7 @@ async fn background_without_shortcut_result_requests_promotion() {
 #[tokio::test]
 async fn launch_editor_event_opens_editor_directly() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -261,7 +258,6 @@ async fn launch_editor_event_opens_editor_directly() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -288,7 +284,7 @@ async fn launch_editor_event_opens_editor_directly() {
 #[tokio::test]
 async fn launch_editor_event_with_draft_returns_editor_with_draft_action() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -313,7 +309,6 @@ async fn launch_editor_event_with_draft_returns_editor_with_draft_action() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,

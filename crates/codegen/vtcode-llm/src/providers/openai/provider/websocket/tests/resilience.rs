@@ -167,26 +167,17 @@ async fn websocket_blank_and_missing_tier_are_omitted_and_opt_out_uses_http() {
         assert!(recorded.lock().unwrap().iter().all(|event| event.get("service_tier").is_none()));
         handle.await.unwrap();
     }
-    for unsupported in [false, true] {
-        let http = http_stream_server(2).await;
-        let mut provider = websocket_test_provider("http://127.0.0.1:1/v1".to_string());
-        provider.responses_url = Arc::from(format!("{}/responses", http.uri()));
-        if unsupported {
-            provider.backend_setup =
-                super::super::super::super::backend_setup::OpenAIBackendSetup::chatgpt_subscription_rig(
-                    provider.base_url.to_string(),
-                );
-        } else {
-            provider.websocket_mode = false;
-        }
-        assert!(!provider.websocket_mode_enabled("gpt-5.6"));
-        final_normalized(provider.stream_normalized_request(websocket_test_request()).await.unwrap()).await;
-        let mut stream = provider.stream_request(websocket_test_request()).await.unwrap();
-        while let Some(event) = stream.next().await {
-            event.unwrap();
-        }
-        assert_eq!(http.received_requests().await.unwrap().len(), 2);
+    let http = http_stream_server(2).await;
+    let mut provider = websocket_test_provider("http://127.0.0.1:1/v1".to_string());
+    provider.responses_url = Arc::from(format!("{}/responses", http.uri()));
+    provider.websocket_mode = false;
+    assert!(!provider.websocket_mode_enabled("gpt-5.6"));
+    final_normalized(provider.stream_normalized_request(websocket_test_request()).await.unwrap()).await;
+    let mut stream = provider.stream_request(websocket_test_request()).await.unwrap();
+    while let Some(event) = stream.next().await {
+        event.unwrap();
     }
+    assert_eq!(http.received_requests().await.unwrap().len(), 2);
 }
 #[tokio::test]
 async fn websocket_stream_and_generation_share_a_serial_lane() {
@@ -276,7 +267,6 @@ async fn websocket_stream_owns_provider_state_and_control_frames_do_not_extend_d
     assert!(task.await.unwrap() > 0, "ping must receive a pong while the request is live");
     let provider = OpenAIProvider::from_config(
         Some("test".to_string()),
-        None,
         Some("gpt-5.6".to_string()),
         None,
         None,

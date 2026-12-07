@@ -72,7 +72,6 @@ struct InlineEventLoop<'a> {
     vt_cfg: &'a mut Option<VTCodeConfig>,
     provider_client: &'a mut Box<dyn uni::LLMProvider>,
     ctrl_c_state: &'a Arc<CtrlCState>,
-    ctrl_c_notify: &'a Arc<Notify>,
     session_bootstrap: &'a SessionBootstrap,
     full_auto: bool,
     startup_update_notice_rx: &'a mut Option<tokio::sync::mpsc::UnboundedReceiver<StartupUpdateNotice>>,
@@ -114,7 +113,6 @@ impl<'a> InlineEventLoop<'a> {
             vt_cfg,
             provider_client,
             ctrl_c_state,
-            ctrl_c_notify,
             session_bootstrap,
             full_auto,
             startup_update_notice_rx,
@@ -150,7 +148,6 @@ impl<'a> InlineEventLoop<'a> {
             session_bootstrap,
             full_auto,
             ctrl_c_state,
-            ctrl_c_notify,
             startup_update_notice_rx,
             header_context,
             conversation_history,
@@ -289,7 +286,6 @@ impl<'a> InlineEventLoop<'a> {
         let vt_cfg = &mut *self.vt_cfg;
         let provider_client = &mut *self.provider_client;
         let ctrl_c_state = self.ctrl_c_state;
-        let ctrl_c_notify = self.ctrl_c_notify;
         let conversation_history = &mut *self.conversation_history;
         let session_stats = &mut *self.session_stats;
         let context_manager = &mut *self.context_manager;
@@ -309,7 +305,6 @@ impl<'a> InlineEventLoop<'a> {
             vt_cfg,
             provider_client,
             ctrl_c_state,
-            ctrl_c_notify,
             session_bootstrap,
             full_auto,
             conversation_history,
@@ -419,7 +414,6 @@ pub(crate) struct InlineEventLoopResources<'a> {
     pub vt_cfg: &'a mut Option<VTCodeConfig>,
     pub provider_client: &'a mut Box<dyn uni::LLMProvider>,
     pub ctrl_c_state: &'a Arc<CtrlCState>,
-    pub ctrl_c_notify: &'a Arc<Notify>,
     pub session_bootstrap: &'a SessionBootstrap,
     pub full_auto: bool,
     pub startup_update_notice_rx: &'a mut Option<tokio::sync::mpsc::UnboundedReceiver<StartupUpdateNotice>>,
@@ -587,7 +581,6 @@ mod tests {
             checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
             max_conversation_turns: 1000,
             model_behavior: None,
-            openai_chatgpt_auth: None,
         }
     }
 
@@ -676,7 +669,6 @@ mod tests {
             webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
             idle_wake_delay: Duration::from_millis(5),
             ctrl_c_state: &ctrl_c_state,
-            ctrl_c_notify: &ctrl_c_notify,
         };
 
         let action = tokio::time::timeout(
@@ -753,7 +745,6 @@ mod tests {
             webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
             idle_wake_delay: Duration::from_millis(5),
             ctrl_c_state: &ctrl_c_state,
-            ctrl_c_notify: &ctrl_c_notify,
         };
 
         let action = poll_inline_loop_action(&mut session, &ctrl_c_notify, resources)

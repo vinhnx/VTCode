@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn previous_agent_event_cycles_primary_agent_backward() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -28,7 +28,6 @@ async fn previous_agent_event_cycles_primary_agent_backward() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -52,7 +51,7 @@ async fn previous_agent_event_cycles_primary_agent_backward() {
 #[tokio::test]
 async fn settings_editor_selection_submits_editor_config_command() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -92,7 +91,6 @@ async fn settings_editor_selection_submits_editor_config_command() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -127,7 +125,7 @@ async fn settings_editor_selection_submits_editor_config_command() {
 async fn settings_string_selection_opens_value_editor() {
     let temp = tempfile::tempdir().expect("temp workspace");
     let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -168,7 +166,6 @@ async fn settings_string_selection_opens_value_editor() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -233,7 +230,7 @@ async fn settings_string_selection_opens_value_editor() {
 #[tokio::test]
 async fn mode_palette_selection_selects_primary_agent() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -258,7 +255,6 @@ async fn mode_palette_selection_selects_primary_agent() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -311,7 +307,6 @@ async fn settings_secret_wizard_restores_palette_and_removes_shadowed_key() {
     let mut vt_cfg = Some(VTCodeConfig::default());
     let snapshot = vt_cfg.as_mut().unwrap();
     snapshot.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
-    snapshot.auth.openai.preferred_method = vtcode_auth::OpenAIPreferredMethod::Chatgpt;
     snapshot.custom_providers.push(vtcode_config::core::CustomProviderConfig {
         name: PROVIDER.to_string(),
         display_name: "Test Company".to_string(),
@@ -326,7 +321,7 @@ async fn settings_secret_wizard_restores_palette_and_removes_shadowed_key() {
     let mut palette_state = Some(ActivePalette::Settings { state: Box::new(state), esc_armed: false });
 
     let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let mut notice = false;
     let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
     let mut model_picker_state = None;
@@ -352,7 +347,6 @@ async fn settings_secret_wizard_restores_palette_and_removes_shadowed_key() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &bootstrap,
         false,
         &mut history,
@@ -511,7 +505,7 @@ async fn input_queued_after_plan_approval_switch_is_tagged_with_execution_agent(
     let plan = ActivePrimaryAgent::from_spec(&vtcode_config::builtin_plan_agent());
     let build = ActivePrimaryAgent::from_spec(&vtcode_config::builtin_primary_build_agent());
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -544,7 +538,6 @@ async fn input_queued_after_plan_approval_switch_is_tagged_with_execution_agent(
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,

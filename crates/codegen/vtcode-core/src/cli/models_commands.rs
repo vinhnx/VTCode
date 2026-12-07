@@ -255,7 +255,6 @@ async fn handle_test_provider(_cli: &Cli, provider: &str) -> Result<()> {
         provider,
         ProviderConfig {
             api_key,
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url,
             model: model.clone(),

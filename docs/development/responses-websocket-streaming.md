@@ -38,8 +38,8 @@ generated event chains from its response ID. Streaming startup reads lifecycle e
 deliverable text, reasoning, tool-call event, or validated completion. Ping frames receive pong replies;
 control frames never become model events.
 
-Native OpenAI and ChatGPT HTTP streams and Responses WebSocket streams require `response.completed` for
-successful final assembly. On native OpenAI and ChatGPT routes, a nonempty final answer supplies the
+Native OpenAI HTTP streams and Responses WebSocket streams require `response.completed` for
+successful final assembly. On native OpenAI routes, a nonempty final answer supplies the
 completed text. Compatible endpoints can supplement partial final snapshots with streamed text.
 The shared processor preserves text, refusal, reasoning classification, provider tool-call IDs and
 arguments, and usage. It can recover from empty final output when usable deltas arrived. Socket restoration

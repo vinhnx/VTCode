@@ -19,11 +19,9 @@ use serde_json::{Value, json};
 // Retained custom streaming boundary.
 // Rig 0.40 exposes Responses SSE support, but this provider still needs the
 // VTCode request retry/fallback path, client request id and turn metadata
-// headers, ChatGPT backend defaults, prompt-cache usage parsing, and both
-// LLMStreamEvent and NormalizedStreamEvent shapes. Protected by
-// `api_key_responses_stream_sends_metadata_and_preserves_usage`,
-// `chatgpt_responses_stream_accepts_empty_final_output_after_text_delta`, and
-// the shared `responses_stream`/`stream_decoder` tests. Remove this boundary
+// headers, prompt-cache usage parsing, and both LLMStreamEvent and
+// NormalizedStreamEvent shapes. Protected by
+// `api_key_responses_stream_sends_metadata_and_preserves_usage` and the shared `responses_stream`/`stream_decoder` tests. Remove this boundary
 // only once Rig can feed those exact VTCode event and error contracts.
 #[inline]
 fn should_prefer_responses_stream(state: ResponsesApiState) -> bool {
@@ -110,13 +108,8 @@ impl OpenAIProvider {
                 return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
             }
 
-            if let Some(err) = self.chatgpt_backend_tripwire(status, &error_text, &headers, &client_request_id) {
-                return Err(err);
-            }
-
             if matches!(responses_state, ResponsesApiState::Allowed)
                 && is_responses_api_unsupported(status, &error_text)
-                && self.allows_chat_completions_fallback()
             {
                 self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
                 return self.stream_chat_completions_normalized(&request).await;
@@ -205,17 +198,11 @@ impl OpenAIProvider {
                 return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
             }
 
-            if let Some(err) = self.chatgpt_backend_tripwire(status, &error_text, &headers, &client_request_id) {
-                return Err(err);
-            }
-
             if matches!(responses_state, ResponsesApiState::Allowed)
                 && is_responses_api_unsupported(status, &error_text)
             {
-                if self.allows_chat_completions_fallback() {
-                    self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
-                    return self.stream_chat_completions(&request).await;
-                }
+                self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
+                return self.stream_chat_completions(&request).await;
             }
 
             if is_rate_limit_error(status.as_u16(), &error_text) {
@@ -252,15 +239,13 @@ impl OpenAIProvider {
     }
 
     pub(super) fn prefers_completed_responses_text(&self) -> bool {
-        let expected_host = if self.is_chatgpt_backend() {
-            "chatgpt.com"
-        } else if self.is_native_openai_api() {
-            "api.openai.com"
-        } else {
+        if !self.is_native_openai_api() {
             return false;
-        };
+        }
         url::Url::parse(self.backend_setup.base_url()).is_ok_and(|url| {
-            url.scheme() == "https" && url.host_str() == Some(expected_host) && url.port_or_known_default() == Some(443)
+            url.scheme() == "https"
+                && url.host_str() == Some("api.openai.com")
+                && url.port_or_known_default() == Some(443)
         })
     }
 

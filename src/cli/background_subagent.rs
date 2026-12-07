@@ -44,7 +44,6 @@ pub(crate) async fn handle_background_subagent_command(
         parent_reasoning_effort: startup.agent_config.reasoning_effort,
         api_key: startup.agent_config.api_key.clone(),
         vt_cfg,
-        openai_chatgpt_auth: startup.agent_config.openai_chatgpt_auth.clone(),
         depth: 0,
         workspace_gated: true,
         exec_sessions,

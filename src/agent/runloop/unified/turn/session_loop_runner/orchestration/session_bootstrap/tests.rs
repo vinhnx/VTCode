@@ -40,7 +40,6 @@ fn config(workspace: &Path) -> CoreAgentConfig {
         checkpointing_max_age_days: None,
         max_conversation_turns: 10,
         model_behavior: None,
-        openai_chatgpt_auth: None,
     }
 }
 

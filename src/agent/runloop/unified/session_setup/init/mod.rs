@@ -91,10 +91,6 @@ fn vtcode_config_circuit_breaker_to_core(
 /// Returns an empty string when the provider key is blank (caller should fall
 /// back to the runtime provider name).
 pub(crate) fn resolve_provider_label(config: &CoreAgentConfig, vt_cfg: Option<&VTCodeConfig>) -> String {
-    if config.provider.eq_ignore_ascii_case("openai") && config.openai_chatgpt_auth.is_some() {
-        return "OpenAI (ChatGPT)".to_string();
-    }
-
     // MiMo auth method detection
     if config.provider.eq_ignore_ascii_case("mimo") {
         if let Some(vt_cfg) = vt_cfg
@@ -548,7 +544,6 @@ pub(crate) fn create_provider_client(
         &provider_name,
         ProviderConfig {
             api_key: Some(config.api_key.clone()),
-            openai_chatgpt_auth: config.openai_chatgpt_auth.clone(),
             copilot_auth: vt_cfg.map(|cfg| cfg.auth.copilot.clone()),
             base_url: (provider_name == "anthropic")
                 .then(|| {

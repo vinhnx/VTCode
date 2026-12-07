@@ -19,7 +19,6 @@ use crate::tools::exec_session::ExecSessionManager;
 use crate::tools::pty::{PtyManager, PtySize};
 use crate::utils::session_archive::{SessionArchive, find_session_by_identifier};
 use vtcode_config::SubagentSpec;
-use vtcode_config::auth::OpenAIChatGptAuthHandle;
 
 use self::background::*;
 use self::config::*;
@@ -274,7 +273,6 @@ impl SubagentController {
             None,
             bootstrap,
             Some(child_cfg.clone()),
-            self.config.openai_chatgpt_auth.clone(),
         ))
         .await?;
         runner.set_quiet(true);
@@ -303,7 +301,6 @@ impl SubagentController {
                         parent_reasoning_effort: child_reasoning_effort,
                         api_key: self.config.api_key.clone(),
                         vt_cfg: child_cfg.clone(),
-                        openai_chatgpt_auth: self.config.openai_chatgpt_auth.clone(),
                         depth: self.config.depth.saturating_add(1),
                         workspace_gated: self.config.workspace_gated,
                         exec_sessions: self.config.exec_sessions.clone(),

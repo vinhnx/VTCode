@@ -1,24 +1,6 @@
 use super::*;
 
 #[test]
-fn openai_and_chatgpt_preserve_prompt_cache_key() {
-    let native_provider = native_openai_provider(models::openai::GPT_5_6);
-    let chatgpt_provider = chatgpt_backend_provider(models::openai::GPT_5_6);
-    let mut request = sample_request(models::openai::GPT_5_6);
-    request.prompt_cache_key = Some("vtcode:session".to_owned());
-
-    let native_payload = native_provider
-        .convert_to_openai_responses_format(&request)
-        .expect("native payload should build");
-    let chatgpt_payload = chatgpt_provider
-        .convert_to_openai_responses_format(&request)
-        .expect("chatgpt payload should build");
-
-    assert_eq!(native_payload.get("prompt_cache_key").and_then(Value::as_str), Some("vtcode:session"));
-    assert_eq!(chatgpt_payload.get("prompt_cache_key").and_then(Value::as_str), Some("vtcode:session"));
-}
-
-#[test]
 fn chat_payload_includes_prompt_cache_key_for_native_openai() {
     let provider = native_openai_provider(models::openai::DEFAULT_MODEL);
     let mut request = sample_request(models::openai::DEFAULT_MODEL);
@@ -33,7 +15,6 @@ fn responses_payload_includes_prompt_cache_retention_for_native_openai() {
     pc.providers.openai.prompt_cache_retention = Some(PromptCacheRetention::InMemory);
     let provider = OpenAIProvider::from_config(
         Some("key".to_owned()),
-        None,
         Some(models::openai::GPT_5_6.to_string()),
         None,
         Some(pc),
@@ -95,7 +76,6 @@ fn prompt_cache_retention_excluded_when_not_set_and_for_unsupported_models() {
     pc.providers.openai.prompt_cache_retention = None;
     let provider = OpenAIProvider::from_config(
         Some("key".to_string()),
-        None,
         Some(models::openai::GPT_5_6.to_string()),
         None,
         Some(pc),
@@ -116,7 +96,6 @@ fn prompt_cache_retention_excluded_when_not_set_and_for_unsupported_models() {
     pc2.providers.openai.prompt_cache_retention = Some(PromptCacheRetention::H24);
     let provider2 = OpenAIProvider::from_config(
         Some("key".to_string()),
-        None,
         Some(models::openai::GPT_OSS_20B.to_string()),
         None,
         Some(pc2),
@@ -134,7 +113,6 @@ fn provider_from_config_respects_prompt_cache_and_websocket_gating() {
     pc.providers.openai.prompt_cache_retention = Some(PromptCacheRetention::InMemory);
     let provider = OpenAIProvider::from_config(
         Some("key".to_string()),
-        None,
         Some(models::openai::GPT_5_6.to_string()),
         None,
         Some(pc.clone()),
@@ -147,7 +125,6 @@ fn provider_from_config_respects_prompt_cache_and_websocket_gating() {
 
     let native_ws = OpenAIProvider::from_config(
         Some("key".to_string()),
-        None,
         Some(models::openai::GPT_5_6.to_string()),
         None,
         None,
@@ -160,7 +137,6 @@ fn provider_from_config_respects_prompt_cache_and_websocket_gating() {
 
     let compatible_ws = OpenAIProvider::from_config(
         Some("key".to_string()),
-        None,
         Some(models::openai::GPT_5_6.to_string()),
         Some("https://compat.example/v1".to_string()),
         None,
@@ -186,22 +162,8 @@ fn provider_from_config_respects_prompt_cache_and_websocket_gating() {
     );
     assert!(custom_ws.websocket_mode_enabled(models::openai::GPT_5_6));
 
-    let chatgpt_ws = OpenAIProvider::from_config(
-        Some(String::new()),
-        Some(sample_chatgpt_auth_handle()),
-        Some(models::openai::GPT_5_6.to_string()),
-        None,
-        None,
-        None,
-        None,
-        Some(OpenAIConfig { websocket_mode: true, ..Default::default() }),
-        None,
-    );
-    assert!(!chatgpt_ws.websocket_mode_enabled(models::openai::GPT_5_6));
-
     let xai_ws = OpenAIProvider::from_config(
         Some("key".to_string()),
-        None,
         Some(models::openai::GPT_5_6.to_string()),
         Some("https://api.x.ai/v1".to_string()),
         None,

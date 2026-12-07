@@ -285,7 +285,6 @@ async fn secret_store_refreshes_failed_override_without_boot_side_effects() {
         });
         state.model_override_auth = Some(catalog::OverrideAuth {
             api_key: String::new(),
-            openai_chatgpt_auth: None,
             error: Some("API key not found for provider 'anthropic'.".to_string()),
         });
     }

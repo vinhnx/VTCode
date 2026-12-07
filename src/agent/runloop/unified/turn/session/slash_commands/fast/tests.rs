@@ -22,7 +22,6 @@ fn runtime_config() -> AgentConfig {
         checkpointing_max_age_days: None,
         max_conversation_turns: 1000,
         model_behavior: None,
-        openai_chatgpt_auth: None,
     }
 }
 
@@ -208,47 +207,6 @@ fn fast_mode_explicit_setting_reconciles_disk_when_runtime_already_matches() {
     }
 }
 
-#[test]
-fn fast_mode_rejects_subscription_auth_but_allows_clearing_without_changing_auth() {
-    let Fixture { _dir, mut manager, mut config, mut cfg, mut client } = setup(Some(OpenAIServiceTier::Ultrafast));
-    config.openai_chatgpt_auth = Some(subscription_auth());
-    let original_cfg = toml::Value::try_from(cfg.as_ref().unwrap()).unwrap();
-    let original_client = std::ptr::from_ref(client.as_ref());
-
-    let error = apply_fast_mode(&config, &mut cfg, &mut client, &mut manager, Some(true)).unwrap_err();
-
-    assert!(format!("{error:#}").contains("API-key"));
-    assert_eq!(toml::Value::try_from(cfg.as_ref().unwrap()).unwrap(), original_cfg);
-    assert!(std::ptr::eq(original_client, client.as_ref()));
-    assert_eq!(manager.config().provider.openai.service_tier, Some(OpenAIServiceTier::Ultrafast));
-    assert_eq!(apply_fast_mode(&config, &mut cfg, &mut client, &mut manager, Some(false)).unwrap(), None);
-    let auth = config.openai_chatgpt_auth.unwrap().snapshot().unwrap();
-    assert_eq!(auth.access_token, "fixture-access");
-    assert_eq!(auth.account_id.as_deref(), Some("fixture-account"));
-    assert_eq!(config.api_key, "fixture-key");
-}
-
-fn subscription_auth() -> vtcode_config::auth::OpenAIChatGptAuthHandle {
-    use vtcode_config::auth::{OpenAIChatGptAuthHandle, OpenAIChatGptSession};
-
-    OpenAIChatGptAuthHandle::new(
-        OpenAIChatGptSession {
-            openai_api_key: String::new(),
-            id_token: "fixture-id".to_string(),
-            access_token: "fixture-access".to_string(),
-            refresh_token: "fixture-refresh".to_string(),
-            account_id: Some("fixture-account".to_string()),
-            email: None,
-            plan: None,
-            obtained_at: 1,
-            refreshed_at: 1,
-            expires_at: None,
-        },
-        vtcode_config::OpenAIAuthConfig::default(),
-        vtcode_config::auth::AuthCredentialsStoreMode::default(),
-    )
-}
-
 mod suggestions {
     use super::*;
     use crate::agent::runloop::unified::fast_mode::maybe_render_fast_mode_suggestion;
@@ -381,11 +339,6 @@ mod suggestions {
             maybe_render_fast_mode_suggestion(&mut ui.renderer, &no_key, Some(&cfg), &mut stats).unwrap();
             assert!(ui.lines().is_empty());
         }
-        let mut subscription = config.clone();
-        subscription.openai_chatgpt_auth = Some(subscription_auth());
-        maybe_render_fast_mode_suggestion(&mut ui.renderer, &subscription, Some(&cfg), &mut stats).unwrap();
-        assert!(ui.lines().is_empty());
-
         let mut gateway = cfg.clone();
         gateway.provider_overrides.get_mut("openai").unwrap().base_url = Some("https://gateway.example/v1".to_string());
         maybe_render_fast_mode_suggestion(&mut ui.renderer, &config, Some(&gateway), &mut stats).unwrap();

@@ -37,7 +37,6 @@ pub(super) fn test_controller_config(workspace_root: PathBuf, vt_cfg: VTCodeConf
         parent_reasoning_effort: ReasoningEffortLevel::Medium,
         api_key: "test-key".to_string(),
         vt_cfg,
-        openai_chatgpt_auth: None,
         depth: 0,
         workspace_gated: false,
         exec_sessions,

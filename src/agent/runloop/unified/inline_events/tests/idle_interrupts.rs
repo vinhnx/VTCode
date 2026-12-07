@@ -74,7 +74,6 @@ async fn poll_buffered(events: Vec<InlineEvent>, ctrl_c_state: &Arc<CtrlCState>)
         webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
         idle_wake_delay: Duration::from_millis(5),
         ctrl_c_state,
-        ctrl_c_notify: &ctrl_c_notify,
     };
     let action = poll_inline_loop_action(&mut session, &ctrl_c_notify, resources)
         .await

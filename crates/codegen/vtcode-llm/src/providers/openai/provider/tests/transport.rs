@@ -32,7 +32,6 @@ async fn api_key_responses_stream_sends_metadata_and_preserves_usage() {
 
     let provider = OpenAIProvider::new_with_client(
         "test-key".to_string(),
-        None,
         models::openai::GPT_5.to_string(),
         reqwest::Client::builder().no_proxy().build().expect("test client"),
         native_openai_mock_base_url(&server),
@@ -115,7 +114,6 @@ async fn generate_coerces_luna_to_responses_streaming() {
 
     let provider = OpenAIProvider::new_with_client(
         "test-key".to_string(),
-        None,
         models::openai::GPT_5_6_LUNA.to_string(),
         reqwest::Client::builder().no_proxy().build().expect("test client"),
         native_openai_mock_base_url(&server),
@@ -134,98 +132,6 @@ async fn generate_coerces_luna_to_responses_streaming() {
     assert_eq!(response.content.as_deref(), Some("luna summary"));
     let payload = captured.lock().expect("not poisoned").clone().expect("request captured");
     assert_eq!(payload["stream"], json!(true));
-}
-
-#[tokio::test]
-async fn chatgpt_responses_stream_accepts_empty_final_output_after_text_delta() {
-    let Some(server) = start_mock_server_or_skip().await else {
-        return;
-    };
-    let captured = Arc::new(Mutex::new(None::<Value>));
-    let captured_for_mock = Arc::clone(&captured);
-    let stream_body = concat!(
-        "data: {\"type\":\"response.queued\",\"response\":{\"id\":\"resp_chatgpt_stream\",\"status\":\"queued\"}}\n\n",
-        "data: {\"type\":\"response.file_search_call.searching\",\"item_id\":\"fs_1\",\"output_index\":0}\n\n",
-        "data: {\"type\":\"response.code_interpreter_call_code.delta\",\"item_id\":\"ci_1\",\"output_index\":1,\"sequence_number\":1,\"delta\":\"print(1)\"}\n\n",
-        "data: {\"type\":\"response.mcp_call_arguments.delta\",\"item_id\":\"mcp_1\",\"call_id\":\"call_mcp\",\"output_index\":2,\"sequence_number\":2,\"delta\":\"{\\\"query\\\":\\\"vtcode\\\"}\"}\n\n",
-        "data: {\"type\":\"response.image_generation_call.partial_image\",\"item_id\":\"img_1\",\"output_index\":3,\"sequence_number\":3,\"partial_image_b64\":\"ZmFrZQ==\"}\n\n",
-        "data: {\"type\":\"response.custom_tool_call_input.done\",\"item_id\":\"custom_1\",\"call_id\":\"call_custom\",\"output_index\":4,\"sequence_number\":4,\"input\":\"{\\\"cmd\\\":\\\"test\\\"}\"}\n\n",
-        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello from stream\"}\n\n",
-        "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_chatgpt_stream\",\"output\":[],\"usage\":{\"input_tokens\":13,\"output_tokens\":4,\"total_tokens\":17}}}\n\n",
-    );
-
-    Mock::given(method("POST"))
-        .and(path("/responses"))
-        .respond_with(move |req: &wiremock::Request| {
-            let body: Value = serde_json::from_slice(&req.body).expect("valid json");
-            *captured_for_mock.lock().expect("not poisoned") = Some(json!({
-                "body": body,
-                "account": req.headers.get("chatgpt-account-id").and_then(|v| v.to_str().ok()),
-                "originator": req.headers.get("originator").and_then(|v| v.to_str().ok()),
-                "beta": req.headers.get("openai-beta").and_then(|v| v.to_str().ok()),
-                "has_session_id": req.headers.contains_key("session_id"),
-            }));
-            ResponseTemplate::new(200)
-                .insert_header("content-type", "text/event-stream")
-                .set_body_string(stream_body)
-        })
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let provider = OpenAIProvider::new_with_client(
-        String::new(),
-        Some(sample_chatgpt_auth_handle()),
-        models::openai::GPT_5_6_SOL.to_string(),
-        reqwest::Client::builder().no_proxy().build().expect("test client"),
-        chatgpt_mock_base_url(&server),
-        TimeoutsConfig::default(),
-    );
-
-    let mut stream = provider
-        .stream(provider::LLMRequest {
-            messages: vec![provider::Message::user("Hello".to_string())].into(),
-            model: models::openai::GPT_5_6_SOL.to_string(),
-            ..Default::default()
-        })
-        .await
-        .expect("stream should start");
-    let mut text = String::new();
-    let mut completed = None;
-    while let Some(event) = stream.next().await {
-        match event.expect("stream event should parse") {
-            provider::LLMStreamEvent::Token { delta } => text.push_str(&delta),
-            provider::LLMStreamEvent::Completed { response } => {
-                completed = Some(*response);
-                break;
-            }
-            provider::LLMStreamEvent::Reasoning { .. }
-            | provider::LLMStreamEvent::ReasoningSignature { .. }
-            | provider::LLMStreamEvent::ReasoningStage { .. } => {}
-        }
-    }
-
-    let response = completed.expect("completion event should be emitted");
-    assert_eq!(text, "hello from stream");
-    assert_eq!(response.content.as_deref(), Some("hello from stream"));
-    assert_eq!(response.request_id.as_deref(), Some("resp_chatgpt_stream"));
-    let usage = response.usage.expect("final usage should be preserved");
-    assert_eq!(usage.prompt_tokens, 13);
-    assert_eq!(usage.completion_tokens, 4);
-    assert_eq!(usage.total_tokens, 17);
-
-    let payload = captured.lock().expect("not poisoned").clone().expect("payload captured");
-    assert_eq!(payload.get("account").and_then(Value::as_str), Some("acc_123"));
-    assert_eq!(payload.get("originator").and_then(Value::as_str), Some("codex_cli_rs"));
-    assert_eq!(payload.get("beta").and_then(Value::as_str), Some("responses=v1"));
-    assert_eq!(
-        payload.get("has_session_id").and_then(Value::as_bool),
-        Some(false),
-        "ChatGPT Responses requests must not include a session_id header"
-    );
-    let payload = payload.get("body").expect("body captured");
-    assert_eq!(payload.get("store").and_then(Value::as_bool), Some(false));
-    assert_eq!(payload.get("include").and_then(Value::as_array), Some(&vec![json!("reasoning.encrypted_content")]));
 }
 
 #[tokio::test]
@@ -339,13 +245,6 @@ async fn auto_openai_format_retains_model_aware_responses_behavior() {
 }
 
 #[test]
-fn chatgpt_backend_disables_chat_completions_fallback() {
-    let provider = chatgpt_backend_provider(models::openai::GPT_5_6);
-    assert!(provider.is_chatgpt_backend());
-    assert!(!provider.allows_chat_completions_fallback());
-}
-
-#[test]
 fn openai_models_support_streaming() {
     for model in [
         models::openai::GPT,
@@ -367,13 +266,6 @@ fn native_stream_required_models_disable_non_streaming() {
         let provider = test_provider("http://test", model);
         assert!(!provider.supports_non_streaming(model), "Model {model} should require streaming");
     }
-}
-
-#[test]
-fn chatgpt_backend_keeps_streaming_for_codex_and_disables_non_streaming() {
-    let provider = chatgpt_backend_provider(models::openai::GPT_5_CODEX);
-    assert!(provider.supports_streaming());
-    assert!(!provider.supports_non_streaming(models::openai::GPT_5_CODEX));
 }
 
 #[tokio::test]
@@ -425,7 +317,6 @@ async fn responses_request_retries_without_flex_service_tier() {
     };
     let provider = OpenAIProvider::from_config(
         Some("key".to_owned()),
-        None,
         Some(models::openai::GPT_6_ASTRA.to_string()),
         Some(native_openai_mock_base_url(&server)),
         None,
@@ -578,7 +469,6 @@ async fn streaming_service_tier_retry_is_cached_for_both_entrypoints_and_http_ap
                     .await;
                 let mut provider = OpenAIProvider::new_with_client(
                     "test-key".to_string(),
-                    None,
                     "gpt-6-astra".to_string(),
                     reqwest::Client::builder().no_proxy().build().unwrap(),
                     native_openai_mock_base_url(&server),
@@ -658,7 +548,6 @@ async fn streaming_service_tier_retry_is_bounded_when_default_is_also_rejected()
             .await;
         let provider = OpenAIProvider::new_with_client(
             "test-key".to_string(),
-            None,
             "gpt-6-astra".to_string(),
             reqwest::Client::builder().no_proxy().build().unwrap(),
             native_openai_mock_base_url(&server),
@@ -712,7 +601,6 @@ async fn streaming_service_tier_retry_preserves_transport_fallback_and_required_
                 ))).expect(if required {0} else {1}).mount(&server).await;
             let mut provider = OpenAIProvider::new_with_client(
                 "test-key".to_string(),
-                None,
                 "gpt-6-astra".to_string(),
                 reqwest::Client::builder().no_proxy().build().unwrap(),
                 native_openai_mock_base_url(&server),

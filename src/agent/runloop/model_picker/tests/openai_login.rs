@@ -1,4 +1,4 @@
-//! OpenAI ChatGPT login gating in the model picker API-key step.
+//! ChatGPT plan requests in the model picker API-key step.
 
 use super::*;
 
@@ -17,64 +17,45 @@ fn openai_api_key_selection() -> SelectionDetail {
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: true,
-        uses_chatgpt_auth: false,
         env_key: "OPENAI_API_KEY".to_string(),
         mimo_auth_method: None,
     }
 }
 
 #[tokio::test]
-async fn openai_login_stays_in_picker_when_ctrl_c_cancels_auth() {
-    let mut picker = base_picker_state("openai", "gpt-5.6-sol");
-    picker.selection = Some(openai_api_key_selection());
+async fn openai_login_input_points_to_codex_sidecar_and_is_never_stored_as_a_key() {
+    for input in ["login", "LOGIN", "login unofficial"] {
+        let mut picker = base_picker_state("openai", "gpt-5.6-sol");
+        picker.selection = Some(openai_api_key_selection());
 
-    let (handle, mut session) = session_with_channels();
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-    let ctrl_c_state = Arc::new(CtrlCState::new());
-    assert!(matches!(ctrl_c_state.register_signal(), crate::agent::runloop::unified::state::CtrlCSignal::Cancel));
-    let ctrl_c_notify = Arc::new(Notify::new());
-    let url_guard = crate::agent::runloop::unified::external_url_guard::ExternalUrlGuardContext::new(
-        &handle,
-        &mut session,
-        &ctrl_c_state,
-        &ctrl_c_notify,
-    );
+        let progress = picker
+            .handle_api_key(&mut AnsiRenderer::stdout(), input)
+            .await
+            .expect("login request should only print guidance");
 
-    let progress = picker
-        .handle_api_key(&mut renderer, OPENAI_UNOFFICIAL_LOGIN_INPUT, url_guard)
-        .await
-        .expect("openai login should cancel cleanly");
-
-    assert!(matches!(progress, ModelPickerProgress::InProgress));
-    assert!(picker.pending_api_key.is_none());
+        assert!(matches!(progress, ModelPickerProgress::InProgress), "{input}");
+        assert!(picker.pending_api_key.is_none(), "{input} must not become an API key");
+        assert!(picker.pending_credential_source.is_none(), "{input}");
+    }
 }
 
 #[tokio::test]
-async fn openai_plain_login_warns_without_starting_unofficial_auth() {
+async fn openai_api_key_input_is_still_accepted() {
     let mut picker = base_picker_state("openai", "gpt-5.6-sol");
     picker.selection = Some(openai_api_key_selection());
 
-    let (handle, mut session) = session_with_channels();
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-    // No cancel is registered: if plain `login` started the OAuth flow it
-    // would block on the browser-open modal and trip the timeout below.
-    let ctrl_c_state = Arc::new(CtrlCState::new());
-    let ctrl_c_notify = Arc::new(Notify::new());
-    let url_guard = crate::agent::runloop::unified::external_url_guard::ExternalUrlGuardContext::new(
-        &handle,
-        &mut session,
-        &ctrl_c_state,
-        &ctrl_c_notify,
-    );
+    picker
+        .handle_api_key(&mut AnsiRenderer::stdout(), "sk-test-key")
+        .await
+        .expect("api key input");
 
-    let progress = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        picker.handle_api_key(&mut renderer, "login", url_guard),
-    )
-    .await
-    .expect("plain login must not start the OAuth flow")
-    .expect("plain login should only warn");
+    assert_eq!(picker.pending_api_key.as_deref(), Some("sk-test-key"));
+}
 
-    assert!(matches!(progress, ModelPickerProgress::InProgress));
-    assert!(picker.pending_api_key.is_none());
+#[test]
+fn login_request_matches_only_a_leading_login_word() {
+    assert!(is_openai_login_request(" login "));
+    assert!(is_openai_login_request("Login unofficial"));
+    assert!(!is_openai_login_request("sk-login"));
+    assert!(!is_openai_login_request(""));
 }

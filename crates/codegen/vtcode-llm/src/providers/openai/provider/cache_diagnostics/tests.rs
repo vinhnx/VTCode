@@ -110,7 +110,6 @@ fn explicit_cache_opt_out_omits_native_hints_and_accounting_key() {
         cfg.providers.openai.enabled = !provider_disabled;
         let provider = OpenAIProvider::from_config(
             Some(String::new()),
-            None,
             Some(models::openai::GPT_6_ASTRA.to_string()),
             None,
             Some(cfg),

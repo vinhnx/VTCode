@@ -48,7 +48,6 @@ fn test_vercel_provider_creation() {
             "vercel",
             vtcode_core::llm::factory::ProviderConfig {
                 api_key: Some("test-key".to_string()),
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: Some(models::vercel::ANTHROPIC_CLAUDE_SONNET_5.to_string()),

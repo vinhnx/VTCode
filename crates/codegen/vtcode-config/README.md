@@ -16,7 +16,7 @@ default) to scaffold configuration directories with project-specific defaults.
 | `defaults` | `ConfigDefaultsProvider` and helpers for search paths |
 | `acp` | Agent Client Protocol configuration |
 | `api_keys` | API key source resolution |
-| `auth` | OAuth / ChatGPT / Copilot auth flows |
+| `auth` | OAuth / Copilot auth flows |
 | `codex` | TUI and history persistence settings |
 | `constants` | Compile-time constants |
 | `context` | Dynamic context and ledger settings |

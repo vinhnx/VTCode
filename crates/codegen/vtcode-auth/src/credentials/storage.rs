@@ -68,12 +68,6 @@ impl CredentialStorage {
         }
     }
 
-    /// Store a serializable value using the shared credential backends.
-    pub(crate) fn store_json<T: serde::Serialize>(&self, value: &T, mode: AuthCredentialsStoreMode) -> Result<()> {
-        let serialized = serde_json::to_string(value).context("failed to serialize credential")?;
-        self.store_with_mode(&serialized, mode)
-    }
-
     /// Store a serializable value in exactly the selected backend.
     pub(crate) fn store_json_exact_with_mode<T: serde::Serialize>(
         &self,
@@ -118,19 +112,6 @@ impl CredentialStorage {
             ResolvedStoreMode::Keyring => self.load_keyring(),
             ResolvedStoreMode::File => self.load_file(),
         }
-    }
-
-    /// Load and deserialize a value from the shared credential backends.
-    pub(crate) fn load_json<T: serde::de::DeserializeOwned>(
-        &self,
-        mode: AuthCredentialsStoreMode,
-    ) -> Result<Option<T>> {
-        let Some(serialized) = self.load_with_mode(mode)? else {
-            return Ok(None);
-        };
-        serde_json::from_str(&serialized)
-            .context("failed to deserialize credential")
-            .map(Some)
     }
 
     /// Load and deserialize a value from exactly the selected backend.
@@ -184,6 +165,25 @@ impl CredentialStorage {
         match mode {
             ResolvedStoreMode::Keyring => self.clear_keyring(),
             ResolvedStoreMode::File => self.clear_file(),
+        }
+    }
+
+    /// Delete the keyring entry when an OS keyring is reachable.
+    ///
+    /// Returns `Ok(false)` when no keyring can be opened in this environment
+    /// (disabled in debug/CI, or no Secret Service), since nothing can have
+    /// been stored there. A reachable keyring that fails to delete is an error.
+    pub(crate) fn clear_keyring_if_available(&self) -> Result<bool> {
+        let entry = match keyring::entry(&self.service, &self.user) {
+            Ok(entry) => entry,
+            Err(error) => {
+                tracing::debug!(%error, "OS keyring unavailable; skipping keyring cleanup");
+                return Ok(false);
+            }
+        };
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(true),
+            Err(e) => Err(anyhow!("Failed to clear keyring entry: {e}")),
         }
     }
 

@@ -3,7 +3,7 @@
 //! Core keeps this adapter because the runtime consumes provider-agnostic
 //! `NormalizedStreamEvent`s for OpenAI Responses-style streams used outside
 //! the native OpenAI provider. Request construction, HTTP clients, replay, and
-//! ChatGPT-specific policy live in `vtcode-llm::providers::openai`.
+//! OpenAI-specific policy live in `vtcode-llm::providers::openai`.
 
 use crate::provider::{LLMError, ReasoningSource};
 use crate::providers::shared::StreamAssemblyError;

@@ -3,10 +3,7 @@ use crate::agent::runloop::ui_list::Tone;
 use crate::agent::runloop::unified::session_setup::configured_anthropic_config;
 use anstyle::{AnsiColor, Color, Effects, Style as AnsiStyle};
 use anyhow::Result;
-use vtcode_auth::{
-    AuthCredentialsStoreMode, AuthStatus, OpenAIChatGptAuthStatus, OpenAIChatGptSessionProvenance,
-    OpenAIResolvedAuthSource,
-};
+use vtcode_auth::{AuthCredentialsStoreMode, AuthStatus};
 use vtcode_core::config::api_keys::ApiKeySources;
 use vtcode_core::copilot::{
     COPILOT_AUTH_DOC_PATH, CopilotAuthEvent, CopilotAuthStatus, CopilotAuthStatusKind, login_with_events,
@@ -16,7 +13,7 @@ use vtcode_core::hooks::SessionEndReason;
 use vtcode_core::llm::factory::{ProviderConfig, create_provider_with_config};
 use vtcode_core::utils::ansi_codes::notify_attention;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode, WizardStep};
+use vtcode_ui::tui::app::InlineListSelection;
 
 use super::{SlashCommandContext, SlashCommandControl, ui};
 use crate::agent::runloop::slash_commands::OAuthProviderAction;
@@ -24,21 +21,15 @@ use crate::agent::runloop::ui::build_inline_header_context;
 use crate::agent::runloop::unified::external_url_guard::{
     ExternalUrlGuardContext, ExternalUrlOpenOutcome, request_external_url_open,
 };
-use crate::agent::runloop::unified::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
+use crate::cli::auth::openai_route::OPENAI_LOGIN_TUI_HINT;
 use crate::cli::auth::{
-    COPILOT_PROVIDER, OPENAI_PROVIDER, OPENROUTER_PROVIDER, begin_openai_login, begin_openrouter_login,
-    clear_openai_login, clear_openrouter_login, complete_openai_login_from_manual_future,
-    complete_openai_login_with_manual_future, complete_openrouter_login_with_tui_cancel, is_oauth_flow_cancelled,
-    oauth_flow_cancelled_error, openai_auth_status, openai_manual_placeholder, openrouter_auth_status,
-    prepare_openai_login, prepare_openrouter_login, refresh_openai_login, should_prompt_manual_openai_input,
-    summarize_current_openai_credentials, supports_auth_provider,
+    COPILOT_PROVIDER, OPENAI_PROVIDER, OPENROUTER_PROVIDER, begin_openrouter_login, clear_openrouter_login,
+    complete_openrouter_login_with_tui_cancel, is_oauth_flow_cancelled, openrouter_auth_status,
+    prepare_openrouter_login, supports_auth_provider,
 };
-
-mod unofficial_confirm;
 
 const OAUTH_PROVIDER_PREFIX: &str = "oauth-provider:";
 const OAUTH_PROVIDER_BACK: &str = "oauth-provider:back";
-const OPENAI_MANUAL_PROMPT_ID: &str = "openai_manual_callback";
 
 fn credential_storage_mode(ctx: &SlashCommandContext<'_>) -> AuthCredentialsStoreMode {
     ctx.vt_cfg
@@ -90,9 +81,15 @@ pub(crate) async fn handle_oauth_login(
     if !ensure_supported_provider(ctx.renderer, &provider, "login")? {
         return Ok(SlashCommandControl::Continue);
     }
-    // The OpenAI/OpenRouter device flows need a browser round-trip plus modal
-    // input, neither of which exists without inline UI. Copilot stays
-    // available: it shells out to the `copilot` CLI with text-driven events.
+    // ChatGPT plans sign in through the Codex sidecar, which runs from the
+    // terminal (`vtcode login openai`); VT Code has no in-session ChatGPT login.
+    if provider == OPENAI_PROVIDER {
+        ctx.renderer.line(MessageStyle::Info, OPENAI_LOGIN_TUI_HINT)?;
+        return Ok(SlashCommandControl::Continue);
+    }
+    // The OpenRouter browser flow needs a round-trip plus modal input, neither
+    // of which exists without inline UI. Copilot stays available: it shells
+    // out to the `copilot` CLI with text-driven events.
     if !ctx.renderer.supports_inline_ui() && provider.as_str() != COPILOT_PROVIDER {
         ctx.renderer.line(
             MessageStyle::Info,
@@ -154,79 +151,6 @@ pub(crate) async fn handle_oauth_login(
                 ),
             )?;
         }
-        OPENAI_PROVIDER => {
-            // Check if Codex's auth.json is available as a fallback before
-            // starting the full OAuth flow. This lets users know they already
-            // have credentials they can use without a new browser flow.
-            if matches!(openai_auth_status(vt_cfg)?, OpenAIChatGptAuthStatus::NotAuthenticated) {
-                let overview = summarize_current_openai_credentials(vt_cfg)?;
-                if overview.codex_fallback_available {
-                    ctx.renderer.line(
-                        MessageStyle::Info,
-                        "Tip: Codex's auth.json was detected. VT Code can use it automatically at runtime.\n\
-                         Continue below for a VT Code session with full auto-refresh, or cancel and\n\
-                         run `vtcode login openai --from-codex` to validate the Codex credentials.",
-                    )?;
-                }
-            }
-            if !unofficial_confirm::confirm_unofficial_openai_login(&mut ctx).await? {
-                ctx.renderer.line(MessageStyle::Info, "OpenAI ChatGPT login cancelled.")?;
-                return Ok(SlashCommandControl::Continue);
-            }
-            let vt_cfg = ctx.vt_cfg.as_ref();
-            ctx.renderer
-                .line(MessageStyle::Info, "Starting OpenAI ChatGPT authentication...")?;
-            let prepared = prepare_openai_login(vt_cfg)?;
-            let auth_url = prepared.auth_url.clone();
-            let callback_port = prepared.callback_port;
-            let started = begin_openai_login(prepared.clone()).await;
-            if let Some(control) = open_browser_with_guidance(&mut ctx, &auth_url).await? {
-                return Ok(control);
-            }
-            ctx.renderer.line(MessageStyle::Info, "Waiting for OpenAI OAuth callback...")?;
-            let login_result = match started {
-                Ok(started) => {
-                    let manual_input = prompt_openai_manual_callback_input(&mut ctx, callback_port, &auth_url);
-                    complete_openai_login_with_manual_future(started, Some(manual_input)).await
-                }
-                Err(err) if should_prompt_manual_openai_input(&err) => {
-                    ctx.renderer.line(
-                        MessageStyle::Info,
-                        "Local callback listener is unavailable. Waiting for manual redirect input...",
-                    )?;
-                    let manual_input = prompt_openai_manual_callback_input(&mut ctx, callback_port, &auth_url);
-                    complete_openai_login_from_manual_future(prepared, manual_input).await
-                }
-                Err(err) => Err(err),
-            };
-            ctx.handle.close_modal();
-            ctx.handle.force_redraw();
-            let session = match login_result {
-                Ok(session) => session,
-                Err(err) if is_oauth_flow_cancelled(&err) => {
-                    if ctx.ctrl_c_state.is_exit_requested() {
-                        return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit));
-                    }
-                    ctx.renderer
-                        .line(MessageStyle::Info, "OpenAI ChatGPT authentication cancelled.")?;
-                    return Ok(SlashCommandControl::Continue);
-                }
-                Err(err) => return Err(err),
-            };
-            sync_openai_runtime_if_active(&mut ctx).await?;
-            ctx.renderer
-                .line(MessageStyle::Info, "Successfully authenticated with OpenAI via ChatGPT.")?;
-            if ctx.config.provider.eq_ignore_ascii_case(OPENAI_PROVIDER) && ctx.config.openai_chatgpt_auth.is_some() {
-                ctx.renderer
-                    .line(MessageStyle::Output, "Switched the current session to OpenAI (ChatGPT).")?;
-            }
-            if let Some(email) = session.email.as_deref() {
-                ctx.renderer.line(MessageStyle::Output, &format!("Account: {email}"))?;
-            }
-            if let Some(plan) = session.plan.as_deref() {
-                ctx.renderer.line(MessageStyle::Output, &format!("Plan: {plan}"))?;
-            }
-        }
         _ => {}
     }
 
@@ -287,55 +211,16 @@ pub(crate) async fn handle_oauth_logout(
                 .line(MessageStyle::Info, "OpenRouter OAuth token cleared successfully.")?;
         }
         OPENAI_PROVIDER => {
-            let overview = summarize_current_openai_credentials(vt_cfg)?;
-            if matches!(openai_auth_status(vt_cfg)?, OpenAIChatGptAuthStatus::NotAuthenticated) {
-                if vtcode_core::config::api_keys::get_api_key_with_mode(
-                    OPENAI_PROVIDER,
-                    &ApiKeySources::default(),
-                    credential_storage_mode(&ctx),
-                )
-                .is_ok()
-                {
-                    ctx.renderer
-                        .line(MessageStyle::Info, "OpenAI ChatGPT session already cleared; using OPENAI_API_KEY.")?;
-                } else if overview.codex_fallback_available {
-                    ctx.renderer.line(
-                        MessageStyle::Info,
-                        "OpenAI ChatGPT session not stored; Codex auth.json fallback is active.",
-                    )?;
-                    ctx.renderer
-                        .line(MessageStyle::Output, "Run `codex logout` to remove the Codex credentials entirely.")?;
-                    ctx.renderer.line(
-                        MessageStyle::Output,
-                        "For a VT Code session with full auto-refresh, run /login openai.",
-                    )?;
-                } else {
-                    ctx.renderer
-                        .line(MessageStyle::Info, "No stored OpenAI ChatGPT session to clear.")?;
-                }
-                return Ok(SlashCommandControl::Continue);
-            }
-            clear_openai_login(vt_cfg)?;
-            sync_openai_runtime_if_active(&mut ctx).await?;
-            ctx.renderer
-                .line(MessageStyle::Info, "OpenAI ChatGPT session cleared successfully.")?;
-            // Inform the user if Codex's auth.json fallback is still active.
-            if overview.codex_fallback_available {
-                ctx.renderer.line(
-                    MessageStyle::Output,
-                    "Note: Codex's auth.json was detected. VT Code will continue to use it as a\n\
-                     fallback at runtime. Run `codex logout` to remove those credentials entirely.",
-                )?;
-            }
-            if ctx.config.provider.eq_ignore_ascii_case(OPENAI_PROVIDER) {
-                if ctx.config.api_key.trim().is_empty() {
-                    ctx.renderer
-                        .line(MessageStyle::Output, "The current OpenAI session no longer has active credentials.")?;
-                } else {
-                    ctx.renderer
-                        .line(MessageStyle::Output, "The current OpenAI session fell back to OPENAI_API_KEY.")?;
-                }
-            }
+            // Always clear: the presence probe treats unreadable entries as
+            // absent, and those must still be deleted.
+            let was_present = vtcode_auth::legacy_openai_chatgpt_session_present();
+            vtcode_auth::clear_legacy_openai_chatgpt_session()?;
+            let message = if was_present {
+                "Removed the ChatGPT session stored by an older VT Code release."
+            } else {
+                "No stored ChatGPT session to remove. OpenAI API keys are managed with /secret."
+            };
+            ctx.renderer.line(MessageStyle::Info, message)?;
         }
         _ => {}
     }
@@ -344,7 +229,7 @@ pub(crate) async fn handle_oauth_logout(
 }
 
 pub(crate) async fn handle_refresh_oauth(
-    mut ctx: SlashCommandContext<'_>,
+    ctx: SlashCommandContext<'_>,
     provider: String,
 ) -> Result<SlashCommandControl> {
     let provider = provider.trim().to_ascii_lowercase();
@@ -360,18 +245,11 @@ pub(crate) async fn handle_refresh_oauth(
             )?;
         }
         OPENAI_PROVIDER => {
-            ctx.renderer
-                .line(MessageStyle::Info, "Refreshing the stored OpenAI ChatGPT session...")?;
-            let session = refresh_openai_login(ctx.vt_cfg.as_ref()).await?;
-            sync_openai_runtime_if_active(&mut ctx).await?;
-            ctx.renderer
-                .line(MessageStyle::Info, "OpenAI ChatGPT session refreshed successfully.")?;
-            if let Some(email) = session.email.as_deref() {
-                ctx.renderer.line(MessageStyle::Output, &format!("Account: {email}"))?;
-            }
-            if let Some(plan) = session.plan.as_deref() {
-                ctx.renderer.line(MessageStyle::Output, &format!("Plan: {plan}"))?;
-            }
+            ctx.renderer.line(
+                MessageStyle::Info,
+                "VT Code does not store a ChatGPT session to refresh. ChatGPT plans run through the Codex sidecar; \
+                 run `vtcode login openai` in a terminal.",
+            )?;
         }
         OPENROUTER_PROVIDER => {
             ctx.renderer.line(
@@ -416,11 +294,9 @@ pub(crate) async fn handle_show_auth_status(
     }
 
     if provider.is_none() || provider.as_deref() == Some(OPENAI_PROVIDER) {
-        let overview = summarize_current_openai_credentials(vt_cfg)?;
-        render_openai_auth_status(ctx.renderer, openai_auth_status(vt_cfg)?, storage_mode, &overview)?;
-        render_openai_credential_overview(
+        render_openai_auth_status(
             ctx.renderer,
-            vt_cfg,
+            storage_mode,
             ctx.config.provider.eq_ignore_ascii_case(OPENAI_PROVIDER),
         )?;
     }
@@ -496,79 +372,10 @@ async fn open_browser_with_guidance(
     }
 }
 
-async fn prompt_openai_manual_callback_input(
-    ctx: &mut SlashCommandContext<'_>,
-    callback_port: u16,
-    auth_url: &str,
-) -> Result<Option<String>> {
-    let step = WizardStep {
-        multi_select: false,
-        title: "Callback".to_string(),
-        question: format!(
-            "Waiting for browser callback. If it doesn't open automatically, copy this URL:\n\n{auth_url}\n\nOr paste the redirected URL / query string below."
-        ),
-        items: vec![
-            ui_list::choice(
-                "Submit",
-                Some("Press Tab to type text, then Enter to submit.".to_string()),
-                Some(InlineListSelection::RequestUserInputAnswer {
-                    question_id: OPENAI_MANUAL_PROMPT_ID.to_string(),
-                    selected: vec![],
-                    other: Some(String::new()),
-                }),
-            )
-            .with_search_value("submit callback redirect url query string".to_string()),
-        ],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Redirect URL or query".to_string()),
-        freeform_placeholder: Some(openai_manual_placeholder(callback_port)),
-        mask_input: false,
-        freeform_default: None,
-    };
-
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        "OpenAI manual callback".to_string(),
-        vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
-
-    let value = match outcome {
-        WizardModalOutcome::Submitted(selections) => selections.into_iter().find_map(|selection| match selection {
-            InlineListSelection::RequestUserInputAnswer { question_id, selected, other }
-                if question_id == OPENAI_MANUAL_PROMPT_ID =>
-            {
-                other.or_else(|| selected.first().cloned())
-            }
-            _ => None,
-        }),
-        WizardModalOutcome::Cancelled { signal } => {
-            if matches!(signal, Some("cancel")) {
-                ctx.ctrl_c_state.mark_cancel_handled();
-            }
-            return Err(oauth_flow_cancelled_error());
-        }
-    };
-
-    Ok(value.and_then(|value| {
-        let trimmed = value.trim().to_string();
-        (!trimmed.is_empty()).then_some(trimmed)
-    }))
-}
-
 async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OAuthProviderAction) -> Result<()> {
     let vt_cfg = ctx.vt_cfg.as_ref();
     let openrouter_status = openrouter_auth_status(vt_cfg)?;
-    let openai_status = openai_auth_status(vt_cfg)?;
-    let openai_overview = summarize_current_openai_credentials(vt_cfg)?;
+    let openai_legacy_session = vtcode_auth::legacy_openai_chatgpt_session_present();
     let copilot_auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
     let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&ctx.config.workspace)).await;
 
@@ -582,13 +389,13 @@ async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OA
         )
         .with_search_value("github copilot cli auth".to_string()),
         ui_list::action(
-            "OpenAI ChatGPT",
-            openai_modal_subtitle(action, &openai_status, &openai_overview),
-            Some(openai_modal_badge(action, &openai_status, &openai_overview)),
+            "OpenAI ChatGPT plan",
+            openai_modal_subtitle(action, openai_legacy_session),
+            Some(openai_modal_badge(action, openai_legacy_session)),
             Tone::Accent,
             Some(InlineListSelection::ConfigAction(format!("{OAUTH_PROVIDER_PREFIX}{OPENAI_PROVIDER}"))),
         )
-        .with_search_value("openai chatgpt oauth subscription".to_string()),
+        .with_search_value("openai chatgpt codex subscription".to_string()),
         ui_list::action(
             "OpenRouter",
             openrouter_modal_subtitle(action, &openrouter_status),
@@ -609,7 +416,7 @@ async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OA
 
     if matches!(action, OAuthProviderAction::Refresh) {
         items[0].badge = Some("Info".to_string());
-        items[1].badge = Some("Refresh".to_string());
+        items[1].badge = Some("Info".to_string());
         items[2].badge = Some("Info".to_string());
     }
 
@@ -643,8 +450,7 @@ fn oauth_modal_lines(action: OAuthProviderAction) -> Vec<String> {
         ],
         OAuthProviderAction::Refresh => vec![
             "Choose a provider to refresh.".to_string(),
-            "OpenAI refreshes the stored ChatGPT session; OpenRouter and GitHub Copilot require a new login."
-                .to_string(),
+            "No provider here exposes a token refresh; sign in again to reconnect.".to_string(),
         ],
     }
 }
@@ -654,8 +460,8 @@ mod status;
 use status::{
     CopilotAuthAction, copilot_modal_badge, copilot_modal_subtitle, openai_modal_badge, openai_modal_subtitle,
     openrouter_modal_badge, openrouter_modal_subtitle, render_copilot_auth_event, render_copilot_auth_intro,
-    render_copilot_auth_status, render_openai_auth_status, render_openai_credential_overview,
-    render_openrouter_auth_status, sync_copilot_runtime_if_active, sync_openai_runtime_if_active,
+    render_copilot_auth_status, render_openai_auth_status, render_openrouter_auth_status,
+    sync_copilot_runtime_if_active,
 };
 
 #[cfg(test)]

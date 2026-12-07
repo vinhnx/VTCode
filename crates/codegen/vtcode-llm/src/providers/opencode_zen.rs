@@ -120,7 +120,6 @@ impl OpenCodeZenProvider {
         match Self::protocol_for_model(requested.as_str()) {
             ZenProtocol::OpenAI => Box::new(crate::providers::OpenAIProvider::new_with_client(
                 self.api_key.clone(),
-                None,
                 requested,
                 self.http_client.clone(),
                 self.base_url.clone(),

@@ -95,7 +95,6 @@ mod tests {
             checkpointing_max_age_days: None,
             max_conversation_turns: 1000,
             model_behavior: None,
-            openai_chatgpt_auth: None,
         };
 
         persist(directory.path().to_path_buf(), agent.clone(), Some(true), Some("duck".into()), None)

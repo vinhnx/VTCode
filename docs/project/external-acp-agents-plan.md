@@ -80,11 +80,10 @@ The line is **who owns the agent loop**, not which transport is used.
 
 ### 2.4 Do not port the OpenAI OAuth pattern
 
-`vtcode-llm/src/providers/openai/backend_setup.rs` talks to
-`https://chatgpt.com/backend-api/codex` with an in-process PKCE flow that reuses Codex's public
-client ID. VT Code's own docs already label that an "unofficial compatibility mechanism" and warn
-that a public client ID "is not authorization to reuse another tool's OAuth registration"
-(`docs/guides/oauth-authentication.md`).
+VT Code used to talk to `https://chatgpt.com/backend-api/codex` with an in-process PKCE flow that
+reused Codex's public client ID. Its own docs labeled that an "unofficial compatibility mechanism"
+and warned that a public client ID "is not authorization to reuse another tool's OAuth
+registration". The path was removed on 2026-12-07.
 
 Checked against OpenAI's Terms of Use (effective 2026-01-01) and Service Terms (updated
 2026-11-13) on 2026-12-07. No clause names third-party reuse of an OAuth client identity or the
@@ -102,19 +101,19 @@ not** be replicated for Gemini or Antigravity. There is no `vtcode login gemini`
 
 Codebase rule:
 
-> Subscription OAuth reuse is a fallback only where the vendor has not prohibited it in writing.
-> Official-runtime sidecars are the default everywhere.
+> Never reuse another tool's OAuth client or call an undocumented subscription endpoint.
+> Subscription plans run through the vendor's official runtime as a sidecar.
 
 Applied here:
 
 | Provider | Default | Fallback | Forbidden |
 | --- | --- | --- | --- |
-| OpenAI | `codex app-server` sidecar when `codex` is on `$PATH` | in-process PKCE, labeled unofficial, with a 401/403/404 tripwire | extending it to other vendors |
+| OpenAI | `codex app-server` sidecar | none; `OPENAI_API_KEY` is the supported alternative | OAuth reuse (removed 2026-12-07) |
 | Gemini | `gemini --acp` | none; `GEMINI_API_KEY` is the supported alternative | OAuth reuse |
 | Antigravity | `agy acp` | none; `GEMINI_API_KEY` inside agy is the supported alternative | OAuth reuse |
 
-The OpenAI demotion shipped separately (sidecar-first `vtcode login openai`, `--unofficial` opt-in,
-and the ChatGPT backend tripwire). See invariant 28 in
+The OpenAI path was first demoted (sidecar-first login) and then removed: `vtcode login openai` is
+sidecar-only, and stored sessions get a migration error. See invariant 28 in
 [architectural invariants](../harness/architectural_invariants.md).
 
 ## 3. Architecture

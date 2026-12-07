@@ -34,7 +34,6 @@ fn supports_manual_openai_compaction_is_native_only() {
         )
         .supports_manual_openai_compaction(models::openai::GPT_5)
     );
-    assert!(!chatgpt_backend_provider(models::openai::GPT_5).supports_manual_openai_compaction(models::openai::GPT_5));
     assert!(!openai.supports_manual_openai_compaction("gpt-4.1"));
 }
 
@@ -51,9 +50,6 @@ async fn compact_history_rejects_responses_only_compatible_endpoint() {
 
 #[test]
 fn manual_openai_compaction_unavailable_message_mentions_backend() {
-    let chatgpt = chatgpt_backend_provider(models::openai::GPT_5);
-    let msg = chatgpt.manual_openai_compaction_unavailable_message(models::openai::GPT_5);
-    assert!(msg.contains("ChatGPT subscription auth via chatgpt.com backend"));
     let compatible = compatible_endpoint_provider(models::openai::GPT_5, "https://compat.example/v1");
     let msg2 = compatible.manual_openai_compaction_unavailable_message(models::openai::GPT_5);
     assert!(msg2.contains("configured OpenAI-compatible endpoint (https://compat.example/v1)"));

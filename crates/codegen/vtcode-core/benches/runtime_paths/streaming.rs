@@ -108,7 +108,6 @@ pub(super) fn benchmarks(c: &mut Criterion) {
         );
         let provider = OpenAIProvider::from_config(
             Some("fixture-key".to_string()),
-            None,
             Some("gpt-5".to_string()),
             Some(format!("{}/v1", peer.url)),
             None,

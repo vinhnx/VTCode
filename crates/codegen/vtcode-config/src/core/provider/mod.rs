@@ -381,8 +381,7 @@ pub struct OpenAIConfig {
     /// Optional Responses API `store` flag. Omitted or `false` sends `store: false`,
     /// avoiding server-side application-state retention on Responses-compatible models.
     /// Set to `true` to opt into server-side storage on native and compatible OpenAI
-    /// HTTP Responses routes; ChatGPT subscription routes and `websocket_mode = true`
-    /// always send `store: false`.
+    /// HTTP Responses routes; `websocket_mode = true` always sends `store: false`.
     /// Organizations with Zero Data Retention treat `true` as `false` server-side, so
     /// this setting cannot override an org-level data-controls policy.
     #[serde(default, skip_serializing_if = "Option::is_none")]

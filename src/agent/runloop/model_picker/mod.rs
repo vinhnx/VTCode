@@ -40,8 +40,6 @@ use anyhow::{Context, Result, anyhow};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
-use tokio::sync::Notify;
 use vtcode_config::{MiMoAuthMethod, OpenAIServiceTier, VTCodeConfig};
 use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::ReasoningEffortLevel;
@@ -49,7 +47,6 @@ use vtcode_tui_runtime::ui::{InlineListSelection, OpenAIServiceTierChoice, reaso
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::ui::interactive_list::SelectionInterrupted;
 
-use crate::agent::runloop::unified::state::CtrlCState;
 pub(crate) use config_persistence::ensure_provider_whitelisted;
 use interaction::{
     ModelSelectionListOutcome, select_decisions_probe_with_ratatui, select_model_with_ratatui_list,
@@ -59,11 +56,10 @@ use options::{
     ModelOption, build_filtered_options, find_option_index, picker_provider_order, picker_provider_order_with_whitelist,
 };
 use rendering::{
-    CLOSE_THEME_MESSAGE, OPENAI_UNOFFICIAL_LOGIN_INPUT, prompt_api_key_plain, prompt_custom_model_entry,
+    CLOSE_THEME_MESSAGE, is_openai_login_request, prompt_api_key_plain, prompt_custom_model_entry,
     prompt_decisions_probe_plain, prompt_mimo_auth_method_plain, prompt_reasoning_plain, prompt_service_tier_plain,
-    render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_unofficial_login_notice,
-    render_reasoning_inline, render_service_tier_inline, render_step_one_inline, render_step_one_plain,
-    show_secure_api_modal,
+    render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_login_hint, render_reasoning_inline,
+    render_service_tier_inline, render_step_one_inline, render_step_one_plain, show_secure_api_modal,
 };
 #[cfg(test)]
 use rendering::{dynamic_model_subtitle, model_search_value, static_model_subtitle};
@@ -109,10 +105,6 @@ impl RatatuiOutcome {
                 renderer.line(MessageStyle::Info, "Model picker cancelled.")?;
                 Ok(Self::Exit)
             }
-            ModelPickerProgress::Exit => {
-                renderer.line(MessageStyle::Info, "Exiting model picker.")?;
-                Ok(Self::Exit)
-            }
             ModelPickerProgress::NeedsRefresh => Ok(Self::NeedsRefresh),
         }
     }
@@ -143,7 +135,6 @@ pub(crate) enum ModelPickerProgress {
     NeedsRefresh,
     Completed(ModelSelectionResult),
     Cancelled,
-    Exit,
 }
 
 pub(crate) struct PickerSettings {
@@ -151,8 +142,6 @@ pub(crate) struct PickerSettings {
     inline_enabled: bool,
     vt_cfg: Option<VTCodeConfig>,
     workspace: Option<PathBuf>,
-    ctrl_c_state: Option<Arc<CtrlCState>>,
-    ctrl_c_notify: Option<Arc<Notify>>,
     provider_order: Vec<Provider>,
     current_reasoning: ReasoningEffortLevel,
     current_service_tier: Option<OpenAIServiceTier>,
@@ -200,8 +189,6 @@ impl ModelPickerState {
         workspace: Option<PathBuf>,
         current_provider: String,
         current_model: String,
-        ctrl_c_state: Option<Arc<CtrlCState>>,
-        ctrl_c_notify: Option<Arc<Notify>>,
     ) -> Result<ModelPickerStart> {
         let options = build_filtered_options(vt_cfg.as_ref());
         let provider_order = vt_cfg
@@ -233,8 +220,6 @@ impl ModelPickerState {
             inline_enabled,
             vt_cfg,
             workspace,
-            ctrl_c_state,
-            ctrl_c_notify,
             provider_order,
             current_reasoning,
             current_service_tier,
@@ -374,12 +359,7 @@ impl ModelPickerState {
         Ok(ModelPickerProgress::InProgress)
     }
 
-    pub async fn handle_input(
-        &mut self,
-        renderer: &mut AnsiRenderer,
-        input: &str,
-        url_guard: crate::agent::runloop::unified::external_url_guard::ExternalUrlGuardContext<'_>,
-    ) -> Result<ModelPickerProgress> {
+    pub async fn handle_input(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
         let trimmed = input.trim();
         if trimmed.is_empty() {
             renderer.line(MessageStyle::Error, "Please enter a value or type 'cancel'.")?;
@@ -403,7 +383,7 @@ impl ModelPickerState {
             PickerStep::AwaitMiMoAuthMethod => self.handle_mimo_auth_method(renderer, trimmed),
             PickerStep::AwaitServiceTier => self.handle_service_tier(renderer, trimmed),
             PickerStep::AwaitAnthropicSpeed => self.handle_anthropic_speed(renderer, trimmed),
-            PickerStep::AwaitApiKey => self.handle_api_key(renderer, trimmed, url_guard).await,
+            PickerStep::AwaitApiKey => self.handle_api_key(renderer, trimmed).await,
             PickerStep::AwaitDecisionsProbe => self.handle_decisions_probe(renderer, trimmed),
         }
     }

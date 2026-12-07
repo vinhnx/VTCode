@@ -19,7 +19,6 @@ const DEFAULT_CALLBACK_TIMEOUT_SECS: u64 = 300;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum OAuthProvider {
-    OpenAi,
     OpenRouter,
 }
 
@@ -27,7 +26,6 @@ impl OAuthProvider {
     #[must_use]
     fn slug(self) -> &'static str {
         match self {
-            Self::OpenAi => "openai",
             Self::OpenRouter => "openrouter",
         }
     }
@@ -35,7 +33,6 @@ impl OAuthProvider {
     #[must_use]
     pub fn display_name(self) -> &'static str {
         match self {
-            Self::OpenAi => "OpenAI",
             Self::OpenRouter => "OpenRouter",
         }
     }
@@ -43,7 +40,6 @@ impl OAuthProvider {
     #[must_use]
     pub fn subtitle(self) -> &'static str {
         match self {
-            Self::OpenAi => "Your ChatGPT subscription is now connected.",
             Self::OpenRouter => "Your OpenRouter account is now connected.",
         }
     }
@@ -51,7 +47,6 @@ impl OAuthProvider {
     #[must_use]
     pub fn failure_subtitle(self) -> &'static str {
         match self {
-            Self::OpenAi => "Unable to connect your ChatGPT subscription.",
             Self::OpenRouter => "Unable to connect your OpenRouter account.",
         }
     }
@@ -59,11 +54,6 @@ impl OAuthProvider {
     #[must_use]
     pub fn retry_hint(self) -> String {
         format!("You can try again anytime using /login {}", self.slug())
-    }
-
-    #[must_use]
-    pub fn supports_manual_refresh(self) -> bool {
-        matches!(self, Self::OpenAi)
     }
 }
 
@@ -78,7 +68,6 @@ impl FromStr for OAuthProvider {
 
     fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
         match value.trim().to_ascii_lowercase().as_str() {
-            "openai" => Ok(Self::OpenAi),
             "openrouter" => Ok(Self::OpenRouter),
             _ => Err(()),
         }
@@ -97,12 +86,6 @@ impl OAuthCallbackPage {
     #[must_use]
     pub fn new(provider: OAuthProvider) -> Self {
         match provider {
-            OAuthProvider::OpenAi => Self {
-                provider_slug: "openai",
-                success_subtitle: "Your ChatGPT subscription is now connected.",
-                failure_subtitle: "Unable to connect your ChatGPT subscription.",
-                retry_hint: "You can try again anytime using /login openai",
-            },
             OAuthProvider::OpenRouter => Self {
                 provider_slug: "openrouter",
                 success_subtitle: "Your OpenRouter account is now connected.",
@@ -529,14 +512,14 @@ mod tests {
 
     #[test]
     fn oauth_provider_parses_known_providers() {
-        assert_eq!("openai".parse::<OAuthProvider>(), Ok(OAuthProvider::OpenAi));
+        assert!("openai".parse::<OAuthProvider>().is_err());
         assert_eq!("openrouter".parse::<OAuthProvider>(), Ok(OAuthProvider::OpenRouter));
         assert!("other".parse::<OAuthProvider>().is_err());
     }
 
     #[test]
     fn success_html_mentions_vtcode_and_autoclose() {
-        let html = success_html(OAuthCallbackPage::new(OAuthProvider::OpenAi));
+        let html = success_html(OAuthCallbackPage::new(OAuthProvider::OpenRouter));
         assert!(html.contains("VT Code"));
         assert!(html.contains("Authentication Successful"));
         assert!(html.contains("window.close"));
@@ -546,7 +529,7 @@ mod tests {
     async fn callback_rejects_state_mismatch() {
         let (result_tx, mut result_rx) = mpsc::channel(1);
         let state = Arc::new(AuthCallbackState {
-            page: OAuthCallbackPage::new(OAuthProvider::OpenAi),
+            page: OAuthCallbackPage::new(OAuthProvider::OpenRouter),
             expected_state: Some("expected-state".to_string()),
             result_tx,
         });
@@ -586,7 +569,7 @@ mod tests {
             .try_send(AuthCallbackOutcome::Code("first".into()))
             .expect("fill channel");
         let state = Arc::new(AuthCallbackState {
-            page: OAuthCallbackPage::new(OAuthProvider::OpenAi),
+            page: OAuthCallbackPage::new(OAuthProvider::OpenRouter),
             expected_state: Some("expected".into()),
             result_tx,
         });
@@ -643,7 +626,7 @@ mod tests {
         let port = listener.local_addr().expect("local addr").port();
         drop(listener);
 
-        let server = start_auth_code_callback_server(port, 5, OAuthCallbackPage::new(OAuthProvider::OpenAi), None)
+        let server = start_auth_code_callback_server(port, 5, OAuthCallbackPage::new(OAuthProvider::OpenRouter), None)
             .await
             .expect("start callback server");
         let client = Client::builder().no_proxy().build().expect("build http client");

@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn open_file_in_editor_event_emits_out_of_band_request_with_path() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -28,7 +28,6 @@ async fn open_file_in_editor_event_emits_out_of_band_request_with_path() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -60,7 +59,7 @@ async fn open_file_in_editor_event_emits_out_of_band_request_with_path() {
 #[tokio::test]
 async fn open_file_drain_skips_event_instance_forwarded_by_callback() {
     let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -86,7 +85,6 @@ async fn open_file_drain_skips_event_instance_forwarded_by_callback() {
         &mut vt_cfg,
         &mut provider_client,
         &ctrl_c_state,
-        &ctrl_c_notify,
         &session_bootstrap,
         false,
         &mut history,
@@ -124,7 +122,7 @@ async fn open_file_drain_skips_event_instance_forwarded_by_callback() {
 #[tokio::test]
 async fn open_url_event_shows_guard_modal_with_deny_selected_by_default() {
     let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -151,7 +149,6 @@ async fn open_url_event_shows_guard_modal_with_deny_selected_by_default() {
             &mut vt_cfg,
             &mut provider_client,
             &ctrl_c_state,
-            &ctrl_c_notify,
             &session_bootstrap,
             false,
             &mut history,
@@ -196,7 +193,7 @@ async fn open_url_event_shows_guard_modal_with_deny_selected_by_default() {
 #[tokio::test]
 async fn open_http_url_guard_modal_includes_insecure_transport_warning() {
     let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -222,7 +219,6 @@ async fn open_http_url_guard_modal_includes_insecure_transport_warning() {
             &mut vt_cfg,
             &mut provider_client,
             &ctrl_c_state,
-            &ctrl_c_notify,
             &session_bootstrap,
             false,
             &mut history,
@@ -260,7 +256,7 @@ async fn open_http_url_guard_modal_includes_insecure_transport_warning() {
 #[tokio::test]
 async fn cancelling_url_guard_restores_previous_palette() {
     let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, ctrl_c_notify) = ctrl_c_handles();
+    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
     let mut ctrl_c_notice_displayed = false;
     let mut model_picker_state: Option<ModelPickerState> = None;
@@ -289,7 +285,6 @@ async fn cancelling_url_guard_restores_previous_palette() {
             &mut vt_cfg,
             &mut provider_client,
             &ctrl_c_state,
-            &ctrl_c_notify,
             &session_bootstrap,
             false,
             &mut history,

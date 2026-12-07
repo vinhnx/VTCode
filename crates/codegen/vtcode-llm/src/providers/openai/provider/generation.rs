@@ -355,14 +355,12 @@ impl OpenAIProvider {
 
         crate::providers::common::ensure_model(&mut request, &self.model);
 
-        // The ChatGPT subscription backend (chatgpt.com/backend-api/codex)
-        // rejects non-streaming Responses requests with `400 Stream must be
-        // set to true`. `supports_non_streaming()` already reports false for
-        // that backend, but `generate` callers (planner, evaluator, skeptic
-        // panel) hardcode `stream: false`. Honor the capability here so every
-        // direct `generate` caller transparently uses the streaming path,
-        // mirroring `collect_single_response` behavior.
-        if self.is_chatgpt_backend() || Self::requires_streaming_responses(&request.model) {
+        // Streaming-only models report `supports_non_streaming() == false`, but
+        // `generate` callers (planner, evaluator, skeptic panel) hardcode
+        // `stream: false`. Honor the capability here so every direct
+        // `generate` caller transparently uses the streaming path, mirroring
+        // `collect_single_response` behavior.
+        if Self::requires_streaming_responses(&request.model) {
             request.stream = true;
             let stream = self.stream_request_with_websocket(request, use_websocket).await?;
             return collect_streamed_response(stream).await;
@@ -500,29 +498,11 @@ impl OpenAIProvider {
                         ),
                     );
                     return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
-                } else if let Some(err) =
-                    self.chatgpt_backend_tripwire(status, &error_text, &headers, &effective_client_request_id)
-                {
-                    return Err(err);
                 } else if matches!(responses_state, ResponsesApiState::Allowed)
                     && is_responses_api_unsupported(status, &error_text)
                 {
-                    if self.allows_chat_completions_fallback() {
-                        self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
-                        return self.generate_chat_completions(&request).await;
-                    }
-
-                    let formatted_error = error_display::format_llm_error(
-                        "OpenAI",
-                        &format_openai_error(
-                            status,
-                            &error_text,
-                            &headers,
-                            "Responses API error",
-                            Some(&effective_client_request_id),
-                        ),
-                    );
-                    return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+                    self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
+                    return self.generate_chat_completions(&request).await;
                 } else if is_rate_limit_error(status.as_u16(), &error_text) {
                     return Err(parse_api_error("OpenAI", status, &error_text));
                 } else {

@@ -104,7 +104,6 @@ pub async fn handle_auto_task_command(
         None,
         ThreadBootstrap::new(None),
         Some(run_vt_cfg),
-        run_config.openai_chatgpt_auth.clone(),
     )
     .await?;
     runner.set_active_primary_agent(primary_agent_runtime.active_primary_agent);

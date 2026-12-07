@@ -4,7 +4,8 @@
 
 It contains:
 
-- OAuth login flows for OpenAI ChatGPT, OpenRouter, and MCP servers
+- OAuth login flows for OpenRouter and MCP servers
+- Detection and cleanup of retired OpenAI ChatGPT sessions from older releases
 - A local callback server (`axum`-based) for receiving OAuth authorization codes
 - PKCE challenge generation for secure OAuth exchanges
 - Credential storage backed by the OS keyring and on-disk fallback
@@ -42,7 +43,6 @@ See [docs.rs/vtcode-auth](https://docs.rs/vtcode-auth) for full API documentatio
 | ------------------------ | ----------------------------------------------- |
 | `AuthConfig`             | Top-level authentication configuration          |
 | `CopilotAuthConfig`      | Copilot-specific auth settings                  |
-| `OpenAIAuthConfig`       | OpenAI-specific auth settings                   |
 | `CredentialStorage`      | Read/write credentials via OS keyring or file   |
 | `CustomApiKeyStorage`    | Store and retrieve user-provided API keys       |
 | `McpOAuthService`        | Drive the MCP OAuth login flow                  |
@@ -55,7 +55,7 @@ See [docs.rs/vtcode-auth](https://docs.rs/vtcode-auth) for full API documentatio
 - `credentials` — credential storage, migration, and custom API-key helpers
 - `mcp_oauth` — MCP-server OAuth login lifecycle
 - `oauth_server` — local callback server and provider definitions
-- `openai_chatgpt_oauth` — OpenAI ChatGPT OAuth session management
+- `openai_legacy_session` — detect and delete retired ChatGPT sessions
 - `openrouter_oauth` — OpenRouter OAuth token management
 - `pkce` — PKCE challenge generation
 

@@ -9,7 +9,6 @@ impl OpenAIProvider {
         self.provider_key_override.is_none()
             && self.custom_provider_auth.is_none()
             && self.api_format_override.is_none()
-            && self.openai_chatgpt_auth.is_none()
             && matches!(self.backend_setup.kind(), OpenAIBackendKind::ApiKey)
             && !self.api_key.trim().is_empty()
             && is_standard_decisions_endpoint(&self.base_url)

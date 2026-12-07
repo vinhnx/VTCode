@@ -168,7 +168,6 @@ async fn computer_use_live_turn_executes_over_real_container() {
     };
     let provider = vtcode_llm::providers::openai::OpenAIProvider::from_config(
         Some(key),
-        None,
         Some(LIVE_MODEL.to_string()),
         None,
         None,

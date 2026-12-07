@@ -4,7 +4,6 @@ use super::*;
 fn responses_payload_uses_hosted_shell_when_enabled() {
     let provider = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,
@@ -31,7 +30,6 @@ fn responses_payload_uses_hosted_shell_when_enabled() {
 fn responses_payload_serializes_hosted_shell_allowlist_and_domain_secrets() {
     let provider = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,
@@ -72,7 +70,6 @@ fn responses_payload_serializes_hosted_shell_allowlist_and_domain_secrets() {
 fn responses_payload_omits_explicit_latest_version_and_uses_container_reference() {
     let provider = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,
@@ -101,7 +98,6 @@ fn responses_payload_omits_explicit_latest_version_and_uses_container_reference(
     // Container reference should use container_id, omit file_ids/skills
     let provider2 = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,
@@ -136,7 +132,6 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
     // Non-native URL
     let p1 = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://example.com/v1".to_string()),
         None,
@@ -155,7 +150,6 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
     // Blank container reference
     let p2 = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,
@@ -184,7 +178,6 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
     // Blank skill ID
     let p3 = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,
@@ -214,7 +207,6 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
     // Empty allowlist
     let p4 = OpenAIProvider::from_config(
         Some(String::new()),
-        None,
         Some(models::openai::GPT_5.to_string()),
         Some("https://api.openai.com/v1".to_string()),
         None,

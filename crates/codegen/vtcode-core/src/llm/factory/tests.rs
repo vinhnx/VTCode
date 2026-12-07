@@ -63,7 +63,6 @@ fn standard_provider_builds_through_cgp_registration() {
             <GeminiProviderConfig as CanDescribeProvider>::PROVIDER_KEY,
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: Some(vtcode_config::constants::models::google::GEMINI_3_FLASH_PREVIEW.to_string()),
@@ -90,7 +89,6 @@ fn openai_build_preserves_provider_specific_config_path() {
             <OpenAIProviderConfig as CanDescribeProvider>::PROVIDER_KEY,
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: Some(vtcode_config::constants::models::openai::DEFAULT_MODEL.to_string()),
@@ -117,7 +115,6 @@ fn anthropic_build_preserves_provider_specific_config_path() {
             <AnthropicProviderConfig as CanDescribeProvider>::PROVIDER_KEY,
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: Some(vtcode_config::constants::models::anthropic::DEFAULT_MODEL.to_string()),
@@ -159,7 +156,6 @@ fn custom_provider_registration_still_coexists_with_cgp_builtins() {
             "custom-test",
             ProviderConfig {
                 api_key: None,
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: None,
@@ -179,7 +175,6 @@ fn custom_provider_registration_still_coexists_with_cgp_builtins() {
             "openai",
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: Some(vtcode_config::constants::models::openai::DEFAULT_MODEL.to_string()),
@@ -236,7 +231,6 @@ fn custom_openai_compatible_provider_uses_configured_display_name() {
         "mycorp",
         ProviderConfig {
             api_key: None,
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some("gpt-5-mini".to_string()),
@@ -294,7 +288,6 @@ fn custom_openai_compatible_provider_uses_configured_context_window() {
         "mycorp",
         ProviderConfig {
             api_key: None,
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some("gpt-5-mini".to_string()),
@@ -393,7 +386,6 @@ fn custom_provider_backend_kind_and_identity_follow_selected_default_model() {
         "mixed",
         ProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some("claude-sonnet-5".to_string()),
@@ -423,7 +415,6 @@ fn custom_provider_profile_overrides_context_and_capabilities() {
         "mixed",
         ProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some("gpt-5-mini".to_string()),
@@ -455,7 +446,6 @@ fn custom_provider_validation_errors_use_custom_display_name() {
         "mixed",
         ProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some("gpt-5-mini".to_string()),
@@ -568,7 +558,6 @@ fn atlas_cloud_registers_as_openai_compatible_custom_provider() {
         "atlascloud",
         ProviderConfig {
             api_key: None,
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: None,
@@ -691,7 +680,6 @@ fn create_provider_with_config_registers_merge_gateway() {
         "merge-gateway",
         ProviderConfig {
             api_key: Some("test-key".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: Some("deepseek/deepseek-v4-pro".to_string()),
@@ -734,7 +722,6 @@ fn unknown_provider_error_lists_available_providers() {
         "merge-api",
         ProviderConfig {
             api_key: None,
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: None,
@@ -766,7 +753,6 @@ fn provider_lookup_is_case_insensitive() {
             "OpenAI",
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
-                openai_chatgpt_auth: None,
                 copilot_auth: None,
                 base_url: None,
                 model: Some(vtcode_config::constants::models::openai::DEFAULT_MODEL.to_string()),

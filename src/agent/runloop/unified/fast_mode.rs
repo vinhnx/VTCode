@@ -12,7 +12,6 @@ use crate::agent::runloop::model_picker::configured_openai_base_url;
 pub(crate) fn supports_fast_mode(config: &AgentConfig, cfg: &VTCodeConfig) -> bool {
     cfg.anthropic_speed_supported(&config.provider, &config.model)
         || (config.provider.eq_ignore_ascii_case(Provider::OpenAI.as_ref())
-            && config.openai_chatgpt_auth.is_none()
             && cfg.custom_provider(&config.provider).is_none()
             && Provider::OpenAI.supports_service_tier_value(&config.model, OpenAIServiceTier::Ultrafast)
             && configured_openai_base_url(Some(cfg))

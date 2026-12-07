@@ -80,7 +80,6 @@ fn runtime_config(workspace: &Path) -> RuntimeAgentConfig {
         model: "gpt-5".to_string(),
         api_key: "test-key".to_string(),
         provider: "openai".to_string(),
-        openai_chatgpt_auth: None,
         api_key_env: "OPENAI_API_KEY".to_string(),
         workspace: workspace.to_path_buf(),
         verbose: false,

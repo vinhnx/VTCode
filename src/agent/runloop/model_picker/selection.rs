@@ -29,7 +29,6 @@ pub(super) struct SelectionDetail {
     pub(super) reasoning_off_model: Option<ModelId>,
     pub(super) service_tier_supported: bool,
     pub(super) requires_api_key: bool,
-    pub(super) uses_chatgpt_auth: bool,
     pub(super) env_key: String,
     pub(super) mimo_auth_method: Option<MiMoAuthMethod>,
 }
@@ -73,7 +72,6 @@ pub(crate) struct ModelSelectionResult {
     pub(crate) credential_source: Option<CredentialSource>,
     pub(crate) env_key: String,
     pub(crate) requires_api_key: bool,
-    pub(crate) uses_chatgpt_auth: bool,
     pub(crate) mimo_auth_method: Option<MiMoAuthMethod>,
 }
 
@@ -167,7 +165,6 @@ pub(super) fn parse_model_selection(
             reasoning_off_model: None,
             service_tier_supported: false,
             requires_api_key: !uses_command_auth,
-            uses_chatgpt_auth: false,
             env_key,
             mimo_auth_method: None,
         });
@@ -210,7 +207,6 @@ pub(super) fn parse_model_selection(
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: true,
-        uses_chatgpt_auth: false,
         env_key,
         mimo_auth_method: None,
     })
@@ -376,7 +372,6 @@ pub(super) fn selections_from_custom_provider(provider: &CustomProviderConfig) -
             reasoning_off_model: None,
             service_tier_supported: false,
             requires_api_key: !provider.uses_command_auth(),
-            uses_chatgpt_auth: false,
             env_key: env_key.clone(),
             mimo_auth_method: None,
         })
@@ -406,7 +401,6 @@ fn selection_from_resolved(
         reasoning_off_model,
         service_tier_supported: resolved.service_tier_supported(),
         requires_api_key: resolved.availability.requires_api_key(),
-        uses_chatgpt_auth: resolved.availability.uses_managed_auth(),
         env_key,
         mimo_auth_method: None,
     }

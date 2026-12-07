@@ -1,11 +1,9 @@
 use super::*;
-use crate::agent::runloop::unified::state::CtrlCState;
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::fs;
-use std::sync::Arc;
 use tempfile::tempdir;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::mpsc;
 use vtcode_config::OpenAIServiceTier;
 use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_config::core::ProviderOverrideConfig;
@@ -366,8 +364,6 @@ fn base_picker_state(current_provider: &str, current_model: &str) -> ModelPicker
             inline_enabled: true,
             vt_cfg: None,
             workspace: None,
-            ctrl_c_state: None,
-            ctrl_c_notify: None,
             provider_order: picker_provider_order().to_vec(),
             current_reasoning: ReasoningEffortLevel::Medium,
             current_service_tier: None,
@@ -601,7 +597,6 @@ fn build_result_uses_selected_service_tier() {
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: false,
-        uses_chatgpt_auth: false,
         env_key: "OPENAI_API_KEY".to_string(),
         mimo_auth_method: None,
     });
@@ -631,7 +626,6 @@ fn build_result_uses_selected_flex_service_tier() {
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: false,
-        uses_chatgpt_auth: false,
         env_key: "OPENAI_API_KEY".to_string(),
         mimo_auth_method: None,
     });
@@ -661,7 +655,6 @@ fn available_service_tiers_hides_ultrafast_outside_native_openai() {
             reasoning_off_model: None,
             service_tier_supported: supported,
             requires_api_key: false,
-            uses_chatgpt_auth: false,
             env_key: String::new(),
             mimo_auth_method: None,
         }
@@ -716,7 +709,6 @@ fn build_result_clears_inherited_reasoning_for_structured_only_route() {
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: false,
-        uses_chatgpt_auth: false,
         env_key: "OPENROUTER_API_KEY".to_string(),
         mimo_auth_method: None,
     });
@@ -834,7 +826,6 @@ fn openai_api_key_detail() -> SelectionDetail {
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: false,
-        uses_chatgpt_auth: false,
         env_key: "OPENAI_API_KEY".to_string(),
         mimo_auth_method: None,
     }
@@ -856,11 +847,6 @@ fn decisions_probe_eligible_only_for_openai_api_key_standard_endpoint() {
     picker.settings.current_decisions_probe = true;
     assert!(!picker.decisions_probe_eligible());
     picker.settings.current_decisions_probe = false;
-
-    // ChatGPT subscription auth is ineligible.
-    picker.selection.as_mut().expect("selection").uses_chatgpt_auth = true;
-    assert!(!picker.decisions_probe_eligible());
-    picker.selection.as_mut().expect("selection").uses_chatgpt_auth = false;
 
     // Non-OpenAI providers are ineligible.
     picker.selection.as_mut().expect("selection").provider_enum = Some(Provider::Anthropic);

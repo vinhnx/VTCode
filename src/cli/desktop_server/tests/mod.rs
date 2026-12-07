@@ -20,7 +20,6 @@ fn test_startup_context(workspace: &Path) -> StartupContext {
             model: vtcode_core::config::constants::models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
             api_key: "test-key".to_string(),
             provider: "gemini".to_string(),
-            openai_chatgpt_auth: None,
             api_key_env: Provider::Gemini.default_api_key_env().to_string(),
             workspace: workspace.to_path_buf(),
             verbose: false,

@@ -247,7 +247,6 @@ pub fn as_factory_config_with_hooks<'a, Hooks: AdapterHooksProvider>(
 fn project_provider_config(source: &dyn ProviderConfig) -> crate::factory_types::ProviderConfig {
     crate::factory_types::ProviderConfig {
         api_key: source.api_key().map(Cow::into_owned),
-        openai_chatgpt_auth: None,
         copilot_auth: None,
         base_url: source.base_url().map(Cow::into_owned),
         model: source.model().map(Cow::into_owned),
@@ -495,7 +494,6 @@ mod tests {
     fn core_provider_config_exposes_borrowed_nested_values() {
         let config = crate::factory_types::ProviderConfig {
             api_key: None,
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: None,
             model: None,
@@ -550,7 +548,6 @@ mod tests {
     fn preserves_provider_specific_fields_from_core_config() {
         let source = crate::factory_types::ProviderConfig {
             api_key: Some("secret".to_string()),
-            openai_chatgpt_auth: None,
             copilot_auth: None,
             base_url: Some("https://api.example.com".to_string()),
             model: Some("gpt-5".to_string()),

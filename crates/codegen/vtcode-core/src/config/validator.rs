@@ -119,9 +119,9 @@ impl ConfigValidator {
         let custom_provider = config.custom_provider(&config.agent.provider);
         let is_custom_provider = custom_provider.is_some();
         let is_codex_provider = config.agent.provider.eq_ignore_ascii_case(CODEX_PROVIDER_ID);
-        // Built-in OpenAI supports multi-source auth (ChatGPT OAuth, Codex
-        // fallback, API key). The static API-key check below is only meaningful
-        // for providers that require an API key as their sole credential.
+        // Built-in OpenAI credentials are resolved at startup, which also
+        // reports retired ChatGPT sessions with migration guidance. The static
+        // API-key check below would duplicate that with a less specific error.
         let is_openai_provider = Provider::OpenAI.name_matches(&config.agent.provider);
 
         // Check if configured model exists
@@ -156,9 +156,8 @@ impl ConfigValidator {
             }
         }
 
-        // Check if API key is available — skip for built-in OpenAI which
-        // supports ChatGPT OAuth and Codex fallback in addition to API keys.
-        // The runtime auth resolver validates OpenAI's multi-source credentials.
+        // Check if API key is available. Built-in OpenAI is skipped: the
+        // startup auth resolver validates it and explains how to migrate.
         if !is_custom_provider
             && !is_codex_provider
             && !is_openai_provider
@@ -253,7 +252,7 @@ impl ConfigValidator {
             );
         }
 
-        // Check API key — skip for built-in OpenAI (multi-source auth).
+        // Check API key. Built-in OpenAI is validated by the startup resolver.
         if !is_custom_provider && !is_codex_provider && !is_openai_provider && managed_auth_provider.is_none() {
             get_api_key_with_mode(
                 &config.agent.provider,
@@ -687,13 +686,13 @@ mod tests {
         );
     }
 
-    // ── OpenAI multi-source auth: static validation skip ──
+    // ── OpenAI: credential errors come from the startup resolver ──
 
     #[test]
     fn openai_without_api_key_does_not_emit_static_warning() {
-        // Built-in OpenAI supports ChatGPT OAuth + Codex fallback + API key.
-        // The static API-key check must be skipped so users with only a
-        // ChatGPT subscription don't see a false "API key not found" error.
+        // The startup auth resolver owns OpenAI credential errors, including
+        // the migration message for retired ChatGPT sessions, so the static
+        // validator must not emit a second, less specific error.
         let dir = create_test_models_db();
         let validator = ConfigValidator::new(&dir.path().join("models.json")).unwrap();
         let mut config = VTCodeConfig::default();

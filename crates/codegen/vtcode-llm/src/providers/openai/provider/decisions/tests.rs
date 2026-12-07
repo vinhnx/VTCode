@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "test fixtures talk to a local mock server; the shared timeout budget does not apply"
 )]
-use super::super::super::backend_setup::OpenAIBackendSetup;
 use super::*;
 use crate::provider::{DecisionChoiceOption, LLMProvider};
 use serde_json::json;
@@ -27,7 +26,6 @@ fn request() -> ChoiceDecisionRequest {
 fn provider(base: &str) -> OpenAIProvider {
     OpenAIProvider::new_with_client(
         "fixture-secret".into(),
-        None,
         "gpt-6-astra".into(),
         reqwest::Client::new(),
         base.into(),
@@ -94,9 +92,9 @@ fn decisions_eligibility_requires_exact_origin_path_builtin_identity_and_api_key
     ] {
         assert!(!provider(base).supports_decisions(), "accepted {base}");
     }
-    let mut subscription = provider("https://api.openai.com/v1");
-    subscription.backend_setup = OpenAIBackendSetup::chatgpt_subscription_rig("https://api.openai.com/v1".into());
-    assert!(!subscription.supports_decisions());
+    let mut command_auth = provider("https://api.openai.com/v1");
+    command_auth.backend_setup = command_auth.backend_setup.clone().with_custom_command_auth();
+    assert!(!command_auth.supports_decisions());
     let mut custom = provider("https://api.openai.com/v1");
     custom.provider_key_override = Some("custom-openai".into());
     assert!(!custom.supports_decisions());

@@ -174,7 +174,7 @@ fn prompt_cache_fields_serialize_through_rig_typed_parameters() {
 }
 
 #[test]
-fn chatgpt_request_construction_uses_shared_normal_responses_builder() {
+fn restricted_request_context_forces_store_false_and_omits_output_sampling() {
     let mut request = request();
     request.stream = false;
     request.max_tokens = Some(512);
@@ -191,7 +191,7 @@ fn chatgpt_request_construction_uses_shared_normal_responses_builder() {
     ctx.force_response_store_false = true;
     ctx.include_encrypted_reasoning = true;
 
-    let payload = build_responses_request(&request, &ctx).expect("chatgpt responses request should build");
+    let payload = build_responses_request(&request, &ctx).expect("restricted responses request should build");
 
     assert_eq!(payload.get("stream").and_then(Value::as_bool), Some(false));
     assert_eq!(payload.get("store").and_then(Value::as_bool), Some(false));
@@ -207,13 +207,12 @@ fn chatgpt_request_construction_uses_shared_normal_responses_builder() {
 }
 
 #[test]
-fn chatgpt_request_construction_preserves_requested_stream_mode() {
+fn request_construction_preserves_requested_stream_mode() {
     for requested_stream in [false, true] {
         let mut request = request();
         request.stream = requested_stream;
 
-        let payload =
-            build_responses_request(&request, &base_context(None)).expect("chatgpt responses request should build");
+        let payload = build_responses_request(&request, &base_context(None)).expect("responses request should build");
 
         assert_eq!(payload.get("stream").and_then(Value::as_bool), Some(requested_stream));
     }

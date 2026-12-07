@@ -209,7 +209,6 @@ pub(super) fn skill_runtime_for_session(
             workspace: config.workspace.clone(),
             model: config.model.clone(),
             api_key: config.api_key.clone(),
-            openai_chatgpt_auth: config.openai_chatgpt_auth.clone(),
             vt_cfg: vt_cfg.cloned(),
         },
     )))

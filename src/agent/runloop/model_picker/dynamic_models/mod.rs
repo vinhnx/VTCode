@@ -389,31 +389,12 @@ fn resolve_openai_dynamic_auth(
     workspace: Option<&Path>,
     api_key_env: Option<&str>,
 ) -> Option<String> {
-    let auth_config = vt_cfg.map(|cfg| cfg.auth.openai.clone()).unwrap_or_default();
     let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
-    let default_api_key_env = Provider::OpenAI.default_api_key_env();
-    let requested_api_key_env = api_key_env.unwrap_or(default_api_key_env);
-    let is_default_key = requested_api_key_env.eq_ignore_ascii_case(default_api_key_env);
-    let api_key =
-        vtcode_config::api_keys::resolve_credential_with_mode("openai", requested_api_key_env, workspace, storage_mode)
-            .ok()
-            .flatten()
-            .and_then(|resolved| resolved.secret);
-
-    if !is_default_key && api_key.is_none() {
-        return None;
-    }
-
-    let auth_config = if is_default_key {
-        auth_config
-    } else {
-        let mut api_key_auth_config = auth_config;
-        api_key_auth_config.preferred_method = vtcode_config::OpenAIPreferredMethod::ApiKey;
-        api_key_auth_config
-    };
-    vtcode_config::resolve_openai_auth(&auth_config, storage_mode, api_key)
+    let api_key_env = api_key_env.unwrap_or(Provider::OpenAI.default_api_key_env());
+    vtcode_config::api_keys::resolve_credential_with_mode("openai", api_key_env, workspace, storage_mode)
         .ok()
-        .map(|resolved| resolved.api_key().to_string())
+        .flatten()
+        .and_then(|resolved| resolved.secret)
 }
 
 fn configured_openai_api_key_env(vt_cfg: Option<&VTCodeConfig>) -> Option<String> {

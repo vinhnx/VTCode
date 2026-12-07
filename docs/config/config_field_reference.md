@@ -195,10 +195,6 @@ python3 scripts/generate_config_field_reference.py
 | `auth.copilot.startup_timeout_secs` | `integer` | no | `20` | - |
 | `auth.copilot.vtcode_tool_allowlist` | `array` | no | `["exec_command", "write_stdin", "apply_patch", "code_search"]` | - |
 | `auth.copilot.vtcode_tool_allowlist[]` | `string` | no | `-` | - |
-| `auth.openai.auto_refresh` | `boolean` | no | `true` | - |
-| `auth.openai.callback_port` | `integer` | no | `1455` | - |
-| `auth.openai.flow_timeout_secs` | `integer` | no | `300` | - |
-| `auth.openai.preferred_method` | `string` | no | `"auto"` | - |
 | `auth.openrouter.auto_refresh` | `boolean` | no | `true` | Whether to automatically refresh tokens |
 | `auth.openrouter.callback_port` | `integer` | no | `8484` | Port for the local callback server |
 | `auth.openrouter.flow_timeout_secs` | `integer` | no | `300` | Timeout in seconds for completing the OAuth browser flow. |
@@ -504,7 +500,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.188.0"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.188.5"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |
@@ -696,7 +692,7 @@ python3 scripts/generate_config_field_reference.py
 | `provider.openai.manual_compaction.instructions` | `null \| string` | no | `-` | Optional custom instructions appended to manual `/compact` requests. |
 | `provider.openai.responses_include` | `array` | no | `-` | Optional Responses API `include` selectors. Example: `["reasoning.encrypted_content"]` for encrypted reasoning continuity. |
 | `provider.openai.responses_include[]` | `string` | no | `-` | - |
-| `provider.openai.responses_store` | `boolean \| null` | no | `-` | Optional Responses API `store` flag. Omitted or `false` sends `store: false`, avoiding server-side application-state retention on Responses-compatible models. Set to `true` to opt into server-side storage on native and compatible OpenAI HTTP Responses routes; ChatGPT subscription routes and `websocket_mode = true` always send `store: false`. Organizations with Zero Data Retention treat `true` as `false` server-side, so this setting cannot override an org-level data-controls policy. |
+| `provider.openai.responses_store` | `boolean \| null` | no | `-` | Optional Responses API `store` flag. Omitted or `false` sends `store: false`, avoiding server-side application-state retention on Responses-compatible models. Set to `true` to opt into server-side storage on native and compatible OpenAI HTTP Responses routes; `websocket_mode = true` always sends `store: false`. Organizations with Zero Data Retention treat `true` as `false` server-side, so this setting cannot override an org-level data-controls policy. |
 | `provider.openai.service_tier` | `OpenAIServiceTier \| null` | no | `-` | Optional native OpenAI `service_tier` request parameter. Leave unset to inherit the Project-level default service tier. Options: "flex", "priority", "ultrafast". "ultrafast" is the fastest tier: supported on `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, and `gpt-6.1-sol`. It costs more and has separate rate limits from Standard and Fast modes (check your organization's limits; Astra defaults 500k/1M/5M TPM and 6.1-sol 1M/4M/40M TPM). Data residency is US-only on 6.2 Astra/Sol, US/global on Astra, and US/EU/global on 6.1-sol. Pairs best with `websocket_mode = true`. |
 | `provider.openai.tool_search.always_available_tools` | `array` | no | `[]` | Tool names that should never be deferred (always available). |
 | `provider.openai.tool_search.always_available_tools[]` | `string` | no | `-` | - |

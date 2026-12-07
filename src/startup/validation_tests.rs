@@ -6,7 +6,6 @@ use std::io::Write;
 use std::path::Path;
 use vtcode_commons::env_lock;
 use vtcode_config::ConfigManager;
-use vtcode_config::OpenAIPreferredMethod;
 use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_core::cli::args::Cli;
 
@@ -638,7 +637,6 @@ async fn missing_codex_sidecar_falls_back_to_openai_and_persists_selection() {
     config.agent.default_model = vtcode_core::config::constants::models::openai::GPT_5_CODEX.to_string();
     config.agent.codex_app_server.command = workspace.join("missing-codex").display().to_string();
     config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
-    config.auth.openai.preferred_method = OpenAIPreferredMethod::ApiKey;
     let config_root = temp.path().join("user-config");
     save_user_config(&config_root, &config);
     env_guard.set_var("VTCODE_CONFIG", &config_root);
@@ -674,17 +672,11 @@ async fn missing_codex_sidecar_falls_back_to_copilot_when_openai_is_unavailable(
     let fake_copilot = workspace.join("copilot");
     write_fake_executable(&fake_copilot);
 
-    // Isolate CODEX_HOME so the Codex auth.json fallback doesn't pick up
-    // a real Codex session from the user's machine during this test.
-    let codex_temp = TempDir::new().expect("temp codex home");
-    env_guard.set_var("CODEX_HOME", codex_temp.path());
-
     let mut config = VTCodeConfig::default();
     config.agent.provider = "codex".to_string();
     config.agent.default_model = vtcode_core::config::constants::models::openai::GPT_5_CODEX.to_string();
     config.agent.codex_app_server.command = workspace.join("missing-codex").display().to_string();
     config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
-    config.auth.openai.preferred_method = OpenAIPreferredMethod::Chatgpt;
     let config_root = temp.path().join("user-config");
     save_user_config(&config_root, &config);
     env_guard.set_var("VTCODE_CONFIG", &config_root);
@@ -710,17 +702,11 @@ async fn missing_codex_sidecar_without_fallback_reports_actionable_error() {
     let temp = TempDir::new().expect("temp dir");
     let workspace = temp.path().to_path_buf();
 
-    // Isolate CODEX_HOME so the Codex auth.json fallback doesn't pick up
-    // a real Codex session from the user's machine during this test.
-    let codex_temp = TempDir::new().expect("temp codex home");
-    env_guard.set_var("CODEX_HOME", codex_temp.path());
-
     let mut config = VTCodeConfig::default();
     config.agent.provider = "codex".to_string();
     config.agent.default_model = vtcode_core::config::constants::models::openai::GPT_5_CODEX.to_string();
     config.agent.codex_app_server.command = workspace.join("missing-codex").display().to_string();
     config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
-    config.auth.openai.preferred_method = OpenAIPreferredMethod::Chatgpt;
     let config_root = temp.path().join("user-config");
     save_user_config(&config_root, &config);
     env_guard.set_var("VTCODE_CONFIG", &config_root);
@@ -739,4 +725,51 @@ async fn missing_codex_sidecar_without_fallback_reports_actionable_error() {
     assert!(message.contains("`$PATH`"));
     assert!(message.contains("[agent.codex_app_server].command"));
     assert!(message.contains("No authenticated fallback provider is available"));
+}
+
+#[tokio::test]
+async fn openai_without_api_key_reports_retired_chatgpt_session() {
+    let env_guard = env_lock::lock();
+    let temp = TempDir::new().expect("temp dir");
+    let workspace = temp.path().join("workspace");
+    fs::create_dir_all(&workspace).expect("workspace dir");
+    let config_root = temp.path().join("user-config");
+    env_guard.set_var("VTCODE_CONFIG", &config_root);
+    env_guard.set_var("VTCODE_HOME", temp.path().join("legacy-home"));
+    env_guard.set_var("VTCODE_DISABLE_KEYRING", "1");
+    env_guard.remove_var("OPENAI_API_KEY");
+
+    let mut config = VTCodeConfig::default();
+    config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
+    let selection = RuntimeModelSelection {
+        model: vtcode_core::config::constants::models::openai::DEFAULT_MODEL.to_string(),
+        provider: "openai".to_string(),
+        api_key_env: "OPENAI_API_KEY".to_string(),
+        model_source: vtcode_core::config::types::ModelSelectionSource::WorkspaceConfig,
+    };
+
+    // Control: no leftover session keeps the ordinary missing-key guidance.
+    let plain = resolve_runtime_provider_auth(&config, &workspace, &selection, false, None)
+        .await
+        .expect_err("missing key must fail");
+    assert!(!plain.to_string().contains("no longer uses its built-in ChatGPT"), "{plain}");
+
+    // A session file left by an older release turns the error into migration guidance.
+    let auth_dir = config_root.join("auth");
+    fs::create_dir_all(&auth_dir).expect("auth dir");
+    fs::write(auth_dir.join("openai_chatgpt.json"), b"{}").expect("legacy session");
+    let retired = resolve_runtime_provider_auth(&config, &workspace, &selection, false, None)
+        .await
+        .expect_err("a retired session must not authenticate");
+    let message = retired.to_string();
+    assert!(message.contains("no longer uses its built-in ChatGPT"), "{message}");
+    assert!(message.contains("vtcode login openai"), "{message}");
+    assert!(message.contains("OPENAI_API_KEY"), "{message}");
+
+    // An API key still wins over the leftover session.
+    env_guard.set_var("OPENAI_API_KEY", "sk-test");
+    let key = resolve_runtime_provider_auth(&config, &workspace, &selection, false, None)
+        .await
+        .expect("api key resolves");
+    assert_eq!(key, "sk-test");
 }

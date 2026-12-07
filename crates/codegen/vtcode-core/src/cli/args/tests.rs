@@ -98,25 +98,20 @@ fn parses_codex_login_device_code_flag() {
         Some(Commands::Login {
             ref provider,
             device_code: true,
-            from_codex: false,
-            unofficial: false
         }) if provider == "codex"
     ));
 }
 
 #[test]
-fn parses_openai_login_unofficial_flag() {
-    let cli = Cli::parse_from(["vtcode", "login", "openai", "--unofficial"]);
-
-    assert!(matches!(
-        cli.command,
-        Some(Commands::Login {
-            ref provider,
-            device_code: false,
-            from_codex: false,
-            unofficial: true
-        }) if provider == "openai"
-    ));
+fn rejects_removed_openai_login_flags() {
+    // The in-process ChatGPT login was removed; its flags must not parse so
+    // stale scripts fail loudly instead of silently changing behavior.
+    for flag in ["--unofficial", "--from-codex"] {
+        let error =
+            Cli::try_parse_from(["vtcode", "login", "openai", flag]).expect_err("removed login flag must be rejected");
+        assert_eq!(error.kind(), clap::error::ErrorKind::UnknownArgument, "{flag}");
+    }
+    assert!(Cli::try_parse_from(["vtcode", "login", "openai"]).is_ok());
 }
 
 #[test]

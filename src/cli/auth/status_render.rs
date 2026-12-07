@@ -28,53 +28,23 @@ pub(super) fn render_openrouter_auth_status(status: AuthStatus, storage_mode: Au
     }
 }
 
-pub(super) fn render_openai_auth_status(
-    status: OpenAIChatGptAuthStatus,
-    _storage_mode: AuthCredentialsStoreMode,
-    overview: &vtcode_config::auth::OpenAICredentialOverview,
-) {
-    use vtcode_config::auth::OpenAIResolvedAuthSource;
-    // Drive the headline from overview.active_source — the same field runtime
-    // resolution uses — so CLI/TUI status never disagrees with actual auth.
-    match overview.active_source {
-        Some(OpenAIResolvedAuthSource::ChatGpt) => match status {
-            OpenAIChatGptAuthStatus::Authenticated { label, age_seconds, expires_in } => {
-                println!("OpenAI: authenticated (ChatGPT)");
-                if let Some(label) = label {
-                    println!("  Label: {label}");
-                }
-                println!("  Session obtained: {}", format_auth_duration(age_seconds));
-                if let Some(expires_in) = expires_in {
-                    println!("  Expires in: {}", format_auth_duration(expires_in));
-                }
-            }
-            OpenAIChatGptAuthStatus::NotAuthenticated => {
-                // active_source says ChatGpt but native status is NotAuthenticated
-                // → this is a Codex fallback session.
-                println!("OpenAI: using Codex auth.json fallback");
-                if let Some(email) = overview.chatgpt_email.as_deref() {
-                    println!("  Account: {email}");
-                }
-                if let Some(plan) = overview.chatgpt_plan.as_deref() {
-                    println!("  Plan: {plan}");
-                }
-                println!("  Run `vtcode login openai` for a VT Code session with full auto-refresh support.");
-            }
-        },
-        Some(OpenAIResolvedAuthSource::ApiKey) => {
-            println!("OpenAI: using configured API key");
-        }
-        None => {
-            println!("OpenAI: not authenticated");
-            println!("  Run `vtcode login openai` to authenticate with your ChatGPT subscription.");
-        }
+pub(super) fn render_openai_auth_status(vt_cfg: Option<&VTCodeConfig>) {
+    let api_key_configured = vtcode_core::config::api_keys::get_api_key_with_mode(
+        OPENAI_PROVIDER,
+        &ApiKeySources::default(),
+        credential_storage_mode(vt_cfg),
+    )
+    .is_ok();
+    if api_key_configured {
+        println!("OpenAI: using configured API key");
+    } else {
+        println!("OpenAI: no API key configured");
+        println!("  Set OPENAI_API_KEY or run `vtcode secret add openai`.");
     }
-    // Show dual-credential notice when both sources are available.
-    if let Some(notice) = &overview.notice {
-        println!("  Note: {notice}");
-    }
-    if let Some(rec) = &overview.recommendation {
-        println!("  {rec}");
+    println!("  ChatGPT plan: run `vtcode login openai` (official Codex sidecar).");
+    if vtcode_auth::legacy_openai_chatgpt_session_present() {
+        println!("  A ChatGPT session from an older VT Code release is stored but no longer used.");
+        println!("  Run `vtcode logout openai` to delete it.");
     }
 }
 
