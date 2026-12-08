@@ -117,7 +117,12 @@ impl LocalReadinessError {
 }
 
 pub(crate) fn is_cloud_ollama_model(model: &str) -> bool {
-    model.contains(":cloud") || model.contains("-cloud")
+    // Ollama cloud tags are suffixes (`:cloud`, `-cloud`); a substring match
+    // would misclassify local models like `my-cloud-llama:8b`.
+    let lower = model.to_ascii_lowercase();
+    lower.ends_with(":cloud")
+        || lower.ends_with("-cloud")
+        || lower.rsplit_once(':').is_some_and(|(name, _tag)| name.ends_with("-cloud"))
 }
 
 /// Resolve the model that should actually be used for the request.
@@ -247,7 +252,10 @@ mod tests {
     fn cloud_ollama_models_bypass_check() {
         assert!(is_cloud_ollama_model("deepseek-flash:cloud"));
         assert!(is_cloud_ollama_model("glm-5.2-cloud"));
+        assert!(is_cloud_ollama_model("glm-5.2-cloud:latest"));
         assert!(!is_cloud_ollama_model("gpt-oss:20b"));
+        assert!(!is_cloud_ollama_model("my-cloud-llama:8b"));
+        assert!(!is_cloud_ollama_model("inkling-2-mini:26b-a5b"));
     }
 
     #[tokio::test]

@@ -10,7 +10,7 @@
 #   docs/screenshots/*.png=600_000
 
 # Keep changelog history available while capping growth.
-CHANGELOG.md=1_200_000
+CHANGELOG.md=1_250_000
 
 # Vendored simdutf C++ port (patched dependency); pinned upstream source.
 patches/simdutf/cpp/simdutf.cpp=3_000_000

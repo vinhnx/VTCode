@@ -24,7 +24,7 @@ use super::model_presets::{
 use crate::config::models::{ModelId, Provider};
 use crate::llm::providers::{
     MergeCatalogAvailability, MergeCatalogFilters, MergeCatalogModel, MergeGatewayCatalogClient,
-    llamacpp::fetch_llamacpp_models,
+    llamacpp::fetch_llamacpp_models, ollama::fetch_ollama_models,
 };
 use vtcode_commons::VtCodePaths;
 use vtcode_config::constants::{env_vars, models, urls};
@@ -350,44 +350,32 @@ impl ModelsManager {
 
     /// Fetch models from Ollama API
     async fn fetch_ollama_models(&self) -> anyhow::Result<Vec<ModelInfo>> {
-        // Localhost metadata fetch: a short total budget plus the installed
-        // connect default, so a stalled Ollama server cannot hang discovery.
-        let client = vtcode_commons::http::create_client_with_timeout(Duration::from_secs(5));
-        let resp = client.get("http://localhost:11434/api/tags").send().await?;
-
-        if !resp.status().is_success() {
-            return Err(anyhow::anyhow!("Ollama API returned {}", resp.status()));
-        }
-
-        let json: serde_json::Value = resp.json().await?;
-        let mut models = Vec::new();
-
-        if let Some(ollama_models) = json.get("models").and_then(|m| m.as_array()) {
-            for m in ollama_models {
-                if let Some(name) = m.get("name").and_then(|s| s.as_str()) {
-                    models.push(ModelInfo {
-                        slug: name.to_string(),
-                        display_name: format!("{name} (Ollama)"),
-                        description: format!("Ollama model: {name}"),
-                        provider: Provider::Ollama,
-                        default_reasoning_level: crate::config::types::ReasoningEffortLevel::Medium,
-                        supported_reasoning_levels: vec![],
-                        context_window: Some(32_000), // Default for most Ollama models
-                        supports_tool_use: true,
-                        supports_streaming: true,
-                        supports_vision: false,
-                        supports_structured_output: false,
-                        supports_reasoning: false,
-                        max_output_tokens: None,
-                        priority: 100,
-                        visibility: "list".to_string(),
-                        supported_in_api: true,
-                        upgrade: None,
-                    });
-                }
-            }
-        }
-
+        // Delegate to the shared Ollama fetcher so endpoint resolution
+        // (OLLAMA_BASE_URL) and the loopback credential policy have exactly
+        // one owner, matching llama.cpp discovery above.
+        let names = fetch_ollama_models(None).await?;
+        let models = names
+            .into_iter()
+            .map(|name| ModelInfo {
+                slug: name.clone(),
+                display_name: format!("{name} (Ollama)"),
+                description: format!("Ollama model: {name}"),
+                provider: Provider::Ollama,
+                default_reasoning_level: crate::config::types::ReasoningEffortLevel::Medium,
+                supported_reasoning_levels: vec![],
+                context_window: Some(32_000), // Default for most Ollama models
+                supports_tool_use: true,
+                supports_streaming: true,
+                supports_vision: false,
+                supports_structured_output: false,
+                supports_reasoning: false,
+                max_output_tokens: None,
+                priority: 100,
+                visibility: "list".to_string(),
+                supported_in_api: true,
+                upgrade: None,
+            })
+            .collect();
         Ok(models)
     }
 

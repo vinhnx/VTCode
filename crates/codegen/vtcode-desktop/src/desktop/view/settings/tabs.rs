@@ -77,8 +77,6 @@ impl SettingsTab {
             Self::Accessibility => "app.settings.tab.accessibility",
             Self::Shortcuts => "app.settings.tab.shortcuts",
             Self::Connections => "app.settings.tab.connections",
-            // LocalModels resolves to an English literal in `label()` until
-            // every locale has a translation; this key is documentation only.
             Self::LocalModels => "app.settings.tab.local_models",
             Self::Notifications => "app.settings.tab.notifications",
             Self::Storage => "app.settings.tab.storage",
@@ -88,11 +86,6 @@ impl SettingsTab {
     }
 
     pub(in crate::desktop::view) fn label(self) -> String {
-        // New strings stay English literals until every locale has a native
-        // translation; see the desktop crate guidance.
-        if self == Self::LocalModels {
-            return "Local Models".to_string();
-        }
         rust_i18n::t!(self.label_key()).to_string()
     }
 
