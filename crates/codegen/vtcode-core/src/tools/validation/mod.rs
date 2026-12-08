@@ -1,9 +1,112 @@
 pub mod commands;
 pub mod paths;
 
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock, RwLock};
+
 use jsonschema::ValidationError;
 use jsonschema::error::{TypeKind, ValidationErrorKind};
 use serde_json::Value;
+
+/// Whether a branch schema itself admits `null` via its declared `type`.
+fn branch_type_allows_null(schema: &Value) -> bool {
+    match schema.get("type") {
+        Some(Value::String(schema_type)) => schema_type == "null",
+        Some(Value::Array(types)) => types.iter().any(|schema_type| schema_type.as_str() == Some("null")),
+        _ => false,
+    }
+}
+
+/// Whether `schema` positively forbids `null`.
+///
+/// True only when a non-null `type` is declared (single, or an array with no
+/// `"null"` entry) and no `anyOf`/`oneOf` branch, `enum` entry, or `const`
+/// admits `null`. Schemas without a declared type stay conservative: a
+/// missing `type` admits any JSON value, including `null`, so the value is
+/// kept untouched.
+pub(crate) fn schema_forbids_null(schema: &Value) -> bool {
+    // `$ref`/`allOf`/`$defs` at any depth can hide a nullable definition
+    // this shallow scan cannot see; stay conservative and keep explicit
+    // nulls (they may mean "clear") rather than deleting them.
+    fn contains_opaque_refs(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => {
+                map.keys().any(|key| matches!(key.as_str(), "$ref" | "allOf" | "$defs"))
+                    || map.values().any(contains_opaque_refs)
+            }
+            Value::Array(items) => items.iter().any(contains_opaque_refs),
+            _ => false,
+        }
+    }
+    if contains_opaque_refs(schema) {
+        return false;
+    }
+    if schema
+        .get("enum")
+        .and_then(Value::as_array)
+        .is_some_and(|options| options.iter().any(Value::is_null))
+    {
+        return false;
+    }
+    if schema.get("const").is_some_and(Value::is_null) {
+        return false;
+    }
+    let type_forbids_null = match schema.get("type") {
+        Some(Value::String(schema_type)) => schema_type != "null",
+        Some(Value::Array(types)) => {
+            let declared: Vec<&str> = types.iter().filter_map(Value::as_str).collect();
+            !declared.is_empty() && declared.iter().all(|schema_type| *schema_type != "null")
+        }
+        _ => return false,
+    };
+    let combinator_allows_null = ["anyOf", "oneOf"].iter().any(|keyword| {
+        schema
+            .get(*keyword)
+            .and_then(Value::as_array)
+            .is_some_and(|branches| branches.iter().any(branch_type_allows_null))
+    });
+    type_forbids_null && !combinator_allows_null
+}
+
+/// Upper bound on cached compiled validators. Tool schemas are static per
+/// registration (plus the two planning-sensitive task-tracker shapes), so
+/// the working set is small; the bound only guards against unbounded growth
+/// from dynamically generated schemas.
+const MAX_CACHED_VALIDATORS: usize = 256;
+
+/// Compiled-validator cache keyed by the serialized schema.
+///
+/// Preflight runs on every model tool call, and recompiling the JSON Schema
+/// graph per call dominates validation cost for the common case of distinct
+/// arguments against a stable schema. Invalid schemas are never cached:
+/// compilation errors recompute each time so the caller still surfaces the
+/// schema error. A poisoned lock degrades to uncached compilation rather
+/// than failing validation.
+pub(crate) fn validator_for_cached(schema: &Value) -> Result<Arc<jsonschema::Validator>, ValidationError<'static>> {
+    static VALIDATOR_CACHE: OnceLock<RwLock<HashMap<String, Arc<jsonschema::Validator>>>> = OnceLock::new();
+    let cache = VALIDATOR_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+
+    // `Value` serialization is infallible in practice; on the unexpected
+    // error path, compile without caching instead of keying on a fallback.
+    let Ok(key) = serde_json::to_string(schema) else {
+        return jsonschema::validator_for(schema).map(Arc::new);
+    };
+
+    if let Ok(readable) = cache.read()
+        && let Some(cached) = readable.get(&key)
+    {
+        return Ok(cached.clone());
+    }
+
+    let compiled = Arc::new(jsonschema::validator_for(schema)?);
+    if let Ok(mut writable) = cache.write() {
+        if writable.len() >= MAX_CACHED_VALIDATORS && !writable.contains_key(&key) {
+            writable.clear();
+        }
+        writable.insert(key, compiled.clone());
+    }
+    Ok(compiled)
+}
 
 /// Extract a condensed representation of a JSON Schema for error hints.
 ///
@@ -39,10 +142,20 @@ pub fn condensed_schema_hint(schema: &Value) -> Option<Value> {
             _ => type_str,
         };
 
-        let bounds = [("min", def.get("minimum")), ("max", def.get("maximum"))]
-            .into_iter()
-            .filter_map(|(label, value)| value.map(|value| format!("{label}={value}")))
-            .collect::<Vec<_>>();
+        let bounds = [
+            ("min", def.get("minimum")),
+            ("max", def.get("maximum")),
+            ("exclusive_min", def.get("exclusiveMinimum").filter(|value| value.is_number())),
+            ("exclusive_max", def.get("exclusiveMaximum").filter(|value| value.is_number())),
+            ("multiple_of", def.get("multipleOf")),
+            ("min_length", def.get("minLength")),
+            ("max_length", def.get("maxLength")),
+            ("min_items", def.get("minItems")),
+            ("max_items", def.get("maxItems")),
+        ]
+        .into_iter()
+        .filter_map(|(label, value)| value.map(|value| format!("{label}={value}")))
+        .collect::<Vec<_>>();
         if !bounds.is_empty() {
             if rendered.ends_with(')') {
                 rendered.pop();
@@ -146,6 +259,62 @@ pub fn describe_jsonschema_error(err: &ValidationError<'_>) -> String {
         }
         ValidationErrorKind::FalseSchema => {
             format!("field '{path_label}' value {value_str} is not allowed here (schema {schema_path} disallows it)")
+        }
+        ValidationErrorKind::Minimum { limit } => {
+            format!(
+                "field '{path_label}' value {value_str} is below the minimum of {limit} (schema {schema_path}); increase it and retry"
+            )
+        }
+        ValidationErrorKind::Maximum { limit } => {
+            format!(
+                "field '{path_label}' value {value_str} is above the maximum of {limit} (schema {schema_path}); decrease it and retry"
+            )
+        }
+        ValidationErrorKind::ExclusiveMinimum { limit } => {
+            format!(
+                "field '{path_label}' value {value_str} must be greater than the exclusive minimum of {limit} (schema {schema_path}); increase it and retry"
+            )
+        }
+        ValidationErrorKind::ExclusiveMaximum { limit } => {
+            format!(
+                "field '{path_label}' value {value_str} must be less than the exclusive maximum of {limit} (schema {schema_path}); decrease it and retry"
+            )
+        }
+        ValidationErrorKind::MultipleOf { multiple_of } => {
+            format!(
+                "field '{path_label}' value {value_str} must be a multiple of {multiple_of} (schema {schema_path}); adjust it and retry"
+            )
+        }
+        ValidationErrorKind::MinLength { limit } => {
+            format!(
+                "field '{path_label}' value {value_str} must have at least {limit} characters (schema {schema_path}); lengthen it and retry"
+            )
+        }
+        ValidationErrorKind::MaxLength { limit } => {
+            format!(
+                "field '{path_label}' value {value_str} must have at most {limit} characters (schema {schema_path}); shorten it and retry"
+            )
+        }
+        ValidationErrorKind::MinItems { limit } => {
+            format!(
+                "field '{path_label}' must contain at least {limit} items (schema {schema_path}); add more items and retry"
+            )
+        }
+        ValidationErrorKind::MaxItems { limit } => {
+            format!(
+                "field '{path_label}' must contain at most {limit} items (schema {schema_path}); remove items and retry"
+            )
+        }
+        ValidationErrorKind::UniqueItems => {
+            format!(
+                "field '{path_label}' must not contain duplicate items (schema {schema_path}); remove duplicates and retry"
+            )
+        }
+        ValidationErrorKind::Pattern { pattern } => {
+            let pattern = truncate_for_error(pattern, 200);
+            format!(
+                "field '{path_label}' value {value_str} does not match the required pattern '{pattern}' (schema {schema_path}); fix the format and retry"
+            )
         }
         _ => {
             // Fall back to the validator's own message plus the schema location
@@ -406,5 +575,97 @@ mod tests {
         let combined = errors.iter().map(describe_jsonschema_error).collect::<Vec<_>>().join("; ");
         assert!(combined.contains("does not match any allowed shape"), "msg was: {combined}");
         assert!(combined.contains("variant 1"), "msg was: {combined}");
+    }
+
+    #[test]
+    fn length_and_array_bounds_are_included_in_schema_hint() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "minLength": 2, "maxLength": 8},
+                "tags": {"type": "array", "minItems": 1, "maxItems": 3},
+                "score": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 10, "multipleOf": 0.5}
+            }
+        });
+
+        let hint = condensed_schema_hint(&schema).expect("object schema should produce a hint");
+        let name = hint["properties"]["name"].as_str().expect("name hint is a string");
+        assert!(name.contains("min_length=2"), "name hint was: {name}");
+        assert!(name.contains("max_length=8"), "name hint was: {name}");
+        let tags = hint["properties"]["tags"].as_str().expect("tags hint is a string");
+        assert!(tags.contains("min_items=1"), "tags hint was: {tags}");
+        assert!(tags.contains("max_items=3"), "tags hint was: {tags}");
+        let score = hint["properties"]["score"].as_str().expect("score hint is a string");
+        assert!(score.contains("exclusive_min=0"), "score hint was: {score}");
+        assert!(score.contains("exclusive_max=10"), "score hint was: {score}");
+        assert!(score.contains("multiple_of=0.5"), "score hint was: {score}");
+    }
+
+    #[test]
+    fn bounds_unique_and_pattern_errors_name_field_and_limit() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "minimum": 2, "maximum": 5},
+                "tags": {"type": "array", "minItems": 2, "uniqueItems": true},
+                "code": {"type": "string", "pattern": "^[A-Z]+$"}
+            }
+        });
+        let validator = jsonschema::validator_for(&schema).expect("schema is valid");
+        let describe_first = |instance: &Value| {
+            validator
+                .iter_errors(instance)
+                .next()
+                .map(|error| describe_jsonschema_error(&error))
+                .expect("instance must violate the schema")
+        };
+
+        let below = describe_first(&json!({"count": 1}));
+        assert!(below.contains("field '/count'"), "msg was: {below}");
+        assert!(below.contains("below the minimum of 2"), "msg was: {below}");
+
+        let above = describe_first(&json!({"count": 9}));
+        assert!(above.contains("field '/count'"), "msg was: {above}");
+        assert!(above.contains("above the maximum of 5"), "msg was: {above}");
+
+        let too_few = describe_first(&json!({"tags": ["a"]}));
+        assert!(too_few.contains("field '/tags'"), "msg was: {too_few}");
+        assert!(too_few.contains("at least 2 items"), "msg was: {too_few}");
+
+        let duplicates = describe_first(&json!({"tags": ["a", "a"]}));
+        assert!(duplicates.contains("duplicate"), "msg was: {duplicates}");
+
+        let pattern = describe_first(&json!({"code": "abc"}));
+        assert!(pattern.contains("field '/code'"), "msg was: {pattern}");
+        assert!(pattern.contains("^[A-Z]+$"), "msg was: {pattern}");
+    }
+
+    #[test]
+    fn schema_forbids_null_truth_table() {
+        assert!(schema_forbids_null(&json!({"type": "integer"})));
+        assert!(schema_forbids_null(&json!({"type": ["integer", "string"]})));
+        assert!(!schema_forbids_null(&json!({"type": "null"})));
+        assert!(!schema_forbids_null(&json!({"type": ["integer", "null"]})));
+        assert!(!schema_forbids_null(&json!({})));
+        assert!(!schema_forbids_null(&json!({"minimum": 1})));
+        assert!(!schema_forbids_null(&json!({"type": "string", "enum": ["a", null]})));
+        assert!(!schema_forbids_null(&json!({"type": "integer", "anyOf": [{"type": "null"}]})));
+        assert!(!schema_forbids_null(&json!({"type": "integer", "const": null})));
+    }
+
+    #[test]
+    fn validator_cache_reuses_compiled_validator_for_equal_schemas() {
+        let schema = json!({"type": "object", "properties": {"n": {"type": "integer", "minimum": 1}}});
+        let first = validator_for_cached(&schema).expect("valid schema compiles");
+        let second = validator_for_cached(&schema.clone()).expect("equal schema hits the cache");
+        assert!(Arc::ptr_eq(&first, &second), "equal schemas must share one compiled validator");
+
+        let other_schema = json!({"type": "object", "properties": {"s": {"type": "string"}}});
+        let other = validator_for_cached(&other_schema).expect("distinct valid schema compiles");
+        assert!(!Arc::ptr_eq(&first, &other), "distinct schemas must not share a validator");
+
+        let invalid = json!({"type": "object", "properties": {"n": {"type": "bogus-type"}}});
+        assert!(validator_for_cached(&invalid).is_err(), "invalid schemas must error, not cache");
+        assert!(validator_for_cached(&invalid).is_err(), "invalid schemas must error on every call");
     }
 }

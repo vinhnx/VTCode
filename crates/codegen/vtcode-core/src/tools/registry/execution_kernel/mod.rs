@@ -8,7 +8,7 @@ use crate::tools::apply_patch::{UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV, effective_ma
 use crate::tools::error_messages::agent_execution;
 use crate::tools::registry::ToolCatalogSource;
 use crate::tools::tool_intent::ToolIntent;
-use crate::tools::validation::{commands, condensed_schema_hint, paths};
+use crate::tools::validation::{commands, condensed_schema_hint, paths, schema_forbids_null, validator_for_cached};
 use crate::utils::tool_name_parsing::MCP_QUALIFIED_TOOL_PREFIX;
 
 use super::ToolRegistry;
@@ -175,7 +175,33 @@ fn normalize_schema_aliases_in_place(value: &mut Value, schema: &Value) -> bool 
         && let Some(properties) = schema_object.get("properties").and_then(Value::as_object)
     {
         changed |= normalize_description_alias(object, properties);
+        let required = schema_object.get("required").and_then(Value::as_array);
+        // Called only behind the is-null short-circuit below, so the scan
+        // never runs for the overwhelmingly common non-null property.
+        let is_required = |property_name: &String| {
+            required.is_some_and(|required| required.iter().any(|entry| entry.as_str() == Some(property_name.as_str())))
+        };
+        let mut null_removals: Vec<String> = Vec::new();
         for (property_name, property_schema) in properties {
+            // Repair the "null where a typed value belongs" corruption class:
+            // providers that do not enforce schemas return HTTP 200 with
+            // `null` for typed fields. For an *optional* property whose
+            // schema forbids null, dropping the key restores the absent
+            // reading every handler already implements via `Option` access.
+            // Required properties keep their null so the required-arg check
+            // still fails them, nullable schemas keep explicit nulls (they
+            // may mean "clear"), and the output-budget field is skipped
+            // because its dedicated strict validator owns it (see the
+            // coercion skip below).
+            let property_is_null = object.get(property_name).is_some_and(Value::is_null);
+            if property_is_null
+                && property_name != vtcode_utility_tool_specs::MAX_OUTPUT_TOKENS_FIELD
+                && !is_required(property_name)
+                && schema_forbids_null(property_schema)
+            {
+                null_removals.push(property_name.clone());
+                continue;
+            }
             if let Some(property_value) = object.get_mut(property_name) {
                 // Coerce string-encoded JSON into the schema-declared type before
                 // recursing, so nested alias/type normalization sees the real value.
@@ -188,6 +214,10 @@ fn normalize_schema_aliases_in_place(value: &mut Value, schema: &Value) -> bool 
                 }
                 changed |= normalize_schema_aliases_in_place(property_value, property_schema);
             }
+        }
+        for property_name in null_removals {
+            object.remove(&property_name);
+            changed = true;
         }
     }
 
@@ -741,7 +771,7 @@ pub(super) fn preflight_validate_resolved_call(
     }
     let schema_validation_args = crate::tools::output_limits::args_without_output_metadata(validation_args.as_ref());
     if let Some(schema) = effective_parameter_schema.as_ref() {
-        let error_msg = match jsonschema::validator_for(schema) {
+        let error_msg = match validator_for_cached(schema) {
             Ok(validator) => validator
                 .iter_errors(&schema_validation_args)
                 .map(|error| crate::tools::validation::describe_jsonschema_error(&error))

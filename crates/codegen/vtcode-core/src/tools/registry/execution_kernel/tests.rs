@@ -276,6 +276,76 @@ async fn preflight_does_not_coerce_max_output_tokens_string() {
             .expect_err("max_output_tokens string must remain rejected");
     assert!(error.to_string().contains("max_output_tokens must be an integer"));
 }
+
+// --- null-for-optional repair ----------------------------------------------
+//
+// Providers that return HTTP 200 without enforcing the schema commonly emit
+// `null` for typed fields (e.g. an integer budget). For optional properties
+// whose schema forbids null, normalization drops the key so the handler
+// reads the same absent value it implements for omitted arguments. Required
+// properties, explicitly nullable schemas, untyped schemas, and the
+// dedicated-validated output-budget field keep their nulls.
+
+#[test]
+fn normalize_strips_null_only_for_optional_typed_properties() {
+    let schema = json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "name": {"type": "string"},
+            "count": {"type": "integer"},
+            "ratio": {"type": "number", "minimum": 0},
+            "limit": {"type": ["integer", "null"]},
+            "mode": {"type": "string", "enum": ["a", null]},
+            "window": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+            "max_output_tokens": {"type": "integer"},
+            "anything": {"description": "free-form"},
+            "outer": {
+                "type": "object",
+                "properties": {"inner": {"type": "integer"}}
+            }
+        }
+    });
+    let args = json!({
+        "name": null,
+        "count": null,
+        "ratio": null,
+        "limit": null,
+        "mode": null,
+        "window": null,
+        "max_output_tokens": null,
+        "anything": null,
+        "outer": {"inner": null}
+    });
+    let normalized =
+        normalize_tool_args(tool_names::CODE_SEARCH, &args, Some(&schema)).expect("null repair must normalize");
+    // Optional + typed + null-forbidding: key dropped (absent reading).
+    assert!(normalized.get("count").is_none(), "count: {normalized}");
+    assert!(normalized.get("ratio").is_none(), "ratio: {normalized}");
+    assert_eq!(normalized["outer"], json!({}), "nested optional null must strip: {normalized}");
+    // Required, nullable, enum-null, untyped, and dedicated-validated nulls stay.
+    for key in ["name", "limit", "mode", "window", "max_output_tokens", "anything"] {
+        assert_eq!(normalized[key], Value::Null, "{key} must keep explicit null: {normalized}");
+    }
+}
+
+#[tokio::test]
+async fn preflight_repairs_null_optionals_and_still_rejects_null_required() {
+    let (_temp, registry) = new_test_registry().await;
+    let outcome = preflight_validate_call(
+        &registry,
+        tool_names::CODE_SEARCH,
+        &json!({"query": "turn_loop", "max_results": null, "result_types": null}),
+    )
+    .expect("null optionals should be repaired to absent and pass preflight");
+    assert!(outcome.effective_args.get("max_results").is_none(), "args: {}", outcome.effective_args);
+    assert!(outcome.effective_args.get("result_types").is_none(), "args: {}", outcome.effective_args);
+
+    let required_null = preflight_validate_call(&registry, tool_names::CODE_SEARCH, &json!({"query": null}))
+        .expect_err("a null required query must keep failing");
+    assert!(required_null.to_string().contains("query"), "msg: {required_null}");
+}
+
 #[test]
 fn patch_action_within_limit_is_allowed() {
     let mut failures = Vec::new();
