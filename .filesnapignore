@@ -1,0 +1,5 @@
+# Cargo target directory used by local worktree builds. filesnap's built-in
+# churn list skips `target/` but not alternate target dirs, so without this
+# rule the recency scan descends into gigabytes of binaries and every turn's
+# checkpoint warns about oversized drops.
+/target-wt/
