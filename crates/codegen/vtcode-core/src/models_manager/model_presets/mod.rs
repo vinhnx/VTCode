@@ -545,7 +545,7 @@ mod tests {
     #[test]
     fn meta_presets_keep_standard_default_and_contributor_opt_in() {
         let presets = presets::meta_presets();
-        assert_eq!(presets.len(), 5);
+        assert_eq!(presets.len(), 6);
 
         let default = presets.iter().find(|preset| preset.is_default).expect("Meta default preset");
         assert_eq!(default.model, "muse-spark-1.3");
@@ -558,6 +558,12 @@ mod tests {
             .expect("Meta Ember preset");
         assert_eq!(ember.context_window, Some(1_048_576));
         assert!(!ember.is_default);
+        let ember11 = presets
+            .iter()
+            .find(|preset| preset.model == "muse-ember-1.1")
+            .expect("Meta Ember 1.1 preset");
+        assert_eq!(ember11.context_window, Some(1_048_576));
+        assert!(!ember11.is_default);
         assert!(
             presets
                 .iter()

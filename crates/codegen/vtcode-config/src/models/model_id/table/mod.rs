@@ -250,6 +250,12 @@ model_id_table! {
         display: "Muse Wonder Full 1.0 (Meta AI)",
         description: "Meta's most advanced Muse Wonder Full model for critical workflows with SOTA agentic and coding performance",
     },
+    MetaMuseEmber11 {
+        provider: Meta,
+        id: models::meta::MUSE_EMBER_1_1,
+        display: "Muse Ember 1.1 (Meta AI)",
+        description: "Official Meta AI Muse Ember 1.1 efficient execution model for high-volume sub-agent tasks, tool calls, routing, and long-context multimodal work with always-on reasoning; improved agents, coding, and multimodal work over Muse Ember 1.0",
+    },
     MetaMuseEmber10 { provider: Meta, id: models::meta::MUSE_EMBER_1_0, parse: [models::meta::MUSE_EMBER_1_0], display: "Muse Ember 1.0 (Meta AI)", description: "Official Meta AI Muse Ember efficient execution model for high-volume sub-agent tasks, tool calls, routing, and long-context multimodal work with always-on reasoning" },
     // NVIDIA NIM models
     NvidiaNemotron3Ultra550bA55b {

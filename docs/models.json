@@ -2428,6 +2428,46 @@
           "max"
         ]
       },
+      "muse-ember-1.1": {
+        "id": "muse-ember-1.1",
+        "name": "Muse Ember 1.1",
+        "description": "Meta's efficient Muse Ember 1.1 execution model for high-volume sub-agent tasks, tool calls, routing, and long-context multimodal work; improved agents, coding, and multimodal work over Muse Ember 1.0 with no long-context premium.",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image",
+            "video",
+            "audio",
+            "pdf"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1048576,
+        "max_output_tokens": 524288,
+        "capabilities": {
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": true,
+          "thinking": true
+        },
+        "cost": {
+          "input": 7e-08,
+          "output": 3.5e-07,
+          "cache_read": 2e-09
+        },
+        "reasoning_efforts": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
       "muse-ember-1.0": {
         "id": "muse-ember-1.0",
         "name": "Muse Ember 1.0",

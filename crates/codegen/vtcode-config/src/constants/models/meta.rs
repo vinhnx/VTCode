@@ -8,6 +8,8 @@ pub const MUSE_SPARK_1_3_CONTRIBUTOR: &str = "muse-spark-1.3-contributor";
 pub const MUSE_WONDER_1_0: &str = "muse-wonder-1.0";
 /// Meta Muse Wonder Full 1.0 (Muse Code subscription only).
 pub const MUSE_WONDER_FULL_1_0: &str = "muse-wonder-full-1.0";
+/// Meta Muse Ember 1.1.
+pub const MUSE_EMBER_1_1: &str = "muse-ember-1.1";
 /// Meta Muse Ember 1.0.
 pub const MUSE_EMBER_1_0: &str = "muse-ember-1.0";
 
@@ -20,6 +22,7 @@ pub const SUPPORTED_MODELS: &[&str] = &[
     MUSE_SPARK_1_3_CONTRIBUTOR,
     MUSE_WONDER_1_0,
     MUSE_WONDER_FULL_1_0,
+    MUSE_EMBER_1_1,
     MUSE_EMBER_1_0,
 ];
 

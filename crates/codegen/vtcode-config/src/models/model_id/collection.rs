@@ -56,6 +56,7 @@ impl ModelId {
             ModelId::MetaMuseSpark13Contributor,
             ModelId::MetaMuseWonder10,
             ModelId::MetaMuseWonderFull10,
+            ModelId::MetaMuseEmber11,
             ModelId::MetaMuseEmber10,
             // NVIDIA NIM models
             ModelId::NvidiaNemotron3Ultra550bA55b,

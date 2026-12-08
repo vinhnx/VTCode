@@ -113,6 +113,8 @@ pub enum ModelId {
     MetaMuseWonder10,
     /// Meta Muse Wonder Full 1.0 - Most advanced Meta model for critical workflows (Muse Code subscription)
     MetaMuseWonderFull10,
+    /// Meta Muse Ember 1.1 - Efficient execution model for high-volume sub-agent tasks, tool calls, and routing; improved agents, coding, and multimodal work over 1.0
+    MetaMuseEmber11,
     /// Meta Muse Ember 1.0 - Efficient execution model for high-volume sub-agent tasks, tool calls, and routing
     MetaMuseEmber10,
 

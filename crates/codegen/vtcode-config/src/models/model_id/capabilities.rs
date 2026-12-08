@@ -294,6 +294,7 @@ impl ModelId {
                 | ModelId::DeepSeekFlash
                 | ModelId::OllamaDeepSeekV41FlashCloud
                 | ModelId::MergeGatewayDeepseekFlash
+                | ModelId::MetaMuseEmber11
                 | ModelId::MetaMuseEmber10
                 | ModelId::MergeGatewayMinimaxH3
                 | ModelId::MiMoV26Flash
@@ -466,6 +467,7 @@ impl ModelId {
             ModelId::OllamaMuseSparkOpenCloud => "Muse-Spark-Open",
             ModelId::MetaMuseWonder10 => "Muse-Wonder-1.0",
             ModelId::MetaMuseWonderFull10 => "Muse-Wonder-Full-1.0",
+            ModelId::MetaMuseEmber11 => "Muse-Ember-1.1",
             ModelId::MetaMuseEmber10 => "Muse-Ember-1.0",
             // Z.AI generations
             ModelId::ZaiGlm53

@@ -656,6 +656,12 @@ mod tests {
         assert_eq!(resolved.provider, Provider::Meta);
         assert!(resolved.known_model());
         assert!(resolved.reasoning_supported());
+        assert_eq!(heuristic_provider_from_model("muse-ember-1.1"), Some(Provider::Meta));
+        let resolved11 =
+            ModelResolver::resolve(None, "muse-ember-1.1", &[], None).expect("official Meta Ember 1.1 model");
+        assert_eq!(resolved11.provider, Provider::Meta);
+        assert!(resolved11.known_model());
+        assert!(resolved11.reasoning_supported());
     }
 
     #[test]

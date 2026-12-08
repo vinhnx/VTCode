@@ -47,6 +47,12 @@ pub(crate) fn meta_presets() -> Vec<ModelPreset> {
             false,
         ),
         (
+            models::meta::MUSE_EMBER_1_1,
+            "Muse Ember 1.1 (Meta AI)",
+            "Official Meta AI efficient execution model for high-volume sub-agent tasks, tool calls, routing, and long-context multimodal work with always-on reasoning; improved agents, coding, and multimodal work over Muse Ember 1.0",
+            false,
+        ),
+        (
             models::meta::MUSE_EMBER_1_0,
             "Muse Ember 1.0 (Meta AI)",
             "Official Meta AI efficient execution model for high-volume sub-agent tasks, tool calls, routing, and long-context multimodal work with always-on reasoning",
