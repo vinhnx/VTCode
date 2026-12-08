@@ -186,7 +186,13 @@ fn plan_delivery(record: &mut ChildRecord, prompt: &str, interrupt: bool) -> Del
     // to it then would never be consumed.
     if record.status.is_terminal() {
         record.status = SubagentStatus::Queued;
-        record.queued_prompts.push_back(prompt.to_owned());
+        // Interrupt input keeps its priority until the relaunch dequeues it,
+        // so a later interrupt sent before then still runs after it.
+        if interrupt {
+            record.live.queue_priority(&mut record.queued_prompts, prompt.to_owned());
+        } else {
+            record.queued_prompts.push_back(prompt.to_owned());
+        }
         return DeliveryStep::Restart(SendInputDelivery::Started);
     }
 

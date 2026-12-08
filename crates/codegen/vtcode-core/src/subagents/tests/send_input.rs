@@ -327,6 +327,44 @@ async fn interrupts_run_in_arrival_order_and_later_input_queues_behind_them() {
     controller.close("worker").await.ok();
 }
 
+#[tokio::test]
+async fn interrupt_to_a_finished_child_keeps_priority_until_its_relaunch_dequeues_it() {
+    let root = TempDir::new().unwrap();
+    let controller = controller(&root).await;
+    // Hold every slot so the relaunch is refused instead of running a provider.
+    let _slots = Arc::clone(&controller.admission)
+        .try_acquire_many_owned(controller.admission.available_permits() as u32)
+        .unwrap();
+    let child = test_child_record(
+        "worker",
+        "worker-session",
+        "parent-session",
+        &default_spec(),
+        SubagentStatus::Completed,
+        1,
+        None,
+    );
+    controller.state.write().await.children.insert("worker".into(), child);
+
+    let error = controller
+        .send_input(SendInputRequest {
+            interrupt: true,
+            ..SendInputRequest::to("worker", "first interrupt")
+        })
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("concurrency limit"), "relaunch was attempted: {error:#}");
+
+    // A second interrupt that lands before the relaunch dequeues the first.
+    let mut state = controller.state.write().await;
+    let record = state.children.get_mut("worker").unwrap();
+    record.queued_prompts.push_back("plain".into());
+    record
+        .live
+        .queue_priority(&mut record.queued_prompts, "second interrupt".into());
+    assert_eq!(queue_of(record), ["first interrupt", "second interrupt", "plain"]);
+}
+
 #[test]
 fn input_steered_into_a_run_stays_behind_priority_input_queued_before_it() {
     let mut inbox = messaging::LiveInbox::default();
