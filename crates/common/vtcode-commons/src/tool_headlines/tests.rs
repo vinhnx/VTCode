@@ -709,3 +709,54 @@ fn tool_activity_phrases_running_calls_without_raw_identifiers() {
     assert_eq!(call("diagram_render", json!({}), None).callout(), "Running Diagram Render");
     assert_eq!(call("___", json!({}), None).callout(), "Running ___");
 }
+
+#[test]
+fn agent_headlines_name_the_action_and_its_targets() {
+    let past = |name: &str, args: Value| verb_callout_headline(name, &args, None);
+    let present = |name: &str, args: Value| tool_activity(name, &args, None).callout();
+
+    assert_eq!(
+        past("agent", json!({"action": "spawn", "agent_type": "explorer", "message": "map the module"})),
+        "Delegated to explorer"
+    );
+    assert_eq!(present("agent", json!({"action": "spawn", "message": "x"})), "Delegating to a subagent");
+    assert_eq!(
+        past("agent", json!({"action": "send_input", "id": "agent-7", "message": "stop"})),
+        "Messaged agent-7"
+    );
+    assert_eq!(
+        past(
+            "agent",
+            json!({"action": "send_input", "id": "agent-1", "ids": ["agent-1", "agent-2", "agent-3"], "message": "hold", "interrupt": true})
+        ),
+        "Messaged 3 agents (interrupt)",
+        "id and ids are deduplicated"
+    );
+    assert_eq!(present("agent", json!({"action": "wait", "ids": ["agent-1", "agent-2"]})), "Waiting on 2 agents");
+    assert_eq!(past("agent", json!({"action": "close", "id": "agent-9"})), "Closed agent-9");
+    assert_eq!(past("agent", json!({"action": "resume", "id": "agent-9"})), "Resumed agent-9");
+    assert_eq!(
+        past("agent", json!({"action": "spawn_subprocess", "agent_type": "watcher"})),
+        "Started background watcher"
+    );
+}
+
+#[test]
+fn agent_headlines_cover_legacy_aliases_shape_inference_and_mcp_prefixes() {
+    let past = |name: &str, args: Value| verb_callout_headline(name, &args, None);
+
+    assert_eq!(past("send_input", json!({"id": "agent-2", "message": "go"})), "Messaged agent-2");
+    assert_eq!(past("wait_agent", json!({"ids": ["agent-2"]})), "Waited on agent-2");
+    assert_eq!(past("spawn_agent", json!({"agent_type": "worker"})), "Delegated to worker");
+    assert_eq!(past("close_agent", json!({})), "Closed subagent");
+    // `agent` without `action` follows the executor's shape inference.
+    assert_eq!(past("agent", json!({"ids": ["agent-1"], "message": "go"})), "Messaged agent-1");
+    assert_eq!(past("agent", json!({"ids": ["agent-1", "agent-4"]})), "Waited on 2 agents");
+    assert_eq!(past("agent", json!({"task": "audit"})), "Delegated to a subagent");
+    assert_eq!(past("mcp__local__agent", json!({"action": "close", "id": "agent-3"})), "Closed agent-3");
+    // Undeterminable or unknown actions keep the generic tool name.
+    assert_eq!(past("agent", json!({})), "Agent");
+    assert_eq!(past("agent", json!({"action": "teleport"})), "Agent");
+    let long = "agent-".to_owned() + &"x".repeat(80);
+    assert!(past("agent", json!({"action": "close", "id": long})).chars().count() < 60, "ids are bounded");
+}

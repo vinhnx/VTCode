@@ -545,6 +545,8 @@ pub fn verb_callout_headline(tool_name: &str, args: &Value, workspace_root: Opti
     } else if name == tool_names::COMPUTER_USE {
         let (title, _) = describe_computer_use(args);
         return title;
+    } else if let Some((verb, object)) = agent::agent_call(name, args) {
+        return format!("{} {object}", verb.past());
     }
     match name {
         tool_names::READ_FILE
@@ -631,6 +633,7 @@ pub fn session_followup_title(name: &str, args: &Value) -> Option<String> {
 }
 
 mod activity;
+mod agent;
 pub use activity::{ToolActivity, tool_activity};
 
 /// Search headline per tool: `code_search` takes the shared describer;

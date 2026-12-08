@@ -84,6 +84,9 @@ pub fn tool_activity(tool_name: &str, args: &Value, workspace_root: Option<&Path
             label,
         };
     }
+    if let Some((verb, object)) = agent::agent_call(name, args) {
+        return activity(verb.present(), object);
+    }
     match name {
         tool_names::TASK_TRACKER => {
             let action = args.get("action").and_then(Value::as_str).unwrap_or("update");
