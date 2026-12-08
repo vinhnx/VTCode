@@ -89,3 +89,35 @@ async fn unchanged_history_is_not_rewritten() {
     assert_eq!(after, before);
     clear_sessions_dir_override_for_tests();
 }
+
+#[tokio::test]
+#[serial_test::serial(session_dir_override)]
+async fn checkpoints_keep_full_history_once_and_a_bounded_recent_tail() {
+    let sessions = TempDir::new().expect("sessions dir");
+    override_sessions_dir_for_tests(sessions.path());
+    let metadata = SessionArchiveMetadata::new("workspace", "/workspace", "model", "provider", "theme", "medium");
+    let archive = SessionArchive::new_with_identifier(metadata, "child-long".to_string())
+        .await
+        .expect("archive");
+    let thread = ThreadManager::new().start_thread_with_identifier("child-long", ThreadBootstrap::new(None));
+    let total = SUBAGENT_PROGRESS_RECENT_MESSAGES * 3 + 1;
+
+    let run = {
+        let thread = thread.clone();
+        Box::pin(async move {
+            thread.replace_messages((0..total).map(|i| Message::assistant(format!("step {i}"))).collect());
+            tokio::time::sleep(Duration::from_millis(80)).await;
+        })
+    };
+    run_with_progress_checkpoints(run, &archive, &thread, Duration::from_millis(10)).await;
+
+    let listing = load_session_listing(archive.path()).await.expect("checkpoint written");
+    assert_eq!(listing.snapshot.messages.len(), total, "the full history is kept");
+    assert_eq!(listing.snapshot.total_messages, total);
+    let progress = listing.snapshot.progress.expect("progress block");
+    assert_eq!(progress.recent_messages.len(), SUBAGENT_PROGRESS_RECENT_MESSAGES);
+    let newest = serde_json::to_string(&progress.recent_messages).expect("serialize tail");
+    assert!(newest.contains(&format!("step {}", total - 1)));
+    assert!(!newest.contains("\"step 0\""), "the tail holds only the newest messages");
+    clear_sessions_dir_override_for_tests();
+}

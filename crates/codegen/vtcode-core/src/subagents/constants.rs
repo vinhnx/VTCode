@@ -63,5 +63,8 @@ pub(crate) const SUBAGENT_INTERRUPT_GRACE: std::time::Duration = std::time::Dura
 /// How often a running child's transcript is checkpointed to its archive, so
 /// archive readers such as the desktop viewer see a run before it ends.
 pub(crate) const SUBAGENT_PROGRESS_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+/// Newest messages a checkpoint also keeps in its `progress.recent_messages`
+/// tail; the full history is in `messages`. Matches the main session.
+pub(crate) const SUBAGENT_PROGRESS_RECENT_MESSAGES: usize = 16;
 
 const _: () = assert!(MAX_QUEUED_SUBAGENT_INPUTS < crate::core::agent::steering::MAX_QUEUED_FOLLOW_UP_INTENTS);

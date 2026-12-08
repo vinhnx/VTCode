@@ -71,12 +71,19 @@ pub(super) async fn checkpoint_subagent_archive_start(archive: &SessionArchive, 
 /// calls on one archive: the archive skips a checkpoint that does not advance it.
 async fn persist_subagent_progress(archive: &SessionArchive, messages: &[Message], turn_number: usize) -> Result<()> {
     use crate::utils::session_archive::SessionMessage;
-    let recent_messages: Vec<SessionMessage> = messages.iter().map(SessionMessage::from).collect::<Vec<_>>();
+    let stored: Vec<SessionMessage> = messages.iter().map(SessionMessage::from).collect();
+    // The progress tail is a bounded preview; repeating the full history there
+    // would double every checkpoint write of a long run.
+    let recent_messages = stored
+        .iter()
+        .skip(stored.len().saturating_sub(SUBAGENT_PROGRESS_RECENT_MESSAGES))
+        .cloned()
+        .collect::<Vec<_>>();
     archive
         .persist_progress_async(crate::utils::session_archive::SessionProgressArgs {
-            total_messages: recent_messages.len(),
+            total_messages: stored.len(),
             distinct_tools: Vec::new(),
-            messages: recent_messages.clone(),
+            messages: stored,
             recent_messages,
             turn_number,
             token_usage: None,
