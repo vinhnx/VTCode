@@ -64,7 +64,9 @@ pub fn parse_handoff_url(raw: &str) -> Option<HandoffLink> {
 pub struct DesktopSettingsLink {
     /// Settings tab segment, validated by the consumer against its tab table.
     pub tab: String,
-    /// Workspace that owns the desktop window receiving the link.
+    /// Workspace whose desktop window should receive the link when one is
+    /// open; consumers may fall back to any live window because settings
+    /// tab content is app-global guidance.
     pub workspace: PathBuf,
 }
 

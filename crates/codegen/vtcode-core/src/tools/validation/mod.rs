@@ -101,7 +101,12 @@ pub(crate) fn validator_for_cached(schema: &Value) -> Result<Arc<jsonschema::Val
     let compiled = Arc::new(jsonschema::validator_for(schema)?);
     if let Ok(mut writable) = cache.write() {
         if writable.len() >= MAX_CACHED_VALIDATORS && !writable.contains_key(&key) {
-            writable.clear();
+            // Evict one arbitrary entry instead of flushing the whole cache:
+            // the static tool schemas stay hot, and a flood of one-off
+            // schemas only churns a single slot.
+            if let Some(evict) = writable.keys().next().cloned() {
+                writable.remove(&evict);
+            }
         }
         writable.insert(key, compiled.clone());
     }
@@ -667,5 +672,20 @@ mod tests {
         let invalid = json!({"type": "object", "properties": {"n": {"type": "bogus-type"}}});
         assert!(validator_for_cached(&invalid).is_err(), "invalid schemas must error, not cache");
         assert!(validator_for_cached(&invalid).is_err(), "invalid schemas must error on every call");
+    }
+
+    #[test]
+    fn validator_cache_stays_functional_past_capacity() {
+        let mut last_schema = json!({"type": "object"});
+        for index in 0..(MAX_CACHED_VALIDATORS + 8) {
+            last_schema = json!({
+                "type": "object",
+                "properties": {format!("n{index}"): {"type": "integer"}},
+            });
+            assert!(validator_for_cached(&last_schema).is_ok(), "schema {index} must compile past capacity");
+        }
+        let last = validator_for_cached(&last_schema).expect("most recent schema compiles");
+        let again = validator_for_cached(&last_schema.clone()).expect("most recent schema hits the cache");
+        assert!(Arc::ptr_eq(&last, &again), "eviction must keep the bounded cache usable");
     }
 }

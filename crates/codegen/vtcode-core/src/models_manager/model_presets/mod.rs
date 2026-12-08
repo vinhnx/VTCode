@@ -278,6 +278,12 @@ mod tests {
         for preset in builtin_model_presets() {
             let cloud_alias = preset.provider == Provider::OllamaCloud
                 && (preset.model.ends_with(":cloud") || preset.model.ends_with("-cloud"));
+            // Gateway presets intentionally declare cross-provider slugs
+            // (vendor-prefixed router ids, bare Evolink/Zen ids) that the
+            // provider-agnostic `ModelId` parser attributes to the underlying
+            // model provider. Provider-scoped parsing would be needed to
+            // tighten this further; the runtime `ModelsManager` checks and
+            // the per-provider coverage/default tests remain the guards.
             let gateway_alias = cloud_alias
                 || matches!(
                     preset.provider,

@@ -470,6 +470,46 @@ fn settings_link_opens_the_local_models_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn settings_link_prefers_the_window_showing_its_workspace(cx: &mut TestAppContext) {
+    use vtcode_desktop_protocol::handoff_url::DesktopSettingsLink;
+
+    let first_dir = tempfile::tempdir().unwrap();
+    let second_dir = tempfile::tempdir().unwrap();
+    let first_workspace = vtcode_commons::paths::canonicalize(first_dir.path()).unwrap();
+    let second_workspace = vtcode_commons::paths::canonicalize(second_dir.path()).unwrap();
+    let (first_window, first_view) = open_desktop(cx);
+    let (_second_window, second_view) = open_desktop(cx);
+    cx.update(|cx| {
+        first_view.update(cx, |view, _| view.workspace = Some(first_workspace.clone()));
+        second_view.update(cx, |view, _| view.workspace = Some(second_workspace.clone()));
+    });
+    // The first window is active, so an app-global fallback would land the
+    // tab there; workspace-aware routing must prefer the second window.
+    cx.update_window(first_window, |_, window, _| window.activate_window()).unwrap();
+    cx.update(|cx| {
+        super::super::bootstrap::dispatch_settings_links(
+            cx,
+            vec![DesktopSettingsLink {
+                tab: "local-models".into(),
+                workspace: second_dir.path().to_path_buf(),
+            }],
+        );
+    });
+    cx.update(|cx| {
+        assert_eq!(
+            second_view.read(cx).settings_page.settings_tab,
+            super::super::settings::SettingsTab::LocalModels,
+            "the workspace-matching window receives the settings tab"
+        );
+        assert_ne!(
+            first_view.read(cx).settings_page.settings_tab,
+            super::super::settings::SettingsTab::LocalModels,
+            "the active non-matching window stays untouched"
+        );
+    });
+}
+
+#[gpui_kit::test]
 fn windowless_handoff_reopens_a_window_instead_of_dropping(cx: &mut TestAppContext) {
     use vtcode_desktop_protocol::handoff_url::HandoffLink;
 
