@@ -60,12 +60,7 @@ impl Default for WebhookNotifier {
 
 impl WebhookNotifier {
     fn build_http_client() -> Option<Client> {
-        match Client::builder()
-            .timeout(WEBHOOK_REQUEST_TIMEOUT)
-            .connect_timeout(WEBHOOK_CONNECT_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-        {
+        match vtcode_commons::http::create_client_without_redirects(WEBHOOK_CONNECT_TIMEOUT, WEBHOOK_REQUEST_TIMEOUT) {
             Ok(client) => Some(client),
             Err(error) => {
                 warn!(error = %error, "Failed to configure webhook HTTP client; webhook delivery disabled");
@@ -107,8 +102,8 @@ impl WebhookNotifier {
     ///
     /// Jitter is deterministic (a function of the attempt index) rather than
     /// random, keeping delay tests exact while still decorrelating attempts.
-    /// (`vtcode-a2a` is Layer 0 and cannot reuse `vtcode_commons::retry`;
-    /// this mirrors its capped-exponential-plus-jitter curve.)
+    /// (Mirrors `vtcode_commons::retry`'s capped-exponential-plus-jitter curve;
+    /// kept local to preserve the Layer-0 no-state rule.)
     fn retry_delay(&self, attempt: u32) -> Duration {
         let exponent = attempt.saturating_sub(1);
         let backoff_ms = self

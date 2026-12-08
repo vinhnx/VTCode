@@ -2,7 +2,7 @@
 <!-- markdownlint-disable MD013 -->
 # vtcode-a2a
 
-[Root AGENTS.md](../../../AGENTS.md) | Agent2Agent (A2A) Protocol support. Layer 0 crate — zero internal vtcode dependencies.
+[Root AGENTS.md](../../../AGENTS.md) | Agent2Agent (A2A) Protocol support. Layer 0 crate — depends only on published vtcode-commons leaf utilities, never on config or process state.
 
 ## Module Groups
 
@@ -21,7 +21,7 @@
 ## Rules
 
 - The `server` module is feature-gated behind `a2a-server` — never import unconditionally. `shutdown_signal_logged()` is defined in lib.rs (not a separate module) — used by server.rs. Re-export facade in vtcode-core (`a2a/mod.rs`) must stay in sync with feature gates.
-- Layer 0 means no dependency on higher-level VT Code crates or on config/timeout state: never add `vtcode-config` here, and never use `vtcode-commons` to read `[timeouts]`. `A2aClient::with_timeouts` takes explicit connect/request budgets; the host (vtcode-core) resolves them from the installed HTTP defaults and passes them in. `A2aClient::new` applies local safe defaults, never an unbounded client. `vtcode-commons::http_body` is the one allowed commons import: it is a published leaf utility used for bounded response bodies and SSE tails, with no config coupling.
+- Layer 0 means no higher-level VT Code crates and no config/timeout state: never add `vtcode-config`, never read `[timeouts]` via commons. `A2aClient::with_timeouts` takes explicit budgets (host resolves them); `new` uses local safe defaults, never unbounded. Allowed commons imports are the stateless leaf utilities only: `http_body` (bounded bodies/SSE tails) and `http::create_client_without_redirects` (explicit-budget builder; no installed-state reads).
 
 ## Gotchas
 

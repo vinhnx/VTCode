@@ -59,14 +59,10 @@ impl HttpClientFactory {
             600 // 10 minutes fallback for streaming
         };
 
-        Client::builder()
-            .timeout(Duration::from_secs(timeout_secs))
-            .connect_timeout(Self::connect_timeout(config))
-            .pool_idle_timeout(Some(Duration::from_secs(90)))
-            .pool_max_idle_per_host(1)
-            .redirect(vtcode_commons::http::same_origin_redirect_policy())
-            .build()
-            .unwrap_or_else(|_| vtcode_commons::http::create_origin_bound_streaming_client())
+        vtcode_commons::http::create_origin_bound_streaming_client_with_timeouts(
+            Self::connect_timeout(config),
+            Duration::from_secs(timeout_secs),
+        )
     }
 
     /// Create a default HTTP client with reasonable defaults.

@@ -45,10 +45,9 @@ impl fmt::Debug for A2aClient {
 
 /// Connect and request budgets used by [`A2aClient::new`].
 ///
-/// `vtcode-a2a` is a Layer 0 crate with no internal VT Code dependencies, so it
-/// cannot read `[timeouts]` itself. Callers that own configuration resolve these
-/// and pass them in through [`A2aClient::with_timeouts`]; the constants below are
-/// the safe defaults for callers that do not.
+/// Callers that own configuration resolve `[timeouts]` values and pass them in
+/// through [`A2aClient::with_timeouts`]; the constants below are the safe
+/// defaults for callers that do not.
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -71,13 +70,9 @@ impl A2aClient {
         connect_timeout: Duration,
         request_timeout: Duration,
     ) -> A2aResult<Self> {
-        use reqwest::redirect::Policy;
-
-        let http = Client::builder()
-            .timeout(request_timeout)
-            .connect_timeout(connect_timeout)
-            .redirect(Policy::none())
-            .build()
+        // Shared builder: redirects stay disabled (see `new`) and the platform
+        // proxy policy applies, without this crate re-deriving either.
+        let http = vtcode_commons::http::create_client_without_redirects(connect_timeout, request_timeout)
             .context("Failed to build HTTP client")
             .map_err(|e| A2aError::Internal(e.to_string()))?;
 

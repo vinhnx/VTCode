@@ -59,6 +59,20 @@ fn strict_tls_rejects_an_existing_classical_fallback_provider() {
     assert!(validate_strict_provider(&provider).is_err());
 }
 
+/// `Require` filters the provider to one TLS 1.3 cipher suite. reqwest asks
+/// rustls for TLS 1.2 + 1.3 by default, so this guards the filtered provider
+/// against breaking reqwest's config build — a failure there falls through
+/// `build_client` to `Client::new()`, which panics. Nextest's process-per-test
+/// isolation is what makes installing `Require` here safe.
+#[test]
+fn require_policy_builds_reqwest_clients() {
+    install_http_tls_policy(PostQuantumTlsPolicy::Require).expect("strict policy installs");
+    let client = try_build_client(|builder| builder).expect("reqwest client builds under Require");
+    drop(client);
+    drop(create_default_client());
+    drop(create_origin_bound_streaming_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(30)));
+}
+
 #[test]
 fn tls_policy_may_not_change_after_provider_installation() {
     assert!(validate_policy_change(None, PostQuantumTlsPolicy::Require).is_ok());
@@ -110,6 +124,7 @@ fn clients_build_for_every_timeout_shape() {
         drop(create_default_client());
         drop(create_client_with_timeout(Duration::from_secs(3)));
         drop(create_streaming_client());
+        drop(create_origin_bound_streaming_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(30)));
         drop(create_client_with_user_agent("vtcode-test"));
         drop(create_download_client("vtcode-test"));
         let origin_bound = create_default_client_without_redirects().expect("client without redirects should build");
