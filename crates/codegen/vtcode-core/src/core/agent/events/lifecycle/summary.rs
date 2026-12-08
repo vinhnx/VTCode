@@ -196,6 +196,56 @@ fn summarize_file_list(output: &Value, files: &[Value]) -> String {
     summary
 }
 
+/// Most per-target lines in a message-delivery summary (the `send_input` target cap).
+const MAX_DELIVERY_LINES: usize = 16;
+
+/// `agent action=send_input` result: `delivered`/`failed` counts plus one
+/// entry per target. Checked before the search shape, which also carries
+/// `results` and would otherwise misreport delivery as search hits.
+fn message_delivery_results(output: &Value) -> Option<&[Value]> {
+    output.get("delivered").and_then(Value::as_u64)?;
+    output.get("failed").and_then(Value::as_u64)?;
+    output.get("results").and_then(Value::as_array).map(Vec::as_slice)
+}
+
+fn summarize_message_delivery(output: &Value, results: &[Value]) -> String {
+    let delivered = output.get("delivered").and_then(Value::as_u64).unwrap_or(0);
+    let failed = output.get("failed").and_then(Value::as_u64).unwrap_or(0);
+    let total = delivered.saturating_add(failed);
+    let mut lines = vec![if failed == 0 {
+        format!("Message delivered to {delivered} {}", pluralize(delivered, "agent", "agents"))
+    } else {
+        format!("Message delivered to {delivered} of {total} agents; {failed} failed")
+    }];
+    for entry in results.iter().take(MAX_DELIVERY_LINES) {
+        let id = trimmed_string_field(entry, "id").unwrap_or("agent");
+        let target = match trimmed_string_field(entry, "display_label") {
+            Some(label) if label != id => format!("{label} ({id})"),
+            _ => id.to_owned(),
+        };
+        let outcome = if let Some(error) = trimmed_string_field(entry, "error") {
+            format!("failed: {error}")
+        } else {
+            let delivery = match entry.get("delivery").and_then(Value::as_str) {
+                Some("live") => "delivered into the running work",
+                Some("queued") => "queued for its next run",
+                Some("started") => "started a new run",
+                Some("interrupted") => "interrupting the current run",
+                _ => "accepted",
+            };
+            match trimmed_string_field(entry, "status") {
+                Some(status) => format!("{delivery} ({status})"),
+                None => delivery.to_owned(),
+            }
+        };
+        lines.push(format!("- {target}: {outcome}"));
+    }
+    if results.len() > MAX_DELIVERY_LINES {
+        lines.push(format!("- and {} more", results.len() - MAX_DELIVERY_LINES));
+    }
+    lines.join("\n")
+}
+
 fn summarize_search_results(output: &Value, results: &[Value]) -> String {
     let returned = output
         .get("returned")
@@ -427,6 +477,7 @@ const LIST_RESULT_SUMMARY_FIELDS: &[&str] = &["items", "count", "total"];
 const FILE_RESULT_SUMMARY_FIELDS: &[&str] = &["files", "total"];
 const MATCH_RESULT_SUMMARY_FIELDS: &[&str] = &["matches", "total_match_count", "matched_count", "count", "path"];
 const SEARCH_RESULT_SUMMARY_FIELDS: &[&str] = &["results", "returned", "total", "count", "query"];
+const DELIVERY_RESULT_SUMMARY_FIELDS: &[&str] = &["delivered", "failed", "results"];
 const EMPTY_RESULT_SUMMARY_FIELDS: &[&str] = &[];
 
 fn append_structured_result_metadata(parts: &mut Vec<String>, output: &Value, summary_fields: &[&str]) {
@@ -557,6 +608,8 @@ pub fn tool_output_payload_from_value(output: &Value) -> ToolOutputPayload {
         (Some(summarize_file_list(output, files)), FILE_RESULT_SUMMARY_FIELDS)
     } else if let Some(matches) = output.get("matches").and_then(Value::as_array) {
         (Some(summarize_matches(output, matches)), MATCH_RESULT_SUMMARY_FIELDS)
+    } else if let Some(results) = message_delivery_results(output) {
+        (Some(summarize_message_delivery(output, results)), DELIVERY_RESULT_SUMMARY_FIELDS)
     } else if let Some(results) = output.get("results").and_then(Value::as_array) {
         // `code_search`-style outputs: the count/query/path summary keeps the
         // turn_912/913 planning trajectories (54 searches) legible in session

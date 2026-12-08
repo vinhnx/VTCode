@@ -867,3 +867,40 @@ fn tool_output_events_redact_secret_output() {
     assert!(!output.output.contains(&secret), "secret must not reach events: {}", output.output);
     assert!(output.output.contains("[REDACTED_SECRET]"), "{}", output.output);
 }
+
+#[test]
+fn tool_output_payload_reports_send_input_delivery_per_target() {
+    let payload = tool_output_payload_from_value(&json!({
+        "delivered": 2,
+        "failed": 1,
+        "results": [
+            {"id": "agent-1", "session_id": "s-1", "display_label": "Server", "delivery": "live", "status": "running"},
+            {"id": "agent-2", "delivery": "interrupted", "status": "running"},
+            {"id": "agent-9", "error": "Subagent agent-9 is closed"}
+        ]
+    }));
+
+    let text = payload.aggregated_output;
+    assert!(text.starts_with("Message delivered to 2 of 3 agents; 1 failed"), "{text}");
+    assert!(text.contains("- Server (agent-1): delivered into the running work (running)"), "{text}");
+    assert!(text.contains("- agent-2: interrupting the current run (running)"), "{text}");
+    assert!(text.contains("- agent-9: failed: Subagent agent-9 is closed"), "{text}");
+    assert!(!text.contains("result"), "delivery is not reported as search results: {text}");
+}
+
+#[test]
+fn tool_output_payload_bounds_delivery_lines_and_keeps_search_results_unchanged() {
+    let results = (0..20)
+        .map(|i| json!({"id": format!("agent-{i}"), "delivery": "queued"}))
+        .collect::<Vec<_>>();
+    let payload = tool_output_payload_from_value(&json!({"delivered": 20, "failed": 0, "results": results}));
+    assert!(payload.aggregated_output.starts_with("Message delivered to 20 agents"));
+    assert!(payload.aggregated_output.contains("- agent-15: queued for its next run"));
+    assert!(!payload.aggregated_output.contains("- agent-16:"));
+    assert!(payload.aggregated_output.contains("- and 4 more"));
+
+    // A search payload without delivery counts keeps the search summary.
+    let search =
+        tool_output_payload_from_value(&json!({"results": [{"path": "src/lib.rs", "line": 3}], "query": "spool"}));
+    assert!(search.aggregated_output.contains("Returned 1 result for `spool`"), "{}", search.aggregated_output);
+}
