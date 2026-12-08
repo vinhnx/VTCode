@@ -218,6 +218,12 @@ impl LiveInbox {
         true
     }
 
+    /// Whether a graceful stop was already requested for the live run.
+    #[must_use]
+    pub(crate) const fn is_stopping(&self) -> bool {
+        self.stopping && self.steer_tx.is_some()
+    }
+
     /// Ask the live run to stop at its next turn or tool boundary.
     pub(crate) fn request_stop(&mut self) -> bool {
         let Some(sender) = self.steer_tx.as_ref() else {

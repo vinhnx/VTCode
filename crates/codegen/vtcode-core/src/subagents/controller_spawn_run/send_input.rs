@@ -197,6 +197,11 @@ fn plan_delivery(record: &mut ChildRecord, prompt: &str, interrupt: bool) -> Del
 
     if interrupt {
         record.live.queue_priority(&mut record.queued_prompts, prompt.to_owned());
+        // An earlier interrupt already stopped this run and armed its
+        // watchdog; the input just runs after that interrupt's input.
+        if record.live.is_stopping() {
+            return DeliveryStep::Done(SendInputDelivery::Interrupted);
+        }
         if record.live.request_stop() {
             return DeliveryStep::AwaitStop {
                 generation: record.live.run_generation(),

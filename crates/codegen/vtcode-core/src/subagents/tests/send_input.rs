@@ -306,8 +306,7 @@ async fn interrupts_run_in_arrival_order_and_later_input_queues_behind_them() {
     assert_eq!(second.results[0].delivery, Some(SendInputDelivery::Interrupted));
     assert!(matches!(receiver.try_recv(), Ok(SteeringMessage::FollowUpInput(steer)) if steer.text == "steered"));
     assert!(matches!(receiver.try_recv(), Ok(SteeringMessage::SteerStop)));
-    assert!(matches!(receiver.try_recv(), Ok(SteeringMessage::SteerStop)));
-    assert!(receiver.try_recv().is_err());
+    assert!(receiver.try_recv().is_err(), "a stopping run is not asked to stop again");
 
     let mut state = controller.state.write().await;
     let record = state.children.get_mut("worker").unwrap();
