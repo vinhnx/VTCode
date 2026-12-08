@@ -5,6 +5,60 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.189.0 - 2026-12-08
+
+### Highlights
+
+#### Bug Fixes
+
+- Attribute command-caused file rewrites to the agent (736eed9d)
+- Reconcile late steer queue removals (0889c421)
+- Deny every subagent tool name inside snippets (fd98a8ff)
+- Role-aware prompt section and live transcript checkpoints (ad116234)
+- Summarize send_input delivery per target instead of as search hits (28c7e16e)
+- Run interrupt input in arrival order (b254a22d)
+- Reuse the pending stop for a repeated interrupt (40de3fb6)
+- Keep interrupt priority for input that relaunches a finished child (a8d7ee95)
+- Compile warning-free under reduced feature sets (7d470fef)
+- Exclude worktree target dir from checkpoint scan (44702e7d)
+- Keep mimalloc on musl and report the active allocator (e9786e3e)
+- Close guard gap and mirror benchmark allocator selection (064a6404)
+- Bump serde_json to 1.0.157 for security advisories (7e469b3b)
+- Repair null-for-optional args, cache validators (65c87e49)
+
+#### Documentation
+
+- Wrap subagent transcript line for markdownlint (b5454f3d)
+
+#### Features
+
+- Route ChatGPT login through the Codex sidecar first (1a609504)
+- Remove in-process ChatGPT subscription login (89c806fa)
+- Deliver send_input live and mirror subagents in desktop (0c07975d)
+- Advertise subagents with live delegation limits (a0f90d35)
+- Follow live child transcripts in the desktop viewer (facd1ca3)
+- Name the subagent action and targets in agent tool rows (5310d233)
+- Link each child an agent tool row addressed to its transcript (22e28b5e)
+- Add Meta Muse Ember 1.1 (8c202c11)
+- Unify local model setup, routing, and premium badge (05d5a6fc)
+
+### Other Changes
+
+#### Other
+
+- Drop trailing blank line in snippet gate tests (9de1bb10)
+
+#### Performance
+
+- Re-read a followed subagent only when its row changes (1b08f350)
+- Keep a bounded recent tail in child checkpoints (5c9ed8e9)
+- Publish live history only for owners that read it mid-run (a1dbe104)
+- Use mimalloc as the global allocator on macOS (084169d2)
+
+#### Refactors
+
+- Route streaming and A2A clients through shared builders (9b44982e)
+
 ## 0.188.5 - 2026-12-07
 
 ### Highlights
