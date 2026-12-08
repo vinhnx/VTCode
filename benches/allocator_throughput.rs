@@ -24,13 +24,15 @@
 //! Build with jemalloc:
 //!   cargo bench --bench allocator_throughput --features allocator-jemalloc
 
-// Use the exact same global allocator selection as the binary so the benchmark
-// compares the active allocator, not the system default.
-#[cfg(feature = "allocator-jemalloc")]
+// Mirror the binary's production global allocator selection so the benchmark
+// measures the shipped allocator, not the system default. Under `profiling`
+// the binary installs hotpath's counting allocator and this benchmark falls
+// back to the system allocator; use `vtcode bench-allocator` for that build.
+#[cfg(all(feature = "allocator-jemalloc", not(feature = "profiling"), unix))]
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-#[cfg(not(feature = "allocator-jemalloc"))]
+#[cfg(all(not(feature = "profiling"), any(not(unix), not(feature = "allocator-jemalloc")),))]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 

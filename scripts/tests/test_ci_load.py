@@ -33,11 +33,11 @@ def step_script(block, name):
     return textwrap.dedent(step.group(1).split("        run: |\n", 1)[1])
 
 
-def mimalloc_allocator_cfg(source):
-    """Return the `cfg(...)` of the binary's mimalloc global allocator, if any."""
+def global_allocator_cfg(source, allocator):
+    """Return the `cfg(...)` of a global allocator static, if any."""
     match = re.search(
-        r"#\[cfg\((?P<cfg>[^\n]+)\)\]\s*#\[global_allocator\]\s*"
-        r"static GLOBAL: mimalloc::MiMalloc",
+        rf"#\[cfg\((?P<cfg>[^\n]+)\)\]\s*#\[global_allocator\]\s*"
+        rf"static GLOBAL: {re.escape(allocator)}",
         source,
     )
     return match.group("cfg") if match else None
@@ -51,6 +51,8 @@ def musl_safe_allocator_cfg(cfg):
         and 'not(feature = "allocator-jemalloc")' in cfg
         and "target_env" not in cfg
         and "target_os" not in cfg
+        # `not(unix)` is safe; a bare `unix` would drop mimalloc on Windows.
+        and re.search(r"(?<!not\()\bunix\b", cfg) is None
     )
 
 
@@ -84,7 +86,9 @@ class CiLoadTests(unittest.TestCase):
             "only gnu targets may enable jemalloc; musl must not be added to this condition",
         )
 
-        cfg = mimalloc_allocator_cfg((ROOT / "src/allocator.rs").read_text())
+        cfg = global_allocator_cfg(
+            (ROOT / "src/allocator.rs").read_text(), "mimalloc::MiMalloc"
+        )
         self.assertTrue(
             musl_safe_allocator_cfg(cfg),
             f"the binary must select mimalloc on every target: {cfg}",
@@ -112,7 +116,7 @@ class CiLoadTests(unittest.TestCase):
         # variable, so a `False` can only come from the drift being named.
         base = 'all(not(feature = "allocator-jemalloc"), not(feature = "profiling"){extra})'
         self.assertTrue(musl_safe_allocator_cfg(base.format(extra="")))
-        for extra in (', target_env = "musl"', ', target_os = "linux"'):
+        for extra in (', target_env = "musl"', ', target_os = "linux"', ", unix"):
             with self.subTest(extra=extra):
                 self.assertFalse(musl_safe_allocator_cfg(base.format(extra=extra)))
         self.assertFalse(musl_safe_allocator_cfg(None))
@@ -128,6 +132,17 @@ class CiLoadTests(unittest.TestCase):
             "endsWith(matrix.target,'linux-gnu')",
         )
         self.assertIsNone(jemalloc_build_condition("run: cross build --locked"))
+
+    def test_allocator_benchmark_mirrors_binary_selection(self):
+        binary = (ROOT / "src/allocator.rs").read_text()
+        bench = (ROOT / "benches/allocator_throughput.rs").read_text()
+        for allocator in ("tikv_jemallocator::Jemalloc", "mimalloc::MiMalloc"):
+            with self.subTest(allocator=allocator):
+                self.assertEqual(
+                    global_allocator_cfg(bench, allocator),
+                    global_allocator_cfg(binary, allocator),
+                    "the benchmark must measure the allocator the binary ships",
+                )
 
     def test_musl_dependency_graph_resolves_mimalloc_without_jemalloc(self):
         # Resolved-graph verification needs registry metadata, so it lives in
