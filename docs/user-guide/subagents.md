@@ -761,6 +761,10 @@ requeued at the front of the child's queue. If a run fails or is aborted, everyt
 because that run's history is discarded. A graceful interrupt keeps the partial history. A child that ignores the
 stop for 10 seconds is aborted and relaunched with its queued input.
 
+Ordering follows arrival. Interrupt messages run in the order they were sent, after input redelivered from the stopped
+run and ahead of plain queued input. Once a stop is requested, plain messages are queued behind the interrupt instead
+of being steered into the stopping run.
+
 Unknown or closed targets fail per entry without blocking the others; the call fails only when every target fails.
 Bounds are explicit errors, never silent drops: 16 targets, 32 KiB per message, and 32 undelivered inputs per child.
 A payload that names `id` or `ids` is never inferred as `spawn`.

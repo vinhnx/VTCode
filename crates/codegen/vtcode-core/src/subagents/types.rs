@@ -408,7 +408,7 @@ impl ChildRecord {
     pub(crate) fn requeue_unconfirmed_live_input(&mut self) {
         self.live.close_run();
         let steered = self.live.take_unconfirmed();
-        super::messaging::requeue_front(&mut self.queued_prompts, steered.into_iter());
+        self.live.requeue(&mut self.queued_prompts, steered);
     }
 
     /// Undelivered input this child holds: queued plus live-but-unconfirmed.
@@ -421,7 +421,7 @@ impl ChildRecord {
         // Input steered into a run that never finalized (abort, panic) was
         // never durably applied; it goes ahead of anything queued later.
         self.requeue_unconfirmed_live_input();
-        let prompt = self.queued_prompts.pop_front()?;
+        let prompt = self.live.dequeue(&mut self.queued_prompts)?;
         self.status = SubagentStatus::Running;
         self.updated_at = Utc::now();
         let steering = self.live.open_run();
@@ -443,10 +443,8 @@ impl ChildRecord {
             Ok(mut result) => {
                 // The run's history is kept: only input it never applied needs
                 // redelivery.
-                super::messaging::requeue_front(
-                    &mut self.queued_prompts,
-                    std::mem::take(&mut result.undelivered_inputs).into_iter(),
-                );
+                self.live
+                    .requeue(&mut self.queued_prompts, std::mem::take(&mut result.undelivered_inputs));
                 self.status = if result.outcome.is_success() {
                     SubagentStatus::Completed
                 } else {
@@ -467,7 +465,7 @@ impl ChildRecord {
             Err(error) => {
                 // A failed run's history is discarded, so everything steered
                 // into it must be delivered again.
-                super::messaging::requeue_front(&mut self.queued_prompts, steered.into_iter());
+                self.live.requeue(&mut self.queued_prompts, steered);
                 self.status = SubagentStatus::Failed;
                 self.summary = None;
                 self.error = Some(error.to_string());

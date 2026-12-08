@@ -146,11 +146,22 @@ impl SendInputResult {
 /// redeliver whatever the run did not durably apply: on success only the
 /// runner's leftovers, on failure or abort everything (the run's history is
 /// discarded in those cases, so applied input would otherwise be lost).
+///
+/// It also orders the child's input queue. The queue starts with a priority
+/// prefix of `priority_len` entries that run before plain queued input, oldest
+/// first: interrupt input, and steered input redelivered after its run ended.
+/// `run_floor` is the part of that prefix already waiting when the current run
+/// started; it is older than anything steered into the run, so redelivered
+/// input goes right after it and ahead of interrupts sent during the run.
 #[derive(Debug, Default)]
 pub(crate) struct LiveInbox {
     steer_tx: Option<UnboundedSender<SteeringMessage>>,
     unconfirmed: VecDeque<String>,
     run_generation: u64,
+    /// A graceful stop was requested for the current run.
+    stopping: bool,
+    priority_len: usize,
+    run_floor: usize,
 }
 
 impl LiveInbox {
@@ -158,6 +169,7 @@ impl LiveInbox {
     pub(crate) fn open_run(&mut self) -> UnboundedReceiver<SteeringMessage> {
         let (sender, receiver) = unbounded_channel();
         self.steer_tx = Some(sender);
+        self.stopping = false;
         self.run_generation = self.run_generation.wrapping_add(1);
         receiver
     }
@@ -184,8 +196,13 @@ impl LiveInbox {
     }
 
     /// Steer `text` into the live run. Returns `false` when no run is
-    /// listening; the caller must then queue the input itself.
+    /// listening or the run is stopping; the caller must then queue the input
+    /// itself. A stopping run would only hand the input back at its end, ahead
+    /// of the interrupt input that was sent before it.
     pub(crate) fn try_send(&mut self, text: &str) -> bool {
+        if self.stopping {
+            return false;
+        }
         let Some(sender) = self.steer_tx.as_ref() else {
             return false;
         };
@@ -210,7 +227,38 @@ impl LiveInbox {
             self.steer_tx = None;
             return false;
         }
+        self.stopping = true;
         true
+    }
+
+    /// Queue interrupt input after any earlier priority input and ahead of
+    /// plain queued input.
+    pub(crate) fn queue_priority(&mut self, queue: &mut VecDeque<String>, text: String) {
+        let at = self.priority_len.min(queue.len());
+        queue.insert(at, text);
+        self.priority_len = at + 1;
+    }
+
+    /// Redeliver input the current run did not durably apply, oldest first,
+    /// right after the priority input that was already waiting when the run
+    /// started.
+    pub(crate) fn requeue(&mut self, queue: &mut VecDeque<String>, inputs: impl IntoIterator<Item = String>) {
+        self.priority_len = self.priority_len.min(queue.len());
+        let mut at = self.run_floor.min(self.priority_len);
+        for input in inputs {
+            queue.insert(at, input);
+            at += 1;
+            self.priority_len += 1;
+        }
+        self.run_floor = at;
+    }
+
+    /// Take the next run's input from the queue front.
+    pub(crate) fn dequeue(&mut self, queue: &mut VecDeque<String>) -> Option<String> {
+        let prompt = queue.pop_front()?;
+        self.priority_len = self.priority_len.min(queue.len() + 1).saturating_sub(1);
+        self.run_floor = self.priority_len;
+        Some(prompt)
     }
 
     /// Forget the run's steered input and return it, oldest first.
@@ -232,11 +280,4 @@ pub(crate) fn drain_closed_receiver(receiver: Option<UnboundedReceiver<SteeringM
         }
     }
     texts
-}
-
-/// Put `inputs` ahead of everything already queued, keeping their order.
-pub(crate) fn requeue_front(queue: &mut VecDeque<String>, inputs: impl DoubleEndedIterator<Item = String>) {
-    for input in inputs.rev() {
-        queue.push_front(input);
-    }
 }

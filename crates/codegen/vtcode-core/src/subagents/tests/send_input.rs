@@ -274,6 +274,82 @@ async fn interrupt_requests_graceful_stop_and_keeps_earlier_input() {
 }
 
 #[tokio::test]
+async fn interrupts_run_in_arrival_order_and_later_input_queues_behind_them() {
+    let root = TempDir::new().unwrap();
+    let controller = controller(&root).await;
+    let mut receiver = insert_live_child(&controller, "worker").await;
+    controller
+        .state
+        .write()
+        .await
+        .children
+        .get_mut("worker")
+        .unwrap()
+        .queued_prompts
+        .push_back("earlier".into());
+    let interrupt = |message: &str| SendInputRequest {
+        interrupt: true,
+        ..SendInputRequest::to("worker", message)
+    };
+
+    let steered = controller.send_input(SendInputRequest::to("worker", "steered")).await.unwrap();
+    let first = controller.send_input(interrupt("first interrupt")).await.unwrap();
+    let plain = controller
+        .send_input(SendInputRequest::to("worker", "after the stop"))
+        .await
+        .unwrap();
+    let second = controller.send_input(interrupt("second interrupt")).await.unwrap();
+
+    assert_eq!(steered.results[0].delivery, Some(SendInputDelivery::Live));
+    assert_eq!(first.results[0].delivery, Some(SendInputDelivery::Interrupted));
+    assert_eq!(plain.results[0].delivery, Some(SendInputDelivery::Queued), "a stopping run takes no live input");
+    assert_eq!(second.results[0].delivery, Some(SendInputDelivery::Interrupted));
+    assert!(matches!(receiver.try_recv(), Ok(SteeringMessage::FollowUpInput(steer)) if steer.text == "steered"));
+    assert!(matches!(receiver.try_recv(), Ok(SteeringMessage::SteerStop)));
+    assert!(matches!(receiver.try_recv(), Ok(SteeringMessage::SteerStop)));
+    assert!(receiver.try_recv().is_err());
+
+    let mut state = controller.state.write().await;
+    let record = state.children.get_mut("worker").unwrap();
+    assert_eq!(queue_of(record), ["first interrupt", "second interrupt", "earlier", "after the stop"]);
+    // The stopped run never applied the steer, which predates both interrupts.
+    record.apply_result(Ok(successful_run(vec!["steered".into()])));
+    assert_eq!(
+        queue_of(record),
+        [
+            "steered",
+            "first interrupt",
+            "second interrupt",
+            "earlier",
+            "after the stop"
+        ]
+    );
+    drop(state);
+    controller.close("worker").await.ok();
+}
+
+#[test]
+fn input_steered_into_a_run_stays_behind_priority_input_queued_before_it() {
+    let mut inbox = messaging::LiveInbox::default();
+    let mut queue = VecDeque::from(["plain".to_owned()]);
+    inbox.queue_priority(&mut queue, "first interrupt".into());
+    inbox.queue_priority(&mut queue, "second interrupt".into());
+
+    assert_eq!(inbox.dequeue(&mut queue).as_deref(), Some("first interrupt"));
+    let _receiver = inbox.open_run();
+    assert!(inbox.try_send("steered"));
+    inbox.close_run();
+    let steered = inbox.take_unconfirmed();
+    inbox.requeue(&mut queue, steered);
+    inbox.queue_priority(&mut queue, "third interrupt".into());
+
+    assert_eq!(Vec::from(queue.clone()), ["second interrupt", "steered", "third interrupt", "plain"]);
+    assert_eq!(inbox.dequeue(&mut queue).as_deref(), Some("second interrupt"));
+    inbox.queue_priority(&mut queue, "fourth interrupt".into());
+    assert_eq!(Vec::from(queue), ["steered", "third interrupt", "fourth interrupt", "plain"]);
+}
+
+#[tokio::test]
 async fn interrupt_during_finalize_queues_next_instead_of_aborting_the_finished_run() {
     let root = TempDir::new().unwrap();
     let controller = controller(&root).await;

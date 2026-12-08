@@ -196,7 +196,7 @@ fn plan_delivery(record: &mut ChildRecord, prompt: &str, interrupt: bool) -> Del
     let orphaned = launch == Some(false);
 
     if interrupt {
-        record.queued_prompts.push_front(prompt.to_owned());
+        record.live.queue_priority(&mut record.queued_prompts, prompt.to_owned());
         if record.live.request_stop() {
             return DeliveryStep::AwaitStop {
                 generation: record.live.run_generation(),
@@ -205,8 +205,8 @@ fn plan_delivery(record: &mut ChildRecord, prompt: &str, interrupt: bool) -> Del
         }
         // No live run means nothing to stop: the launch is between runs or
         // finalizing one that already finished. Aborting it there would throw
-        // away a completed run's history, so the input simply runs next from
-        // the queue front; the watchdog covers runs that ignore a stop.
+        // away a completed run's history, so the input simply runs next, after
+        // earlier interrupt input; the watchdog covers runs that ignore a stop.
         if orphaned {
             record.status = SubagentStatus::Queued;
             return DeliveryStep::Restart(SendInputDelivery::Started);
