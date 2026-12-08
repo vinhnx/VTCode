@@ -99,7 +99,8 @@ pub fn get_api_key_in_workspace_with_mode(
     // providers have their own login flows and must not be treated as API-key
     // providers.
     match normalized_provider.as_str() {
-        "ollama" | "lmstudio" | "llamacpp" | "llama.cpp" | "llama-cpp" => {
+        "ollama" | "lmstudio" | "lm-studio" | "lm_studio" | "llamacpp" | "llama.cpp" | "llama-cpp" | "llama_cpp"
+        | "llama.app" | "llama-app" => {
             if let Some(secret) = read_env_var(&inferred_env).filter(|value| !value.trim().is_empty()) {
                 return Ok(secret);
             }

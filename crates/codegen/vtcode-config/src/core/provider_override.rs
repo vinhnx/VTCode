@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 /// ```toml
 /// [providers.opencode-zen]
 /// models = [
-///     "opencode/gpt-5.4",
-///     "opencode/gpt-5.4-mini",
+///     "opencode/gpt-5.6-sol",
+///     "opencode/gpt-5.6-luna",
 ///     "my-custom-model",
 /// ]
 /// base_url = "https://custom-endpoint.example.com"

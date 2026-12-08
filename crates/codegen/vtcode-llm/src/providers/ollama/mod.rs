@@ -20,6 +20,7 @@ use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
 
+pub(crate) mod capabilities;
 pub(crate) mod client;
 pub(crate) mod parser;
 pub mod pull;
@@ -48,8 +49,8 @@ mod response;
 mod stream;
 mod wire;
 
-pub use manage::fetch_ollama_models;
 use manage::{OLLAMA_CONNECTION_ERROR, ensure_oss_ready, ollama_model_name_from_fields};
+pub use manage::{fetch_ollama_models, fetch_ollama_models_with_auth};
 use wire::{OllamaChatRequest, OllamaChatResponse, OllamaErrorResponse};
 mod payload;
 
@@ -183,8 +184,13 @@ impl OllamaProvider {
             .ok()
             .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
 
-        match resolve_local_model(LocalProvider::Ollama, requested, Some(&self.base_url)).await {
-            Ok(model) => Ok(model),
+        let config = super::local_server::LocalServerConfig::new(
+            LocalProvider::Ollama,
+            Some(self.base_url.clone()),
+            self.api_key.clone(),
+        );
+        let resolved = match resolve_local_model(&config, requested).await {
+            Ok(model) => model,
             Err(err) if autopull => {
                 let model = match &err {
                     super::local_readiness::LocalReadinessError::ModelMissing { model, .. } => model.clone(),
@@ -193,13 +199,26 @@ impl OllamaProvider {
                 match ensure_oss_ready(Some(&model), Some(self.base_url.clone())).await {
                     Ok(()) => {
                         invalidate_readiness_cache();
-                        Ok(model)
+                        capabilities::invalidate(&self.base_url, &model);
+                        model
                     }
-                    Err(_) => Err(err.to_llm_error("Ollama")),
+                    Err(_) => return Err(err.to_llm_error("Ollama")),
                 }
             }
-            Err(err) => Err(err.to_llm_error("Ollama")),
+            Err(err) => return Err(err.to_llm_error("Ollama")),
+        };
+        if !super::local_readiness::is_cloud_ollama_model(&resolved) {
+            // Fire-and-forget: capability discovery must never add its
+            // timeout to the first request; the payload falls back to
+            // catalog reasoning levels until the cache warms.
+            let base_url = self.base_url.clone();
+            let api_key = self.api_key.clone();
+            let model = resolved.clone();
+            tokio::spawn(async move {
+                capabilities::prefetch(&base_url, api_key.as_deref(), &model).await;
+            });
         }
+        Ok(resolved)
     }
 
     fn parse_chat_request(&self, value: &Value) -> Option<LLMRequest> {
@@ -338,6 +357,9 @@ impl LLMProvider for OllamaProvider {
         // Codex-inspired robustness: Setting model_supports_reasoning to false
         // does NOT disable it for known reasoning models.
         models::ollama::REASONING_MODELS.contains(&model)
+            || capabilities::cached(&self.base_url, model)
+                .and_then(|capabilities| capabilities.thinking_values)
+                .is_some_and(|values| values.iter().any(|value| value.as_bool() == Some(true) || value.is_string()))
             || self
                 .model_behavior
                 .as_ref()
@@ -348,11 +370,21 @@ impl LLMProvider for OllamaProvider {
     fn supports_reasoning_effort(&self, model: &str) -> bool {
         // Same robustness logic for reasoning effort
         models::ollama::REASONING_LEVEL_MODELS.contains(&model)
+            || capabilities::cached(&self.base_url, model)
+                .and_then(|capabilities| capabilities.thinking_values)
+                .is_some_and(|values| values.iter().any(Value::is_string))
             || self
                 .model_behavior
                 .as_ref()
                 .and_then(|b| b.model_supports_reasoning_effort)
                 .unwrap_or(false)
+    }
+
+    fn supported_reasoning_efforts(&self, model: &str) -> &'static [&'static str] {
+        if !self.supports_reasoning_effort(model) {
+            return &[];
+        }
+        &["low", "medium", "high", "xhigh", "max"]
     }
 
     async fn generate(&self, mut request: LLMRequest) -> Result<LLMResponse, LLMError> {

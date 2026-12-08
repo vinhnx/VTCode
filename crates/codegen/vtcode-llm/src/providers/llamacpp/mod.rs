@@ -15,6 +15,7 @@ mod probe;
 mod startup;
 
 pub use probe::fetch_llamacpp_models;
+pub(crate) use probe::fetch_llamacpp_models_with_auth;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -33,7 +34,7 @@ use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
 
-const LLAMACPP_CONNECTION_ERROR: &str = "llama.cpp is not responding. Install from https://llama.app and either start `llama-server -m /path/to/model.gguf --port 8080` yourself or set LLAMACPP_MODEL_PATH so VT Code can manage startup.";
+const LLAMACPP_CONNECTION_ERROR: &str = "llama.cpp is not responding. Install from https://llama.app and either start `llama-server -m /path/to/model.gguf` yourself or set LLAMACPP_MODEL_PATH so VT Code can manage startup. VT Code checks the legacy 8080 port and the current 9931 default.";
 
 pub struct LlamaCppProvider {
     /// Concrete OpenAI-compatible inner provider.
@@ -54,11 +55,17 @@ pub struct LlamaCppProvider {
     timeouts: Option<TimeoutsConfig>,
     anthropic: Option<AnthropicConfig>,
     model_behavior: Option<ModelConfig>,
+    base_url_explicit: bool,
 }
 
 impl LlamaCppProvider {
     fn resolve_base_url(base_url: Option<String>) -> String {
         override_base_url(urls::LLAMACPP_API_BASE, base_url, Some(env_vars::LLAMACPP_BASE_URL))
+    }
+
+    fn has_explicit_base_url(base_url: &Option<String>) -> bool {
+        base_url.as_deref().is_some_and(|value| !value.trim().is_empty())
+            || std::env::var(env_vars::LLAMACPP_BASE_URL).is_ok_and(|value| !value.trim().is_empty())
     }
 
     fn build_inner(
@@ -72,6 +79,14 @@ impl LlamaCppProvider {
     ) -> (OpenAIProvider, String) {
         let resolved_model = resolve_model(model, models::llamacpp::DEFAULT_MODEL);
         let resolved_base = Self::resolve_base_url(base_url);
+        let model_behavior = if models::llamacpp::REASONING_MODELS.contains(&resolved_model.as_str()) {
+            let mut behavior = model_behavior.unwrap_or_default();
+            behavior.model_supports_reasoning = Some(true);
+            behavior.model_supports_reasoning_effort = Some(true);
+            Some(behavior)
+        } else {
+            model_behavior
+        };
         let inner = OpenAIProvider::from_config(
             api_key,
             Some(resolved_model.clone()),
@@ -110,11 +125,11 @@ impl LlamaCppProvider {
         }
     }
 
-    fn build_request_provider(&self, model: String) -> OpenAIProvider {
+    fn build_request_provider(&self, model: String, base_url: &str) -> OpenAIProvider {
         Self::build_inner(
             self.api_key.clone(),
             Some(model),
-            Some(self.base_url.clone()),
+            Some(base_url.to_string()),
             self.prompt_cache.clone(),
             self.timeouts.clone(),
             self.anthropic.clone(),
@@ -124,16 +139,37 @@ impl LlamaCppProvider {
     }
 
     async fn prepare_request(&self, mut request: LLMRequest) -> Result<(OpenAIProvider, LLMRequest), LLMError> {
-        let discovered_model = managed::ensure_server_ready(&self.base_url, self.configured_model.as_deref()).await?;
-        let discovered_models = vec![discovered_model.clone()];
+        let primary =
+            managed::ensure_server_ready(&self.base_url, self.configured_model.as_deref(), self.api_key.as_deref())
+                .await;
+        let (base_url, discovered_models) = match primary {
+            Ok(models) => (self.base_url.clone(), models),
+            Err(primary_error) if !self.base_url_explicit => {
+                // Reap any managed child the primary attempt spawned so the
+                // fallback cannot double-load the model on the other port.
+                managed::shutdown_managed_server(&self.base_url).await;
+                let modern = urls::LLAMACPP_MODERN_API_BASE.to_string();
+                match managed::ensure_server_ready(&modern, self.configured_model.as_deref(), self.api_key.as_deref())
+                    .await
+                {
+                    Ok(models) => (modern, models),
+                    Err(_) => return Err(primary_error),
+                }
+            }
+            Err(error) => return Err(error),
+        };
 
         if self.should_replace_request_model(&request.model, &discovered_models) || request.model.trim().is_empty() {
-            request.model = discovered_model.clone();
+            if let Some(model) = discovered_models.first() {
+                request.model = model.clone();
+            } else {
+                request.model = self.request_model_or_default(&request.model);
+            }
         } else {
             request.model = self.request_model_or_default(&request.model);
         }
 
-        Ok((self.build_request_provider(request.model.clone()), request))
+        Ok((self.build_request_provider(request.model.clone(), &base_url), request))
     }
 
     pub fn from_config(
@@ -145,6 +181,7 @@ impl LlamaCppProvider {
         anthropic: Option<AnthropicConfig>,
         model_behavior: Option<ModelConfig>,
     ) -> Self {
+        let base_url_explicit = Self::has_explicit_base_url(&base_url);
         let resolved_base_url = Self::resolve_base_url(base_url.clone());
         let (inner, model_id) = Self::build_inner(
             api_key.clone(),
@@ -165,6 +202,7 @@ impl LlamaCppProvider {
             timeouts,
             anthropic,
             model_behavior,
+            base_url_explicit,
         }
     }
 }
@@ -275,7 +313,7 @@ pub(super) fn looks_like_local_model_path(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::looks_like_local_model_path;
+    use super::*;
 
     #[test]
     fn empty_input_is_not_a_path() {
@@ -316,5 +354,76 @@ mod tests {
         // Cargo.toml always exists relative to the manifest dir.
         let path = env!("CARGO_MANIFEST_DIR").to_string() + "/Cargo.toml";
         assert!(looks_like_local_model_path(&path));
+    }
+
+    #[tokio::test]
+    async fn probe_returns_all_models_with_auth() {
+        use wiremock::matchers::{header, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+            return;
+        };
+        Mock::given(method("GET"))
+            .and(path("/health"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .and(header("Authorization", "Bearer llama-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [{"id": "model-a"}, {"id": "model-b"}]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        match probe::probe_server(&format!("{}/v1", server.uri()), Some("llama-token")).await {
+            probe::ServerProbe::Ready(models) => assert_eq!(models, ["model-a", "model-b"]),
+            other => panic!("expected ready models, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn prepare_request_preserves_explicit_model_in_router_mode() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+            return;
+        };
+        Mock::given(method("GET"))
+            .and(path("/health"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [{"id": "model-a"}, {"id": "model-b"}]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let provider = LlamaCppProvider::from_config(
+            None,
+            Some("model-a".to_string()),
+            Some(format!("{}/v1", server.uri())),
+            None,
+            None,
+            None,
+            None,
+        );
+        let request = LLMRequest {
+            model: "model-b".to_string(),
+            messages: vec![Message::user("hello".to_string())].into(),
+            ..Default::default()
+        };
+        let (_, prepared) = provider.prepare_request(request).await.expect("prepare request");
+        assert_eq!(prepared.model, "model-b");
     }
 }

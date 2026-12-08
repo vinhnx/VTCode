@@ -8,6 +8,7 @@ use serde::Deserialize;
 use tokio::process::Child;
 
 use crate::process_env::provider_tokio_command;
+use vtcode_commons::local_backends;
 use vtcode_config::constants::{env_vars, urls};
 
 use super::common::override_base_url;
@@ -26,27 +27,29 @@ pub enum LocalProvider {
 }
 
 impl LocalProvider {
-    pub fn key(self) -> &'static str {
+    /// Shared static identity, owned by `vtcode-commons`. Runtime concerns
+    /// (ports, probing, child processes) stay here.
+    fn backend(self) -> &'static local_backends::LocalBackend {
         match self {
-            Self::Ollama => "ollama",
-            Self::LmStudio => "lmstudio",
-            Self::LlamaCpp => "llamacpp",
+            Self::Ollama => local_backends::OLLAMA,
+            Self::LmStudio => local_backends::LM_STUDIO,
+            Self::LlamaCpp => local_backends::LLAMA_CPP,
         }
+    }
+
+    pub fn key(self) -> &'static str {
+        self.backend().key
     }
 
     pub fn display_name(self) -> &'static str {
-        match self {
-            Self::Ollama => "Ollama",
-            Self::LmStudio => "LM Studio",
-            Self::LlamaCpp => "llama.cpp",
-        }
+        self.backend().name
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        match key {
+        match local_backends::from_key(key)?.key {
             "ollama" => Some(Self::Ollama),
-            "lmstudio" | "lm-studio" => Some(Self::LmStudio),
-            "llamacpp" | "llama.cpp" | "llama-cpp" => Some(Self::LlamaCpp),
+            "lmstudio" => Some(Self::LmStudio),
+            "llamacpp" => Some(Self::LlamaCpp),
             _ => None,
         }
     }
@@ -84,10 +87,79 @@ impl LocalProvider {
         // this call site, so resolution is env-first and default-fallback.
         override_base_url(self.default_base_url(), None, Some(self.base_url_env()))
     }
+}
 
-    fn host_root(self) -> String {
-        let base = self.base_url();
-        strip_path_suffix(&base)
+#[derive(Debug, Clone)]
+pub(crate) struct LocalServerConfig {
+    provider: LocalProvider,
+    base_url: String,
+    api_key: Option<String>,
+    base_url_explicit: bool,
+}
+
+impl LocalServerConfig {
+    pub(crate) fn new(provider: LocalProvider, base_url: Option<String>, api_key: Option<String>) -> Self {
+        let env_base = provider.base_url_env();
+        let base_url_explicit = base_url.as_deref().is_some_and(|value| !value.trim().is_empty())
+            || std::env::var(env_base).is_ok_and(|value| !value.trim().is_empty());
+        let resolved_base = override_base_url(provider.default_base_url(), base_url, Some(env_base));
+        let mut normalized_key = api_key.and_then(|value| {
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        });
+
+        // Ollama deliberately never sends cloud credentials to a loopback
+        // endpoint. LM Studio and llama.cpp use local API tokens for auth.
+        if provider == LocalProvider::Ollama && is_local_base_url(&resolved_base) {
+            normalized_key = None;
+        }
+
+        Self {
+            provider,
+            base_url: resolved_base,
+            api_key: normalized_key,
+            base_url_explicit,
+        }
+    }
+
+    pub(crate) fn from_env(provider: LocalProvider) -> Self {
+        Self::new(provider, None, None)
+    }
+
+    pub(crate) fn provider(&self) -> LocalProvider {
+        self.provider
+    }
+
+    pub(crate) fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    pub(crate) fn api_key(&self) -> Option<&str> {
+        self.api_key.as_deref()
+    }
+
+    pub(crate) fn has_explicit_base_url(&self) -> bool {
+        self.base_url_explicit
+    }
+
+    pub(crate) fn host_root(&self) -> String {
+        strip_path_suffix(&self.base_url)
+    }
+
+    pub(crate) fn with_base_url(&self, base_url: String) -> Self {
+        Self {
+            provider: self.provider,
+            base_url,
+            api_key: self.api_key.clone(),
+            base_url_explicit: true,
+        }
+    }
+
+    pub(crate) fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match self.api_key.as_deref() {
+            Some(api_key) => request.bearer_auth(api_key),
+            None => request,
+        }
     }
 }
 
@@ -100,18 +172,20 @@ pub struct LocalServerStatus {
     pub running_models: Vec<String>,
     pub version: Option<String>,
     pub error: Option<String>,
+    pub auth_failed: bool,
 }
 
 impl LocalServerStatus {
-    fn not_running(provider: LocalProvider, reason: impl Into<String>) -> Self {
+    fn not_running(config: &LocalServerConfig, reason: impl Into<String>) -> Self {
         Self {
-            provider,
+            provider: config.provider,
             running: false,
-            endpoint: provider.base_url(),
+            endpoint: config.base_url.clone(),
             available_models: Vec::new(),
             running_models: Vec::new(),
             version: None,
             error: Some(reason.into()),
+            auth_failed: false,
         }
     }
 }
@@ -178,10 +252,14 @@ pub async fn probe_all() -> Vec<LocalServerStatus> {
 }
 
 pub async fn probe(provider: LocalProvider) -> LocalServerStatus {
-    match provider {
-        LocalProvider::Ollama => probe_ollama().await,
-        LocalProvider::LmStudio => probe_lmstudio().await,
-        LocalProvider::LlamaCpp => probe_llamacpp().await,
+    probe_with_config(&LocalServerConfig::from_env(provider)).await
+}
+
+pub(crate) async fn probe_with_config(config: &LocalServerConfig) -> LocalServerStatus {
+    match config.provider {
+        LocalProvider::Ollama => probe_ollama(config).await,
+        LocalProvider::LmStudio => probe_lmstudio(config).await,
+        LocalProvider::LlamaCpp => probe_llamacpp(config).await,
     }
 }
 
@@ -210,40 +288,22 @@ pub fn capabilities(provider: LocalProvider) -> LocalServerCapabilities {
 }
 
 pub fn env_config(provider: LocalProvider) -> Vec<EnvVarInfo> {
-    match provider {
-        LocalProvider::Ollama => vec![EnvVarInfo {
-            name: env_vars::OLLAMA_BASE_URL,
-            current_value: std::env::var(env_vars::OLLAMA_BASE_URL).ok(),
-            description: "Ollama server base URL (default: http://localhost:11434)",
-        }],
-        LocalProvider::LmStudio => vec![EnvVarInfo {
-            name: env_vars::LMSTUDIO_BASE_URL,
-            current_value: std::env::var(env_vars::LMSTUDIO_BASE_URL).ok(),
-            description: "LM Studio server base URL (default: http://localhost:1234/v1)",
-        }],
-        LocalProvider::LlamaCpp => vec![
-            EnvVarInfo {
-                name: env_vars::LLAMACPP_BASE_URL,
-                current_value: std::env::var(env_vars::LLAMACPP_BASE_URL).ok(),
-                description: "llama.cpp server base URL (default: http://localhost:8080/v1)",
-            },
-            EnvVarInfo {
-                name: env_vars::LLAMACPP_MODEL_PATH,
-                current_value: std::env::var(env_vars::LLAMACPP_MODEL_PATH).ok(),
-                description: "Path to .gguf model file for auto-start",
-            },
-            EnvVarInfo {
-                name: env_vars::LLAMACPP_BINARY_PATH,
-                current_value: std::env::var(env_vars::LLAMACPP_BINARY_PATH).ok(),
-                description: "Path to llama-server binary (default: search PATH)",
-            },
-            EnvVarInfo {
-                name: env_vars::LLAMACPP_EXTRA_ARGS,
-                current_value: std::env::var(env_vars::LLAMACPP_EXTRA_ARGS).ok(),
-                description: "Extra arguments passed to llama-server",
-            },
-        ],
-    }
+    provider
+        .backend()
+        .env_vars
+        .iter()
+        .map(|var| EnvVarInfo {
+            name: var.name,
+            current_value: std::env::var(var.name).ok(),
+            description: var.description,
+        })
+        .collect()
+}
+
+/// Shared setup copy for `/local configure` and Desktop settings.
+#[must_use]
+pub fn setup_guide(provider: LocalProvider) -> Vec<String> {
+    local_backends::setup_guide(provider.backend(), |name| std::env::var(name).ok())
 }
 
 pub fn troubleshoot(status: &LocalServerStatus, caps: &LocalServerCapabilities) -> Vec<String> {
@@ -324,16 +384,16 @@ pub fn troubleshoot(status: &LocalServerStatus, caps: &LocalServerCapabilities) 
 // Probe implementations
 // ---------------------------------------------------------------------------
 
-async fn probe_ollama() -> LocalServerStatus {
-    let base = LocalProvider::Ollama.host_root();
+async fn probe_ollama(config: &LocalServerConfig) -> LocalServerStatus {
+    let base = config.host_root();
     let client = vtcode_commons::http::create_client_with_timeout(PROBE_TIMEOUT);
 
     // Check /api/tags for availability + models
     let tags_url = format!("{}/api/tags", base.trim_end_matches('/'));
-    let tags_resp = match client.get(&tags_url).send().await {
+    let tags_resp = match config.authorize(client.get(&tags_url)).send().await {
         Ok(resp) => resp,
         Err(e) => {
-            let mut s = LocalServerStatus::not_running(LocalProvider::Ollama, e.to_string());
+            let mut s = LocalServerStatus::not_running(config, e.to_string());
             if is_managed_running(LocalProvider::Ollama) {
                 s.error = Some("Managed process exists but server not responding yet".into());
             }
@@ -342,7 +402,9 @@ async fn probe_ollama() -> LocalServerStatus {
     };
 
     if !tags_resp.status().is_success() {
-        return LocalServerStatus::not_running(LocalProvider::Ollama, format!("HTTP {}", tags_resp.status()));
+        let mut status = LocalServerStatus::not_running(config, format!("HTTP {}", tags_resp.status()));
+        status.auth_failed = tags_resp.status() == reqwest::StatusCode::UNAUTHORIZED;
+        return status;
     }
 
     let available_models = tags_resp
@@ -353,89 +415,113 @@ async fn probe_ollama() -> LocalServerStatus {
 
     // Check /api/ps for running models
     let ps_url = format!("{}/api/ps", base.trim_end_matches('/'));
-    let running_models = parse_json_opt::<OllamaPsResponse>(client.get(&ps_url).send().await.ok())
+    let running_models = parse_json_opt::<OllamaPsResponse>(config.authorize(client.get(&ps_url)).send().await.ok())
         .await
         .map(|r| r.models.into_iter().map(|m| m.name).collect())
         .unwrap_or_default();
 
     // Check /api/version
     let version_url = format!("{}/api/version", base.trim_end_matches('/'));
-    let version = parse_json_opt::<OllamaVersionResponse>(client.get(&version_url).send().await.ok())
+    let version = parse_json_opt::<OllamaVersionResponse>(config.authorize(client.get(&version_url)).send().await.ok())
         .await
         .and_then(|r| r.version);
 
     LocalServerStatus {
         provider: LocalProvider::Ollama,
         running: true,
-        endpoint: LocalProvider::Ollama.base_url(),
+        endpoint: config.base_url.clone(),
         available_models,
         running_models,
         version,
         error: None,
+        auth_failed: false,
     }
 }
 
-async fn probe_lmstudio() -> LocalServerStatus {
-    let base = LocalProvider::LmStudio.base_url();
-    let client = vtcode_commons::http::create_client_with_timeout(PROBE_TIMEOUT);
+async fn probe_lmstudio(config: &LocalServerConfig) -> LocalServerStatus {
+    let models = super::lmstudio::fetch_lmstudio_model_info(
+        Some(config.base_url().to_string()),
+        config.api_key().map(str::to_string),
+    )
+    .await;
 
-    let models_url = format!("{}/models", base.trim_end_matches('/'));
-    let resp = match client.get(&models_url).send().await {
-        Ok(resp) => resp,
-        Err(e) => return LocalServerStatus::not_running(LocalProvider::LmStudio, e.to_string()),
-    };
-
-    if !resp.status().is_success() {
-        return LocalServerStatus::not_running(LocalProvider::LmStudio, format!("HTTP {}", resp.status()));
-    }
-
-    let available_models = resp
-        .json::<LmStudioModelsResponse>()
-        .await
-        .map(|r| r.data.into_iter().map(|m| m.id).collect())
-        .unwrap_or_default();
-
-    LocalServerStatus {
-        provider: LocalProvider::LmStudio,
-        running: true,
-        endpoint: LocalProvider::LmStudio.base_url(),
-        available_models,
-        running_models: Vec::new(),
-        version: None,
-        error: None,
+    match models {
+        Ok(models) => LocalServerStatus {
+            provider: LocalProvider::LmStudio,
+            running: true,
+            endpoint: config.base_url.clone(),
+            running_models: models
+                .iter()
+                .filter(|model| model.loaded == Some(true))
+                .map(|model| model.id.clone())
+                .collect(),
+            available_models: models.into_iter().map(|model| model.id).collect(),
+            version: None,
+            error: None,
+            auth_failed: false,
+        },
+        Err(error) => {
+            let mut status = LocalServerStatus::not_running(config, error.to_string());
+            status.auth_failed = error.to_string().contains("401");
+            status
+        }
     }
 }
 
-async fn probe_llamacpp() -> LocalServerStatus {
-    let base = LocalProvider::LlamaCpp.host_root();
+async fn probe_llamacpp(config: &LocalServerConfig) -> LocalServerStatus {
+    let primary = probe_llamacpp_at(config).await;
+    if primary.running || config.has_explicit_base_url() {
+        return primary;
+    }
+
+    let modern = config.with_base_url(urls::LLAMACPP_MODERN_API_BASE.to_string());
+    let fallback = probe_llamacpp_at(&modern).await;
+    if fallback.running { fallback } else { primary }
+}
+
+async fn probe_llamacpp_at(config: &LocalServerConfig) -> LocalServerStatus {
+    let base = config.host_root();
     let client = vtcode_commons::http::create_client_with_timeout(PROBE_TIMEOUT);
 
     // Check /health
     let health_url = format!("{}/health", base.trim_end_matches('/'));
-    let health_resp = match client.get(&health_url).send().await {
+    let health_resp = match config.authorize(client.get(&health_url)).send().await {
         Ok(resp) => resp,
-        Err(e) => return LocalServerStatus::not_running(LocalProvider::LlamaCpp, e.to_string()),
+        Err(e) => return LocalServerStatus::not_running(config, e.to_string()),
     };
 
     if !health_resp.status().is_success() {
-        return LocalServerStatus::not_running(LocalProvider::LlamaCpp, format!("HTTP {}", health_resp.status()));
+        let mut status = LocalServerStatus::not_running(config, format!("HTTP {}", health_resp.status()));
+        status.auth_failed = health_resp.status() == reqwest::StatusCode::UNAUTHORIZED;
+        return status;
     }
 
-    // Check /models
-    let models_url = format!("{}/models", base.trim_end_matches('/'));
-    let available_models = parse_json_opt::<LlamaCppModelsResponse>(client.get(&models_url).send().await.ok())
-        .await
-        .map(|r| r.data.into_iter().map(|m| m.id).collect())
-        .unwrap_or_default();
+    let models_url = format!("{}/models", config.base_url().trim_end_matches('/'));
+    let models_response = config.authorize(client.get(&models_url)).send().await;
+    let available_models = match models_response {
+        Ok(response) if response.status() == reqwest::StatusCode::UNAUTHORIZED => {
+            let mut status = LocalServerStatus::not_running(config, "HTTP 401".to_string());
+            status.auth_failed = true;
+            return status;
+        }
+        Ok(response) => parse_json_opt::<LlamaCppModelsResponse>(Some(response))
+            .await
+            .map(|r| r.data.into_iter().map(|m| m.id).collect())
+            .unwrap_or_default(),
+        Err(error) => {
+            return LocalServerStatus::not_running(config, error.to_string());
+        }
+    };
 
     LocalServerStatus {
         provider: LocalProvider::LlamaCpp,
         running: true,
-        endpoint: LocalProvider::LlamaCpp.base_url(),
+        endpoint: config.base_url.clone(),
         available_models,
         running_models: Vec::new(),
         version: None,
         error: None,
+        auth_failed: false,
     }
 }
 
@@ -453,7 +539,7 @@ async fn start_ollama() -> Result<String> {
     }
 
     // Check if already running
-    let status = probe_ollama().await;
+    let status = probe(LocalProvider::Ollama).await;
     if status.running {
         return Ok("Ollama is already running.".to_string());
     }
@@ -489,7 +575,7 @@ async fn start_lmstudio() -> Result<String> {
     }
 
     // Check if already running
-    let status = probe_lmstudio().await;
+    let status = probe(LocalProvider::LmStudio).await;
     if status.running {
         return Ok("LM Studio server is already running.".to_string());
     }
@@ -525,7 +611,7 @@ async fn start_llamacpp() -> Result<String> {
     }
 
     // Check if already running
-    let status = probe_llamacpp().await;
+    let status = probe(LocalProvider::LlamaCpp).await;
     if status.running {
         return Ok("llama.cpp server is already running.".to_string());
     }
@@ -581,7 +667,7 @@ async fn stop_ollama() -> Result<String> {
     }
 
     // No managed process; check if it's running externally
-    let status = probe_ollama().await;
+    let status = probe(LocalProvider::Ollama).await;
     if !status.running {
         return Ok("Ollama is not running.".to_string());
     }
@@ -598,7 +684,7 @@ async fn stop_lmstudio() -> Result<String> {
         return Ok("LM Studio CLI not found; nothing to stop.".to_string());
     }
 
-    let status = probe_lmstudio().await;
+    let status = probe(LocalProvider::LmStudio).await;
     if !status.running {
         return Ok("LM Studio server is not running.".to_string());
     }
@@ -627,7 +713,7 @@ async fn stop_llamacpp() -> Result<String> {
     }
 
     // Check if running externally
-    let status = probe_llamacpp().await;
+    let status = probe(LocalProvider::LlamaCpp).await;
     if !status.running {
         return Ok("llama.cpp server is not running.".to_string());
     }
@@ -806,16 +892,6 @@ struct OllamaRunningModel {
 #[derive(Deserialize)]
 struct OllamaVersionResponse {
     version: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct LmStudioModelsResponse {
-    data: Vec<LmStudioModel>,
-}
-
-#[derive(Deserialize)]
-struct LmStudioModel {
-    id: String,
 }
 
 #[derive(Deserialize)]

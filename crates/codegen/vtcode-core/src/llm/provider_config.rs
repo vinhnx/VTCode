@@ -34,7 +34,7 @@ define_provider_config!(
     GeminiProviderConfig,
     "gemini",
     "Gemini",
-    crate::config::constants::models::google::GEMINI_3_FLASH_PREVIEW,
+    crate::config::constants::models::google::DEFAULT_MODEL,
     crate::config::constants::urls::GEMINI_API_BASE,
     Some(crate::config::constants::env_vars::GEMINI_BASE_URL),
 );
@@ -142,9 +142,9 @@ define_provider_config!(
     OllamaProviderConfig,
     "ollama",
     "Ollama",
-    "gpt-oss:20b",
-    "http://localhost:11434",
-    None,
+    crate::config::constants::models::ollama::DEFAULT_MODEL,
+    crate::config::constants::urls::OLLAMA_API_BASE,
+    Some(crate::config::constants::env_vars::OLLAMA_BASE_URL),
 );
 define_provider_config!(
     /// Provider configuration for Ollama Cloud.
@@ -335,6 +335,47 @@ pub fn create_provider_unified(
 mod tests {
     use super::*;
     use crate::llm::provider_builder::ProviderBuilder;
+
+    #[test]
+    fn provider_spec_defaults_match_the_model_catalog() {
+        macro_rules! check_default {
+            ($config:ty, $key:literal) => {
+                assert_eq!(
+                    <$config as ProviderSpec>::DEFAULT_MODEL,
+                    crate::config::constants::model_helpers::default_for($key)
+                        .unwrap_or_else(|| panic!("missing catalog default for {}", $key)),
+                    "provider spec default for {}",
+                    $key
+                );
+            };
+        }
+
+        check_default!(GeminiProviderConfig, "gemini");
+        check_default!(AnthropicProviderConfig, "anthropic");
+        check_default!(CopilotProviderConfig, "copilot");
+        check_default!(OpenAIProviderConfig, "openai");
+        check_default!(HuggingFaceProviderConfig, "huggingface");
+        check_default!(DeepSeekProviderConfig, "deepseek");
+        check_default!(MetaProviderConfig, "meta");
+        check_default!(MistralProviderConfig, "mistral");
+        check_default!(MoonshotProviderConfig, "moonshot");
+        check_default!(ZAIProviderConfig, "zai");
+        check_default!(OllamaProviderConfig, "ollama");
+        check_default!(OllamaCloudProviderConfig, "ollama-cloud");
+        check_default!(LmStudioProviderConfig, "lmstudio");
+        check_default!(LlamaCppProviderConfig, "llamacpp");
+        check_default!(MiMoProviderConfig, "mimo");
+        check_default!(MinimaxProviderConfig, "minimax");
+        check_default!(OpenCodeZenProviderConfig, "opencode-zen");
+        check_default!(OpenCodeGoProviderConfig, "opencode-go");
+        check_default!(QwenProviderConfig, "qwen");
+        check_default!(StepFunProviderConfig, "stepfun");
+        check_default!(EvolinkProviderConfig, "evolink");
+        check_default!(XAIProviderConfig, "xai");
+        check_default!(NvidiaProviderConfig, "nvidia");
+        check_default!(MergeGatewayProviderConfig, "merge-gateway");
+        check_default!(VercelProviderConfig, "vercel");
+    }
 
     #[test]
     fn unified_provider_creation_supports_huggingface_through_factory() {

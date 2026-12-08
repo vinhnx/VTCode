@@ -51,8 +51,12 @@ impl OllamaProvider {
         Ok(Some(converted))
     }
 
-    pub(super) fn usage_from_counts(prompt_tokens: Option<u32>, completion_tokens: Option<u32>) -> Option<Usage> {
-        if prompt_tokens.is_none() && completion_tokens.is_none() {
+    pub(super) fn usage_from_counts(
+        prompt_tokens: Option<u32>,
+        cached_prompt_tokens: Option<u32>,
+        completion_tokens: Option<u32>,
+    ) -> Option<Usage> {
+        if prompt_tokens.is_none() && cached_prompt_tokens.is_none() && completion_tokens.is_none() {
             return None;
         }
 
@@ -62,7 +66,7 @@ impl OllamaProvider {
             prompt_tokens: prompt,
             completion_tokens: completion,
             total_tokens: prompt + completion,
-            cached_prompt_tokens: None,
+            cached_prompt_tokens,
             cache_creation_tokens: None,
             cache_read_tokens: None,
             iterations: None,
@@ -86,6 +90,7 @@ impl OllamaProvider {
         model: String,
         finish_reason: Option<&str>,
         prompt_tokens: Option<u32>,
+        cached_prompt_tokens: Option<u32>,
         completion_tokens: Option<u32>,
     ) -> LLMResponse {
         let mut finish = Self::finish_reason_from(finish_reason);
@@ -97,7 +102,7 @@ impl OllamaProvider {
             content,
             tool_calls,
             model,
-            usage: Self::usage_from_counts(prompt_tokens, completion_tokens),
+            usage: Self::usage_from_counts(prompt_tokens, cached_prompt_tokens, completion_tokens),
             finish_reason: finish,
             reasoning,
             reasoning_details,
@@ -161,6 +166,7 @@ impl OllamaProvider {
             model,
             parsed.done_reason.as_deref(),
             parsed.prompt_eval_count,
+            parsed.prompt_eval_cached_count,
             parsed.eval_count,
         );
         Self::normalize_response_reasoning(&mut response);

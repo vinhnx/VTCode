@@ -20,4 +20,6 @@ pub use openrouter::openrouter_generated;
 pub use provider::{Provider, ProviderModelSupport};
 
 #[cfg(test)]
+mod provider_pair_tests;
+#[cfg(test)]
 mod tests;

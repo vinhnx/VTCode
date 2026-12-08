@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use vtcode_desktop_protocol::handoff_url::{HandoffLink, parse_handoff_url};
+use vtcode_desktop_protocol::handoff_url::{DesktopSettingsLink, HandoffLink, parse_handoff_url, parse_settings_url};
 
 /// Parse argv (without argv\[0\]) for `--session <id>` + `--workspace <path>`.
 ///
@@ -53,14 +53,17 @@ pub(crate) fn parse_startup_link(args: &[String]) -> Option<HandoffLink> {
 pub(crate) struct UrlInbox {
     app: Option<gpui_kit::AsyncApp>,
     pending: Vec<HandoffLink>,
+    pending_settings: Vec<DesktopSettingsLink>,
 }
 
 pub(crate) type SharedUrlInbox = Rc<RefCell<UrlInbox>>;
 
 impl UrlInbox {
-    /// Parse one raw URL; anything but a handoff link is ignored.
+    /// Parse one raw URL; anything but a session or settings link is ignored.
     pub(crate) fn push_url(&mut self, raw: &str) {
-        if let Some(link) = parse_handoff_url(raw) {
+        if let Some(link) = parse_settings_url(raw) {
+            self.pending_settings.push(link);
+        } else if let Some(link) = parse_handoff_url(raw) {
             self.pending.push(link);
         }
     }
@@ -71,17 +74,17 @@ impl UrlInbox {
 
     /// Take queued links with the app handle to dispatch them on. Returns
     /// `None` until the app exists and at least one link is queued.
-    pub(crate) fn take_ready(&mut self) -> Option<(gpui_kit::AsyncApp, Vec<HandoffLink>)> {
+    pub(crate) fn take_ready(&mut self) -> Option<(gpui_kit::AsyncApp, Vec<HandoffLink>, Vec<DesktopSettingsLink>)> {
         let app = self.app.clone()?;
-        if self.pending.is_empty() {
+        if self.pending.is_empty() && self.pending_settings.is_empty() {
             return None;
         }
-        Some((app, std::mem::take(&mut self.pending)))
+        Some((app, std::mem::take(&mut self.pending), std::mem::take(&mut self.pending_settings)))
     }
 
     /// Take queued links for dispatch with an already-borrowed `App`.
-    pub(crate) fn take_pending(&mut self) -> Vec<HandoffLink> {
-        std::mem::take(&mut self.pending)
+    pub(crate) fn take_pending(&mut self) -> (Vec<HandoffLink>, Vec<DesktopSettingsLink>) {
+        (std::mem::take(&mut self.pending), std::mem::take(&mut self.pending_settings))
     }
 }
 
@@ -149,6 +152,19 @@ mod tests {
         inbox.push_url("vtcode://session/thread-1?workspace=%2Frepo");
         inbox.push_url("https://example.com/not-a-handoff");
         assert!(inbox.take_ready().is_none(), "no app yet: links stay queued");
-        assert_eq!(inbox.take_pending().len(), 1, "only the handoff link is kept");
+        let (sessions, settings) = inbox.take_pending();
+        assert_eq!(sessions.len(), 1, "only the handoff link is kept");
+        assert!(settings.is_empty());
+    }
+
+    #[test]
+    fn inbox_queues_settings_links_separately() {
+        let mut inbox = UrlInbox::default();
+        inbox.push_url("vtcode://settings/local-models?workspace=%2Frepo");
+        inbox.push_url("vtcode://session/thread-1?workspace=%2Frepo");
+        let (sessions, settings) = inbox.take_pending();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(settings.len(), 1);
+        assert_eq!(settings[0].tab, "local-models");
     }
 }

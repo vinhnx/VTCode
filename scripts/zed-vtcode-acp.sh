@@ -21,7 +21,7 @@ cd "$REPO"
 exec "$REPO/target/debug/vtcode" \
   --config "$REPO/vtcode.toml" \
   --provider ollama \
-  --model gpt-oss:120b-cloud \
+  --model inkling-2-small:cloud \
   --api-key-env OLLAMA_API_KEY \
   --enable-skills \
   acp 2>>"$STDERR_FILE"

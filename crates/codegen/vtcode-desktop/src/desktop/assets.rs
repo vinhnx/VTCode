@@ -45,6 +45,7 @@ icon_assets!(
         Settings2,
         Slash,
         SlidersHorizontal,
+        Sparkles,
         Square,
         Tags,
         SquareTerminal,

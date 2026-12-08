@@ -23,11 +23,11 @@ fn goto_palette_lists_destinations_and_lands_on_confirm(cx: &mut TestAppContext)
         assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::GoTo));
         assert_eq!(window.find("command-palette").label(), Some("Go to"));
         // Three groups: destinations (4 routes + 13 palettes), settings
-        // (9 tabs + config page), and every shortcut command.
+        // (10 tabs + config page), and every shortcut command.
         let groups = view.read(cx).palette_panel.palette_groups.clone();
         assert_eq!(groups.len(), 3);
         assert_eq!(groups[0].1.len(), 17);
-        assert_eq!(groups[1].1.len(), 10);
+        assert_eq!(groups[1].1.len(), super::super::settings::SettingsTab::ALL.len() + 1);
         assert_eq!(groups[2].1.len(), 36);
         // Command rows reuse the shared badge mapping: filter to one and
         // its saved chord badge renders.

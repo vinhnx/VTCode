@@ -1,62 +1,57 @@
 # LM Studio Provider Guide
 
-LM Studio exposes both a native REST API and OpenAI-compatible HTTP server so you can run local or LAN-hosted models
-without changing your existing API integration. VT Code uses the OpenAI-compatible endpoints for inference, which means
-streaming, tool calling, structured outputs work seamlessly while keeping inference on your own hardware.
+LM Studio exposes a native REST API and an OpenAI-compatible HTTP server. VT Code uses the OpenAI-compatible endpoint for
+inference and the current native REST API for model discovery, so streaming, tool calling, structured output, and loaded
+model state work without leaving your machine.
 
 ## Prerequisites
 
-- LM Studio 0.3.6+ installed on your machine ([download](https://lmstudio.ai/download))
-- Enable the Developer HTTP server via the LM Studio desktop app or CLI ([docs](https://lmstudio.ai/docs/developer))
-- At least one model downloaded inside LM Studio (e.g., Qwen 3 8B, DeepSeek R1 Qwen3 8B, GPT-OSS 20B, Llama 3.1 8B, Qwen
-  2.5 7B, or Gemma 3 12B)
+- LM Studio 0.4.0+ installed ([download](https://lmstudio.ai/download))
+- Developer HTTP server enabled in the app or with `lms server start`
+- A current local model downloaded in LM Studio
 
-## Installation and Setup
+## Setup
 
-1. **Install LM Studio**: Follow the platform-specific installer from
-   [lmstudio.ai/download](https://lmstudio.ai/download).
-2. **Download a model**: In the app, open the "Models" tab and pull one of the supported open models (Qwen 3 8B,
-   DeepSeek R1 Qwen3 8B, GPT-OSS 20B, Llama 3.1 8B, Qwen 2.5 7B, Gemma 3 12B, or any other compatible model hosted in
-   the LM Studio catalog). Alternatively, use the CLI:
+1. Install LM Studio from [lmstudio.ai/download](https://lmstudio.ai/download).
+2. Download a current model:
 
    ```bash
-   lms get deepseek-r1  # Download by keyword
-   lms get <hugging-face-url>  # Download by URL
+   lms get unsloth/Qwen4-35B-A3B-GGUF
+   lms get unsloth/Qwen3.8-27B-GGUF
+   lms get unsloth/gemma-4-E4B-it-GGUF
    ```
 
-3. **Start the Developer server**:
-   - **GUI**: From the "Developer" panel, enable the server and confirm the port (defaults to `1234`).
-   - **CLI**: Run `lms server start` to launch the server. Append `--host 0.0.0.0` to expose it to other machines on
-     your network.
-4. **Verify the server**: Send a quick health check:
+3. Start the Developer server:
 
    ```bash
-   # Native REST API
-   curl http://localhost:1234/api/v0/models
+   lms server start
+   ```
 
-   # OpenAI-compatible API
+   The default endpoint is `http://localhost:1234/v1`.
+4. Verify model discovery:
+
+   ```bash
+   curl http://localhost:1234/api/v1/models
    curl http://localhost:1234/v1/models
    ```
 
-   The response lists every model LM Studio currently exposes through the API.
+VT Code prefers `GET /api/v1/models` because it reports model type, loaded instances, context length, vision/tool-use
+capability, and reasoning options. Older LM Studio versions fall back to `GET /v1/models`.
 
 ## Configuration
 
-### Environment Variables
+### Environment variables
 
-- `LMSTUDIO_BASE_URL` (optional): Override the API endpoint (defaults to `http://localhost:1234/v1`). Useful when the
-  server runs on another port or host.
-- `LMSTUDIO_API_KEY` (optional): Set when you enable authentication in the LM Studio server. Leave unset for local
-  testing without authentication.
+- `LMSTUDIO_BASE_URL` (optional): Override the API endpoint; defaults to `http://localhost:1234/v1`.
+- `LMSTUDIO_API_KEY` (optional): API token for LM Studio 0.4.0+ authentication. Create tokens in Developer → Server
+  Settings and send the same value to VT Code.
 
-### VT Code Configuration
-
-Configure `vtcode.toml` in your workspace to point at LM Studio:
+### TOML
 
 ```toml
 [agent]
-provider = "lmstudio"                     # LM Studio provider
-default_model = "lmstudio-community/openai-gpt-oss-20b"
+provider = "lmstudio"
+default_model = "unsloth/Inkling-2-Mini-GGUF"
 
 [tools]
 default_policy = "prompt"
@@ -67,97 +62,67 @@ write_file = "prompt"
 run_pty_cmd = "prompt"
 ```
 
-You can also override the provider and model via CLI:
+CLI equivalent:
 
 ```bash
-vtcode --provider lmstudio --model lmstudio-community/qwen2.5-7b-instruct
+vtcode --provider lmstudio --model unsloth/Qwen4-35B-A3B-GGUF
 ```
 
-## API Endpoints
+## Current curated models
 
-LM Studio provides multiple API surfaces:
+Inkling 2 Mini is the default LM Studio model.
 
-### OpenAI-Compatible Endpoints (`/v1/*`)
+| Model | LM Studio identifier | Context |
+| --- | --- | --- |
+| Qwen4 35B A3B | `unsloth/Qwen4-35B-A3B-GGUF` | 1M |
+| Qwen3.8 27B | `unsloth/Qwen3.8-27B-GGUF` | 256K |
+| Gemma 4 E4B | `unsloth/gemma-4-E4B-it-GGUF` | 128K |
+| Gemma 4 26B A4B | `unsloth/gemma-4-26B-A4B-it-GGUF` | 256K |
+| GPT-OSS 20B | `unsloth/gpt-oss-20b-GGUF` | 128K |
+| Inkling 2 Mini | `unsloth/Inkling-2-Mini-GGUF` | 1M |
 
-Used by VT Code for maximum compatibility:
+Legacy Llama 3.1, Qwen2.5, Gemma 3, and Phi entries were removed from the curated catalog. Any model exposed by your
+LM Studio server can still be selected by its exact identifier.
 
-- **`POST /v1/chat/completions`**: Standard OpenAI chat completions (streaming, tool calling, structured output)
-- **`POST /v1/embeddings`**: Generate embeddings
-- **`GET /v1/models`**: List loaded models (or all downloaded models when JIT is enabled)
+## API surfaces
 
-### Native REST API (`/api/v0/*`)
+### Inference
 
-Enhanced API with richer metadata:
+VT Code sends OpenAI-compatible requests to:
 
-- **`GET /api/v0/models`**: List all downloaded models with metadata (type, publisher, arch, quantization, context
-  length)
-- **`GET /api/v0/models/{model}`**: Get detailed model info
-- **`POST /api/v0/chat/completions`**: Chat completions with enhanced stats (tokens/sec, time-to-first-token)
-- **`POST /api/v0/models/load`**: Load a model into memory
-- **`POST /api/v0/models/unload`**: Unload a model from memory
+- `POST /v1/chat/completions` — streaming chat, tools, structured output, and `reasoning_content` parsing
+- `GET /v1/models` — compatibility fallback for model discovery
 
-VT Code currently uses the OpenAI-compatible endpoints. Set `LMSTUDIO_USE_NATIVE_API=true` to use the native REST API
-for model listing.
+### Native REST API
 
-## Using Custom LM Studio Models
+Used for richer discovery and lifecycle operations:
 
-The `/model` picker now lists LM Studio's default catalog so you can select a model without typing IDs manually. Choose
-"Custom LM Studio model" to enter any other model ID exposed by the LM Studio server.
+- `GET /api/v1/models` — downloaded models, loaded instances, context and capabilities
+- `POST /api/v1/models/load` — load a model, optionally with `context_length`
+- `POST /api/v1/models/unload` — unload a loaded instance by `instance_id`
+- `POST /api/v1/chat` — native chat with reasoning and performance statistics
 
-When you sideload a GGUF or add a local GGML/ONNX pipeline through LM Studio, make sure it appears under the server's
-`GET /v1/models` response. Once listed, VT Code can target it by passing the exact model ID via CLI or configuration.
+The obsolete `/api/v0/*` surface and `LMSTUDIO_USE_NATIVE_API` switch are no longer used.
 
-## Tool Calling, Structured Output, and Streaming
+## Tool calling and reasoning
 
-LM Studio's API stack supports multiple inference endpoints with varying capabilities:
-
-### Feature Comparison
-
-| Feature                | `/v1/chat/completions` | `/api/v0/chat/completions` |
-| ---------------------- | ---------------------- | -------------------------- |
-| Streaming              | v                      | v                          |
-| Tool calling           | v                      | v                          |
-| Structured output      | v                      | v                          |
-| Enhanced stats         | x                      | v                          |
-| Model info in response | x                      | v                          |
-
-VT Code forwards tool definitions, function-calling metadata, and JSON schema expectations so models can call tools or
-produce structured output. Streaming is enabled by default, and you will see incremental tokens in the TUI just as you
-would with remote OpenAI deployments.
-
-Because the provider shares the OpenAI surface area, features such as `parallel_tool_calls`, reasoning effort flags, and
-JSON Schema validation behave consistently—subject to the capabilities of the model you are running locally.
-
-### Key LM Studio Features
-
-- **Tool Calling** (since 0.3.6): Native tool use via OpenAI-compatible API for Qwen, Llama 3.1+, Mistral models
-- **Structured Output**: JSON schema enforcement via `response_format` (GGUF uses grammar-based sampling, MLX uses
-  Outlines)
-- **Reasoning Content** (since 0.3.9): Separate `reasoning_content` field for DeepSeek R1 models (enable in App
-  Settings > Developer)
-- **Idle TTL**: Set time-to-live for JIT-loaded models to auto-unload after inactivity
-- **Auto-Evict**: Automatically unload previous JIT models when loading new ones
-- **JIT Loading**: On-demand model loading when enabled (default: on)
+VT Code forwards tool definitions and JSON Schema expectations through the OpenAI-compatible surface. Reasoning output is
+read from `reasoning_content` when the model provides it. Available reasoning controls depend on the loaded model; the
+native model list reports each model's allowed options.
 
 ## Troubleshooting
 
-1. **Connection refused**: Ensure the LM Studio server is running and that `LMSTUDIO_BASE_URL` points to the correct
-   host/port. Default is `http://localhost:1234`.
-2. **Model not found**: Confirm the model appears in the LM Studio catalog and that the server exposes it via
-   `GET /v1/models` or `GET /api/v0/models`.
-3. **401 Unauthorized**: Provide the configured API key through `LMSTUDIO_API_KEY` if authentication is enabled.
-4. **Slow responses**: Local inference speed depends on your hardware and the model size. Consider using smaller models
-   (Qwen 2.5 7B, Gemma 3 12B) for faster iteration.
-5. **Tool payload errors**: Check the LM Studio server logs to ensure your runtime supports the tools and structured
-   outputs you are invoking.
-6. **Server not starting**: Run `lms server start` from the command line to see detailed error messages.
-7. **Model download fails**: Use `lms get <model>` to download models directly via CLI.
+1. **Connection refused:** Ensure `lms server start` is running and `LMSTUDIO_BASE_URL` points to the correct host/port.
+2. **Model not found:** Confirm the model appears in `GET /api/v1/models` or `GET /v1/models`, then load it in LM Studio.
+3. **401 Unauthorized:** Set `LMSTUDIO_API_KEY` to a valid token created in LM Studio's Developer settings.
+4. **Slow responses:** Use a smaller current model such as Gemma 4 E4B, or reduce the loaded context length.
+5. **Tool payload errors:** Check the LM Studio server log and confirm the loaded model supports tool calling.
+6. **Model download fails:** Use `lms get <repository-id>` and verify the identifier in LM Studio's catalog.
 
-## Additional Resources
+## References
 
-- [LM Studio Developer Docs](https://lmstudio.ai/docs/developer)
-- [OpenAI-Compatible Endpoints](https://lmstudio.ai/docs/developer/openai-compat)
-- [REST API Reference](https://lmstudio.ai/docs/developer/rest)
-- [Tool Use Documentation](https://lmstudio.ai/docs/developer/tools)
-- [TTL and Auto-Evict](https://lmstudio.ai/docs/developer/ttl-and-auto-evict)
-- [Structured Output](https://lmstudio.ai/docs/developer/structured-output)
+- <https://lmstudio.ai/docs/developer>
+- <https://lmstudio.ai/docs/developer/openai-compat>
+- <https://lmstudio.ai/docs/developer/rest/list>
+- <https://lmstudio.ai/docs/developer/core/authentication>
+- <https://lmstudio.ai/models?channel=local>

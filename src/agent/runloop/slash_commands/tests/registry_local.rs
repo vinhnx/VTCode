@@ -222,6 +222,29 @@ async fn local_configure_provider() {
     ));
 }
 #[tokio::test]
+async fn local_guide_all_and_provider() {
+    let mut renderer = renderer_for_tests();
+    let workspace = std::path::PathBuf::from("/tmp");
+    let outcome = handle_slash_command("local guide", &mut renderer, &workspace).await.unwrap();
+    assert!(matches!(
+        outcome,
+        SlashCommandOutcome::ManageLocalServer {
+            action: LocalServerAction::Guide { provider: None }
+        }
+    ));
+    let outcome = handle_slash_command("local setup llama.app", &mut renderer, &workspace)
+        .await
+        .unwrap();
+    assert!(matches!(
+        outcome,
+        SlashCommandOutcome::ManageLocalServer {
+            action: LocalServerAction::Guide {
+                provider: Some(ref p)
+            }
+        } if p == "llamacpp"
+    ));
+}
+#[tokio::test]
 async fn local_provider_name_only() {
     let mut renderer = renderer_for_tests();
     let workspace = std::path::PathBuf::from("/tmp");

@@ -7,6 +7,7 @@ fn settings_tab_icons_cover_every_tab_exactly_once() {
     assert_eq!(SettingsTab::Accessibility.icon(), Some(IconName::PersonStanding));
     assert_eq!(SettingsTab::Shortcuts.icon(), Some(IconName::Keyboard));
     assert_eq!(SettingsTab::Connections.icon(), Some(IconName::Plug));
+    assert_eq!(SettingsTab::LocalModels.icon(), Some(IconName::Wrench));
     assert_eq!(SettingsTab::Notifications.icon(), Some(IconName::Bell));
     assert_eq!(SettingsTab::Storage.icon(), Some(IconName::HardDrive));
     assert_eq!(SettingsTab::ComputerUse.icon(), Some(IconName::Computer));

@@ -32,24 +32,34 @@ impl ModelId {
             Provider::Mistral => ModelId::MistralLarge3,
             Provider::DeepSeek => ModelId::DeepSeekFlash,
             Provider::Meta => ModelId::MetaMuseSpark13,
-            Provider::HuggingFace => ModelId::HuggingFaceOpenAIGptOss120b,
+            Provider::HuggingFace => ModelId::Custom(
+                "huggingface".to_string(),
+                crate::constants::models::huggingface::DEFAULT_MODEL.to_string(),
+            ),
             Provider::Moonshot => ModelId::MoonshotKimiK3,
             Provider::OpenRouter => ModelId::OpenRouterXiaomiMimoV26Pro,
-            Provider::Ollama => ModelId::OllamaGptOss20b,
-            Provider::OllamaCloud => ModelId::OllamaGptOss120bCloud,
-            Provider::LmStudio => ModelId::GPT56Sol,
-            Provider::LlamaCpp => ModelId::LlamaCppGptOss20b,
+            Provider::Ollama => ModelId::OllamaInkling2Mini,
+            Provider::OllamaCloud => ModelId::OllamaInkling2SmallCloud,
+            Provider::LmStudio => {
+                ModelId::Custom("lmstudio".to_string(), crate::constants::models::lmstudio::DEFAULT_MODEL.to_string())
+            }
+            Provider::LlamaCpp => ModelId::LlamaCppInkling2Mini,
             Provider::ZAI => ModelId::ZaiGlm54,
-            Provider::OpenCodeZen => ModelId::ClaudeSonnet5,
+            Provider::OpenCodeZen => ModelId::Custom(
+                "opencode-zen".to_string(),
+                crate::constants::models::opencode_zen::DEFAULT_MODEL.to_string(),
+            ),
             Provider::OpenCodeGo => ModelId::OpenCodeGoMinimaxM3,
-            Provider::Qwen => ModelId::DeepSeekFlash,
+            Provider::Qwen => {
+                ModelId::Custom("qwen".to_string(), crate::constants::models::qwen::DEFAULT_MODEL.to_string())
+            }
             Provider::StepFun => ModelId::StepFun5,
-            Provider::Evolink => ModelId::EvolinkGemini31Pro,
+            Provider::Evolink => ModelId::EvolinkGpt56,
             Provider::XAI => ModelId::XaiGrok47,
             Provider::NVIDIA => ModelId::NvidiaNemotron3Ultra550bA55b,
             Provider::MergeGateway => ModelId::MergeGatewayDefaultRouting,
             Provider::Vercel => ModelId::VercelAnthropicClaudeSonnet5,
-            _ => ModelId::ClaudeSonnet5,
+            Provider::Poolside => ModelId::Custom("poolside".to_string(), String::new()),
         }
     }
 
@@ -65,24 +75,34 @@ impl ModelId {
             Provider::Mistral => ModelId::MistralLarge3,
             Provider::DeepSeek => ModelId::DeepSeekFlash,
             Provider::Meta => ModelId::MetaMuseSpark13,
-            Provider::HuggingFace => ModelId::HuggingFaceOpenAIGptOss120b,
+            Provider::HuggingFace => ModelId::Custom(
+                "huggingface".to_string(),
+                crate::constants::models::huggingface::DEFAULT_MODEL.to_string(),
+            ),
             Provider::Moonshot => ModelId::MoonshotKimiK3,
             Provider::OpenRouter => ModelId::OpenRouterXiaomiMimoV26Pro,
-            Provider::Ollama => ModelId::OllamaGptOss20b,
-            Provider::OllamaCloud => ModelId::OllamaGptOss120bCloud,
-            Provider::LmStudio => ModelId::GPT56Sol,
-            Provider::LlamaCpp => ModelId::LlamaCppGptOss20b,
+            Provider::Ollama => ModelId::OllamaInkling2Mini,
+            Provider::OllamaCloud => ModelId::OllamaInkling2SmallCloud,
+            Provider::LmStudio => {
+                ModelId::Custom("lmstudio".to_string(), crate::constants::models::lmstudio::DEFAULT_MODEL.to_string())
+            }
+            Provider::LlamaCpp => ModelId::LlamaCppInkling2Mini,
             Provider::ZAI => ModelId::ZaiGlm54,
-            Provider::OpenCodeZen => ModelId::ClaudeSonnet5,
+            Provider::OpenCodeZen => ModelId::Custom(
+                "opencode-zen".to_string(),
+                crate::constants::models::opencode_zen::DEFAULT_MODEL.to_string(),
+            ),
             Provider::OpenCodeGo => ModelId::OpenCodeGoMinimaxM3,
-            Provider::Qwen => ModelId::DeepSeekFlash,
+            Provider::Qwen => {
+                ModelId::Custom("qwen".to_string(), crate::constants::models::qwen::DEFAULT_MODEL.to_string())
+            }
             Provider::StepFun => ModelId::StepFun5,
-            Provider::Evolink => ModelId::EvolinkGemini31Pro,
+            Provider::Evolink => ModelId::EvolinkGpt56,
             Provider::XAI => ModelId::XaiGrok47,
             Provider::NVIDIA => ModelId::NvidiaNemotron3Ultra550bA55b,
             Provider::MergeGateway => ModelId::MergeGatewayDefaultRouting,
             Provider::Vercel => ModelId::VercelAnthropicClaudeSonnet5,
-            _ => ModelId::ClaudeSonnet5,
+            Provider::Poolside => ModelId::Custom("poolside".to_string(), String::new()),
         }
     }
 }

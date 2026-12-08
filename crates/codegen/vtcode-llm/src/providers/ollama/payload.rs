@@ -100,10 +100,24 @@ impl OllamaProvider {
             }
         }
 
-        let options = if request.temperature.is_some() || request.max_tokens.is_some() {
+        let num_ctx = std::env::var(env_vars::OLLAMA_NUM_CTX)
+            .ok()
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .filter(|value| *value > 0);
+        let options = if request.temperature.is_some()
+            || request.max_tokens.is_some()
+            || num_ctx.is_some()
+            || request.top_p.is_some()
+            || request.top_k.is_some()
+            || request.stop_sequences.is_some()
+        {
             Some(OllamaChatOptions {
                 temperature: request.temperature,
                 num_predict: request.max_tokens,
+                num_ctx,
+                top_p: request.top_p,
+                top_k: request.top_k,
+                stop: request.stop_sequences.clone(),
             })
         } else {
             None
@@ -137,7 +151,8 @@ impl OllamaProvider {
             format: request.output_format.clone(),
             options,
             tools,
-            think: Self::think_value(request),
+            think: self.think_value(request),
+            keep_alive: Self::keep_alive_value(),
         })
     }
 
@@ -175,19 +190,68 @@ impl OllamaProvider {
         (text, images)
     }
 
-    fn think_value(request: &LLMRequest) -> Option<Value> {
+    fn think_value(&self, request: &LLMRequest) -> Option<Value> {
         let model_id = request.model.as_str();
         if Self::minimax_tool_followup_compat_mode(request) {
             return None;
         }
-        if !models::ollama::REASONING_MODELS.contains(&model_id) {
+        if let Some(capabilities) = capabilities::cached(&self.base_url, model_id)
+            && let Some(values) = capabilities.thinking_values
+        {
+            return match request.reasoning_effort {
+                Some(effort) => capabilities::select_thinking_value(&values, effort),
+                None => capabilities.thinking_default,
+            };
+        }
+
+        let known_reasoning = models::ollama::REASONING_MODELS.contains(&model_id)
+            || self
+                .model_behavior
+                .as_ref()
+                .and_then(|behavior| behavior.model_supports_reasoning)
+                .unwrap_or(false);
+        if !known_reasoning {
             return None;
         }
 
-        if models::ollama::REASONING_LEVEL_MODELS.contains(&model_id) {
-            request.reasoning_effort.map(|effort| Value::String(effort.to_string()))
+        if models::ollama::REASONING_LEVEL_MODELS.contains(&model_id)
+            || self
+                .model_behavior
+                .as_ref()
+                .and_then(|behavior| behavior.model_supports_reasoning_effort)
+                .unwrap_or(false)
+        {
+            return request.reasoning_effort.and_then(|effort| {
+                let level = match effort {
+                    vtcode_config::types::ReasoningEffortLevel::None => return Some(Value::Bool(false)),
+                    vtcode_config::types::ReasoningEffortLevel::Minimal
+                    | vtcode_config::types::ReasoningEffortLevel::Low => "low",
+                    vtcode_config::types::ReasoningEffortLevel::Medium => "medium",
+                    vtcode_config::types::ReasoningEffortLevel::High => "high",
+                    vtcode_config::types::ReasoningEffortLevel::XHigh
+                    | vtcode_config::types::ReasoningEffortLevel::Max => "max",
+                    vtcode_config::types::ReasoningEffortLevel::Unknown => return None,
+                };
+                Some(Value::String(level.to_string()))
+            });
+        }
+
+        Some(Value::Bool(!matches!(
+            request.reasoning_effort,
+            Some(vtcode_config::types::ReasoningEffortLevel::None)
+        )))
+    }
+
+    fn keep_alive_value() -> Option<Value> {
+        let raw = std::env::var(env_vars::OLLAMA_KEEP_ALIVE).ok()?;
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Ok(seconds) = trimmed.parse::<i64>() {
+            Some(Value::from(seconds))
         } else {
-            Some(Value::Bool(true))
+            Some(Value::String(trimmed.to_string()))
         }
     }
 

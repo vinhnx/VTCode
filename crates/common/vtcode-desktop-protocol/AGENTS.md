@@ -26,6 +26,7 @@
 - Hidden model-only history rows retain archive indices; only system rows may be omitted from the visible transcript.
 - Shared scalar wire values (method names, sentinel ids like `SESSION_START_TURN_ID`) live as `pub const` here
   so the service and client reference one definition.
+- `handoff_url` owns both `vtcode://` shapes: `session/<id>` opens a thread, `settings/<tab>` opens a settings tab; both are fail-closed and carry a workspace only.
 - `session_lock` owns the session-busy text: the service builds it, the app detects it; never retype the marker.
 - Bump `PROTOCOL_VERSION` minor for additive methods/fields (range-negotiated); major only for breaking changes.
 - `goal/execute` carries `overrideConfirmed` bound to `overrideGoalId`; the service rechecks both at commit.

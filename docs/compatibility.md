@@ -121,9 +121,10 @@ it.
 | OpenAI            | Yes    | `openai`        | Full support                                                                                                                   |
 | Anthropic         | Yes    | `anthropic-api` | Via HTTP API                                                                                                                   |
 | Google (Gemini)   | Yes    | `google`        | Full support                                                                                                                   |
-| Ollama            | Yes    | `ollama`        | Local models                                                                                                                   |
+| Ollama            | Yes    | `ollama`        | Native local/cloud API; context, keep-alive, thinking controls, tools, structured output                                      |
 | OpenRouter        | Yes    | `openrouter`    | Multi-provider gateway                                                                                                         |
-| LM Studio         | Yes    | `lmstudio`      | Local inference                                                                                                                |
+| LM Studio         | Yes    | `lmstudio`      | Local inference; authenticated `/api/v1/models` discovery and OpenAI-compatible chat                                          |
+| llama.cpp         | Yes    | `llamacpp`      | Local inference; authenticated probes, multi-model router mode, and 9931/8080 endpoint compatibility                            |
 | DeepSeek          | Yes    | `deepseek`      | Full support                                                                                                                   |
 | Meta AI           | Yes    | `meta`          | Official Muse models via Meta's OpenAI-compatible API                                                                          |
 | Moonshot          | Yes    | `moonshot`      | Full support                                                                                                                   |

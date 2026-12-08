@@ -182,6 +182,14 @@ impl DesktopView {
                             },
                         )
                     }
+                    SettingsTab::LocalModels => kit_single_item_page(
+                        tab,
+                        index,
+                        view.clone(),
+                        move |_: &RenderOptions, _: &mut Window, cx: &mut App| {
+                            settings_local_models::render_local_models_settings_content(cx)
+                        },
+                    ),
                     SettingsTab::Notifications => {
                         let props = NotificationSettingsProps::capture(self);
                         kit_single_item_page(

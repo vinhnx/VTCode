@@ -8,13 +8,14 @@ pub(super) enum SettingsTab {
     Accessibility,
     Shortcuts,
     Connections,
+    LocalModels,
     Notifications,
     Storage,
     ComputerUse,
     About,
 }
 
-/// One entry in the unified settings navigation: the nine tabs plus the CLI
+/// One entry in the unified settings navigation: the ten tabs plus the CLI
 /// configuration page. This is the single ordering source for the Kit sidebar,
 /// the legacy nav, keyboard cycling, and index→page dispatch, so a reorder
 /// cannot desync one surface from another. About is deliberately last.
@@ -25,7 +26,7 @@ pub(super) enum SettingsPage {
 }
 
 impl SettingsPage {
-    pub(super) const ALL: [Self; 10] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Tab(SettingsTab::VtCode),
         Self::Tab(SettingsTab::Appearance),
         Self::Tab(SettingsTab::Accessibility),
@@ -34,11 +35,12 @@ impl SettingsPage {
         Self::Tab(SettingsTab::Notifications),
         Self::Tab(SettingsTab::Storage),
         Self::Tab(SettingsTab::ComputerUse),
+        Self::Tab(SettingsTab::LocalModels),
         Self::Configuration,
         Self::Tab(SettingsTab::About),
     ];
 
-    pub(super) const CONFIG_INDEX: usize = 8;
+    pub(super) const CONFIG_INDEX: usize = 9;
 }
 
 mod tabs;
@@ -381,6 +383,7 @@ impl DesktopView {
                 .child(self.render_shortcuts(window, cx))
                 .into_any_element(),
             SettingsTab::Connections => self.render_connections_settings(cx),
+            SettingsTab::LocalModels => self.render_local_models_settings(cx),
             SettingsTab::Notifications => self.render_notification_settings(cx),
             SettingsTab::Storage => self.render_storage_settings(cx),
             SettingsTab::ComputerUse => self.render_computer_use_settings(cx),

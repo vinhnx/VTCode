@@ -270,6 +270,43 @@ pub fn all_model_presets() -> Vec<ModelPreset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::models::ModelId;
+    use std::str::FromStr;
+
+    #[test]
+    fn preset_models_match_their_declared_provider() {
+        for preset in builtin_model_presets() {
+            let cloud_alias = preset.provider == Provider::OllamaCloud
+                && (preset.model.ends_with(":cloud") || preset.model.ends_with("-cloud"));
+            let gateway_alias = cloud_alias
+                || matches!(
+                    preset.provider,
+                    Provider::OpenCodeZen | Provider::Evolink | Provider::HuggingFace | Provider::OpenRouter
+                );
+            if let Ok(model) = ModelId::from_str(&preset.model) {
+                if model.provider() != preset.provider {
+                    assert!(
+                        gateway_alias
+                            || ModelId::models_for_provider(preset.provider)
+                                .iter()
+                                .any(|candidate| candidate.as_str() == preset.model),
+                        "preset {} declares {} but resolves to {}",
+                        preset.id,
+                        preset.provider,
+                        model.provider()
+                    );
+                }
+            } else if !gateway_alias
+                && let Some(provider) = vtcode_llm::model_resolver::heuristic_provider_from_model(&preset.model)
+            {
+                assert_eq!(
+                    provider, preset.provider,
+                    "preset {} declares {} but heuristically resolves to {}",
+                    preset.id, preset.provider, provider
+                );
+            }
+        }
+    }
 
     #[test]
     fn only_one_default_per_provider() {

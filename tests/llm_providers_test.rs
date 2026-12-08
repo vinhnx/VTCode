@@ -119,10 +119,7 @@ fn test_provider_auto_detection() {
     assert_eq!(factory.provider_from_model("anthropic/claude-sonnet-4.6"), Some("openrouter".to_string()));
 
     // Test LM Studio models
-    assert_eq!(
-        factory.provider_from_model(models::lmstudio::META_LLAMA_31_8B_INSTRUCT),
-        Some("lmstudio".to_string())
-    );
+    assert_eq!(factory.provider_from_model(models::lmstudio::QWEN4_35B_A3B), Some("lmstudio".to_string()));
 
     // Test Moonshot models
     assert_eq!(factory.provider_from_model(models::moonshot::KIMI_K3), Some("moonshot".to_string()));

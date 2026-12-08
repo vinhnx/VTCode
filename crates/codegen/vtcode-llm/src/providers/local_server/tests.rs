@@ -28,8 +28,12 @@ fn test_provider_from_key() {
     assert_eq!(LocalProvider::from_key("ollama"), Some(LocalProvider::Ollama));
     assert_eq!(LocalProvider::from_key("lmstudio"), Some(LocalProvider::LmStudio));
     assert_eq!(LocalProvider::from_key("lm-studio"), Some(LocalProvider::LmStudio));
+    assert_eq!(LocalProvider::from_key("lm_studio"), Some(LocalProvider::LmStudio));
+    assert_eq!(LocalProvider::from_key("llama_cpp"), Some(LocalProvider::LlamaCpp));
     assert_eq!(LocalProvider::from_key("llamacpp"), Some(LocalProvider::LlamaCpp));
     assert_eq!(LocalProvider::from_key("llama.cpp"), Some(LocalProvider::LlamaCpp));
+    assert_eq!(LocalProvider::from_key("llama.app"), Some(LocalProvider::LlamaCpp));
+    assert_eq!(LocalProvider::from_key("LLAMA-APP"), Some(LocalProvider::LlamaCpp));
     assert_eq!(LocalProvider::from_key("unknown"), None);
 }
 
@@ -38,6 +42,28 @@ fn test_provider_key_roundtrip() {
     for &p in LocalProvider::all() {
         assert_eq!(LocalProvider::from_key(p.key()), Some(p));
     }
+}
+
+#[test]
+fn env_config_uses_the_shared_catalog_and_canonical_names() {
+    for &provider in LocalProvider::all() {
+        let documented: Vec<&str> = provider.backend().env_vars.iter().map(|var| var.name).collect();
+        let runtime: Vec<&str> = env_config(provider).iter().map(|var| var.name).collect();
+        assert_eq!(documented, runtime, "env docs drifted for {provider:?}");
+    }
+    let ollama: Vec<&str> = env_config(LocalProvider::Ollama).iter().map(|var| var.name).collect();
+    assert!(ollama.contains(&env_vars::OLLAMA_BASE_URL));
+    assert!(ollama.contains(&env_vars::OLLAMA_NUM_CTX));
+    assert!(ollama.contains(&env_vars::OLLAMA_KEEP_ALIVE));
+    let llamacpp: Vec<&str> = env_config(LocalProvider::LlamaCpp).iter().map(|var| var.name).collect();
+    assert!(llamacpp.contains(&env_vars::LLAMACPP_MODEL_PATH));
+}
+
+#[test]
+fn setup_guide_is_shared_with_the_desktop_settings_page() {
+    let lines = setup_guide(LocalProvider::LlamaCpp);
+    assert!(lines.iter().any(|line| line.contains("127.0.0.1:9931")));
+    assert!(lines.iter().any(|line| line.contains("LLAMACPP_BASE_URL =")));
 }
 
 #[test]

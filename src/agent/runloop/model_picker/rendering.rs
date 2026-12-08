@@ -114,6 +114,10 @@ fn static_model_capability_segments(option: &ModelOption) -> Vec<String> {
         segments.push(context_window);
     }
 
+    if option.provider.is_local() {
+        segments.push(vtcode_commons::local_backends::PREMIUM_LOCAL_BADGE.to_string());
+    }
+
     if option.supports_reasoning {
         segments.push("Reasoning".to_string());
     }
@@ -202,7 +206,7 @@ pub(super) fn dynamic_model_subtitle(
         segments.push(context_window);
     }
     if provider.is_local() {
-        segments.push("Local".to_string());
+        segments.push(vtcode_commons::local_backends::PREMIUM_LOCAL_BADGE.to_string());
     }
     if reasoning_supported {
         segments.push("Reasoning".to_string());

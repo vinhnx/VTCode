@@ -379,6 +379,40 @@ pub(super) fn permission_indicator(
     }
 }
 
+/// Premium badge for a running local model: filled `warning` (gold) surface
+/// with a Sparkles glyph. The fill goes through
+/// [`themes::readable_semantic_color`] and the text through
+/// [`themes::filled_button_foreground`] — the same pair derivation the
+/// success/danger filled surfaces use — so the pair clears AA in every
+/// theme (the raw `warning` token alone does not, e.g. adventure). Shares
+/// [`status_pill`] geometry with the processing-tier badge so the two
+/// cannot drift apart.
+pub(super) fn local_model_premium_badge(cx: &App) -> AnyElement {
+    let colors = cx.theme().colors;
+    let label = vtcode_commons::local_backends::PREMIUM_LOCAL_BADGE.to_string();
+    let fill = themes::readable_semantic_color(colors.background, colors.foreground, colors.warning);
+    let text = themes::filled_button_foreground(fill);
+    div()
+        .id("composer-model-local")
+        .test_support()
+        .role(gpui_kit::Role::Label)
+        .aria_label("Running a local model".to_string())
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .py(px(2.))
+        .rounded_full()
+        .bg(fill)
+        .text_color(text)
+        .text_xs()
+        .font_semibold()
+        .child(Icon::new(IconName::Sparkles).size_3())
+        .child(label)
+        .into_any_element()
+}
+
 pub(super) fn processing_tier_badge(label: &str, cx: &App) -> AnyElement {
     let colors = cx.theme().colors;
     status_pill(

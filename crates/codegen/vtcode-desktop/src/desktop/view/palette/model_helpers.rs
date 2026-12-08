@@ -37,6 +37,9 @@ pub(in crate::desktop::view) fn model_palette_command(model: &protocol::ModelInf
     );
     let provider_label = provider_display_label(&model.provider);
     let mut details = vec![provider_label.clone()];
+    if vtcode_commons::local_backends::is_local_model_route(&model.provider, &model.id) {
+        details.push(vtcode_commons::local_backends::PREMIUM_LOCAL_BADGE.to_string());
+    }
     details.extend(capabilities.iter().map(|(_, display)| display.clone()));
     if !context.is_empty() {
         details.push(context.trim_start_matches(display::MIDDOT).to_string());
@@ -46,7 +49,13 @@ pub(in crate::desktop::view) fn model_palette_command(model: &protocol::ModelInf
         details.push(current.trim_start_matches(display::MIDDOT).to_string());
     }
     entry.description = Some(details.join(display::MIDDOT).into());
-    entry.keywords = vec![model.provider.clone(), provider_label, model.id.clone()];
+    entry.keywords = vec![
+        model.provider.clone(),
+        provider_label,
+        model.id.clone(),
+        "local".to_string(),
+        "premium".to_string(),
+    ];
     entry
         .keywords
         .extend(capabilities.into_iter().map(|(keyword, _)| keyword.to_string()));

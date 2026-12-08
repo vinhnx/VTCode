@@ -11,7 +11,6 @@
 // --- OpenAI-compatible models (Chat Completions API) ---
 pub const GPT_5_6: &str = "gpt-5.6";
 pub const GPT_5_6_SOL: &str = "gpt-5.6-sol";
-pub const GEMINI_3_1_PRO: &str = "gemini-3.7-flash";
 pub const GEMINI_3_7_FLASH: &str = "gemini-3.7-flash";
 pub const MINIMAX_M3: &str = "MiniMax-M3";
 
@@ -26,24 +25,15 @@ pub const DEFAULT_MODEL: &str = GPT_5_6;
 pub const SUPPORTED_MODELS: &[&str] = &[
     GPT_5_6,
     GPT_5_6_SOL,
-    GEMINI_3_1_PRO,
     GEMINI_3_7_FLASH,
     MINIMAX_M3,
     CLAUDE_SONNET_5,
     CLAUDE_OPUS_5,
     CLAUDE_OPUS_5_5,
-    CLAUDE_OPUS_5,
-    CLAUDE_SONNET_5,
 ];
 
 /// Models that use the Anthropic Messages API instead of OpenAI Chat Completions.
-const ANTHROPIC_FORMAT_MODELS: &[&str] = &[
-    CLAUDE_SONNET_5,
-    CLAUDE_OPUS_5,
-    CLAUDE_OPUS_5_5,
-    CLAUDE_OPUS_5,
-    CLAUDE_SONNET_5,
-];
+const ANTHROPIC_FORMAT_MODELS: &[&str] = &[CLAUDE_SONNET_5, CLAUDE_OPUS_5, CLAUDE_OPUS_5_5];
 
 /// Models that emit reasoning traces / accept `reasoning_effort`.
 pub const REASONING_MODELS: &[&str] = &[];

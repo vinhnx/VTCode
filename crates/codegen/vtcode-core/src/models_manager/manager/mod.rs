@@ -479,7 +479,7 @@ impl ModelsManager {
             Provider::Minimax => models::minimax::DEFAULT_MODEL.to_string(),
             Provider::Mistral => models::mistral::MISTRAL_LARGE_3.to_string(),
             Provider::OpenRouter => "xiaomi/mimo-v2.6-pro".to_string(),
-            Provider::Ollama => "gpt-oss:20b".to_string(),
+            Provider::Ollama => models::ollama::DEFAULT_MODEL.to_string(),
             Provider::OllamaCloud => models::ollama::DEFAULT_CLOUD_MODEL.to_string(),
             Provider::LmStudio => models::lmstudio::DEFAULT_MODEL.to_string(),
             Provider::LlamaCpp => models::llamacpp::DEFAULT_MODEL.to_string(),

@@ -52,7 +52,7 @@ enabled = true
 
 [profiles.local.agent]
 provider = "ollama"
-default_model = "llama3.1"
+default_model = "inkling-2-mini:26b-a5b"
 
 [profiles.local.security]
 human_in_the_loop = false

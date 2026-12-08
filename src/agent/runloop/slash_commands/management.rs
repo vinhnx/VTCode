@@ -129,6 +129,10 @@ pub(super) fn handle_local_command(args: &str, renderer: &mut AnsiRenderer) -> R
             let provider = tokens.get(1).and_then(|s| normalize(s));
             Ok(SlashCommandOutcome::ManageLocalServer { action: LocalServerAction::Configure { provider } })
         }
+        "guide" | "setup" => {
+            let provider = tokens.get(1).and_then(|s| normalize(s));
+            Ok(SlashCommandOutcome::ManageLocalServer { action: LocalServerAction::Guide { provider } })
+        }
         "troubleshoot" | "diagnose" | "fix" => {
             let provider = tokens.get(1).and_then(|s| normalize(s));
             Ok(SlashCommandOutcome::ManageLocalServer {
@@ -150,6 +154,7 @@ pub(super) fn handle_local_command(args: &str, renderer: &mut AnsiRenderer) -> R
                         "start" => LocalServerAction::Start { provider: Some(canonical.clone()) },
                         "stop" => LocalServerAction::Stop { provider: Some(canonical.clone()) },
                         "configure" | "config" => LocalServerAction::Configure { provider: Some(canonical.clone()) },
+                        "guide" | "setup" => LocalServerAction::Guide { provider: Some(canonical.clone()) },
                         "troubleshoot" | "diagnose" | "fix" => {
                             LocalServerAction::Troubleshoot { provider: Some(canonical.clone()) }
                         }

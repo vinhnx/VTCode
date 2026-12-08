@@ -2,18 +2,16 @@
 
 use super::super::ModelPreset;
 use super::reasoning_preset;
+use crate::config::constants::models::qwen;
 use crate::config::models::Provider;
 use crate::config::types::ReasoningEffortLevel;
+
 pub(crate) fn qwen_presets() -> Vec<ModelPreset> {
-    // Qwen's Rust catalog is a single alias route (`models::qwen::DEFAULT_MODEL`
-    // == `models::deepseek::DEEPSEEK_FLASH`); display strings come from the
-    // `DeepSeekFlash` model table entry and the effort ladder from the catalog
-    // `reasoning_efforts` for `deepseek-flash`.
     vec![ModelPreset {
-        id: "deepseek-flash".to_string(),
-        model: "deepseek-flash".to_string(),
-        display_name: "DeepSeek V4.1 Flash".to_string(),
-        description: "Latest flash model with improved reasoning, efficiency, and agent capabilities".to_string(),
+        id: format!("qwen/{}", qwen::DEFAULT_MODEL),
+        model: qwen::DEFAULT_MODEL.to_string(),
+        display_name: "Qwen 3.6 Plus".to_string(),
+        description: "Alibaba Cloud's balanced Qwen model with strong reasoning and coding performance".to_string(),
         provider: Provider::Qwen,
         default_reasoning_effort: ReasoningEffortLevel::High,
         supported_reasoning_efforts: vec![
@@ -25,6 +23,6 @@ pub(crate) fn qwen_presets() -> Vec<ModelPreset> {
         upgrade: None,
         show_in_picker: true,
         supported_in_api: true,
-        context_window: Some(1_000_000),
+        context_window: Some(131_072),
     }]
 }

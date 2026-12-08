@@ -12,6 +12,9 @@ use super::ModelId;
 fn round_trip_exempt(model: &ModelId) -> bool {
     matches!(model.provider(), Provider::OpenCodeZen | Provider::OpenCodeGo | Provider::Qwen)
         || *model == ModelId::LlamaCppGptOss20b
+        // HF GPT-OSS rows keep synthetic `:huggingface` identities because bare
+        // ids resolve to OpenRouter first; bare ids parse via parse aliases.
+        || matches!(model, ModelId::HuggingFaceOpenAIGptOss20b | ModelId::HuggingFaceOpenAIGptOss120b)
         || matches!(
             model,
             ModelId::MergeGatewayAnthropicClaudeOpus5

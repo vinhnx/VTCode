@@ -18,6 +18,8 @@ pub(super) struct OllamaChatRequest {
     pub(super) tools: Option<Vec<ToolDefinition>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) think: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) keep_alive: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -43,6 +45,14 @@ pub(super) struct OllamaChatOptions {
     pub(super) temperature: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) num_predict: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) num_ctx: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) top_p: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) top_k: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) stop: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,6 +80,8 @@ pub(super) struct OllamaChatResponse {
     pub(super) done_reason: Option<String>,
     #[serde(default)]
     pub(super) prompt_eval_count: Option<u32>,
+    #[serde(default)]
+    pub(super) prompt_eval_cached_count: Option<u32>,
     #[serde(default)]
     pub(super) eval_count: Option<u32>,
     #[serde(default)]

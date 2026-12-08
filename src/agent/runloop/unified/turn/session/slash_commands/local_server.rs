@@ -43,6 +43,18 @@ pub(crate) async fn handle_manage_local_server(
         LocalServerAction::Configure { provider } => {
             execute_configure(&mut ctx, provider.as_deref()).await?;
         }
+        LocalServerAction::Guide { provider } => match execute_guide(&mut ctx, provider.as_deref()).await? {
+            Some(LocalGuideTarget::Desktop) => {
+                if let Err(error) =
+                    super::desktop::open_desktop_settings("local-models", ctx.config.workspace.as_path())
+                {
+                    ctx.renderer
+                        .line(MessageStyle::Error, &format!("Failed to open Desktop settings: {error:#}"))?;
+                }
+            }
+            Some(LocalGuideTarget::Cli) => run_interactive_local_manager(&mut ctx).await?,
+            None => {}
+        },
         LocalServerAction::Troubleshoot { provider } => {
             execute_troubleshoot(&mut ctx, provider.as_deref()).await?;
         }
@@ -395,6 +407,101 @@ async fn execute_configure(ctx: &mut SlashCommandContext<'_>, provider: Option<&
     Ok(())
 }
 
+/// Surface the user can continue local-model setup in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LocalGuideTarget {
+    Cli,
+    Desktop,
+}
+
+/// Check the local configuration, explain what is missing, and ask which
+/// surface to continue in. The two routes share one setup source so neither
+/// surface can drift from the other.
+async fn execute_guide(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<Option<LocalGuideTarget>> {
+    if !ensure_selection_ui_available(ctx, "local model setup guide")? {
+        return Ok(None);
+    }
+
+    let statuses: Vec<LocalServerStatus> = match provider {
+        Some(key) => {
+            let Some((_, provider)) =
+                resolve_provider(ctx, Some(key), "Usage: /local guide [ollama | lmstudio | llamacpp]")?
+            else {
+                return Ok(None);
+            };
+            vec![local_server::probe(provider).await]
+        }
+        None => local_server::probe_all().await,
+    };
+
+    let mut lines = vec!["Local model configuration:".to_string()];
+    for status in &statuses {
+        let state = if status.running {
+            format!("running at {} with {} model(s)", status.endpoint, status.available_models.len())
+        } else {
+            format!("not running at {} ({})", status.endpoint, status.error.as_deref().unwrap_or("no server"))
+        };
+        lines.push(format!("  {} — {state}", status.provider.display_name()));
+    }
+    lines.push(String::new());
+    lines.push("Setup steps are available in both surfaces:".to_string());
+    lines.push("  CLI:     /local configure [provider]".to_string());
+    lines.push("  Desktop: Settings → Local Models".to_string());
+    lines.push(String::new());
+    lines.push("Where do you want to continue?".to_string());
+
+    // Non-inline terminals cannot answer a list modal; mirror the /local
+    // manager's text fallback instead of waiting on an overlay that can
+    // never receive a submission.
+    if !ctx.renderer.supports_inline_ui() {
+        for line in &lines {
+            ctx.renderer.line(MessageStyle::Info, line)?;
+        }
+        ctx.renderer.line(
+            MessageStyle::Info,
+            "This terminal cannot prompt interactively. Continue with /local configure <provider> here, or open VT Code Desktop → Settings → Local Models.",
+        )?;
+        return Ok(None);
+    }
+
+    let items = vec![
+        ui_list::action(
+            "Configure in this CLI",
+            "Open the interactive /local manager here".to_string(),
+            None,
+            Tone::Accent,
+            Some(InlineListSelection::ConfigAction("local.guide.cli".to_string())),
+        )
+        .with_search_value("cli terminal interactive local manager".to_string()),
+        ui_list::action(
+            "Open Desktop settings",
+            "Open VT Code Desktop at Settings → Local Models".to_string(),
+            None,
+            Tone::Neutral,
+            Some(InlineListSelection::ConfigAction("local.guide.desktop".to_string())),
+        )
+        .with_search_value("desktop settings app gui local models".to_string()),
+    ];
+    ctx.renderer.show_list_modal("Local Model Setup", lines, items, None, None);
+
+    let target = match wait_for_list_modal_selection(ctx).await {
+        Some(InlineListSelection::ConfigAction(action)) => match action.as_str() {
+            "local.guide.cli" => Some(LocalGuideTarget::Cli),
+            "local.guide.desktop" => Some(LocalGuideTarget::Desktop),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(target) = target {
+        let label = match target {
+            LocalGuideTarget::Cli => "CLI local manager".to_string(),
+            LocalGuideTarget::Desktop => "Desktop → Settings → Local Models".to_string(),
+        };
+        ctx.renderer.line(MessageStyle::Info, &format!("Opening {label}"))?;
+    }
+    Ok(target)
+}
+
 async fn execute_troubleshoot(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<()> {
     if let Some((_, p)) = resolve_provider(ctx, provider, "")? {
         let status = local_server::probe(p).await;
@@ -500,18 +607,5 @@ fn format_result(label: &str, result: &Result<String>) -> Vec<String> {
 }
 
 fn format_provider_config(provider: LocalProvider) -> Vec<String> {
-    let mut lines = Vec::new();
-    let env_vars = local_server::env_config(provider);
-
-    for var in &env_vars {
-        let value = var.current_value.as_deref().unwrap_or("(not set)");
-        lines.push(format!("{} = {}", var.name, value));
-        lines.push(format!("  {}", var.description));
-    }
-
-    if env_vars.is_empty() {
-        lines.push("No configurable environment variables.".to_string());
-    }
-
-    lines
+    local_server::setup_guide(provider)
 }

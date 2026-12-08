@@ -83,12 +83,28 @@ pub(crate) enum SubprocessManagerAction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LocalServerAction {
     Interactive,
-    Status { provider: Option<String> },
-    Start { provider: Option<String> },
-    Stop { provider: Option<String> },
-    Configure { provider: Option<String> },
-    Troubleshoot { provider: Option<String> },
-    Provider { name: String },
+    Status {
+        provider: Option<String>,
+    },
+    Start {
+        provider: Option<String>,
+    },
+    Stop {
+        provider: Option<String>,
+    },
+    Configure {
+        provider: Option<String>,
+    },
+    /// Check local config, explain the setup, and ask which surface to use.
+    Guide {
+        provider: Option<String>,
+    },
+    Troubleshoot {
+        provider: Option<String>,
+    },
+    Provider {
+        name: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

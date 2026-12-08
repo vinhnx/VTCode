@@ -56,11 +56,13 @@ fn settings_navigation_selects_tabs_and_config_with_wrapping(cx: &mut TestAppCon
 
         // Kit-internal clicks navigate Kit only (pinned gap until upstream
         // on-select lands): config renders while the view still selects storage.
-        window.click("0-8", cx);
+        window.click("0-9", cx);
         window.render_frame(cx);
         assert!(window.try_find("cli-config-page").is_some());
         assert!(!view.read(cx).config_page.config_page_open);
-        // The next view-driven push remounts Kit and wins: storage → computer-use → config → About.
+        // The next view-driven push remounts Kit and wins:
+        // storage → computer-use → local-models → config → About.
+        window.press("right", cx);
         window.press("right", cx);
         window.press("right", cx);
         window.render_frame(cx);

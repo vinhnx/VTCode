@@ -16,100 +16,142 @@ use crate::provider::{LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream,
 use crate::providers::common::override_base_url;
 use anyhow::Result;
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
 
 pub mod client;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone)]
+pub(crate) struct LmStudioModelInfo {
+    pub(crate) id: String,
+    pub(crate) loaded: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
 struct LmStudioModelsResponse {
     data: Vec<LmStudioModel>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
 struct LmStudioModel {
     id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LmStudioNativeModelsResponse {
+    models: Vec<LmStudioNativeModel>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LmStudioNativeModel {
+    key: String,
+    #[serde(default, rename = "type")]
+    model_type: Option<String>,
     #[serde(default)]
-    object: Option<String>,
-    #[serde(default)]
-    created: Option<u64>,
-    #[serde(default)]
-    owned_by: Option<String>,
+    loaded_instances: Vec<serde_json::Value>,
 }
 
 pub(crate) use client::LMSTUDIO_CONNECTION_ERROR;
 
 /// Derives the server root URL by stripping the `/v1` suffix from the API base.
-///
-/// `LMSTUDIO_API_BASE` is `http://localhost:1234/v1`. The native REST API
-/// lives at `/api/v0/*` on the server root, so we need `http://localhost:1234`.
 fn server_root_from_api_base(api_base: &str) -> String {
     let trimmed = api_base.trim_end_matches('/');
-    trimmed.trim_suffix("/v1").to_string()
+    trimmed.strip_suffix("/v1").unwrap_or(trimmed).to_string()
 }
 
-/// Fetches available models from the LM Studio API endpoint
-///
-/// Uses OpenAI-compatible `/v1/models` endpoint by default.
-/// Set `LMSTUDIO_USE_NATIVE_API=true` to use native REST API at `/api/v0/models`.
+/// Fetches available models from the configured LM Studio endpoint.
 pub async fn fetch_lmstudio_models(base_url: Option<String>) -> Result<Vec<String>, anyhow::Error> {
-    let resolved_base_url = override_base_url(urls::LMSTUDIO_API_BASE, base_url, Some(env_vars::LMSTUDIO_BASE_URL));
+    fetch_lmstudio_models_with_auth(base_url, std::env::var("LMSTUDIO_API_KEY").ok()).await
+}
 
-    let use_native_api = std::env::var("LMSTUDIO_USE_NATIVE_API")
-        .ok()
-        .and_then(|v| v.parse::<bool>().ok())
-        .unwrap_or(false);
+/// Fetches model IDs with explicit endpoint credentials.
+pub async fn fetch_lmstudio_models_with_auth(
+    base_url: Option<String>,
+    api_key: Option<String>,
+) -> Result<Vec<String>, anyhow::Error> {
+    Ok(fetch_lmstudio_model_info(base_url, api_key)
+        .await?
+        .into_iter()
+        .map(|model| model.id)
+        .collect())
+}
 
-    // LMSTUDIO_API_BASE already includes `/v1`, so for the OpenAI-compatible
-    // endpoint we append `/models` directly. For the native REST API we need
-    // the server root (without `/v1`) and then append `/api/v0/models`.
-    let models_url = if use_native_api {
-        let root = server_root_from_api_base(&resolved_base_url);
-        format!("{root}/api/v0/models")
-    } else {
-        format!("{}/models", resolved_base_url.trim_end_matches('/'))
-    };
-
-    // Create HTTP client with connection timeout
+/// Fetches model metadata, preferring the current native REST API and falling
+/// back to the OpenAI-compatible model list for older LM Studio releases.
+pub(crate) async fn fetch_lmstudio_model_info(
+    base_url: Option<String>,
+    api_key: Option<String>,
+) -> Result<Vec<LmStudioModelInfo>, anyhow::Error> {
+    let config = super::local_server::LocalServerConfig::new(LocalProvider::LmStudio, base_url, api_key);
     let client = vtcode_commons::http::create_client_with_timeout(std::time::Duration::from_secs(5));
+    let root = server_root_from_api_base(config.base_url());
+    let native_url = format!("{root}/api/v1/models");
 
-    // Make GET request to fetch models
-    let response = client
-        .get(&models_url)
-        .header("Content-Type", "application/json")
+    match config
+        .authorize(client.get(&native_url).header("Content-Type", "application/json"))
         .send()
         .await
-        .map_err(|e| {
-            // Connection refused is expected when LM Studio isn't running —
-            // debug-level to keep startup quiet. Error is still propagated.
-            tracing::debug!("Failed to connect to LM Studio server: {e:?}");
-            anyhow::anyhow!(LMSTUDIO_CONNECTION_ERROR)
-        })?;
-
-    if !response.status().is_success() {
-        return Err(anyhow::anyhow!(
-            "Failed to fetch LM Studio models: HTTP {}. {}",
-            response.status(),
-            if response.status() == reqwest::StatusCode::NOT_FOUND {
-                "Ensure LM Studio server is running with 'lms server start'."
-            } else {
-                ""
+    {
+        Ok(response) if response.status().is_success() => match response.json::<LmStudioNativeModelsResponse>().await {
+            Ok(parsed) => {
+                return Ok(parsed
+                    .models
+                    .into_iter()
+                    .filter(|model| model.model_type.as_deref().is_none_or(|kind| kind == "llm"))
+                    .map(|model| LmStudioModelInfo {
+                        id: model.key,
+                        loaded: Some(!model.loaded_instances.is_empty()),
+                    })
+                    .collect());
             }
-        ));
+            Err(error) => {
+                tracing::debug!("Failed to parse LM Studio native model list: {error}");
+            }
+        },
+        // 401/403 on the native probe fall through to the compat endpoint:
+        // older servers without /api/v1 may reject the native path while
+        // answering /v1/models with the same key.
+        Ok(response)
+            if !matches!(
+                response.status(),
+                reqwest::StatusCode::NOT_FOUND
+                    | reqwest::StatusCode::METHOD_NOT_ALLOWED
+                    | reqwest::StatusCode::UNAUTHORIZED
+                    | reqwest::StatusCode::FORBIDDEN
+            ) =>
+        {
+            return Err(anyhow::anyhow!("Failed to fetch LM Studio models: HTTP {}", response.status()));
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::debug!("Failed to connect to LM Studio server: {error:?}");
+            return Err(anyhow::anyhow!(LMSTUDIO_CONNECTION_ERROR));
+        }
     }
 
-    // Parse the response
-    let models_response: LmStudioModelsResponse = response
+    let models_url = format!("{}/models", config.base_url().trim_end_matches('/'));
+    let response = config
+        .authorize(client.get(&models_url).header("Content-Type", "application/json"))
+        .send()
+        .await
+        .map_err(|error| {
+            tracing::debug!("Failed to connect to LM Studio server: {error:?}");
+            anyhow::anyhow!(LMSTUDIO_CONNECTION_ERROR)
+        })?;
+    if !response.status().is_success() {
+        return Err(anyhow::anyhow!("Failed to fetch LM Studio models: HTTP {}", response.status()));
+    }
+    let parsed: LmStudioModelsResponse = response
         .json()
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to parse LM Studio models response: {e}"))?;
-
-    // Extract model IDs
-    let model_ids: Vec<String> = models_response.data.into_iter().map(|model| model.id).collect();
-
-    Ok(model_ids)
+        .map_err(|error| anyhow::anyhow!("Failed to parse LM Studio models response: {error}"))?;
+    Ok(parsed
+        .data
+        .into_iter()
+        .map(|model| LmStudioModelInfo { id: model.id, loaded: None })
+        .collect())
 }
 
 pub struct LmStudioProvider {
@@ -118,6 +160,8 @@ pub struct LmStudioProvider {
     /// one `Box<dyn LLMProvider>` layer instead of two).
     inner: OpenAIProvider,
     model_id: String,
+    base_url: String,
+    api_key: Option<String>,
 }
 
 impl LmStudioProvider {
@@ -167,10 +211,15 @@ impl LmStudioProvider {
             "lm-studio".to_string(), // Dummy API key
             model.clone(),
             http_client,
-            base_url,
+            base_url.clone(),
             timeouts,
         );
-        Self { inner, model_id: model }
+        Self {
+            inner,
+            model_id: model,
+            base_url,
+            api_key: Some("lm-studio".to_string()),
+        }
     }
 
     pub fn from_config(
@@ -182,9 +231,16 @@ impl LmStudioProvider {
         anthropic: Option<AnthropicConfig>,
         model_behavior: Option<ModelConfig>,
     ) -> Self {
+        let resolved_base = Self::resolve_base_url(base_url.clone());
+        let normalized_key = Self::normalize_api_key(api_key.clone());
         let (inner, model_id) =
             Self::build_inner(api_key, model, base_url, prompt_cache, timeouts, anthropic, model_behavior);
-        Self { inner, model_id }
+        Self {
+            inner,
+            model_id,
+            base_url: resolved_base,
+            api_key: normalized_key,
+        }
     }
 
     fn with_model_internal(
@@ -194,8 +250,22 @@ impl LmStudioProvider {
         prompt_cache: Option<PromptCachingConfig>,
         model_behavior: Option<ModelConfig>,
     ) -> Self {
+        let resolved_base = Self::resolve_base_url(base_url.clone());
+        let normalized_key = Self::normalize_api_key(api_key.clone());
         let (inner, model_id) = Self::build_inner(api_key, model, base_url, prompt_cache, None, None, model_behavior);
-        Self { inner, model_id }
+        Self {
+            inner,
+            model_id,
+            base_url: resolved_base,
+            api_key: normalized_key,
+        }
+    }
+
+    fn normalize_api_key(api_key: Option<String>) -> Option<String> {
+        api_key.and_then(|value| {
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        })
     }
 
     /// Verify the LM Studio server is up and the requested model is loaded
@@ -203,7 +273,12 @@ impl LmStudioProvider {
     /// structured error with a recovery command (`lms load <model>` /
     /// `/local start lmstudio`).
     async fn ensure_ready(&self, requested: &str) -> Result<String, LLMError> {
-        match resolve_local_model(LocalProvider::LmStudio, requested, None).await {
+        let config = super::local_server::LocalServerConfig::new(
+            LocalProvider::LmStudio,
+            Some(self.base_url.clone()),
+            self.api_key.clone(),
+        );
+        match resolve_local_model(&config, requested).await {
             Ok(model) => Ok(model),
             Err(err) => Err(err.to_llm_error("LM Studio")),
         }
@@ -226,7 +301,8 @@ impl LLMProvider for LmStudioProvider {
     }
 
     fn supports_reasoning(&self, model: &str) -> bool {
-        self.inner.supports_reasoning(model)
+        let requested = if model.trim().is_empty() { &self.model_id } else { model };
+        models::lmstudio::REASONING_MODELS.contains(&requested) || self.inner.supports_reasoning(requested)
     }
 
     fn supports_reasoning_effort(&self, model: &str) -> bool {
@@ -301,5 +377,67 @@ impl LLMClient for LmStudioProvider {
 
     fn model_id(&self) -> &str {
         &self.model_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    #[tokio::test]
+    async fn native_model_list_uses_v1_shape_and_auth() {
+        let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+            return;
+        };
+        Mock::given(method("GET"))
+            .and(path("/api/v1/models"))
+            .and(header("Authorization", "Bearer lm-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "models": [
+                    {"key": "qwen4", "type": "llm", "loaded_instances": [{"id": "qwen4"}]},
+                    {"key": "embedding-model", "type": "embedding", "loaded_instances": []}
+                ]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let models = fetch_lmstudio_model_info(Some(format!("{}/v1", server.uri())), Some("lm-token".to_string()))
+            .await
+            .expect("native models");
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "qwen4");
+        assert_eq!(models[0].loaded, Some(true));
+    }
+
+    #[tokio::test]
+    async fn model_list_falls_back_to_openai_compatible_endpoint() {
+        let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+            return;
+        };
+        Mock::given(method("GET"))
+            .and(path("/api/v1/models"))
+            .respond_with(ResponseTemplate::new(404))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .and(header("Authorization", "Bearer lm-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": [{"id": "legacy-model"}]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let models = fetch_lmstudio_model_info(Some(format!("{}/v1", server.uri())), Some("lm-token".to_string()))
+            .await
+            .expect("fallback models");
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "legacy-model");
+        assert_eq!(models[0].loaded, None);
     }
 }

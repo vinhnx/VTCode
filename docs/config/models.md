@@ -42,8 +42,9 @@ query_params = { key = "$GOOGLE_GEMINI_API_KEY" }
 
 [agent.provider_settings.ollama]
 name = "Ollama"
-base_url = "http://localhost:11434/v1"
+base_url = "http://localhost:11434"
 # No API key required for local Ollama instance
+# Optional generation controls: OLLAMA_NUM_CTX=65536, OLLAMA_KEEP_ALIVE=10m
 
 [agent.provider_settings.nvidia]
 name = "NVIDIA NIM"

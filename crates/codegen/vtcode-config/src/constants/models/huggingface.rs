@@ -17,11 +17,13 @@ pub const SUPPORTED_MODELS: &[&str] = &[
     META_MUSE_SPARK_OPEN_BASETEN,
 ];
 
-pub(crate) const OPENAI_GPT_OSS_120B: &str = "openai/gpt-oss-120b:huggingface";
+pub(crate) const OPENAI_GPT_OSS_120B: &str = "openai/gpt-oss-120b";
+pub(crate) const OPENAI_GPT_OSS_120B_MODEL_ID: &str = "openai/gpt-oss-120b:huggingface";
 const DEEPSEEK_R1: &str = "deepseek-ai/DeepSeek-R1";
 
 // Additional supported models
-pub(crate) const OPENAI_GPT_OSS_20B: &str = "openai/gpt-oss-20b:huggingface";
+pub(crate) const OPENAI_GPT_OSS_20B: &str = "openai/gpt-oss-20b";
+pub(crate) const OPENAI_GPT_OSS_20B_MODEL_ID: &str = "openai/gpt-oss-20b:huggingface";
 
 pub const ZAI_GLM_5_3_FLASH_TOGETHER: &str = "zai-org/GLM-5.3-Flash:together";
 pub const ZAI_GLM_5_3_TOGETHER: &str = "zai-org/GLM-5.3:together";

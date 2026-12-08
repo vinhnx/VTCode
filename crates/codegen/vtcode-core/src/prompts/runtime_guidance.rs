@@ -35,6 +35,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Treat attachments as context, not disk evidence; retain workspace paths.
 - Call `apply_patch` directly, never through a shell; use complete context lines, and never resend an unchanged failed patch.
 - Diagnose failures and change approach. Treat empty searches as evidence, and check an optional tool once.
+- For local-model setup, run `/local guide`, report the checked status, and ask before routing to CLI `/local` or Desktop Settings → Local Models.
 - Prefer fewer dependencies; verify exact names and sources to avoid typosquatting.
 - Reuse evidence; read only what changed, and name the missing fact before more inspection.
 - After announcing an edit, make that edit next or state the concrete blocker; further inspection must name missing evidence.
@@ -70,7 +71,7 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 ///
 /// The section is one rule per bullet, so the cap tracks rule count rather
 /// than prose volume. Raise it only when a new rule is added.
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 420;
+pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 460;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.
@@ -182,6 +183,8 @@ mod tests {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Finish the whole task; state plainly what is missing when blocked"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("verify exact names and sources to avoid typosquatting"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Treat empty searches as evidence"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("run `/local guide`"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("Desktop Settings → Local Models"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("User cancellation ends the task"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Resume only on fresh input"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Call `apply_patch` directly, never through a shell"));

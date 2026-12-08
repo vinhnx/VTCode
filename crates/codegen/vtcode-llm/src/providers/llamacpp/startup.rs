@@ -109,13 +109,13 @@ pub(super) async fn spawn_managed_server(base_url: &str, model_path: &str) -> Re
         .with_context(|| format!("Failed to start llama.cpp server with `{binary} {}`", args.join(" ")))
 }
 
-pub(super) async fn wait_until_ready(base_url: &str, timeout: Duration) -> Result<String> {
+pub(super) async fn wait_until_ready(base_url: &str, api_key: Option<&str>, timeout: Duration) -> Result<Vec<String>> {
     let deadline = Instant::now() + timeout;
     let mut last_error = LLAMACPP_CONNECTION_ERROR.to_string();
 
     while Instant::now() < deadline {
-        match probe_server(base_url).await {
-            ServerProbe::Ready(model_id) => return Ok(model_id),
+        match probe_server(base_url, api_key).await {
+            ServerProbe::Ready(models) => return Ok(models),
             ServerProbe::Loading => {
                 last_error = "llama.cpp is still loading the configured model".to_string();
             }

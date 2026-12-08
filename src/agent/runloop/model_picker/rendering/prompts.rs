@@ -313,7 +313,7 @@ pub(crate) fn render_openai_login_hint(renderer: &mut AnsiRenderer) -> Result<()
 pub(crate) fn prompt_custom_model_entry(renderer: &mut AnsiRenderer) -> Result<()> {
     renderer.line(
         MessageStyle::Info,
-        "Enter a provider and model identifier (examples: 'openai gpt-5-nano', 'huggingface meta-llama/Meta-Llama-3-70B-Instruct', 'ollama qwen3:1.7b').",
+        "Enter a provider and model identifier (examples: 'openai gpt-5-nano', 'huggingface meta-llama/Meta-Llama-3-70B-Instruct', 'ollama qwen4:35b-a3b').",
     )?;
     renderer.line(
         MessageStyle::Info,

@@ -553,36 +553,39 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - **Guide:** [Local Inference Servers](./local-servers.md) (unified `/local` command)
 - **Setup:** Install and run Ollama locally ([official install](https://ollama.com/download))
 - **Configuration:** Local usage needs no key; set `OLLAMA_API_KEY` to access Ollama Cloud
-- **Default model:** `gpt-oss:20b` (local); any locally available model works
-- **Curated picker catalog:** `gpt-oss:20b`, `gemma4`, plus cloud models `deepseek-v4-flash:cloud`,
-  `deepseek-v4-pro:cloud`, `nemotron-3-ultra:cloud`, `kimi-k3:cloud`, `minimax-m3:cloud`, `minimax-m3.1-flash:cloud`,
-  and `glm-5.2:cloud` (also `gpt-oss:120b-cloud` via the OpenAI OSS support)
-- **Cloud models:** Use IDs like `gpt-oss:120b-cloud` with `OLLAMA_BASE_URL=https://ollama.com`
-- **Custom Models:** Use the `custom-ollama` option in the model picker to enter any locally or cloud-available model ID
-- **Base URL:** Configurable via `OLLAMA_BASE_URL` environment variable (defaults to `http://localhost:11434`)
-- **Features:** Streaming, structured tool calling (including Ollama's web search tools), and thinking traces when
-  `reasoning_effort` is enabled
+- **Default model:** `inkling-2-mini:26b-a5b` (local); `inkling-2-small:cloud` is the default Ollama Cloud model
+- **Curated local catalog:** `qwen4:35b-a3b`, `qwen3.8:27b`, `gemma4:e4b`, `gemma4:26b`, `gpt-oss:20b`, and
+  `inkling-2-mini:26b-a5b`, plus current Ollama Cloud models
+- **Cloud models:** Use IDs like `inkling-2-small:cloud` with `OLLAMA_BASE_URL=https://ollama.com`
+- **Custom models:** Use the `custom-ollama` option in the model picker to enter any locally or cloud-available model ID
+- **Base URL:** Configurable via `OLLAMA_BASE_URL` (defaults to `http://localhost:11434`)
+- **Context and keep-alive:** Configure `OLLAMA_NUM_CTX` and `OLLAMA_KEEP_ALIVE`; 64K+ context is recommended for coding
+- **Features:** Native `/api/chat`, cached `/api/show` capability discovery, streaming tools, structured output, thinking
+  traces, and cached-token usage
 
 ## LM Studio Local Server
 
 - **Guide:** [LM Studio Provider Guide](./lmstudio.md)
 - **Server:** Enable the OpenAI-compatible Developer server in LM Studio (defaults to `http://localhost:1234/v1`)
 - **Environment:** Optional `LMSTUDIO_API_KEY` when auth is enabled; override host/port via `LMSTUDIO_BASE_URL`
-- **Default model:** `lmstudio-community/openai-gpt-oss-20b` (local inference)
-- **Catalog:** Also ships with `lmstudio-community/meta-llama-3.1-8b-instruct` and `lmstudio-community/gemma-3-12b-it`,
-  plus any custom GGUF models you expose
-- **Features:** Streaming, tool calling, structured output, and reasoning effort passthrough via the shared OpenAI
-  surface
+- **Default model:** `unsloth/Inkling-2-Mini-GGUF` (local inference)
+- **Catalog:** Qwen4 35B A3B, Qwen3.8 27B, Gemma 4 E4B, Gemma 4 26B A4B, GPT-OSS 20B, and Inkling 2 Mini, plus any custom
+  GGUF models you expose
+- **Discovery:** Prefers authenticated `/api/v1/models` with `/v1/models` fallback
+- **Features:** Streaming, tool calling, structured output, loaded-model detection, and `reasoning_content` parsing
 
 ## llama.cpp Local Server
 
 - **Guide:** [llama.cpp Provider Guide](./llamacpp.md)
-- **Server:** VT Code targets `llama-server` and defaults to `http://localhost:8080/v1`
-- **Environment:** `LLAMACPP_BASE_URL` overrides the endpoint; `LLAMACPP_MODEL_PATH` enables VT Code-managed startup
+- **Default model:** `inkling-2-mini`
+- **Server:** VT Code targets `llama-server`, defaults to `http://localhost:8080/v1`, and auto-detects the current
+  upstream `9931` default when no explicit endpoint is configured
+- **Environment:** `LLAMACPP_BASE_URL` overrides the endpoint; `LLAMACPP_API_KEY` enables authenticated servers;
+  `LLAMACPP_MODEL_PATH` enables VT Code-managed startup
 - **Managed startup:** VT Code can launch `llama-server -m /path/to/model.gguf --port ...` when the endpoint is
   localhost and a GGUF path is configured
-- **Features:** Streaming, dynamic `/v1/models` discovery, local no-auth defaults, and OpenAI-compatible request
-  handling
+- **Features:** Streaming, authenticated `/v1/models` discovery, multi-model router support, reasoning-content parsing,
+  and OpenAI-compatible request handling
 
 ## Evolink Multi-Model Gateway
 
@@ -593,15 +596,13 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - **Setup:** Set `EVOLINK_API_KEY` from [Evolink dashboard](https://evolink.ai/dashboard/keys), then configure
   `provider = "evolink"` in `vtcode.toml`
 - **Models:**
-  - `evolink/gpt-5.2` (default)
-  - `evolink/gpt-5.5`
-  - `evolink/deepseek-v4-pro`
-  - `evolink/deepseek-v4-flash`
-  - `evolink/gemini-3.1-pro-preview`
-  - `evolink/gemini-3.5-flash`
+  - `evolink/gpt-5.6` (default)
+  - `evolink/gpt-5.6-sol`
+  - `evolink/gemini-3.7-flash`
   - `evolink/MiniMax-M3`
-  - `evolink/claude-sonnet-4-6`
-  - `evolink/claude-opus-4-8`
+  - `evolink/claude-sonnet-5`
+  - `evolink/claude-opus-5`
+  - `evolink/claude-opus-5-5`
   - `evolink/claude-haiku-4-5-20251001`
 - **Features:** OpenAI-compatible gateway exposing many upstream models behind one endpoint. Evolink serves models under
   bare upstream names (e.g. `gpt-5.2`) that collide with VT Code's first-class providers, so curated model IDs are
@@ -691,8 +692,8 @@ including tools like Claude Code.
 - **Auth:** `HF_TOKEN` environment variable
 - **Base URL:** `https://router.huggingface.co/v1`, override with `HUGGINGFACE_BASE_URL`
 - **Setup:** Set `HF_TOKEN` from HuggingFace settings, then configure `provider = "huggingface"` in `vtcode.toml`
-- **Default model:** `openai/gpt-oss-120b:huggingface`
-- **Notable models:** `openai/gpt-oss-20b:huggingface`, `deepseek-ai/DeepSeek-R1`,
+- **Default model:** `openai/gpt-oss-120b`
+- **Notable models:** `openai/gpt-oss-20b`, `deepseek-ai/DeepSeek-R1`,
   `deepseek-ai/DeepSeek-V4-Pro:together`, `deepseek-ai/DeepSeek-V4-Pro:novita`, `zai-org/GLM-5.1:zai-org`,
   `zai-org/GLM-5.2:novita`, `moonshotai/Kimi-K3:together`, `moonshotai/Kimi-K2.6:novita`, `MiniMaxAI/MiniMax-M3:novita`,
   `MiniMaxAI/MiniMax-M2.7:novita`, `meta-models/Muse-Spark-Open-816B-A42B:baseten`
@@ -723,8 +724,8 @@ including tools like Claude Code.
 - **Provider key:** `qwen`
 - **Authentication:** `QWEN_API_KEY` (alternate `DASHSCOPE_API_KEY`)
 - **Base URL:** `https://dashscope.aliyuncs.com/compatible-mode/v1`, override with `QWEN_BASE_URL`
-- **Default model:** `deepseek-v4-flash`
-- **Curated picker models:** `deepseek-v4-flash`, `deepseek-v4-pro`, `glm-5.1`
+- **Default model:** `qwen3.6-plus`
+- **Curated picker models:** `qwen3.6-plus`
 - **Features:** Streaming, tool calls, and reasoning support
 
 ## OpenCode Zen
@@ -732,8 +733,8 @@ including tools like Claude Code.
 - **Provider key:** `opencode-zen`
 - **Authentication:** `OPENCODE_ZEN_API_KEY` environment variable
 - **Base URL:** `https://opencode.ai/zen/v1`, override with `OPENCODE_ZEN_BASE_URL`
-- **Default model:** `opencode/gpt-5.4`
-- **Curated picker models:** `opencode/gpt-5.4`
+- **Default model:** `gpt-5.6-sol`
+- **Curated picker models:** `gpt-5.6-sol`
 - **Setup:** Set `OPENCODE_ZEN_API_KEY` from the [OpenCode Zen console](https://opencode.ai/docs/zen/), then configure
   `provider = "opencode-zen"` in `vtcode.toml`
 - **Features:** Curated pay-as-you-go gateway over flagship models

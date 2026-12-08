@@ -325,6 +325,59 @@ fn composer_speed_badge_is_identical_in_zen_and_normal(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn composer_local_model_premium_badge_follows_the_active_provider(cx: &mut TestAppContext) {
+    let workspace = tempfile::TempDir::new().expect("temporary workspace");
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.workspace = Some(workspace.path().to_path_buf());
+            let mut configuration = runtime_options_config();
+            configuration.provider = "ollama".into();
+            configuration.model = "inkling-2-mini:26b-a5b".into();
+            view.configuration = Some(configuration);
+            cx.notify();
+        });
+        window.render_frame(cx);
+        let badge = window.find("composer-model-local");
+        assert_eq!(badge.role(), Some(gpui_kit::Role::Label));
+        assert_eq!(badge.label(), Some("Running a local model"));
+
+        // Cloud routes are remote: no premium badge.
+        view.update(cx, |view, cx| {
+            if let Some(configuration) = view.configuration.as_mut() {
+                configuration.model = "inkling-2-small:cloud".into();
+            }
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("composer-model-local").is_none(), "cloud models must not badge");
+
+        view.update(cx, |view, cx| {
+            if let Some(configuration) = view.configuration.as_mut() {
+                configuration.provider = "llama.app".into();
+                configuration.model = "inkling-2-mini".into();
+            }
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("composer-model-local").is_some(), "llama.app alias must badge");
+    })
+    .unwrap();
+}
+
+#[test]
+fn local_model_premium_badge_text_clears_aa_on_its_fill() {
+    use crate::desktop::themes;
+    for theme in themes::all_themes() {
+        // Mirror the badge's own derivation: seam the `warning` fill, then
+        // seat text on it, exactly as `local_model_premium_badge` does.
+        let fill = themes::readable_semantic_color(theme.background, theme.foreground, theme.warning);
+        let text = themes::filled_button_foreground(fill);
+        assert!(themes::contrast_ratio(text, fill) >= 4.5, "{}: premium badge text unreadable on its fill", theme.id);
+    }
+}
+
+#[gpui_kit::test]
 fn composer_buttons_share_one_layout_in_zen_and_normal(cx: &mut TestAppContext) {
     use gpui_kit::component::theme::Theme;
 

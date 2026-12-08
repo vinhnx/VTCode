@@ -208,13 +208,13 @@ model_id_table! {
     },
     CopilotGPT54 {
         provider: Copilot,
-        id: models::copilot::GPT_5_6_SOL,
+        id: models::copilot::GPT_5_4,
         display: "GitHub Copilot GPT-5.4",
         description: "GitHub Copilot GPT-5.4 option for complex professional work and long context",
     },
     CopilotGPT54Mini {
         provider: Copilot,
-        id: models::copilot::GPT_5_6_LUNA,
+        id: models::copilot::GPT_5_4_MINI,
         display: "GitHub Copilot GPT-5.4 Mini",
         description: "GitHub Copilot GPT-5.4 Mini option for faster, lighter-weight tasks",
     },
@@ -522,13 +522,18 @@ model_id_table! {
     // Hugging Face models
     HuggingFaceOpenAIGptOss20b {
         provider: HuggingFace,
-        id: models::huggingface::OPENAI_GPT_OSS_20B,
+        id: models::huggingface::OPENAI_GPT_OSS_20B_MODEL_ID,
+        // Bare id stays parseable for persisted profiles; the HF provider
+        // strips the synthetic suffix before sending on the wire.
+        parse: [models::huggingface::OPENAI_GPT_OSS_20B],
         display: "GPT-OSS 20B (HF)",
         description: "OpenAI GPT-OSS 20B via Hugging Face router",
     },
     HuggingFaceOpenAIGptOss120b {
         provider: HuggingFace,
-        id: models::huggingface::OPENAI_GPT_OSS_120B,
+        id: models::huggingface::OPENAI_GPT_OSS_120B_MODEL_ID,
+        // Bare id stays parseable for persisted profiles; see above.
+        parse: [models::huggingface::OPENAI_GPT_OSS_120B],
         display: "GPT-OSS 120B (HF)",
         description: "OpenAI GPT-OSS 120B via Hugging Face router",
     },
@@ -574,23 +579,51 @@ model_id_table! {
         description: "StepFun's flagship agentic model with 1M context, native image/video input, and tool calling.",
     },
     // Evolink gateway models (namespaced; the provider strips the `evolink/` prefix)
-    EvolinkGemini31Pro {
-         provider: Evolink,
-         id: "evolink/gemini-3.1-pro-preview",
-         display: "Gemini 3.1 Pro (Evolink)",
-         description: "Gemini 3.1 Pro served through the Evolink gateway via OpenAI SDK format (direct.evolink.ai).",
-     },
-     EvolinkMinimaxM3 {
+    EvolinkGpt56 {
+        provider: Evolink,
+        id: "evolink/gpt-5.6",
+        display: "GPT-5.6 (Evolink)",
+        description: "GPT-5.6 served through the Evolink gateway via OpenAI Chat Completions.",
+    },
+    EvolinkGpt56Sol {
+        provider: Evolink,
+        id: "evolink/gpt-5.6-sol",
+        display: "GPT-5.6 Sol (Evolink)",
+        description: "GPT-5.6 Sol served through the Evolink gateway via OpenAI Chat Completions.",
+    },
+    EvolinkGemini37Flash {
+        provider: Evolink,
+        id: "evolink/gemini-3.7-flash",
+        // Legacy id removed from the catalog: keep persisted configs parseable.
+        parse: ["evolink/gemini-3.1-pro-preview"],
+        display: "Gemini 3.7 Flash (Evolink)",
+        description: "Gemini 3.7 Flash served through the Evolink gateway via OpenAI Chat Completions.",
+    },
+    EvolinkMinimaxM3 {
         provider: Evolink,
         id: "evolink/MiniMax-M3",
         display: "MiniMax-M3 (Evolink)",
-        description: "MiniMax-M3 frontier multimodal model served through the Evolink gateway (direct.evolink.ai).",
+        description: "MiniMax-M3 frontier multimodal model served through the Evolink gateway.",
     },
-    EvolinkClaudeHaiku45 {
+    EvolinkClaudeSonnet5 {
         provider: Evolink,
-        id: "evolink/claude-haiku-4-5-20251001",
-        display: "Claude Haiku 4.5 (Evolink)",
-        description: "Claude Haiku 4.5 served through the Evolink gateway via Anthropic Messages API.",
+        id: "evolink/claude-sonnet-5",
+        // Legacy id removed from the catalog: keep persisted configs parseable.
+        parse: ["evolink/claude-haiku-4-5-20251001"],
+        display: "Claude Sonnet 5 (Evolink)",
+        description: "Claude Sonnet 5 served through the Evolink gateway via Anthropic Messages API.",
+    },
+    EvolinkClaudeOpus5 {
+        provider: Evolink,
+        id: "evolink/claude-opus-5",
+        display: "Claude Opus 5 (Evolink)",
+        description: "Claude Opus 5 served through the Evolink gateway via Anthropic Messages API.",
+    },
+    EvolinkClaudeOpus55 {
+        provider: Evolink,
+        id: "evolink/claude-opus-5-5",
+        display: "Claude Opus 5.5 (Evolink)",
+        description: "Claude Opus 5.5 served through the Evolink gateway via Anthropic Messages API.",
     },
     // Z.AI models
     ZaiGlm53 {
@@ -746,13 +779,57 @@ model_id_table! {
         display: "Kimi-K3 (cloud)",
         description: "Cloud-hosted Kimi K3 flagship model with 1M context and native vision via Ollama Cloud",
     },
-    OllamaGemma4 {
+    OllamaQwen435bA3b {
         provider: Ollama,
-        id: models::ollama::GEMMA_4,
-        display: "Gemma 4",
-        description: "Google Gemma 4 model designed for frontier-level reasoning, agentic workflows, coding, and multimodal understanding (128K context).",
+        id: models::ollama::QWEN4_35B_A3B,
+        display: "Qwen4 35B A3B (Ollama)",
+        description: "Qwen's newest efficient open model for coding, agents, and vision with a 1M-token context",
+    },
+    OllamaQwen3827b {
+        provider: Ollama,
+        id: models::ollama::QWEN3_8_27B,
+        display: "Qwen3.8 27B (Ollama)",
+        description: "Dense Qwen3.8 model for coding and long-horizon agentic work",
+    },
+    OllamaGemma4E4b {
+        provider: Ollama,
+        id: models::ollama::GEMMA_4_E4B,
+        // Legacy id removed from the catalog: keep persisted configs parseable.
+        parse: ["gemma4"],
+        display: "Gemma 4 E4B (Ollama)",
+        description: "Compact Gemma 4 model for local reasoning and multimodal coding",
+    },
+    OllamaGemma426bA4b {
+        provider: Ollama,
+        id: models::ollama::GEMMA_4_26B,
+        display: "Gemma 4 26B A4B (Ollama)",
+        description: "Gemma 4 workstation MoE for coding and agentic workflows",
+    },
+    OllamaInkling2Mini {
+        provider: Ollama,
+        id: models::ollama::INKLING_2_MINI_26B_A5B,
+        display: "Inkling 2 Mini (Ollama)",
+        description: "Compact coding and computer-use model with a 1M-token context",
+    },
+    OllamaInkling2SmallCloud {
+        provider: OllamaCloud,
+        id: models::ollama::INKLING_2_SMALL_CLOUD,
+        display: "Inkling 2 Small (Ollama Cloud)",
+        description: "Frontier agentic coding and knowledge model with vision and a 1M-token context",
     },
     // llama.cpp models
+    LlamaCppQwen435bA3b {
+        provider: LlamaCpp,
+        id: models::llamacpp::QWEN4_35B_A3B,
+        display: "Qwen4 35B A3B (llama.cpp)",
+        description: "Qwen's newest efficient open model for coding, agents, and vision with a 1M-token context",
+    },
+    LlamaCppQwen3827b {
+        provider: LlamaCpp,
+        id: models::llamacpp::QWEN3_8_27B,
+        display: "Qwen3.8 27B (llama.cpp)",
+        description: "Dense Qwen3.8 model for coding and long-horizon agentic work",
+    },
     LlamaCppGemma426bA4b {
         provider: LlamaCpp,
         id: models::llamacpp::GEMMA_4_26B_A4B,
@@ -770,6 +847,12 @@ model_id_table! {
         id: models::llamacpp::GPT_OSS_20B,
         display: "GPT-OSS 20B (llama.cpp)",
         description: "OpenAI's open-weight GPT-OSS 20B model served locally through llama.cpp",
+    },
+    LlamaCppInkling2Mini {
+        provider: LlamaCpp,
+        id: models::llamacpp::INKLING_2_MINI,
+        display: "Inkling 2 Mini (llama.cpp)",
+        description: "Compact coding and computer-use model with a 1M-token context",
     },
     // MiniMax models
     MinimaxM4 {

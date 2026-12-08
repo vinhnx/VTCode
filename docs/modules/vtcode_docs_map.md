@@ -843,9 +843,10 @@ below based on the topic area.
 
 - **File**: `docs/guides/local-models.md`
   - **Content**: Local Models: Ollama, LM Studio & llama.cpp
-  - **Topics**: Local vs Remote, Hardware & model sizing, Getting reliable results, Known limitations, See also
+  - **Topics**: Local vs Remote, Current local model catalog, Hardware & model sizing, Getting reliable results, Backend
+    notes
   - **User Questions**: "What can you tell me about Local Models: Ollama, LM Studio & llama.cpp?", "How does Local vs
-    Remote work?", "How does Hardware & model sizing work?"
+    Remote work?", "How does Current local model catalog work?"
 
 - **File**: `docs/guides/mcp-integration.md`
   - **Content**: MCP Integration Guide
@@ -1004,10 +1005,9 @@ below based on the topic area.
 
 - **File**: `docs/providers/lmstudio.md`
   - **Content**: LM Studio Provider Guide
-  - **Topics**: Configuration, API Endpoints, Using Custom LM Studio Models, Tool Calling, Structured Output, and
-    Streaming, Troubleshooting
-  - **User Questions**: "What can you tell me about LM Studio Provider Guide?", "How does Configuration work?", "How
-    does API Endpoints work?"
+  - **Topics**: Setup, Configuration, Current curated models, API surfaces, Tool calling and reasoning
+  - **User Questions**: "What can you tell me about LM Studio Provider Guide?", "How does Setup work?", "How does
+    Configuration work?"
 
 - **File**: `docs/providers/local-servers.md`
   - **Content**: Local Inference Servers
@@ -1040,22 +1040,22 @@ below based on the topic area.
 
 - **File**: `docs/providers/ollama_index.md`
   - **Content**: Ollama Integration Documentation Index
-  - **Topics**: Quick Links, Modules Overview, Data Flow, Integration Roadmap, Common Patterns
-  - **User Questions**: "What can you tell me about Ollama Integration Documentation Index?", "How does Quick Links
-    work?", "How does Modules Overview work?"
-
-- **File**: `docs/providers/ollama-quick-reference.md`
-  - **Content**: Ollama Module Quick Reference
-  - **Topics**: Modules, Common Tasks, Type Hierarchy, API Methods, Error Handling
-  - **User Questions**: "What can you tell me about Ollama Module Quick Reference?", "How does Modules work?", "How does
-    Common Tasks work?"
+  - **Topics**: Runtime modules, Verification, References
+  - **User Questions**: "What can you tell me about Ollama Integration Documentation Index?", "How does Runtime modules
+    work?", "How does Verification work?"
 
 - **File**: `docs/providers/ollama.md`
   - **Content**: Ollama Provider Guide
-  - **Topics**: Configuration, Using Custom Ollama Models, OpenAI OSS Models Support, Laguna XS.2 Model, Tool calling
-    and web search integration
-  - **User Questions**: "What can you tell me about Ollama Provider Guide?", "How does Configuration work?", "How does
-    Using Custom Ollama Models work?"
+  - **Topics**: Setup, Configuration, Current curated local models, Thinking and capability discovery, Tools and
+    structured output
+  - **User Questions**: "What can you tell me about Ollama Provider Guide?", "How does Setup work?", "How does
+    Configuration work?"
+
+- **File**: `docs/providers/ollama-quick-reference.md`
+  - **Content**: Ollama Provider Quick Reference
+  - **Topics**: Runtime surface, Endpoints, Request controls, Response fields, Verification
+  - **User Questions**: "What can you tell me about Ollama Provider Quick Reference?", "How does Runtime surface work?",
+    "How does Endpoints work?"
 
 - **File**: `docs/providers/omniroute.md`
   - **Content**: OmniRoute Integration Guide
@@ -1104,9 +1104,9 @@ below based on the topic area.
 
 - **File**: `docs/providers/llamacpp.md`
   - **Content**: llama.cpp Provider Guide
-  - **Topics**: What VT Code manages, Manual server mode, Configuration, Notes
+  - **Topics**: What VT Code manages, Managed startup, Authentication, Multi-model router mode, Configuration
   - **User Questions**: "What can you tell me about llama.cpp Provider Guide?", "How does What VT Code manages work?",
-    "How does Manual server mode work?"
+    "How does Managed startup work?"
 
 - **File**: `docs/models.json`
   - **Content**: models.json Metadata

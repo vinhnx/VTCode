@@ -12,7 +12,7 @@ memories = true
 # Replace these values for your provider and API key environment variable.
 provider = "ollama"
 api_key_env = "OLLAMA_API_KEY"
-default_model = "gpt-oss:120b-cloud"
+default_model = "inkling-2-small:cloud"
 reasoning_effort = "low"
 
 # Example OpenAI-compatible custom provider (Atlas Cloud):

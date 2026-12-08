@@ -601,6 +601,7 @@ fn response_payload_preserves_reasoning_details() {
         done: true,
         done_reason: Some("stop".to_string()),
         prompt_eval_count: Some(1),
+        prompt_eval_cached_count: None,
         eval_count: Some(2),
         error: None,
     };
@@ -634,4 +635,143 @@ fn tags_response_accepts_partial_model_summaries() {
         .filter_map(|model| model.name.or(model.model))
         .collect();
     assert_eq!(names, vec!["qwen3:8b".to_string()]);
+}
+
+#[test]
+#[serial_test::serial]
+fn build_payload_includes_context_keep_alive_and_sampling_options() {
+    use vtcode_config::constants::env_vars;
+    let guard = vtcode_commons::env_lock::lock();
+    guard.set_var(env_vars::OLLAMA_NUM_CTX, "65536");
+    guard.set_var(env_vars::OLLAMA_KEEP_ALIVE, "10m");
+    let provider = test_provider();
+    let request = LLMRequest {
+        model: "test-model".to_string(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        max_tokens: Some(2048),
+        temperature: Some(0.2),
+        top_p: Some(0.9),
+        top_k: Some(40),
+        stop_sequences: Some(vec!["END".to_string()]),
+        ..Default::default()
+    };
+
+    let payload = serde_json::to_value(provider.build_payload(&request, false).expect("payload")).expect("json");
+    assert_eq!(payload["options"]["num_ctx"], 65536);
+    assert_eq!(payload["options"]["num_predict"], 2048);
+    assert!((payload["options"]["top_p"].as_f64().expect("top_p") - 0.9).abs() < 1e-6);
+    assert_eq!(payload["options"]["top_k"], 40);
+    assert_eq!(payload["options"]["stop"], json!(["END"]));
+    assert_eq!(payload["keep_alive"], "10m");
+}
+
+#[test]
+fn reasoning_efforts_normalize_to_native_ollama_levels() {
+    let provider = OllamaProvider::from_config(
+        None,
+        Some("gpt-oss:20b".to_string()),
+        Some("http://reasoning-test.invalid".to_string()),
+        None,
+        None,
+        None,
+        None,
+    );
+    let base = LLMRequest {
+        model: "gpt-oss:20b".to_string(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        ..Default::default()
+    };
+
+    for (effort, expected) in [
+        (ReasoningEffortLevel::Minimal, "low"),
+        (ReasoningEffortLevel::Low, "low"),
+        (ReasoningEffortLevel::Medium, "medium"),
+        (ReasoningEffortLevel::High, "high"),
+        (ReasoningEffortLevel::XHigh, "max"),
+        (ReasoningEffortLevel::Max, "max"),
+    ] {
+        let mut request = base.clone();
+        request.reasoning_effort = Some(effort);
+        let payload = serde_json::to_value(provider.build_payload(&request, false).expect("payload")).expect("json");
+        assert_eq!(payload["think"], expected, "effort {effort:?}");
+    }
+
+    let mut request = base;
+    request.reasoning_effort = Some(ReasoningEffortLevel::None);
+    let payload = serde_json::to_value(provider.build_payload(&request, false).expect("payload")).expect("json");
+    assert_eq!(payload["think"], false);
+}
+
+#[test]
+fn response_usage_preserves_cached_prompt_tokens() {
+    let response = OllamaProvider::response_from_chat_payload(
+        "test-model".to_string(),
+        OllamaChatResponse {
+            message: Some(OllamaResponseMessage {
+                role: Some("assistant".to_string()),
+                content: Some("ok".to_string()),
+                thinking: None,
+                reasoning_details: None,
+                tool_calls: None,
+            }),
+            done: true,
+            done_reason: Some("stop".to_string()),
+            prompt_eval_count: Some(100),
+            prompt_eval_cached_count: Some(40),
+            eval_count: Some(20),
+            error: None,
+        },
+    )
+    .expect("response");
+    let usage = response.usage.expect("usage");
+    assert_eq!(usage.prompt_tokens, 100);
+    assert_eq!(usage.cached_prompt_tokens, Some(40));
+    assert_eq!(usage.completion_tokens, 20);
+    assert_eq!(usage.total_tokens, 120);
+}
+
+#[tokio::test]
+async fn show_capabilities_select_exact_model_thinking_levels() {
+    use wiremock::matchers::{body_json, method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+        return;
+    };
+    Mock::given(method("POST"))
+        .and(path("/api/show"))
+        .and(body_json(json!({"model": "custom-thinking-model"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "thinking": {"values": [false, "low", "medium", "xhigh"], "default": "medium"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let provider = OllamaProvider::from_config(
+        None,
+        Some("custom-thinking-model".to_string()),
+        Some(server.uri()),
+        None,
+        None,
+        None,
+        None,
+    );
+    capabilities::prefetch(&server.uri(), None, "custom-thinking-model").await;
+    let request = LLMRequest {
+        model: "custom-thinking-model".to_string(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        reasoning_effort: Some(ReasoningEffortLevel::XHigh),
+        ..Default::default()
+    };
+    let payload = serde_json::to_value(provider.build_payload(&request, false).expect("payload")).expect("json");
+    assert_eq!(payload["think"], "xhigh");
+
+    let request = LLMRequest {
+        model: "custom-thinking-model".to_string(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        ..Default::default()
+    };
+    let payload = serde_json::to_value(provider.build_payload(&request, false).expect("payload")).expect("json");
+    assert_eq!(payload["think"], "medium");
 }

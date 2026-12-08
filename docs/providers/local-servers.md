@@ -13,9 +13,17 @@ directly from the TUI.
 ```text
 /local                          Open interactive server manager
 /local status                   Check all local servers
+/local guide                    Check config, explain setup, ask CLI or Desktop
 /local start ollama             Start a specific server
 /local troubleshoot             Diagnose issues
 ```
+
+`/local guide` is the interactive entry point: it probes each backend, prints what is missing,
+then asks whether to continue in the CLI (`/local`) or in **VT Code Desktop → Settings → Local
+Models**. The Desktop choice opens the app directly on that tab via a
+`vtcode://settings/local-models` link. Both surfaces render the same setup catalog, so install
+commands, model downloads, endpoints, and environment variables cannot drift. The Desktop
+settings section is a static guide; use `/local status` for live server state.
 
 ## Supported Providers
 
@@ -23,7 +31,7 @@ directly from the TUI.
 | ------------- | -------------------------- | -------------- | ------------------------------ |
 | **Ollama**    | `http://localhost:11434`   | `ollama`       | `brew install ollama`          |
 | **LM Studio** | `http://localhost:1234/v1` | `lms`          | <https://lmstudio.ai/download> |
-| **llama.cpp** | `http://localhost:8080/v1` | `llama-server` | <https://llama.app>            |
+| **llama.cpp / llama.app** | `http://localhost:8080/v1` (auto-detects `9931`) | `llama-server` | <https://llama.app>            |
 
 [llmman](https://github.com/llmmanorg/llmman) serves the Ollama API on port `17434` and works through the `ollama`
 provider; see [Using llmman](#using-llmman) below.
@@ -56,15 +64,15 @@ Or use VT Code: `/local start ollama`
 ### Pull a model
 
 ```bash
-ollama pull gemma3
-ollama pull qwen3.5:7b
-ollama pull llama3.1:8b
+ollama pull gemma4:e4b
+ollama pull qwen3.8:27b
+ollama pull qwen4:35b-a3b
 ```
 
 ### Run a model interactively
 
 ```bash
-ollama run gemma3
+ollama run gemma4:e4b
 ```
 
 ### List available models
@@ -82,7 +90,7 @@ ollama ps
 ### Stop a running model
 
 ```bash
-ollama stop gemma3
+ollama stop gemma4:e4b
 ```
 
 ### Verify the server
@@ -193,9 +201,9 @@ lms server status --json --quiet
 ### Download models
 
 ```bash
-lms get gemma3
-lms get deepseek-r1
-lms get qwen2.5-7b-instruct --mlx
+lms get unsloth/gemma-4-E4B-it-GGUF
+lms get unsloth/Qwen3.8-27B-GGUF
+lms get unsloth/Qwen4-35B-A3B-GGUF
 ```
 
 ### List models on disk
@@ -271,31 +279,34 @@ The server binary is `llama-server`.
 ### Start the server
 
 ```bash
-llama-server -m /path/to/model.gguf --port 8080
+llama-server -m /path/to/model.gguf
 ```
+
+Current llama.cpp releases listen on `127.0.0.1:9931` by default. VT Code checks that port automatically and retains
+`8080` compatibility for older servers. Pass `--port 8080` or set `LLAMACPP_BASE_URL` when you need an explicit endpoint.
 
 Or use VT Code (auto-start): set `LLAMACPP_MODEL_PATH` and VT Code manages everything.
 
 ### Verify the server
 
 ```bash
-curl http://localhost:8080/health
+curl http://localhost:9931/health
 ```
 
 ### List loaded models
 
 ```bash
-curl http://localhost:8080/v1/models
+curl http://localhost:9931/v1/models
 ```
 
 ### Download a model
 
 Download `.gguf` files from <https://huggingface.co> or <https://llama.app/models>:
 
-- <https://llama.app/models/Qwen3.6-27B>
-- <https://llama.app/models/gemma-4-26B-A4B>
-- <https://llama.app/models/gpt-oss-20b>
-- <https://llama.app/models/Step-3.5-Flash>
+- <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF>
+- <https://huggingface.co/unsloth/Qwen3.8-27B-GGUF>
+- <https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF>
+- <https://huggingface.co/unsloth/Inkling-2-Mini-GGUF>
 
 ### Auto-start with VT Code
 
@@ -322,7 +333,7 @@ export LLAMACPP_EXTRA_ARGS="--ctx-size 4096 --n-gpu-layers 99"
 
 | Variable                           | Description               | Default                    |
 | ---------------------------------- | ------------------------- | -------------------------- |
-| `LLAMACPP_BASE_URL`                | Server URL                | `http://localhost:8080/v1` |
+| `LLAMACPP_BASE_URL`                | Server URL                | `http://localhost:8080/v1` (auto-detects `9931`) |
 | `LLAMACPP_MODEL_PATH`              | Model file for auto-start | (none)                     |
 | `LLAMACPP_BINARY_PATH`             | Path to `llama-server`    | search `PATH`              |
 | `LLAMACPP_EXTRA_ARGS`              | Extra server arguments    | (none)                     |
@@ -359,8 +370,9 @@ Opens an inline modal showing all providers with status. Select a provider to se
 /local start lmstudio                  Start LM Studio
 /local start llamacpp                  Start llama.cpp
 /local stop ollama                     Stop Ollama
-/local configure                       Show all env vars
-/local configure llamacpp              Show llama.cpp config
+/local configure                       Show setup steps and env vars for all backends
+/local configure llamacpp              Show llama.cpp setup and config
+/local guide [provider]                Check config and choose CLI or Desktop setup
 /local troubleshoot                    Diagnose all servers
 /local troubleshoot ollama             Diagnose Ollama
 ```
@@ -377,7 +389,12 @@ Opens an inline modal showing all providers with status. Select a provider to se
 ### Aliases
 
 - `lm-studio`, `lm_studio` -> `lmstudio`
-- `llama.cpp`, `llama-cpp`, `llama_cpp` -> `llamacpp`
+- `llama.cpp`, `llama-cpp`, `llama_cpp`, `llama.app`, `llama-app` -> `llamacpp`
+
+[llama.app](https://llama.app/docs/introduction) serves the same llama.cpp HTTP API on
+`http://127.0.0.1:9931/v1`; pick models from [llama.app/models](https://llama.app/models), and see
+the [server guide](https://llama.app/docs/serve) for flags. Leave `LLAMACPP_BASE_URL` unset and VT
+Code detects it automatically; set it explicitly when llama.app uses a different port.
 
 ---
 
@@ -419,7 +436,7 @@ open -a "LM Studio"
 
 ```bash
 # Check health
-curl http://localhost:8080/health
+curl http://localhost:9931/health
 
 # Check model path
 echo $LLAMACPP_MODEL_PATH

@@ -125,6 +125,20 @@ fn managed_server_for(base_url: &str) -> Arc<ManagedLlamaCppServer> {
         .clone()
 }
 
+/// Reap a managed child that this process spawned for `base_url`, if any.
+/// Used before the 9931 fallback so a failed primary spawn cannot leave a
+/// second model load running alongside the fallback server.
+pub(super) async fn shutdown_managed_server(base_url: &str) {
+    let server = managed_server_for(base_url);
+    let mut state = server.state.lock().await;
+    if let Some(mut child) = state.child.take() {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+    }
+    state.status = ServerStatus::default();
+    let _ = server.status_tx.send(state.status.clone());
+}
+
 fn provider_error(message: impl Into<String>) -> LLMError {
     LLMError::Provider {
         message: error_display::format_llm_error("llama.cpp", &message.into()),
@@ -140,16 +154,21 @@ fn provider_error(message: impl Into<String>) -> LLMError {
 /// method; the only edits are `Self::` calls rewritten to submodule paths and
 /// `self.base_url` / `self.configured_model` turned into parameters so this
 /// can be a free function shared by the provider's request path.
-pub(super) async fn ensure_server_ready(base_url: &str, configured_model: Option<&str>) -> Result<String, LLMError> {
+pub(super) async fn ensure_server_ready(
+    base_url: &str,
+    configured_model: Option<&str>,
+    api_key: Option<&str>,
+) -> Result<Vec<String>, LLMError> {
     let timeout = startup_timeout();
-    let initial_probe = probe_server(base_url).await;
+    let initial_probe = probe_server(base_url, api_key).await;
     match &initial_probe {
-        ServerProbe::Ready(model_id) => {
+        ServerProbe::Ready(models) => {
             let server = managed_server_for(base_url);
             let mut state = server.state.lock().await;
-            state.status = ServerStatus::ready(model_id.clone(), state.status.model_path.clone());
+            let model_id = models.first().cloned().unwrap_or_default();
+            state.status = ServerStatus::ready(model_id, state.status.model_path.clone());
             let _ = server.status_tx.send(state.status.clone());
-            return Ok(model_id.clone());
+            return Ok(models.clone());
         }
         ServerProbe::Loading => {}
         ServerProbe::Unavailable(_) => {}
@@ -191,7 +210,7 @@ pub(super) async fn ensure_server_ready(base_url: &str, configured_model: Option
             match state.status.phase {
                 ServerPhase::Ready => {
                     if let Some(model_id) = state.status.model_id.clone() {
-                        return Ok(model_id);
+                        return Ok(vec![model_id]);
                     }
                     state.status = ServerStatus::default();
                     let _ = server.status_tx.send(state.status.clone());
@@ -215,7 +234,7 @@ pub(super) async fn ensure_server_ready(base_url: &str, configured_model: Option
                                 ServerProbe::Loading => {
                                     "llama.cpp is still loading but no managed model path is configured".to_string()
                                 }
-                                ServerProbe::Ready(model_id) => return Ok(model_id.clone()),
+                                ServerProbe::Ready(models) => return Ok(models.clone()),
                             };
                             let message = format!(
                                 "{reason} Set {} or configure the provider model to a local .gguf path so VT Code can launch llama-server automatically.",
@@ -251,18 +270,19 @@ pub(super) async fn ensure_server_ready(base_url: &str, configured_model: Option
 
             let spawn_result = async {
                 let child = spawn_managed_server(base_url, &model_path).await?;
-                let model_id = wait_until_ready(base_url, timeout).await?;
-                Ok::<_, anyhow::Error>((child, model_id))
+                let models = wait_until_ready(base_url, api_key, timeout).await?;
+                Ok::<_, anyhow::Error>((child, models))
             }
             .await;
 
             let mut state = server.state.lock().await;
             match spawn_result {
-                Ok((child, model_id)) => {
+                Ok((child, models)) => {
                     state.child = Some(child);
-                    state.status = ServerStatus::ready(model_id.clone(), Some(model_path));
+                    let model_id = models.first().cloned().unwrap_or_default();
+                    state.status = ServerStatus::ready(model_id, Some(model_path));
                     let _ = server.status_tx.send(state.status.clone());
-                    return Ok(model_id);
+                    return Ok(models);
                 }
                 Err(error) => {
                     state.child = None;
@@ -281,7 +301,7 @@ pub(super) async fn ensure_server_ready(base_url: &str, configured_model: Option
         match status.phase {
             ServerPhase::Ready => {
                 if let Some(model_id) = status.model_id {
-                    return Ok(model_id);
+                    return Ok(vec![model_id]);
                 }
             }
             ServerPhase::Failed => {

@@ -65,31 +65,31 @@ pub(super) fn ollama_model_name_from_fields<'a>(name: Option<&'a str>, model: Op
 pub(super) const OLLAMA_CONNECTION_ERROR: &str = "No running Ollama server detected. Start it with: `ollama serve` (after installing)\n\
      Install instructions: https://github.com/ollama/ollama?tab=readme-ov-file";
 
-/// Fetches available local Ollama models from the Ollama API endpoint
+/// Fetches available Ollama models from the configured endpoint.
 pub async fn fetch_ollama_models(base_url: Option<String>) -> Result<Vec<String>, anyhow::Error> {
-    use vtcode_config::constants::{env_vars, urls};
+    fetch_ollama_models_with_auth(base_url, std::env::var("OLLAMA_API_KEY").ok()).await
+}
 
-    let resolved_base_url = override_base_url(urls::OLLAMA_API_BASE, base_url, Some(env_vars::OLLAMA_BASE_URL));
-
-    // Construct the tags endpoint URL
-    let tags_url = format!("{resolved_base_url}/api/tags");
-
-    // Create HTTP client with connection timeout
+/// Fetches available Ollama models with explicit endpoint credentials.
+pub async fn fetch_ollama_models_with_auth(
+    base_url: Option<String>,
+    api_key: Option<String>,
+) -> Result<Vec<String>, anyhow::Error> {
+    // Route through LocalServerConfig so endpoint resolution and the
+    // loopback credential policy have exactly one owner.
+    let config = super::super::local_server::LocalServerConfig::new(LocalProvider::Ollama, base_url, api_key);
+    let tags_url = format!("{}/api/tags", config.base_url().trim_end_matches('/'));
     let client = vtcode_commons::http::create_client_with_timeout(std::time::Duration::from_secs(5));
+    let request = config.authorize(client.get(&tags_url).header("Content-Type", "application/json"));
 
     // Make GET request to fetch models
-    let response = client
-        .get(&tags_url)
-        .header("Content-Type", "application/json")
-        .send()
-        .await
-        .map_err(|e| {
-            // Connection refused is the expected state when Ollama isn't
-            // running — log at debug so startup stays quiet for users without
-            // local servers. The error is still propagated to the caller.
-            tracing::debug!("Failed to connect to Ollama server: {e:?}");
-            anyhow::anyhow!(OLLAMA_CONNECTION_ERROR)
-        })?;
+    let response = request.send().await.map_err(|e| {
+        // Connection refused is the expected state when Ollama isn't
+        // running — log at debug so startup stays quiet for users without
+        // local servers. The error is still propagated to the caller.
+        tracing::debug!("Failed to connect to Ollama server: {e:?}");
+        anyhow::anyhow!(OLLAMA_CONNECTION_ERROR)
+    })?;
 
     if !response.status().is_success() {
         return Err(anyhow::anyhow!(

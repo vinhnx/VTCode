@@ -92,7 +92,7 @@ impl HuggingFaceProvider {
     }
 
     fn normalize_model_id(&self, model: &str) -> Result<String, LLMError> {
-        let model = model.trim();
+        let model = model.trim().strip_suffix(":huggingface").unwrap_or(model.trim());
         let lower = model.to_ascii_lowercase();
 
         if lower.contains("minimax-m2") && !model.contains(':') {

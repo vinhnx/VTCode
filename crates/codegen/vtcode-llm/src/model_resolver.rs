@@ -480,6 +480,13 @@ pub fn heuristic_provider_from_model(model: &str) -> Option<Provider> {
         return Some(Provider::Ollama);
     }
 
+    if vtcode_config::constants::models::lmstudio::SUPPORTED_MODELS
+        .iter()
+        .any(|candidate| candidate.eq_ignore_ascii_case(trimmed))
+    {
+        return Some(Provider::LmStudio);
+    }
+
     let model = trimmed.to_ascii_lowercase();
     if model.starts_with("muse-spark-") || model.starts_with("muse-wonder") || model.starts_with("muse-ember-") {
         Some(Provider::Meta)

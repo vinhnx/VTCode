@@ -127,7 +127,17 @@ fn test_provider_defaults() {
         ModelId::default_orchestrator_for_provider(Provider::OpenRouter),
         ModelId::OpenRouterXiaomiMimoV26Pro
     );
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaGptOss20b);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OllamaCloud), ModelId::OllamaInkling2SmallCloud);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::LlamaCpp), ModelId::LlamaCppInkling2Mini);
+    assert_eq!(
+        ModelId::default_orchestrator_for_provider(Provider::LmStudio),
+        ModelId::Custom("lmstudio".to_string(), models::lmstudio::DEFAULT_MODEL.to_string())
+    );
+    assert_eq!(
+        ModelId::default_orchestrator_for_provider(Provider::Qwen),
+        ModelId::Custom("qwen".to_string(), models::qwen::DEFAULT_MODEL.to_string())
+    );
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeGo), ModelId::OpenCodeGoMinimaxM3);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::XAI), ModelId::XaiGrok47);
@@ -342,6 +352,7 @@ fn test_ollama_cloud_models() {
     let model_pairs = vec![
         (ModelId::OllamaGptOss20bCloud, models::ollama::GPT_OSS_20B_CLOUD),
         (ModelId::OllamaGptOss120bCloud, models::ollama::GPT_OSS_120B_CLOUD),
+        (ModelId::OllamaInkling2SmallCloud, models::ollama::INKLING_2_SMALL_CLOUD),
         (ModelId::OllamaMinimaxM3Cloud, models::ollama::MINIMAX_M3_CLOUD),
         (ModelId::OllamaMinimaxM31FlashCloud, models::ollama::MINIMAX_M3_1_FLASH_CLOUD),
         (ModelId::OllamaGlm53Cloud, models::ollama::GLM_5_3_CLOUD),

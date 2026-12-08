@@ -23,8 +23,11 @@ pub(crate) fn run(startup_link: Option<protocol::handoff_url::HandoffLink>) {
             }
             inbox.take_ready()
         };
-        if let Some((app, links)) = ready {
-            app.update(|cx| dispatch_handoff_links(cx, links));
+        if let Some((app, links, settings_links)) = ready {
+            app.update(|cx| {
+                dispatch_handoff_links(cx, links);
+                dispatch_settings_links(cx, settings_links);
+            });
         }
     });
     application.run(move |cx: &mut App| {
@@ -46,9 +49,12 @@ pub(crate) fn run(startup_link: Option<protocol::handoff_url::HandoffLink>) {
         } else {
             // The window (and its global) exists now: drain URLs that
             // arrived before init finished on a cold launch.
-            let links = inbox.borrow_mut().take_pending();
+            let (links, settings_links) = inbox.borrow_mut().take_pending();
             if !links.is_empty() {
                 dispatch_handoff_links(cx, links);
+            }
+            if !settings_links.is_empty() {
+                dispatch_settings_links(cx, settings_links);
             }
         }
         vtcode_commons::startup_trace::record_phase("desktop_window_open", window_phase);

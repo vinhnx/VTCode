@@ -22,10 +22,10 @@ use std::time::{Duration, Instant};
 
 use vtcode_commons::llm::LLMError;
 
-use super::llamacpp::fetch_llamacpp_models;
-use super::lmstudio::fetch_lmstudio_models;
-use super::local_server::{LocalProvider, probe};
-use super::ollama::fetch_ollama_models;
+use super::llamacpp::fetch_llamacpp_models_with_auth;
+use super::lmstudio::fetch_lmstudio_models_with_auth;
+use super::local_server::{LocalProvider, LocalServerConfig, probe_with_config};
+use super::ollama::fetch_ollama_models_with_auth;
 
 const READINESS_CACHE_TTL: Duration = Duration::from_secs(15);
 
@@ -34,7 +34,7 @@ struct CacheEntry {
     models: Vec<String>,
 }
 
-static READINESS_CACHE: LazyLock<Mutex<HashMap<LocalProvider, CacheEntry>>> =
+static READINESS_CACHE: LazyLock<Mutex<HashMap<(LocalProvider, String), CacheEntry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Failure modes surfaced before a generation attempt.
@@ -42,6 +42,8 @@ static READINESS_CACHE: LazyLock<Mutex<HashMap<LocalProvider, CacheEntry>>> =
 pub enum LocalReadinessError {
     /// The local server process is not reachable.
     ServerDown { provider: LocalProvider },
+    /// The server rejected the configured credentials.
+    AuthFailed { provider: LocalProvider },
     /// The server is up but the requested model is not available/loaded.
     ModelMissing { provider: LocalProvider, model: String },
 }
@@ -52,6 +54,7 @@ impl LocalReadinessError {
     fn code(&self) -> &'static str {
         match self {
             Self::ServerDown { .. } => "local_server_down",
+            Self::AuthFailed { .. } => "local_auth_failed",
             Self::ModelMissing { .. } => "local_model_missing",
         }
     }
@@ -60,6 +63,11 @@ impl LocalReadinessError {
     fn fix_command(&self) -> String {
         match self {
             Self::ServerDown { provider } => format!("/local start {}", provider.key()),
+            Self::AuthFailed { provider } => match provider {
+                LocalProvider::Ollama => "Set OLLAMA_API_KEY for the configured Ollama endpoint".to_string(),
+                LocalProvider::LmStudio => "Set LMSTUDIO_API_KEY to a valid LM Studio API token".to_string(),
+                LocalProvider::LlamaCpp => "Set LLAMACPP_API_KEY to a valid llama.cpp API key".to_string(),
+            },
             Self::ModelMissing { provider, model } => match provider {
                 LocalProvider::Ollama => format!("ollama pull {model}"),
                 LocalProvider::LmStudio => format!("lms load {model}"),
@@ -78,6 +86,11 @@ impl LocalReadinessError {
                  then retry.",
                 provider.display_name(),
                 provider.key()
+            ),
+            Self::AuthFailed { provider } => format!(
+                "{} server rejected the configured credentials. Fix: {}",
+                provider.display_name(),
+                self.fix_command()
             ),
             Self::ModelMissing { provider, model } => {
                 format!("Model '{model}' is not available on {}. Fix: {}", provider.display_name(), self.fix_command())
@@ -103,7 +116,7 @@ impl LocalReadinessError {
     }
 }
 
-fn is_cloud_ollama_model(model: &str) -> bool {
+pub(crate) fn is_cloud_ollama_model(model: &str) -> bool {
     model.contains(":cloud") || model.contains("-cloud")
 }
 
@@ -116,20 +129,23 @@ fn is_cloud_ollama_model(model: &str) -> bool {
 /// Only when *no* model is specified (empty request) do we fall back to the
 /// single loaded model.
 pub(crate) async fn resolve_local_model(
-    provider: LocalProvider,
+    config: &LocalServerConfig,
     requested: &str,
-    base_url: Option<&str>,
 ) -> Result<String, LocalReadinessError> {
+    let provider = config.provider();
     if provider == LocalProvider::Ollama && is_cloud_ollama_model(requested) {
         return Ok(requested.to_string());
     }
 
-    let status = probe(provider).await;
+    let status = probe_with_config(config).await;
+    if status.auth_failed {
+        return Err(LocalReadinessError::AuthFailed { provider });
+    }
     if !status.running {
         return Err(LocalReadinessError::ServerDown { provider });
     }
 
-    let models = cached_models(provider, base_url).await;
+    let models = cached_models(config).await;
 
     match models {
         Some(list) if !list.is_empty() => {
@@ -147,21 +163,22 @@ pub(crate) async fn resolve_local_model(
     }
 }
 
-async fn cached_models(provider: LocalProvider, base_url: Option<&str>) -> Option<Vec<String>> {
+async fn cached_models(config: &LocalServerConfig) -> Option<Vec<String>> {
+    let key = (config.provider(), config.base_url().to_string());
     {
         let guard = READINESS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(entry) = guard.get(&provider)
+        if let Some(entry) = guard.get(&key)
             && entry.verified_at.elapsed() < READINESS_CACHE_TTL
         {
             return Some(entry.models.clone());
         }
     }
 
-    let fetched = fetch_models(provider, base_url).await;
+    let fetched = fetch_models(config).await;
     if let Ok(models) = fetched {
         if let Ok(mut guard) = READINESS_CACHE.lock() {
             guard.insert(
-                provider,
+                key,
                 CacheEntry {
                     verified_at: Instant::now(),
                     models: models.clone(),
@@ -174,12 +191,13 @@ async fn cached_models(provider: LocalProvider, base_url: Option<&str>) -> Optio
     }
 }
 
-async fn fetch_models(provider: LocalProvider, base_url: Option<&str>) -> anyhow::Result<Vec<String>> {
-    let base = base_url.map(str::to_string);
-    match provider {
-        LocalProvider::Ollama => fetch_ollama_models(base).await,
-        LocalProvider::LmStudio => fetch_lmstudio_models(base).await,
-        LocalProvider::LlamaCpp => fetch_llamacpp_models(base).await,
+async fn fetch_models(config: &LocalServerConfig) -> anyhow::Result<Vec<String>> {
+    let base = Some(config.base_url().to_string());
+    let api_key = config.api_key().map(str::to_string);
+    match config.provider() {
+        LocalProvider::Ollama => fetch_ollama_models_with_auth(base, api_key).await,
+        LocalProvider::LmStudio => fetch_lmstudio_models_with_auth(base, api_key).await,
+        LocalProvider::LlamaCpp => fetch_llamacpp_models_with_auth(base, api_key).await,
     }
 }
 
@@ -203,6 +221,13 @@ mod tests {
     }
 
     #[test]
+    fn auth_failure_has_actionable_credential_hint() {
+        let err = LocalReadinessError::AuthFailed { provider: LocalProvider::LmStudio };
+        assert_eq!(err.code(), "local_auth_failed");
+        assert!(err.fix_command().contains("LMSTUDIO_API_KEY"));
+    }
+
+    #[test]
     fn fix_command_for_missing_model() {
         let ollama = LocalReadinessError::ModelMissing {
             provider: LocalProvider::Ollama,
@@ -223,5 +248,37 @@ mod tests {
         assert!(is_cloud_ollama_model("deepseek-flash:cloud"));
         assert!(is_cloud_ollama_model("glm-5.2-cloud"));
         assert!(!is_cloud_ollama_model("gpt-oss:20b"));
+    }
+
+    #[tokio::test]
+    async fn readiness_cache_isolated_by_endpoint() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let Some(first) = crate::providers::test_support::start_mock_server_or_skip().await else {
+            return;
+        };
+        let Some(second) = crate::providers::test_support::start_mock_server_or_skip().await else {
+            return;
+        };
+        Mock::given(method("GET"))
+            .and(path("/api/tags"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "models": [{"name": "first-model"}]
+            })))
+            .mount(&first)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/tags"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "models": [{"name": "second-model"}]
+            })))
+            .mount(&second)
+            .await;
+
+        let first_config = LocalServerConfig::new(LocalProvider::Ollama, Some(first.uri()), None);
+        let second_config = LocalServerConfig::new(LocalProvider::Ollama, Some(second.uri()), None);
+        assert_eq!(cached_models(&first_config).await, Some(vec!["first-model".to_string()]));
+        assert_eq!(cached_models(&second_config).await, Some(vec!["second-model".to_string()]));
     }
 }

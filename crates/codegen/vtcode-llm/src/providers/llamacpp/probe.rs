@@ -7,10 +7,9 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-use crate::providers::common::override_base_url;
-use crate::providers::ollama::base_url_to_host_root;
+use crate::providers::local_server::{LocalProvider, LocalServerConfig};
 
-use vtcode_config::constants::{env_vars, urls};
+use vtcode_config::constants::urls;
 
 use super::LLAMACPP_CONNECTION_ERROR;
 
@@ -26,18 +25,37 @@ struct LlamaCppModel {
 
 #[derive(Debug)]
 pub(super) enum ServerProbe {
-    Ready(String),
+    Ready(Vec<String>),
     Loading,
     Unavailable(String),
 }
 
 pub async fn fetch_llamacpp_models(base_url: Option<String>) -> Result<Vec<String>, anyhow::Error> {
-    let resolved_base_url = override_base_url(urls::LLAMACPP_API_BASE, base_url, Some(env_vars::LLAMACPP_BASE_URL));
-    let models_url = format!("{}/models", resolved_base_url.trim_end_matches('/'));
+    fetch_llamacpp_models_with_auth(base_url, std::env::var("LLAMACPP_API_KEY").ok()).await
+}
+
+pub(crate) async fn fetch_llamacpp_models_with_auth(
+    base_url: Option<String>,
+    api_key: Option<String>,
+) -> Result<Vec<String>, anyhow::Error> {
+    let config = LocalServerConfig::new(LocalProvider::LlamaCpp, base_url, api_key);
+    let primary = fetch_llamacpp_models_at(&config).await;
+    if primary.is_ok() || config.has_explicit_base_url() {
+        return primary;
+    }
+
+    let modern = config.with_base_url(urls::LLAMACPP_MODERN_API_BASE.to_string());
+    match fetch_llamacpp_models_at(&modern).await {
+        Ok(models) => Ok(models),
+        Err(_) => primary,
+    }
+}
+
+async fn fetch_llamacpp_models_at(config: &LocalServerConfig) -> Result<Vec<String>, anyhow::Error> {
+    let models_url = format!("{}/models", config.base_url().trim_end_matches('/'));
     let client = vtcode_commons::http::create_client_with_timeout(Duration::from_secs(5));
-    let response = client
-        .get(&models_url)
-        .header("Content-Type", "application/json")
+    let response = config
+        .authorize(client.get(&models_url).header("Content-Type", "application/json"))
         .send()
         .await
         .map_err(|e| {
@@ -67,12 +85,14 @@ pub async fn fetch_llamacpp_models(base_url: Option<String>) -> Result<Vec<Strin
     Ok(models_response.data.into_iter().map(|model| model.id).collect())
 }
 
-pub(super) async fn probe_server(base_url: &str) -> ServerProbe {
-    let host_root = base_url_to_host_root(base_url);
+pub(super) async fn probe_server(base_url: &str, api_key: Option<&str>) -> ServerProbe {
+    let config =
+        LocalServerConfig::new(LocalProvider::LlamaCpp, Some(base_url.to_string()), api_key.map(str::to_string));
+    let host_root = config.host_root();
     let health_url = format!("{}/health", host_root.trim_end_matches('/'));
     let client = vtcode_commons::http::create_client_with_timeout(Duration::from_secs(5));
 
-    let response = match client.get(&health_url).send().await {
+    let response = match config.authorize(client.get(&health_url)).send().await {
         Ok(response) => response,
         Err(error) => {
             tracing::debug!("llama.cpp health probe failed for {health_url}: {error}");
@@ -81,7 +101,7 @@ pub(super) async fn probe_server(base_url: &str) -> ServerProbe {
     };
 
     if response.status().is_success() {
-        return probe_reported_model(base_url).await;
+        return probe_reported_model(base_url, api_key).await;
     }
 
     let status = response.status();
@@ -91,7 +111,7 @@ pub(super) async fn probe_server(base_url: &str) -> ServerProbe {
     }
 
     if status == reqwest::StatusCode::NOT_FOUND {
-        return probe_reported_model(base_url).await;
+        return probe_reported_model(base_url, api_key).await;
     }
 
     ServerProbe::Unavailable(format!(
@@ -108,9 +128,9 @@ pub(super) async fn probe_server(base_url: &str) -> ServerProbe {
 /// Fetch `/v1/models` and classify the result. Extracted from the two
 /// duplicated inline blocks in `probe_server` (HTTP 200 success path and the
 /// 404 fallback path), which were byte-identical aside from their call site.
-async fn probe_reported_model(base_url: &str) -> ServerProbe {
-    match fetch_llamacpp_models(Some(base_url.to_string())).await {
-        Ok(models) if !models.is_empty() => ServerProbe::Ready(models[0].clone()),
+async fn probe_reported_model(base_url: &str, api_key: Option<&str>) -> ServerProbe {
+    match fetch_llamacpp_models_with_auth(Some(base_url.to_string()), api_key.map(str::to_string)).await {
+        Ok(models) if !models.is_empty() => ServerProbe::Ready(models),
         Ok(_) => ServerProbe::Unavailable(
             "llama.cpp is running but did not report any loaded models from /v1/models.".to_string(),
         ),

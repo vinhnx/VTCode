@@ -829,64 +829,46 @@
     "id": "llamacpp",
     "env": [
       "LLAMACPP_BASE_URL",
+      "LLAMACPP_API_KEY (optional)",
       "LLAMACPP_MODEL_PATH"
     ],
     "api": "http://localhost:8080/v1",
     "name": "llama.cpp",
-    "doc": "https://llama.app/",
-    "default_model": "gpt-oss-20b",
+    "doc": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+    "default_model": "inkling-2-mini",
     "models": {
-      "qwen3.6-27b": {
-        "id": "qwen3.6-27b",
-        "name": "Qwen 3.6 27B",
-        "description": "Dense Qwen 3.6 local model for llama.cpp with strong reasoning and coding ability.",
+      "qwen4-35b-a3b": {
+        "id": "qwen4-35b-a3b",
+        "name": "Qwen4 35B A3B (llama.cpp)",
+        "description": "Qwen newest efficient open model for coding, agents, and vision",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
           ]
         },
-        "context": 262144,
+        "context": 1000000,
         "output_tokens": 32768,
         "capabilities": {
           "structured_output": true,
           "thinking": true
         }
       },
-      "qwen3.6-35b-a3b": {
-        "id": "qwen3.6-35b-a3b",
-        "name": "Qwen 3.6 35B A3B",
-        "description": "Qwen 3.6 mixture-of-experts local model for llama.cpp with lower active compute and strong reasoning.",
+      "qwen3.8-27b": {
+        "id": "qwen3.8-27b",
+        "name": "Qwen3.8 27B (llama.cpp)",
+        "description": "Dense Qwen3.8 model for coding and long-horizon agentic work",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 262144,
-        "output_tokens": 32768,
-        "capabilities": {
-          "structured_output": true,
-          "thinking": true
-        }
-      },
-      "gemma-4-26b-a4b": {
-        "id": "gemma-4-26b-a4b",
-        "name": "Gemma 4 26B A4B",
-        "description": "Google's desktop Gemma 4 MoE model for llama.cpp with strong reasoning and fast local inference.",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -901,13 +883,14 @@
       },
       "gemma-4-e4b": {
         "id": "gemma-4-e4b",
-        "name": "Gemma 4 E4B",
-        "description": "Tiny-footprint Gemma 4 local model for llama.cpp that can run on phones and low-end laptops.",
+        "name": "Gemma 4 E4B (llama.cpp)",
+        "description": "Compact Gemma 4 model for local reasoning and multimodal coding",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -920,10 +903,32 @@
           "thinking": true
         }
       },
+      "gemma-4-26b-a4b": {
+        "id": "gemma-4-26b-a4b",
+        "name": "Gemma 4 26B A4B (llama.cpp)",
+        "description": "Gemma 4 workstation MoE for coding and agentic workflows",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 262144,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
       "gpt-oss-20b": {
         "id": "gpt-oss-20b",
-        "name": "GPT-OSS 20B",
-        "description": "OpenAI's open-weight GPT-OSS 20B model for frontier-style local reasoning in llama.cpp.",
+        "name": "GPT-OSS 20B (llama.cpp)",
+        "description": "OpenAI open-weight GPT-OSS 20B for local reasoning and tool use",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
@@ -935,6 +940,28 @@
           ]
         },
         "context": 131072,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "inkling-2-mini": {
+        "id": "inkling-2-mini",
+        "name": "Inkling 2 Mini (llama.cpp)",
+        "description": "Compact coding and computer-use model with a 1M-token context",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
         "output_tokens": 32768,
         "capabilities": {
           "structured_output": true,
@@ -1966,6 +1993,30 @@
           "medium",
           "high"
         ]
+      },
+      "mistral-large-2512": {
+        "id": "mistral-large-2512",
+        "name": "Mistral Large 3",
+        "description": "Mistral Large 3 general-purpose multimodal model with 256K context",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 262144,
+        "max_output_tokens": 32768,
+        "capabilities": {
+          "thinking": true,
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": true
+        }
       }
     }
   },
@@ -3426,15 +3477,19 @@
   "ollama": {
     "id": "ollama",
     "env": [
-      "OLLAMA_API_KEY (optional)"
+      "OLLAMA_API_KEY (optional)",
+      "OLLAMA_BASE_URL (optional)",
+      "OLLAMA_NUM_CTX (optional)",
+      "OLLAMA_KEEP_ALIVE (optional)"
     ],
     "api": "http://localhost:11434",
     "name": "Ollama",
-    "doc": "https://github.com/ollama/ollama/blob/main/docs/api.md",
+    "doc": "https://docs.ollama.com/api/chat",
     "models": {
       "gpt-oss:20b": {
         "id": "gpt-oss:20b",
         "name": "GPT-OSS 20B (local)",
+        "description": "OpenAI open-weight GPT-OSS 20B for local reasoning and tool use",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
@@ -3445,7 +3500,144 @@
             "text"
           ]
         },
-        "context": 131072
+        "context": 131072,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "qwen4:35b-a3b": {
+        "id": "qwen4:35b-a3b",
+        "name": "Qwen4 35B A3B (local)",
+        "description": "Qwen newest efficient open model for coding, agents, and vision",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "qwen3.8:27b": {
+        "id": "qwen3.8:27b",
+        "name": "Qwen3.8 27B (local)",
+        "description": "Dense Qwen3.8 model for coding and long-horizon agentic work",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 262144,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "gemma4:e4b": {
+        "id": "gemma4:e4b",
+        "name": "Gemma 4 E4B (local)",
+        "description": "Compact Gemma 4 model for local reasoning and multimodal coding",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 131072,
+        "output_tokens": 16384,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "gemma4:26b": {
+        "id": "gemma4:26b",
+        "name": "Gemma 4 26B A4B (local)",
+        "description": "Gemma 4 workstation MoE for coding and agentic workflows",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 262144,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "inkling-2-mini:26b-a5b": {
+        "id": "inkling-2-mini:26b-a5b",
+        "name": "Inkling 2 Mini (local)",
+        "description": "Compact coding and computer-use model with a 1M-token context",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "inkling-2-small:cloud": {
+        "id": "inkling-2-small:cloud",
+        "name": "Inkling 2 Small (cloud)",
+        "description": "Frontier agentic coding and knowledge model with vision and a 1M-token context via Ollama Cloud",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
       },
       "gpt-oss:20b-cloud": {
         "id": "gpt-oss:20b-cloud",
@@ -3476,21 +3668,6 @@
           ]
         },
         "context": 131072
-      },
-      "qwen3:1.7b": {
-        "id": "qwen3:1.7b",
-        "name": "Qwen3 1.7B (local)",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 32768
       },
       "qwen3-coder-next:cloud": {
         "id": "qwen3-coder-next:cloud",
@@ -3726,22 +3903,6 @@
         },
         "context": 1000000
       },
-      "laguna-xs.2": {
-        "id": "laguna-xs.2",
-        "name": "Laguna XS.2 (local)",
-        "description": "Poolside's 33B MoE model with 3B activated parameters, optimized for agentic coding with sliding window attention and native reasoning support (128K context)",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 131072
-      },
       "nemotron-3-ultra:cloud": {
         "id": "nemotron-3-ultra:cloud",
         "name": "Nemotron 3 Ultra (cloud)",
@@ -3774,22 +3935,6 @@
         },
         "context": 1000000
       },
-      "gemma4": {
-        "id": "gemma4",
-        "name": "Gemma 4",
-        "description": "Google Gemma 4 model designed for frontier-level reasoning, agentic workflows, coding, and multimodal understanding (128K context).",
-        "reasoning": false,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 131072
-      },
       "deepseek-v4.1-flash:cloud": {
         "id": "deepseek-v4.1-flash:cloud",
         "name": "DeepSeek V4.1 Flash (cloud)",
@@ -3807,7 +3952,8 @@
         },
         "context": 1000000
       }
-    }
+    },
+    "default_model": "inkling-2-mini:26b-a5b"
   },
   "lmstudio": {
     "id": "lmstudio",
@@ -3819,9 +3965,98 @@
     "name": "LM Studio",
     "doc": "https://lmstudio.ai/docs/developer",
     "models": {
-      "lmstudio-community/DeepSeek-R1-0528-Qwen3-8B": {
-        "id": "lmstudio-community/DeepSeek-R1-0528-Qwen3-8B",
-        "name": "DeepSeek R1 0528 Qwen3 8B (local)",
+      "unsloth/Qwen4-35B-A3B-GGUF": {
+        "id": "unsloth/Qwen4-35B-A3B-GGUF",
+        "name": "Qwen4 35B A3B (LM Studio)",
+        "description": "Qwen newest efficient open model for coding, agents, and vision",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "unsloth/Qwen3.8-27B-GGUF": {
+        "id": "unsloth/Qwen3.8-27B-GGUF",
+        "name": "Qwen3.8 27B (LM Studio)",
+        "description": "Dense Qwen3.8 model for coding and long-horizon agentic work",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 262144,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "unsloth/gemma-4-E4B-it-GGUF": {
+        "id": "unsloth/gemma-4-E4B-it-GGUF",
+        "name": "Gemma 4 E4B (LM Studio)",
+        "description": "Compact Gemma 4 model for local reasoning and multimodal coding",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 131072,
+        "output_tokens": 16384,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "unsloth/gemma-4-26B-A4B-it-GGUF": {
+        "id": "unsloth/gemma-4-26B-A4B-it-GGUF",
+        "name": "Gemma 4 26B A4B (LM Studio)",
+        "description": "Gemma 4 workstation MoE for coding and agentic workflows",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 262144,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
+      },
+      "unsloth/gpt-oss-20b-GGUF": {
+        "id": "unsloth/gpt-oss-20b-GGUF",
+        "name": "GPT-OSS 20B (LM Studio)",
+        "description": "OpenAI open-weight GPT-OSS 20B for local reasoning and tool use",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
@@ -3832,84 +4067,37 @@
             "text"
           ]
         },
-        "context": 131072
+        "context": 131072,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
       },
-      "lmstudio-community/Qwen3-8B": {
-        "id": "lmstudio-community/Qwen3-8B",
-        "name": "Qwen 3 8B (local)",
+      "unsloth/Inkling-2-Mini-GGUF": {
+        "id": "unsloth/Inkling-2-Mini-GGUF",
+        "name": "Inkling 2 Mini (LM Studio)",
+        "description": "Compact coding and computer-use model with a 1M-token context",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
           ]
         },
-        "context": 131072
-      },
-      "lmstudio-community/openai-gpt-oss-20b": {
-        "id": "lmstudio-community/openai-gpt-oss-20b",
-        "name": "GPT-OSS 20B (local)",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 131072
-      },
-      "lmstudio-community/meta-llama-3.1-8b-instruct": {
-        "id": "lmstudio-community/meta-llama-3.1-8b-instruct",
-        "name": "Meta Llama 3.1 8B (local)",
-        "reasoning": false,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 131072
-      },
-      "lmstudio-community/qwen2.5-7b-instruct": {
-        "id": "lmstudio-community/qwen2.5-7b-instruct",
-        "name": "Qwen 2.5 7B (local)",
-        "reasoning": false,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 32768
-      },
-      "lmstudio-community/gemma-3-12b-it": {
-        "id": "lmstudio-community/gemma-3-12b-it",
-        "name": "Gemma 3 12B (local)",
-        "reasoning": false,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 32768
+        "context": 1000000,
+        "output_tokens": 32768,
+        "capabilities": {
+          "structured_output": true,
+          "thinking": true
+        }
       }
-    }
+    },
+    "default_model": "unsloth/Inkling-2-Mini-GGUF"
   },
   "mimo": {
     "id": "mimo",
@@ -4079,52 +4267,6 @@
           "function_calling": true,
           "structured_output": true
         }
-      },
-      "deepseek-v4-pro": {
-        "id": "deepseek-v4-pro",
-        "name": "DeepSeek V4 Pro (Qwen)",
-        "description": "DeepSeek V4 Pro high-performance reasoning model served through Qwen Cloud API (1M context)",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 1048576,
-        "max_output_tokens": 65536,
-        "capabilities": {
-          "thinking": true,
-          "streaming": true,
-          "function_calling": true,
-          "structured_output": true
-        }
-      },
-      "deepseek-flash": {
-        "id": "deepseek-flash",
-        "name": "DeepSeek Flash (Qwen)",
-        "description": "DeepSeek Flash fast inference model served through Qwen Cloud API (1M context)",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 1048576,
-        "max_output_tokens": 65536,
-        "capabilities": {
-          "thinking": true,
-          "streaming": true,
-          "function_calling": true,
-          "structured_output": true
-        }
       }
     }
   },
@@ -4136,7 +4278,7 @@
     "api": "https://direct.evolink.ai/v1",
     "name": "Evolink",
     "doc": "https://docs.evolink.ai/llms.txt",
-    "default_model": "MiniMax-M3",
+    "default_model": "gpt-5.6",
     "models": {
       "MiniMax-M3": {
         "id": "MiniMax-M3",
@@ -4210,8 +4352,8 @@
       },
       "claude-sonnet-5": {
         "id": "claude-sonnet-5",
-        "name": "Claude Haiku 4.5 (Evolink)",
-        "description": "Claude Haiku 4.5 fast model served through Evolink via Anthropic Messages API.",
+        "name": "Claude Sonnet 5 (Evolink)",
+        "description": "Claude Sonnet 5 served through Evolink via the Anthropic Messages API.",
         "reasoning": false,
         "tool_call": true,
         "modalities": {
@@ -4227,6 +4369,75 @@
         "capabilities": {
           "thinking": false,
           "streaming": false,
+          "function_calling": true,
+          "structured_output": true
+        }
+      },
+      "gpt-5.6": {
+        "id": "gpt-5.6",
+        "name": "GPT-5.6 (Evolink)",
+        "description": "GPT-5.6 served through the Evolink gateway via OpenAI Chat Completions.",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "capabilities": {
+          "thinking": true,
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": true
+        }
+      },
+      "gpt-5.6-sol": {
+        "id": "gpt-5.6-sol",
+        "name": "GPT-5.6 Sol (Evolink)",
+        "description": "GPT-5.6 Sol served through the Evolink gateway via OpenAI Chat Completions.",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "capabilities": {
+          "thinking": true,
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": true
+        }
+      },
+      "gemini-3.7-flash": {
+        "id": "gemini-3.7-flash",
+        "name": "Gemini 3.7 Flash (Evolink)",
+        "description": "Gemini 3.7 Flash served through the Evolink gateway via OpenAI Chat Completions.",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "capabilities": {
+          "thinking": true,
+          "streaming": true,
           "function_calling": true,
           "structured_output": true
         }

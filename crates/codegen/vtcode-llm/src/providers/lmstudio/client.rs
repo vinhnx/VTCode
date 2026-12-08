@@ -1,8 +1,8 @@
 /// High-level LM Studio client for server interaction and model management.
 ///
-/// Supports both LM Studio native REST API (`/api/v0/*`) and OpenAI-compatible
+/// Supports both LM Studio native REST API (`/api/v1/*`) and OpenAI-compatible
 /// endpoints (`/v1/*`). The native API provides enhanced features like model
-/// management (load/unload), richer model metadata, and TTL-based auto-evict.
+/// management (load/unload) and richer model metadata.
 ///
 /// See: https://lmstudio.ai/docs/developer
 use std::io;
@@ -18,7 +18,7 @@ pub(crate) const LMSTUDIO_CONNECTION_ERROR: &str =
 
 /// Client for interacting with a local LM Studio instance.
 ///
-/// Supports both native REST API (`/api/v0/*`) and OpenAI-compatible endpoints (`/v1/*`).
+/// Supports both native REST API (`/api/v1/*`) and OpenAI-compatible endpoints (`/v1/*`).
 #[derive(Clone, Debug)]
 pub struct LMStudioClient {
     client: reqwest::Client,
@@ -37,7 +37,7 @@ impl LMStudioClient {
     /// Create a client with explicit API version selection.
     ///
     /// - `use_native_api = false`: Use OpenAI-compatible endpoints at `/v1/*` (default)
-    /// - `use_native_api = true`: Use native REST API at `/api/v0/*`
+    /// - `use_native_api = true`: Use native REST API at `/api/v1/*`
     #[cfg(test)]
     async fn try_from_base_url_with_api_version(base_url: &str, use_native_api: bool) -> io::Result<Self> {
         // A connect-only timeout leaves `check_server`/`fetch_models` unbounded
@@ -60,7 +60,7 @@ impl LMStudioClient {
     fn models_endpoint(&self) -> String {
         let base = self.base_url.trim_end_matches('/');
         if self.use_native_api {
-            format!("{base}/api/v0/models")
+            format!("{base}/api/v1/models")
         } else {
             format!("{base}/v1/models")
         }
@@ -100,11 +100,18 @@ impl LMStudioClient {
                 .await
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("JSON parse error: {e}")))?;
 
-            let models = json["data"]
+            let (array_key, id_key) = if self.use_native_api {
+                ("models", "key")
+            } else {
+                ("data", "id")
+            };
+            let models = json[array_key]
                 .as_array()
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "No 'data' array in response"))?
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, format!("No '{array_key}' array in response"))
+                })?
                 .iter()
-                .filter_map(|model| model["id"].as_str())
+                .filter_map(|model| model[id_key].as_str())
                 .map(ToString::to_string)
                 .collect();
 
@@ -116,11 +123,11 @@ impl LMStudioClient {
 
     /// Load a model into memory (pre-loads for faster inference).
     ///
-    /// Uses native REST API `/api/v0/models/load` when `use_native_api` is true,
+    /// Uses native REST API `/api/v1/models/load` when `use_native_api` is true,
     /// otherwise sends a minimal request via `/v1/chat/completions`.
     pub async fn load_model(&self, model: &str) -> io::Result<()> {
         if self.use_native_api {
-            let url = format!("{}/api/v0/models/load", self.base_url.trim_end_matches('/'));
+            let url = format!("{}/api/v1/models/load", self.base_url.trim_end_matches('/'));
             let request_body = serde_json::json!({
                 "model": model
             });
@@ -175,9 +182,9 @@ impl LMStudioClient {
             return Err(io::Error::other("Model unload requires native API (use_native_api = true)"));
         }
 
-        let url = format!("{}/api/v0/models/unload", self.base_url.trim_end_matches('/'));
+        let url = format!("{}/api/v1/models/unload", self.base_url.trim_end_matches('/'));
         let request_body = serde_json::json!({
-            "model": model
+            "instance_id": model
         });
 
         let response = self
@@ -355,12 +362,12 @@ mod tests {
             return;
         };
         wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .and(wiremock::matchers::path("/api/v0/models"))
+            .and(wiremock::matchers::path("/api/v1/models"))
             .respond_with(
                 wiremock::ResponseTemplate::new(200).set_body_raw(
                     serde_json::json!({
-                        "data": [
-                            {"id": "lmstudio-community/meta-llama-3.1-8b-instruct"},
+                        "models": [
+                            {"key": "unsloth/Qwen4-35B-A3B-GGUF", "type": "llm", "loaded_instances": []},
                         ]
                     })
                     .to_string(),
@@ -375,7 +382,7 @@ mod tests {
 
         let client = client.unwrap();
         let models = client.fetch_models().await.expect("fetch models");
-        assert!(models.contains(&"lmstudio-community/meta-llama-3.1-8b-instruct".to_string()));
+        assert!(models.contains(&"unsloth/Qwen4-35B-A3B-GGUF".to_string()));
     }
 
     #[tokio::test]

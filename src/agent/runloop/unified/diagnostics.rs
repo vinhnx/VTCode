@@ -593,8 +593,8 @@ fn canonical_provider_name(raw: &str) -> String {
 
     match normalized.as_str() {
         "open-responses" => "openresponses".to_string(),
-        "lm studio" | "lm_studio" => "lmstudio".to_string(),
-        "llama.cpp" | "llama-cpp" | "llama cpp" => "llamacpp".to_string(),
+        "lm studio" | "lm_studio" | "lm-studio" => "lmstudio".to_string(),
+        "llama.cpp" | "llama-cpp" | "llama_cpp" | "llama cpp" | "llama.app" | "llama-app" => "llamacpp".to_string(),
         "z.ai" | "z-ai" => "zai".to_string(),
         "meta-ai" | "meta_ai" => "meta".to_string(),
         _ => normalized,
@@ -602,7 +602,19 @@ fn canonical_provider_name(raw: &str) -> String {
 }
 
 pub(crate) fn provider_requires_api_key(provider: &str) -> bool {
-    !matches!(provider, "ollama" | "lmstudio" | "llamacpp" | "llama.cpp" | "llama-cpp")
+    !matches!(
+        provider,
+        "ollama"
+            | "lmstudio"
+            | "lm-studio"
+            | "lm_studio"
+            | "llamacpp"
+            | "llama.cpp"
+            | "llama-cpp"
+            | "llama_cpp"
+            | "llama.app"
+            | "llama-app"
+    )
 }
 
 /// Guidance for providers authenticated outside VT Code. These must never

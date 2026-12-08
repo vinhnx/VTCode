@@ -25,6 +25,7 @@
 
 ## Gotchas
 
+- `LocalProvider` identity, aliases, env docs, and setup copy come from `vtcode-commons::local_backends` (llama.app aliases llama.cpp); runtime probing/processes stay local.
 - The runloop's stream-timeout fallback keys on `supports_non_streaming`, so providers that support non-streaming must override it explicitly.
 - Model normalization happens in `core.prepare()`, not `convert_request()`, so compat payload tests must call `prepare` first.
 - Gemini rejects `systemInstruction`/`tools`/`toolConfig` beside `cachedContent`, so requests with a non-default tool config must skip the explicit cache.

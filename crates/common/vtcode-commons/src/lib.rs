@@ -52,6 +52,7 @@ pub mod lexical;
 pub mod line_blocks;
 pub mod line_framing;
 pub mod llm;
+pub mod local_backends;
 pub mod lr_map;
 pub mod mcp_tool_names;
 pub mod memory;

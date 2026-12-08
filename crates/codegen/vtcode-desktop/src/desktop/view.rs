@@ -181,6 +181,7 @@ mod settings_computer_use;
 mod settings_connections;
 mod settings_diff;
 mod settings_kit;
+mod settings_local_models;
 mod settings_notifications;
 mod settings_vtcode;
 mod shared_preferences;

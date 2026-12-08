@@ -15,6 +15,7 @@ fn deeplink_paths_cover_every_route_tab_palette_and_command() {
         ("shortcuts", SettingsTab::Shortcuts),
         ("vtcode", SettingsTab::VtCode),
         ("connections", SettingsTab::Connections),
+        ("local-models", SettingsTab::LocalModels),
         ("notifications", SettingsTab::Notifications),
         ("storage", SettingsTab::Storage),
         ("about", SettingsTab::About),
@@ -24,6 +25,7 @@ fn deeplink_paths_cover_every_route_tab_palette_and_command() {
     // Aliases share the slash table, including storage coverage.
     assert_eq!(parse("settings/keybindings"), Some(DeepLink::SettingsTab(SettingsTab::Shortcuts)));
     assert_eq!(parse("settings/disk"), Some(DeepLink::SettingsTab(SettingsTab::Storage)));
+    assert_eq!(parse("settings/llama.app"), Some(DeepLink::SettingsTab(SettingsTab::LocalModels)));
     // Config page and paths.
     assert_eq!(parse("config"), Some(DeepLink::ConfigPage));
     assert_eq!(parse("config/agent.default_model"), Some(DeepLink::ConfigPath("agent.default_model".into())));

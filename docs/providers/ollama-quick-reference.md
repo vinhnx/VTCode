@@ -1,131 +1,61 @@
-# Ollama Module Quick Reference
+# Ollama Provider Quick Reference
 
-Quick lookup for the Ollama provider submodules added from OpenAI Codex.
+## Runtime surface
 
-## Modules
+- Provider: `crates/codegen/vtcode-llm/src/providers/ollama/mod.rs`
+- Request conversion: `ollama/payload.rs`
+- Wire types: `ollama/wire.rs`
+- Response and usage: `ollama/response.rs`
+- Streaming: `ollama/stream.rs`
+- Capability discovery: `ollama/capabilities.rs`
+- Model listing and pull orchestration: `ollama/manage.rs`, `ollama/client.rs`, `ollama/pull.rs`
 
-| Module           | Purpose            | Key Types                                                    |
-| ---------------- | ------------------ | ------------------------------------------------------------ |
-| `ollama::client` | Server interaction | `OllamaClient`                                               |
-| `ollama::pull`   | Progress reporting | `OllamaPullEvent`, `OllamaPullProgressReporter`              |
-| `ollama::parser` | Event parsing      | `pull_events_from_value()`                                   |
-| `ollama::url`    | URL utilities      | `is_openai_compatible_base_url()`, `base_url_to_host_root()` |
+## Endpoints
 
-## Common Tasks
+| Purpose | Endpoint |
+| --- | --- |
+| Chat | `POST /api/chat` |
+| Model list | `GET /api/tags` |
+| Model capabilities | `POST /api/show` |
+| Running models | `GET /api/ps` |
+| Version | `GET /api/version` |
+| Pull | `POST /api/pull` |
 
-### Connect to Ollama Server
+## Request controls
 
-```rust
-use vtcode_core::llm::providers::ollama::OllamaClient;
+| Control | Source |
+| --- | --- |
+| `think` | `LLMRequest.reasoning_effort`, normalized with cached `/api/show` values |
+| `options.num_ctx` | `OLLAMA_NUM_CTX` |
+| `keep_alive` | `OLLAMA_KEEP_ALIVE` |
+| `options.temperature` | `LLMRequest.temperature` |
+| `options.num_predict` | `LLMRequest.max_tokens` |
+| `options.top_p` | `LLMRequest.top_p` |
+| `options.top_k` | `LLMRequest.top_k` |
+| `options.stop` | `LLMRequest.stop_sequences` |
+| `format` | `LLMRequest.output_format` |
+| `tools` | `LLMRequest.tools` |
 
-let client = OllamaClient::try_from_base_url("http://localhost:11434").await?;
-```
+## Response fields
 
-### List Models
+- `message.content` — final answer
+- `message.thinking` — reasoning trace
+- `message.tool_calls` — function calls
+- `prompt_eval_count` — prompt tokens
+- `prompt_eval_cached_count` — cached prompt tokens
+- `eval_count` — completion tokens
+- `done_reason` — finish reason
 
-```rust
-let models = client.fetch_models().await?;
-for model in models {
-    println!("{}", model);
-}
-```
-
-### Pull a Model
-
-```rust
-use futures::StreamExt;
-use vtcode_core::llm::providers::ollama::CliPullProgressReporter;
-
-let mut stream = client.pull_model_stream("llama2").await?;
-let mut reporter = CliPullProgressReporter::new();
-
-while let Some(event) = stream.next().await {
-    reporter.on_event(&event)?;
-}
-```
-
-### Parse Ollama API Response
-
-```rust
-use vtcode_core::llm::providers::ollama::pull_events_from_value;
-use serde_json::json;
-
-let response = json!({"status": "pulling", "digest": "sha256:abc", "total": 1000, "completed": 500});
-let events = pull_events_from_value(&response);
-// events contains OllamaPullEvent variants
-```
-
-### Detect URL Type
-
-```rust
-use vtcode_core::llm::providers::ollama::{is_openai_compatible_base_url, base_url_to_host_root};
-
-assert!(is_openai_compatible_base_url("http://localhost:11434/v1"));
-let host = base_url_to_host_root("http://localhost:11434/v1");
-assert_eq!(host, "http://localhost:11434");
-```
-
-## Type Hierarchy
-
-```text
-OllamaPullEvent (enum)
-├── Status(String)
-├── ChunkProgress { digest, total, completed }
-├── Success
-└── Error(String)
-
-OllamaPullProgressReporter (trait)
-├── CliPullProgressReporter
-└── TuiPullProgressReporter
-```
-
-## API Methods
-
-### `OllamaClient`
-
-```rust
-pub async fn try_from_base_url(base_url: &str) -> io::Result<Self>
-pub async fn fetch_models(&self) -> io::Result<Vec<String>>
-pub async fn pull_model_stream(&self, model: &str) -> io::Result<BoxStream<'static, OllamaPullEvent>>
-```
-
-### `OllamaPullProgressReporter`
-
-```rust
-pub trait OllamaPullProgressReporter {
-    fn on_event(&mut self, event: &OllamaPullEvent) -> io::Result<()>;
-}
-```
-
-## Error Handling
-
-Connection errors include helpful messages:
-
-```text
-No running Ollama server detected. Start it with: `ollama serve` (after installing)
-Install instructions: https://github.com/ollama/ollama?tab=readme-ov-file
-```
-
-## Testing
+## Verification
 
 ```bash
-# Test URL parsing
-cargo test --lib ollama::url
-
-# Test event parsing
-cargo test --lib ollama::parser
-
-# All Ollama tests
-cargo test --lib ollama
+cargo nextest run --locked -p vtcode-llm -E 'test(ollama)'
+cargo nextest run --locked -p vtcode-llm -E 'test(local_readiness) | test(local_server)'
 ```
 
-## Files Location
+## References
 
-- `crates/codegen/vtcode-core/src/llm/providers/ollama/client.rs`
-- `crates/codegen/vtcode-core/src/llm/providers/ollama/pull.rs`
-- `crates/codegen/vtcode-core/src/llm/providers/ollama/parser.rs`
-- `crates/codegen/vtcode-core/src/llm/providers/ollama/url.rs`
-
-## Source
-
-Adapted from <https://github.com/openai/codex/tree/main/codex-rs/ollama>
+- <https://docs.ollama.com/api/chat>
+- <https://docs.ollama.com/api-reference/show-model-details>
+- <https://docs.ollama.com/capabilities/thinking>
+- <https://docs.ollama.com/context-length>

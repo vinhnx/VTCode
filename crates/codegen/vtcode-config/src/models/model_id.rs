@@ -233,15 +233,20 @@ pub enum ModelId {
     StepFun5,
 
     // Evolink gateway models (namespaced as `evolink/<model>`)
-    /// GPT-5.2 served through the Evolink gateway
-    /// GPT-5.5 served through the Evolink gateway
-    /// Gemini 3.1 Pro served through the Evolink gateway (OpenAI SDK format)
-    EvolinkGemini31Pro,
-    /// Gemini 3.5 Flash served through the Evolink gateway (OpenAI SDK format)
-    /// MiniMax-M3 served through the Evolink gateway (OpenAI Chat Completions format)
+    /// GPT-5.6 served through the Evolink gateway
+    EvolinkGpt56,
+    /// GPT-5.6 Sol served through the Evolink gateway
+    EvolinkGpt56Sol,
+    /// Gemini 3.7 Flash served through the Evolink gateway
+    EvolinkGemini37Flash,
+    /// MiniMax-M3 served through the Evolink gateway
     EvolinkMinimaxM3,
-    /// Claude Haiku 4.5 served through the Evolink gateway (Anthropic Messages API)
-    EvolinkClaudeHaiku45,
+    /// Claude Sonnet 5 served through the Evolink gateway
+    EvolinkClaudeSonnet5,
+    /// Claude Opus 5 served through the Evolink gateway
+    EvolinkClaudeOpus5,
+    /// Claude Opus 5.5 served through the Evolink gateway
+    EvolinkClaudeOpus55,
 
     /// GLM-5.3 - Z.ai flagship coding model with frontier long-horizon agentic performance
     ZaiGlm53,
@@ -305,17 +310,32 @@ pub enum ModelId {
     OllamaDeepSeekV41FlashCloud,
     /// Kimi K3 Cloud - Moonshot Kimi K3 via Ollama Cloud
     OllamaKimiK3Cloud,
-    /// Gemma 4 - Google Gemma 4 model served via Ollama
-    OllamaGemma4,
-    /// Laguna XS.2 - Poolside's 33B MoE model (3B activated) for agentic coding via Ollama
+    /// Qwen4 35B A3B - Latest efficient Qwen model served via Ollama
+    OllamaQwen435bA3b,
+    /// Qwen3.8 27B - Dense Qwen3.8 model served via Ollama
+    OllamaQwen3827b,
+    /// Gemma 4 E4B - Compact Gemma 4 model served via Ollama
+    OllamaGemma4E4b,
+    /// Gemma 4 26B A4B - Workstation Gemma 4 MoE served via Ollama
+    OllamaGemma426bA4b,
+    /// Inkling 2 Mini - Compact coding and computer-use model served via Ollama
+    OllamaInkling2Mini,
+    /// Inkling 2 Small Cloud - Frontier agentic coding model served via Ollama Cloud
+    OllamaInkling2SmallCloud,
 
     // llama.cpp models
+    /// Qwen4 35B A3B - Latest efficient Qwen model served through llama.cpp
+    LlamaCppQwen435bA3b,
+    /// Qwen3.8 27B - Dense Qwen3.8 model served through llama.cpp
+    LlamaCppQwen3827b,
     /// Gemma 4 26B A4B - Desktop Gemma 4 MoE model served through llama.cpp
     LlamaCppGemma426bA4b,
     /// Gemma 4 E4B - Tiny-footprint Gemma 4 model served through llama.cpp
     LlamaCppGemma4E4b,
     /// GPT-OSS 20B - OpenAI open-weight model served through llama.cpp
     LlamaCppGptOss20b,
+    /// Inkling 2 Mini - Compact coding and computer-use model served through llama.cpp
+    LlamaCppInkling2Mini,
 
     // MiniMax models
     /// MiniMax M4 - natively multimodal flagship with 1M context and tunable thinking depth

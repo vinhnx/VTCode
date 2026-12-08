@@ -24,7 +24,7 @@
 //! | DeepSeek | ✓ | deepseek-chat, deepseek-reasoner |
 //! | Meta AI | ✓ | muse-wonder-1.0, muse-wonder-full-1.0, muse-spark-1.3, muse-ember-1.1, muse-ember-1.0 |
 //! | Z.AI | ✓ | glm-5 |
-//! | Ollama | ✓ | gpt-oss:20b (local) |
+//! | Ollama | ✓ | inkling-2-mini:26b-a5b (local) |
 //!
 //! ## Basic Usage
 //!

@@ -47,10 +47,7 @@ fn test_provider_auto_detection() {
     assert_eq!(factory.provider_from_model("gemini-3.8-flash"), Some("gemini".to_string()));
     assert_eq!(factory.provider_from_model("meta/muse-glimmer-30b"), Some("openrouter".to_string()));
     assert_eq!(factory.provider_from_model(models::moonshot::DEFAULT_MODEL), Some("moonshot".to_string()));
-    assert_eq!(
-        factory.provider_from_model(models::lmstudio::META_LLAMA_31_8B_INSTRUCT),
-        Some("lmstudio".to_string())
-    );
+    assert_eq!(factory.provider_from_model(models::lmstudio::QWEN4_35B_A3B), Some("lmstudio".to_string()));
     assert_eq!(factory.provider_from_model("unknown-model"), None);
 }
 

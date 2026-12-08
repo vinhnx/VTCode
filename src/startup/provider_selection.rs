@@ -198,8 +198,19 @@ the old session.";
 
 pub(super) fn is_local_model_without_remote_auth(selection: &RuntimeModelSelection) -> bool {
     let provider = selection.provider.trim().to_ascii_lowercase();
-    matches!(provider.as_str(), "ollama" | "lmstudio" | "llamacpp" | "llama.cpp" | "llama-cpp")
-        && !selection.model.to_ascii_lowercase().contains("cloud")
+    matches!(
+        provider.as_str(),
+        "ollama"
+            | "lmstudio"
+            | "lm-studio"
+            | "lm_studio"
+            | "llamacpp"
+            | "llama.cpp"
+            | "llama-cpp"
+            | "llama_cpp"
+            | "llama.app"
+            | "llama-app"
+    ) && !selection.model.to_ascii_lowercase().contains("cloud")
 }
 
 pub(super) fn missing_api_key_message(

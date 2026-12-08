@@ -56,6 +56,7 @@ impl OllamaProvider {
             .any(|msg| assistant_interleaved_history_text(msg, &request.model).is_some());
         let stream = try_stream! {
             let mut prompt_tokens: Option<u32> = None;
+            let mut cached_prompt_tokens: Option<u32> = None;
             let mut completion_tokens: Option<u32> = None;
             let mut finish_reason: Option<String> = None;
             let mut completed = false;
@@ -157,6 +158,7 @@ impl OllamaProvider {
 
                     if parsed.done {
                         prompt_tokens = parsed.prompt_eval_count;
+                        cached_prompt_tokens = parsed.prompt_eval_cached_count;
                         completion_tokens = parsed.eval_count;
                         finish_reason = parsed.done_reason;
                         completed = true;
@@ -186,6 +188,7 @@ impl OllamaProvider {
             if let Some(pt) = prompt_tokens {
                 let mut usage = response.usage.unwrap_or_default();
                 usage.prompt_tokens = pt;
+                usage.cached_prompt_tokens = cached_prompt_tokens;
                 if let Some(ct) = completion_tokens {
                     usage.completion_tokens = ct;
                     usage.total_tokens = pt + ct;

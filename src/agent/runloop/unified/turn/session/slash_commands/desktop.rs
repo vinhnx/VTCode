@@ -6,7 +6,7 @@ use vtcode_core::core::threads::fork_thread_for_handoff;
 use vtcode_core::utils::session_archive::{
     SessionArchiveMetadata, SessionListing, find_session_by_identifier, history_persistence_enabled,
 };
-use vtcode_desktop_protocol::handoff_url::{HandoffLink, handoff_url};
+use vtcode_desktop_protocol::handoff_url::{HandoffLink, handoff_url, settings_url};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::{SlashCommandContext, SlashCommandControl};
@@ -113,6 +113,24 @@ fn handoff_metadata(ctx: &SlashCommandContext<'_>, listing: &SessionListing) -> 
     metadata.theme = ctx.config.theme.clone();
     metadata.reasoning_effort = ctx.config.reasoning_effort.as_str().to_string();
     metadata
+}
+
+/// Open the desktop app directly on a settings tab (used by `/local guide`).
+/// The URL carries only a workspace and a settings tab: no session handoff,
+/// so no fork or exclusive-lock interaction is involved.
+pub(crate) fn open_desktop_settings(tab: &str, workspace: &Path) -> Result<()> {
+    if !cfg!(target_os = "macos") {
+        anyhow::bail!("the VT Code desktop app is only available on macOS");
+    }
+    let app = resolve_desktop_app(None)?;
+    let url = settings_url(tab, workspace);
+    let status = desktop_open_url_command(&app, &url)
+        .status()
+        .with_context(|| format!("failed to open {}", app.display()))?;
+    if !status.success() {
+        anyhow::bail!("failed to open {}", app.display());
+    }
+    Ok(())
 }
 
 /// Legacy path: boot a fresh instance with the link in argv. Reached only

@@ -558,7 +558,7 @@ fn settings_categories_are_keyboard_navigable_and_shortcuts_use_kit_kbd(cx: &mut
         assert!(window.try_find("about-settings").is_some());
         assert_eq!(window.find("settings-nav-about").checked(), Some(true));
         assert_eq!(window.find("settings-nav-appearance").checked(), Some(false));
-        assert_eq!(view.read(cx).settings_page_index(), 9);
+        assert_eq!(view.read(cx).settings_page_index(), super::super::settings::SettingsPage::ALL.len() - 1);
         window.press("left", cx);
         window.render_frame(cx);
         assert!(window.try_find("cli-config-page").is_some());

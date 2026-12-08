@@ -71,12 +71,13 @@ pub(super) fn render_local_usage(renderer: &mut AnsiRenderer) -> Result<()> {
     renderer.line(MessageStyle::Info, "       /local status <provider>        (check specific server)")?;
     renderer.line(MessageStyle::Info, "       /local start <provider>         (start a server)")?;
     renderer.line(MessageStyle::Info, "       /local stop <provider>          (stop a server)")?;
-    renderer.line(MessageStyle::Info, "       /local configure <provider>     (show config and env vars)")?;
+    renderer.line(MessageStyle::Info, "       /local configure <provider>     (show setup steps and env vars)")?;
+    renderer.line(MessageStyle::Info, "       /local guide [provider]         (check config, pick CLI or Desktop)")?;
     renderer.line(MessageStyle::Info, "       /local troubleshoot <provider>  (diagnose and fix issues)")?;
     renderer.line(MessageStyle::Info, "       /local <provider>               (open provider actions)")?;
     renderer.line(MessageStyle::Info, "")?;
-    renderer.line(MessageStyle::Info, "Providers: ollama, lmstudio, llama.cpp")?;
-    renderer.line(MessageStyle::Info, "Aliases: lm-studio -> lmstudio, llama.cpp -> llamacpp")?;
+    renderer.line(MessageStyle::Info, "Providers: ollama, lmstudio, llamacpp")?;
+    renderer.line(MessageStyle::Info, "Aliases: lm-studio -> lmstudio, llama.cpp / llama.app -> llamacpp")?;
     renderer.line(
         MessageStyle::Info,
         "Examples: /local, /local ollama, /local start lmstudio, /local troubleshoot llamacpp",

@@ -446,6 +446,30 @@ fn handoff_link_with_missing_workspace_reports_invalid_folder(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn settings_link_opens_the_local_models_tab(cx: &mut TestAppContext) {
+    use vtcode_desktop_protocol::handoff_url::DesktopSettingsLink;
+
+    let (window, view) = open_desktop(cx);
+    cx.update(|cx| {
+        super::super::bootstrap::dispatch_settings_links(
+            cx,
+            vec![DesktopSettingsLink {
+                tab: "local-models".into(),
+                workspace: PathBuf::from("/repo"),
+            }],
+        );
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("local-models-settings").is_some());
+    })
+    .unwrap();
+    cx.update(|cx| {
+        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::LocalModels);
+    });
+}
+
+#[gpui_kit::test]
 fn windowless_handoff_reopens_a_window_instead_of_dropping(cx: &mut TestAppContext) {
     use vtcode_desktop_protocol::handoff_url::HandoffLink;
 

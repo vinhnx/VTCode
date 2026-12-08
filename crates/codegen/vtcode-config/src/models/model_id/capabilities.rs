@@ -56,9 +56,18 @@ fn catalog_provider_key(provider: &str) -> &str {
         "openrouter"
     } else if provider.eq_ignore_ascii_case("ollama") {
         "ollama"
-    } else if provider.eq_ignore_ascii_case("lmstudio") {
+    } else if provider.eq_ignore_ascii_case("lmstudio")
+        || provider.eq_ignore_ascii_case("lm-studio")
+        || provider.eq_ignore_ascii_case("lm_studio")
+    {
         "lmstudio"
-    } else if provider.eq_ignore_ascii_case("llamacpp") || provider.eq_ignore_ascii_case("llama.cpp") {
+    } else if provider.eq_ignore_ascii_case("llamacpp")
+        || provider.eq_ignore_ascii_case("llama.cpp")
+        || provider.eq_ignore_ascii_case("llama-cpp")
+        || provider.eq_ignore_ascii_case("llama_cpp")
+        || provider.eq_ignore_ascii_case("llama.app")
+        || provider.eq_ignore_ascii_case("llama-app")
+    {
         "llamacpp"
     } else if provider.eq_ignore_ascii_case("moonshot") {
         "moonshot"
@@ -500,10 +509,17 @@ impl ModelId {
             ModelId::OllamaMinimaxM3Cloud => "minimax-m3",
             ModelId::OllamaMinimaxM31FlashCloud => "minimax-m3.1",
             ModelId::OllamaGlm53Cloud => "glm-5.3",
-            ModelId::OllamaGemma4 => "gemma-4",
+            ModelId::OllamaQwen435bA3b => "4",
+            ModelId::OllamaQwen3827b => "3.8",
+            ModelId::OllamaGemma4E4b | ModelId::OllamaGemma426bA4b => "4",
+            ModelId::OllamaInkling2Mini => "2-mini",
+            ModelId::OllamaInkling2SmallCloud => "2-small",
+            ModelId::LlamaCppQwen435bA3b => "4",
+            ModelId::LlamaCppQwen3827b => "3.8",
             ModelId::LlamaCppGemma426bA4b => "4",
             ModelId::LlamaCppGemma4E4b => "4",
             ModelId::LlamaCppGptOss20b => "oss",
+            ModelId::LlamaCppInkling2Mini => "2-mini",
             // MiniMax models
             ModelId::MinimaxM4 => "M4",
             ModelId::MinimaxM3 => "M3",
