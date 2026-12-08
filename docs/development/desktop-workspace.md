@@ -311,7 +311,7 @@ Choose **Utilities** in the context inspector for a compact workspace summary. C
 session's addition/deletion totals and opens the existing Changes view. Recent activity shows running,
 completed, failed, and other counts from the same bounded live/restored activity projection used by Activity.
 These are tool-event counts. The **Subagents** tab mirrors the CLI local-agents list (`session/subagents`).
-Its **View transcript** opens a read-only child transcript (`session/subagent/history`), checkpointed about every 2 s while the child runs; Refresh reloads it and Escape closes it.
+Its **View transcript** opens a read-only child transcript (`session/subagent/history`) that follows a live child every 2 s, with a Live activity footer for in-flight tools; Escape closes it.
 Draft Sources lists files attached to the next message. Activate a source to open its current workspace
 file (images in the built-in viewer, everything else externally), use the plus button to attach files through
 the native picker, or browse the Files view. Sending or

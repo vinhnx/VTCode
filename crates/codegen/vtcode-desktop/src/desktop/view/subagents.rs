@@ -4,6 +4,13 @@
 //! forwards the CLI local-agents list unchanged, so the desktop and terminal
 //! show one view. Transcripts page through `session/subagent/history`; the
 //! service checks the child belongs to the selected session.
+//!
+//! While the viewed child is live, the viewer follows it: it re-reads the
+//! newest page every [`VIEWER_FOLLOW_INTERVAL`] (the child checkpoints its
+//! archive at turn and tool-call boundaries) and shows the row's live
+//! preview, which is built from the child's thread events and so includes a
+//! tool call still running. One final read after the child stops picks up
+//! the run's closing archive write.
 
 use super::*;
 
@@ -11,6 +18,11 @@ use super::*;
 const MAX_VIEWER_MESSAGES: usize = 3 * protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES;
 /// Preview lines shown per subagent row.
 const ROW_PREVIEW_LINES: usize = 3;
+/// Preview lines in the viewer's live-activity footer.
+const VIEWER_ACTIVITY_LINES: usize = 6;
+/// How often an open viewer re-reads a live child's newest page; matches the
+/// child's archive checkpoint interval.
+pub(super) const VIEWER_FOLLOW_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Sub-tab selected inside the Utilities pane.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,6 +36,8 @@ pub(super) enum UtilitiesTab {
 enum PageKind {
     Newest,
     Earlier,
+    /// Background re-read of the newest page while following a live child.
+    Follow,
 }
 
 /// Read-only view of one child transcript.
@@ -38,6 +52,14 @@ pub(super) struct SubagentViewer {
     focus: FocusHandle,
     return_focus: Option<FocusHandle>,
     scroll: ScrollHandle,
+    /// Showing only the newest page. Loading earlier messages pauses
+    /// following, since a newest-page read would replace them; Refresh resumes.
+    follows_newest: bool,
+    /// The child was live at the last follow check, so a stop still owes
+    /// one final read.
+    was_live: bool,
+    /// Follow ticker; dropped, and so cancelled, with the viewer.
+    _follow_task: Task<()>,
 }
 
 /// Subagent list and viewer state, owned by the inspector.
@@ -290,6 +312,20 @@ impl DesktopView {
     ) {
         let focus = cx.focus_handle().tab_stop(true);
         focus.focus(window, cx);
+        let was_live = self
+            .subagent_entry(&child_session_id)
+            .is_some_and(|entry| entry.state.is_live());
+        let follow_task = cx.spawn(async move |weak_view, cx| {
+            loop {
+                cx.background_executor().timer(VIEWER_FOLLOW_INTERVAL).await;
+                let open = weak_view
+                    .update(cx, |view, cx| view.follow_subagent_viewer(cx))
+                    .unwrap_or(false);
+                if !open {
+                    break;
+                }
+            }
+        });
         self.inspector.subagents.viewer = Some(SubagentViewer {
             child_session_id,
             title,
@@ -301,8 +337,43 @@ impl DesktopView {
             return_focus: window.focused(cx).filter(|focused| focused != &focus),
             focus,
             scroll: ScrollHandle::default(),
+            follows_newest: true,
+            was_live,
+            _follow_task: follow_task,
         });
         self.request_subagent_page(PageKind::Newest, cx);
+    }
+
+    /// The list row for a child session, when the service still reports it.
+    fn subagent_entry(&self, child_session_id: &str) -> Option<&protocol::SubagentSummary> {
+        self.inspector
+            .subagents
+            .entries
+            .iter()
+            .find(|entry| entry.session_id.as_deref() == Some(child_session_id))
+    }
+
+    /// One follow tick. Returns `false` once the viewer is closed so the
+    /// ticker stops. Skips while a read is in flight or earlier pages are
+    /// loaded; reads while the child is live, plus once after it stops.
+    fn follow_subagent_viewer(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(viewer) = self.inspector.subagents.viewer.as_ref() else {
+            return false;
+        };
+        let live = self
+            .subagent_entry(&viewer.child_session_id)
+            .is_some_and(|entry| entry.state.is_live());
+        let due = viewer.follows_newest && viewer.pending.is_none() && (live || viewer.was_live);
+        if viewer.pending.is_none()
+            && let Some(viewer) = self.inspector.subagents.viewer.as_mut()
+        {
+            // Hold the final read owed after a stop until it can be sent.
+            viewer.was_live = live || (viewer.was_live && !due);
+        }
+        if due {
+            self.request_subagent_page(PageKind::Follow, cx);
+        }
+        true
     }
 
     fn request_subagent_page(&mut self, kind: PageKind, cx: &mut Context<Self>) {
@@ -315,7 +386,7 @@ impl DesktopView {
         // An earlier page asks only for what still fits under the viewer cap,
         // so merging it never trims rows and `start_index` stays exact.
         let (before_index, limit) = match kind {
-            PageKind::Newest => (None, protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES),
+            PageKind::Newest | PageKind::Follow => (None, protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES),
             PageKind::Earlier if viewer.has_earlier && viewer.messages.len() < MAX_VIEWER_MESSAGES => (
                 Some(viewer.start_index),
                 (MAX_VIEWER_MESSAGES - viewer.messages.len()).min(protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES),
@@ -336,12 +407,18 @@ impl DesktopView {
         if let Some(viewer) = self.inspector.subagents.viewer.as_mut() {
             if sent {
                 viewer.pending = Some((request_id, kind));
-                viewer.error = None;
-            } else {
+                // A background read keeps a visible error until it succeeds.
+                if kind != PageKind::Follow {
+                    viewer.error = None;
+                }
+            } else if kind != PageKind::Follow {
                 viewer.error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
             }
         }
-        cx.notify();
+        // A background read changes nothing visible until its reply lands.
+        if kind != PageKind::Follow {
+            cx.notify();
+        }
     }
 
     /// Apply a `session/subagent/history` page; stale or foreign pages drop.
@@ -374,11 +451,26 @@ impl DesktopView {
             PageKind::Newest => {
                 viewer.messages = visible.collect();
                 viewer.scroll.set_offset(point(px(0.), px(0.)));
+                viewer.follows_newest = true;
+            }
+            PageKind::Follow => {
+                let messages = visible.collect::<Vec<_>>();
+                let unchanged = messages == viewer.messages
+                    && viewer.start_index == page.start_index
+                    && viewer.has_earlier == page.has_earlier
+                    && viewer.error.is_none();
+                if unchanged {
+                    return;
+                }
+                // Keep the reader's scroll position while the child runs.
+                viewer.messages = messages;
+                viewer.error = None;
             }
             PageKind::Earlier => {
                 let mut combined = visible.collect::<Vec<_>>();
                 combined.append(&mut viewer.messages);
                 viewer.messages = combined;
+                viewer.follows_newest = false;
             }
         }
         // Bounded requests keep this a no-op; if a service over-delivers,
@@ -408,7 +500,13 @@ impl DesktopView {
             return div().into_any_element();
         };
         let colors = cx.theme().colors;
-        let loading = viewer.pending.is_some();
+        let loading = viewer.pending.as_ref().is_some_and(|(_, kind)| *kind != PageKind::Follow);
+        let activity = self
+            .subagent_entry(&viewer.child_session_id)
+            .filter(|entry| entry.state.is_live())
+            .map(|entry| preview_tail(&entry.preview, VIEWER_ACTIVITY_LINES))
+            .filter(|tail| !tail.is_empty());
+        let live = activity.is_some();
         let can_load_earlier = viewer.has_earlier && viewer.messages.len() < MAX_VIEWER_MESSAGES && !loading;
         let messages = viewer
             .messages
@@ -496,18 +594,25 @@ impl DesktopView {
                     ),
                 )
             })
-            .when(loading, |panel| panel.child(div().px_3().text_sm().child("Loading transcript…")))
+            .when(loading, |panel| {
+                panel.child(
+                    div()
+                        .id("subagent-viewer-loading")
+                        .test_support()
+                        .px_3()
+                        .text_sm()
+                        .child("Loading transcript…"),
+                )
+            })
             .when_some(viewer.error.clone(), |panel, error| {
                 panel.child(warning_alert("subagent-viewer-error", error, &colors))
             })
             .when(empty, |panel| {
-                panel.child(
-                    div()
-                        .px_3()
-                        .text_sm()
-                        .text_color(colors.muted_foreground)
-                        .child("No transcript has been saved yet. Refresh after the subagent makes progress."),
-                )
+                panel.child(div().px_3().text_sm().text_color(colors.muted_foreground).child(if live {
+                    "No transcript has been saved yet. It appears here as the subagent runs."
+                } else {
+                    "No transcript has been saved yet. Refresh after the subagent makes progress."
+                }))
             })
             .child(
                 div()
@@ -524,6 +629,23 @@ impl DesktopView {
                     .gap_2()
                     .children(messages),
             )
+            .when_some(activity, |panel, activity| {
+                panel.child(
+                    div()
+                        .id("subagent-viewer-activity")
+                        .test_support()
+                        .aria_label(format!("Live activity: {activity}"))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .px_3()
+                        .py_2()
+                        .border_t_1()
+                        .border_color(colors.border)
+                        .child(div().text_xs().text_color(colors.muted_foreground).child("Live activity"))
+                        .child(div().text_sm().whitespace_normal().child(activity)),
+                )
+            })
             .into_any_element()
     }
 }

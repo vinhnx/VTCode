@@ -4,6 +4,7 @@
 )]
 use super::*;
 use crate::exec::events::ToolOutcome;
+use crate::llm::provider::Message;
 
 /// Last model-facing tool message, parsed from the JSON string the runner
 /// pushes for a rejected call (`push_tool_error` with a `String` value).
@@ -676,4 +677,45 @@ async fn headless_fetch_retries_use_the_remaining_tool_deadline() {
             assert_eq!(calls.load(Ordering::SeqCst), 2);
         }
     }
+}
+
+#[tokio::test]
+async fn history_is_published_before_each_tool_call_runs() {
+    let temp = TempDir::new().expect("tempdir");
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-publish-before-call")).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.to_string()]).await;
+    // Same-name calls run as separate batches, so each gets its own boundary.
+    let tool_calls = ["call-first", "call-second"]
+        .map(|id| {
+            ToolCall::function(id.to_string(), tools::EXEC_COMMAND.to_string(), json!({"cmd": "printf ok"}).to_string())
+        })
+        .to_vec();
+    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-publish".to_string(), 16, 128_000), None, None);
+    runtime
+        .state
+        .messages_mut()
+        .push(Message::assistant("asymmetric commentary before the calls".to_string()));
+    let start_revision = runner.thread_handle().messages_revision();
+    let mut recorder = ExecEventRecorder::new("thread-publish-before-call", None, None);
+
+    runner
+        .execute_tool_call_batches(tool_calls, &mut runtime, &mut recorder, "[batch]", false, false)
+        .await
+        .expect("tool execution should finish");
+
+    // The last boundary precedes the second call: the commentary and the first
+    // call's result are visible, the second call's result is not yet.
+    let (_, published) = runner
+        .thread_handle()
+        .messages_since(start_revision)
+        .expect("history was published at a tool-call boundary");
+    let result_ids = |messages: &[Message]| {
+        messages
+            .iter()
+            .filter_map(|message| message.tool_call_id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(published[0].content.as_text().contains("asymmetric commentary"));
+    assert_eq!(result_ids(&published), ["call-first"]);
+    assert_eq!(result_ids(&runtime.state.messages), ["call-first", "call-second"]);
 }

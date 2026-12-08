@@ -469,7 +469,11 @@ read-only agents only, and only `spawn`, `wait`, and `close` while the matrix is
 ordinary section.
 
 A running child's transcript is checkpointed to its session archive about every 2 seconds whenever its history
-changed, at turn boundaries, so archive readers such as the desktop transcript viewer follow the run before it ends.
+changed. The runner publishes history at each turn boundary and before each tool call, so commentary and earlier
+results show even while a long tool call runs. The desktop transcript viewer re-reads the newest page every 2 seconds
+while the child is live, reads once more after it stops, and shows a Live activity footer from the child's thread
+events, which includes a tool call or command still in progress. Loading earlier messages pauses following; Refresh
+resumes it.
 
 ### Nested Delegation
 

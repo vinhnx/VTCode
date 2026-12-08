@@ -480,6 +480,13 @@ impl AgentRunner {
         self.thread_handle.messages()
     }
 
+    /// Publish in-run history to the thread handle so owners such as
+    /// subagent checkpoints see a run as it progresses. Called at turn and
+    /// tool-call boundaries; finalize publishes the end of the run.
+    pub(crate) fn publish_history(&self, messages: &[crate::llm::provider::Message]) {
+        self.thread_handle.replace_messages(messages.to_vec());
+    }
+
     /// Take back the steering receiver after a run so an embedding owner can
     /// drain steers that arrived after the final poll.
     pub fn take_steering_receiver(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>> {

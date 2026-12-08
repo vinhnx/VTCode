@@ -380,6 +380,9 @@ impl AgentRunner {
                     previous_response_chain_present,
                 );
 
+                // A long call would otherwise hide the commentary and results
+                // that precede it until the next turn boundary.
+                self.publish_history(&runtime.state.messages);
                 let halted = match batch.kind {
                     PreparedToolBatchKind::ParallelReadonly => {
                         self.execute_prepared_parallel_tool_calls(
@@ -393,7 +396,10 @@ impl AgentRunner {
                     }
                     PreparedToolBatchKind::Sequential => {
                         let mut halted = false;
-                        for call in batch.calls {
+                        for (index, call) in batch.calls.into_iter().enumerate() {
+                            if index > 0 {
+                                self.publish_history(&runtime.state.messages);
+                            }
                             if self
                                 .execute_prepared_sequential_tool_call(
                                     call,

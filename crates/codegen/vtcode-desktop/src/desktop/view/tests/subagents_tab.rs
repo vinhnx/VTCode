@@ -1,4 +1,5 @@
 use super::super::InspectorTab;
+use super::super::subagents::VIEWER_FOLLOW_INTERVAL;
 use super::*;
 use vtcode_desktop_protocol as protocol;
 
@@ -245,4 +246,162 @@ fn earlier_pages_request_only_what_fits_and_ignore_stale_replies(cx: &mut TestAp
         );
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn viewer_follows_a_live_child_then_reads_once_more_after_it_stops(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    let page = |request_id: &str, texts: &[&str]| {
+        let messages = texts
+            .iter()
+            .map(|text| history_message("assistant", text, false))
+            .collect::<Vec<_>>();
+        json!({"sessionId": "child-a", "requestId": request_id, "startIndex": 0, "hasEarlier": false, "messages": messages})
+    };
+    let respond = |view: &mut DesktopView, result: serde_json::Value, cx: &mut gpui::Context<DesktopView>| {
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: protocol::method::SUBAGENT_HISTORY.into(),
+                result: Some(result),
+                error: None,
+            },
+            cx,
+        );
+    };
+    let mut running = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
+    running.preview = "tool exec_command: running\ncommand cargo build: Compiling spool".into();
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.selected_session_id = Some("parent".into());
+            view.handle_backend_event(subagents_event("parent", vec![running.clone()]), cx);
+            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
+        });
+    })
+    .unwrap();
+    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
+        panic!("newest page request");
+    };
+    let newest: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    view.update(cx, |view, cx| respond(view, page(&newest.request_id, &["started"]), cx));
+
+    // A live child is re-read on the follow interval without a loading flash.
+    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL);
+    cx.run_until_parked();
+    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
+        panic!("follow request while live");
+    };
+    let follow: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    assert_eq!(follow.before_index, None, "following reads the newest page");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(!window.try_find("subagent-viewer-loading").is_some_and(|el| el.visible()));
+        assert!(
+            window
+                .find("subagent-viewer-activity")
+                .label()
+                .is_some_and(|label| label.contains("cargo build")),
+            "the in-flight tool call shows before it finishes"
+        );
+        view.update(cx, |view, cx| {
+            respond(view, page(&follow.request_id, &["started", "first finding"]), cx);
+            assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 2);
+            // The child stops; its final archive write is owed one more read.
+            let mut done = running.clone();
+            done.state = protocol::SubagentRunState::Completed;
+            view.handle_backend_event(subagents_event("parent", vec![done]), cx);
+        });
+        window.render_frame(cx);
+        assert!(!window.try_find("subagent-viewer-activity").is_some_and(|el| el.visible()));
+    })
+    .unwrap();
+
+    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL);
+    cx.run_until_parked();
+    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
+        panic!("final read after the child stops");
+    };
+    let last: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    view.update(cx, |view, cx| {
+        respond(view, page(&last.request_id, &["started", "first finding", "done"]), cx);
+        assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 3);
+    });
+
+    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL * 3);
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err(), "a stopped child is not polled again");
+}
+
+#[gpui_kit::test]
+fn loading_earlier_messages_pauses_following(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.selected_session_id = Some("parent".into());
+            view.handle_backend_event(
+                subagents_event(
+                    "parent",
+                    vec![summary(
+                        "a",
+                        "Server",
+                        protocol::SubagentRunState::Running,
+                        Some("child-a"),
+                    )],
+                ),
+                cx,
+            );
+            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
+        });
+    })
+    .unwrap();
+    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
+        panic!("newest page request");
+    };
+    let newest: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::Response {
+                    method: protocol::method::SUBAGENT_HISTORY.into(),
+                    result: Some(json!({
+                        "sessionId": "child-a", "requestId": newest.request_id, "startIndex": 3,
+                        "hasEarlier": true, "messages": [history_message("assistant", "newest", false)],
+                    })),
+                    error: None,
+                },
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        window.click("subagent-viewer-earlier", cx);
+    })
+    .unwrap();
+    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
+        panic!("earlier page request");
+    };
+    let earlier: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    view.update(cx, |view, cx| {
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: protocol::method::SUBAGENT_HISTORY.into(),
+                result: Some(json!({
+                    "sessionId": "child-a", "requestId": earlier.request_id, "startIndex": 0,
+                    "hasEarlier": false, "messages": [history_message("assistant", "oldest", false)],
+                })),
+                error: None,
+            },
+            cx,
+        );
+    });
+
+    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL * 2);
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err(), "a newest-page read would drop the loaded earlier rows");
+    view.update(cx, |view, _| {
+        assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 2);
+    });
 }

@@ -115,9 +115,7 @@ impl AgentRunner {
                 if runtime.state.is_completed {
                     break;
                 }
-                // Publish turn-boundary history so owners such as subagent
-                // checkpoints see the run as it progresses; finalize publishes the end.
-                self.thread_handle.replace_messages((*runtime.state.messages).clone());
+                self.publish_history(&runtime.state.messages);
                 if self.tool_registry.is_planning_active() {
                     if planning_recovery.outcome == PlanningOutcome::AwaitingInput {
                         planning_failure_detail = Some("Planning remains idle until an explicit recovery action is supplied.".to_owned());
