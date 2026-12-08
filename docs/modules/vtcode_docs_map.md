@@ -108,8 +108,7 @@ below based on the topic area.
 
 - **File**: `docs/development/allocator_memory.md`
   - **Content**: Allocator & Memory Behavior
-  - **Topics**: The problem, Allocator selection, Cross-thread allocation cost, Memory-bounding caveats, Allocation
-    throughput trade-off (measured)
+  - **Topics**: The problem, Allocator selection, Desktop app, Cross-thread allocation cost, Memory-bounding caveats
   - **User Questions**: "What can you tell me about Allocator & Memory Behavior?", "How does The problem work?", "How
     does Allocator selection work?"
 

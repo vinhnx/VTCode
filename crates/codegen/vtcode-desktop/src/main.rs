@@ -6,6 +6,13 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[cfg(target_os = "macos")]
 mod desktop;
 
+// macOS system malloc contends under GPUI's many small, cross-thread
+// allocations; mimalloc matches the `vtcode` binary (src/allocator.rs). See
+// docs/development/allocator_memory.md#desktop-app.
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[cfg(target_os = "macos")]
 fn main() {
     vtcode_commons::startup_trace::initialize();

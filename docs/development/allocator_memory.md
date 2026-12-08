@@ -33,6 +33,32 @@ cargo run --release --bin vtcode --features allocator-jemalloc -- bench-allocato
 - **macOS (dev):** keep the `mimalloc` default — it is lower-latency, and jemalloc's `background_thread` is unsupported
   on this platform (it prints `background_thread currently supports pthread only` and pins like mimalloc).
 
+## Desktop app
+
+`vtcode-desktop` (macOS GPUI app) installs `mimalloc::MiMalloc` as its global allocator in
+`crates/codegen/vtcode-desktop/src/main.rs`, matching the `vtcode` default. GPUI rendering, text layout, and transcript
+projections make many small allocations across threads, where macOS system malloc is slower. The desktop app has no
+jemalloc option: `background_thread` is unsupported on macOS, so jemalloc would pin memory like mimalloc anyway.
+
+The mimalloc `override` feature (replace C-level `malloc` for Objective-C and C dependencies) stays off. On macOS it
+interposes malloc zones, and Cocoa/CoreFoundation can free memory through a different zone than the one that allocated
+it. Only Rust allocations go through mimalloc.
+
+Measured on Apple silicon with the `vtcode-desktop` test binary (dev profile) and the app itself (`ps` RSS samples,
+`VTCODE_STARTUP_TRACE=1`), 2026-12-08. Each figure is system malloc, then mimalloc:
+
+| Run | Wall time | Peak RSS |
+| --- | --- | --- |
+| Full suite, 2218 tests, default parallelism, 15 interleaved runs | median 10.07 s, 9.64 s | 321 MiB, 459 MiB |
+| 31 transcript GUI tests, `--test-threads=1`, 5 runs | mean 1.03 s, 1.00 s | 77.8 MiB, 82.3 MiB |
+| App idle 30 s on this repo (dev build) | ~200 ms warm startup, both | 141-144 MiB, 148-149 MiB |
+
+On the full suite mimalloc is 4.3% faster by median (one-sided permutation test, p = 0.002). The single-thread run
+differs by less than its run-to-run noise. App startup is unchanged, and the idle app uses about 6 MiB more. Extra peak
+RSS grows with the number of allocating threads, because each thread gets its own heap. With one thread the cost is
+about 4.5 MiB. Re-measure before you tune `MIMALLOC_ARENA_RESERVE` or purge options. In the parallel suite, a 16 MiB
+arena reserve cut peak RSS by about 10%, and `MIMALLOC_PURGE_DELAY=0` changed nothing.
+
 ## Cross-thread allocation cost
 
 [If you use Tokio, you should override the default allocator](https://dial9-rs.github.io/blog/allocator-contention-in-a-tokio-service/)

@@ -23,6 +23,7 @@ chrono = { workspace = true }
 dirs = { workspace = true }
 futures = { workspace = true }
 gpui-kit = { version = "=0.11.0", features = ["syntect"] }
+mimalloc = { workspace = true }
 nucleo-matcher = "0.3"
 objc2 = "0.6.4"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSButton", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace", "objc2-core-foundation"] }

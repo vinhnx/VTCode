@@ -51,6 +51,7 @@ clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"
 libc = "0.2"
 nix = "0.32"
+mimalloc = { version = "0.1", default-features = false }
 rand = "0.10"
 semver = "1.0"
 fs2 = "0.4"
@@ -451,7 +452,7 @@ semver = { workspace = true }
 thiserror = { workspace = true }
 axum = { workspace = true, optional = true }
 serde-saphyr = { workspace = true }
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { workspace = true }
 tikv-jemallocator = { version = "0.6", optional = true, features = ["background_threads"] }
 hotpath = { workspace = true, optional = true }
 
