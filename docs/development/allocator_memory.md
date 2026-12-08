@@ -33,6 +33,20 @@ cargo run --release --bin vtcode --features allocator-jemalloc -- bench-allocato
 - **macOS (dev):** keep the `mimalloc` default — it is lower-latency, and jemalloc's `background_thread` is unsupported
   on this platform (it prints `background_thread currently supports pthread only` and pins like mimalloc).
 
+### musl release build
+
+The `x86_64-unknown-linux-musl` release artifact is built with `cross` and keeps the default allocator selection
+(mimalloc). musl's stock allocator serializes allocation behind a shared lock: a real workload was 7x slower than glibc
+and a 48-thread synthetic benchmark was nearly 700x slower, with futex context-switch thrashing; mallocng did not
+change the result
+([Nick Babcock, 2025-02-02](https://nickb.dev/blog/default-musl-allocator-considered-harmful-to-performance/)).
+VT Code therefore installs mimalloc on **every** target instead of gating it on `target_env = "musl"`: a new target
+cannot silently fall back to its system allocator, and the musl cross build deliberately does not pass
+`--features allocator-jemalloc` (that feature is reserved for the gnu release). Verify the resolved graph with
+`cargo tree --locked --target x86_64-unknown-linux-musl -p vtcode -i mimalloc`;
+`scripts/tests/test_ci_load.py`: the fast governance gate guards the source cfg, the dependency, and the musl build
+command without invoking Cargo; `./scripts/check.sh contracts` additionally verifies the resolved musl graph.
+
 ## Desktop app
 
 `vtcode-desktop` (macOS GPUI app) installs `mimalloc::MiMalloc` as its global allocator in

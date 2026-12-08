@@ -997,14 +997,11 @@ effective values and their source, use **Browse all settings** to search editabl
 or Project as the write target. Changes use the CLI validated writer and reload the service; documented reference-only
 entries and omitted sensitive or oversized values are identified in the page.
 
-The 2026-10-28 revision keeps that catalog but rebuilds the page as a
-master-detail surface: an inline search field filters every group, the
-groups rail carries match counts, rows lead with the live value,
-booleans toggle with a switch, and writer/omission/reset notes trail
-the list. `/config <group or path>` deep-links into the page; the
-runtime-owned sections (`reset`, `clear`, `checkup`, `doctor`,
-`memory`, `tasks`, `jobs`, `log`, `subprocess`, `notify`) stay with the
-CLI runtime. On wide viewports the groups rail sits beside the rows; on narrow viewports it stacks above them.
+The 2026-10-28 revision keeps that catalog but rebuilds the page as a master-detail surface: an inline search filters
+every group, the groups rail carries match counts, rows lead with the live value, booleans toggle with a switch, and
+writer/omission/reset notes trail the list. `/config <group or path>` deep-links into the page; runtime-owned sections
+(`reset`, `clear`, `checkup`, `doctor`, `memory`, `tasks`, `jobs`, `log`, `subprocess`, `notify`) stay with the CLI. On
+wide viewports the groups rail sits beside the rows; on narrow viewports it stacks above them.
 
 Shared naming and compatibility rules: [agent modes and permissions](agent-mode-wording.md).
 

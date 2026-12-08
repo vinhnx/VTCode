@@ -174,6 +174,12 @@ run_repo_governance_gates() {
 	run_python_gate "All vtcode crates share one workspace version." \
 		"Version drift detected across vtcode crates." \
 		scripts/check_workspace_version_unity.py || failed=1
+	print_status "Checking release allocator wiring..."
+	run_python_gate "Release builds keep musl off the stock allocator." \
+		"Musl release path or mimalloc wiring drifted." \
+		scripts/tests/test_ci_load.py \
+		CiLoadTests.test_musl_release_build_command_and_wiring \
+		CiLoadTests.test_musl_guards_reject_drifting_allocator_and_build_condition || failed=1
 	print_status "Checking the documented accessibility contract..."
 	run_python_gate "Accessibility contract is consistent." \
 		"Accessibility switch documentation or desktop locale parity drifted." \

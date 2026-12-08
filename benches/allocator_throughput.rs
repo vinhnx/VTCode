@@ -1,7 +1,7 @@
 //! Allocation throughput benchmark comparing the active global allocator
 //! (`mimalloc` vs `jemalloc`) for vtcode's allocation patterns.
 //!
-//! Run with the default allocator (mimalloc on macOS):
+//! Run with the default allocator (mimalloc on every target):
 //!
 //! ```bash
 //! cargo bench --bench allocator_throughput

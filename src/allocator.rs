@@ -8,6 +8,36 @@
 //! jemalloc config also disables THP (`thp:never`) so RSS stays comparable with
 //! jemalloc's resident metric; see `docs/development/allocator_memory.md`.
 
+/// The global allocator actually installed in the binary. Diagnostics must use
+/// this instead of inferring from feature flags: `allocator-jemalloc` is
+/// Unix-only, and `profiling` replaces both selectable allocators.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AllocatorKind {
+    Mimalloc,
+    Jemalloc,
+    Profiling,
+}
+
+impl AllocatorKind {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Mimalloc => "mimalloc",
+            Self::Jemalloc => "jemalloc",
+            Self::Profiling => "hotpath",
+        }
+    }
+}
+
+pub(crate) const fn active_allocator() -> AllocatorKind {
+    if cfg!(feature = "profiling") {
+        AllocatorKind::Profiling
+    } else if cfg!(all(feature = "allocator-jemalloc", unix)) {
+        AllocatorKind::Jemalloc
+    } else {
+        AllocatorKind::Mimalloc
+    }
+}
+
 // `hotpath::main` installs its own allocator when profiling is enabled. Keep
 // this module's allocator definitions mutually exclusive with that feature so
 // `--all-features` remains a valid build configuration; profiling takes
@@ -62,6 +92,10 @@ mod jemalloc_malloc_conf {
     static MALLOC_CONF: MallocConfPtr = MallocConfPtr(CONF.as_ptr());
 }
 
-#[cfg(all(not(feature = "allocator-jemalloc"), not(feature = "profiling")))]
+// Keep this cfg identical to `active_allocator()`'s mimalloc branch. Non-Unix
+// builds must keep mimalloc even when `allocator-jemalloc` is enabled: the
+// jemalloc static above is Unix-only, and cfg'ing this one out would silently
+// fall back to the system allocator.
+#[cfg(all(not(feature = "profiling"), any(not(unix), not(feature = "allocator-jemalloc")),))]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use crate::allocator::{AllocatorKind, active_allocator};
 use anyhow::Result;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -80,7 +81,7 @@ pub async fn handle_bench_allocator_command(args: BenchAllocatorArgs) -> Result<
         "bench-allocator: bursts={bursts} concurrency={concurrency} tokens/task={tokens_per_task} \
          payload={payload_bytes}B idle={idle_seconds}s",
     );
-    eprintln!("allocator: {}", allocator_name());
+    eprintln!("allocator: {}", active_allocator().name());
 
     // Warm up so the runtime and any one-time allocations settle.
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -126,29 +127,68 @@ pub async fn handle_bench_allocator_command(args: BenchAllocatorArgs) -> Result<
     println!("\nfinal RSS: {final_rss:.1} MB (baseline {baseline:.1} MB)");
     let pct = (final_rss / baseline - 1.0) * 100.0;
     if final_rss > baseline * 1.5 {
-        if cfg!(target_os = "linux") {
-            eprintln!(
-                "VERDICT: RSS stayed pinned ~{pct:.0}% above baseline after idle — jemalloc is \
-                 active but not reclaiming. Tune MALLOC_CONF (background_thread:true, \
-                 dirty_decay_ms:10000, muzzy_decay_ms:0)."
-            );
-        } else {
-            eprintln!(
-                "VERDICT: RSS stayed pinned ~{pct:.0}% above baseline after idle — expected on \
-                 macOS: jemalloc's background_thread is unsupported here, so switching would not \
-                 help. Linux builds use jemalloc by default and reclaim memory."
-            );
-        }
+        eprintln!("{}", pinned_rss_verdict(active_allocator(), cfg!(target_os = "linux"), pct));
     } else {
         eprintln!("VERDICT: RSS returned near baseline after idle — allocator reclaims memory.");
     }
     Ok(())
 }
 
-fn allocator_name() -> &'static str {
-    if cfg!(feature = "allocator-jemalloc") {
-        "jemalloc"
-    } else {
-        "mimalloc"
+/// Explain a pinned-RSS result using the allocator that is actually linked.
+/// `active_allocator()` mirrors the `#[global_allocator]` cfg in `allocator.rs`;
+/// feature flags alone would claim jemalloc on non-Unix builds and mimalloc
+/// while `profiling` installs its counting allocator.
+fn pinned_rss_verdict(allocator: AllocatorKind, linux: bool, pct: f64) -> String {
+    match (allocator, linux) {
+        (AllocatorKind::Jemalloc, true) => format!(
+            "VERDICT: RSS stayed pinned ~{pct:.0}% above baseline after idle — jemalloc is \
+             active but not reclaiming. Tune MALLOC_CONF (background_thread:true, \
+             dirty_decay_ms:10000, muzzy_decay_ms:0)."
+        ),
+        (AllocatorKind::Jemalloc, false) => format!(
+            "VERDICT: RSS stayed pinned ~{pct:.0}% above baseline after idle — expected with \
+             jemalloc on this platform: background_thread is unsupported, so switching \
+             allocators would not help."
+        ),
+        (AllocatorKind::Mimalloc, _) => format!(
+            "VERDICT: RSS stayed pinned ~{pct:.0}% above baseline after idle — expected with \
+             mimalloc: freed pages are not returned while workers are parked. On Linux, \
+             rebuild with --features allocator-jemalloc to test background purging."
+        ),
+        (AllocatorKind::Profiling, _) => format!(
+            "VERDICT: RSS stayed pinned ~{pct:.0}% above baseline after idle — the profiling \
+             allocator is active, so this RSS comparison is not meaningful. Rebuild without \
+             --features profiling to measure the production allocator."
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AllocatorKind, pinned_rss_verdict};
+
+    #[test]
+    fn pinned_rss_verdict_names_the_linked_allocator() {
+        let mimalloc = pinned_rss_verdict(AllocatorKind::Mimalloc, true, 72.4);
+        assert!(mimalloc.contains("~72%"), "{mimalloc}");
+        assert!(mimalloc.contains("--features allocator-jemalloc"), "{mimalloc}");
+        assert!(!mimalloc.contains("jemalloc is active"), "{mimalloc}");
+
+        let jemalloc = pinned_rss_verdict(AllocatorKind::Jemalloc, true, 60.2);
+        assert!(jemalloc.contains("MALLOC_CONF"), "{jemalloc}");
+        assert!(jemalloc.contains("jemalloc is active"), "{jemalloc}");
+
+        let unsupported = pinned_rss_verdict(AllocatorKind::Jemalloc, false, 60.2);
+        assert!(unsupported.contains("background_thread is unsupported"), "{unsupported}");
+        assert!(!unsupported.contains("MALLOC_CONF"), "{unsupported}");
+
+        // Non-Unix `allocator-jemalloc` builds also select mimalloc, so the
+        // verdict must not claim jemalloc is active there.
+        assert_eq!(pinned_rss_verdict(AllocatorKind::Mimalloc, false, 72.4), mimalloc);
+
+        let profiling = pinned_rss_verdict(AllocatorKind::Profiling, true, 72.4);
+        assert!(profiling.contains("--features profiling"), "{profiling}");
+        assert!(!profiling.contains("mimalloc"), "{profiling}");
+        assert!(!profiling.contains("jemalloc"), "{profiling}");
     }
 }

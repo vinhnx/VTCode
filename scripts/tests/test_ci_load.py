@@ -33,7 +33,130 @@ def step_script(block, name):
     return textwrap.dedent(step.group(1).split("        run: |\n", 1)[1])
 
 
+def mimalloc_allocator_cfg(source):
+    """Return the `cfg(...)` of the binary's mimalloc global allocator, if any."""
+    match = re.search(
+        r"#\[cfg\((?P<cfg>[^\n]+)\)\]\s*#\[global_allocator\]\s*"
+        r"static GLOBAL: mimalloc::MiMalloc",
+        source,
+    )
+    return match.group("cfg") if match else None
+
+
+def musl_safe_allocator_cfg(cfg):
+    """Mimalloc must stay active on every target and feature combination."""
+    return (
+        cfg is not None
+        and 'not(feature = "profiling")' in cfg
+        and 'not(feature = "allocator-jemalloc")' in cfg
+        and "target_env" not in cfg
+        and "target_os" not in cfg
+    )
+
+
+def jemalloc_build_condition(line):
+    """Return the condition gating `allocator-jemalloc` in a build command."""
+    match = re.search(
+        r"\$\{\{(?P<condition>[^{}]*?)&& ' --features allocator-jemalloc' \|\| '' \}\}",
+        line,
+    )
+    return match.group("condition").strip() if match else None
+
+
 class CiLoadTests(unittest.TestCase):
+    def test_musl_release_build_command_and_wiring(self):
+        # musl's stock allocator contends badly across allocator-heavy threads
+        # (up to 700x in synthetic benchmarks). The shipped musl artifact must
+        # keep mimalloc, which VT Code selects unconditionally rather than only
+        # under `target_env = "musl"`:
+        # https://nickb.dev/blog/default-musl-allocator-considered-harmful-to-performance/
+        # This test is cargo-free: the fast governance gate runs on cold caches.
+        cross = job(RELEASE, "build-linux")
+        self.assertIn("x86_64-unknown-linux-musl", cross)
+        build_line = next(
+            line for line in cross.splitlines() if "run: cross build" in line
+        )
+        condition = jemalloc_build_condition(build_line)
+        self.assertIsNotNone(condition, "jemalloc must stay opt-in, not unconditional")
+        self.assertEqual(
+            condition.replace(" ", ""),
+            "endsWith(matrix.target,'linux-gnu')",
+            "only gnu targets may enable jemalloc; musl must not be added to this condition",
+        )
+
+        cfg = mimalloc_allocator_cfg((ROOT / "src/allocator.rs").read_text())
+        self.assertTrue(
+            musl_safe_allocator_cfg(cfg),
+            f"the binary must select mimalloc on every target: {cfg}",
+        )
+
+        dependencies = (
+            (ROOT / "Cargo.toml")
+            .read_text()
+            .split("[dependencies]", 1)[1]
+            .split("\n[", 1)[0]
+        )
+        self.assertIn("mimalloc = { workspace = true }", dependencies)
+        workspace = (
+            (ROOT / "Cargo.toml")
+            .read_text()
+            .split("[workspace.dependencies]", 1)[1]
+            .split("\n[", 1)[0]
+        )
+        self.assertIn(
+            'mimalloc = { version = "0.1", default-features = false }', workspace
+        )
+
+    def test_musl_guards_reject_drifting_allocator_and_build_condition(self):
+        # Each negative input differs from the passing input by exactly one
+        # variable, so a `False` can only come from the drift being named.
+        base = 'all(not(feature = "allocator-jemalloc"), not(feature = "profiling"){extra})'
+        self.assertTrue(musl_safe_allocator_cfg(base.format(extra="")))
+        for extra in (', target_env = "musl"', ', target_os = "linux"'):
+            with self.subTest(extra=extra):
+                self.assertFalse(musl_safe_allocator_cfg(base.format(extra=extra)))
+        self.assertFalse(musl_safe_allocator_cfg(None))
+
+        gnu_only = "run: cross build ${{ endsWith(matrix.target, 'linux-gnu') && ' --features allocator-jemalloc' || '' }}"
+        extended = "run: cross build ${{ endsWith(matrix.target, 'linux-gnu') || endsWith(matrix.target, 'linux-musl') && ' --features allocator-jemalloc' || '' }}"
+        self.assertEqual(
+            jemalloc_build_condition(gnu_only).replace(" ", ""),
+            "endsWith(matrix.target,'linux-gnu')",
+        )
+        self.assertNotEqual(
+            jemalloc_build_condition(extended).replace(" ", ""),
+            "endsWith(matrix.target,'linux-gnu')",
+        )
+        self.assertIsNone(jemalloc_build_condition("run: cross build --locked"))
+
+    def test_musl_dependency_graph_resolves_mimalloc_without_jemalloc(self):
+        # Resolved-graph verification needs registry metadata, so it lives in
+        # `check.sh contracts`, not in the cargo-free fast governance gate.
+        tree = subprocess.run(
+            [
+                "cargo",
+                "tree",
+                "--locked",
+                "--target",
+                "x86_64-unknown-linux-musl",
+                "-p",
+                "vtcode",
+                "--prefix",
+                "none",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(tree.returncode, 0, tree.stderr)
+        self.assertIn("mimalloc v", tree.stdout)
+        self.assertNotIn(
+            "tikv-jemallocator v",
+            tree.stdout,
+            "the default musl release build must not pull in opt-in jemalloc",
+        )
+
     def test_release_keeps_every_target_and_man_dependency(self):
         native = job(RELEASE, "build-linux-gnu")
         cross = job(RELEASE, "build-linux")
