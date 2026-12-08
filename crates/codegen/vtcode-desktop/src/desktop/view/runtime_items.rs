@@ -451,6 +451,7 @@ impl DesktopView {
                     item.app_previews = app_previews;
                     item.activity_category = ToolCategory::from_details(details);
                     item.tool_name = invocation_tool_name(details).map(Into::into);
+                    item.agent_targets = subagents::agent_call_targets(details);
                     item.command = command.map(Into::into);
                     let change_id = format!("{}:changes", item.id);
                     item.edit_path = self.transcript.position_by_id(&change_id)
@@ -503,6 +504,7 @@ impl DesktopView {
                     }
                     if let Some(tool_name) = invocation_tool_name(details) {
                         self.transcript.set_tool_name(&id, tool_name);
+                        self.transcript.set_agent_targets(&id, subagents::agent_call_targets(details));
                     }
                     if ToolCategory::from_details(details) == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);

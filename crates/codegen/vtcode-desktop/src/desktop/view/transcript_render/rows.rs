@@ -234,6 +234,9 @@ impl DesktopView {
         {
             panel = panel.child(div().id(format!("tracker-inline-{}", item.id)).test_support().child(block));
         }
+        if let Some(links) = self.render_agent_target_links(&item.id, &item.agent_targets, cx) {
+            panel = panel.child(links);
+        }
         if item.expanded {
             let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
             let copy_output = output.clone();

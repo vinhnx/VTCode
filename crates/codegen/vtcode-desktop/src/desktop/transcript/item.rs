@@ -140,6 +140,10 @@ pub(crate) struct TranscriptItem {
     /// Session poll/wait run this row survives, if any. `None` for every
     /// other row; set at projection and preserved across re-projections.
     pub session_poll: Option<SessionPollRun>,
+    /// Child agent ids an `agent`-family call addressed (`id` plus `ids`,
+    /// bounded), so the row can link each child's transcript. Empty for
+    /// every other row.
+    pub agent_targets: Vec<SharedString>,
 }
 
 impl TranscriptItem {
@@ -315,6 +319,7 @@ impl TranscriptItem {
             app_previews: Vec::new(),
             user_attachments: Vec::new(),
             session_poll: None,
+            agent_targets: Vec::new(),
         }
     }
 

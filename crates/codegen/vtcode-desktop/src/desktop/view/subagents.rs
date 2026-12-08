@@ -160,6 +160,47 @@ fn preview_tail(preview: &str, lines: usize) -> String {
     tail.into_iter().skip(skip).collect::<Vec<_>>().join("\n")
 }
 
+/// Most child links one `agent` row offers (the `send_input` target cap).
+const MAX_AGENT_ROW_LINKS: usize = 16;
+
+/// Child agent ids an `agent`-family invocation addressed: `id` then `ids`,
+/// deduplicated in order and bounded. Empty for every other item, so a
+/// non-invocation re-projection never clears links it cannot see.
+pub(super) fn agent_call_targets(details: &vtcode_exec_events::ThreadItemDetails) -> Vec<gpui_kit::SharedString> {
+    use vtcode_commons::tool_types::tool_names;
+    let vtcode_exec_events::ThreadItemDetails::ToolInvocation(tool) = details else {
+        return Vec::new();
+    };
+    let name = vtcode_commons::tool_headlines::strip_mcp_prefix(&tool.tool_name);
+    let family = [
+        tool_names::AGENT,
+        tool_names::SEND_INPUT,
+        tool_names::WAIT_AGENT,
+        tool_names::RESUME_AGENT,
+        tool_names::CLOSE_AGENT,
+    ];
+    let Some(args) = tool.arguments.as_ref().filter(|_| family.contains(&name)) else {
+        return Vec::new();
+    };
+    let single = args.get("id").and_then(Value::as_str).into_iter();
+    let many = args
+        .get("ids")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    let mut targets = Vec::<gpui_kit::SharedString>::new();
+    for id in single.chain(many).map(str::trim).filter(|id| !id.is_empty()) {
+        if targets.len() == MAX_AGENT_ROW_LINKS {
+            break;
+        }
+        if !targets.iter().any(|known| known.as_ref() == id) {
+            targets.push(id.to_owned().into());
+        }
+    }
+    targets
+}
+
 /// Messages the viewer shows: visible user and assistant turns.
 fn visible_message(message: &SessionHistoryMessage) -> bool {
     !message.hidden && matches!(message.role.as_str(), "user" | "assistant")
@@ -370,6 +411,51 @@ impl DesktopView {
         });
         // A manual read that cannot be sent reports it in the viewer.
         let _ = self.request_subagent_page(PageKind::Newest, cx);
+    }
+
+    /// Transcript links for the children an `agent` row addressed. Only
+    /// children the live list still reports with a transcript get a link, so
+    /// a restored row for a vanished child renders nothing rather than a
+    /// broken affordance.
+    pub(super) fn render_agent_target_links(
+        &self,
+        item_id: &str,
+        targets: &[gpui_kit::SharedString],
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let links = targets
+            .iter()
+            .filter_map(|target| {
+                self.inspector
+                    .subagents
+                    .entries
+                    .iter()
+                    .find(|entry| entry.id == target.as_ref())
+                    .and_then(|entry| Some((entry.session_id.clone()?, entry.display_label.clone())))
+            })
+            .enumerate()
+            .map(|(index, (session_id, label))| {
+                let title: gpui_kit::SharedString = label.clone().into();
+                desktop_ghost_button(gpui_kit::SharedString::from(format!("agent-transcript-{item_id}-{index}")))
+                    .label(format!("View {label}"))
+                    .accessibility_label(format!("View {label} transcript"))
+                    .small()
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.open_subagent_viewer(session_id.clone(), title.clone(), window, cx);
+                    }))
+                    .into_any_element()
+            })
+            .collect::<Vec<_>>();
+        (!links.is_empty()).then(|| {
+            div()
+                .id(gpui_kit::SharedString::from(format!("agent-transcript-links-{item_id}")))
+                .test_support()
+                .flex()
+                .flex_wrap()
+                .gap_1()
+                .children(links)
+                .into_any_element()
+        })
     }
 
     /// The list row for a child session, when the service still reports it.

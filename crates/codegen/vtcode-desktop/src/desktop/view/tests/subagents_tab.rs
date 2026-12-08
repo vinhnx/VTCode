@@ -472,3 +472,63 @@ fn loading_earlier_messages_pauses_following(cx: &mut TestAppContext) {
         assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 2);
     });
 }
+
+#[gpui_kit::test]
+fn agent_rows_link_each_addressed_child_with_a_transcript(cx: &mut TestAppContext) {
+    use vtcode_exec_events::{ThreadItem, ThreadItemDetails, ToolCallStatus, ToolInvocationItem};
+
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.selected_session_id = Some("parent".into());
+            view.handle_backend_event(
+                subagents_event(
+                    "parent",
+                    vec![
+                        summary("agent-1", "Server", protocol::SubagentRunState::Running, Some("child-a")),
+                        summary("agent-2", "Build", protocol::SubagentRunState::Running, None),
+                    ],
+                ),
+                cx,
+            );
+            view.update_runtime_item(&ThreadItem {
+                context: None,
+                id: "send-1".into(),
+                details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
+                    tool_name: "agent".into(),
+                    arguments: Some(json!({
+                        "action": "send_input", "id": "agent-1",
+                        "ids": ["agent-1", "agent-2", "agent-gone"], "message": "hold builds",
+                    })),
+                    tool_call_id: None,
+                    status: ToolCallStatus::Completed,
+                    outcome: None,
+                })),
+            });
+            let row = view.transcript.get(view.transcript.position_by_id("send-1").unwrap()).unwrap();
+            assert_eq!(
+                row.agent_targets.iter().map(|target| target.to_string()).collect::<Vec<_>>(),
+                ["agent-1", "agent-2", "agent-gone"],
+                "id and ids are deduplicated in order"
+            );
+        });
+        window.render_frame(cx);
+        let link = window.find("agent-transcript-send-1-0");
+        assert_eq!(link.label(), Some("View Server transcript"));
+        assert!(
+            !window.try_find("agent-transcript-send-1-1").is_some_and(|el| el.visible()),
+            "children without a transcript or no longer listed get no link"
+        );
+        window.click("agent-transcript-send-1-0", cx);
+    })
+    .unwrap();
+
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("transcript request") else {
+        panic!("expected a backend request");
+    };
+    assert_eq!(method, protocol::method::SUBAGENT_HISTORY);
+    let params: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    assert_eq!(params.child_session_id, "child-a");
+}
