@@ -64,6 +64,12 @@ pub(super) async fn load_session_listing(
 }
 
 pub(super) async fn checkpoint_subagent_archive_start(archive: &SessionArchive, messages: &[Message]) -> Result<()> {
+    persist_subagent_progress(archive, messages, 1).await
+}
+
+/// Write `messages` as an in-progress snapshot. `turn_number` must grow across
+/// calls on one archive: the archive skips a checkpoint that does not advance it.
+async fn persist_subagent_progress(archive: &SessionArchive, messages: &[Message], turn_number: usize) -> Result<()> {
     use crate::utils::session_archive::SessionMessage;
     let recent_messages: Vec<SessionMessage> = messages.iter().map(SessionMessage::from).collect::<Vec<_>>();
     archive
@@ -72,7 +78,7 @@ pub(super) async fn checkpoint_subagent_archive_start(archive: &SessionArchive, 
             distinct_tools: Vec::new(),
             messages: recent_messages.clone(),
             recent_messages,
-            turn_number: 1,
+            turn_number,
             token_usage: None,
             max_context_tokens: None,
             loaded_skills: Some(Vec::new()),
@@ -80,6 +86,46 @@ pub(super) async fn checkpoint_subagent_archive_start(archive: &SessionArchive, 
         })
         .await?;
     Ok(())
+}
+
+/// Drive a child run while checkpointing its transcript every `interval`
+/// whenever the runner published new history, so archive readers (the
+/// desktop viewer) follow the run instead of waiting for it to end.
+///
+/// Checkpoints run on the caller's task and stop when `run` completes, so
+/// none can land after, and overwrite, the run's final archive write. A
+/// failed checkpoint is logged and the run continues: the final write still
+/// records the full transcript.
+pub(super) async fn run_with_progress_checkpoints<F>(
+    mut run: F,
+    archive: &SessionArchive,
+    thread: &ThreadRuntimeHandle,
+    interval: std::time::Duration,
+) -> F::Output
+where
+    F: Future + Unpin,
+{
+    let mut revision = thread.messages_revision();
+    // The start checkpoint used turn 1.
+    let mut turn_number = 1usize;
+    let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            biased;
+            output = &mut run => return output,
+            _ = ticker.tick() => {
+                let Some((next_revision, messages)) = thread.messages_since(revision) else {
+                    continue;
+                };
+                revision = next_revision;
+                turn_number = turn_number.saturating_add(1);
+                if let Err(error) = persist_subagent_progress(archive, &messages, turn_number).await {
+                    tracing::warn!(%error, "Failed to checkpoint subagent transcript");
+                }
+            }
+        }
+    }
 }
 
 pub(super) async fn persist_child_archive(

@@ -149,6 +149,8 @@ struct ThreadSessionState {
     metadata: Option<SessionArchiveMetadata>,
     archive_listing: Option<SessionListing>,
     messages: Vec<Message>,
+    /// Bumped on every message mutation so observers can skip unchanged history.
+    messages_revision: u64,
     loaded_skills: Vec<String>,
     turn_in_flight: bool,
 }
@@ -183,6 +185,7 @@ impl ThreadRuntimeHandle {
             metadata: bootstrap.metadata,
             archive_listing: bootstrap.archive_listing,
             messages: bootstrap.messages,
+            messages_revision: 0,
             loaded_skills: bootstrap.loaded_skills,
             turn_in_flight: false,
         };
@@ -219,12 +222,28 @@ impl ThreadRuntimeHandle {
         self.inner.session.lock().messages.clone()
     }
 
+    /// The current revision with the messages, or `None` when the messages
+    /// have not changed since `revision`. Both come from one lock, so the
+    /// returned revision always describes the returned messages.
+    pub fn messages_since(&self, revision: u64) -> Option<(u64, Vec<Message>)> {
+        let session = self.inner.session.lock();
+        (session.messages_revision != revision).then(|| (session.messages_revision, session.messages.clone()))
+    }
+
+    pub fn messages_revision(&self) -> u64 {
+        self.inner.session.lock().messages_revision
+    }
+
     pub fn replace_messages(&self, messages: Vec<Message>) {
-        self.inner.session.lock().messages = messages;
+        let mut session = self.inner.session.lock();
+        session.messages = messages;
+        session.messages_revision = session.messages_revision.wrapping_add(1);
     }
 
     pub fn append_message(&self, message: Message) {
-        self.inner.session.lock().messages.push(message);
+        let mut session = self.inner.session.lock();
+        session.messages.push(message);
+        session.messages_revision = session.messages_revision.wrapping_add(1);
     }
 
     pub fn begin_turn(&self) -> Result<SubmissionId> {

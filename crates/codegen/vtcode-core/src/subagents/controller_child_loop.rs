@@ -390,7 +390,13 @@ impl SubagentController {
         let mut task = Task::new(format!("subagent-{}", spec.name), format!("Subagent {}", spec.name), prompt);
         task.instructions = Some(compose_subagent_instructions(&spec, memory_appendix));
 
-        let execute = Box::pin(runner.execute_task(&task, &[])).await;
+        let execute = run_with_progress_checkpoints(
+            Box::pin(runner.execute_task(&task, &[])),
+            &archive,
+            &thread_handle,
+            SUBAGENT_PROGRESS_CHECKPOINT_INTERVAL,
+        )
+        .await;
         // Close live admission before draining so no parent message can land
         // in the channel after this point; later sends queue normally.
         {

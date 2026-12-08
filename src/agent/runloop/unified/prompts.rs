@@ -1,7 +1,7 @@
 mod subagent_section;
 
 use std::path::Path;
-pub(crate) use subagent_section::{SubagentRoster, SubagentRosterEntry};
+pub(crate) use subagent_section::{SubagentPromptSection, SubagentRoster, SubagentRosterEntry};
 use vtcode_core::config::constants::prompt_budget as prompt_budget_constants;
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_core::config::types::SystemPromptMode;
@@ -23,11 +23,20 @@ pub(crate) fn fallback_base_system_prompt(vt_cfg: Option<&vtcode_core::config::V
     }
 }
 
+/// The session's composed base system prompt.
+pub(crate) struct ComposedSystemPrompt {
+    pub(crate) prompt: String,
+    pub(crate) report: SystemPromptReport,
+    /// Both role variants of the appended Subagents section; `prompt`
+    /// carries the ordinary one, which each turn swaps for the active role.
+    pub(crate) subagent_section: Option<SubagentPromptSection>,
+}
+
 pub(crate) async fn read_system_prompt(
     workspace: &Path,
     session_addendum: Option<&str>,
     subagent_roster: Option<&SubagentRoster>,
-) -> (String, SystemPromptReport) {
+) -> ComposedSystemPrompt {
     let mut prompt_context = PromptContext::from_workspace_tools(workspace, std::iter::empty::<String>());
     prompt_context.load_available_skills();
 
@@ -68,28 +77,31 @@ pub(crate) async fn read_system_prompt(
         "\n\nEffective runtime controller, tool, permission, model, reasoning, and temporal state is supplied in request runtime state.",
     );
 
-    if let Some(roster) = subagent_roster {
+    let subagent_section = subagent_roster.map(|roster| {
         let max_chars =
             usize::try_from(remaining_budget.saturating_mul(vtcode_commons::tokens::CHARS_PER_TOKEN as u64))
                 .unwrap_or(usize::MAX);
+        let section = roster.render(max_chars);
         prompt.push_str("\n\n");
-        prompt.push_str(&roster.render(max_chars));
-    }
+        prompt.push_str(section.ordinary());
+        section
+    });
 
     let token_estimate = vtcode_commons::estimate_tokens(&prompt) as u64;
     let over_budget = token_estimate > max_tokens;
     let trimmed_sections = report.trimmed_sections.clone();
     // Session appendices change the total but not the layer contribution.
     let layer_token_estimate = report.layer_token_estimate;
-    (
+    ComposedSystemPrompt {
         prompt,
-        SystemPromptReport {
+        report: SystemPromptReport {
             token_estimate,
             over_budget,
             trimmed_sections,
             layer_token_estimate,
         },
-    )
+        subagent_section,
+    }
 }
 
 fn budget_addendum(addendum: &str, remaining_budget_tokens: u64) -> String {
@@ -167,14 +179,18 @@ mod tests {
         let limits = vtcode_config::subagents::SubagentRuntimeLimits::default();
         let roster = SubagentRoster::for_root(entries, &limits).expect("roster");
 
-        let (prompt, report) = read_system_prompt(workspace.path(), None, Some(&roster)).await;
+        let ComposedSystemPrompt { prompt, report, subagent_section } =
+            read_system_prompt(workspace.path(), None, Some(&roster)).await;
+        let section = subagent_section.expect("rendered section");
+        assert!(prompt.ends_with(section.ordinary()));
         assert!(prompt.contains("## Subagents"));
         assert!(prompt.contains("- explorer: Read-only repo explorer (read-only)"));
         assert!(prompt.contains(&format!("up to {} children run at once", limits.effective_max_concurrent())));
         assert_eq!(report.token_estimate, vtcode_commons::estimate_tokens(&prompt) as u64);
 
-        let (without, _) = read_system_prompt(workspace.path(), None, None).await;
-        assert!(!without.contains("## Subagents"));
+        let without = read_system_prompt(workspace.path(), None, None).await;
+        assert!(!without.prompt.contains("## Subagents"));
+        assert!(without.subagent_section.is_none());
     }
 
     #[test]

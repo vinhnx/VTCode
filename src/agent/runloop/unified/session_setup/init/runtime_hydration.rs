@@ -241,15 +241,16 @@ pub(crate) async fn hydrate_session_runtime(
         _ => None,
     };
 
-    let (base_system_prompt, system_prompt_report) = read_system_prompt(
+    let composed = read_system_prompt(
         &config.workspace,
         session_state.session_bootstrap.prompt_addendum.as_deref(),
         subagent_roster.as_ref(),
     )
     .await;
-    session_state.session_bootstrap.system_prompt_report = system_prompt_report;
-    session_state.base_system_prompt = base_system_prompt.clone();
-    context_manager.set_base_system_prompt(base_system_prompt);
+    session_state.session_bootstrap.system_prompt_report = composed.report;
+    session_state.base_system_prompt = composed.prompt.clone();
+    context_manager.set_base_system_prompt(composed.prompt);
+    context_manager.set_subagent_prompt_section(composed.subagent_section);
 
     if let Some(controller) = subagent_controller.as_ref() {
         // Controller specs are authoritative once constructed.

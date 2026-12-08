@@ -60,5 +60,8 @@ pub(crate) const MAX_QUEUED_SUBAGENT_INPUTS: usize = 32;
 /// How long an interrupted child may take to honor a graceful stop before its
 /// run is aborted. Long tool calls only observe the stop at their boundary.
 pub(crate) const SUBAGENT_INTERRUPT_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+/// How often a running child's transcript is checkpointed to its archive, so
+/// archive readers such as the desktop viewer see a run before it ends.
+pub(crate) const SUBAGENT_PROGRESS_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
 const _: () = assert!(MAX_QUEUED_SUBAGENT_INPUTS < crate::core::agent::steering::MAX_QUEUED_FOLLOW_UP_INTENTS);

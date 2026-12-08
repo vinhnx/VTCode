@@ -463,7 +463,13 @@ delegable agents (each marked read-only or write-capable), says when to delegate
 the effective limits: concurrent children (`min(max_concurrent, 5)`) and whether children may nest. Its spawn policy
 follows `auto_delegate_read_only`, so the prompt never invites a spawn the controller would refuse. Up to 8 agents
 are listed with descriptions; larger rosters list names only, within the prompt budget. The section is omitted when
-the root cannot delegate (`enabled = false`, `max_concurrent = 0`, or `max_depth = 0`).
+the root cannot delegate (`enabled = false`, `max_concurrent = 0`, or `max_depth = 0`). While the coordinator primary
+agent is active, each turn swaps the section for a coordinator variant that matches what coordinator discovery accepts:
+read-only agents only, and only `spawn`, `wait`, and `close` while the matrix is idle. Switching back restores the
+ordinary section.
+
+A running child's transcript is checkpointed to its session archive about every 2 seconds whenever its history
+changed, at turn boundaries, so archive readers such as the desktop transcript viewer follow the run before it ends.
 
 ### Nested Delegation
 

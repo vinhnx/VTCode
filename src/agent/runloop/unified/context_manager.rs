@@ -11,6 +11,7 @@ use vtcode_core::llm::provider as uni;
 use crate::agent::runloop::unified::incremental_system_prompt::{
     IncrementalSystemPrompt, SystemPromptContext, hash_base_system_prompt,
 };
+use crate::agent::runloop::unified::prompts::SubagentPromptSection;
 
 /// Parameters for building system prompts
 #[derive(Clone)]
@@ -45,6 +46,8 @@ pub(crate) struct ContextManager {
     workspace_root: Option<PathBuf>,
     /// Files observed through tool activity for instruction matching.
     instruction_activity_paths: BTreeSet<PathBuf>,
+    /// Role variants of the Subagents section the base prompt carries.
+    subagent_prompt_section: Option<SubagentPromptSection>,
 }
 
 impl ContextManager {
@@ -62,6 +65,7 @@ impl ContextManager {
             agent_config,
             workspace_root: None,
             instruction_activity_paths: BTreeSet::new(),
+            subagent_prompt_section: None,
         }
     }
 
@@ -72,6 +76,19 @@ impl ContextManager {
     /// Replace the composed base system prompt after deferred session hydration.
     pub(crate) fn set_base_system_prompt(&mut self, base_system_prompt: String) {
         self.base_system_prompt = base_system_prompt;
+    }
+
+    /// Record the Subagents section variants the base prompt was composed with.
+    pub(crate) fn set_subagent_prompt_section(&mut self, section: Option<SubagentPromptSection>) {
+        self.subagent_prompt_section = section;
+    }
+
+    /// Swap the Subagents section in a built prompt to the variant for the
+    /// active primary agent. No-op when the session advertises no subagents.
+    pub(crate) fn apply_subagent_role(&self, prompt: &mut String, coordinator_active: bool) {
+        if let Some(section) = self.subagent_prompt_section.as_ref() {
+            section.apply_role(prompt, coordinator_active);
+        }
     }
 
     #[cfg(test)]

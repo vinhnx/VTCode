@@ -214,10 +214,31 @@ async fn coordinator_selection_restricts_request_tools_and_restores_build_guidan
         vtcode_config::builtin_primary_build_agent(),
     ];
     backing.select_primary_agent_from_specs(&specs, "coordinator");
+    let roster = crate::agent::runloop::unified::prompts::SubagentRoster::for_root(
+        vec![
+            crate::agent::runloop::unified::prompts::SubagentRosterEntry {
+                name: "explorer".to_string(),
+                description: "Asymmetric read-only scout.".to_string(),
+                read_only: true,
+            },
+            crate::agent::runloop::unified::prompts::SubagentRosterEntry {
+                name: "worker".to_string(),
+                description: "Asymmetric write-capable builder.".to_string(),
+                read_only: false,
+            },
+        ],
+        &vtcode_config::subagents::SubagentRuntimeLimits::default(),
+    )
+    .expect("roster");
+    let section = roster.render(usize::MAX);
     let coordinated = {
         let mut ctx = backing.turn_processing_context();
-        ctx.context_manager
-            .set_base_system_prompt(vtcode_core::prompts::system::minimal_system_prompt().to_string());
+        ctx.context_manager.set_base_system_prompt(format!(
+            "{}\n\n{}",
+            vtcode_core::prompts::system::minimal_system_prompt(),
+            section.ordinary()
+        ));
+        ctx.context_manager.set_subagent_prompt_section(Some(section));
         ctx.working_history
             .push(uni::Message::user("Inspect the asymmetric matrix".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
@@ -233,6 +254,10 @@ async fn coordinator_selection_restricts_request_tools_and_restores_build_guidan
     let coordinator_prompt = system_prompt_text(&coordinated.request);
     assert!(coordinator_prompt.contains("## Coordinator Role"));
     assert!(!coordinator_prompt.contains("Prefer skills and tool search"));
+    assert!(coordinator_prompt.contains("only for read-only discovery while the matrix is idle"));
+    assert!(coordinator_prompt.contains("- explorer: Asymmetric read-only scout."));
+    assert!(!coordinator_prompt.contains("Asymmetric write-capable builder."));
+    assert!(!coordinator_prompt.contains("Steer a running child"));
 
     backing.select_primary_agent_from_specs(&specs, "build");
     let built = {
@@ -246,4 +271,7 @@ async fn coordinator_selection_restricts_request_tools_and_restores_build_guidan
     let build_prompt = system_prompt_text(&built.request);
     assert!(!build_prompt.contains("## Coordinator Role"));
     assert!(build_prompt.contains("Prefer skills and tool search"));
+    assert!(build_prompt.contains("Steer a running child with `action=send_input`"));
+    assert!(build_prompt.contains("- worker: Asymmetric write-capable builder."));
+    assert!(!build_prompt.contains("only for read-only discovery"));
 }

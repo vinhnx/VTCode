@@ -505,3 +505,24 @@ fn messages_from_session_listing_preserves_assistant_phases_from_progress() {
         ]
     );
 }
+
+#[test]
+fn messages_since_reports_only_changed_history() {
+    let handle = ThreadManager::new().start_thread_with_identifier(
+        "revision-thread",
+        ThreadBootstrap::new(None).with_messages(vec![Message::user("seed".to_string())]),
+    );
+    let start = handle.messages_revision();
+    assert!(handle.messages_since(start).is_none(), "bootstrap history is the starting point");
+
+    handle.append_message(Message::assistant("one".to_string()));
+    let (after_append, messages) = handle.messages_since(start).expect("append changes history");
+    assert_eq!(messages.len(), 2);
+    assert!(handle.messages_since(after_append).is_none());
+
+    // A replacement counts even when it keeps the length unchanged.
+    handle.replace_messages(vec![Message::user("seed".to_string()), Message::assistant("two".to_string())]);
+    let (after_replace, messages) = handle.messages_since(after_append).expect("replace changes history");
+    assert_ne!(after_replace, after_append);
+    assert_eq!(messages[1].content.as_text(), "two");
+}

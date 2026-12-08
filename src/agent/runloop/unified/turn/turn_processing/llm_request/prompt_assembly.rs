@@ -133,10 +133,9 @@ async fn build_prompt_output(
     let mut system_prompt = profiled_await!(system_prompt_future, "prompt_assembly.base_prompt")?;
 
     let agent = &input.turn.active_primary_agent;
-    vtcode_core::prompts::apply_coordinator_role_guidance(
-        &mut system_prompt,
-        agent.name() == vtcode_core::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
-    );
+    let coordinator_active = agent.name() == vtcode_core::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME;
+    vtcode_core::prompts::apply_coordinator_role_guidance(&mut system_prompt, coordinator_active);
+    ctx.context_manager.apply_subagent_role(&mut system_prompt, coordinator_active);
     let agent_prompt_context = if agent.skills.is_empty() {
         None
     } else {
