@@ -684,6 +684,7 @@ async fn history_is_published_before_each_tool_call_runs() {
     let temp = TempDir::new().expect("tempdir");
     let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-publish-before-call")).await;
     runner.enable_full_auto(&[tools::EXEC_COMMAND.to_string()]).await;
+    runner.set_publish_live_history(true);
     // Same-name calls run as separate batches, so each gets its own boundary.
     let tool_calls = ["call-first", "call-second"]
         .map(|id| {
@@ -718,4 +719,30 @@ async fn history_is_published_before_each_tool_call_runs() {
     assert!(published[0].content.as_text().contains("asymmetric commentary"));
     assert_eq!(result_ids(&published), ["call-first"]);
     assert_eq!(result_ids(&runtime.state.messages), ["call-first", "call-second"]);
+}
+
+#[tokio::test]
+async fn history_is_not_published_mid_run_without_an_opt_in() {
+    let temp = TempDir::new().expect("tempdir");
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-no-live-publish")).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.to_string()]).await;
+    let tool_calls = vec![ToolCall::function(
+        "call-only".to_string(),
+        tools::EXEC_COMMAND.to_string(),
+        json!({"cmd": "printf ok"}).to_string(),
+    )];
+    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-no-live".to_string(), 16, 128_000), None, None);
+    let start_revision = runner.thread_handle().messages_revision();
+    let mut recorder = ExecEventRecorder::new("thread-no-live-publish", None, None);
+
+    runner
+        .execute_tool_call_batches(tool_calls, &mut runtime, &mut recorder, "[single]", false, false)
+        .await
+        .expect("tool execution should finish");
+
+    assert!(runtime.state.messages.iter().any(|message| message.tool_call_id.is_some()), "the call ran");
+    assert!(
+        runner.thread_handle().messages_since(start_revision).is_none(),
+        "runners nobody reads mid-run skip the per-call history copy"
+    );
 }

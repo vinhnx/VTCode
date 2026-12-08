@@ -168,6 +168,10 @@ pub struct AgentRunner {
     steering_receiver: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>>,
     /// Follow-ups admitted during the last run that never reached history.
     undelivered_follow_ups: Mutex<Vec<String>>,
+    /// Publish history at turn and tool-call boundaries, not only at the end
+    /// of a run. Off by default: each publish copies the whole history, and
+    /// only owners that read the thread mid-run (subagent checkpoints) need it.
+    publish_live_history: std::sync::atomic::AtomicBool,
     /// Optional restricted tool definitions used instead of the default registry projection.
     tool_definitions_override: RwLock<Option<Vec<uni_provider::ToolDefinition>>>,
     /// Optional argument transformer applied before tool validation/execution.
@@ -448,6 +452,7 @@ impl AgentRunner {
             loop_detector: Mutex::new(loop_detector),
             steering_receiver: Mutex::new(steering_receiver),
             undelivered_follow_ups: Mutex::new(Vec::new()),
+            publish_live_history: std::sync::atomic::AtomicBool::new(false),
             tool_definitions_override: RwLock::new(None),
             tool_arg_transform: None,
             local_tools_only: false,
@@ -480,11 +485,19 @@ impl AgentRunner {
         self.thread_handle.messages()
     }
 
-    /// Publish in-run history to the thread handle so owners such as
-    /// subagent checkpoints see a run as it progresses. Called at turn and
-    /// tool-call boundaries; finalize publishes the end of the run.
+    /// Opt in to publishing history at turn and tool-call boundaries, for an
+    /// owner that reads [`Self::thread_handle`] while the run is in progress.
+    pub fn set_publish_live_history(&self, enabled: bool) {
+        self.publish_live_history.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Publish in-run history to the thread handle when an owner opted in.
+    /// Called at turn and tool-call boundaries; finalize always publishes
+    /// the end of the run.
     pub(crate) fn publish_history(&self, messages: &[crate::llm::provider::Message]) {
-        self.thread_handle.replace_messages(messages.to_vec());
+        if self.publish_live_history.load(std::sync::atomic::Ordering::Relaxed) {
+            self.thread_handle.replace_messages(messages.to_vec());
+        }
     }
 
     /// Take back the steering receiver after a run so an embedding owner can
