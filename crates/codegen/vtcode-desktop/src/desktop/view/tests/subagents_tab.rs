@@ -248,52 +248,69 @@ fn earlier_pages_request_only_what_fits_and_ignore_stale_replies(cx: &mut TestAp
     .unwrap();
 }
 
+fn history_page(request_id: &str, texts: &[&str]) -> serde_json::Value {
+    let messages = texts
+        .iter()
+        .map(|text| history_message("assistant", text, false))
+        .collect::<Vec<_>>();
+    json!({"sessionId": "child-a", "requestId": request_id, "startIndex": 0, "hasEarlier": false, "messages": messages})
+}
+
+fn respond_history(view: &mut DesktopView, result: serde_json::Value, cx: &mut gpui_kit::Context<DesktopView>) {
+    view.handle_backend_event(
+        BackendEvent::Response {
+            method: protocol::method::SUBAGENT_HISTORY.into(),
+            result: Some(result),
+            error: None,
+        },
+        cx,
+    );
+}
+
+fn next_history_request(
+    requests: &mut tokio::sync::mpsc::Receiver<BackendCommand>,
+) -> Option<protocol::SubagentHistoryParams> {
+    match requests.try_recv() {
+        Ok(BackendCommand::Request { params, .. }) => serde_json::from_value(params).ok(),
+        _ => None,
+    }
+}
+
+fn follow_tick(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL);
+    cx.run_until_parked();
+}
+
 #[gpui_kit::test]
-fn viewer_follows_a_live_child_then_reads_once_more_after_it_stops(cx: &mut TestAppContext) {
+fn viewer_follows_row_progress_and_skips_unchanged_rows(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
-    let page = |request_id: &str, texts: &[&str]| {
-        let messages = texts
-            .iter()
-            .map(|text| history_message("assistant", text, false))
-            .collect::<Vec<_>>();
-        json!({"sessionId": "child-a", "requestId": request_id, "startIndex": 0, "hasEarlier": false, "messages": messages})
-    };
-    let respond = |view: &mut DesktopView, result: serde_json::Value, cx: &mut gpui::Context<DesktopView>| {
-        view.handle_backend_event(
-            BackendEvent::Response {
-                method: protocol::method::SUBAGENT_HISTORY.into(),
-                result: Some(result),
-                error: None,
-            },
-            cx,
-        );
-    };
-    let mut running = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
-    running.preview = "tool exec_command: running\ncommand cargo build: Compiling spool".into();
+    let mut row = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
+    row.preview = "assistant: starting".into();
 
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("parent".into());
-            view.handle_backend_event(subagents_event("parent", vec![running.clone()]), cx);
+            view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
             view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
         });
     })
     .unwrap();
-    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
-        panic!("newest page request");
-    };
-    let newest: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
-    view.update(cx, |view, cx| respond(view, page(&newest.request_id, &["started"]), cx));
+    let newest = next_history_request(&mut requests).expect("newest page request");
+    view.update(cx, |view, cx| respond_history(view, history_page(&newest.request_id, &["started"]), cx));
 
-    // A live child is re-read on the follow interval without a loading flash.
-    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL);
-    cx.run_until_parked();
-    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
-        panic!("follow request while live");
-    };
-    let follow: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    // A live row with no new progress costs nothing: each read loads the
+    // whole archive on the service.
+    follow_tick(cx);
+    assert!(next_history_request(&mut requests).is_none(), "an unchanged row is not re-read");
+
+    row.preview = "tool exec_command: running\ncommand cargo build: Compiling spool".into();
+    view.update(cx, |view, cx| {
+        view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
+    });
+    follow_tick(cx);
+    let follow = next_history_request(&mut requests).expect("progress triggers a read");
     assert_eq!(follow.before_index, None, "following reads the newest page");
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -306,32 +323,78 @@ fn viewer_follows_a_live_child_then_reads_once_more_after_it_stops(cx: &mut Test
             "the in-flight tool call shows before it finishes"
         );
         view.update(cx, |view, cx| {
-            respond(view, page(&follow.request_id, &["started", "first finding"]), cx);
+            respond_history(view, history_page(&follow.request_id, &["started", "first finding"]), cx);
             assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 2);
-            // The child stops; its final archive write is owed one more read.
-            let mut done = running.clone();
-            done.state = protocol::SubagentRunState::Completed;
-            view.handle_backend_event(subagents_event("parent", vec![done]), cx);
         });
+    })
+    .unwrap();
+
+    // One trailing read covers the archive checkpoint that lags the row.
+    follow_tick(cx);
+    let trailing = next_history_request(&mut requests).expect("trailing read");
+    view.update(cx, |view, cx| {
+        respond_history(view, history_page(&trailing.request_id, &["started", "first finding", "second"]), cx);
+    });
+    follow_tick(cx);
+    assert!(next_history_request(&mut requests).is_none(), "the trailing read is one-shot");
+
+    // The stop changes the row, so the final archive write is read too.
+    row.state = protocol::SubagentRunState::Completed;
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx));
         window.render_frame(cx);
         assert!(!window.try_find("subagent-viewer-activity").is_some_and(|el| el.visible()));
     })
     .unwrap();
-
-    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL);
-    cx.run_until_parked();
-    let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
-        panic!("final read after the child stops");
-    };
-    let last: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
+    follow_tick(cx);
+    let last = next_history_request(&mut requests).expect("final read after the child stops");
     view.update(cx, |view, cx| {
-        respond(view, page(&last.request_id, &["started", "first finding", "done"]), cx);
-        assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 3);
+        respond_history(view, history_page(&last.request_id, &["started", "first finding", "second", "done"]), cx);
+        assert_eq!(view.inspector.subagents.viewer_messages().unwrap().len(), 4);
+    });
+    follow_tick(cx);
+    let trailing = next_history_request(&mut requests).expect("trailing read after the stop");
+    view.update(cx, |view, cx| respond_history(view, history_page(&trailing.request_id, &["done"]), cx));
+    for _ in 0..3 {
+        follow_tick(cx);
+    }
+    assert!(next_history_request(&mut requests).is_none(), "a stopped child is not polled again");
+}
+
+#[gpui_kit::test]
+fn a_follow_read_that_cannot_be_sent_is_retried(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    // One slot: the opening read fills it until the test drains it.
+    let (commands, mut requests) = tokio::sync::mpsc::channel(1);
+    let mut row = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.selected_session_id = Some("parent".into());
+            view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
+            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
+        });
+    })
+    .unwrap();
+    view.update(cx, |view, cx| {
+        let pending = view
+            .inspector
+            .subagents
+            .viewer
+            .as_ref()
+            .and_then(|viewer| viewer.pending_request_id());
+        respond_history(view, history_page(&pending.expect("opening read is pending"), &["started"]), cx);
     });
 
-    cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL * 3);
-    cx.run_until_parked();
-    assert!(requests.try_recv().is_err(), "a stopped child is not polled again");
+    // The queue is still full, so this read is not sent and stays owed.
+    row.state = protocol::SubagentRunState::Completed;
+    view.update(cx, |view, cx| view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx));
+    follow_tick(cx);
+    assert!(next_history_request(&mut requests).is_some(), "drain the opening read");
+    assert!(next_history_request(&mut requests).is_none(), "the follow read could not be queued");
+
+    follow_tick(cx);
+    assert!(next_history_request(&mut requests).is_some(), "the owed final read is retried");
 }
 
 #[gpui_kit::test]
@@ -398,6 +461,10 @@ fn loading_earlier_messages_pauses_following(cx: &mut TestAppContext) {
         );
     });
 
+    // The child makes progress, which would otherwise trigger a read.
+    let mut progressed = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
+    progressed.preview = "tool exec_command: running".into();
+    view.update(cx, |view, cx| view.handle_backend_event(subagents_event("parent", vec![progressed]), cx));
     cx.executor().advance_clock(VIEWER_FOLLOW_INTERVAL * 2);
     cx.run_until_parked();
     assert!(requests.try_recv().is_err(), "a newest-page read would drop the loaded earlier rows");

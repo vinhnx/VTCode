@@ -5,12 +5,13 @@
 //! show one view. Transcripts page through `session/subagent/history`; the
 //! service checks the child belongs to the selected session.
 //!
-//! While the viewed child is live, the viewer follows it: it re-reads the
-//! newest page every [`VIEWER_FOLLOW_INTERVAL`] (the child checkpoints its
-//! archive at turn and tool-call boundaries) and shows the row's live
-//! preview, which is built from the child's thread events and so includes a
-//! tool call still running. One final read after the child stops picks up
-//! the run's closing archive write.
+//! The viewer follows the child: every [`VIEWER_FOLLOW_INTERVAL`] it
+//! re-reads the newest page if the child's row changed since the last read,
+//! plus once more on the next tick, since the child's archive checkpoint
+//! trails its live events by up to one interval. A read loads the whole
+//! archive on the service, so an unchanged row is never re-read. The row's
+//! live preview, built from the child's thread events, is shown as a footer
+//! and so covers a tool call still running.
 
 use super::*;
 
@@ -40,6 +41,24 @@ enum PageKind {
     Follow,
 }
 
+/// The row fields that move as a child makes progress.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RowProgress {
+    state: protocol::SubagentRunState,
+    updated_at_ms: i64,
+    preview: String,
+}
+
+impl RowProgress {
+    fn of(entry: &protocol::SubagentSummary) -> Self {
+        Self {
+            state: entry.state,
+            updated_at_ms: entry.updated_at_ms,
+            preview: entry.preview.clone(),
+        }
+    }
+}
+
 /// Read-only view of one child transcript.
 pub(super) struct SubagentViewer {
     child_session_id: String,
@@ -55,11 +74,20 @@ pub(super) struct SubagentViewer {
     /// Showing only the newest page. Loading earlier messages pauses
     /// following, since a newest-page read would replace them; Refresh resumes.
     follows_newest: bool,
-    /// The child was live at the last follow check, so a stop still owes
-    /// one final read.
-    was_live: bool,
+    /// The row as of the last read; a different row means new progress.
+    read_row: Option<RowProgress>,
+    /// A change was read on the previous tick; read once more for the
+    /// archive checkpoint that trails it.
+    trailing_read: bool,
     /// Follow ticker; dropped, and so cancelled, with the viewer.
     _follow_task: Task<()>,
+}
+
+#[cfg(test)]
+impl SubagentViewer {
+    pub(super) fn pending_request_id(&self) -> Option<String> {
+        self.pending.as_ref().map(|(id, _)| id.clone())
+    }
 }
 
 /// Subagent list and viewer state, owned by the inspector.
@@ -312,9 +340,7 @@ impl DesktopView {
     ) {
         let focus = cx.focus_handle().tab_stop(true);
         focus.focus(window, cx);
-        let was_live = self
-            .subagent_entry(&child_session_id)
-            .is_some_and(|entry| entry.state.is_live());
+        let read_row = self.subagent_entry(&child_session_id).map(RowProgress::of);
         let follow_task = cx.spawn(async move |weak_view, cx| {
             loop {
                 cx.background_executor().timer(VIEWER_FOLLOW_INTERVAL).await;
@@ -338,10 +364,12 @@ impl DesktopView {
             focus,
             scroll: ScrollHandle::default(),
             follows_newest: true,
-            was_live,
+            read_row,
+            trailing_read: false,
             _follow_task: follow_task,
         });
-        self.request_subagent_page(PageKind::Newest, cx);
+        // A manual read that cannot be sent reports it in the viewer.
+        let _ = self.request_subagent_page(PageKind::Newest, cx);
     }
 
     /// The list row for a child session, when the service still reports it.
@@ -355,33 +383,36 @@ impl DesktopView {
 
     /// One follow tick. Returns `false` once the viewer is closed so the
     /// ticker stops. Skips while a read is in flight or earlier pages are
-    /// loaded; reads while the child is live, plus once after it stops.
+    /// loaded; the change stays pending and is read on a later tick.
     fn follow_subagent_viewer(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(viewer) = self.inspector.subagents.viewer.as_ref() else {
             return false;
         };
-        let live = self
-            .subagent_entry(&viewer.child_session_id)
-            .is_some_and(|entry| entry.state.is_live());
-        let due = viewer.follows_newest && viewer.pending.is_none() && (live || viewer.was_live);
-        if viewer.pending.is_none()
+        if viewer.pending.is_some() || !viewer.follows_newest {
+            return true;
+        }
+        let row = self.subagent_entry(&viewer.child_session_id).map(RowProgress::of);
+        let changed = row != viewer.read_row;
+        if !changed && !viewer.trailing_read {
+            return true;
+        }
+        // Only a read that was actually sent settles the change.
+        if self.request_subagent_page(PageKind::Follow, cx)
             && let Some(viewer) = self.inspector.subagents.viewer.as_mut()
         {
-            // Hold the final read owed after a stop until it can be sent.
-            viewer.was_live = live || (viewer.was_live && !due);
-        }
-        if due {
-            self.request_subagent_page(PageKind::Follow, cx);
+            viewer.read_row = row;
+            viewer.trailing_read = changed;
         }
         true
     }
 
-    fn request_subagent_page(&mut self, kind: PageKind, cx: &mut Context<Self>) {
+    /// Send a page request; returns whether it was sent.
+    fn request_subagent_page(&mut self, kind: PageKind, cx: &mut Context<Self>) -> bool {
         let Some(session_id) = self.selected_session_id.clone() else {
-            return;
+            return false;
         };
         let Some(viewer) = self.inspector.subagents.viewer.as_ref() else {
-            return;
+            return false;
         };
         // An earlier page asks only for what still fits under the viewer cap,
         // so merging it never trims rows and `start_index` stays exact.
@@ -391,7 +422,7 @@ impl DesktopView {
                 Some(viewer.start_index),
                 (MAX_VIEWER_MESSAGES - viewer.messages.len()).min(protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES),
             ),
-            PageKind::Earlier => return,
+            PageKind::Earlier => return false,
         };
         let request_id = uuid_like_id();
         let params = protocol::SubagentHistoryParams {
@@ -404,9 +435,15 @@ impl DesktopView {
         let sent = serde_json::to_value(params)
             .ok()
             .is_some_and(|params| self.request(protocol::method::SUBAGENT_HISTORY, params));
+        let row = self.subagent_entry(&viewer.child_session_id).map(RowProgress::of);
         if let Some(viewer) = self.inspector.subagents.viewer.as_mut() {
             if sent {
                 viewer.pending = Some((request_id, kind));
+                // A manual newest read covers the row's progress so far.
+                if kind == PageKind::Newest {
+                    viewer.read_row = row;
+                    viewer.trailing_read = false;
+                }
                 // A background read keeps a visible error until it succeeds.
                 if kind != PageKind::Follow {
                     viewer.error = None;
@@ -419,6 +456,7 @@ impl DesktopView {
         if kind != PageKind::Follow {
             cx.notify();
         }
+        sent
     }
 
     /// Apply a `session/subagent/history` page; stale or foreign pages drop.
@@ -565,7 +603,10 @@ impl DesktopView {
                             .label("Refresh")
                             .small()
                             .desktop_disabled(loading)
-                            .on_click(cx.listener(|view, _, _, cx| view.request_subagent_page(PageKind::Newest, cx))),
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                // A manual read that cannot be sent reports it in the viewer.
+                                let _ = view.request_subagent_page(PageKind::Newest, cx);
+                            })),
                     )
                     .child(
                         desktop_ghost_button("close-subagent-viewer")
@@ -590,7 +631,10 @@ impl DesktopView {
                             .label("Load earlier messages")
                             .small()
                             .desktop_disabled(!can_load_earlier)
-                            .on_click(cx.listener(|view, _, _, cx| view.request_subagent_page(PageKind::Earlier, cx))),
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                // A manual read that cannot be sent reports it in the viewer.
+                                let _ = view.request_subagent_page(PageKind::Earlier, cx);
+                            })),
                     ),
                 )
             })
