@@ -204,6 +204,27 @@ run_markdown_lint_gate() {
 		scripts/check_markdown.py
 }
 
+# Lint vtcode-bash-runner under its supported feature subsets. Workspace
+# clippy runs with --all-features, which hides cfg mistakes that only appear
+# when a consumer (vtcode-desktop, or an external user of the published crate)
+# enables fewer features.
+run_bash_runner_feature_matrix() {
+	local features
+	local failed=0
+	for features in "" std-process pure-rust portable-pty std-process,dry-run,serde-errors,exec-events; do
+		print_status "Clippy vtcode-bash-runner --no-default-features --features '${features}'..."
+		if ! cargo clippy --locked -p vtcode-bash-runner --all-targets --no-default-features \
+			--features "${features}" -- -D warnings; then
+			print_error "vtcode-bash-runner fails clippy with features '${features}'."
+			failed=1
+		fi
+	done
+	if [ "$failed" -eq 0 ]; then
+		print_success "vtcode-bash-runner feature matrix is warning-free!"
+	fi
+	return "$failed"
+}
+
 run_cargo_deny() {
 	local require_binary="${1:-optional}"
 	if [ "$require_binary" != "required" ]; then

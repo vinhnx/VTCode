@@ -6,6 +6,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "crates/codegen/vtcode-desktop/**"
+      - "crates/codegen/vtcode-bash-runner/**"
       - "crates/codegen/vtcode-core/src/cli/**"
       - "crates/codegen/vtcode-ui/src/tui/**"
       - "crates/common/vtcode-desktop-protocol/**"
@@ -31,6 +32,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "crates/codegen/vtcode-desktop/**"
+      - "crates/codegen/vtcode-bash-runner/**"
       - "crates/common/vtcode-desktop-protocol/**"
       - "src/agent/runloop/unified/**"
       - "src/cli/desktop_server.rs"
@@ -93,6 +95,12 @@ jobs:
           # Pinned to the repo requirement: unpinned `nextest` resolves via the
           # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
           tool: nextest@${{ steps.nextest.outputs.version }}
+
+      # Workspace clippy runs with --all-features, which unifies away the
+      # desktop's reduced dependency features (e.g. vtcode-bash-runner without
+      # its default executors). Lint the desktop's own feature graph here.
+      - name: Lint the desktop feature graph
+        run: cargo clippy --locked -p vtcode-desktop --all-targets -- -D warnings
 
       - name: Run host, UI, protocol, and GUI tests
         run: cargo nextest run --locked -p vtcode-ui -p vtcode-desktop-protocol -p vtcode-desktop

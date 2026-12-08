@@ -521,6 +521,7 @@ main() {
 	run_build_script_cfg_checks || ((failed_checks++))
 	run_clippy || ((failed_checks++))
 	run_headless_check || ((failed_checks++))
+	run_bash_runner_feature_matrix || ((failed_checks++))
 	run_build || ((failed_checks++))
 	run_tests || ((failed_checks++))
 	run_harness_regression_tests || ((failed_checks++))
@@ -562,6 +563,9 @@ case "${1:-}" in
 "headless")
 	check_clippy && run_headless_check
 	;;
+"features")
+	check_clippy && run_bash_runner_feature_matrix
+	;;
 "test")
 	run_tests
 	;;
@@ -586,6 +590,7 @@ case "${1:-}" in
 	echo "  fmt     - Check code formatting with rustfmt"
 	echo "  clippy  - Run clippy lints"
 	echo "  headless - Verify headless vtcode-core compiles (vtcode-acp contract)"
+	echo "  features - Clippy vtcode-bash-runner across its feature subsets"
 	echo "  test    - Run tests"
 	echo "  harness - Run focused PTY/TUI harness regression tests"
 	echo "  perf-tools - Run performance tool contract tests"

@@ -110,6 +110,16 @@ jobs:
       - name: Run clippy
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
+      # Same function as ./scripts/check.sh features; --all-features above
+      # cannot see cfg mistakes in reduced feature subsets.
+      - name: Clippy vtcode-bash-runner feature matrix
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          # shellcheck disable=SC1091
+          source scripts/common.sh
+          run_bash_runner_feature_matrix
+
   tests:
     name: Tests (nextest)
     runs-on: ubuntu-latest

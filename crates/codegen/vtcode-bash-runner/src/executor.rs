@@ -1,6 +1,13 @@
-use anyhow::{Context, Result};
-#[cfg(any(not(feature = "powershell-process"), feature = "pure-rust"))]
-use anyhow::{anyhow, bail};
+#[cfg(any(feature = "std-process", feature = "pure-rust"))]
+use anyhow::Context;
+use anyhow::Result;
+#[cfg(feature = "pure-rust")]
+use anyhow::anyhow;
+#[cfg(any(
+    all(feature = "std-process", not(feature = "powershell-process")),
+    feature = "pure-rust"
+))]
+use anyhow::bail;
 #[cfg(feature = "pure-rust")]
 use std::path::Path;
 use std::path::PathBuf;
@@ -48,8 +55,19 @@ pub enum ShellKind {
 #[cfg_attr(feature = "serde-errors", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone)]
 pub struct CommandInvocation {
+    // Only `ProcessCommandExecutor` (`std-process`) reads the parsed form; the
+    // fields stay unconditional so the struct and its serde shape do not vary
+    // with the executor features enabled.
+    #[cfg_attr(
+        not(feature = "std-process"),
+        allow(dead_code, reason = "read only by the std-process executor")
+    )]
     shell: ShellKind,
     pub command: String,
+    #[cfg_attr(
+        not(feature = "std-process"),
+        allow(dead_code, reason = "read only by the std-process executor")
+    )]
     form: CommandForm,
     pub(crate) category: CommandCategory,
     pub(crate) working_dir: PathBuf,
@@ -67,6 +85,10 @@ pub struct CommandInvocation {
 
 #[cfg_attr(feature = "serde-errors", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone)]
+#[cfg_attr(
+    not(feature = "std-process"),
+    allow(dead_code, reason = "payloads are read only by the std-process executor")
+)]
 enum CommandForm {
     DirectArgv(Vec<String>),
     ValidatedShellScript(String),
@@ -234,18 +256,15 @@ impl CommandExecutor for ProcessCommandExecutor {
                 command.arg("-c").arg(script);
                 command
             }
+            #[cfg(feature = "powershell-process")]
             CommandForm::ValidatedShellScript(script) => {
-                #[cfg(not(feature = "powershell-process"))]
-                {
-                    bail!("powershell-process feature disabled; enable it to execute Windows commands");
-                }
-                #[cfg(feature = "powershell-process")]
                 let mut command = Command::new("powershell");
                 command.arg("-NoProfile").arg("-NonInteractive").arg("-Command").arg(script);
-                #[cfg(feature = "powershell-process")]
-                {
-                    command
-                }
+                command
+            }
+            #[cfg(not(feature = "powershell-process"))]
+            CommandForm::ValidatedShellScript(_) => {
+                bail!("powershell-process feature disabled; enable it to execute Windows commands");
             }
             CommandForm::Invalid(message) => return Err(anyhow::Error::msg(message.clone())),
         };
