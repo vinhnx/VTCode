@@ -206,4 +206,3 @@ fn audit_writer_redacts_and_uses_private_permissions() {
         assert_eq!(mode, 0o600);
     }
 }
-
