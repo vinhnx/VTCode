@@ -798,6 +798,13 @@ async fn every_harness_follow_up_is_charged_and_pauses_a_spent_goal() {
         assert_eq!(guard.pause_message(), Some("Used all 1 automatic turns."), "{prefix:?}");
     }
 
+    // The turn keeps the activation it serves; without config the default
+    // allowance (12) applies.
+    let id = uuid::Uuid::new_v4();
+    let bound = GoalTurn::new(Some(id), &format!("{GOAL_AUTO_CONTINUE_PREFIX}\"Ship it\"."));
+    assert_eq!(bound.activation, Some(id));
+    assert_eq!(bound.automatic_limit(None), Some(12), "default goal_turns");
+
     // A typed `continue` is a user turn: never charged, so never refused.
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
     let user = GoalTurn::new(None, "continue");
