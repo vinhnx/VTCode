@@ -44,9 +44,6 @@ impl DesktopView {
         if self.inspector.output_viewer.is_some() {
             self.close_output_viewer(window, cx);
         }
-        if self.inspector.subagents.viewer.is_some() {
-            self.close_subagent_viewer(window, cx);
-        }
         self.close_active_route(window, cx);
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
@@ -95,7 +92,6 @@ impl DesktopView {
             Route::Review => self.review_screen.workspace_review = None,
             Route::Workspace => {
                 self.inspector.output_viewer = None;
-                self.inspector.subagents.viewer = None;
             }
             Route::Browser => {}
         }
@@ -553,9 +549,6 @@ impl DesktopView {
         } else if self.current_route() == Route::Workspace && self.inspector.output_viewer.is_some() {
             self.disarm_double_escape();
             self.close_output_viewer(window, cx);
-        } else if self.current_route() == Route::Workspace && self.inspector.subagents.viewer.is_some() {
-            self.disarm_double_escape();
-            self.close_subagent_viewer(window, cx);
         } else if self.go_route_back(window, cx) {
             // Panel-interior layers first (typed editor, capture, palette,
             // config page to its tab), then the previous history entry.

@@ -17,6 +17,8 @@ use gpui_kit::{App, Hsla, Window, rems, rgb};
 use std::collections::HashMap;
 use vtcode_ui::theme::{self, UiThemeColors};
 
+mod agent_accent;
+pub(super) use agent_accent::agent_accent;
 mod custom;
 mod fills;
 pub(super) use fills::{accented_button_shadows, button_inset_edges, elevated_card_shadows, segmented_capsule_track};

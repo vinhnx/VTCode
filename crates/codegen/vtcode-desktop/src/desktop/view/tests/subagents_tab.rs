@@ -14,6 +14,7 @@ fn summary(
         session_id: session.map(str::to_owned),
         display_label: label.into(),
         agent_name: "worker".into(),
+        color: Some("cyan".into()),
         kind: protocol::SubagentKind::Delegated,
         state,
         exit_code: None,
@@ -29,6 +30,31 @@ fn subagents_event(session: &str, entries: Vec<protocol::SubagentSummary>) -> Ba
         entries,
         truncated: false,
     })
+}
+
+/// Report the `Server` child (`child-a`) and show its tab, as its transcript
+/// link does. A new live child already loads its transcript, so this sends
+/// exactly one history request.
+fn show_server(
+    view: &mut DesktopView,
+    commands: tokio::sync::mpsc::Sender<BackendCommand>,
+    cx: &mut gpui_kit::Context<DesktopView>,
+) {
+    view.backend = Some(BackendHandle { commands });
+    view.selected_session_id = Some("parent".into());
+    view.handle_backend_event(
+        subagents_event(
+            "parent",
+            vec![summary(
+                "a",
+                "Server",
+                protocol::SubagentRunState::Running,
+                Some("child-a"),
+            )],
+        ),
+        cx,
+    );
+    view.show_subagent("a".into(), cx);
 }
 
 fn history_message(role: &str, text: &str, hidden: bool) -> serde_json::Value {
@@ -62,13 +88,17 @@ fn subagents_tab_mirrors_the_cli_list_for_the_selected_session_only(cx: &mut Tes
         window.click("utilities-tab-subagents", cx);
         window.render_frame(cx);
         assert_eq!(window.find("utilities-tab-subagents").label(), Some("Subagents (1)"), "counts live work");
-        assert_eq!(window.find("subagent-row-0").label(), Some("Server: Running"));
-        assert_eq!(window.find("subagent-row-1").label(), Some("Build: Failed"));
-        assert!(window.find("subagent-view-0").visible(), "a child with a transcript offers the viewer");
-        assert!(
-            !window.try_find("subagent-view-1").is_some_and(|el| el.visible()),
-            "no transcript, no broken affordance"
-        );
+        assert_eq!(window.find("subagent-tab-0").label(), Some("Server: Running"), "tabs name state in text");
+        assert_eq!(window.find("subagent-tab-1").label(), Some("Build: Failed"));
+        assert!(window.find("subagent-tab-label-0").visible(), "a live agent's tab label shimmers");
+        assert!(!window.try_find("subagent-tab-label-1").is_some_and(|el| el.visible()), "a settled one does not");
+        assert_eq!(window.find("subagent-panel").label(), Some("Server"), "the live child is selected first");
+        assert!(window.find("subagent-viewer").visible(), "a child with a transcript shows it inline");
+        window.click("subagent-tab-1", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("subagent-panel").label(), Some("Build"));
+        assert!(window.find("subagent-no-transcript").visible(), "no transcript, no broken affordance");
+        view.update(cx, |view, _| assert_eq!(view.inspector.subagents.viewer_child(), None));
         window.click("utilities-tab-overview", cx);
         window.render_frame(cx);
         assert!(!window.try_find("subagents-list").is_some_and(|el| el.visible()));
@@ -77,17 +107,10 @@ fn subagents_tab_mirrors_the_cli_list_for_the_selected_session_only(cx: &mut Tes
 }
 
 #[gpui_kit::test]
-fn transcript_viewer_pages_read_only_history_and_closes_on_escape(cx: &mut TestAppContext) {
+fn the_selected_tab_pages_read_only_history_and_drops_it_off_the_tab(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("parent".into());
-            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
-        });
-    })
-    .unwrap();
+    view.update(cx, |view, cx| show_server(view, commands, cx));
     let BackendCommand::Request { method, params } = requests.try_recv().expect("newest page request") else {
         panic!("expected a backend request");
     };
@@ -166,12 +189,17 @@ fn transcript_viewer_pages_read_only_history_and_closes_on_escape(cx: &mut TestA
         });
         window.render_frame(cx);
         assert!(window.find("subagent-viewer-error").visible(), "failures are explicit");
-        view.update(cx, |view, cx| view.dismiss_overlay(window, cx));
+        window.click("utilities-tab-overview", cx);
         window.render_frame(cx);
-        assert!(!window.try_find("subagent-viewer").is_some_and(|el| el.visible()), "Escape closes the viewer");
-        view.update(cx, |view, _| assert!(view.inspector.subagents.viewer.is_none()));
+        assert!(!window.try_find("subagent-viewer").is_some_and(|el| el.visible()));
+        view.update(cx, |view, _| {
+            assert!(view.inspector.subagents.viewer.is_none(), "nothing follows a child nobody is looking at");
+        });
+        window.click("utilities-tab-subagents", cx);
     })
     .unwrap();
+    let reopened = next_history_request(&mut requests).expect("returning to the tab reloads it");
+    assert_eq!((reopened.child_session_id.as_str(), reopened.before_index), ("child-a", None));
 }
 
 #[gpui_kit::test]
@@ -204,14 +232,7 @@ fn earlier_pages_request_only_what_fits_and_ignore_stale_replies(cx: &mut TestAp
         );
     };
 
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("parent".into());
-            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
-        });
-    })
-    .unwrap();
+    view.update(cx, |view, cx| show_server(view, commands, cx));
     let newest = next_request();
     view.update(cx, |view, cx| respond(view, page(&newest.request_id, 1000, 150), cx));
 
@@ -292,15 +313,12 @@ fn viewer_follows_row_progress_and_skips_unchanged_rows(cx: &mut TestAppContext)
     let mut row = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
     row.preview = "assistant: starting".into();
 
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("parent".into());
-            view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
-            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
-        });
-    })
-    .unwrap();
+    view.update(cx, |view, cx| {
+        view.backend = Some(BackendHandle { commands });
+        view.selected_session_id = Some("parent".into());
+        view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
+        view.show_subagent("a".into(), cx);
+    });
     let newest = next_history_request(&mut requests).expect("newest page request");
     view.update(cx, |view, cx| respond_history(view, history_page(&newest.request_id, &["started"]), cx));
 
@@ -321,7 +339,7 @@ fn viewer_follows_row_progress_and_skips_unchanged_rows(cx: &mut TestAppContext)
         assert!(!window.try_find("subagent-viewer-loading").is_some_and(|el| el.visible()));
         assert!(
             window
-                .find("subagent-viewer-activity")
+                .find("subagent-details-preview")
                 .label()
                 .is_some_and(|label| label.contains("cargo build")),
             "the in-flight tool call shows before it finishes"
@@ -344,12 +362,7 @@ fn viewer_follows_row_progress_and_skips_unchanged_rows(cx: &mut TestAppContext)
 
     // The stop changes the row, so the final archive write is read too.
     row.state = protocol::SubagentRunState::Completed;
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx));
-        window.render_frame(cx);
-        assert!(!window.try_find("subagent-viewer-activity").is_some_and(|el| el.visible()));
-    })
-    .unwrap();
+    view.update(cx, |view, cx| view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx));
     follow_tick(cx);
     let last = next_history_request(&mut requests).expect("final read after the child stops");
     view.update(cx, |view, cx| {
@@ -367,19 +380,16 @@ fn viewer_follows_row_progress_and_skips_unchanged_rows(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn a_follow_read_that_cannot_be_sent_is_retried(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
+    let (_window, view) = open_desktop(cx);
     // One slot: the opening read fills it until the test drains it.
     let (commands, mut requests) = tokio::sync::mpsc::channel(1);
     let mut row = summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a"));
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("parent".into());
-            view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
-            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
-        });
-    })
-    .unwrap();
+    view.update(cx, |view, cx| {
+        view.backend = Some(BackendHandle { commands });
+        view.selected_session_id = Some("parent".into());
+        view.handle_backend_event(subagents_event("parent", vec![row.clone()]), cx);
+        view.show_subagent("a".into(), cx);
+    });
     view.update(cx, |view, cx| {
         let pending = view
             .inspector
@@ -405,26 +415,7 @@ fn a_follow_read_that_cannot_be_sent_is_retried(cx: &mut TestAppContext) {
 fn loading_earlier_messages_pauses_following(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("parent".into());
-            view.handle_backend_event(
-                subagents_event(
-                    "parent",
-                    vec![summary(
-                        "a",
-                        "Server",
-                        protocol::SubagentRunState::Running,
-                        Some("child-a"),
-                    )],
-                ),
-                cx,
-            );
-            view.open_subagent_viewer("child-a".into(), "Server".into(), window, cx);
-        });
-    })
-    .unwrap();
+    view.update(cx, |view, cx| show_server(view, commands, cx));
     let Ok(BackendCommand::Request { params, .. }) = requests.try_recv() else {
         panic!("newest page request");
     };
@@ -525,16 +516,29 @@ fn agent_rows_link_each_addressed_child_with_a_transcript(cx: &mut TestAppContex
             !window.try_find("agent-transcript-send-1-1").is_some_and(|el| el.visible()),
             "children without a transcript or no longer listed get no link"
         );
+        view.update(cx, |view, cx| {
+            // The reader moved elsewhere; the link must bring the tab back.
+            view.set_utilities_tab(UtilitiesTab::Overview, cx);
+            view.reveal_inspector_tab(InspectorTab::Files, cx);
+        });
+        window.render_frame(cx);
         window.click("agent-transcript-send-1-0", cx);
+        window.render_frame(cx);
+        view.update(cx, |view, _| {
+            assert!(view.inspector.inspector_open);
+            assert_eq!(view.inspector.inspector_tab, InspectorTab::Utilities, "the link opens Utilities");
+            assert_eq!(view.inspector.subagents.utilities_tab, UtilitiesTab::Subagents);
+            assert_eq!(view.inspector.subagents.selected_id(), Some("agent-1"), "on the linked child's tab");
+        });
+        assert_eq!(window.find("subagent-panel").label(), Some("Server"));
     })
     .unwrap();
 
-    let BackendCommand::Request { method, params } = requests.try_recv().expect("transcript request") else {
-        panic!("expected a backend request");
-    };
-    assert_eq!(method, protocol::method::SUBAGENT_HISTORY);
-    let params: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
-    assert_eq!(params.child_session_id, "child-a");
+    let mut children = Vec::new();
+    while let Some(params) = next_history_request(&mut requests) {
+        children.push(params.child_session_id);
+    }
+    assert_eq!(children.last().map(String::as_str), Some("child-a"), "the linked tab loads its transcript");
 }
 
 #[gpui_kit::test]
@@ -661,4 +665,106 @@ fn a_restored_spawn_row_links_the_child_its_output_names(cx: &mut TestAppContext
         });
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_new_child_takes_the_tab_unless_the_reader_follows_a_live_one(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("parent".into());
+            view.reveal_inspector_tab(InspectorTab::Utilities, cx);
+            let row = |id: &str, state| summary(id, id, state, Some(&format!("child-{id}")));
+            let done = row("a", protocol::SubagentRunState::Completed);
+            view.handle_backend_event(subagents_event("parent", vec![done.clone()]), cx);
+            assert_eq!(view.inspector.subagents.selected_id(), Some("a"));
+
+            let b = row("b", protocol::SubagentRunState::Running);
+            view.handle_backend_event(subagents_event("parent", vec![done.clone(), b.clone()]), cx);
+            assert_eq!(view.inspector.subagents.selected_id(), Some("b"), "a finished tab yields to new work");
+            assert_eq!(view.inspector.subagents.viewer_child(), Some("child-b"));
+
+            let c = row("c", protocol::SubagentRunState::Running);
+            view.handle_backend_event(subagents_event("parent", vec![done, b, c]), cx);
+            assert_eq!(view.inspector.subagents.selected_id(), Some("b"), "a live tab being read is kept");
+            assert_eq!(view.inspector.subagents.viewer_child(), Some("child-b"));
+        });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_details_header_collapses_and_stays_collapsed_across_tabs(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("parent".into());
+            view.reveal_inspector_tab(InspectorTab::Utilities, cx);
+            view.handle_backend_event(
+                subagents_event(
+                    "parent",
+                    vec![
+                        summary("a", "Server", protocol::SubagentRunState::Running, Some("child-a")),
+                        summary("b", "Build", protocol::SubagentRunState::Running, Some("child-b")),
+                    ],
+                ),
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        assert!(window.find("subagent-details").visible());
+        assert_eq!(window.find("subagent-details-toggle").label(), Some("Hide details"));
+        assert!(
+            window
+                .find("subagent-details-preview")
+                .label()
+                .is_some_and(|label| label.starts_with("Live activity: ") && label.contains("line four")),
+            "the preview tail is announced as live activity"
+        );
+
+        window.click("subagent-details-toggle", cx);
+        window.render_frame(cx);
+        assert!(!window.try_find("subagent-details").is_some_and(|el| el.visible()), "collapsed");
+        assert_eq!(window.find("subagent-details-toggle").label(), Some("Show details"));
+        assert!(window.find("subagent-viewer").visible(), "the transcript keeps the pane");
+
+        window.click("subagent-tab-1", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("subagent-panel").label(), Some("Build"));
+        assert!(!window.try_find("subagent-details").is_some_and(|el| el.visible()), "a layout choice, kept");
+        view.update(cx, |view, _| assert!(view.inspector.subagents.details_collapsed()));
+
+        window.click("subagent-details-toggle", cx);
+        window.render_frame(cx);
+        assert!(window.find("subagent-details").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_child_seen_while_another_tab_is_read_loads_no_transcript(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.selected_session_id = Some("parent".into());
+            view.reveal_inspector_tab(InspectorTab::Files, cx);
+            view.handle_backend_event(
+                subagents_event(
+                    "parent",
+                    vec![summary(
+                        "a",
+                        "Server",
+                        protocol::SubagentRunState::Running,
+                        Some("child-a"),
+                    )],
+                ),
+                cx,
+            );
+            assert_eq!(view.inspector.subagents.viewer_child(), None);
+        });
+    })
+    .unwrap();
+    assert!(next_history_request(&mut requests).is_none(), "the transcript loads only on the Subagents tab");
 }

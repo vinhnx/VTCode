@@ -5,10 +5,20 @@ use super::*;
 impl DesktopView {
     pub(super) fn render_utilities(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let tabs = self.render_utilities_tabs(cx);
-        let body = match self.inspector.subagents.utilities_tab {
-            UtilitiesTab::Overview => self.render_utilities_overview(cx),
-            UtilitiesTab::Subagents => self.render_subagents_list(cx),
-        };
+        if self.inspector.subagents.utilities_tab == UtilitiesTab::Subagents {
+            // The selected agent's transcript scrolls on its own, keeping the
+            // tab strip and header in view however long the transcript runs.
+            return inspector_tab_body()
+                .id("utilities-pane")
+                .test_support()
+                .role(gpui_kit::Role::Group)
+                .aria_label(rust_i18n::t!("app.utilities.group_aria").to_string())
+                .p_3()
+                .child(tabs)
+                .child(self.render_subagents_panel(cx))
+                .into_any_element();
+        }
+        let body = self.render_utilities_overview(cx);
         inspector_tab_body()
             .id("utilities-pane")
             .lock_scroll_axis()

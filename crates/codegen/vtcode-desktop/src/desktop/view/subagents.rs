@@ -1,28 +1,29 @@
-//! Subagents tab in the Utilities pane and its read-only transcript viewer.
+//! Subagents tab in the Utilities pane: one tab per subagent, each showing
+//! the agent's status, collapsible details, and its read-only transcript.
 //!
-//! Rows come from the service's `session/subagents` notification, which
+//! Tabs come from the service's `session/subagents` notification, which
 //! forwards the CLI local-agents list unchanged, so the desktop and terminal
 //! show one view. Transcripts page through `session/subagent/history`; the
-//! service checks the child belongs to the selected session.
+//! service checks the child belongs to the selected session. Only the
+//! selected tab's transcript is loaded, and only while the Subagents tab is
+//! showing.
 //!
-//! The viewer follows the child: every [`VIEWER_FOLLOW_INTERVAL`] it
+//! The transcript follows the child: every [`VIEWER_FOLLOW_INTERVAL`] it
 //! re-reads the newest page if the child's row changed since the last read,
 //! plus once more on the next tick, since the child's archive checkpoint
 //! trails its live events by up to one interval. A read loads the whole
 //! archive on the service, so an unchanged row is never re-read. The row's
-//! live preview, built from the child's thread events, is shown as a footer
-//! and so covers a tool call still running.
+//! live preview, built from the child's thread events, is shown in the
+//! details and so covers a tool call still running.
 
 use super::*;
 
-mod viewer_render;
+mod panel_render;
 
 /// Most transcript messages the viewer retains (three service pages).
 const MAX_VIEWER_MESSAGES: usize = 3 * protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES;
-/// Preview lines shown per subagent row.
-const ROW_PREVIEW_LINES: usize = 3;
-/// Preview lines in the viewer's live-activity footer.
-const VIEWER_ACTIVITY_LINES: usize = 6;
+/// Preview lines in a tab's details.
+const DETAILS_PREVIEW_LINES: usize = 6;
 /// How often an open viewer re-reads a live child's newest page; matches the
 /// child's archive checkpoint interval.
 pub(super) const VIEWER_FOLLOW_INTERVAL: Duration = Duration::from_secs(2);
@@ -61,17 +62,14 @@ impl RowProgress {
     }
 }
 
-/// Read-only view of one child transcript.
+/// Read-only transcript of the selected tab's child.
 pub(super) struct SubagentViewer {
     child_session_id: String,
-    title: gpui_kit::SharedString,
     messages: Vec<SessionHistoryMessage>,
     start_index: usize,
     has_earlier: bool,
     pending: Option<(String, PageKind)>,
     error: Option<String>,
-    focus: FocusHandle,
-    return_focus: Option<FocusHandle>,
     scroll: ScrollHandle,
     /// Showing only the newest page. Loading earlier messages pauses
     /// following, since a newest-page read would replace them; Refresh resumes.
@@ -92,12 +90,17 @@ impl SubagentViewer {
     }
 }
 
-/// Subagent list and viewer state, owned by the inspector.
+/// Subagent tabs and transcript state, owned by the inspector.
 #[derive(Default)]
 pub(super) struct SubagentsState {
     pub(super) utilities_tab: UtilitiesTab,
     entries: Vec<protocol::SubagentSummary>,
     truncated: bool,
+    /// Entry id of the selected tab.
+    selected: Option<String>,
+    /// Details collapsed to one header line, giving the transcript the pane.
+    /// Kept across tabs and sessions: it is a layout preference.
+    details_collapsed: bool,
     pub(super) viewer: Option<SubagentViewer>,
 }
 
@@ -106,7 +109,33 @@ impl SubagentsState {
     pub(super) fn reset(&mut self) {
         self.entries.clear();
         self.truncated = false;
+        self.selected = None;
         self.viewer = None;
+    }
+
+    /// The selected tab's entry, falling back to the first live entry, then
+    /// the first entry, so a non-empty list always shows a tab.
+    fn selected_entry(&self) -> Option<&protocol::SubagentSummary> {
+        self.selected
+            .as_deref()
+            .and_then(|id| self.entries.iter().find(|entry| entry.id == id))
+            .or_else(|| self.entries.iter().find(|entry| entry.state.is_live()))
+            .or_else(|| self.entries.first())
+    }
+
+    #[cfg(test)]
+    pub(super) fn selected_id(&self) -> Option<&str> {
+        self.selected_entry().map(|entry| entry.id.as_str())
+    }
+
+    #[cfg(test)]
+    pub(super) fn viewer_child(&self) -> Option<&str> {
+        self.viewer.as_ref().map(|viewer| viewer.child_session_id.as_str())
+    }
+
+    #[cfg(test)]
+    pub(super) fn details_collapsed(&self) -> bool {
+        self.details_collapsed
     }
 
     #[cfg(test)]
@@ -128,27 +157,34 @@ impl SubagentsState {
 
 fn state_label(state: protocol::SubagentRunState, exit_code: Option<i32>) -> String {
     use protocol::SubagentRunState as State;
-    match state {
-        State::Queued => "Queued".into(),
-        State::Starting => "Starting".into(),
-        State::Running => "Running".into(),
-        State::Waiting => "Waiting".into(),
-        State::Completed => "Completed".into(),
-        State::Failed => "Failed".into(),
-        State::Closed => "Closed".into(),
-        State::Stopped => "Stopped".into(),
-        State::Error => "Error".into(),
-        State::Exited => exit_code.map_or_else(|| "Exited".into(), |code| format!("Exited ({code})")),
-        State::Unknown => "Unknown".into(),
-    }
+    let key = match state {
+        State::Queued => "app.subagents.state_queued",
+        State::Starting => "app.subagents.state_starting",
+        State::Running => "app.subagents.state_running",
+        State::Waiting => "app.subagents.state_waiting",
+        State::Completed => "app.subagents.state_completed",
+        State::Failed => "app.subagents.state_failed",
+        State::Closed => "app.subagents.state_closed",
+        State::Stopped => "app.subagents.state_stopped",
+        State::Error => "app.subagents.state_error",
+        State::Exited => {
+            return exit_code.map_or_else(
+                || rust_i18n::t!("app.subagents.state_exited").to_string(),
+                |code| rust_i18n::t!("app.subagents.state_exited_code", code = code).to_string(),
+            );
+        }
+        State::Unknown => "app.subagents.state_unknown",
+    };
+    rust_i18n::t!(key).to_string()
 }
 
-fn kind_label(kind: protocol::SubagentKind) -> &'static str {
+fn kind_label(kind: protocol::SubagentKind) -> String {
     match kind {
-        protocol::SubagentKind::Delegated => "Subagent",
-        protocol::SubagentKind::Background => "Background",
-        protocol::SubagentKind::ExecSession => "Command",
+        protocol::SubagentKind::Delegated => rust_i18n::t!("app.subagents.kind_delegated"),
+        protocol::SubagentKind::Background => rust_i18n::t!("app.subagents.kind_background"),
+        protocol::SubagentKind::ExecSession => rust_i18n::t!("app.subagents.kind_command"),
     }
+    .to_string()
 }
 
 /// Last `lines` non-empty lines of a preview.
@@ -237,16 +273,30 @@ impl DesktopView {
         if state.entries == changed.entries && state.truncated == changed.truncated {
             return false;
         }
-        let new_live_child = changed.entries.iter().any(|entry| {
-            entry.kind == protocol::SubagentKind::Delegated
-                && entry.state.is_live()
-                && !state.entries.iter().any(|known| known.id == entry.id)
-        });
+        let new_live_child = changed
+            .entries
+            .iter()
+            .find(|entry| {
+                entry.kind == protocol::SubagentKind::Delegated
+                    && entry.state.is_live()
+                    && !state.entries.iter().any(|known| known.id == entry.id)
+            })
+            .map(|entry| entry.id.clone());
         state.entries = changed.entries;
         state.truncated = changed.truncated;
-        if new_live_child {
+        if let Some(child) = new_live_child {
+            // Follow the newest child unless the reader picked one still running.
+            let reading_live = state
+                .selected
+                .as_deref()
+                .and_then(|id| state.entries.iter().find(|entry| entry.id == id))
+                .is_some_and(|entry| entry.state.is_live());
+            if !reading_live {
+                state.selected = Some(child);
+            }
             self.reveal_subagents_for_new_child(cx);
         }
+        self.sync_subagent_transcript(cx);
         cx.notify();
         true
     }
@@ -277,158 +327,53 @@ impl DesktopView {
     pub(super) fn set_utilities_tab(&mut self, tab: UtilitiesTab, cx: &mut Context<Self>) {
         if self.inspector.subagents.utilities_tab != tab {
             self.inspector.subagents.utilities_tab = tab;
+            self.sync_subagent_transcript(cx);
             cx.notify();
         }
     }
 
-    pub(super) fn render_utilities_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        let active = self.inspector.subagents.utilities_tab;
-        let live = self
-            .inspector
-            .subagents
-            .entries
-            .iter()
-            .filter(|entry| entry.state.is_live())
-            .count();
-        let subagents_label = if live == 0 {
-            "Subagents".to_string()
-        } else {
-            format!("Subagents ({live})")
-        };
-        div()
-            .id("utilities-tabs")
-            .test_support()
-            .role(gpui_kit::Role::TabList)
-            .flex()
-            .gap_1()
-            .pb_2()
-            .child(
-                desktop_ghost_button("utilities-tab-overview")
-                    .label("Overview")
-                    .small()
-                    .toggled(active == UtilitiesTab::Overview)
-                    .selected(active == UtilitiesTab::Overview)
-                    .on_click(cx.listener(|view, _, _, cx| view.set_utilities_tab(UtilitiesTab::Overview, cx))),
-            )
-            .child(
-                desktop_ghost_button("utilities-tab-subagents")
-                    .label(subagents_label.clone())
-                    .accessibility_label(subagents_label)
-                    .small()
-                    .toggled(active == UtilitiesTab::Subagents)
-                    .selected(active == UtilitiesTab::Subagents)
-                    .on_click(cx.listener(|view, _, _, cx| view.set_utilities_tab(UtilitiesTab::Subagents, cx))),
-            )
-            .into_any_element()
+    /// Select one subagent tab.
+    pub(super) fn select_subagent(&mut self, id: String, cx: &mut Context<Self>) {
+        self.inspector.subagents.selected = Some(id);
+        self.sync_subagent_transcript(cx);
+        cx.notify();
     }
 
-    pub(super) fn render_subagents_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let colors = cx.theme().colors;
+    /// A transcript `View` link: open Utilities > Subagents on that child's
+    /// tab. An explicit request, so it opens the inspector even in Zen.
+    pub(super) fn show_subagent(&mut self, id: String, cx: &mut Context<Self>) {
+        self.inspector.subagents.selected = Some(id);
+        self.set_utilities_tab(UtilitiesTab::Subagents, cx);
+        self.open_inspector_tab(InspectorTab::Utilities, cx);
+        self.sync_subagent_transcript(cx);
+        cx.notify();
+    }
+
+    pub(super) fn toggle_subagent_details(&mut self, cx: &mut Context<Self>) {
+        let state = &mut self.inspector.subagents;
+        state.details_collapsed = !state.details_collapsed;
+        cx.notify();
+    }
+
+    /// Point the transcript at the selected tab's child: load it when the
+    /// Subagents tab shows a child with a transcript, drop it otherwise, so
+    /// nothing follows a child nobody is looking at.
+    fn sync_subagent_transcript(&mut self, cx: &mut Context<Self>) {
         let state = &self.inspector.subagents;
-        let mut list = div().id("subagents-list").test_support().flex().flex_col().gap_2();
-        if state.entries.is_empty() {
-            return list
-                .child(
-                    div()
-                        .id("subagents-empty")
-                        .test_support()
-                        .py_2()
-                        .text_sm()
-                        .text_color(colors.muted_foreground)
-                        .child("No subagents in this thread yet. Delegated agents, background subagents, and long-running commands appear here."),
-                )
-                .into_any_element();
+        let wanted = (state.utilities_tab == UtilitiesTab::Subagents)
+            .then(|| state.selected_entry().and_then(|entry| entry.session_id.clone()))
+            .flatten();
+        let current = state.viewer.as_ref().map(|viewer| viewer.child_session_id.as_str());
+        if wanted.as_deref() == current {
+            return;
         }
-        for (index, entry) in state.entries.iter().enumerate() {
-            let status = state_label(entry.state, entry.exit_code);
-            let tone = match entry.state {
-                protocol::SubagentRunState::Failed | protocol::SubagentRunState::Error => colors.danger,
-                protocol::SubagentRunState::Completed => colors.success,
-                _ => colors.muted_foreground,
-            };
-            let preview = preview_tail(&entry.preview, ROW_PREVIEW_LINES);
-            let mut row = div()
-                .id(gpui_kit::SharedString::from(format!("subagent-row-{index}")))
-                .test_support()
-                .role(gpui_kit::Role::Group)
-                .aria_label(format!("{}: {status}", entry.display_label))
-                .flex()
-                .flex_col()
-                .gap_1()
-                .p_2()
-                .rounded_md()
-                .bg(colors.secondary)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_sm()
-                                .font_medium()
-                                .child(entry.display_label.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(colors.muted_foreground)
-                                .child(kind_label(entry.kind)),
-                        )
-                        // The label always names the state; tint is supplemental.
-                        .child(div().text_xs().text_color(tone).child(status)),
-                )
-                .when_some(entry.summary.clone(), |row, summary| {
-                    row.child(div().text_xs().text_color(colors.muted_foreground).child(summary))
-                })
-                .when(!preview.is_empty(), |row| {
-                    row.child(
-                        div()
-                            .text_xs()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_color(colors.muted_foreground)
-                            .child(preview),
-                    )
-                });
-            if let Some(child_session_id) = entry.session_id.clone() {
-                let title: gpui_kit::SharedString = entry.display_label.clone().into();
-                row = row.child(
-                    desktop_ghost_button(gpui_kit::SharedString::from(format!("subagent-view-{index}")))
-                        .label("View transcript")
-                        .icon(IconName::File)
-                        .small()
-                        .accessibility_label(format!("View {} transcript", entry.display_label))
-                        .on_click(cx.listener(move |view, _, window, cx| {
-                            view.open_subagent_viewer(child_session_id.clone(), title.clone(), window, cx);
-                        })),
-                );
-            }
-            list = list.child(row);
+        match wanted {
+            Some(child_session_id) => self.open_subagent_transcript(child_session_id, cx),
+            None => self.inspector.subagents.viewer = None,
         }
-        if state.truncated {
-            list = list.child(
-                div()
-                    .text_xs()
-                    .text_color(colors.muted_foreground)
-                    .child(format!("Showing the {} most recent entries.", protocol::MAX_SUBAGENT_ENTRIES)),
-            );
-        }
-        list.into_any_element()
     }
 
-    pub(super) fn open_subagent_viewer(
-        &mut self,
-        child_session_id: String,
-        title: gpui_kit::SharedString,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let focus = cx.focus_handle().tab_stop(true);
-        focus.focus(window, cx);
+    fn open_subagent_transcript(&mut self, child_session_id: String, cx: &mut Context<Self>) {
         let read_row = self.subagent_entry(&child_session_id).map(RowProgress::of);
         let follow_task = cx.spawn(async move |weak_view, cx| {
             loop {
@@ -443,67 +388,19 @@ impl DesktopView {
         });
         self.inspector.subagents.viewer = Some(SubagentViewer {
             child_session_id,
-            title,
             messages: Vec::new(),
             start_index: 0,
             has_earlier: false,
             pending: None,
             error: None,
-            return_focus: window.focused(cx).filter(|focused| focused != &focus),
-            focus,
             scroll: ScrollHandle::default(),
             follows_newest: true,
             read_row,
             trailing_read: false,
             _follow_task: follow_task,
         });
-        // A manual read that cannot be sent reports it in the viewer.
+        // A manual read that cannot be sent reports it in the transcript.
         let _ = self.request_subagent_page(PageKind::Newest, cx);
-    }
-
-    /// Transcript links for the children an `agent` row addressed. Only
-    /// children the live list still reports with a transcript get a link, so
-    /// a restored row for a vanished child renders nothing rather than a
-    /// broken affordance.
-    pub(super) fn render_agent_target_links(
-        &self,
-        item_id: &str,
-        targets: &[gpui_kit::SharedString],
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let links = targets
-            .iter()
-            .filter_map(|target| {
-                self.inspector
-                    .subagents
-                    .entries
-                    .iter()
-                    .find(|entry| entry.id == target.as_ref())
-                    .and_then(|entry| Some((entry.session_id.clone()?, entry.display_label.clone())))
-            })
-            .enumerate()
-            .map(|(index, (session_id, label))| {
-                let title: gpui_kit::SharedString = label.clone().into();
-                desktop_ghost_button(gpui_kit::SharedString::from(format!("agent-transcript-{item_id}-{index}")))
-                    .label(format!("View {label}"))
-                    .accessibility_label(format!("View {label} transcript"))
-                    .small()
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.open_subagent_viewer(session_id.clone(), title.clone(), window, cx);
-                    }))
-                    .into_any_element()
-            })
-            .collect::<Vec<_>>();
-        (!links.is_empty()).then(|| {
-            div()
-                .id(gpui_kit::SharedString::from(format!("agent-transcript-links-{item_id}")))
-                .test_support()
-                .flex()
-                .flex_wrap()
-                .gap_1()
-                .children(links)
-                .into_any_element()
-        })
     }
 
     /// The list row for a child session, when the service still reports it.
@@ -609,7 +506,7 @@ impl DesktopView {
         }
         let Ok(page) = serde_json::from_value::<SessionHistoryPage>(result) else {
             viewer.pending = None;
-            viewer.error = Some("The service returned an invalid transcript page.".into());
+            viewer.error = Some(rust_i18n::t!("app.subagents.invalid_page").to_string());
             cx.notify();
             return;
         };
@@ -659,11 +556,5 @@ impl DesktopView {
             viewer.error = Some(error);
             cx.notify();
         }
-    }
-
-    pub(super) fn close_subagent_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = self.inspector.subagents.viewer.take().and_then(|viewer| viewer.return_focus);
-        self.restore_overlay_focus(focus, window, cx);
-        cx.notify();
     }
 }
