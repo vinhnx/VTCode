@@ -6,6 +6,7 @@ fn summary(id: &str, preview: String) -> SubagentSummary {
         session_id: Some(format!("{id}-session")),
         display_label: "Server".into(),
         agent_name: "worker".into(),
+        color: Some("cyan".into()),
         kind: SubagentKind::Delegated,
         state: SubagentRunState::Running,
         exit_code: None,
@@ -42,6 +43,7 @@ fn subagents_wire_shape_is_camel_case_and_round_trips() {
     assert_eq!(value["entries"][0]["sessionId"], "a-session");
     assert_eq!(value["entries"][0]["state"], "running");
     assert_eq!(value["entries"][0]["kind"], "delegated");
+    assert_eq!(value["entries"][0]["color"], "cyan");
     assert_eq!(serde_json::from_value::<SubagentsChanged>(value).unwrap(), changed);
     assert!(SubagentRunState::Waiting.is_live());
     assert!(!SubagentRunState::Exited.is_live());
@@ -59,4 +61,20 @@ fn subagent_history_params_reject_unknown_fields() {
     assert!(serde_json::from_value::<SubagentHistoryParams>(extra).is_err());
     assert_eq!(method::SUBAGENTS_CHANGED, "session/subagents");
     assert_eq!(method::SUBAGENT_HISTORY, "session/subagent/history");
+}
+
+#[test]
+fn subagent_color_is_optional_and_oversized_tokens_are_dropped() {
+    let mut legacy = serde_json::to_value(summary("a", "tail".into())).unwrap();
+    assert!(legacy.as_object_mut().unwrap().remove("color").is_some(), "the fixture sets a color");
+    let parsed: SubagentSummary = serde_json::from_value(legacy).unwrap();
+    assert_eq!(parsed.color, None, "pre-1.51 services send no color");
+    assert!(serde_json::to_value(&parsed).unwrap().get("color").is_none(), "absent color is omitted");
+
+    let mut long = summary("b", "tail".into());
+    long.color = Some("x".repeat(MAX_SUBAGENT_COLOR_BYTES + 1));
+    assert_eq!(long.bounded().color, None, "an oversized token is dropped, never cut");
+    let mut hex = summary("c", "tail".into());
+    hex.color = Some("#73a18e".into());
+    assert_eq!(hex.bounded().color.as_deref(), Some("#73a18e"));
 }

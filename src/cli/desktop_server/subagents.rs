@@ -19,6 +19,7 @@ fn summary(entry: &LocalAgentEntry) -> protocol::SubagentSummary {
         session_id: entry.session_id.clone(),
         display_label: entry.display_label.clone(),
         agent_name: entry.agent_name.clone(),
+        color: entry.color.clone(),
         kind: match entry.kind {
             LocalAgentKind::Delegated => protocol::SubagentKind::Delegated,
             LocalAgentKind::Background => protocol::SubagentKind::Background,

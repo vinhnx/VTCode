@@ -14,6 +14,8 @@ pub const MAX_SUBAGENT_PREVIEW_BYTES: usize = 4096;
 pub const MAX_SUBAGENT_SUMMARY_BYTES: usize = 1024;
 /// Byte cap for identity and label fields.
 pub const MAX_SUBAGENT_LABEL_BYTES: usize = 256;
+/// Byte cap for an agent color token (`#rrggbb` or a short color name).
+pub const MAX_SUBAGENT_COLOR_BYTES: usize = 32;
 
 /// What kind of local work an entry represents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +78,11 @@ pub struct SubagentSummary {
     pub display_label: String,
     /// Agent definition name.
     pub agent_name: String,
+    /// The agent's color token from its definition (`cyan`, `#73a18e`, or a
+    /// primary-mode name), as the CLI renders it; surfaces map it to theme
+    /// colors and ignore tokens they cannot resolve. Protocol 1.51.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// Kind of local work.
     pub kind: SubagentKind,
     /// Current run state.
@@ -102,6 +109,11 @@ impl SubagentSummary {
         }
         truncate_utf8(&mut self.display_label, MAX_SUBAGENT_LABEL_BYTES);
         truncate_utf8(&mut self.agent_name, MAX_SUBAGENT_LABEL_BYTES);
+        // A color token is a short name or `#rrggbb`; anything longer is not
+        // a token worth forwarding, so it is dropped rather than cut.
+        if self.color.as_ref().is_some_and(|color| color.len() > MAX_SUBAGENT_COLOR_BYTES) {
+            self.color = None;
+        }
         if let Some(summary) = self.summary.as_mut() {
             truncate_utf8(summary, MAX_SUBAGENT_SUMMARY_BYTES);
         }
