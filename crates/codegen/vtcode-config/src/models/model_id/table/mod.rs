@@ -12,9 +12,9 @@
 //!   OpenRouter fallback) — those stay order-sensitive in `parse.rs`.
 //!
 //! A row omits `parse` when its canonical `id` is the string that parses to it
-//! (the common case); the macro then derives that parse arm from `id`. Write
-//! `parse: [...]` only for extra aliases, and `parse: []` for picker-only or
-//! prefix-routed rows:
+//! (the common case); the macro then derives that parse arm from `id`. A
+//! non-empty `parse: [...]` replaces that arm: list the canonical `id` first,
+//! then aliases. Write `parse: []` only for picker-only or prefix-routed rows:
 //! - OpenCode Zen/Go variants parse only via their `opencode*/` prefixes; their
 //!   bare ids intentionally resolve to the native variants.
 //! - Qwen variants are picker-only; their ids resolve to the native
@@ -525,7 +525,7 @@ model_id_table! {
         id: models::huggingface::OPENAI_GPT_OSS_20B_MODEL_ID,
         // Bare id stays parseable for persisted profiles; the HF provider
         // strips the synthetic suffix before sending on the wire.
-        parse: [models::huggingface::OPENAI_GPT_OSS_20B],
+        parse: [models::huggingface::OPENAI_GPT_OSS_20B_MODEL_ID, models::huggingface::OPENAI_GPT_OSS_20B],
         display: "GPT-OSS 20B (HF)",
         description: "OpenAI GPT-OSS 20B via Hugging Face router",
     },
@@ -533,7 +533,7 @@ model_id_table! {
         provider: HuggingFace,
         id: models::huggingface::OPENAI_GPT_OSS_120B_MODEL_ID,
         // Bare id stays parseable for persisted profiles; see above.
-        parse: [models::huggingface::OPENAI_GPT_OSS_120B],
+        parse: [models::huggingface::OPENAI_GPT_OSS_120B_MODEL_ID, models::huggingface::OPENAI_GPT_OSS_120B],
         display: "GPT-OSS 120B (HF)",
         description: "OpenAI GPT-OSS 120B via Hugging Face router",
     },
@@ -595,7 +595,7 @@ model_id_table! {
         provider: Evolink,
         id: "evolink/gemini-3.7-flash",
         // Legacy id removed from the catalog: keep persisted configs parseable.
-        parse: ["evolink/gemini-3.1-pro-preview"],
+        parse: ["evolink/gemini-3.7-flash", "evolink/gemini-3.1-pro-preview"],
         display: "Gemini 3.7 Flash (Evolink)",
         description: "Gemini 3.7 Flash served through the Evolink gateway via OpenAI Chat Completions.",
     },
@@ -609,7 +609,7 @@ model_id_table! {
         provider: Evolink,
         id: "evolink/claude-sonnet-5",
         // Legacy id removed from the catalog: keep persisted configs parseable.
-        parse: ["evolink/claude-haiku-4-5-20251001"],
+        parse: ["evolink/claude-sonnet-5", "evolink/claude-haiku-4-5-20251001"],
         display: "Claude Sonnet 5 (Evolink)",
         description: "Claude Sonnet 5 served through the Evolink gateway via Anthropic Messages API.",
     },
@@ -794,8 +794,8 @@ model_id_table! {
     OllamaGemma4E4b {
         provider: Ollama,
         id: models::ollama::GEMMA_4_E4B,
-        // Legacy id removed from the catalog: keep persisted configs parseable.
-        parse: ["gemma4"],
+        // Canonical id first (a parse list replaces the id arm); legacy `gemma4` keeps old configs parsing.
+        parse: [models::ollama::GEMMA_4_E4B, "gemma4"],
         display: "Gemma 4 E4B (Ollama)",
         description: "Compact Gemma 4 model for local reasoning and multimodal coding",
     },

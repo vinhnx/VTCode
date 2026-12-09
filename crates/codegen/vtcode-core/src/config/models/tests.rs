@@ -76,19 +76,23 @@ fn test_model_providers() {
 
 #[test]
 fn test_provider_defaults() {
+    // Defaults are provider-native: OpenCode Zen routes its own catalog id
+    // rather than another provider's `ModelId` variant.
+    let opencode_zen_default =
+        ModelId::Custom("opencode-zen".to_string(), models::opencode_zen::DEFAULT_MODEL.to_string());
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus55);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaGptOss20b);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeZen), ModelId::ClaudeSonnet5);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeZen), opencode_zen_default);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeGo), ModelId::OpenCodeGoMinimaxM3);
 
     assert_eq!(ModelId::default_single_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
-    assert_eq!(ModelId::default_single_for_provider(Provider::Ollama), ModelId::OllamaGptOss20b);
+    assert_eq!(ModelId::default_single_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
     assert_eq!(ModelId::default_single_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-    assert_eq!(ModelId::default_single_for_provider(Provider::OpenCodeZen), ModelId::ClaudeSonnet5);
+    assert_eq!(ModelId::default_single_for_provider(Provider::OpenCodeZen), opencode_zen_default);
     assert_eq!(ModelId::default_single_for_provider(Provider::OpenCodeGo), ModelId::OpenCodeGoMinimaxM3);
 }
 
