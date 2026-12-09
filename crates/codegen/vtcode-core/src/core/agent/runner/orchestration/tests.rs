@@ -156,3 +156,14 @@ fn bounded_failure_sample_respects_cap_and_char_boundaries() {
     assert!(sample.is_char_boundary(sample.len()), "sample never splits a character");
     assert_eq!(sample.chars().position(|c| c != '嗯'), Some(sample.chars().count() - 1));
 }
+
+#[test]
+fn structured_retry_budget_doubles_within_the_model_output_cap() {
+    // Review finding: an unclamped doubling past the model's output cap makes
+    // the provider reject the retry outright instead of answering.
+    assert_eq!(structured_retry_max_tokens(4096, None), 8192, "unknown cap doubles");
+    assert_eq!(structured_retry_max_tokens(4096, Some(128_000)), 8192, "roomy cap doubles");
+    assert_eq!(structured_retry_max_tokens(4096, Some(6000)), 6000, "clamped to the cap");
+    assert_eq!(structured_retry_max_tokens(8192, Some(8192)), 8192, "at the cap stays put");
+    assert_eq!(structured_retry_max_tokens(8192, Some(1000)), 8192, "never below the first try");
+}

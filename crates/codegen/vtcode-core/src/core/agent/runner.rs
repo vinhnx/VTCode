@@ -401,10 +401,21 @@ impl AgentRunner {
         let thread_handle =
             crate::core::threads::ThreadManager::new().start_thread_with_identifier(session_id.clone(), bootstrap);
         let max_turns = session_config.effective().automation.full_auto.max_turns.max(1);
-        if session_config.effective().default_primary_agent
-            == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME
+        // Root runners attach a subagent controller whenever subagents are
+        // enabled, mirroring TUI session hydration's root-thread rule, so
+        // headless runs can delegate like interactive ones. A coordinator
+        // default needs the controller for `matrix` even with subagents
+        // disabled, as it always has. Child runners
+        // (subagent/matrix-worker/skill-fork agent types) skip this: the
+        // child loop attaches its own depth-scoped controller instead.
+        // Like hydration, a controller failure (e.g. a malformed custom
+        // agent file) disables delegation only; it must not abort the run.
+        let effective_cfg = session_config.effective();
+        if (effective_cfg.subagents.enabled
+            || effective_cfg.default_primary_agent == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME)
+            && matches!(agent_type, AgentType::Single | AgentType::Orchestrator)
         {
-            let controller =
+            let controller_result =
                 Box::pin(crate::subagents::SubagentController::new(crate::subagents::SubagentControllerConfig {
                     workspace_root: workspace.clone(),
                     parent_session_id: session_id.clone(),
@@ -425,8 +436,14 @@ impl AgentRunner {
                     pty_manager: tool_registry.pty_manager().clone(),
                     managed_background_runtime: false,
                 }))
-                .await?;
-            tool_registry.set_subagent_controller(Arc::new(controller));
+                .await;
+            match controller_result {
+                Ok(controller) => tool_registry.set_subagent_controller(Arc::new(controller)),
+                Err(err) => tracing::warn!(
+                    error = %err,
+                    "Failed to initialize subagent controller; delegation disabled for this run"
+                ),
+            }
         }
 
         Ok(Self {

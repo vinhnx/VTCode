@@ -34,8 +34,10 @@ async fn evaluator_length_recovery_retries_only_the_tool_free_response_once() {
             .collect();
         assert_eq!(evaluator_requests.len(), 2);
         assert_eq!(requests.iter().filter(|r| harness_role_of(r) == HarnessRole::Build).count(), 2);
+        // The retry doubles the budget: reasoning tokens share it.
+        let budgets: Vec<_> = evaluator_requests.iter().map(|request| request.max_tokens).collect();
+        assert_eq!(budgets, vec![Some(4096), Some(8192)]);
         for request in &evaluator_requests {
-            assert_eq!(request.max_tokens, Some(4096));
             assert!(request.tools.as_ref().is_some_and(|tools| tools.is_empty()));
             assert_eq!(request.output_format, Some(json!({"type":"json_object"})));
         }

@@ -468,6 +468,25 @@ agent is active, each turn swaps the section for a coordinator variant that matc
 read-only agents only, and only `spawn`, `wait`, and `close` while the matrix is idle. Switching back restores the
 ordinary section.
 
+Tool availability follows the same switch in every entry point: the `agent` tool is present on the root thread of
+interactive, `exec`, and `--auto` runs whenever `[subagents] enabled` is true. It is a control-plane tool, so it
+bypasses both the `[automation.full_auto].allowed_tools` allow-list and the baseline `vt_code` tool profile, and its
+schema is never deferred behind tool search; adding `agent` to `allowed_tools` is harmless but not required. Under a
+full-auto allow-list it also needs no approval (headless runs have no one to ask), unless `tool-policy.json` sets it to
+`deny`; interactive sessions without full-auto keep the spawn prompt. A finished child hands its own closing answer to
+`wait`, not the run report. If the
+controller cannot start (for example a malformed custom agent file), the run continues without delegation and logs a
+warning. Review runs keep the tool excluded, as they exclude other mutating-capable surfaces.
+
+Delegation never widens the allow-list. While a full-auto allow-list restricts the parent (the `auto` primary agent,
+`--full-auto`, `exec`, or `--auto`), every delegated child's tools are capped to that list: a parent allowed only
+`exec_command` and `code_search` cannot gain `apply_patch` through a `worker` child. Workflow-coordination tools stay
+available to children as they do to the parent. Matrix workers are capped the same way, including the verification
+phase: a check needs `exec_command` on the parent's list, or it reports `permission_denied`. Managed background
+subprocesses cannot inherit the cap, so `spawn_subprocess` is refused while an allow-list is active; use `spawn`
+instead. Background subagents you enabled yourself (the toggle, `auto_restore`, and its crash restart) are
+user-initiated and are not refused. A `*` wildcard allow-list imposes no cap.
+
 A running child's transcript is checkpointed to its session archive about every 2 seconds whenever its history
 changed. The runner publishes history at each turn boundary and before each tool call, so commentary and earlier
 results show even while a long tool call runs. The desktop transcript viewer checks every 2 seconds and re-reads the

@@ -154,6 +154,12 @@ impl ToolRegistry {
         self.policy_gateway.current_full_auto_allowlist().await
     }
 
+    /// Full-auto allow-list delegated children are capped to (see
+    /// `ToolPolicyGateway::delegation_tool_ceiling`).
+    pub async fn delegation_tool_ceiling(&self) -> Option<Vec<String>> {
+        self.policy_gateway.delegation_tool_ceiling().await
+    }
+
     pub async fn is_allowed_in_full_auto(&self, tool_name: &str) -> bool {
         self.policy_gateway
             .is_allowed_in_full_auto(&self.resolve_runtime_policy_name(tool_name))

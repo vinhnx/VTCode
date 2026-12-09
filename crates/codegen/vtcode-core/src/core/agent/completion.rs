@@ -181,6 +181,76 @@ pub fn tracker_final_text_requires_user_input(text: &str) -> bool {
         .any(|p| lower.trim_start().starts_with(p) || lower.contains(&format!("\n{p}")))
 }
 
+/// Phrases that mean the reply itself reports unfinished work.
+const UNRESOLVED_PHRASES: &[&str] = &[
+    "still need to",
+    "remaining step",
+    "remaining work",
+    "verification pending",
+    "verification still pending",
+    "tests not run",
+    "haven't run",
+    "have not run",
+    "blocked on",
+    "open questions remain",
+    "question remains",
+    "todo:",
+    "not complete yet",
+    "once verification",
+    "after verification",
+];
+
+/// Returns `true` when a reply says work is still open: an unresolved phrase
+/// or a structured contract with open questions or pending verification.
+fn reply_reports_unresolved_work(response_text: &str) -> bool {
+    let response_lower = response_text.to_lowercase();
+    UNRESOLVED_PHRASES.iter().any(|phrase| response_lower.contains(phrase))
+        || structured_contract_has_unresolved_sections(response_text)
+}
+
+/// Phrases that mark a tool-free reply as stuck rather than finished.
+const BLOCKED_REPLY_PHRASES: &[&str] = &[
+    "unable to",
+    "cannot ",
+    "can't ",
+    "could not",
+    "couldn't",
+    "i need",
+    "waiting for",
+    "blocked",
+];
+
+/// Phrases that mark a tool-free reply as a preamble announcing work it has
+/// not done yet ("I'll start by reading main.rs."), not a finished answer.
+const INTENT_REPLY_PHRASES: &[&str] = &[
+    "i'll ",
+    "i will ",
+    "let me ",
+    "let's ",
+    "i'm going to",
+    "i am going to",
+    "next, i",
+    "next i ",
+];
+
+/// Whether an idle tool-free reply may be assessed as the run's final answer
+/// although it carries no completion phrase. Conservative on purpose: a
+/// question, unresolved work, a stuck report, a preamble announcing work, or a
+/// safety/policy handoff keeps the reply out, so the run ends
+/// `stopped_no_action` as before instead of reporting success.
+pub fn idle_reply_is_answer(response_text: &str) -> bool {
+    // Fold typographic apostrophes so "I\u{2019}ll" matches "i'll".
+    let lower = response_text.to_lowercase().replace('\u{2019}', "'");
+    !response_text.trim().is_empty()
+        && !response_text.contains('?')
+        && !reply_reports_unresolved_work(response_text)
+        && !tracker_final_text_is_safety_handoff(response_text)
+        && !BLOCKED_REPLY_PHRASES
+            .iter()
+            .chain(INTENT_REPLY_PHRASES)
+            .any(|phrase| lower.contains(phrase))
+}
+
 /// Checks if the agent's response is a candidate for completion handling.
 pub fn check_completion_candidate(response_text: &str) -> bool {
     // High-confidence terminal markers that strongly indicate intent to stop.
@@ -211,29 +281,9 @@ pub fn check_completion_candidate(response_text: &str) -> bool {
         "done.",
     ];
 
-    const UNRESOLVED_PHRASES: &[&str] = &[
-        "still need to",
-        "remaining step",
-        "remaining work",
-        "verification pending",
-        "verification still pending",
-        "tests not run",
-        "haven't run",
-        "have not run",
-        "blocked on",
-        "open questions remain",
-        "question remains",
-        "todo:",
-        "not complete yet",
-        "once verification",
-        "after verification",
-    ];
-
     let response_lower = response_text.to_lowercase();
 
-    if UNRESOLVED_PHRASES.iter().any(|phrase| response_lower.contains(phrase))
-        || structured_contract_has_unresolved_sections(response_text)
-    {
+    if reply_reports_unresolved_work(response_text) {
         return false;
     }
 
@@ -337,13 +387,16 @@ fn normalized_section_entry(line: &str) -> &str {
 
 /// Check for repetitive text in assistant responses to catch non-tool-calling loops.
 /// Returns true if a loop is detected.
-pub fn check_for_response_loop(response_text: &str, session_state: &mut AgentSessionState) -> bool {
+/// Returns `true` when `response_text` repeats one of the two assistant
+/// replies before the latest one. Detection only; see
+/// [`check_for_response_loop`] for the recorded side effects.
+pub fn is_repeated_response(response_text: &str, session_state: &AgentSessionState) -> bool {
     if response_text.len() < 10 {
         return false;
     }
 
     // Compare word sequences, ignoring whitespace differences.
-    let repeated = session_state
+    session_state
         .messages
         .iter()
         .rev()
@@ -353,9 +406,11 @@ pub fn check_for_response_loop(response_text: &str, session_state: &mut AgentSes
         .any(|m| {
             let previous_text = m.content.as_text();
             previous_text.split_whitespace().eq(response_text.split_whitespace())
-        });
+        })
+}
 
-    if repeated {
+pub fn check_for_response_loop(response_text: &str, session_state: &mut AgentSessionState) -> bool {
+    if is_repeated_response(response_text, session_state) {
         let warning = "Repetitive assistant response detected. Breaking potential loop.".to_string();
         session_state.push_warning(warning);
         session_state.consecutive_idle_turns = session_state.consecutive_idle_turns.saturating_add(1);
@@ -366,406 +421,4 @@ pub fn check_for_response_loop(response_text: &str, session_state: &mut AgentSes
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::llm::provider::{ContentPart, Message};
-
-    #[test]
-    fn handoff_classification_preserves_case_and_policy_precedence() {
-        for text in [
-            "Permission denied after wall-clock budget exhaustion.",
-            "Access denied.",
-            "Safety fuse reached.",
-            "Tool-call safety fuse stopped verification.",
-            "Policy block remains.",
-            "Blocked by policy.",
-            "Requires manual intervention.",
-            "Missing credentials.",
-            "Credentials are missing.",
-            "Denied by policy.",
-            "Denied by workspace tool policy.",
-            "Denied by tool policy.",
-            "Execution denied by policy.",
-            "Blocked by tool policy.",
-        ] {
-            for variant in [text.to_string(), text.to_ascii_uppercase()] {
-                assert!(tracker_final_text_is_policy_handoff(&variant), "policy: {variant}");
-                assert!(tracker_final_text_is_safety_handoff(&variant), "safety: {variant}");
-            }
-        }
-        for text in [
-            "Verification is still pending after wall-clock budget exhaustion.",
-            "Unverified assistant responses remain.",
-            "Anti-blind checkpoint reached.",
-            "Verification gate remains.",
-        ] {
-            let variant = text.to_ascii_uppercase();
-            assert!(!tracker_final_text_is_policy_handoff(&variant), "policy: {variant}");
-            assert!(tracker_final_text_is_safety_handoff(&variant), "safety: {variant}");
-        }
-        for text in [
-            "",
-            " \t\n\u{2003}",
-            "TOOL LOOP BUDGET EXHAUSTED.",
-            "REVIEWED TOOL POLICY.",
-            "VERIFICATION PASSED.",
-        ] {
-            assert!(!tracker_final_text_is_policy_handoff(text), "policy: {text:?}");
-            assert!(!tracker_final_text_is_safety_handoff(text), "safety: {text:?}");
-        }
-    }
-
-    #[test]
-    fn policy_handoffs_are_distinct_from_pending_verification_recaps() {
-        for text in [
-            "Verification is still pending after the wall-clock budget was exhausted.",
-            "Repeated unverified assistant responses reached the anti-blind verification gate.",
-        ] {
-            assert!(tracker_final_text_is_safety_handoff(text));
-            assert!(!tracker_final_text_is_policy_handoff(text));
-        }
-        for text in [
-            "Verification is still pending; permission denied.",
-            "Tool loop budget exhausted; blocked by tool policy.",
-            "Missing credentials for the verifier.",
-            "Tool-call safety fuse stopped verification.",
-        ] {
-            assert!(tracker_final_text_is_policy_handoff(text));
-            assert!(tracker_final_text_is_safety_handoff(text));
-        }
-    }
-
-    #[test]
-    fn tracker_final_text_is_safety_handoff_vocabulary() {
-        assert!(tracker_final_text_is_safety_handoff(
-            "Permission denied for exec_command. Next step: retry after access is granted."
-        ));
-        assert!(tracker_final_text_is_safety_handoff(
-            "I hit the tool-call safety fuse mid-verification; policy block."
-        ));
-        assert!(tracker_final_text_is_safety_handoff(
-            "Blocked action: exec_command is denied by workspace tool policy."
-        ));
-        assert!(tracker_final_text_is_safety_handoff(
-            "Turn blocked after repeated unverified assistant responses; verification is still pending."
-        ));
-        assert!(tracker_final_text_is_safety_handoff(
-            "Anti-blind checkpoint remains; verification is still pending."
-        ));
-        assert!(!tracker_final_text_is_safety_handoff(
-            "## Status\nBlocked by wall-clock budget. Next step: read design/diff.rs."
-        ));
-        assert!(!tracker_final_text_is_safety_handoff(
-            "## Status\nBlocked by tool loop budget. Next step: patch the struct."
-        ));
-        assert!(!tracker_final_text_is_safety_handoff(
-            "Tool loop budget exhausted; continuing next turn with remaining tracker steps."
-        ));
-        assert!(!tracker_final_text_is_safety_handoff(
-            "Fix 1 partially applied, needs verification; next step is cargo check."
-        ));
-        // Bare tool-policy mention is not a handoff; explicit denial still is.
-        assert!(!tracker_final_text_is_safety_handoff("Reviewed tool policy docs; next step is the tracker patch."));
-        assert!(tracker_final_text_is_safety_handoff(
-            "Blocked action: exec_command is denied by workspace tool policy."
-        ));
-        assert!(!tracker_final_text_is_safety_handoff("Implemented patch apply; verification passed."));
-        assert!(!tracker_final_text_is_safety_handoff(""));
-        // Policy denial wins even when a budget is also mentioned.
-        assert!(tracker_final_text_is_safety_handoff(
-            "Tool loop budget exhausted; denied by policy for exec_command."
-        ));
-        assert!(tracker_final_text_is_safety_handoff("Wall-clock budget hit, then permission denied for the write."));
-    }
-
-    #[test]
-    fn recoverable_status_recap_phrasing_covers_session_budget_recaps() {
-        for phrase in [
-            "blocked by the turn's preview budget",
-            "wall-clock budget ran out",
-            "hit the per-file read cap",
-            "preview budget exhausted",
-            "tool loop budget exhausted",
-            "recovery fallback",
-            "reached the safety cap",
-            "wall-clock budget exhausted",
-        ] {
-            assert!(
-                recoverable_status_recap_phrasing(&phrase.to_ascii_lowercase()),
-                "must treat as recoverable: {phrase}"
-            );
-        }
-        for phrase in [
-            "permission denied for exec_command",
-            "verification is still pending",
-            "needs a user decision",
-        ] {
-            assert!(
-                !recoverable_status_recap_phrasing(&phrase.to_ascii_lowercase()),
-                "must not treat as recoverable budget phrasing: {phrase}"
-            );
-        }
-    }
-
-    #[test]
-    fn tracker_final_text_requires_user_input_vocabulary() {
-        assert!(tracker_final_text_requires_user_input("Step 1 done. Which branch should I use for step 2?"));
-        assert!(tracker_final_text_requires_user_input(
-            "## Status\nPlease confirm whether to use the stable schema."
-        ));
-        assert!(tracker_final_text_requires_user_input("Can you confirm the migration path before I edit."));
-        assert!(!tracker_final_text_requires_user_input(
-            "## Status\nNext we need your workspace path in CONFIG; patching the struct now."
-        ));
-        assert!(!tracker_final_text_requires_user_input("Blocked by wall-clock budget. Next step: read helpers.rs."));
-        assert!(!tracker_final_text_requires_user_input(""));
-    }
-
-    #[test]
-    fn test_completion_candidates() {
-        assert!(check_completion_candidate("The task is complete"));
-        assert!(check_completion_candidate("Revision 1: task is complete."));
-        assert!(check_completion_candidate("I have successfully completed the task."));
-        assert!(check_completion_candidate("Task done"));
-        assert!(check_completion_candidate("All done"));
-
-        // Negative cases
-        assert!(!check_completion_candidate("I will have the task done soon"));
-        assert!(!check_completion_candidate("Is the task done?"));
-        assert!(!check_completion_candidate("random text"));
-        assert!(!check_completion_candidate("The task is complete once verification finishes."));
-        assert!(!check_completion_candidate("All done. Verification pending."));
-        assert!(!check_completion_candidate("All done, but open questions remain."));
-    }
-
-    #[test]
-    fn subagent_markdown_contract_detected_as_complete() {
-        let contract = "## Summary\n- Background subprocess launched; PID 86065.\n\n## Facts\n- Script started at 2026-04-25T08:39:10Z.\n\n## Touched Files\n- None\n\n## Verification\n- Process confirmed.\n\n## Open Questions\n- None";
-        assert!(check_completion_candidate(contract));
-    }
-
-    #[test]
-    fn subagent_markdown_contract_with_crlf_detected_as_complete() {
-        let contract = "## Summary\r\n- Done.\r\n\r\n## Facts\r\n- Fact 1.\r\n";
-        assert!(check_completion_candidate(contract));
-    }
-
-    #[test]
-    fn subagent_markdown_contract_with_leading_whitespace_detected() {
-        let contract = "\n\n## Summary\n- item\n\n## Facts\n- fact\n";
-        assert!(check_completion_candidate(contract));
-    }
-
-    #[test]
-    fn document_with_only_summary_header_not_detected() {
-        let doc = "## Summary\n- This is a doc without a Facts section.\n";
-        assert!(!check_completion_candidate(doc));
-    }
-
-    #[test]
-    fn document_with_only_facts_header_not_detected() {
-        let doc = "## Facts\n- Fact without summary.\n";
-        assert!(!check_completion_candidate(doc));
-    }
-
-    #[test]
-    fn structured_contract_with_open_questions_is_not_complete() {
-        let doc = "## Summary\n- Work applied.\n\n## Facts\n- Fact.\n\n## Verification\n- Process confirmed.\n\n## Open Questions\n- Need to rerun the end-to-end flow.";
-        assert!(!check_completion_candidate(doc));
-    }
-
-    #[test]
-    fn structured_contract_with_unresolved_verification_is_not_complete() {
-        let doc = "## Summary\n- Work applied.\n\n## Facts\n- Fact.\n\n## Verification\n- Verification pending.\n\n## Open Questions\n- None";
-        assert!(!check_completion_candidate(doc));
-    }
-
-    #[test]
-    fn structured_contract_with_none_punctuation_is_complete() {
-        let doc = "## Summary\n- Work applied.\n\n## Facts\n- Fact.\n\n## Verification\n- Process confirmed.\n\n## Open Questions\n- None.";
-        assert!(check_completion_candidate(doc));
-    }
-
-    #[test]
-    fn response_loop_ignores_current_assistant_message() {
-        let repeated_response = "The task is complete";
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-        state.messages_mut().push(Message::assistant(repeated_response.to_string()));
-        let history = state.messages.clone();
-        state.push_warning("Existing warning");
-        state.consecutive_idle_turns = 3;
-
-        assert!(!check_for_response_loop(repeated_response, &mut state));
-        assert_eq!(state.warnings, ["Existing warning"]);
-        assert_eq!(state.consecutive_idle_turns, 3);
-        assert!(std::sync::Arc::ptr_eq(&history, &state.messages));
-    }
-
-    #[test]
-    fn response_loop_still_detects_prior_duplicate_assistant_message() {
-        let repeated_response = "The task is complete";
-        for prior_position in 0..2 {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            for position in 0..2 {
-                let text = if position == prior_position {
-                    repeated_response
-                } else {
-                    "A different earlier response"
-                };
-                state.messages_mut().push(Message::assistant(text.to_string()));
-            }
-            state.messages_mut().push(Message::assistant(repeated_response.to_string()));
-
-            assert!(check_for_response_loop(repeated_response, &mut state), "prior position {prior_position}");
-        }
-    }
-
-    #[test]
-    fn response_loop_equates_ascii_and_unicode_whitespace() {
-        for response in [
-            "The task is complete",
-            " \tThe\r\ntask\u{000b}is\u{000c}complete  ",
-            "\u{00a0}The\u{2003}task\u{2028}is\u{3000}complete\u{0085}",
-        ] {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            state
-                .messages_mut()
-                .push(Message::assistant("The\ttask  is\ncomplete".to_string()));
-            state.messages_mut().push(Message::assistant(response.to_string()));
-
-            assert!(check_for_response_loop(response, &mut state), "response: {response:?}");
-        }
-    }
-
-    #[test]
-    fn response_loop_equates_whitespace_only_responses() {
-        let response = " \t\n\r\u{2003}\u{3000}";
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-        state.messages_mut().push(Message::assistant("\n \t".to_string()));
-        state.messages_mut().push(Message::assistant(response.to_string()));
-
-        assert!(check_for_response_loop(response, &mut state));
-    }
-
-    #[test]
-    fn response_loop_rejects_different_word_sequences_without_mutating_state() {
-        for response in [
-            "The task complete is",
-            "the task is complete",
-            "The task is complete.",
-            "The task is",
-            "The task is complete now",
-            "Thetask is complete",
-            "The\u{200b}task is complete",
-        ] {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            state
-                .messages_mut()
-                .push(Message::assistant("The task is complete".to_string()));
-            state.messages_mut().push(Message::assistant(response.to_string()));
-            let history = state.messages.clone();
-            state.push_warning("Existing warning");
-            state.consecutive_idle_turns = 3;
-
-            assert!(!check_for_response_loop(response, &mut state), "response: {response:?}");
-            assert_eq!(state.warnings, ["Existing warning"]);
-            assert_eq!(state.consecutive_idle_turns, 3);
-            assert!(std::sync::Arc::ptr_eq(&history, &state.messages));
-        }
-    }
-
-    #[test]
-    fn response_loop_ignores_duplicates_outside_prior_assistant_window() {
-        let response = "The task is complete";
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-        for text in [
-            response,
-            "Second older response",
-            "Most recent prior response",
-            response,
-        ] {
-            state.messages_mut().push(Message::assistant(text.to_string()));
-        }
-        let history = state.messages.clone();
-
-        assert!(!check_for_response_loop(response, &mut state));
-        assert!(state.warnings.is_empty());
-        assert_eq!(state.consecutive_idle_turns, 0);
-        assert!(std::sync::Arc::ptr_eq(&history, &state.messages));
-    }
-
-    #[test]
-    fn response_loop_filters_interleaved_user_and_tool_messages_before_windowing() {
-        let response = "The task is complete";
-        for prior_response in [response, "An unrelated prior response"] {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            state.messages_mut().extend([
-                Message::assistant(prior_response.to_string()),
-                Message::user(response.to_string()),
-                Message::tool_response("older-call".to_string(), response.to_string()),
-                Message::assistant("Another prior response".to_string()),
-                Message::user(response.to_string()),
-                Message::tool_response("recent-call".to_string(), response.to_string()),
-                Message::assistant(response.to_string()),
-                Message::user(response.to_string()),
-                Message::tool_response("latest-call".to_string(), response.to_string()),
-            ]);
-
-            assert_eq!(check_for_response_loop(response, &mut state), prior_response == response);
-        }
-    }
-
-    #[test]
-    fn response_loop_preserves_ten_byte_cutoff() {
-        for response in ["123456789", "éééé", "1234567890", "ééééé"] {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            state.messages_mut().push(Message::assistant(response.to_string()));
-            state.messages_mut().push(Message::assistant(response.to_string()));
-
-            let expected = matches!(response, "1234567890" | "ééééé");
-            assert_eq!(check_for_response_loop(response, &mut state), expected, "response: {response:?}");
-            assert_eq!(state.warnings.len(), usize::from(expected));
-            assert_eq!(state.consecutive_idle_turns, usize::from(expected));
-        }
-    }
-
-    #[test]
-    fn response_loop_preserves_multipart_text_concatenation() {
-        for response in ["The task is complete", "The ta sk is complete"] {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            state.messages_mut().push(Message::assistant_with_parts(vec![
-                ContentPart::Text { text: "The ta".to_string() },
-                ContentPart::Text { text: "sk\tis complete".to_string() },
-            ]));
-            state.messages_mut().push(Message::assistant(response.to_string()));
-            let history = state.messages.clone();
-
-            assert_eq!(check_for_response_loop(response, &mut state), response == "The task is complete");
-            assert!(std::sync::Arc::ptr_eq(&history, &state.messages));
-        }
-    }
-
-    #[test]
-    fn response_loop_preserves_warning_and_saturating_idle_counter() {
-        let response = "The task is complete";
-        for initial_idle_turns in [3, usize::MAX] {
-            let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
-            state.messages_mut().push(Message::assistant(response.to_string()));
-            state.messages_mut().push(Message::assistant(response.to_string()));
-            let history = state.messages.clone();
-            state.push_warning("Existing warning");
-            state.consecutive_idle_turns = initial_idle_turns;
-
-            assert!(check_for_response_loop(response, &mut state));
-            assert_eq!(state.consecutive_idle_turns, if initial_idle_turns == 3 { 4 } else { usize::MAX });
-            assert_eq!(
-                state.warnings,
-                [
-                    "Existing warning",
-                    "Repetitive assistant response detected. Breaking potential loop."
-                ]
-            );
-            assert!(std::sync::Arc::ptr_eq(&history, &state.messages));
-        }
-    }
-}
+mod tests;

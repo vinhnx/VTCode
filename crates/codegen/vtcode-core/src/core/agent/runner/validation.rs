@@ -91,7 +91,12 @@ impl AgentRunner {
         // e.g. local models). An intentionally empty allowlist ("no tools
         // allowed") and permission-denial collapses are left untouched, and
         // execution dispatch keeps enforcing the allowlist at call time.
-        if exposed_definitions.is_empty()
+        // Always-available workflow tools (e.g. `agent`) never count toward
+        // the advertised execution catalog for this check: a stale allowlist
+        // that leaves only control-plane tools behind is still drift.
+        if exposed_definitions
+            .iter()
+            .all(|tool| crate::config::constants::tools::is_workflow_coordination_tool(tool.function_name()))
             && !definitions.is_empty()
             && let Some(allowlist) = full_auto_allowlist.as_ref()
             && !allowlist.is_empty()

@@ -524,3 +524,38 @@ fn subagent_result_gate_covers_the_canonical_agent_tool() {
     }
     assert!(!is_subagent_tool(tools::READ_FILE));
 }
+
+fn task_results(
+    summary: &str,
+    final_answer: Option<&str>,
+    outcome: TaskOutcome,
+) -> crate::core::agent::task::TaskResults {
+    serde_json::from_value(serde_json::json!({
+        "summary": summary,
+        "final_answer": final_answer,
+        "outcome": outcome,
+        "turns_executed": 3,
+        "total_duration_ms": 10,
+    }))
+    .expect("task results")
+}
+
+#[test]
+fn child_handoff_prefers_the_answer_over_the_run_report() {
+    // Live exec audit: `wait` returned "Task: ... Turns: 3 used ... Cache: ..."
+    // and the parent never saw the package name the explorer found.
+    let report = "Task: Subagent explorer\nTurns: 3 used / 30 max\nOutcome Code: success";
+    let answer = "The package name is `vtcode`.";
+
+    let with_answer = task_results(report, Some(answer), TaskOutcome::Success);
+    assert_eq!(controller_child_loop::child_handoff_text(&with_answer), answer);
+
+    let no_answer = task_results(report, None, TaskOutcome::Success);
+    assert_eq!(controller_child_loop::child_handoff_text(&no_answer), report);
+
+    let blank_answer = task_results(report, Some("  "), TaskOutcome::Success);
+    assert_eq!(controller_child_loop::child_handoff_text(&blank_answer), report);
+
+    let nothing = task_results(" ", None, TaskOutcome::StoppedNoAction);
+    assert_eq!(controller_child_loop::child_handoff_text(&nothing), TaskOutcome::StoppedNoAction.description());
+}

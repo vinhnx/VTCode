@@ -106,6 +106,16 @@ impl SubagentController {
         if !self.config.vt_cfg.subagents.background.enabled {
             bail!("Background subagents are disabled by configuration");
         }
+        // A managed background subprocess runs in its own process and cannot
+        // inherit the parent's tool ceiling, so fail closed instead of letting
+        // it escape the parent's full-auto allow-list. This is the only
+        // model-initiated launch; toggle, auto-restore, and crash restart act
+        // on records the user enabled and stay outside the ceiling.
+        if self.parent_tool_ceiling().await.is_active() {
+            bail!(
+                "spawn_background_subprocess is unavailable while a full-auto allow-list restricts this session; use action='spawn' for a delegated child capped to the same tools"
+            );
+        }
 
         let mut request = request;
         let delegation = self

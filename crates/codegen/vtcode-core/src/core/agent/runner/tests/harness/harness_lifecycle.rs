@@ -398,3 +398,113 @@ async fn smoke_lifecycle_preserves_dirty_user_file_and_verifies_after_cleanup() 
             .contains("comparing against the pre-task baseline")
     );
 }
+
+#[tokio::test]
+async fn planner_failure_falls_back_instead_of_aborting_the_run() {
+    // A reasoning model can exhaust the planner's output budget twice (or
+    // return unparseable JSON). Every planner field already has a fallback,
+    // so the run must continue rather than fail before the first build turn.
+    let temp = TempDir::new().expect("tempdir");
+    let workspace = workspace_root(&temp);
+
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-planner-fallback")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.to_string()]).await;
+    let truncated = LLMResponse {
+        content: Some("{\"spec_markdown\": \"# Spec".to_string()),
+        model: "gpt-5-codex".to_string(),
+        finish_reason: FinishReason::Length,
+        ..Default::default()
+    };
+    let mut provider = RoleQueuedProvider::new();
+    provider
+        .planner(truncated.clone())
+        .planner(truncated)
+        .build(tool_call_response(
+            tools::TASK_TRACKER,
+            json!({ "action": "update", "index": 1, "status": "completed" }),
+        ))
+        .build(text_response("The task is complete."));
+    let recorded = provider.clone();
+    runner.provider_client = Box::new(provider);
+
+    let result = Box::pin(runner.execute_task(&task("Planner fallback", "exec-task"), &[]))
+        .await
+        .expect("planner failure must not abort the run");
+
+    assert_eq!(result.outcome, TaskOutcome::Success);
+    let planner_calls = recorded
+        .recorded_requests()
+        .iter()
+        .filter(|request| harness_role_of(request) == HarnessRole::Planner)
+        .count();
+    assert_eq!(planner_calls, 2, "planner retries once on truncation, then falls back");
+    assert!(workspace.join(".vtcode/tasks/current_spec.md").exists(), "fallback spec is written");
+    assert!(workspace.join(".vtcode/tasks/current_task.md").exists(), "fallback tracker is seeded");
+
+    let completed = result
+        .thread_events
+        .iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ItemCompleted(ItemCompletedEvent { item }) => match &item.details {
+                ThreadItemDetails::Harness(harness) if harness.event == HarnessEventKind::PlanningCompleted => {
+                    harness.message.clone()
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(completed.len(), 1);
+    assert!(
+        completed[0].contains("planner unavailable") && completed[0].contains("truncated after one retry"),
+        "the fallback reason keeps the full error chain: {}",
+        completed[0]
+    );
+}
+
+#[tokio::test]
+async fn truncated_planner_retry_gets_a_larger_output_budget() {
+    // Reasoning models count thinking against `max_completion_tokens`: the
+    // live Meta planner hit `Length` twice at the same 4096 budget. The retry
+    // doubles the budget so the JSON itself can fit.
+    let temp = TempDir::new().expect("tempdir");
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-planner-retry-budget")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.to_string()]).await;
+    let mut provider = RoleQueuedProvider::new();
+    provider
+        .planner(LLMResponse {
+            content: Some("{\"spec_markdown\": \"# Spec".to_string()),
+            model: "gpt-5-codex".to_string(),
+            finish_reason: FinishReason::Length,
+            ..Default::default()
+        })
+        .planner(json_response(planner_response_json("pwd")))
+        .build(tool_call_response(
+            tools::TASK_TRACKER,
+            json!({ "action": "update", "index": 1, "status": "completed" }),
+        ))
+        .build(text_response("The task is complete."));
+    let recorded = provider.clone();
+    runner.provider_client = Box::new(provider);
+
+    let result = Box::pin(runner.execute_task(&task("Planner retry budget", "exec-task"), &[]))
+        .await
+        .expect("task result");
+
+    assert_eq!(result.outcome, TaskOutcome::Success);
+    let planner_budgets: Vec<Option<u32>> = recorded
+        .recorded_requests()
+        .iter()
+        .filter(|request| harness_role_of(request) == HarnessRole::Planner)
+        .map(|request| request.max_tokens)
+        .collect();
+    assert_eq!(planner_budgets, vec![Some(4096), Some(8192)]);
+    assert!(
+        recorded
+            .recorded_requests()
+            .iter()
+            .filter(|request| harness_role_of(request) == HarnessRole::Planner)
+            .all(|request| request.reasoning_effort.is_none()),
+        "routes without configurable reasoning effort never receive one"
+    );
+}

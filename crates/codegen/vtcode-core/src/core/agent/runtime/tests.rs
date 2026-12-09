@@ -904,3 +904,27 @@ async fn unapplied_follow_ups_are_handed_back_oldest_first_and_in_flight_stays()
     assert!(!runtime.has_pending_follow_up_inputs());
     assert!(runtime.take_unapplied_follow_up_texts().is_empty(), "hand-back is exactly once");
 }
+
+#[tokio::test]
+async fn user_follow_up_starts_a_new_idle_stretch_but_synthetic_does_not() {
+    // A user message deserves its own idle budget and final-answer
+    // assessment; a runtime nudge must not reset them, or nags never end.
+    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut runtime = AgentRuntime::new(state, None, None);
+    runtime.state.consecutive_idle_turns = 2;
+    runtime.state.idle_completion_assessed = true;
+
+    runtime
+        .try_queue_synthetic_follow_up_input("keep going".to_string())
+        .expect("synthetic follow-up should queue");
+    assert_eq!(runtime.run_until_idle().as_deref(), Some("keep going"));
+    assert_eq!(runtime.state.consecutive_idle_turns, 2);
+    assert!(runtime.state.idle_completion_assessed);
+
+    runtime
+        .try_queue_follow_up_input("new question".to_string())
+        .expect("user follow-up should queue");
+    assert_eq!(runtime.run_until_idle().as_deref(), Some("new question"));
+    assert_eq!(runtime.state.consecutive_idle_turns, 0);
+    assert!(!runtime.state.idle_completion_assessed);
+}

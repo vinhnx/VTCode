@@ -83,7 +83,17 @@ impl AgentRunner {
             None,
         );
 
-        let planner_response = self.request_planner_response(task).await?;
+        // The planner only enriches the run: every field below has a
+        // deterministic fallback. A truncated, unparseable, or failed planner
+        // call must not abort a task before its first build turn.
+        let (planner_response, fallback_reason) = match self.request_planner_response(task).await {
+            Ok(response) => (response, None),
+            Err(error) => {
+                let reason = format!("{error:#}");
+                tracing::warn!(error = %reason, "harness planner unavailable; using fallback spec and tracker");
+                (PlannerResponse::default(), Some(reason))
+            }
+        };
         let spec_markdown = planner_response
             .spec_markdown
             .filter(|value| !value.trim().is_empty())
@@ -123,11 +133,14 @@ impl AgentRunner {
         event_recorder.harness_event(
             HarnessEventKind::PlanningCompleted,
             Some(format!(
-                "Planner wrote {}, {}, {}, and seeded {}.",
+                "Planner wrote {}, {}, {}, and seeded {}.{}",
                 spec_path.display(),
                 contract_path.display(),
                 feature_list_path.display(),
-                tracker_path.display()
+                tracker_path.display(),
+                fallback_reason
+                    .map(|reason| format!(" Used fallbacks: planner unavailable ({reason})."))
+                    .unwrap_or_default()
             )),
             None,
             Some(spec_path.display().to_string()),
@@ -352,10 +365,22 @@ impl AgentRunner {
             std::sync::Arc::make_mut(&mut request.messages).push(Message::user(
                 "The structured response exceeded its output budget. Return one concise, complete JSON object satisfying the original field types. Keep every required field and score; shorten summaries and details instead of repeating the contract. No tools, prose, or Markdown.".into(),
             ));
+            // Reasoning models count thinking against the completion budget,
+            // so asking for shorter JSON alone can truncate again: give the
+            // retry room, and a light reasoning budget where the route takes
+            // one. First attempts keep the default reasoning.
+            let model_output_cap =
+                crate::config::models::model_catalog_entry(self.provider_client.name(), &request.model)
+                    .and_then(|entry| entry.max_output_tokens());
+            let retry_max_tokens = structured_retry_max_tokens(max_tokens, model_output_cap);
+            request.max_tokens = Some(retry_max_tokens);
+            if self.provider_client.supports_reasoning_effort(&request.model) {
+                request.reasoning_effort = Some(crate::config::types::ReasoningEffortLevel::Low);
+            }
             response = self.provider_client.generate(request).await.context(request_label)?;
             if response.finish_reason == FinishReason::Length {
                 return Err(Error::msg(format!(
-                    "structured response truncated after one retry (output limit {max_tokens})"
+                    "structured response truncated after one retry (output limits {max_tokens} then {retry_max_tokens})"
                 )))
                 .context(parse_label);
             }
@@ -753,6 +778,14 @@ fn format_verification_results(results: &[VerificationResult]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Output budget for the one structured-response retry: double the first
+/// attempt, but never past the model's documented output cap (a provider
+/// rejects an over-cap `max_tokens` outright) nor below the first attempt.
+fn structured_retry_max_tokens(max_tokens: u32, model_output_cap: Option<usize>) -> u32 {
+    let doubled = max_tokens.saturating_mul(2);
+    model_output_cap.map_or(doubled, |cap| doubled.min(u32::try_from(cap).unwrap_or(u32::MAX)).max(max_tokens))
 }
 
 #[cfg(test)]

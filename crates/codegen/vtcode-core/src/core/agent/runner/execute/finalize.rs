@@ -244,7 +244,7 @@ impl AgentRunner {
             AgentSessionState::new(self.session_id.clone(), self.max_turns, max_context_tokens),
         );
 
-        Ok((state.into_results(summary, thread_events, total_duration_ms), steering_receiver))
+        Ok((state.into_results(summary, final_answer, thread_events, total_duration_ms), steering_receiver))
     }
 }
 

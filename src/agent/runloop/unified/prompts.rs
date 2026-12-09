@@ -82,7 +82,7 @@ pub(crate) async fn read_system_prompt(
             usize::try_from(remaining_budget.saturating_mul(vtcode_commons::tokens::CHARS_PER_TOKEN as u64))
                 .unwrap_or(usize::MAX);
         let section = roster.render(max_chars);
-        prompt.push_str("\n\n");
+        prompt.push_str(subagent_section::SECTION_SEPARATOR);
         prompt.push_str(section.ordinary());
         section
     });

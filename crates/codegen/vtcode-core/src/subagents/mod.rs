@@ -12,6 +12,7 @@ pub mod matrix;
 mod messaging;
 mod model;
 mod prompt;
+mod tool_ceiling;
 mod types;
 
 // ─── Re-exports ─────────────────────────────────────────────────────────────
@@ -330,6 +331,7 @@ impl SubagentController {
                 children: std::collections::BTreeMap::new(),
                 background_children,
                 background_completion_identities: VecDeque::new(),
+                parent_tool_ceiling: tool_ceiling::ParentToolCeiling::default(),
             })),
             shutdown_requested: Arc::new(AtomicBool::new(false)),
             closing: Arc::new(AtomicBool::new(false)),
@@ -376,6 +378,22 @@ impl SubagentController {
     pub async fn set_parent_messages(&self, messages: &[Message]) {
         let cloned = messages.to_vec();
         self.state.write().await.parent_messages = cloned;
+    }
+
+    /// Caps delegated children to the parent registry's live full-auto
+    /// allow-list (`None` when the registry enforces no allow-list).
+    pub async fn set_runtime_tool_ceiling(&self, allowlist: Option<Vec<String>>) {
+        self.state.write().await.parent_tool_ceiling.set_runtime(allowlist);
+    }
+
+    /// Caps delegated children to the interactive Auto primary agent's
+    /// full-auto allow-list (`None` when the active agent applies none).
+    pub async fn set_primary_agent_tool_ceiling(&self, allowlist: Option<Vec<String>>) {
+        self.state.write().await.parent_tool_ceiling.set_primary_agent(allowlist);
+    }
+
+    pub(crate) async fn parent_tool_ceiling(&self) -> tool_ceiling::ParentToolCeiling {
+        self.state.read().await.parent_tool_ceiling.clone()
     }
 
     /// Parses the current user input to extract explicit agent mentions and delegation signals.

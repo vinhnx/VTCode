@@ -465,6 +465,16 @@ impl ToolPolicyGateway {
         })
     }
 
+    /// Full-auto allow-list that bounds delegated children. `None` when no
+    /// allow-list is enforced or it came from the `*` wildcard: a wildcard
+    /// means unrestricted, not "the catalog as it was at enable time".
+    pub async fn delegation_tool_ceiling(&self) -> Option<Vec<String>> {
+        if self.full_auto_catalogue_config.lock().await.is_some() {
+            return None;
+        }
+        self.current_full_auto_allowlist().await
+    }
+
     pub async fn is_allowed_in_full_auto(&self, name: &str) -> bool {
         if tools::is_workflow_coordination_tool(name) {
             return true;
@@ -614,7 +624,16 @@ impl ToolPolicyGateway {
     }
 
     pub async fn should_execute_tool(&self, name: &str) -> Result<ToolExecutionDecision> {
+        let full_auto_workflow_tool =
+            tools::is_workflow_coordination_tool(name) && self.full_auto_allowlist.lock().await.is_some();
         if let Some(policy_manager) = self.tool_policy.lock().await.as_mut() {
+            // Full-auto exempts workflow-coordination tools from the
+            // allow-list; they must not then fall to an unanswerable Prompt
+            // (headless runs have no permission handler). `agent` children are
+            // capped by the parent tool ceiling. An explicit Deny still wins.
+            if full_auto_workflow_tool && policy_manager.get_policy(name) != ToolPolicy::Deny {
+                return Ok(ToolExecutionDecision::Allowed);
+            }
             policy_manager.should_execute_tool(name).await
         } else {
             Ok(ToolExecutionDecision::Allowed)

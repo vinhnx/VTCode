@@ -7,7 +7,10 @@ use serde::Deserialize;
 use serde::Deserializer;
 
 /// Structured response from the planner LLM.
-#[derive(Debug, Deserialize)]
+///
+/// `Default` is the planner-unavailable fallback: every field is optional and
+/// `run_planner_phase` derives spec, contract, tracker, and feature list.
+#[derive(Debug, Default, Deserialize)]
 pub(super) struct PlannerResponse {
     #[serde(alias = "execution_spec", deserialize_with = "deserialize_string_or_object")]
     pub(super) spec_markdown: Option<String>,

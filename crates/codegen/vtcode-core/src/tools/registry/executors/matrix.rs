@@ -54,6 +54,9 @@ impl ToolRegistry {
                 "matrix control requires selected coordinator role"
             );
             let controller = self.subagent_controller().context("matrix requires a subagent controller")?;
+            // Matrix workers are delegated children too: refresh the same
+            // parent tool ceiling `agent` calls use before any worker starts.
+            controller.set_runtime_tool_ceiling(self.delegation_tool_ceiling().await).await;
             controller.matrix_control(args).await
         })
     }

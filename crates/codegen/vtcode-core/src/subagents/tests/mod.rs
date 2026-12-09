@@ -247,6 +247,7 @@ mod capacity_nesting;
 mod child_config;
 mod child_tools;
 mod model_resolution;
+mod parent_tool_ceiling;
 mod progress_checkpoint;
 mod send_input;
 mod shutdown_resume;

@@ -15,7 +15,9 @@ use super::super::continuation::{
     tracker_incomplete_continue_prompt, tracker_status_force_continue_eligible,
 };
 use crate::config::constants::tools;
-use crate::core::agent::completion::{check_completion_candidate, check_for_response_loop};
+use crate::core::agent::completion::{
+    check_completion_candidate, check_for_response_loop, idle_reply_is_answer, is_repeated_response,
+};
 use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::runtime::AgentRuntime;
 use crate::core::agent::task::{Task, TaskOutcome};
@@ -89,7 +91,15 @@ impl AgentRunner {
         {
             // A validated persisted plan may repeat a previously truncated draft.
             // Its successful repair is progress, even when the public text matches.
-            if planning_recovery.outcome != PlanningOutcome::AwaitingApproval
+            let repeated_reply = planning_recovery.outcome != PlanningOutcome::AwaitingApproval
+                && is_repeated_response(response.content_text(), &runtime.state);
+            let reply_is_answer = idle_reply_is_answer(response.content_text());
+            // A restated answer is usually the model repeating itself because
+            // nothing accepted it: assess it once (below) and only stop as a
+            // loop if it repeats after that. A restated non-answer (question,
+            // stuck report, preamble) is never assessed, so it loops at once.
+            if repeated_reply
+                && (runtime.state.idle_completion_assessed || !reply_is_answer)
                 && check_for_response_loop(response.content_text(), &mut runtime.state)
             {
                 self.record_diagnostic(
@@ -109,7 +119,21 @@ impl AgentRunner {
                 return Ok(CompletionGateFlow::Break);
             }
 
+            // The last reply an idle stretch allows, or a restated one, may be
+            // the model's answer even without a completion phrase: assess it
+            // once. `idle_reply_is_answer` keeps questions, unresolved work,
+            // stuck reports, and safety handoffs out, because an assessment
+            // that skips continuation (no adopted tracker, continuation off)
+            // accepts the reply as success without further gates.
+            let idle_limit = self.config().agent.idle_turn_limit;
+            let final_idle_reply = !runtime.state.idle_completion_assessed
+                && (repeated_reply || runtime.state.consecutive_idle_turns.saturating_add(1) >= idle_limit)
+                && reply_is_answer;
+            if final_idle_reply {
+                runtime.state.idle_completion_assessed = true;
+            }
             if final_post
+                || final_idle_reply
                 || (self.tool_registry.is_planning_active()
                     && matches!(response.finish_reason, crate::llm::provider::FinishReason::Stop))
                 || check_completion_candidate(response.content_text())
@@ -269,7 +293,6 @@ impl AgentRunner {
                 // scaffold or invent a pending verify step under
                 // ContinuationPolicy::All.
                 let tracker_auto_continue = self.config().agent.harness.continuation.auto_continue_tracker;
-                let idle_limit = self.config().agent.idle_turn_limit;
                 let idle_limit_hit = runtime.state.consecutive_idle_turns >= idle_limit;
                 let asks_user = response.content_text().contains('?');
                 if tracker_auto_continue && !idle_limit_hit && !asks_user {
@@ -296,8 +319,11 @@ impl AgentRunner {
                                     style("[TRACKER CONTINUE]").yellow().bold(),
                                     reason
                                 ));
+                                // Not a forced continuation: the loop continues
+                                // while turns remain, and a nag must still count
+                                // as an idle turn or `idle_limit_hit` above can
+                                // never bound it.
                                 runtime.state.add_synthetic_user_message(prompt);
-                                *forced_continuation = true;
                             }
                         }
                     }

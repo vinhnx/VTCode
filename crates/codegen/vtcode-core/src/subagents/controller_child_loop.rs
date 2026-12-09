@@ -378,8 +378,20 @@ impl SubagentController {
         // creation failed the child keeps the non-nested toolset even though
         // its config deny-list may omit the delegation tools.
         let nested_tools_enabled = allow_nested_delegation && child_controller.is_some();
-        let filtered_tools =
+        let mut filtered_tools =
             filter_child_tools(&spec, runner.build_universal_tools().await?, spec.is_read_only(), nested_tools_enabled);
+        // Delegation never widens the parent's blast radius: cap the child to
+        // the parent's full-auto allow-list(s) before the toolset is both
+        // advertised (override) and admitted (child full-auto allow-list).
+        let dropped_tools = self.parent_tool_ceiling().await.retain_permitted(&mut filtered_tools);
+        if !dropped_tools.is_empty() {
+            tracing::debug!(
+                child_id,
+                agent = %spec.name,
+                dropped_tools = ?dropped_tools,
+                "Capped child toolset to the parent full-auto allow-list"
+            );
+        }
         let allowed_tools = filtered_tools
             .iter()
             .map(|tool| tool.function_name().to_string())
@@ -415,14 +427,23 @@ impl SubagentController {
 
         Ok(ChildRunResult {
             messages,
-            summary: if results.summary.trim().is_empty() {
-                results.outcome.description()
-            } else {
-                results.summary.clone()
-            },
+            summary: child_handoff_text(&results),
             outcome: results.outcome,
             transcript_path,
             undelivered_inputs,
         })
     }
+}
+
+/// Text a finished child hands to its parent through `wait` and the record
+/// summary: the child's own closing answer first. The bookkeeping run report
+/// (turns, model, cache stats) carries no findings, so it is only a fallback
+/// for runs that ended without an answer, then the outcome description.
+pub(super) fn child_handoff_text(results: &crate::core::agent::task::TaskResults) -> String {
+    [results.final_answer.as_deref(), Some(results.summary.as_str())]
+        .into_iter()
+        .flatten()
+        .find(|text| !text.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| results.outcome.description())
 }

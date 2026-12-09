@@ -604,6 +604,8 @@ pub struct ControllerState {
     pub(crate) children: BTreeMap<String, ChildRecord>,
     pub(crate) background_children: BTreeMap<String, BackgroundRecord>,
     pub(crate) background_completion_identities: VecDeque<String>,
+    /// Parent allow-lists every delegated child's toolset is capped to.
+    pub(crate) parent_tool_ceiling: super::tool_ceiling::ParentToolCeiling,
 }
 
 // ─── Child Run Result ───────────────────────────────────────────────────────

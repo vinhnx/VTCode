@@ -131,7 +131,12 @@ async fn gateway_with_full_auto_allowlist(allowed: &[String]) -> ToolPolicyGatew
 async fn workflow_coordination_tools_stay_allowed_outside_the_full_auto_allow_list() {
     let gateway = gateway_with_full_auto_allowlist(&[tools::EXEC_COMMAND.to_string()]).await;
 
-    for tool in [tools::TASK_TRACKER, tools::START_PLANNING, tools::REQUEST_USER_INPUT] {
+    for tool in [
+        tools::TASK_TRACKER,
+        tools::START_PLANNING,
+        tools::REQUEST_USER_INPUT,
+        tools::AGENT,
+    ] {
         assert!(gateway.is_allowed_in_full_auto(tool).await, "{tool} must bypass the allow-list");
         assert!(!gateway.is_denied_in_full_auto(tool).await, "{tool} must not read as denied");
     }
@@ -167,6 +172,51 @@ async fn evaluate_tool_policy_does_not_deny_workflow_tools_outside_the_allow_lis
         matches!(decision, ToolPermissionDecision::Deny),
         "non-workflow tools must stay denied outside the allow-list"
     );
+}
+
+async fn headless_gateway_with_policy_file() -> (tempfile::TempDir, ToolPolicyGateway) {
+    let temp = tempfile::tempdir().expect("temp workspace");
+    let config_path = temp.path().join("tool-policy.json");
+    std::fs::write(&config_path, serde_json::to_vec_pretty(&ToolPolicyConfig::default()).expect("policy config json"))
+        .expect("policy config file");
+    let manager = ToolPolicyManager::new_with_config_path(config_path)
+        .await
+        .expect("policy manager");
+    (temp, ToolPolicyGateway::with_policy_manager(manager))
+}
+
+#[tokio::test]
+async fn full_auto_executes_workflow_tools_without_a_permission_handler() {
+    // Headless exec has no permission handler, so a Prompt-default tool is
+    // denied. `agent` has no persisted policy entry, which made delegation
+    // fail in `vtcode exec` even though the allow-list exempts it.
+    let (_temp, gateway) = headless_gateway_with_policy_file().await;
+    gateway
+        .enable_full_auto_permission(&[tools::EXEC_COMMAND.to_string()], &[], full_auto_session_config())
+        .await;
+
+    let decision = gateway.should_execute_tool(tools::AGENT).await.expect("agent decision");
+    assert!(decision.is_allowed(), "full-auto must run the exempt agent tool");
+
+    let decision = gateway.should_execute_tool(tools::WEB_FETCH).await.expect("web_fetch decision");
+    assert!(!decision.is_allowed(), "non-workflow Prompt tools stay denied without a handler");
+
+    gateway
+        .set_tool_policy(tools::AGENT, ToolPolicy::Deny)
+        .await
+        .expect("deny agent");
+    let decision = gateway.should_execute_tool(tools::AGENT).await.expect("agent decision");
+    assert!(!decision.is_allowed(), "an explicit Deny still wins in full-auto");
+}
+
+#[tokio::test]
+async fn workflow_tools_keep_their_prompt_outside_full_auto() {
+    // Interactive sessions keep the spawn approval: without a full-auto
+    // allow-list the Prompt default still routes to the permission handler.
+    let (_temp, gateway) = headless_gateway_with_policy_file().await;
+
+    let decision = gateway.should_execute_tool(tools::AGENT).await.expect("agent decision");
+    assert!(!decision.is_allowed(), "no handler and no full-auto means no silent spawn");
 }
 
 #[tokio::test]

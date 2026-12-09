@@ -72,7 +72,33 @@ impl SubagentPromptSection {
             prompt.replace_range(start..start + from.len(), to);
         }
     }
+
+    /// Drop whichever variant `prompt` carries, with the paragraph separator
+    /// it was appended with. Used when the turn's shaped tools omit `agent`
+    /// (a permission deny, primary-agent tool policy, or a tool-less turn),
+    /// so the prompt never advertises delegation the model cannot perform.
+    /// Idempotent; a prompt carrying neither variant is unchanged.
+    pub(crate) fn remove(&self, prompt: &mut String) {
+        for variant in [&self.ordinary, &self.coordinator] {
+            let Some(start) = prompt.find(variant.as_str()) else {
+                continue;
+            };
+            let start = if prompt[..start].ends_with(SECTION_SEPARATOR) {
+                start - SECTION_SEPARATOR.len()
+            } else {
+                start
+            };
+            let end = prompt[start..]
+                .find(variant.as_str())
+                .map_or(start, |offset| start + offset + variant.len());
+            prompt.replace_range(start..end, "");
+            return;
+        }
+    }
 }
+
+/// Separator the section is appended to the base prompt with.
+pub(crate) const SECTION_SEPARATOR: &str = "\n\n";
 
 impl SubagentRoster {
     /// Roster for the root thread, or `None` when it cannot delegate at all
@@ -379,6 +405,28 @@ mod tests {
 
         let mut unrelated = "# Base without a roster".to_owned();
         section.apply_role(&mut unrelated, true);
+        assert_eq!(unrelated, "# Base without a roster");
+    }
+
+    #[test]
+    fn remove_drops_either_variant_with_its_separator() {
+        let roster = SubagentRoster::for_root(builtin_entries(), &limits(3, 1, true)).expect("roster");
+        let section = roster.render(usize::MAX);
+        let head = "# Base\n\nEffective runtime state.";
+        let tail = "\n\n## Coordinator Role\nasymmetric tail";
+        let without = format!("{head}{tail}");
+
+        for coordinator_active in [false, true] {
+            let mut prompt = format!("{head}{SECTION_SEPARATOR}{}{tail}", section.ordinary());
+            section.apply_role(&mut prompt, coordinator_active);
+            section.remove(&mut prompt);
+            assert_eq!(prompt, without, "coordinator_active={coordinator_active}");
+            section.remove(&mut prompt);
+            assert_eq!(prompt, without, "remove must be idempotent");
+        }
+
+        let mut unrelated = "# Base without a roster".to_owned();
+        section.remove(&mut unrelated);
         assert_eq!(unrelated, "# Base without a roster");
     }
 }

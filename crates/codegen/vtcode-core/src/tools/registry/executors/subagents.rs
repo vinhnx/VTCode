@@ -54,6 +54,9 @@ impl ToolRegistry {
         Fut: Future<Output = Result<Response>>,
     {
         let controller = self.require_subagent_controller()?;
+        // Refresh the child tool ceiling from this registry's live full-auto
+        // allow-list on every delegation call, so children never outgrow it.
+        controller.set_runtime_tool_ceiling(self.delegation_tool_ceiling().await).await;
         let response = executor(controller).await?;
         Ok(self.sanitize_subagent_response(json!(response)))
     }

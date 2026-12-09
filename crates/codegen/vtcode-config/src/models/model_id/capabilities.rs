@@ -41,6 +41,14 @@ pub struct ModelCatalogEntry {
     pub pricing: ModelPricing,
 }
 
+impl ModelCatalogEntry {
+    /// The model's documented output-token ceiling, when the catalog has one.
+    #[must_use]
+    pub fn max_output_tokens(&self) -> Option<usize> {
+        self.max_output_tokens
+    }
+}
+
 fn catalog_provider_key(provider: &str) -> &str {
     if provider.eq_ignore_ascii_case("google") || provider.eq_ignore_ascii_case("gemini") {
         "gemini"

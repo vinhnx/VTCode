@@ -97,6 +97,7 @@ fn default_full_auto_allowed_tools() -> Vec<String> {
         tools::TASK_TRACKER.to_string(),
         tools::START_PLANNING.to_string(),
         tools::REQUEST_USER_INPUT.to_string(),
+        tools::AGENT.to_string(),
     ]
 }
 

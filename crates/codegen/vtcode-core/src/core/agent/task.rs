@@ -286,6 +286,11 @@ pub struct TaskResults {
     pub executed_commands: Vec<String>,
     /// Natural-language summary of the run assembled by the agent.
     pub summary: String,
+    /// The model's own closing answer when the run ended on one (a successful
+    /// task or a post-loop synthesis). `summary` stays the bookkeeping run
+    /// report; delegated children hand this answer to their parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_answer: Option<String>,
     /// Provider stop reason associated with the last model turn, when available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<String>,

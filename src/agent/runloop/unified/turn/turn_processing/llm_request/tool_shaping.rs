@@ -41,6 +41,24 @@ pub(super) fn apply_primary_agent_policy_to_tool_snapshot(
     )
 }
 
+/// The `[automation.full_auto].allowed_tools` list the active primary agent
+/// enforces at advertisement time: only `PermissionDefault::Auto` agents with
+/// full-auto enabled and no `*` wildcard apply it, so interactive `auto`
+/// matches the `--full-auto` CLI blast radius. Also caps delegated children.
+pub(super) fn auto_agent_full_auto_allowlist<'a>(
+    active_primary_agent: &ActivePrimaryAgent,
+    vt_cfg: Option<&'a vtcode_core::config::loader::VTCodeConfig>,
+) -> Option<&'a [String]> {
+    use vtcode_config::core::permissions::PermissionDefault;
+
+    let cfg = vt_cfg?;
+    let full_auto = &cfg.automation.full_auto;
+    (active_primary_agent.permissions.default == PermissionDefault::Auto
+        && full_auto.enabled
+        && !full_auto.allowed_tools.iter().any(|tool| tool == tool_names::WILDCARD_ALL))
+    .then_some(full_auto.allowed_tools.as_slice())
+}
+
 /// Filter tools by effective permissions. Tools where ALL advertised permission
 /// requests are denied by the agent's permissions are hidden. This mirrors the
 /// AgentRunner's `is_tool_exposed` check so both paths agree on what the model
@@ -56,7 +74,6 @@ fn apply_permission_policy_to_tools(
     vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>,
 ) -> Option<Arc<Vec<vtcode_core::llm::provider::ToolDefinition>>> {
     use std::collections::HashSet;
-    use vtcode_config::core::permissions::PermissionDefault;
     use vtcode_core::permissions::ResolvedPermissionDecision;
 
     let tools = tools?;
@@ -66,22 +83,11 @@ fn apply_permission_policy_to_tools(
     let current_dir = std::env::current_dir().unwrap_or_else(|_| workspace.to_path_buf());
     let agent_permissions = &active_primary_agent.permissions;
 
-    // When the auto agent is active, enforce the full-auto allow-list from
-    // config so interactive auto has the same blast radius as --full-auto.
     // An empty allowlist means no execution tools are allowed (matching CLI
     // behaviour); workflow-coordination tools (`task_tracker`,
-    // `start_planning`, `request_user_input`) still bypass the gate below.
-    // A wildcard ["*"] means unrestricted.
-    let full_auto_allowlist: Option<&[String]> = if agent_permissions.default == PermissionDefault::Auto {
-        let allowed = &cfg.automation.full_auto.allowed_tools;
-        if cfg.automation.full_auto.enabled && !allowed.iter().any(|t| t == "*") {
-            Some(allowed.as_slice())
-        } else {
-            None
-        }
-    } else {
-        None
-    };
+    // `start_planning`, `request_user_input`, `agent`, `matrix`) still bypass
+    // the gate below.
+    let full_auto_allowlist = auto_agent_full_auto_allowlist(active_primary_agent, Some(cfg));
 
     // Config-drift guard: allowlist entries are matched by exact tool name.
     // Flag entries that match nothing in the emitted catalog so a stale
@@ -109,6 +115,15 @@ fn apply_permission_policy_to_tools(
         true
     };
 
+    // Hide a tool only when ALL its advertised actions are denied.
+    let permissions_allow = |tool: &uni::ToolDefinition| {
+        let requests = build_advertised_permission_requests(workspace, &current_dir, tool.function_name());
+        requests.is_empty()
+            || !requests.iter().all(|request| {
+                evaluate_effective_permissions(&cfg.permissions, agent_permissions, workspace, &current_dir, request)
+                    == ResolvedPermissionDecision::Deny
+            })
+    };
     let allows_tool = |tool: &uni::ToolDefinition| {
         let name = tool.function_name();
 
@@ -127,17 +142,7 @@ fn apply_permission_policy_to_tools(
         {
             return false;
         }
-
-        let requests = build_advertised_permission_requests(workspace, &current_dir, name);
-        if requests.is_empty() {
-            return true;
-        }
-        // Hide the tool only when ALL advertised actions are denied.
-        let all_denied = requests.iter().all(|request| {
-            evaluate_effective_permissions(&cfg.permissions, agent_permissions, workspace, &current_dir, request)
-                == ResolvedPermissionDecision::Deny
-        });
-        !all_denied
+        permissions_allow(tool)
     };
     let filtered: Vec<_> = if let Some(first_rejected) = tools.iter().position(|tool| !allows_tool(tool)) {
         tools
@@ -154,11 +159,16 @@ fn apply_permission_policy_to_tools(
 
     // Fail loud instead of handing the model a zero-tool catalog. A non-empty
     // full-auto allowlist whose entries match no emitted tool is pure config
-    // drift (every entry is stale), so degrade to the unrestricted catalog
-    // rather than an unusable empty one. An intentionally empty allowlist
+    // drift (every entry is stale), so drop only the allow-list gate rather
+    // than hand over an unusable catalog; permission denies still apply. An intentionally empty allowlist
     // ("no tools allowed") and permission-denial collapses are left untouched.
-    if filtered.is_empty()
-        && let Some(allowlist) = full_auto_allowlist
+    // Shaping-exempt tools (`agent` and peers, plus `computer_use` on the
+    // wire) never count toward the usable catalog here: a stale allowlist
+    // that leaves only exempt tools behind is still drift.
+    if filtered.iter().all(|tool| {
+        tool_names::is_workflow_coordination_tool(tool.function_name())
+            || tool.function_name() == tool_names::COMPUTER_USE
+    }) && let Some(allowlist) = full_auto_allowlist
         && !allowlist.is_empty()
         && !allowlist_matches_emitted
     {
@@ -167,7 +177,11 @@ fn apply_permission_policy_to_tools(
             allowed_tools = ?allowlist,
             "automation.full_auto.allowed_tools matched no emitted tool; falling back to the full catalog"
         );
-        return Some(tools);
+        if tools.iter().all(permissions_allow) {
+            return Some(tools);
+        }
+        let permitted: Vec<_> = tools.iter().filter(|tool| permissions_allow(tool)).cloned().collect();
+        return (!permitted.is_empty()).then(|| Arc::new(permitted));
     }
 
     (!filtered.is_empty()).then(|| Arc::new(filtered))
@@ -205,7 +219,7 @@ mod tests {
     use vtcode_core::config::loader::VTCodeConfig;
     use vtcode_core::llm::provider::ToolDefinition;
 
-    use super::apply_permission_policy_to_tools;
+    use super::{apply_permission_policy_to_tools, auto_agent_full_auto_allowlist};
 
     const WORKSPACE: &str = "/workspace";
 
@@ -237,6 +251,29 @@ mod tests {
     }
 
     #[test]
+    fn auto_agent_allowlist_applies_only_to_enabled_non_wildcard_auto() {
+        // This helper is the single source for both parent shaping and the
+        // delegated-child tool ceiling, so pin every branch.
+        let restrictive = cfg_with_full_auto(vec!["exec_command".into()]);
+        assert_eq!(
+            auto_agent_full_auto_allowlist(&auto_agent(), Some(&restrictive)),
+            Some(["exec_command".to_string()].as_slice())
+        );
+
+        let build_agent = ActivePrimaryAgent::from_spec(&vtcode_config::builtin_primary_build_agent());
+        assert_eq!(auto_agent_full_auto_allowlist(&build_agent, Some(&restrictive)), None, "non-Auto agent");
+
+        let wildcard = cfg_with_full_auto(vec!["exec_command".into(), "*".into()]);
+        assert_eq!(auto_agent_full_auto_allowlist(&auto_agent(), Some(&wildcard)), None, "wildcard");
+
+        let mut disabled = restrictive.clone();
+        disabled.automation.full_auto.enabled = false;
+        assert_eq!(auto_agent_full_auto_allowlist(&auto_agent(), Some(&disabled)), None, "full-auto disabled");
+
+        assert_eq!(auto_agent_full_auto_allowlist(&auto_agent(), None), None, "no config");
+    }
+
+    #[test]
     fn stale_only_allowlist_collapses_and_falls_back_to_full_catalog() {
         // Every allowlist entry is a legacy tool name that no emitted tool
         // matches: the filter would collapse the catalog to zero. The guard
@@ -249,6 +286,22 @@ mod tests {
             Some(&cfg),
         );
         assert_eq!(names(result), vec!["code_search", "exec_command", "web_fetch"]);
+    }
+
+    #[test]
+    fn stale_allowlist_fallback_still_hides_permission_denied_tools() {
+        // Review finding: the drift fallback returned the raw catalog and so
+        // skipped the permission filter, advertising tools the agent's
+        // permissions deny outright. Only the allow-list gate is dropped.
+        let mut cfg = cfg_with_full_auto(vec!["read_file_v1".into()]);
+        cfg.permissions.deny = vec!["Edit".into()];
+        let result = apply_permission_policy_to_tools(
+            catalog(&["exec_command", "apply_patch", "task_tracker"]),
+            &auto_agent(),
+            PathBuf::from(WORKSPACE).as_path(),
+            Some(&cfg),
+        );
+        assert_eq!(names(result), vec!["exec_command", "task_tracker"]);
     }
 
     #[test]
@@ -357,12 +410,22 @@ mod tests {
                 "task_tracker",
                 "start_planning",
                 "request_user_input",
+                "agent",
             ]),
             &auto_agent(),
             PathBuf::from(WORKSPACE).as_path(),
             Some(&cfg),
         );
-        assert_eq!(names(result), vec!["exec_command", "request_user_input", "start_planning", "task_tracker"]);
+        assert_eq!(
+            names(result),
+            vec![
+                "agent",
+                "exec_command",
+                "request_user_input",
+                "start_planning",
+                "task_tracker"
+            ]
+        );
     }
 
     #[test]

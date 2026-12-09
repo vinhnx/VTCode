@@ -91,6 +91,14 @@ impl ContextManager {
         }
     }
 
+    /// Drop the Subagents section from a built prompt when the turn's shaped
+    /// tools cannot delegate. No-op when the session advertises no subagents.
+    pub(crate) fn remove_subagent_section(&self, prompt: &mut String) {
+        if let Some(section) = self.subagent_prompt_section.as_ref() {
+            section.remove(prompt);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn default_for_test() -> Self {
         Self::new(String::new(), (), Arc::new(RwLock::new(HashMap::new())), None)

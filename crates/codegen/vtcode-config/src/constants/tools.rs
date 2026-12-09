@@ -179,13 +179,18 @@ pub const LIFECYCLE_CLEANUP_TOOLS: &[&str] = &[WAIT_AGENT, CLOSE_AGENT];
 
 /// Workflow-coordination tools that must remain available regardless of the
 /// `[automation.full_auto].allowed_tools` allow-list, so planning, checklist,
-/// and interview coordination keep working in Auto mode and other full-auto
-/// runs. These are control-plane (not execution blast radius): `task_tracker`
-/// owns only its session tracker file, `start_planning` only flips the
-/// planning-workflow state, and `request_user_input` still resolves through
-/// the interactive-session gate at execution time. Callers must pass the
-/// canonical tool name (see `canonical_tool_name`); matching is exact.
-pub const ALWAYS_AVAILABLE_WORKFLOW_TOOLS: &[&str] = &[TASK_TRACKER, START_PLANNING, REQUEST_USER_INPUT, MATRIX];
+/// interview, and delegation coordination keep working in Auto mode and other
+/// full-auto runs. These are control-plane (not execution blast radius):
+/// `task_tracker` owns only its session tracker file, `start_planning` only
+/// flips the planning-workflow state, `request_user_input` still resolves
+/// through the interactive-session gate at execution time, and `agent` is
+/// only visible when a subagent controller is attached (the catalog strips
+/// it otherwise). Delegation cannot widen the allow-list: every child
+/// toolset is capped to the parent's allow-list (the controller's parent
+/// tool ceiling), and spawns stay bounded by spec, depth, and concurrency
+/// guards. Callers must pass the canonical tool name (see
+/// `canonical_tool_name`); matching is exact.
+pub const ALWAYS_AVAILABLE_WORKFLOW_TOOLS: &[&str] = &[TASK_TRACKER, START_PLANNING, REQUEST_USER_INPUT, MATRIX, AGENT];
 
 /// Returns `true` for workflow-coordination tools that bypass the full-auto
 /// allow-list (see [`ALWAYS_AVAILABLE_WORKFLOW_TOOLS`]).
@@ -345,7 +350,7 @@ mod tests {
 
     #[test]
     fn workflow_coordination_tools_bypass_the_full_auto_allow_list() {
-        for tool in [TASK_TRACKER, START_PLANNING, REQUEST_USER_INPUT] {
+        for tool in [TASK_TRACKER, START_PLANNING, REQUEST_USER_INPUT, MATRIX, AGENT] {
             assert!(is_workflow_coordination_tool(tool), "{tool} must bypass the allow-list");
         }
     }

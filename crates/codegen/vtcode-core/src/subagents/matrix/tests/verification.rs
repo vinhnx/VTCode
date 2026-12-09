@@ -129,3 +129,46 @@ async fn matrix_verification_enforces_inherited_bash_permissions_despite_full_au
         }
     }
 }
+
+#[tokio::test]
+async fn matrix_workers_are_capped_by_the_parent_tool_ceiling() {
+    // Review finding: workers took `cfg.automation.full_auto.allowed_tools`
+    // and ignored the parent's live allow-list, so a parent held to a
+    // read-only review list could gain execution through `matrix start`.
+    for parent_allows_execution in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let mut cfg = VTCodeConfig::default();
+        cfg.agent.harness.inspection.mode = vtcode_config::core::agent::InspectionMode::Off;
+        cfg.automation.full_auto.enabled = true;
+        cfg.automation.full_auto.allowed_tools = vec!["exec_command".into(), "write_stdin".into()];
+        let controller = SubagentController::new(test_controller_config(root.path().to_path_buf(), cfg))
+            .await
+            .unwrap();
+        let parent_allowlist = if parent_allows_execution {
+            vec!["exec_command".to_string(), "write_stdin".to_string()]
+        } else {
+            vec!["code_search".to_string()]
+        };
+        controller.set_runtime_tool_ceiling(Some(parent_allowlist)).await;
+        let assignment = MatrixAssignment {
+            task_id: "capped".into(),
+            attempt_id: "attempt".into(),
+            worker_id: "worker".into(),
+            phase: MatrixPhase::Verify,
+            generation: Some("generation".into()),
+        };
+        let mut checks = task("capped", WorkspaceAccess::Read);
+        checks.checks = vec!["printf one > capped.txt".into()];
+        let result = Box::pin(worker::execute(&controller, assignment, checks, CancellationToken::new())).await;
+        assert_eq!(
+            result.outcome,
+            if parent_allows_execution {
+                MatrixOutcome::Success
+            } else {
+                MatrixOutcome::PermissionDenied
+            },
+            "parent_allows_execution={parent_allows_execution}"
+        );
+        assert_eq!(root.path().join("capped.txt").exists(), parent_allows_execution);
+    }
+}

@@ -9,7 +9,7 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 - Orient: repository instructions, relevant source/tests, and task-relevant entries in `.vtcode/memory/` (search, do not concatenate). For self-bugs, read `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, `.vtcode/sessions`.
 - Research hard problems only: DeepWiki MCP for `vinhnx/vtcode` (baseline) and `openai/codex` (upstream); verify claims against the checkout or pinned upstream source, attribute sources, stay within the original authorization. See the [reference workflow](docs/development/codex-reference-workflow.md).
 - Read and apply: use `read-and-apply`, `rust-skills`/`agentic-testing`, `verification-discipline`; implement the smallest complete DRY/KISS improvement for CLI and desktop; preserve `ThreadEvent`, harness split, sandbox/approval boundaries, rollback, durable history, unrelated work. Adapted upstream code keeps Apache-2.0 attribution ([root notes](docs/development/maintainer-notes/root.md)).
-- Verify with `./scripts/check-dev.sh` + `cargo nextest run`; record durable learnings in `.vtcode/memory/` (local-only, gitignored). Interview the user on plan open questions via the interactive question tool (one at a time, recommended answer first) instead of assuming defaults.
+- Self-verification loop: never call a feature or bug fix done untested/unverified. Reproduce (bug: failing test), implement, run focused locked nextest filters (nonzero matches) plus `./scripts/check-dev.sh`, fix root causes, rerun until green. Then self-test e2e: e2e/integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`) plus the built binary's real flow. Report passed/failed/excluded/unrun checks; docs-only: Markdown and diff checks. Ask open plan questions one at a time via the question tool, recommended answer first; never assume defaults.
 
 ## Rules
 
@@ -65,31 +65,29 @@ Session-independent knowledge lives in `.vtcode/memory/` (gitignored, repo-local
 ## Build & Verification
 
 - CI: overlap independent setup steps, keep Cargo steps sharing `target/` sequential, and key `Swatinem/rust-cache` per target in cross-target matrices ([ci-cd](docs/development/ci-cd.md)).
-- Prefer `./scripts/check-dev.sh` (10-30s) over `./scripts/check.sh` (2-5m) for iteration.
 - Release builds keep `debug-assertions` and `overflow-checks` on: a violated invariant must crash loud. Gate expensive diagnostics behind `#[cfg(debug_assertions)]`.
 
 | Change | Command |
 | --- | --- |
-| Fast gate | `./scripts/check-dev.sh` |
+| Fast gate (10-30s) | `./scripts/check-dev.sh` |
 | + tests (quick) | `./scripts/check-dev.sh --test` |
 | + tests (changed crates) | `./scripts/check-dev.sh --changed` |
 | + workspace | `./scripts/check-dev.sh --workspace` |
 | + lints | `./scripts/check-dev.sh --lints` |
 | Harness PTY/TUI | `./scripts/check.sh harness` |
-| Release/PR | `./scripts/check.sh` |
+| Release/PR (2-5m) | `./scripts/check.sh` |
 | Unsafe-docs gate | `./scripts/check.sh unsafe-docs` |
 | Hawk dead-code/visibility | `./scripts/hawk.sh` |
 | Hawk (deny warnings) | `./scripts/hawk.sh --deny` |
 
 ## Testing
 
-- Runner: `cargo nextest run` (parallel, fast). **Always use nextest — never `cargo test`**.
+- Runner: `cargo nextest run`. **Always use nextest — never `cargo test`**.
 - Single test/crate: `cargo nextest run test_name` / `cargo nextest run -p vtcode-core`. Profiles: `default` (full), `quick` (TDD, skips integration/e2e/slow), `changed` (delta since HEAD~1), `ci` (retries flaky, no fail-fast).
 - Harness regressions: `cargo nextest run -p vtcode-core -E 'binary(/pty_tests/)'`; `cargo nextest run -p vtcode-bash-runner -E 'binary(/pipe_tests/)'`; `cargo nextest run --locked -p vtcode -E 'test(inline_events)'`.
 - Test layout: small suites in-module; larger ones in a private `#[cfg(test)] mod tests;` after all items (`foo.rs` and `foo/mod.rs` both load `foo/tests.rs`). Integration tests in `tests/`, script tests in `scripts/tests/`.
 - Test visibility: keep fixtures in their test module and use the narrowest `pub(super)`; never widen APIs, add dependencies, or change production behavior just for tests.
 - Test evidence: assert independently derived outcomes with asymmetric inputs and both sides of boundaries; for Tokio task IDs, `tokio::spawn` the tested future ([root notes](docs/development/maintainer-notes/root.md#testing)).
-- Verification scope: focused locked nextest filters with a nonzero match count, then broaden by risk; report passed, failed, and excluded tests. Docs-only edits need Markdown and diff checks.
 
 ## Skills & Special Workflows
 

@@ -844,7 +844,7 @@ impl AgentRunner {
                     || had_effective_shell_tool_call;
 
                 if had_tool_call {
-                    runtime.state.consecutive_idle_turns = 0;
+                    runtime.state.begin_idle_stretch();
                 } else {
                     if forced_continuation {
                         runtime.state.consecutive_idle_turns = 0;

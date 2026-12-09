@@ -217,15 +217,14 @@ fn lean_defaults_defer_planner_and_skills_tools_outside_planning() {
         // Workflow-coordination control-plane tools stay directly callable in
         // every mode: full-auto references them in `allowed_tools` and OpenAI
         // rejects deferred references with 400 "not found in 'tools'".
+        // `agent` joins them: it bypasses the allow-list, and a deferred
+        // (client-local: omitted) schema made models report delegation as
+        // unavailable.
         tools::TASK_TRACKER,
         tools::START_PLANNING,
-    ];
-    let deferrable = [
         tools::AGENT,
-        tools::LIST_SKILLS,
-        tools::LOAD_SKILL,
-        tools::LOAD_SKILL_RESOURCE,
     ];
+    let deferrable = [tools::LIST_SKILLS, tools::LOAD_SKILL, tools::LOAD_SKILL_RESOURCE];
     // Eager only while planning: the read-only plan agent lists it and has
     // no discovery path, but hosted policies may defer it outside planning.
     let planning_eager = [tools::RECORD_DECISION];
@@ -296,21 +295,26 @@ fn lean_defaults_defer_planner_and_skills_tools_outside_planning() {
 /// guard's steering target is callable; a deferrable control must not.
 #[test]
 fn computer_use_stays_on_wire_under_client_local_mcp_deferral() {
-    let registrations = [tools::EXEC_COMMAND, tools::COMPUTER_USE, tools::AGENT]
-        .into_iter()
-        .map(|name| {
-            registration(name)
-                .with_description("tool")
-                .with_parameter_schema(empty_object_schema())
-        })
-        .chain(std::iter::once(
-            registration("mcp::context7::search")
-                .with_catalog_source(ToolCatalogSource::Mcp)
-                .with_description("search docs")
-                .with_parameter_schema(empty_object_schema())
-                .with_aliases(["mcp__context7__search"]),
-        ))
-        .collect::<Vec<_>>();
+    let registrations = [
+        tools::EXEC_COMMAND,
+        tools::COMPUTER_USE,
+        tools::AGENT,
+        tools::LOAD_SKILL,
+    ]
+    .into_iter()
+    .map(|name| {
+        registration(name)
+            .with_description("tool")
+            .with_parameter_schema(empty_object_schema())
+    })
+    .chain(std::iter::once(
+        registration("mcp::context7::search")
+            .with_catalog_source(ToolCatalogSource::Mcp)
+            .with_description("search docs")
+            .with_parameter_schema(empty_object_schema())
+            .with_aliases(["mcp__context7__search"]),
+    ))
+    .collect::<Vec<_>>();
     let catalog = SessionToolCatalog::rebuild_from_registrations(registrations);
     let config = SessionToolsConfig::full_public(
         SessionSurface::Interactive,
@@ -321,7 +325,7 @@ fn computer_use_stays_on_wire_under_client_local_mcp_deferral() {
     .with_tool_profile(ToolProfile::AdvancedVtCode)
     .with_deferred_tool_policy(DeferredToolPolicy::client_local(Vec::new()));
     let definitions = catalog.model_tools(config);
-    for tool in [tools::EXEC_COMMAND, tools::COMPUTER_USE] {
+    for tool in [tools::EXEC_COMMAND, tools::COMPUTER_USE, tools::AGENT] {
         let definition = definitions
             .iter()
             .find(|definition| definition.function_name() == tool)
@@ -330,7 +334,7 @@ fn computer_use_stays_on_wire_under_client_local_mcp_deferral() {
     }
     let control = definitions
         .iter()
-        .find(|definition| definition.function_name() == tools::AGENT)
+        .find(|definition| definition.function_name() == tools::LOAD_SKILL)
         .expect("missing wire definition for control");
     assert_eq!(
         control.defer_loading,
@@ -347,14 +351,19 @@ fn workflow_coordination_tools_stay_eager_under_hosted_deferral_outside_planning
     // found in 'tools' parameter". Workflow-coordination tools bypass the
     // full-auto allow-list, so they must stay directly callable in every
     // mode without a prior discovery round-trip.
-    let registrations = [tools::TASK_TRACKER, tools::START_PLANNING, tools::AGENT]
-        .into_iter()
-        .map(|name| {
-            registration(name)
-                .with_description("tool")
-                .with_parameter_schema(empty_object_schema())
-        })
-        .collect::<Vec<_>>();
+    let registrations = [
+        tools::TASK_TRACKER,
+        tools::START_PLANNING,
+        tools::AGENT,
+        tools::RECORD_DECISION,
+    ]
+    .into_iter()
+    .map(|name| {
+        registration(name)
+            .with_description("tool")
+            .with_parameter_schema(empty_object_schema())
+    })
+    .collect::<Vec<_>>();
     let catalog = SessionToolCatalog::rebuild_from_registrations(registrations);
     let policy = DeferredToolPolicy::openai_hosted(Vec::<String>::new());
     let caps = ToolModelCapabilities { supports_apply_patch_tool: true };
@@ -370,7 +379,7 @@ fn workflow_coordination_tools_stay_eager_under_hosted_deferral_outside_planning
     .with_tool_profile(ToolProfile::AdvancedVtCode)
     .with_deferred_tool_policy(policy);
 
-    for name in [tools::TASK_TRACKER, tools::START_PLANNING] {
+    for name in [tools::TASK_TRACKER, tools::START_PLANNING, tools::AGENT] {
         let entry = catalog
             .entries()
             .iter()
@@ -386,15 +395,18 @@ fn workflow_coordination_tools_stay_eager_under_hosted_deferral_outside_planning
     let entry = catalog
         .entries()
         .iter()
-        .find(|entry| entry.public_name == tools::AGENT)
-        .expect("missing agent");
-    assert!(should_defer_tool_loading(entry, &execution_config), "agent must still defer outside planning");
+        .find(|entry| entry.public_name == tools::RECORD_DECISION)
+        .expect("missing record_decision");
+    assert!(
+        should_defer_tool_loading(entry, &execution_config),
+        "record_decision must still defer outside planning"
+    );
 
     // End-to-end through the real pipeline: the workflow tools must reach the
     // wire catalog as eager definitions (no `defer_loading` marker), with the
-    // hosted discovery tool present for the still-deferred `agent` tool.
+    // hosted discovery tool present for the still-deferred `record_decision`.
     let wire = catalog.model_tools(execution_config);
-    for name in [tools::TASK_TRACKER, tools::START_PLANNING] {
+    for name in [tools::TASK_TRACKER, tools::START_PLANNING, tools::AGENT] {
         let tool = wire
             .iter()
             .find(|tool| tool.function_name() == name)

@@ -50,6 +50,10 @@ async fn successful_plain_text_completion_is_the_published_final_answer() {
         .unwrap();
     assert!(result.outcome.is_success(), "{:?}", result.outcome);
     assert_eq!(final_agent_message(&result).as_deref(), Some(answer));
+    // Delegated children hand `final_answer` to their parent; `summary`
+    // stays the bookkeeping run report.
+    assert_eq!(result.final_answer.as_deref(), Some(answer));
+    assert_ne!(result.summary, answer);
 }
 
 #[tokio::test]
@@ -81,6 +85,7 @@ async fn hard_loop_stop_grants_one_tool_free_synthesis_turn() {
                 if message.text.contains("the tracker is empty")))
     });
     assert!(findings_recorded, "synthesis findings must be recorded as the final agent message");
+    assert_eq!(result.final_answer.as_deref(), Some("Findings: the tracker is empty; nothing else was inspected."));
     let requests = provider.recorded_requests();
     let synthesis = requests.last().expect("synthesis request");
     assert!(synthesis.tools.as_ref().is_none_or(|tools| tools.is_empty()), "synthesis turn must carry no tools");
@@ -139,7 +144,9 @@ async fn coordinator_headless_completion_waits_for_owned_verification_and_reject
         runner.set_active_primary_agent(ActivePrimaryAgent::from_spec(
             &vtcode_config::builtin_primary_coordinator_agent(),
         ));
-        runner.enable_full_auto(&["matrix".into()]).await;
+        // Verification checks run `exec_command` in a delegated worker, which
+        // the parent allow-list caps (`ParentToolCeiling`): permit it here.
+        runner.enable_full_auto(&["matrix".into(), "exec_command".into()]).await;
         let mut state = MatrixState::create(
             MatrixSpec {
                 id: "check".into(),
@@ -481,4 +488,186 @@ async fn exec_only_policy_skips_when_full_auto_is_disabled() {
     let events = harness_events(&result);
     assert!(events.contains(&HarnessEventKind::ContinuationSkipped));
     assert!(!events.contains(&HarnessEventKind::ContinuationStarted));
+}
+
+#[tokio::test]
+async fn last_idle_turn_is_assessed_as_the_final_answer() {
+    // Live exec audit: "Said hi via `echo hi`." then "Done — said hi." carry
+    // no completion phrase, so the run hit the idle limit and ended
+    // `stopped_no_action` although the work was done. The last allowed idle
+    // reply goes through the completion gate instead of being abandoned.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    let idle_limit = cfg.agent.idle_turn_limit;
+    assert!(idle_limit >= 2, "fixture needs at least one non-final idle turn");
+    let mut runner = Box::pin(make_runner(&temp, cfg, "idle-final-answer")).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.into()]).await;
+    let answer = "Done \u{2014} said hi.";
+    // One real action first, as in the audited run; then only tool-free text.
+    let mut responses = vec![tool_call_response(tools::EXEC_COMMAND, json!({"cmd": "echo hi"}))];
+    responses.extend((1..idle_limit).map(|turn| text_response(&format!("Said hi via `echo hi` (note {turn})."))));
+    responses.push(text_response(answer));
+    responses.extend((0..8).map(|turn| text_response(&format!("unreachable {turn}"))));
+    let provider = RecordingQueuedProvider::new(responses);
+    runner.provider_client = Box::new(provider.clone());
+
+    let result = Box::pin(runner.execute_task(&task("say hi", "idle-final-answer"), &[]))
+        .await
+        .unwrap();
+
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert_eq!(result.final_answer.as_deref(), Some(answer));
+    assert_eq!(provider.recorded_requests().len(), idle_limit + 1, "no extra turn after the assessed answer");
+}
+
+#[tokio::test]
+async fn tracker_nags_stay_bounded_by_the_idle_limit() {
+    // A tracker nag used to set `forced_continuation`, which reset the idle
+    // counter, so an idle model with an open tracker was nagged until
+    // `max_turns`. Nags now count as idle turns; the final-idle assessment
+    // runs once per idle stretch.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.automation.full_auto.max_turns = 40;
+    let idle_limit = cfg.agent.idle_turn_limit;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "tracker-nag-bound")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+    let mut responses = vec![tool_call_response(
+        tools::TASK_TRACKER,
+        json!({"action": "create", "title": "Two steps", "items": ["first step", "second step"]}),
+    )];
+    responses.extend((0..40).map(|turn| text_response(&format!("Still thinking about it, note {turn}."))));
+    let provider = RecordingQueuedProvider::new(responses);
+    runner.provider_client = Box::new(provider.clone());
+
+    let result = Box::pin(runner.execute_task(&task("Two steps", "tracker-nag-bound"), &[]))
+        .await
+        .unwrap();
+
+    assert_eq!(result.outcome, TaskOutcome::StoppedNoAction);
+    let model_turns = provider.recorded_requests().len();
+    assert!(
+        model_turns <= 1 + 2 * idle_limit,
+        "nags must stop at the idle limit, not max_turns: {model_turns} turns"
+    );
+}
+
+#[tokio::test]
+async fn restated_answer_is_assessed_once_before_loop_detection() {
+    // Live exec audit: the parent reported the delegated result twice,
+    // verbatim, and the run ended `loop_detected` with the answer in hand.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "restated-answer")).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.into()]).await;
+    let answer = "Package name from Cargo.toml is `vtcode`.";
+    let provider = RecordingQueuedProvider::new(vec![
+        tool_call_response(tools::EXEC_COMMAND, json!({"cmd": "echo vtcode"})),
+        text_response(answer),
+        text_response(answer),
+        text_response("unreachable"),
+    ]);
+    runner.provider_client = Box::new(provider.clone());
+
+    let result = Box::pin(runner.execute_task(&task("Report package name", "restated-answer"), &[]))
+        .await
+        .unwrap();
+
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert_eq!(result.final_answer.as_deref(), Some(answer));
+    assert_eq!(provider.recorded_requests().len(), 3);
+    assert!(
+        !result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Repetitive assistant response")),
+        "an accepted restatement is not a loop: {:?}",
+        result.warnings
+    );
+}
+
+#[tokio::test]
+async fn restated_reply_after_its_assessment_still_stops_as_a_loop() {
+    // The one-shot assessment does not disable loop detection: an open,
+    // adopted tracker rejects the answer, and the next verbatim repeat stops.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "restated-loop")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+    // An answer-shaped reply, so the loop stop really follows its assessment.
+    let reply = "Both checklist items are summarized in the tracker.";
+    let mut responses = vec![tool_call_response(
+        tools::TASK_TRACKER,
+        json!({"action": "create", "title": "Two steps", "items": ["first step", "second step"]}),
+    )];
+    responses.extend((0..10).map(|_| text_response(reply)));
+    let provider = RecordingQueuedProvider::new(responses);
+    runner.provider_client = Box::new(provider.clone());
+
+    let result = Box::pin(runner.execute_task(&task("Two steps", "restated-loop"), &[]))
+        .await
+        .unwrap();
+
+    assert_eq!(result.outcome, TaskOutcome::LoopDetected);
+    assert!(provider.recorded_requests().len() <= 5, "{} turns", provider.recorded_requests().len());
+}
+
+#[tokio::test]
+async fn restated_non_answer_stops_as_a_loop_without_an_assessment() {
+    // Review finding: loop detection waited for an idle assessment that a
+    // question never gets, so a restated question under an open tracker kept
+    // being forced onward until `max_turns`.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.automation.full_auto.max_turns = 20;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "restated-question")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+    let reply = "All done. Anything else?";
+    let mut responses = vec![tool_call_response(
+        tools::TASK_TRACKER,
+        json!({"action": "create", "title": "Two steps", "items": ["first step", "second step"]}),
+    )];
+    responses.extend((0..20).map(|_| text_response(reply)));
+    let provider = RecordingQueuedProvider::new(responses);
+    runner.provider_client = Box::new(provider.clone());
+
+    let result = Box::pin(runner.execute_task(&task("Two steps", "restated-question"), &[]))
+        .await
+        .unwrap();
+
+    assert_eq!(result.outcome, TaskOutcome::LoopDetected);
+    assert!(provider.recorded_requests().len() <= 5, "{} turns", provider.recorded_requests().len());
+}
+
+#[tokio::test]
+async fn idle_question_is_never_assessed_as_success() {
+    // Review finding: with no adopted tracker the assessment skips
+    // continuation and accepts, so a question on the last idle turn would
+    // have ended as `Success` with the question as the parent's handoff.
+    // Distinct wording keeps this on the idle-limit path, not loop detection.
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "idle-question")).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.into()]).await;
+    let provider = RecordingQueuedProvider::new(vec![
+        tool_call_response(tools::EXEC_COMMAND, json!({"cmd": "echo probe"})),
+        text_response("I need the DB password; which env var holds it?"),
+        text_response("Which env var should I read for the DB password?"),
+        text_response("Where is the DB password configured?"),
+        text_response("unreachable"),
+    ]);
+    runner.provider_client = Box::new(provider);
+
+    let result = Box::pin(runner.execute_task(&task("Connect to DB", "idle-question"), &[]))
+        .await
+        .unwrap();
+
+    assert_eq!(result.outcome, TaskOutcome::StoppedNoAction);
+    assert!(result.final_answer.is_none(), "an unanswered stop hands back no answer");
 }

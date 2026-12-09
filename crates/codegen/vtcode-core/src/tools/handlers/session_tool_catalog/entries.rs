@@ -163,8 +163,17 @@ impl ToolCatalogEntry {
 }
 
 pub(super) fn profile_allows_tool(profile: ToolProfile, tool_name: &str, planning_active: bool) -> bool {
+    // `agent` mirrors `matrix`: both are control-plane tools whose real
+    // availability gate is controller attachment (the registry strips them
+    // when no controller exists), not the baseline profile. Planning's
+    // dispatch gate rejects every `agent` call (delegation is a mutating
+    // intent), so planning never offers it: an advertised but unusable
+    // `agent` burns turns and keeps the Subagents prompt section alive.
     if tool_name == tools::MATRIX {
         return true;
+    }
+    if tool_name == tools::AGENT {
+        return !planning_active;
     }
     match profile {
         // Planning keeps every read-only inspection surface plus the
@@ -271,15 +280,6 @@ pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionTools
         | tools::WEB_FETCH
         | tools::WEB_SEARCH
         | tools::GREP_FILE | tools::COMPUTER_USE // Eager: routing text steers preview tasks here.
-        | tools::MATRIX
-        // Workflow-coordination control-plane tools stay directly callable in
-        // every mode: full-auto lists them in `allowed_tools` (they bypass
-        // the allow-list) and the model needs them for checklist/planning
-        // progress without a prior discovery round-trip. Deferring them
-        // outside planning made OpenAI reject `allowed_tools` references
-        // with 400 "Tool choice 'task_tracker' not found in 'tools'".
-        | tools::TASK_TRACKER
-        | tools::START_PLANNING
         // The user-facing conversation channel: a deferred schema would push
         // the model back to unstructured commentary for every answer.
         | tools::MESSAGE_USER => true,
@@ -297,6 +297,14 @@ pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionTools
         tools::MEMORY => config.anthropic_native_memory_enabled,
         tools::REQUEST_USER_INPUT => config.request_user_input_enabled,
         tools::APPLY_PATCH => true,
+        // Workflow-coordination control-plane tools (`task_tracker`,
+        // `start_planning`, `matrix`, `agent`) stay directly callable in every
+        // mode: they bypass the full-auto allow-list, so they always land in
+        // the native `allowed_tools` tool_choice, and deferring one outside
+        // planning made OpenAI reject that reference with 400 "Tool choice
+        // 'task_tracker' not found in 'tools'". Derived from the shared list
+        // so a new exemption can never reintroduce that failure.
+        name if tools::is_workflow_coordination_tool(name) => true,
         _ => false,
     }
 }

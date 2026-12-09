@@ -58,7 +58,7 @@ fn into_results_computes_metrics() {
     state.warnings = vec!["warning".to_owned()];
 
     let total_duration_ms = 1_000u128;
-    let results = state.into_results("summary".to_owned(), Vec::new(), total_duration_ms);
+    let results = state.into_results("summary".to_owned(), None, Vec::new(), total_duration_ms);
 
     assert_eq!(results.outcome, TaskOutcome::Success);
     assert_eq!(results.turns_executed, 3);

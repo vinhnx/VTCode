@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
+use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::core::agent::harness_kernel::SessionToolCatalogSnapshot;
 use vtcode_core::core::agent::runner::prompt_alignment;
 use vtcode_core::prompts::{
@@ -25,7 +26,9 @@ use vtcode_core::prompts::{
 use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
 
 use super::snapshot::TurnRequestSnapshot;
-use super::tool_shaping::{apply_primary_agent_policy_to_tool_snapshot, uses_out_of_band_copilot_tools};
+use super::tool_shaping::{
+    apply_primary_agent_policy_to_tool_snapshot, auto_agent_full_auto_allowlist, uses_out_of_band_copilot_tools,
+};
 use super::{prompt_runtime, prompt_sections};
 
 pub(super) use prompt_runtime::render_primary_agent_runtime_context;
@@ -119,6 +122,14 @@ pub(super) async fn assemble_prompt(
     validate_prompt_output_with_rebuild(ctx, input.turn, prompt_output).await
 }
 
+/// Whether the turn's shaped tool snapshot lets the model call `tool_name`.
+fn snapshot_offers_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) -> bool {
+    snapshot
+        .snapshot
+        .as_deref()
+        .is_some_and(|tool_defs| tool_defs.iter().any(|tool| tool.function_name() == tool_name))
+}
+
 async fn build_prompt_output(
     ctx: &mut TurnProcessingContext<'_>,
     input: PromptAssemblyInput<'_>,
@@ -153,6 +164,14 @@ async fn build_prompt_output(
             input.turn.execution.max_tool_wall_clock_secs,
             input.turn.execution.max_tool_retries,
         );
+    }
+
+    // Cap delegated children to the allow-list this agent shapes the parent
+    // catalog with. Synced on every request, before the model can call
+    // `agent`, so a primary-agent switch takes effect on the next request.
+    if let Some(controller) = ctx.tool_registry.subagent_controller() {
+        let allowlist = auto_agent_full_auto_allowlist(agent, ctx.vt_cfg).map(<[String]>::to_vec);
+        controller.set_primary_agent_tool_ceiling(allowlist).await;
     }
 
     let tool_snapshot = {
@@ -190,6 +209,16 @@ async fn build_prompt_output(
             )
         }
     };
+
+    // The Subagents section is only true when this turn can call `agent`:
+    // a permission deny or the primary agent's tool policy can still remove
+    // it after shaping. Advertising delegation without the tool made models
+    // report it as unavailable and work inline. Tool-free recovery turns
+    // keep the base prompt intact instead: they call no tool at all, and
+    // cutting the section would break the cached prompt prefix twice.
+    if input.turn.capabilities.tools && !snapshot_offers_tool(&tool_snapshot, tool_names::AGENT) {
+        ctx.context_manager.remove_subagent_section(&mut system_prompt);
+    }
 
     // Fresh assembly appends only; this offset equals the writer's internal
     // boundary, so the alignment guard below parses only runtime-owned blocks.
@@ -347,6 +376,59 @@ mod tests {
             .expect_err("stale runtime metadata should be rejected");
         assert!(err.should_rebuild_runtime_prompt());
         validate_prompt_output_alignment(&aligned_output, &turn).expect("aligned runtime metadata should pass");
+    }
+
+    async fn assemble_with_subagent_section(offer_agent_tool: bool, tool_turn: bool) -> (String, String) {
+        use crate::agent::runloop::unified::prompts::{SubagentRoster, SubagentRosterEntry};
+        use vtcode_core::config::constants::tools;
+        use vtcode_core::llm::provider::ToolDefinition;
+
+        let backing = TestTurnProcessingBacking::new().await;
+        let tool = |name: &str| ToolDefinition::function(name.to_string(), name.to_string(), serde_json::json!({}));
+        backing.add_tool_definition(tool(tools::EXEC_COMMAND)).await;
+        if offer_agent_tool {
+            backing.add_tool_definition(tool(tools::AGENT)).await;
+        }
+        let mut backing = backing;
+        let mut ctx = backing.turn_processing_context();
+        let roster = SubagentRoster::for_root(
+            vec![SubagentRosterEntry {
+                name: "explorer".to_string(),
+                description: "Read-only exploration".to_string(),
+                read_only: true,
+            }],
+            &vtcode_config::subagents::SubagentRuntimeLimits::default(),
+        )
+        .expect("roster");
+        let section = roster.render(usize::MAX);
+        let ordinary = section.ordinary().to_string();
+        ctx.context_manager
+            .set_base_system_prompt(format!("Base prompt\n\n{ordinary}\n\nTrailing base text"));
+        ctx.context_manager.set_subagent_prompt_section(Some(section));
+        let mut turn = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
+        turn.capabilities.tools = tool_turn;
+        let output = assemble_prompt(&mut ctx, PromptAssemblyInput { turn: &turn })
+            .await
+            .expect("assemble");
+        (output.system_prompt, ordinary)
+    }
+
+    #[tokio::test]
+    async fn subagent_section_follows_whether_the_turn_offers_agent() {
+        // Regression (2026-12-08 sessions): the roster advertised delegation
+        // while the shaped tools lacked `agent`, so the model reported
+        // delegation as unavailable and worked inline.
+        let (with_agent, section) = assemble_with_subagent_section(true, true).await;
+        assert!(with_agent.contains(&section), "section must stay when `agent` is offered");
+
+        let (without_agent, section) = assemble_with_subagent_section(false, true).await;
+        assert!(!without_agent.contains(&section), "section must be dropped without `agent`");
+        assert!(without_agent.contains("Base prompt\n\nTrailing base text"), "surrounding text intact");
+
+        // Tool-free recovery turns call no tool, so they keep the base
+        // prompt byte-stable for the prompt cache instead of cutting it.
+        let (tool_free, section) = assemble_with_subagent_section(true, false).await;
+        assert!(tool_free.contains(&section), "tool-free turn must keep the cached base prompt");
     }
 
     async fn assemble_with_user_catalog_block(shaping: PromptCacheShapingMode) -> anyhow::Result<PromptAssemblyOutput> {

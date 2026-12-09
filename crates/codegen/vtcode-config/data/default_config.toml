@@ -506,6 +506,7 @@ allowed_tools = [
     "task_tracker",
     "start_planning",
     "request_user_input",
+    "agent",
 ]
 
 # Require profile acknowledgment before using full auto

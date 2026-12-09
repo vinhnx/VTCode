@@ -97,6 +97,9 @@ pub struct AgentSessionState {
 
     // Legacy / Stats fields for compatibility
     pub consecutive_idle_turns: usize,
+    /// Whether the current idle stretch already had its one completion
+    /// assessment. Cleared by `begin_idle_stretch`.
+    pub idle_completion_assessed: bool,
     pub turn_count: usize,
     pub turn_total_ms: u128,
     pub turn_max_ms: u128,
@@ -193,6 +196,7 @@ impl AgentSessionState {
             error_recovery: Arc::new(Mutex::new(ErrorRecoveryState::default())),
             pending_actions: PendingActions::new(100),
             consecutive_idle_turns: 0,
+            idle_completion_assessed: false,
             turn_count: 0,
             turn_total_ms: 0,
             turn_max_ms: 0,
@@ -348,10 +352,20 @@ impl AgentSessionState {
     }
 
     /// Add a user message and optionally tag it with the steering intent that
-    /// produced it. The tag survives message serialization for recovery.
+    /// produced it. The tag survives message serialization for recovery. A
+    /// user message starts a new idle stretch; synthetic nudges do not, so
+    /// they stay bounded by the idle limit.
     pub fn add_user_message_with_intent(&mut self, text: String, intent_id: Option<String>) {
+        self.begin_idle_stretch();
         let metadata = Self::user_message_metadata(&text, intent_id, false);
         self.push_user_message(text, metadata);
+    }
+
+    /// Reset the idle budget and its one-shot final-answer assessment, after
+    /// a tool call or new user input.
+    pub fn begin_idle_stretch(&mut self) {
+        self.consecutive_idle_turns = 0;
+        self.idle_completion_assessed = false;
     }
 
     fn user_message_metadata(
@@ -535,7 +549,7 @@ impl AgentSessionState {
         self.progress_hashes.clear();
         self.stagnant_turns = 0;
         self.pending_actions = PendingActions::new(100);
-        self.consecutive_idle_turns = 0;
+        self.begin_idle_stretch();
         self.turn_tool_observations.clear();
         self.current_stage = None;
         self.auto_compact_suppressed = crate::compaction::SUPPRESS_NONE;
@@ -545,6 +559,7 @@ impl AgentSessionState {
     pub fn into_results(
         self,
         summary: String,
+        final_answer: Option<String>,
         thread_events: Vec<ThreadEvent>,
         total_duration_ms: u128,
     ) -> TaskResults {
@@ -564,6 +579,7 @@ impl AgentSessionState {
             modified_files: self.modified_files,
             executed_commands: self.executed_commands,
             summary,
+            final_answer,
             stop_reason: self.stop_reason,
             total_cost_usd: self.total_cost_usd,
             warnings: self.warnings,

@@ -190,8 +190,15 @@ generator to judge itself.
 
 Each revision round follows a fixed LLM-call lifecycle:
 
-1. **Planner** expands the task into a spec, contract, feature list, and tracker.
-2. **Build** executes the tracker (may issue multiple turns, including tool calls, until it signals completion).
+1. **Planner** expands the task into a spec, contract, feature list, and tracker. If the planner call fails (provider
+   error, output truncated after its one retry, or unparseable JSON), the run continues with deterministic fallbacks
+   for every artifact, and the `planning_completed` event names the failure.
+2. **Build** executes the tracker (may issue multiple turns, including tool calls, until it signals completion). A
+   tool-free reply counts as a completion signal when it uses a completion phrase, restates the previous reply, or is
+   the last reply `agent.idle_turn_limit` allows. A last idle reply that asks a question, reports blocked or
+   unfinished work, or only announces its next step is never assessed as an answer, and a restated one stops as a
+   loop. Each idle stretch (reset by a tool call or a new user message) gets one such assessment, and tracker nags count
+   as idle turns, so an idle run stops at the limit instead of at `max_turns`.
 3. **Evaluator** judges the candidate and returns a verdict.
 4. On rejection, a **Replanner** rewrites the spec/contract/tracker from evaluator feedback.
 5. The **Build** phase runs again (its own completion-signaling turn) before the **Evaluator** re-runs.

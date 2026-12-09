@@ -108,8 +108,26 @@ pub(super) async fn execute(
                 definitions.push(definition);
             }
         }
+        // Workers are delegated children: cap them to the parent's full-auto
+        // allow-list(s) exactly as the plain child loop does, for both the
+        // advertised toolset and the execution allow-list.
+        let ceiling = controller.parent_tool_ceiling().await;
+        let dropped_tools = ceiling.retain_permitted(&mut definitions);
+        if !dropped_tools.is_empty() {
+            tracing::debug!(
+                worker = %assignment.worker_id,
+                dropped_tools = ?dropped_tools,
+                "Capped matrix worker toolset to the parent full-auto allow-list"
+            );
+        }
         runner.set_tool_definitions_override(definitions.clone());
-        if cfg.automation.full_auto.enabled {
+        if ceiling.is_active() {
+            let allowed_tools = definitions
+                .iter()
+                .map(|tool| tool.function_name().to_string())
+                .collect::<Vec<_>>();
+            runner.enable_full_auto(&allowed_tools).await;
+        } else if cfg.automation.full_auto.enabled {
             runner.enable_full_auto(&cfg.automation.full_auto.allowed_tools).await;
         }
         if assignment.phase == MatrixPhase::Execute {
