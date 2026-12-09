@@ -250,14 +250,15 @@ impl AppSession {
         }
     }
 
+    /// Enter on a row. A delegated child opens its transcript viewer right
+    /// here: routing it through a submitted `/agent inspect` would wait in
+    /// the input queue until the running turn ends.
     fn selected_local_agent_inspect_event(&mut self) -> Option<InlineEvent> {
         let entry = self.local_agents_state.selected_entry()?.clone();
         self.mark_dirty();
         Some(InlineEvent::Submit(
             match entry.kind {
-                LocalAgentKind::Delegated => {
-                    format!("/agent inspect {}", entry.id)
-                }
+                LocalAgentKind::Delegated => return Some(self.open_subagent_viewer(&entry)),
                 LocalAgentKind::Background => {
                     format!("/subprocesses inspect {}", entry.id)
                 }

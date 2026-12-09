@@ -25,8 +25,8 @@ use crate::tui::core_tui::session::config::AppearanceConfig;
 pub use crate::tui::core_tui::types::SubmittedInput;
 use crate::tui::core_tui::types::{
     ActivePlanEntry, ActivityState, ExecSessionAction, InlineHeaderContext, InlineListItem, InlineListSearchConfig,
-    InlineListSelection, InlineMessageKind, InlineSegment, InlineTextStyle, InlineTheme, LocalAgentEntry,
-    SecurePromptConfig,
+    InlineListSelection, InlineMessageKind, InlineSegment, InlineTextStyle, InlineTheme, InlineTranscriptLine,
+    LocalAgentEntry, SecurePromptConfig,
 };
 use crate::tui::options::FullscreenInteractionSettings;
 
@@ -172,6 +172,15 @@ define_inline_message_commands! {
         SetLocalAgents {
             entries: Vec<LocalAgentEntry>,
         },
+        /// Rendered transcript of the delegated child the subagent viewer
+        /// watches (see [`InlineEvent::WatchSubagentTranscript`]). Lines are
+        /// the same styled rows the main transcript receives, so the viewer
+        /// renders them exactly like the main agent. Ignored unless the
+        /// viewer is open on `id`. Handled at the app layer.
+        SetSubagentTranscript {
+            id: String,
+            lines: Vec<InlineTranscriptLine>,
+        },
         /// Sidebar snapshot of the session's approved plan (`None` clears it).
         /// Pushed once at the approval boundary; cleared on the next planning
         /// entry. Handled at the app layer like `SetLocalAgents`.
@@ -280,6 +289,11 @@ pub enum InlineEvent {
     HistoryPrevious,
     HistoryNext,
     ToggleToolDisplayMode,
+    /// The subagent transcript viewer opened on a delegated child (`Some`)
+    /// or closed (`None`). Hosts must handle it from the session event
+    /// callback, never the idle input loop: the viewer opens mid-turn and
+    /// must not wait for the turn to end.
+    WatchSubagentTranscript(Option<String>),
 }
 
 pub type InlineEventCallback = Arc<dyn Fn(&InlineEvent) + Send + Sync + 'static>;

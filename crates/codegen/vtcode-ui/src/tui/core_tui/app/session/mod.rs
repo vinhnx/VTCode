@@ -37,6 +37,7 @@ pub(crate) mod render;
 pub(crate) mod slash;
 /// Slash command palette widget.
 pub mod slash_palette;
+mod subagent_viewer;
 mod task_panel;
 #[path = "transcript_review/mod.rs"]
 mod tool_output_viewer;
@@ -50,6 +51,7 @@ use self::file_palette::FilePalette;
 use self::history_picker::HistoryPickerState;
 use self::local_agents::LocalAgentsState;
 use self::slash_palette::SlashPalette;
+use self::subagent_viewer::SubagentViewerState;
 use self::tool_output_viewer::ToolOutputViewerState;
 use self::transient::{TransientFocusPolicy, TransientHost, TransientSurface, TransientVisibilityChange};
 use crate::tui::core_tui::style::theme_from_styles;
@@ -112,6 +114,7 @@ pub struct AppSession {
     pub(crate) task_panel_metadata: Option<TaskPanelMetadata>,
     diff_preview_state: Option<DiffPreviewState>,
     tool_output_viewer_state: Option<ToolOutputViewerState>,
+    subagent_viewer: Option<SubagentViewerState>,
     pub(crate) tool_output_blocks: Vec<ToolOutputBlock>,
     pub(crate) tool_output_revision: u64,
     pub(crate) compact_activity_entries: Vec<CompactActivityEntry>,
@@ -165,6 +168,7 @@ impl AppSession {
             task_panel_metadata: None,
             diff_preview_state: None,
             tool_output_viewer_state: None,
+            subagent_viewer: None,
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
@@ -218,6 +222,7 @@ impl AppSession {
             task_panel_metadata: None,
             diff_preview_state: None,
             tool_output_viewer_state: None,
+            subagent_viewer: None,
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
@@ -401,6 +406,7 @@ impl AppSession {
                     self.local_agents_auto_open_pending = false;
                 }
             }
+            InlineCommand::SetSubagentTranscript { id, lines } => self.apply_subagent_transcript(&id, lines),
             InlineCommand::SetActivePlan { entry } => {
                 self.core.set_active_plan(entry);
             }

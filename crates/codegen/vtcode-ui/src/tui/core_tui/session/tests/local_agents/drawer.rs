@@ -83,7 +83,7 @@ fn local_agents_drawer_navigation_works_with_existing_draft() {
     let enter = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         enter,
-        Some(app_types::InlineEvent::Submit(value)) if value == "/agent inspect agent-2"
+        Some(app_types::InlineEvent::WatchSubagentTranscript(Some(id))) if id == "agent-2"
     ));
     assert_eq!(session.core.input_manager.content(), "draft command");
 }

@@ -444,6 +444,15 @@ impl InlineSink {
         }
     }
 
+    /// Install `batch` as the pending transcript batch and return the one it
+    /// replaces, undelivered, so a capture can nest inside an outer batch.
+    pub(super) fn swap_transcript_batch(
+        &mut self,
+        batch: Option<Vec<InlineTranscriptLine>>,
+    ) -> Option<Vec<InlineTranscriptLine>> {
+        std::mem::replace(&mut self.pending_transcript_batch, batch)
+    }
+
     fn append_transcript_line(&mut self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
         match self.pending_transcript_batch.as_mut() {
             Some(batch) => batch.push(InlineTranscriptLine { kind, segments }),

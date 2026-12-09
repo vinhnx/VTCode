@@ -50,6 +50,7 @@ fn session_tui_interrupt_callback_only_cancels_after_cancel_is_handled() {
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::Interrupt);
@@ -74,6 +75,7 @@ async fn session_tui_exit_callback_wakes_waiters_and_survives_a_fresh_submission
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
     callback(&InlineEvent::Interrupt);
     state.mark_cancel_handled();
@@ -423,6 +425,7 @@ fn file_open_callback_forwards_out_of_band_without_idle_drain() {
         dispatcher,
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::OpenFileInEditor("/tmp/demo.rs".to_string()));
@@ -447,6 +450,7 @@ fn file_open_callback_without_sender_is_noop() {
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::OpenFileInEditor("/tmp/demo.rs".to_string()));
@@ -468,6 +472,7 @@ fn file_open_callback_defers_terminal_editors_to_idle_drain() {
         dispatcher.clone(),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::OpenFileInEditor("/tmp/demo.rs".to_string()));
@@ -494,6 +499,7 @@ fn busy_model_and_goal_steers_route_to_settings_events() {
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     for text in ["/model", "/model foo"] {
@@ -528,6 +534,7 @@ fn ordinary_steer_still_routes_to_steering_channel() {
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::Steer("keep going".into()));
@@ -552,6 +559,7 @@ fn steer_without_steering_sender_registers_no_receipt() {
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::Steer("queue me".into()));
@@ -574,6 +582,7 @@ fn transient_overlay_events_reach_settings_task_for_picker() {
         Arc::new(EditorOpenDispatcher::new(true)),
         PathBuf::from("/tmp"),
         test_exec_sessions(),
+        subagent_watch_channel().0,
     );
 
     callback(&InlineEvent::Transient(vtcode_ui::tui::app::TransientEvent::Cancelled));
@@ -581,4 +590,25 @@ fn transient_overlay_events_reach_settings_task_for_picker() {
         settings_rx.try_recv(),
         Ok(InlineEvent::Transient(vtcode_ui::tui::app::TransientEvent::Cancelled))
     ));
+}
+
+#[test]
+fn session_event_callback_forwards_subagent_viewer_requests_immediately() {
+    let (settings_events, _settings_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (watch_sender, watch) = subagent_watch_channel();
+    let callback = build_session_event_callback(
+        Arc::new(state::CtrlCState::new()),
+        Arc::new(Notify::new()),
+        None,
+        settings_events,
+        Arc::new(EditorOpenDispatcher::new(true)),
+        PathBuf::from("/tmp"),
+        test_exec_sessions(),
+        watch_sender,
+    );
+
+    callback(&InlineEvent::WatchSubagentTranscript(Some("agent-1".to_string())));
+    assert_eq!(watch.borrow().as_deref(), Some("agent-1"));
+    callback(&InlineEvent::WatchSubagentTranscript(None));
+    assert_eq!(watch.borrow().as_deref(), None);
 }

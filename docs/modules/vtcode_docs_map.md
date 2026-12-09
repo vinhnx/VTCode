@@ -1580,7 +1580,7 @@ below based on the topic area.
 
 - **File**: `docs/development/maintainer-notes/vtcode-ui.md`
   - **Content**: vtcode-ui maintainer notes
-  - **Topics**: Modules, Rules, Gotchas, Elicitation selection
+  - **Topics**: Modules, Rules, Gotchas, Elicitation selection, Subagent transcript viewer
   - **User Questions**: "What can you tell me about vtcode-ui maintainer notes?", "How does Modules work?", "How does
     Rules work?"
 

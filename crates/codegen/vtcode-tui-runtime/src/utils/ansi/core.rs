@@ -2,7 +2,7 @@
 
 use super::*;
 
-use crate::ui::tui::{InlineHandle, InlineMessageKind};
+use crate::ui::tui::{InlineHandle, InlineMessageKind, InlineTranscriptLine};
 use anstream::{AutoStream, ColorChoice};
 use std::io;
 use vtcode_commons::ansi_capabilities::AnsiCapabilities;
@@ -123,6 +123,34 @@ impl AnsiRenderer {
         let result = render(self);
         self.end_transcript_batch();
         result
+    }
+
+    /// Run `render` with transcript batching enabled and return the rows it
+    /// produced instead of delivering them, so a caller can show the same
+    /// styled rows on another surface (the subagent transcript viewer).
+    ///
+    /// The rows are byte-identical to what [`Self::transcript_batch`] would
+    /// append to the main transcript. A batch already open around the call
+    /// is kept and keeps buffering for its own owner. Without an inline sink
+    /// there is no transcript to capture: `render` does not run, so nothing
+    /// reaches the terminal, and the result is empty. Only transcript rows are
+    /// captured: error, warning, and tool-error lines are diagnostics and still
+    /// reach the session, so capture callers must not render those styles.
+    pub fn capture_transcript(
+        &mut self,
+        render: impl FnOnce(&mut Self) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Vec<InlineTranscriptLine>> {
+        let Some(sink) = self.sink.as_mut() else {
+            return Ok(Vec::new());
+        };
+        let outer = sink.swap_transcript_batch(Some(Vec::new()));
+        let result = render(self);
+        let lines = self
+            .sink
+            .as_mut()
+            .and_then(|sink| sink.swap_transcript_batch(outer))
+            .unwrap_or_default();
+        result.map(|()| lines)
     }
 
     /// Associate the next summary line with a captured tool output block.

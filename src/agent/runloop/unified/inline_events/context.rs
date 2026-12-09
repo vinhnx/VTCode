@@ -380,7 +380,9 @@ impl<'a> InlineEventContext<'a> {
             | InlineEvent::JumpToLastChange
             | InlineEvent::FileSelected(_)
             | InlineEvent::HistoryPrevious
-            | InlineEvent::HistoryNext => self.input_processor().passive(),
+            | InlineEvent::HistoryNext
+            // Served from the session event callback (subagent transcript feeder).
+            | InlineEvent::WatchSubagentTranscript(_) => self.input_processor().passive(),
         };
 
         Ok(action)

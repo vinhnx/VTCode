@@ -95,7 +95,13 @@ impl Session {
             tool_output_viewer::render_tool_output_viewer(self, frame, layout.viewport, &mut state);
             self.tool_output_viewer_state = Some(state);
         }
-        if self.diff_preview_state().is_some() || self.tool_output_viewer_state().is_some() {
+        if self.subagent_viewer_state().is_some() {
+            self.render_subagent_viewer(frame, layout.main_area);
+        }
+        if self.diff_preview_state().is_some()
+            || self.tool_output_viewer_state().is_some()
+            || self.subagent_viewer_state().is_some()
+        {
             self.core.clear_sticky_prompt_target();
             self.core.occlude_progress_feedback(layout.viewport);
         }

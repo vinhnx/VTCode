@@ -38,3 +38,7 @@ Detailed contracts and gotchas for `crates/codegen/vtcode-ui/`, moved verbatim f
 ## Elicitation selection
 
 `WizardStep.multi_select` opts question steps into independent checked state. The host bridge validates grouped IDs in `tui/session_options/host_selection.rs`; keep focus separate from checked options and retain original answer labels.
+
+## Subagent transcript viewer
+
+`app/session/subagent_viewer.rs` owns the read-only child viewer (`TransientSurface::SubagentTranscript`, 90% of the transcript area). Enter on a delegated Local Agents row opens it locally and emits `InlineEvent::WatchSubagentTranscript(Some(id))`; never route it through `Submit`, because the idle input loop drains submits only between turns. Hosts must handle the watch event in the session event callback (the runloop forwards it to a watch channel served by `session_setup/ui/subagent_transcript.rs`) and stream rows back with `InlineCommand::SetSubagentTranscript`. Rows are captured with `AnsiRenderer::capture_transcript`, which skips diagnostics, so feeders must not render error or warning styles. The viewer appends rows that extend its previous content (keeping scroll) and rebuilds on any other change.

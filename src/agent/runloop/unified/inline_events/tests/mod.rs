@@ -153,6 +153,7 @@ fn other_name(command: &InlineCommand) -> &'static str {
         InlineCommand::SetSubprocessEntries { .. } => "SetSubprocessEntries",
         InlineCommand::SetSubagentPreview { .. } => "SetSubagentPreview",
         InlineCommand::SetLocalAgents { .. } => "SetLocalAgents",
+        InlineCommand::SetSubagentTranscript { .. } => "SetSubagentTranscript",
         InlineCommand::SetActivePlan { .. } => "SetActivePlan",
         InlineCommand::SetPrimaryAgent { .. } => "SetPrimaryAgent",
         InlineCommand::SetArchivedHistory { .. } => "SetArchivedHistory",

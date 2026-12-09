@@ -60,6 +60,8 @@ pub(crate) struct SessionShell {
         tokio::sync::mpsc::UnboundedSender<crate::agent::runloop::unified::session_settings::SessionSettingsControl>,
     pub editor_open_dispatcher: Arc<EditorOpenDispatcher>,
     pub exec_sessions: SharedExecSessions,
+    /// The delegated child the subagent transcript viewer shows.
+    pub subagent_watch: super::ui::SubagentWatchReceiver,
     pub default_placeholder: Option<String>,
     pub skip_confirmations: bool,
     pub legacy_key_bindings: HashMap<String, Vec<String>>,
@@ -121,6 +123,7 @@ pub(crate) async fn initialize_session_shell(
     let (settings_event_sender, settings_event_receiver) = tokio::sync::mpsc::unbounded_channel();
 
     let exec_sessions: SharedExecSessions = Arc::new(std::sync::OnceLock::new());
+    let (subagent_watch_sender, subagent_watch) = super::ui::subagent_watch_channel();
     let interrupt_callback = build_session_event_callback(
         ctrl_c_state.clone(),
         ctrl_c_notify.clone(),
@@ -129,6 +132,7 @@ pub(crate) async fn initialize_session_shell(
         editor_open_dispatcher.clone(),
         config.workspace.clone(),
         exec_sessions.clone(),
+        subagent_watch_sender,
     );
     let focus_callback: FocusChangeCallback = Arc::new(set_global_terminal_focused);
 
@@ -173,6 +177,7 @@ pub(crate) async fn initialize_session_shell(
             settings_sender,
             editor_open_dispatcher,
             exec_sessions,
+            subagent_watch,
             default_placeholder,
             skip_confirmations,
             legacy_key_bindings,
@@ -270,6 +275,7 @@ pub(crate) async fn initialize_session_shell(
         settings_sender,
         editor_open_dispatcher,
         exec_sessions,
+        subagent_watch,
         default_placeholder,
         skip_confirmations,
         legacy_key_bindings,
@@ -285,6 +291,7 @@ pub(crate) fn build_session_event_callback(
     editor_open: Arc<EditorOpenDispatcher>,
     editor_workspace: std::path::PathBuf,
     exec_sessions: SharedExecSessions,
+    subagent_watch: super::ui::SubagentWatchSender,
 ) -> InlineEventCallback {
     Arc::new(move |event: &InlineEvent| match event {
         InlineEvent::OpenFileInEditor(path) => {
@@ -292,6 +299,11 @@ pub(crate) fn build_session_event_callback(
         }
         InlineEvent::Interrupt => {
             crate::agent::runloop::unified::stop_requests::request_local_cancel(&state, &notify);
+        }
+        // Served by the subagent transcript feeder, never the idle input
+        // loop, so the viewer fills while a turn runs.
+        InlineEvent::WatchSubagentTranscript(id) => {
+            subagent_watch.send_replace(id.clone());
         }
         InlineEvent::Exit => {
             crate::agent::runloop::unified::stop_requests::request_local_exit(&state, &notify);

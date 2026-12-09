@@ -14,6 +14,7 @@ mod header_context;
 mod local_agents;
 mod persistent_memory;
 mod resume_render;
+mod subagent_transcript;
 
 use super::hook_approval;
 use super::shell::SessionShell;
@@ -51,6 +52,7 @@ pub(crate) use self::local_agents::refresh_local_agents;
 pub(crate) use self::local_agents::summarize_thread_event_preview;
 use self::resume_render::render_resume_state_if_present;
 pub(crate) use self::resume_render::{build_structured_resume_lines, render_resume_lines};
+pub(crate) use self::subagent_transcript::{SubagentWatchReceiver, SubagentWatchSender, subagent_watch_channel};
 
 #[cfg(test)]
 use self::local_agents::{
@@ -136,6 +138,7 @@ pub(crate) async fn initialize_session_ui(
         settings_sender,
         editor_open_dispatcher,
         exec_sessions,
+        subagent_watch,
         default_placeholder,
         skip_confirmations,
         legacy_key_bindings,
@@ -365,8 +368,9 @@ pub(crate) async fn initialize_session_ui(
     let tool_registry = session_state.tool_registry.as_ref();
     let controller = tool_registry.and_then(|r| r.subagent_controller());
     let exec_manager = tool_registry.map(|r| r.exec_session_manager());
-    let background_subprocess_task_guard = exec_manager
-        .map(|exec_manager| spawn_agent_palette_and_background_refresh(&handle, controller, exec_manager, vt_cfg));
+    let background_subprocess_task_guard = exec_manager.map(|exec_manager| {
+        spawn_agent_palette_and_background_refresh(&handle, controller, exec_manager, vt_cfg, subagent_watch.clone())
+    });
 
     transcript::clear();
     render_resume_state_if_present(&mut renderer, resume_state, supports_reasoning)?;
@@ -577,6 +581,7 @@ pub(crate) async fn initialize_session_ui(
         editor_open_coordinator_task_guard,
         exec_sessions: Some(exec_sessions),
         pty_counter: Some(pty_counter),
+        subagent_watch,
     }))
 }
 
@@ -587,6 +592,7 @@ fn spawn_agent_palette_and_background_refresh(
     controller: Option<Arc<SubagentController>>,
     exec_sessions: ExecSessionManager,
     vt_cfg: Option<&VTCodeConfig>,
+    subagent_watch: SubagentWatchReceiver,
 ) -> BackgroundTaskGuard {
     let handle_for_agents = handle.clone();
     let controller_for_agents = controller.clone();
@@ -610,6 +616,16 @@ fn spawn_agent_palette_and_background_refresh(
         });
     }
 
+    // One task owns the refresh poll and the transcript viewer feed, so a
+    // replacement guard (controller appearing after hydration) stops both.
+    let viewer_feed = controller.clone().map(|controller| {
+        subagent_transcript::run(
+            subagent_watch,
+            controller,
+            handle.clone(),
+            subagent_transcript::viewer_renderer(handle, vt_cfg),
+        )
+    });
     let handle_for_subprocesses = handle.clone();
     let controller_for_subprocesses = controller;
     let exec_sessions_for_subprocesses = exec_sessions;
@@ -618,20 +634,27 @@ fn spawn_agent_palette_and_background_refresh(
         .unwrap_or(2_000)
         .max(250);
     BackgroundTaskGuard::new(tokio::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_millis(refresh_interval_ms));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-
-        loop {
-            interval.tick().await;
-            if let Err(err) = refresh_local_agents(
-                &handle_for_subprocesses,
-                controller_for_subprocesses.as_ref(),
-                exec_sessions_for_subprocesses.clone(),
-            )
-            .await
-            {
-                tracing::warn!("Failed to refresh background subprocesses: {}", err);
+        let refresh = async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(refresh_interval_ms));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                interval.tick().await;
+                if let Err(err) = refresh_local_agents(
+                    &handle_for_subprocesses,
+                    controller_for_subprocesses.as_ref(),
+                    exec_sessions_for_subprocesses.clone(),
+                )
+                .await
+                {
+                    tracing::warn!("Failed to refresh background subprocesses: {}", err);
+                }
             }
+        };
+        match viewer_feed {
+            Some(viewer_feed) => {
+                tokio::join!(refresh, viewer_feed);
+            }
+            None => refresh.await,
         }
     }))
 }
@@ -725,6 +748,7 @@ pub(crate) fn apply_post_hydration_ui(
             tool_registry.subagent_controller(),
             tool_registry.exec_session_manager(),
             vt_cfg,
+            ui_setup.subagent_watch.clone(),
         )
     });
 

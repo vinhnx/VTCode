@@ -279,7 +279,7 @@ fn background_shortcut_toggle_closes_panel_but_keeps_state() {
     let inspect = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         inspect,
-        Some(app_types::InlineEvent::Submit(value)) if value == "/agent inspect a2"
+        Some(app_types::InlineEvent::WatchSubagentTranscript(Some(id))) if id == "a2"
     ));
 }
 #[test]

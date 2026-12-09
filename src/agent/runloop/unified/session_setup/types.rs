@@ -102,6 +102,9 @@ pub(crate) struct SessionUISetup {
     /// tool registry exists (`apply_post_hydration_ui`).
     pub exec_sessions: Option<super::shell::SharedExecSessions>,
     pub pty_counter: Option<Arc<std::sync::atomic::AtomicUsize>>,
+    /// The child the TUI subagent transcript viewer shows; the background
+    /// refresh task feeds it (`apply_post_hydration_ui` re-spawns it).
+    pub subagent_watch: super::ui::SubagentWatchReceiver,
 }
 
 pub(crate) async fn build_conversation_history_from_resume(resume: Option<&ResumeSession>) -> Vec<uni::Message> {

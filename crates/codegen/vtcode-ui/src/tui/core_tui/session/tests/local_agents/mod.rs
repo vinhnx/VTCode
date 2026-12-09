@@ -23,3 +23,4 @@ mod drawer;
 mod hints;
 mod panel;
 mod tab_cycle;
+mod viewer;

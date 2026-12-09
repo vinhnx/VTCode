@@ -226,6 +226,12 @@ fn process_key_with_clipboard_readers(
         }
     }
 
+    match session.handle_subagent_viewer_key(&key) {
+        subagent_viewer::SubagentViewerKeyResult::Emit(event) => return Some(event),
+        subagent_viewer::SubagentViewerKeyResult::Handled => return None,
+        subagent_viewer::SubagentViewerKeyResult::NotHandled => {}
+    }
+
     let configured_action = session.core.resolve_rebindable_action(&key);
     match configured_action {
         Some(Action::ToggleToolDisplayMode) => {

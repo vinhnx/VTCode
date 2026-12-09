@@ -56,12 +56,11 @@ impl Session {
     fn handle_tool_output_viewer_scroll(&mut self, column: u16, row: u16, down: bool) -> bool {
         let fallback_height = self.core.transcript_rows.max(1);
         let Some(viewer) = self.tool_output_viewer_state_mut() else {
-            return false;
+            return self.scroll_subagent_viewer(down);
         };
         if !viewer.viewer_contains(column, row) {
             return false;
         }
-
         let viewport_height = viewer.content_height_or(fallback_height);
         if down {
             viewer.scroll_line_down(viewport_height);

@@ -70,7 +70,10 @@ pub(super) fn resolve_bottom_panel_spec(
             panel_from_split(session, split_context, BottomPanelKind::LocalAgents, split_inline_local_agents_area)
         }
         Some(
-            TransientSurface::FloatingOverlay | TransientSurface::DiffPreview | TransientSurface::ToolOutputViewer,
+            TransientSurface::FloatingOverlay
+            | TransientSurface::DiffPreview
+            | TransientSurface::ToolOutputViewer
+            | TransientSurface::SubagentTranscript,
         )
         | None => None,
     };

@@ -17,6 +17,7 @@ pub(crate) enum TransientSurface {
     FloatingOverlay,
     DiffPreview,
     ToolOutputViewer,
+    SubagentTranscript,
     SlashPalette,
     HistoryPicker,
     AgentPalette,
@@ -28,7 +29,9 @@ pub(crate) enum TransientSurface {
 impl TransientSurface {
     fn placement(self) -> TransientPlacement {
         match self {
-            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer => TransientPlacement::FloatingModal,
+            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer | Self::SubagentTranscript => {
+                TransientPlacement::FloatingModal
+            }
             Self::SlashPalette
             | Self::HistoryPicker
             | Self::AgentPalette
@@ -40,7 +43,9 @@ impl TransientSurface {
 
     pub(crate) fn focus_policy(self) -> TransientFocusPolicy {
         match self {
-            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer => TransientFocusPolicy::Modal,
+            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer | Self::SubagentTranscript => {
+                TransientFocusPolicy::Modal
+            }
             Self::HistoryPicker | Self::LocalAgents => TransientFocusPolicy::CapturedInput,
             Self::SlashPalette | Self::AgentPalette | Self::FilePalette => TransientFocusPolicy::SharedInput,
             Self::TaskPanel => TransientFocusPolicy::Passive,

@@ -73,6 +73,7 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         }
         InlineCommand::SetSubagentPreview { text } => CoreCommand::SetSubagentPreview { text: text.clone() },
         InlineCommand::SetLocalAgents { .. } => return None,
+        InlineCommand::SetSubagentTranscript { .. } => return None,
         InlineCommand::SetActivePlan { .. } => return None,
         InlineCommand::SetArchivedHistory { .. } => return None,
         InlineCommand::UpdateFilePaletteSearch { .. } => return None,

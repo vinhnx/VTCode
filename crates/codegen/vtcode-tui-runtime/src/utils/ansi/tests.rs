@@ -703,6 +703,63 @@ fn transcript_batch_flushes_when_render_fails() {
 }
 
 #[test]
+fn capture_transcript_returns_batch_rows_without_delivering_them() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+
+    let lines = renderer
+        .capture_transcript(|renderer| {
+            renderer.line(MessageStyle::User, "child task")?;
+            renderer.line(MessageStyle::Response, "child **answer**")
+        })
+        .unwrap();
+
+    assert!(receiver.try_recv().is_err(), "captured rows must never reach the main transcript");
+    let texts = lines
+        .iter()
+        .map(|line| line.segments.iter().map(|segment| segment.text.as_str()).collect::<String>())
+        .collect::<Vec<_>>();
+    assert!(texts.iter().any(|text| text.contains("child task")), "{texts:?}");
+    assert!(
+        texts.iter().any(|text| text.contains("child answer") && !text.contains("**")),
+        "responses get the same markdown rendering as the transcript: {texts:?}"
+    );
+
+    renderer.line(MessageStyle::Info, "after capture").unwrap();
+    assert!(
+        matches!(receiver.try_recv(), Ok(crate::ui::InlineCommand::AppendLine { .. })),
+        "a capture leaves no open batch behind"
+    );
+}
+
+#[test]
+fn a_capture_inside_a_batch_keeps_the_outer_rows_for_their_owner() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+
+    let mut captured = Vec::new();
+    renderer
+        .transcript_batch(|renderer| {
+            renderer.line(MessageStyle::Info, "outer before")?;
+            captured = renderer.capture_transcript(|renderer| renderer.line(MessageStyle::Info, "inner"))?;
+            renderer.line(MessageStyle::Info, "outer after")
+        })
+        .unwrap();
+
+    let row_text = |line: &crate::ui::InlineTranscriptLine| {
+        line.segments.iter().map(|segment| segment.text.as_str()).collect::<String>()
+    };
+    assert_eq!(captured.iter().map(row_text).collect::<Vec<_>>(), vec!["inner".to_string()]);
+    let Ok(crate::ui::InlineCommand::AppendLines { lines }) = receiver.try_recv() else {
+        panic!("the outer batch is delivered as one append");
+    };
+    let delivered = lines.iter().map(row_text).collect::<Vec<_>>();
+    assert!(delivered.iter().any(|text| text.contains("outer before")), "{delivered:?}");
+    assert!(delivered.iter().any(|text| text.contains("outer after")), "{delivered:?}");
+    assert!(!delivered.iter().any(|text| text.contains("inner")), "{delivered:?}");
+}
+
+#[test]
 fn diagnostic_persistence_sees_redacted_payload_and_failure_keeps_summary_visible() {
     use crate::ui::InlineCommand;
     use std::sync::{Arc, Mutex};

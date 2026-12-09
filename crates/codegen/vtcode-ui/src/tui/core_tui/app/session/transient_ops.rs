@@ -34,6 +34,10 @@ impl AppSession {
             Some(TransientSurface::FloatingOverlay) => self.close_overlay(),
             Some(TransientSurface::DiffPreview) => self.close_diff_overlay(),
             Some(TransientSurface::ToolOutputViewer) => self.close_tool_output_viewer(),
+            // Only the user opens and closes the subagent viewer. Hosts send
+            // this close for a prompt they showed, which the UI usually closed
+            // already as it was answered; the viewer beneath must survive it.
+            Some(TransientSurface::SubagentTranscript) => {}
             Some(TransientSurface::HistoryPicker) => self.close_history_picker(),
             Some(TransientSurface::AgentPalette) => self.close_agent_palette(),
             Some(TransientSurface::FilePalette) => self.close_file_palette(),
