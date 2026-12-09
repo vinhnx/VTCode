@@ -575,7 +575,7 @@ async fn bridge_passthrough_metadata_is_preserved() {
 }
 
 #[tokio::test]
-async fn native_typed_tool_preserves_metadata_and_execution() {
+async fn native_tool_preserves_metadata_and_execution() {
     let facade = wrap_native_tool_interactive(SimpleTool, PathBuf::from("/workspace"));
 
     assert_eq!(facade.name(), "simple");
@@ -611,25 +611,20 @@ impl Tool for AnotherTool {
     }
 }
 
-/// The typed-ctx boundary must check `T: Tool`, then erase `T` from the
-/// provider: every tool type resolves to the *same* executor/metadata type.
-/// With a phantom `T` on the provider these assertions fail to compile because
-/// `TypedToolExecutor<SimpleTool>` != `TypedToolExecutor<AnotherTool>`, which
-/// would duplicate identical machine code once per tool type.
+/// The wrap boundary must check `T: Tool`, then erase `T`: facades for
+/// genuinely distinct tool types share one homogeneous type. With `T` kept
+/// on the facade/ctx type these annotations fail to compile, and the CGP
+/// pipeline would be monomorphized once per tool type instead of once per
+/// runtime.
 #[test]
-fn typed_tool_providers_are_erased_at_the_wiring_boundary() {
-    use std::marker::PhantomData;
+fn native_wrap_erases_tool_type_at_the_boundary() {
+    let simple: ToolFacade<ToolBridgeCtx<InteractiveCtx>> =
+        wrap_native_tool_interactive(SimpleTool, PathBuf::from("/workspace"));
+    let another: ToolFacade<ToolBridgeCtx<InteractiveCtx>> =
+        wrap_native_tool_interactive(AnotherTool, PathBuf::from("/workspace"));
 
-    fn assert_same_type<T>(_: PhantomData<T>, _: PhantomData<T>) {}
-
-    assert_same_type(
-        PhantomData::<<TypedToolCtx<InteractiveCtx, SimpleTool> as HasComponent<ExecuteComponent>>::Provider>,
-        PhantomData::<<TypedToolCtx<InteractiveCtx, AnotherTool> as HasComponent<ExecuteComponent>>::Provider>,
-    );
-    assert_same_type(
-        PhantomData::<<TypedToolCtx<InteractiveCtx, SimpleTool> as HasComponent<MetadataComponent>>::Provider>,
-        PhantomData::<<TypedToolCtx<InteractiveCtx, AnotherTool> as HasComponent<MetadataComponent>>::Provider>,
-    );
+    assert_eq!(simple.name(), "simple");
+    assert_eq!(another.name(), "another");
 }
 
 #[tokio::test]

@@ -179,22 +179,17 @@ async fn registration_wrappers_share_snapshot_metadata_accessors() {
     assert_eq!(snapshot.allow_patterns(), Some(&["tool://allowed"][..]));
     assert_eq!(snapshot.deny_patterns(), Some(&["tool://blocked"][..]));
 
-    let backed = RegistrationBackedTool::from_registration(MetaTool, &registration);
     let backed_dyn = RegistrationBackedDynTool::from_registration(Arc::new(MetaTool), &registration);
-    for (label, tool) in [
-        ("backed", &backed as &dyn Tool),
-        ("backed_dyn", &backed_dyn as &dyn Tool),
-    ] {
-        assert_eq!(tool.name(), snapshot.name(), "{label} name");
-        assert_eq!(tool.description(), "registered description", "{label} keeps snapshot over inner");
-        assert_eq!(tool.parameter_schema(), Some(parameter_schema.clone()), "{label} parameter schema");
-        assert_eq!(tool.config_schema(), snapshot.config_schema(), "{label} config schema");
-        assert_eq!(tool.state_schema(), snapshot.state_schema(), "{label} state schema");
-        assert_eq!(tool.prompt_path().as_deref(), Some("tools/meta_probe.md"), "{label} prompt path");
-        assert_eq!(tool.default_permission(), ToolPolicy::Allow, "{label} permission");
-        assert_eq!(tool.allow_patterns(), Some(&["tool://allowed"][..]), "{label} allowlist");
-        assert_eq!(tool.deny_patterns(), Some(&["tool://blocked"][..]), "{label} denylist");
-    }
+    let tool = &backed_dyn as &dyn Tool;
+    assert_eq!(tool.name(), snapshot.name(), "backed_dyn name");
+    assert_eq!(tool.description(), "registered description", "backed_dyn keeps snapshot over inner");
+    assert_eq!(tool.parameter_schema(), Some(parameter_schema.clone()), "backed_dyn parameter schema");
+    assert_eq!(tool.config_schema(), snapshot.config_schema(), "backed_dyn config schema");
+    assert_eq!(tool.state_schema(), snapshot.state_schema(), "backed_dyn state schema");
+    assert_eq!(tool.prompt_path().as_deref(), Some("tools/meta_probe.md"), "backed_dyn prompt path");
+    assert_eq!(tool.default_permission(), ToolPolicy::Allow, "backed_dyn permission");
+    assert_eq!(tool.allow_patterns(), Some(&["tool://allowed"][..]), "backed_dyn allowlist");
+    assert_eq!(tool.deny_patterns(), Some(&["tool://blocked"][..]), "backed_dyn denylist");
 
     let temp_dir = TempDir::new().expect("temp dir");
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;

@@ -102,11 +102,11 @@ impl RegistrationMetadataSnapshot {
         }
     }
 
-    /// Shared metadata accessors for the three wrapper tools below.
+    /// Shared metadata accessors for the two wrapper tools below.
     ///
-    /// These bodies are intentionally identical across `RegistryFnTool`,
-    /// `RegistrationBackedTool`, and `RegistrationBackedDynTool`: keep them
-    /// here so a future per-wrapper edit cannot silently diverge one copy.
+    /// These bodies are intentionally identical across `RegistryFnTool`
+    /// and `RegistrationBackedDynTool`: keep them here so a future
+    /// per-wrapper edit cannot silently diverge one copy.
     /// `description()` / `parameter_schema()` stay per-impl: they carry the
     /// task_tracker live-metadata branch, which `RegistryFnTool` cannot
     /// share (it holds no inner tool to delegate to).
@@ -200,105 +200,6 @@ impl Tool for RegistryFnTool {
 
     fn deny_patterns(&self) -> Option<&'static [&'static str]> {
         self.metadata.deny_patterns()
-    }
-}
-
-struct RegistrationBackedTool<T> {
-    inner: T,
-    metadata: RegistrationMetadataSnapshot,
-}
-
-impl<T> RegistrationBackedTool<T>
-where
-    T: Tool + Send + Sync,
-{
-    fn from_registration(inner: T, registration: &ToolRegistration) -> Self {
-        let metadata = RegistrationMetadataSnapshot::from_registration_with_tool(registration, &inner);
-        Self { inner, metadata }
-    }
-}
-
-#[async_trait]
-impl<T> Tool for RegistrationBackedTool<T>
-where
-    T: Tool + Send + Sync,
-{
-    async fn execute(&self, args: Value) -> Result<Value> {
-        self.inner.execute(args).await
-    }
-
-    async fn execute_dual(&self, args: Value) -> Result<SplitToolResult> {
-        let mut result = self.inner.execute_dual(args).await?;
-        result.tool_name = self.name().to_string();
-        Ok(result)
-    }
-
-    fn name(&self) -> &str {
-        self.metadata.name()
-    }
-
-    fn description(&self) -> &str {
-        if self.metadata.name.as_ref() == crate::config::constants::tools::TASK_TRACKER {
-            self.inner.description()
-        } else {
-            self.metadata.description.as_ref()
-        }
-    }
-
-    fn validate_args(&self, args: &Value) -> Result<()> {
-        self.inner.validate_args(args)
-    }
-
-    fn parameter_schema(&self) -> Option<Value> {
-        if self.metadata.name.as_ref() == crate::config::constants::tools::TASK_TRACKER {
-            self.inner.parameter_schema()
-        } else {
-            self.metadata.parameter_schema.clone()
-        }
-    }
-
-    fn config_schema(&self) -> Option<Value> {
-        self.metadata.config_schema()
-    }
-
-    fn state_schema(&self) -> Option<Value> {
-        self.metadata.state_schema()
-    }
-
-    fn prompt_path(&self) -> Option<Cow<'static, str>> {
-        self.metadata.prompt_path()
-    }
-
-    fn default_permission(&self) -> ToolPolicy {
-        self.metadata.default_permission()
-    }
-
-    fn allow_patterns(&self) -> Option<&'static [&'static str]> {
-        self.metadata.allow_patterns()
-    }
-
-    fn deny_patterns(&self) -> Option<&'static [&'static str]> {
-        self.metadata.deny_patterns()
-    }
-
-    fn is_mutating(&self) -> bool {
-        self.inner.is_mutating()
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        self.inner.is_parallel_safe()
-    }
-
-    fn kind(&self) -> &'static str {
-        self.inner.kind()
-    }
-
-    fn resource_hints(&self, args: &Value) -> Vec<String> {
-        self.inner.resource_hints(args)
-    }
-
-    fn execution_cost(&self) -> u8 {
-        self.inner.execution_cost()
     }
 }
 
@@ -422,10 +323,14 @@ pub fn wrap_registered_native_tool<T>(
 where
     T: Tool + Send + Sync + 'static,
 {
-    let tool = RegistrationBackedTool::from_registration(tool, registration);
+    // Erase `T` at this boundary: the registration-backed wrapper and the
+    // CGP facade are homogeneous dyn types, so the pipeline compiles once
+    // per runtime mode instead of once per concrete tool type.
+    let erased: Arc<dyn Tool> = Arc::new(tool);
+    let tool: Arc<dyn Tool> = Arc::new(RegistrationBackedDynTool::from_registration(erased, registration));
     match mode {
-        CgpRuntimeMode::Interactive => Arc::new(wrap_native_tool_interactive(tool, workspace_root)),
-        CgpRuntimeMode::Ci => Arc::new(wrap_native_tool_ci(tool, workspace_root)),
+        CgpRuntimeMode::Interactive => Arc::new(wrap_tool_interactive(tool, workspace_root)),
+        CgpRuntimeMode::Ci => Arc::new(wrap_tool_ci(tool, workspace_root)),
     }
 }
 
