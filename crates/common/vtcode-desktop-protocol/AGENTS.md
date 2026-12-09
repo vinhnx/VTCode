@@ -42,3 +42,4 @@
 - `serde` and `serde_json` (wire encoding)
 - `tokio` (bounded asynchronous stdio framing)
 - `vtcode-exec-events` (canonical runtime event payloads)
+- `thiserror` (typed `ProtocolError`/`LiveEventSendError` messages)

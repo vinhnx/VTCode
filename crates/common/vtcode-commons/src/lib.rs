@@ -148,7 +148,7 @@ pub use tokens::{
 };
 pub use unicode::{UNICODE_MONITOR, UnicodeMonitor, UnicodeValidationContext};
 pub use utf8_stream::Utf8StreamDecoder;
-pub use validation::{EmptyCollectionError, NonEmptySlice, NonEmptyString, NonEmptyVec};
+pub use validation::{EmptyCollectionError, NonEmptySlice, NonEmptyString, NonEmptyStringError, NonEmptyVec};
 pub use vtcode_paths::{
     MigrationEntry, MigrationFailure, MigrationReport, MigrationSkip, MigrationSkipReason, VtCodePaths,
 };

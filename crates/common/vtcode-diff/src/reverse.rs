@@ -27,51 +27,38 @@ pub struct UnifiedFile {
 
 /// Exact reversal failure. Every variant refuses the whole file: partial
 /// reversal would silently corrupt content the evidence cannot reproduce.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ReverseApplyError {
     /// No hunks to reverse.
+    #[error("no hunks to reverse")]
     EmptyDiff,
     /// Current content exceeds [`MAX_REVERSE_FILE_BYTES`].
+    #[error("file exceeds the reversal size bound")]
     TooLarge,
     /// Hunk has no new-side lines, so no content anchors its position.
+    #[error("hunk {hunk} has no new-side lines")]
     EmptyNewSide {
         /// Zero-based hunk index.
         hunk: usize,
     },
     /// The hunk's new-side block does not occur in the current content:
     /// the file changed since the recorded edit.
+    #[error("hunk {hunk} does not match the current content")]
     NoMatch {
         /// Zero-based hunk index.
         hunk: usize,
     },
     /// The hunk's new-side block occurs more than once: reversing would
     /// guess which occurrence the recorded edit produced.
+    #[error("hunk {hunk} matches the current content more than once")]
     Ambiguous {
         /// Zero-based hunk index.
         hunk: usize,
     },
     /// Matched spans overlap or run out of order.
+    #[error("hunk matches overlap or run out of order")]
     OverlappingSpans,
 }
-
-impl std::fmt::Display for ReverseApplyError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::EmptyDiff => formatter.write_str("no hunks to reverse"),
-            Self::TooLarge => formatter.write_str("file exceeds the reversal size bound"),
-            Self::EmptyNewSide { hunk } => write!(formatter, "hunk {hunk} has no new-side lines"),
-            Self::NoMatch { hunk } => {
-                write!(formatter, "hunk {hunk} does not match the current content")
-            }
-            Self::Ambiguous { hunk } => {
-                write!(formatter, "hunk {hunk} matches the current content more than once")
-            }
-            Self::OverlappingSpans => formatter.write_str("hunk matches overlap or run out of order"),
-        }
-    }
-}
-
-impl std::error::Error for ReverseApplyError {}
 
 /// Splits multi-file unified text into per-file hunk groups.
 ///

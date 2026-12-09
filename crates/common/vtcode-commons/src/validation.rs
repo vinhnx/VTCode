@@ -45,14 +45,22 @@ pub fn validate_non_empty_collection<T>(collection: &[T], field_name: &str) -> R
     Ok(())
 }
 
-/// Validate that all strings in a slice are non-empty
+/// Validate that all strings in a slice are non-empty.
+///
+/// Every offending index is reported at once (like a validation report)
+/// instead of forcing the caller to fix entries one at a time.
 pub fn validate_all_non_empty(values: &[String], field_name: &str) -> Result<()> {
+    let mut empty_indices: Vec<usize> = Vec::new();
     for (i, value) in values.iter().enumerate() {
         if value.trim().is_empty() {
-            bail!("{field_name}[{i}] cannot be empty");
+            empty_indices.push(i);
         }
     }
-    Ok(())
+    match empty_indices.as_slice() {
+        [] => Ok(()),
+        [only] => bail!("{field_name}[{only}] cannot be empty"),
+        _ => bail!("{field_name} entries at indices {empty_indices:?} cannot be empty"),
+    }
 }
 
 /// Validate path exists
@@ -148,6 +156,14 @@ pub fn validate_identifier(id: &str, field_name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Error returned when a value is empty where a non-empty string is required.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NonEmptyStringError {
+    /// The input was empty or contained only whitespace.
+    #[error("string must be non-empty")]
+    Empty,
+}
+
 /// A validated string that is guaranteed to be non-empty after trimming.
 ///
 /// Follows the **"Parse Don't Validate"** pattern (Ch 15): the constraint is
@@ -202,11 +218,11 @@ impl std::fmt::Display for NonEmptyString {
 }
 
 impl TryFrom<String> for NonEmptyString {
-    type Error = String;
+    type Error = NonEmptyStringError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         if value.trim().is_empty() {
-            Err("string must be non-empty".to_string())
+            Err(NonEmptyStringError::Empty)
         } else {
             Ok(Self(value))
         }
@@ -214,11 +230,11 @@ impl TryFrom<String> for NonEmptyString {
 }
 
 impl TryFrom<&str> for NonEmptyString {
-    type Error = String;
+    type Error = NonEmptyStringError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         if value.trim().is_empty() {
-            Err("string must be non-empty".to_string())
+            Err(NonEmptyStringError::Empty)
         } else {
             Ok(Self(value.to_string()))
         }
@@ -254,16 +270,9 @@ impl<'de> Deserialize<'de> for NonEmptyString {
 }
 
 /// Error returned when a collection is empty but at least one element is required.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("collection must contain at least one element")]
 pub struct EmptyCollectionError;
-
-impl std::fmt::Display for EmptyCollectionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("collection must contain at least one element")
-    }
-}
-
-impl std::error::Error for EmptyCollectionError {}
 
 /// A vector guaranteed to contain at least one element.
 ///
@@ -533,6 +542,16 @@ mod tests {
     }
 
     #[test]
+    fn validate_all_non_empty_reports_every_empty_index() {
+        let single = validate_all_non_empty(&["ok".to_string(), " ".to_string()], "deps").unwrap_err();
+        assert_eq!(single.to_string(), "deps[1] cannot be empty");
+
+        let values = vec!["".to_string(), "ok".to_string(), "  ".to_string()];
+        let error = validate_all_non_empty(&values, "deps").unwrap_err();
+        assert_eq!(error.to_string(), "deps entries at indices [0, 2] cannot be empty");
+    }
+
+    #[test]
     fn non_empty_string_accepts_valid() {
         let s = NonEmptyString::try_from("hello").unwrap();
         assert_eq!(s.as_str(), "hello");
@@ -544,6 +563,10 @@ mod tests {
         assert!(NonEmptyString::try_from("").is_err());
         assert!(NonEmptyString::try_from("   ").is_err());
         assert!(NonEmptyString::try_from("\t\n").is_err());
+
+        let error = NonEmptyString::try_from("").unwrap_err();
+        assert_eq!(error, NonEmptyStringError::Empty);
+        assert_eq!(error.to_string(), "string must be non-empty");
     }
 
     #[test]

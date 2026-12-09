@@ -6,8 +6,8 @@ use crate::tools::plugins::PluginRuntime;
 use crate::utils::validation::{validate_all_non_empty, validate_non_empty};
 use anyhow::{Context, Result, bail};
 use tokio::fs;
-use vtcode_commons::VtCodePaths;
 use vtcode_commons::fs::{read_private_file_no_follow, write_private_file_atomic, write_private_json_file};
+use vtcode_commons::{MultiErrors, VtCodePaths};
 
 use super::PluginManifest;
 
@@ -149,32 +149,34 @@ impl PluginInstaller {
         Ok(())
     }
 
-    /// Validate the plugin manifest before installation
+    /// Validate the plugin manifest before installation.
+    ///
+    /// Every problem is collected and reported together so a broken
+    /// manifest can be fixed in one pass instead of one error at a time.
     pub fn validate_manifest(&self, manifest: &PluginManifest) -> Result<()> {
-        // Validate required fields
-        validate_non_empty(&manifest.id, "Plugin ID")?;
-        validate_non_empty(&manifest.name, "Plugin name")?;
-        validate_non_empty(&manifest.source, "Plugin source URL")?;
-
-        // Validate entrypoint path
-        validate_plugin_component(&manifest.id, "Plugin ID")?;
-        validate_relative_path(&manifest.entrypoint, "Plugin entrypoint")?;
-
-        // Validate trust level if specified
-        if let Some(trust_level) = &manifest.trust_level {
-            match trust_level {
-                crate::config::PluginTrustLevel::Sandbox
-                | crate::config::PluginTrustLevel::Trusted
-                | crate::config::PluginTrustLevel::Untrusted => {
-                    // Valid trust level
-                }
+        let mut errors: MultiErrors<String> = MultiErrors::new();
+        let mut collect = |result: Result<()>| {
+            if let Err(error) = result {
+                errors.push(error.to_string());
             }
+        };
+
+        collect(validate_non_empty(&manifest.id, "Plugin ID"));
+        collect(validate_non_empty(&manifest.name, "Plugin name"));
+        collect(validate_non_empty(&manifest.source, "Plugin source URL"));
+        // The component check also rejects an empty id; run it only for a
+        // present id so one bad field produces one message, not two.
+        if !manifest.id.trim().is_empty() {
+            collect(validate_plugin_component(&manifest.id, "Plugin ID"));
         }
+        collect(validate_relative_path(&manifest.entrypoint, "Plugin entrypoint"));
+        collect(validate_all_non_empty(&manifest.dependencies, "Plugin dependencies"));
 
-        // Validate dependencies if any
-        validate_all_non_empty(&manifest.dependencies, "Plugin dependencies")?;
-
-        Ok(())
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            bail!("invalid plugin manifest: {errors}");
+        }
     }
 
     /// Uninstall a plugin by ID
@@ -262,4 +264,57 @@ fn validate_relative_path(path: &Path, label: &str) -> Result<()> {
         bail!("{label} must be a non-empty relative path without traversal: {}", path.display());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(id: &str, name: &str, source: &str, entrypoint: &str, dependencies: Vec<String>) -> PluginManifest {
+        PluginManifest {
+            id: id.to_string(),
+            name: name.to_string(),
+            version: "1.0.0".to_string(),
+            description: "test".to_string(),
+            entrypoint: PathBuf::from(entrypoint),
+            capabilities: Vec::new(),
+            source: source.to_string(),
+            trust_level: None,
+            dependencies,
+            author: String::new(),
+            license: String::new(),
+            homepage: String::new(),
+            repository: String::new(),
+        }
+    }
+
+    fn installer() -> PluginInstaller {
+        PluginInstaller::new(PathBuf::from("plugins"), None)
+    }
+
+    #[test]
+    fn validate_manifest_accepts_valid_manifest() {
+        let valid =
+            manifest("my-plugin", "My Plugin", "https://example.com/my-plugin", "main.rs", vec!["dep-a".to_string()]);
+        assert!(installer().validate_manifest(&valid).is_ok());
+    }
+
+    #[test]
+    fn validate_manifest_reports_every_problem_at_once() {
+        let broken = manifest("", "  ", "", "", vec!["dep-a".to_string(), "".to_string(), " ".to_string()]);
+        let error = installer().validate_manifest(&broken).unwrap_err();
+        let message = error.to_string();
+        for expected in [
+            "Plugin ID",
+            "Plugin name",
+            "Plugin source URL",
+            "Plugin entrypoint",
+            "Plugin dependencies",
+            "[1, 2]",
+        ] {
+            assert!(message.contains(expected), "missing {expected:?} in {message:?}");
+        }
+        // An empty id is reported once, not by both id checks.
+        assert_eq!(message.matches("Plugin ID").count(), 1, "{message:?}");
+    }
 }

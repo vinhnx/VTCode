@@ -278,13 +278,6 @@ impl Drop for LiveEventReceiver {
 }
 
 /// The consumer half of the live event channel is gone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("live event consumer disconnected")]
 pub struct LiveEventSendError(());
-
-impl std::fmt::Display for LiveEventSendError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("live event consumer disconnected")
-    }
-}
-
-impl std::error::Error for LiveEventSendError {}

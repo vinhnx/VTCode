@@ -51,23 +51,12 @@ pub const MAX_SSE_TAIL_BYTES: usize = 16_777_216;
 
 /// The unprocessed SSE tail grew past [`MAX_SSE_TAIL_BYTES`] without
 /// completing an event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("stream event exceeded {MAX_SSE_TAIL_BYTES} bytes without an event boundary (retained {retained_bytes} bytes)")]
 pub struct SseTailOverflow {
     /// Retained tail bytes when the bound tripped.
     pub retained_bytes: usize,
 }
-
-impl std::fmt::Display for SseTailOverflow {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "stream event exceeded {MAX_SSE_TAIL_BYTES} bytes without an event boundary (retained {} bytes)",
-            self.retained_bytes
-        )
-    }
-}
-
-impl std::error::Error for SseTailOverflow {}
 
 /// Fail-closed bound for the unprocessed SSE tail.
 ///

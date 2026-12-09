@@ -844,6 +844,19 @@ fn split_headerless_single_file_yields_bare_section() {
 }
 
 #[test]
+fn reverse_apply_error_messages_are_stable() {
+    assert_eq!(ReverseApplyError::EmptyDiff.to_string(), "no hunks to reverse");
+    assert_eq!(ReverseApplyError::TooLarge.to_string(), "file exceeds the reversal size bound");
+    assert_eq!(ReverseApplyError::EmptyNewSide { hunk: 3 }.to_string(), "hunk 3 has no new-side lines");
+    assert_eq!(ReverseApplyError::NoMatch { hunk: 7 }.to_string(), "hunk 7 does not match the current content");
+    assert_eq!(
+        ReverseApplyError::Ambiguous { hunk: 1 }.to_string(),
+        "hunk 1 matches the current content more than once"
+    );
+    assert_eq!(ReverseApplyError::OverlappingSpans.to_string(), "hunk matches overlap or run out of order");
+}
+
+#[test]
 fn split_tolerates_omitted_marker_like_content_lines() {
     // A context line whose content reads like an omitted-rows marker is
     // file content (body-prefixed), not a lossy marker.

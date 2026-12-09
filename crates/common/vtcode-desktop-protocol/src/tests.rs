@@ -970,3 +970,22 @@ fn diagnostics_repairs_round_trip_with_wire_names() {
         serde_json::from_value(serde_json::to_value(&applied).unwrap()).unwrap();
     assert_eq!(round_tripped, applied);
 }
+
+#[test]
+fn protocol_error_messages_are_stable() {
+    assert_eq!(ProtocolError::FrameTooLarge { limit: 42 }.to_string(), "JSON-RPC frame exceeds 42 bytes");
+    let client = ProtocolRange {
+        minimum: ProtocolVersion { major: 1, minor: 2 },
+        maximum: ProtocolVersion { major: 1, minor: 5 },
+    };
+    let server = ProtocolVersion { major: 2, minor: 0 };
+    assert_eq!(
+        ProtocolError::IncompatibleVersion { client, server }.to_string(),
+        "incompatible desktop protocol versions: client 1.2..=1.5, server 2.0"
+    );
+    assert_eq!(
+        ProtocolError::StaleInteraction.to_string(),
+        "interaction response does not match the active session and turn"
+    );
+    assert_eq!(ProtocolError::UnknownInteraction.to_string(), "interaction is no longer pending");
+}

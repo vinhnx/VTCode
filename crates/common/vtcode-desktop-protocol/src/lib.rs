@@ -185,14 +185,24 @@ pub struct PrimaryAgentChanged {
 pub mod method;
 
 /// Error raised by protocol framing, negotiation, or identity validation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProtocolError {
     /// A frame exceeds the configured byte limit.
+    #[error("JSON-RPC frame exceeds {limit} bytes")]
     FrameTooLarge {
         /// Maximum accepted frame size in bytes.
         limit: usize,
     },
     /// The client and service do not share a supported protocol version.
+    #[error(
+        "incompatible desktop protocol versions: client {}.{}..={}.{}, server {}.{}",
+        client.minimum.major,
+        client.minimum.minor,
+        client.maximum.major,
+        client.maximum.minor,
+        server.major,
+        server.minor
+    )]
     IncompatibleVersion {
         /// Client-supported range.
         client: ProtocolRange,
@@ -200,34 +210,12 @@ pub enum ProtocolError {
         server: ProtocolVersion,
     },
     /// Interaction does not exactly match the active session, turn, and id.
+    #[error("interaction response does not match the active session and turn")]
     StaleInteraction,
     /// Interaction was already resolved or never registered.
+    #[error("interaction is no longer pending")]
     UnknownInteraction,
 }
-
-impl std::fmt::Display for ProtocolError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::FrameTooLarge { limit } => write!(formatter, "JSON-RPC frame exceeds {limit} bytes"),
-            Self::IncompatibleVersion { client, server } => write!(
-                formatter,
-                "incompatible desktop protocol versions: client {}.{}..={}.{}, server {}.{}",
-                client.minimum.major,
-                client.minimum.minor,
-                client.maximum.major,
-                client.maximum.minor,
-                server.major,
-                server.minor
-            ),
-            Self::StaleInteraction => {
-                formatter.write_str("interaction response does not match the active session and turn")
-            }
-            Self::UnknownInteraction => formatter.write_str("interaction is no longer pending"),
-        }
-    }
-}
-
-impl std::error::Error for ProtocolError {}
 
 pub mod interaction_registry;
 pub use interaction_registry::InteractionRegistry;

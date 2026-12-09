@@ -24,6 +24,7 @@ ratatui = ["dep:ratatui"]
 ansi = ["dep:anstyle"]
 
 [dependencies]
+thiserror = { workspace = true }
 anstyle = { workspace = true, optional = true }
 ratatui = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }

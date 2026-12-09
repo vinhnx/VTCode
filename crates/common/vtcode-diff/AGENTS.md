@@ -25,3 +25,4 @@
 
 - `similar` owns diff algorithms and deadline-aware refinement.
 - `unicode-width` owns terminal display-cell measurements.
+- `thiserror` owns `ReverseApplyError` messages; `ParseDiffError` stays hand-written (dynamic `&'static str` messages).

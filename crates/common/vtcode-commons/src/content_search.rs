@@ -245,26 +245,11 @@ impl SearchRequest {
 }
 
 /// Errors that can occur while running a content search.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SearchError {
     /// The pattern was not a valid regular expression.
-    InvalidPattern(regex::Error),
-}
-
-impl std::fmt::Display for SearchError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidPattern(error) => write!(formatter, "invalid search pattern: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for SearchError {}
-
-impl From<regex::Error> for SearchError {
-    fn from(error: regex::Error) -> Self {
-        Self::InvalidPattern(error)
-    }
+    #[error("invalid search pattern: {0}")]
+    InvalidPattern(#[from] regex::Error),
 }
 
 /// Runs `request` against the tree and returns the matching lines.
