@@ -463,7 +463,7 @@ fn computer_use_snapshot_with_review(
 
 #[gpui_kit::test]
 fn computer_use_composer_badge_follows_the_master_switch(cx: &mut TestAppContext) {
-    // The premium badge mounts above the input while CUA is on and unmounts
+    // The badge mounts above the input while CUA is on and unmounts
     // when it turns off; clicking it lands on the Computer Use settings tab.
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {

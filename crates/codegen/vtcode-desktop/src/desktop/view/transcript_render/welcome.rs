@@ -17,7 +17,12 @@ impl DesktopView {
         } else {
             ("welcome", rust_i18n::t!("app.transcript.welcome_label"), "welcome-prompt")
         };
-        let title = self.welcome_period.label();
+        // Constant wordmark, not a day-period greeting: the signature row
+        // must keep identical bounds across validating, connecting, and
+        // ready states (the h_7 context row below absorbs those changes),
+        // and the workspace identity already shows there. A name heading
+        // would shift width at each transition and duplicate the chip.
+        let title = "VT Code".to_string();
         let workspace_context = if connecting {
             let label = rust_i18n::t!("app.workspace.starting_service").to_string();
             Some(
@@ -39,7 +44,7 @@ impl DesktopView {
             })
         };
 
-        // Compact signature: the brand V, a quiet hairline, and the greeting
+        // Compact signature: the brand V, a quiet hairline, and the wordmark
         // share one row on the composer's leading spine. The mark owns the
         // measured id so the row still starts exactly where the draft below
         // starts in both normal and Zen modes; the workspace context keeps its
@@ -98,7 +103,7 @@ impl DesktopView {
             },
         );
         // First-workspace onboarding sits below the steady heading row so it
-        // never shifts the greeting or brand mark.
+        // never shifts the wordmark or brand mark.
         // Restricted Mode takes the welcome slot until the workspace is
         // trusted or the user dismisses it; the setup panel follows after.
         let prelude = prelude
@@ -133,7 +138,7 @@ impl DesktopView {
             || self.submissions.retained_submission.is_some();
         // Same picker as the sidebar and composer: the chip opens a popover
         // with a folder action and the tag-filtered recent projects, so the
-        // greeting stays compact without hiding the resume path.
+        // heading stays compact without hiding the resume path.
         let trigger = desktop_ghost_button("welcome-workspace")
             .text_sm()
             .text_color(color)

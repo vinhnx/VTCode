@@ -74,6 +74,18 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
   `.xsmall()` for a group whose whole role is quiet metadata.
 - An icon-only control needs an accessible name and a tooltip when its scope is not obvious.
 
+## Motivated decoration
+
+Every badge, pill, and fill must communicate a state or guide an action; decoration that only announces itself is removed.
+
+- Badges and status pills appear only for non-default or in-flight states. A perpetual normal state — a local-model route, an enabled
+  feature — takes the neutral treatment (`status_pill` unhighlighted, `desktop_secondary_button`): no semantic fill, no sparkle glyph,
+  no pulse. Semantic colors (`warning`, `success`, `danger`) are never decoration.
+- The `primary` button variant is reserved for the one default commit in a decision area (see `desktop_primary_button`); a control that
+  merely reports an enabled state is a secondary button, however prominent its placement.
+- The welcome signature heading is the constant `VT Code` wordmark. Workspace identity lives in the chip/shimmer row below it, so the
+  signature bounds stay identical across validating, connecting, and ready states; there is no day-period greeting.
+
 ## Segmented choices
 
 Mutually exclusive choices use `desktop_segmented_tab_bar` and `segmented_choice_wrapper`. The shared bar uses a recessed,

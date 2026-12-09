@@ -579,7 +579,7 @@ fn sidebar_shows_running_for_background_work_after_turn_completion(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn zen_empty_state_shows_workspace_identity_below_the_greeting(cx: &mut TestAppContext) {
+fn zen_empty_state_shows_workspace_identity_below_the_wordmark(cx: &mut TestAppContext) {
     let workspace = tempfile::TempDir::new().expect("temporary workspace");
     let expected = format!("Change workspace, current: {}", workspace.path().file_name().unwrap().to_str().unwrap());
     let (window, view) = open_desktop(cx);

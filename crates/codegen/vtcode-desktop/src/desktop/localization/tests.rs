@@ -861,18 +861,3 @@ fn file_destination_copy_is_translated_for_every_language() {
         &[],
     );
 }
-
-#[test]
-fn welcome_day_periods_are_translated_in_every_language() {
-    const KEYS: [&str; 3] = [
-        "app.welcome.greeting.morning",
-        "app.welcome.greeting.afternoon",
-        "app.welcome.greeting.evening",
-    ];
-    assert_localized(&KEYS, &[]);
-
-    assert_eq!(
-        KEYS.map(|key| rust_i18n::t!(key, locale = "en").into_owned()),
-        ["Good morning", "Good afternoon", "Good evening"]
-    );
-}

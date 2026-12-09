@@ -164,22 +164,21 @@ impl DesktopView {
         self.save_cli_config_value(COMPUTER_USE_ENABLED_PATH.to_string(), Value::Bool(enabled), cx);
     }
 
-    /// Premium computer-use badges above the composer input, mounted only
-    /// while the master switch is on. Real buttons (not static pills) so the
-    /// pair carries hover, focus, keyboard activation, and tooltips; each
-    /// opens the Computer Use settings tab — the same destination as the
-    /// `settings/computer-use` deeplink. The Computer badge wears the brand
-    /// fill; the Decisions badge (shown only while the review switch is on)
-    /// wears the success fill. Labels reuse settings locale keys; the new
-    /// action phrases are English literals, since full native-quality
-    /// translations cannot ship for them in this change.
+    /// Computer-use badges above the composer input, mounted only while
+    /// the master switch is on. Real buttons (not static pills) so the pair
+    /// carries hover, focus, keyboard activation, and tooltips; each opens
+    /// the Computer Use settings tab — the same destination as the
+    /// `settings/computer-use` deeplink. Both use the shared secondary
+    /// treatment: being enabled is a perpetual state, so neither earns a
+    /// primary or semantic fill; presence, icon, and label carry the state.
+    /// Labels reuse settings locale keys; the new action phrases are
+    /// English literals, since full native-quality translations cannot
+    /// ship for them in this change.
     pub(super) fn computer_use_composer_badges(&self, cx: &mut Context<Self>) -> AnyElement {
         let radius = cx.theme().radius_full();
-        let computer = Button::new("computer-use-composer-badge")
-            .primary()
+        let computer = desktop_secondary_button("computer-use-composer-badge")
             .small()
             .rounded(radius)
-            .cursor_pointer()
             .icon(IconName::Computer)
             .label(rust_i18n::t!("app.settings.computer_use.group").to_string())
             .tooltip(OPEN_COMPUTER_SETTINGS.clone())
@@ -194,11 +193,9 @@ impl DesktopView {
         let mut row = div().w_full().flex().flex_wrap().items_center().gap_2().pb_1().child(computer);
         if self.computer_use_decisions_review() {
             row = row.child(
-                Button::new("computer-use-decisions-badge")
-                    .success()
+                desktop_secondary_button("computer-use-decisions-badge")
                     .small()
                     .rounded(radius)
-                    .cursor_pointer()
                     .icon(IconName::ShieldCheck)
                     .label(rust_i18n::t!("app.settings.computer_use.decisions").to_string())
                     .tooltip(DECISIONS_REVIEW_SETTINGS.clone())

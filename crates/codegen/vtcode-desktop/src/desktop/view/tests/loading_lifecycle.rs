@@ -2,7 +2,7 @@ use super::*;
 use vtcode_desktop_protocol as protocol;
 
 #[gpui_kit::test]
-fn connecting_status_keeps_the_welcome_greeting_in_place(cx: &mut TestAppContext) {
+fn connecting_status_keeps_the_welcome_wordmark_in_place(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized_with_preferences_path(cx, 680., 650., isolate_preferences(), false);
     cx.update_window(window, |_, window, cx| {
         let (commands, _requests) = tokio::sync::mpsc::channel(16);

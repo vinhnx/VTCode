@@ -379,38 +379,21 @@ pub(super) fn permission_indicator(
     }
 }
 
-/// Premium badge for a running local model: filled `warning` (gold) surface
-/// with a Sparkles glyph. The fill goes through
-/// [`themes::readable_semantic_color`] and the text through
-/// [`themes::filled_button_foreground`] — the same pair derivation the
-/// success/danger filled surfaces use — so the pair clears AA in every
-/// theme (the raw `warning` token alone does not, e.g. adventure). Shares
-/// [`status_pill`] geometry with the processing-tier badge so the two
-/// cannot drift apart.
-pub(super) fn local_model_premium_badge(cx: &App) -> AnyElement {
+/// Neutral badge for a running local model route. The route is worth
+/// naming (local vs cloud changes cost and privacy), but it is a perpetual
+/// state, not a warning: it takes the shared [`status_pill`] surface with
+/// no icon and no semantic fill, exactly like the processing-tier badge in
+/// its unhighlighted form.
+pub(super) fn local_model_badge(cx: &App) -> AnyElement {
     let colors = cx.theme().colors;
-    let label = vtcode_commons::local_backends::PREMIUM_LOCAL_BADGE.to_string();
-    let fill = themes::readable_semantic_color(colors.background, colors.foreground, colors.warning);
-    let text = themes::filled_button_foreground(fill);
-    div()
-        .id("composer-model-local")
-        .test_support()
-        .role(gpui_kit::Role::Label)
-        .aria_label("Running a local model".to_string())
-        .flex()
-        .flex_shrink_0()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .py(px(2.))
-        .rounded_full()
-        .bg(fill)
-        .text_color(text)
-        .text_xs()
-        .font_semibold()
-        .child(Icon::new(IconName::Sparkles).size_3())
-        .child(label)
-        .into_any_element()
+    status_pill(
+        "composer-model-local",
+        "Running a local model".to_string(),
+        vtcode_commons::local_backends::LOCAL_MODEL_BADGE.to_string(),
+        false,
+        None,
+        &colors,
+    )
 }
 
 pub(super) fn processing_tier_badge(label: &str, cx: &App) -> AnyElement {

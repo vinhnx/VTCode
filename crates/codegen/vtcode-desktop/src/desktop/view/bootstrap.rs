@@ -136,11 +136,6 @@ impl DesktopView {
             view.persist_window_maximized(window);
             view.refresh_full_screen_menus(window, cx);
         });
-        let welcome_activation_subscription = cx.observe_window_activation(window, |view, window, cx| {
-            if window.is_window_active() {
-                view.refresh_welcome_period(cx);
-            }
-        });
         focus_handle.focus(window, cx);
         let system_motion_baseline = preferences::system_motion_baseline(cx);
         preferences::apply_reduced_motion(preferences.reduced_motion, system_motion_baseline, cx);
@@ -416,8 +411,6 @@ impl DesktopView {
             _home_focus_in_subscription: home_focus_in_subscription,
             _home_focus_out_subscription: home_focus_out_subscription,
             _window_bounds_subscription: window_bounds_subscription,
-            _welcome_activation_subscription: welcome_activation_subscription,
-            welcome_period: welcome_copy::WelcomePeriod::current(),
             workspace: None,
             terminal_panel: TerminalPanelState::new(cx, cx.theme().mono_font_family.clone()),
             composer_panel: ComposerPanelState::new(composer, composer_highlight_styles, composer_subscription),

@@ -10,7 +10,6 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
             view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
             view.workspace = Some(PathBuf::from("/projects/vtcode"));
-            view.welcome_period = WelcomePeriod::Afternoon;
         });
         window.render_frame(cx);
 
@@ -21,7 +20,7 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
         let workspace = window.find("welcome-workspace").bounds();
         let composer = window.find("message-composer-frame").bounds();
 
-        // One row: V, hairline, greeting share a single center line, in that
+        // One row: V, hairline, wordmark share a single center line, in that
         // reading order — not merely overlapping vertical ranges.
         assert!((mark.center().y - divider.center().y).abs() <= px(1.));
         assert!((mark.center().y - heading.center().y).abs() <= px(1.));
@@ -37,7 +36,7 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
         // below the signature; the compact row does not move the draft.
         assert!(workspace.top() >= heading.bottom());
         assert!(composer.top() >= workspace.bottom());
-        assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon"));
+        assert_eq!(window.find("welcome-prompt").label(), Some("VT Code"));
     })
     .unwrap();
 }
@@ -94,7 +93,6 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         view.update(cx, |view, _| {
             view.pane_layout.sidebar_open = false;
             view.inspector.inspector_open = false;
-            view.welcome_period = WelcomePeriod::Afternoon;
             view.workspace = Some(PathBuf::from("/projects").join(&workspace_name));
         });
         window.render_frame(cx);
@@ -110,7 +108,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         );
         let heading = window.find("welcome-prompt");
         assert_eq!(heading.role(), Some(gpui_kit::Role::Heading));
-        assert_eq!(heading.label(), Some("Good afternoon"));
+        assert_eq!(heading.label(), Some("VT Code"));
         assert!(heading.bounds().bottom() <= link.bounds().top());
 
         window.click("welcome-workspace", cx);
@@ -134,7 +132,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         view.update(cx, |view, _| view.workspace = None);
         window.render_frame(cx);
         assert!(window.try_find("welcome-workspace").is_none());
-        assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon"));
+        assert_eq!(window.find("welcome-prompt").label(), Some("VT Code"));
         // With the sidebar collapsed, the window shortcut still opens the picker.
         window.press("cmd-o", cx);
         assert!(view.read(cx).workspace_selection.workspace_picker_open);

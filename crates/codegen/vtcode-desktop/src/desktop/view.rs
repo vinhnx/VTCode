@@ -272,7 +272,6 @@ mod typography;
 mod updates;
 mod utilities;
 mod webmcp;
-mod welcome_copy;
 mod workspace;
 mod workspace_picker;
 use workspace_picker::{
@@ -405,8 +404,6 @@ struct DesktopView {
     _home_focus_in_subscription: Subscription,
     _home_focus_out_subscription: Subscription,
     _window_bounds_subscription: Subscription,
-    _welcome_activation_subscription: Subscription,
-    welcome_period: welcome_copy::WelcomePeriod,
     workspace: Option<PathBuf>,
     /// Terminal bottom-panel state (grids, pump, geometry, selection).
     pub(super) terminal_panel: TerminalPanelState,

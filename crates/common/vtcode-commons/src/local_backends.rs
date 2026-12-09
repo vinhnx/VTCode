@@ -183,7 +183,7 @@ pub fn is_local_model_route(provider_code: &str, model_id: &str) -> bool {
 }
 
 /// Badge label for a running local model route — one string, two surfaces.
-pub const PREMIUM_LOCAL_BADGE: &str = "Local";
+pub const LOCAL_MODEL_BADGE: &str = "Local";
 
 /// Resolve the backend that owns a canonical key.
 #[must_use]

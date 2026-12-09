@@ -532,7 +532,7 @@ impl DesktopView {
             && self.workspace.is_none()
             && !self.workspace_selection.workspace_selection_pending
         {
-            // Premium landing action bar: one raised, softly edged surface
+            // Landing action bar: one raised, softly edged surface
             // gathers the three quiet ghost actions. The card keeps the
             // composer's leading spine — its hairline is the only inset — so
             // every button still lands on the input spine below it.

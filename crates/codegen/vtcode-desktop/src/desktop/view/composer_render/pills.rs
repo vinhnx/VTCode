@@ -111,7 +111,7 @@ impl DesktopView {
             .items_center()
             .gap_1()
             .child(div().min_w_0().max_w(px(176.)).truncate().font_medium().child(current_model))
-            .when(running_local, |row| row.child(composer_controls::local_model_premium_badge(cx)))
+            .when(running_local, |row| row.child(composer_controls::local_model_badge(cx)))
             .when_some(selected_speed, |row, speed| row.child(composer_controls::processing_tier_badge(&speed, cx)));
         desktop_ghost_button("pick-model")
             .accessibility_label(model_summary)

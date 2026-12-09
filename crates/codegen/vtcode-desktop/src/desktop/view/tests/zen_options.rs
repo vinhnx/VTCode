@@ -325,7 +325,7 @@ fn composer_speed_badge_is_identical_in_zen_and_normal(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn composer_local_model_premium_badge_follows_the_active_provider(cx: &mut TestAppContext) {
+fn composer_local_model_badge_follows_the_active_provider(cx: &mut TestAppContext) {
     let workspace = tempfile::TempDir::new().expect("temporary workspace");
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
@@ -342,7 +342,7 @@ fn composer_local_model_premium_badge_follows_the_active_provider(cx: &mut TestA
         assert_eq!(badge.role(), Some(gpui_kit::Role::Label));
         assert_eq!(badge.label(), Some("Running a local model"));
 
-        // Cloud routes are remote: no premium badge.
+        // Cloud routes are remote: no local badge.
         view.update(cx, |view, cx| {
             if let Some(configuration) = view.configuration.as_mut() {
                 configuration.model = "inkling-2-small:cloud".into();
@@ -363,18 +363,6 @@ fn composer_local_model_premium_badge_follows_the_active_provider(cx: &mut TestA
         assert!(window.try_find("composer-model-local").is_some(), "llama.app alias must badge");
     })
     .unwrap();
-}
-
-#[test]
-fn local_model_premium_badge_text_clears_aa_on_its_fill() {
-    use crate::desktop::themes;
-    for theme in themes::all_themes() {
-        // Mirror the badge's own derivation: seam the `warning` fill, then
-        // seat text on it, exactly as `local_model_premium_badge` does.
-        let fill = themes::readable_semantic_color(theme.background, theme.foreground, theme.warning);
-        let text = themes::filled_button_foreground(fill);
-        assert!(themes::contrast_ratio(text, fill) >= 4.5, "{}: premium badge text unreadable on its fill", theme.id);
-    }
 }
 
 #[gpui_kit::test]
@@ -530,11 +518,10 @@ fn zen_toggle_round_trips_through_command_palette(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn welcome_greeting_stays_aligned_with_the_composer_when_toggling_zen(cx: &mut TestAppContext) {
+fn welcome_wordmark_stays_aligned_with_the_composer_when_toggling_zen(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| {
         view.workspace = None;
-        view.welcome_period = WelcomePeriod::Evening;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -549,9 +536,9 @@ fn welcome_greeting_stays_aligned_with_the_composer_when_toggling_zen(cx: &mut T
             let transcript = window.find("transcript-scroll").bounds();
             let mark = window.find("welcome-brand-mark").bounds();
             let divider = window.find("welcome-signature-divider").bounds();
-            assert_eq!(title.label(), Some("Good evening"));
+            assert_eq!(title.label(), Some("VT Code"));
             // One compact signature row: the mark starts on the composer
-            // spine, the hairline follows it, and the greeting follows the
+            // spine, the hairline follows it, and the wordmark follows the
             // hairline with all three sharing the same row center.
             assert!((mark.left() - composer.left()).abs() <= px(1.));
             assert_eq!(divider.size.width, px(1.));

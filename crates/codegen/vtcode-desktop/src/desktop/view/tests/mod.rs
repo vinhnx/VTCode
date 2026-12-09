@@ -18,7 +18,6 @@ pub(super) use super::navigation_history::{NavigationLocation, PendingNavigation
 pub(super) use super::terminal_panel::{
     terminal_cols_for_width, terminal_content_rows, terminal_row_height, terminal_rows_for_height,
 };
-pub(super) use super::welcome_copy::WelcomePeriod;
 pub(super) use super::{
     ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, ExternalLaunchCall, FixedRowSizeCache,
     HandoffScriptCall, MAX_UI_EVENTS_PER_TICK, Route, SESSION_LIST_PAGE_SIZE, TestLaunchIntercept, ThemeMode,
