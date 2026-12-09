@@ -113,7 +113,10 @@ const GEMINI_CLI: PresetSpec = PresetSpec {
     default_command: "gemini",
     default_args: &["--acp"],
     fs_proxy: true,
-    sandbox_flag: Some("--sandbox"),
+    // `gemini --sandbox` (0.73.0) reads non-TTY stdin to EOF as a prompt
+    // before relaunching inside the sandbox, which consumes the ACP stream
+    // and never answers `initialize`. Its sandbox cannot be used over ACP.
+    sandbox_flag: None,
     reasoning_effort_flag: None,
     // `gemini --help` 0.73.0: `-m, --model`.
     model_flag: Some("--model"),
@@ -224,6 +227,19 @@ impl PresetSpec {
             ExternalAcpPresetId::Pi => &PI,
             ExternalAcpPresetId::CodexAcp => &CODEX_ACP,
         }
+    }
+
+    /// What to tell the user when `sandbox = true` was requested but this
+    /// agent has no sandbox VT Code can turn on at launch.
+    #[must_use]
+    pub(crate) fn sandbox_notice(&self, sandbox_requested: bool) -> Option<String> {
+        (sandbox_requested && self.sandbox_flag.is_none()).then(|| {
+            format!(
+                "{} has no sandbox VT Code can enable over ACP; its tools run with your user permissions. \
+                 Use the agent's own settings to restrict them.",
+                self.display_name
+            )
+        })
     }
 
     /// Client capabilities advertised in `initialize`. Only the filesystem

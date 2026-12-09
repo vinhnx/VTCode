@@ -67,6 +67,8 @@ pub(super) struct LaunchPlan {
     pub(super) args: Vec<String>,
     pub(super) env: Vec<(OsString, OsString)>,
     pub(super) deadline: Duration,
+    /// Shown before launch when the requested sandbox cannot be applied.
+    pub(super) sandbox_notice: Option<String>,
 }
 
 impl LaunchPlan {
@@ -111,6 +113,7 @@ impl LaunchPlan {
             args,
             env,
             deadline: Duration::from_secs(settings.startup_timeout_secs.max(1)),
+            sandbox_notice: preset.sandbox_notice(settings.sandbox),
         })
     }
 }
@@ -137,6 +140,9 @@ impl AgentSession {
         // Agents that route file access through the client get a proxy
         // confined to the workspace; others have `fs/*` refused.
         let fs = preset.fs_proxy.then(|| FsProxy::new([workspace])).transpose()?.map(Arc::new);
+        if let Some(notice) = &plan.sandbox_notice {
+            eprintln!("{notice}");
+        }
         let transport = spawn_agent(AgentLaunch {
             command: &plan.command,
             args: &plan.args,

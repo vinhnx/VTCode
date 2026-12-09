@@ -500,9 +500,10 @@ Installed with `npm install -g @google/gemini-cli@0.73.0`; its optional native i
   `vertex-ai`, `gateway`.
 - `session/new` without a Gemini sign-in returns `-32000` "Gemini API key is missing or not configured.",
   which VT Code already maps to the preset login hint.
-- `gemini --acp --sandbox` did not answer `initialize` within 20 seconds in the same unsigned state.
-  Re-test after sign-in before the preset ships. If it still stalls, the default `sandbox = true` must not
-  pass `--sandbox` to Gemini CLI.
+- `gemini --acp --sandbox` never answers `initialize`. Root cause (bundled source, sandbox entry in
+  `gemini.js`): before relaunching inside the sandbox, Gemini CLI reads non-TTY stdin to EOF and passes it
+  as `--prompt`, which swallows the ACP stream. The preset therefore has no sandbox flag; with
+  `sandbox = true` VT Code prints a notice that the agent's tools run unsandboxed instead.
 - `--model` exists (`-m, --model`); the preset now derives it from `agent.external_acp.model`.
 - Exit check still open: one signed-in turn covering an `fs/read_text_file`, a permission request and a
   cancel.

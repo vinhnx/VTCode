@@ -49,7 +49,7 @@ When the agent reports that you are not signed in, VT Code shows the vendor's lo
 # args = ["acp"]                      # replaces the preset's default arguments
 model = "gpt-5.5"                     # launch flag, for agents that take one (Copilot CLI, Gemini CLI)
 reasoning_effort = "high"             # launch flag, for agents that take one (Copilot CLI)
-sandbox = true                        # ask the agent to sandbox its tools (default)
+sandbox = true                        # ask the agent to sandbox its tools (default; see below)
 startup_timeout_secs = 30
 permission_timeout_secs = 300
 
@@ -57,6 +57,8 @@ permission_timeout_secs = 300
 # COPILOT_PROVIDERS_CONFIG = "/path/to/providers.json"
 ```
 
+- `sandbox` passes the agent's own sandbox flag (`agy acp --sandbox`, `copilot --sandbox`). Agents without one
+  that works over ACP, such as Gemini CLI, run their tools with your user permissions; VT Code says so at launch.
 - `model` and `reasoning_effort` come from this section, not from `agent.default_model`: the vendor owns its model
   catalog. Changing them takes effect on the next launch.
 - Repository configuration (a checked-in `vtcode.toml`) cannot set `command`, `args` or `env`, and cannot turn

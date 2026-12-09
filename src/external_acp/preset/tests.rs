@@ -191,3 +191,26 @@ fn external_acp_env_prefix_requires_a_suffix_and_exact_case_on_unix() {
         assert!(!copilot.allows_env("copilot_provider_api_key".as_ref()));
     }
 }
+
+#[test]
+fn external_acp_sandbox_request_is_flagged_or_explained_never_dropped_silently() {
+    for id in ExternalAcpPresetId::ALL {
+        let spec = PresetSpec::for_id(id);
+        let derived = args(spec, SpawnOptions { sandbox: true, ..SpawnOptions::default() });
+        let passes_flag = spec.sandbox_flag.is_some_and(|flag| derived.iter().any(|arg| arg == flag));
+        let notice = spec.sandbox_notice(true);
+        assert!(passes_flag != notice.is_some(), "{id}: exactly one of flag or notice");
+        assert!(spec.sandbox_notice(false).is_none(), "{id}: no notice when sandbox is off");
+    }
+    // Gemini CLI's sandbox swallows the ACP stream (it reads stdin to EOF).
+    let gemini = PresetSpec::for_id(ExternalAcpPresetId::GeminiCli);
+    let derived = args(gemini, SpawnOptions { sandbox: true, ..SpawnOptions::default() });
+    assert_eq!(derived, ["--acp"]);
+    let notice = gemini.sandbox_notice(true).expect("gemini explains the missing sandbox");
+    assert!(notice.starts_with("Gemini CLI has no sandbox"), "{notice}");
+    assert!(
+        PresetSpec::for_id(ExternalAcpPresetId::Antigravity)
+            .sandbox_notice(true)
+            .is_none()
+    );
+}
