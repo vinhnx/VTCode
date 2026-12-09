@@ -79,8 +79,9 @@ and weight for hierarchy, not a larger font. Both header actions use `.small()`.
 Every badge, pill, and fill must communicate a state or guide an action; decoration that only announces itself is removed.
 
 - Badges and status pills appear only for non-default or in-flight states. A perpetual normal state — a local-model route, an enabled
-  feature — takes the neutral treatment (`status_pill` unhighlighted, `desktop_secondary_button`): no semantic fill, no sparkle glyph,
-  no pulse. Semantic colors (`warning`, `success`, `danger`) are never decoration.
+  feature, a processing tier — takes the neutral treatment (`status_pill`, `desktop_secondary_button`): no primary or semantic fill,
+  no sparkle glyph, no pulse, and no per-tier promotion of a marketing name. Semantic colors (`warning`, `success`, `danger`) are never
+  decoration.
 - The `primary` button variant is reserved for the one default commit in a decision area (see `desktop_primary_button`); a control that
   merely reports an enabled state is a secondary button, however prominent its placement.
 - The welcome signature heading is the constant `VT Code` wordmark. Workspace identity lives in the chip/shimmer row below it, so the

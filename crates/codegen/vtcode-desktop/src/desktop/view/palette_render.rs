@@ -329,12 +329,6 @@ impl DesktopView {
                         .rounded_full()
                         .px_2()
                         .font_semibold()
-                        .when(enabled && label == "Ultrafast", |toggle| {
-                            toggle
-                                .bg(colors.primary)
-                                .text_color(colors.primary_foreground)
-                                .border_color(colors.primary)
-                        })
                         .disabled(!options_enabled)
                         .when(options_enabled, |toggle| toggle.cursor_pointer())
                         .on_click(move |checked, _window, cx| {

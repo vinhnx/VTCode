@@ -343,17 +343,18 @@ pub(super) fn group_box_title(
         .child(title.into())
 }
 
-/// Filled status pill for one short scannable state: primary fill when
-/// highlighted, secondary otherwise. Shared by the composer
-/// processing-tier badge and the Computer Use settings title so the two
-/// cannot drift apart. The leading glyph is optional: the tier badge
-/// carries its own icon, while the settings title already shows the
-/// Computer glyph beside the label.
+/// Neutral filled status pill for one short scannable state. Every state
+/// takes the same secondary surface — a perpetual state (on/off, a
+/// processing tier, a local route) earns no primary or semantic fill;
+/// the label and accessible name carry the state. Shared by the composer
+/// badges and the Computer Use settings title so the surfaces cannot
+/// drift apart. The leading glyph is optional: the tier badge carries
+/// its own icon, while the settings title already shows the Computer
+/// glyph beside the label.
 pub(super) fn status_pill(
     id: &'static str,
     accessible_label: String,
     label: String,
-    highlighted: bool,
     icon: Option<IconName>,
     colors: &gpui_kit::component::theme::ThemeColor,
 ) -> AnyElement {
@@ -369,12 +370,8 @@ pub(super) fn status_pill(
         .px_2()
         .py(px(2.))
         .rounded_full()
-        .bg(if highlighted { colors.primary } else { colors.secondary })
-        .text_color(if highlighted {
-            colors.primary_foreground
-        } else {
-            colors.foreground
-        })
+        .bg(colors.secondary)
+        .text_color(colors.foreground)
         .text_xs()
         .font_semibold()
         .when_some(icon, |pill, icon| pill.child(Icon::new(icon).size_3()))

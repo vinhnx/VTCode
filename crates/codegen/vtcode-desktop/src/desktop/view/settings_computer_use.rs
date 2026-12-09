@@ -89,7 +89,6 @@ fn computer_use_group_title(status: Option<bool>, colors: &gpui_kit::component::
                 "computer-use-status",
                 rust_i18n::t!("app.settings.computer_use.status_aria", state = state.clone()).to_string(),
                 state,
-                enabled,
                 None,
                 colors,
             ))

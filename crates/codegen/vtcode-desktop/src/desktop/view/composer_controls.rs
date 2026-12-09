@@ -390,7 +390,6 @@ pub(super) fn local_model_badge(cx: &App) -> AnyElement {
         "composer-model-local",
         "Running a local model".to_string(),
         vtcode_commons::local_backends::LOCAL_MODEL_BADGE.to_string(),
-        false,
         None,
         &colors,
     )
@@ -402,7 +401,6 @@ pub(super) fn processing_tier_badge(label: &str, cx: &App) -> AnyElement {
         "composer-model-speed",
         rust_i18n::t!("app.composer.speed_aria", label = label).to_string(),
         label.to_string(),
-        label == "Ultrafast",
         Some(IconName::Activity),
         &colors,
     )
