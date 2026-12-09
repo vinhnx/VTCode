@@ -19,6 +19,15 @@ pub use external_acp::ExternalAcpPresetId;
 /// string must reference this constant rather than re-spelling it.
 pub const CODEX_PROVIDER_ID: &str = "codex";
 
+/// Whether `provider` routes the session to an external agent harness (the
+/// Codex app-server sidecar or an external ACP preset) rather than to a model
+/// gateway. Harness routes own their model catalog and credentials, so VT Code
+/// skips its model-catalog and API-key validation for them.
+#[must_use]
+pub fn is_harness_route(provider: &str) -> bool {
+    provider.trim().eq_ignore_ascii_case(CODEX_PROVIDER_ID) || ExternalAcpPresetId::from_provider_id(provider).is_some()
+}
+
 /// Error returned when parsing a provider string fails.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProviderParseError {

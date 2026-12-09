@@ -12,9 +12,8 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     AGENT_METHOD_NAMES, AgentCapabilities, AuthMethod, CancelNotification, CloseSessionRequest, ContentBlock,
-    Implementation, InitializeRequest, InitializeResponse, ListSessionsRequest, ListSessionsResponse,
-    LoadSessionRequest, LoadSessionResponse, McpServer, NewSessionRequest, NewSessionResponse, PromptRequest,
-    PromptResponse, ResumeSessionRequest, ResumeSessionResponse, SetSessionModeRequest,
+    Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest, LoadSessionResponse, McpServer,
+    NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse, ResumeSessionRequest, ResumeSessionResponse,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
@@ -136,34 +135,11 @@ impl ExternalAcpClient {
         self.call(AGENT_METHOD_NAMES.session_load, &request, None).await
     }
 
-    pub(crate) async fn list_sessions(&self, cwd: Option<PathBuf>, deadline: Duration) -> Result<ListSessionsResponse> {
-        self.require(self.agent.capabilities.session_capabilities.list.is_some(), "session/list")?;
-        self.call(AGENT_METHOD_NAMES.session_list, &ListSessionsRequest::new().cwd(cwd), Some(deadline))
-            .await
-    }
-
     pub(crate) async fn close_session(&self, session_id: &str, deadline: Duration) -> Result<()> {
         self.require(self.agent.capabilities.session_capabilities.close.is_some(), "session/close")?;
         let _: Value = self
             .call(AGENT_METHOD_NAMES.session_close, &CloseSessionRequest::new(session_id.to_string()), Some(deadline))
             .await?;
-        Ok(())
-    }
-
-    /// Switch the session mode. `available_modes` comes from the latest
-    /// session response; an id outside it is refused locally.
-    pub(crate) async fn set_mode(
-        &self,
-        session_id: &str,
-        mode_id: &str,
-        available_modes: &[String],
-        deadline: Duration,
-    ) -> Result<()> {
-        if !available_modes.iter().any(|mode| mode == mode_id) {
-            bail!("{} has no session mode `{mode_id}`", self.preset.display_name);
-        }
-        let request = SetSessionModeRequest::new(session_id.to_string(), mode_id.to_string());
-        let _: Value = self.call(AGENT_METHOD_NAMES.session_set_mode, &request, Some(deadline)).await?;
         Ok(())
     }
 
@@ -185,6 +161,13 @@ impl ExternalAcpClient {
         let sent = self.connection.notify(AGENT_METHOD_NAMES.session_cancel, params);
         self.permissions.cancel_turn();
         sent.map_err(|error| anyhow!(error)).context("failed to send session/cancel")
+    }
+
+    /// Wait until every agent message received so far has reached the
+    /// handler. Call after `prompt` returns so the turn's last updates are
+    /// mapped before the turn is closed.
+    pub(crate) async fn settle(&self) {
+        self.connection.barrier().await;
     }
 
     fn require(&self, advertised: bool, feature: &'static str) -> Result<()> {

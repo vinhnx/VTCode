@@ -1,13 +1,9 @@
 use super::{
     CodexMcpStartupStatus, CodexMcpStartupTracker, MCP_SERVER_STATUS_UPDATED_METHOD, ServerEvent,
-    archive_save_warning_message, codex_experimental_features_enabled, finalize_archive, normalize_planning_input,
-    parse_mcp_startup_notification, persist_archive_progress,
+    codex_experimental_features_enabled, normalize_planning_input, parse_mcp_startup_notification,
 };
-use anyhow::anyhow;
 use serde_json::json;
-use vtcode_core::llm::provider::MessageRole;
 use vtcode_core::prompts::system::PLANNING_WORKFLOW_IMPLEMENTATION_PROMPT;
-use vtcode_core::utils::session_archive::SessionMessage;
 
 #[test]
 fn tracker_emits_immediate_failure_and_settled_summary() {
@@ -190,27 +186,6 @@ fn normalize_planning_input_leaves_unrelated_input_untouched() {
     assert_eq!(user_input, "add a login page");
     assert_eq!(turn_input, "add a login page");
     assert!(planning_active);
-}
-
-#[test]
-fn archive_save_warning_message_mentions_context_and_continuation() {
-    let warning = archive_save_warning_message("after turn completion", &anyhow!("disk full while writing archive"));
-
-    assert!(warning.contains("after turn completion"));
-    assert!(warning.contains("VT Code will continue"));
-    assert!(warning.contains("disk full while writing archive"));
-}
-
-#[test]
-fn persist_archive_progress_without_archive_is_noop() {
-    let messages = vec![SessionMessage::new(MessageRole::User, "hello")];
-    assert!(persist_archive_progress(None, &messages, 1).is_none());
-}
-
-#[test]
-fn finalize_archive_without_archive_is_noop() {
-    let messages = vec![SessionMessage::new(MessageRole::Assistant, "done")];
-    assert!(finalize_archive(None, messages).is_none());
 }
 
 #[test]

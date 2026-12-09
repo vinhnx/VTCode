@@ -83,6 +83,18 @@ mod tests {
     }
 
     #[test]
+    fn external_acp_presets_and_codex_are_harness_routes_but_native_providers_are_not() {
+        use crate::provider::is_harness_route;
+        assert!(is_harness_route(" Codex "));
+        for preset in ExternalAcpPresetId::ALL {
+            assert!(is_harness_route(preset.as_str()), "{preset}");
+        }
+        for native in ["gemini", "copilot", "anthropic", "openai", "codex-cli", ""] {
+            assert!(!is_harness_route(native), "{native}");
+        }
+    }
+
+    #[test]
     fn external_acp_preset_ids_never_claim_native_provider_ids() {
         for native in [
             "gemini",

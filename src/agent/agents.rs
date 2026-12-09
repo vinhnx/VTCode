@@ -1,5 +1,6 @@
 use anyhow::Result;
 use std::path::PathBuf;
+use vtcode_commons::provider::ExternalAcpPresetId;
 use vtcode_core::config::ReasoningEffortLevel;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::types::{AgentConfig as CoreAgentConfig, ModelSelectionSource};
@@ -143,7 +144,9 @@ pub(crate) async fn run_single_agent_loop(
     }
     let vt_cfg = prepare_session_vt_config(initial_vt_cfg, &runtime_cfg, resume.as_ref());
 
-    let runtime = if runtime_cfg
+    let runtime = if let Some(preset) = ExternalAcpPresetId::from_provider_id(&runtime_cfg.provider) {
+        EitherRuntime::ExternalAcp(crate::external_acp::ExternalAcpSessionRuntime::new(preset))
+    } else if runtime_cfg
         .provider
         .eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER)
     {
@@ -168,6 +171,7 @@ pub(crate) async fn run_single_agent_loop(
 enum EitherRuntime {
     Unified(crate::agent::runloop::unified::UnifiedSessionRuntime),
     Codex(crate::codex_app_server::CodexSessionRuntime),
+    ExternalAcp(crate::external_acp::ExternalAcpSessionRuntime),
 }
 
 impl EitherRuntime {
@@ -175,6 +179,7 @@ impl EitherRuntime {
         match self {
             Self::Unified(runtime) => runtime.run_session(params).await,
             Self::Codex(runtime) => runtime.run_session(params).await,
+            Self::ExternalAcp(runtime) => runtime.run_session(params).await,
         }
     }
 }

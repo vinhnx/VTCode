@@ -6,6 +6,14 @@ string request id. An allowed call completes; a rejected or cancelled call
 fails. A `session/cancel` while permission is pending ends the turn with
 `stopReason: cancelled`. The initialize reply lists the agent's environment
 variable names (never values) under `_meta` so tests can audit the scrub.
+
+Environment switches (all optional):
+- FAKE_ACP_PROTOCOL_VERSION: protocol version to answer `initialize` with.
+- FAKE_ACP_CAPS: comma list of `resume` and/or `load` to advertise.
+- FAKE_ACP_REQUIRE_AUTH=1: `session/new` fails with -32000 (auth required).
+- FAKE_ACP_TAIL_CHUNKS=N: end the turn with N one-character chunks written in
+  the same stdout write as the prompt reply, racing the reply past them.
+Only `fake-session-1` can be resumed or loaded; loading replays one message.
 """
 import json
 import os
@@ -68,6 +76,15 @@ def run_prompt(request_id, params):
         send({"id": request_id, "result": {"stopReason": "cancelled"}})
         return
     update(session_id, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " done"}})
+    tail = int(os.environ.get("FAKE_ACP_TAIL_CHUNKS", "0"))
+    if tail:
+        chunk = {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session_id, "update": {
+            "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "."}}}}
+        reply = {"jsonrpc": "2.0", "id": request_id, "result": {"stopReason": "end_turn"}}
+        with lock:
+            sys.stdout.write("".join(json.dumps(chunk) + "\n" for _ in range(tail)) + json.dumps(reply) + "\n")
+            sys.stdout.flush()
+        return
     send({"id": request_id, "result": {"stopReason": "end_turn"}})
 
 
@@ -81,16 +98,32 @@ def handle(message):
             entry["result"] = message.get("result")
             entry["event"].set()
         return
+    caps = set(filter(None, os.environ.get("FAKE_ACP_CAPS", "").split(",")))
     if method == "initialize":
+        session_caps = {"close": {}}
+        if "resume" in caps:
+            session_caps["resume"] = {}
         send({"id": request_id, "result": {
             "protocolVersion": int(os.environ.get("FAKE_ACP_PROTOCOL_VERSION", "1")),
-            "agentCapabilities": {"loadSession": False, "sessionCapabilities": {"close": {}}},
+            "agentCapabilities": {"loadSession": "load" in caps, "sessionCapabilities": session_caps},
             "agentInfo": {"name": "fake-acp-agent", "version": "0.0.1"},
             "authMethods": [],
             "_meta": {"envNames": sorted(os.environ)},
         }})
     elif method == "session/new":
-        send({"id": request_id, "result": {"sessionId": "fake-session-1"}})
+        if os.environ.get("FAKE_ACP_REQUIRE_AUTH") == "1":
+            send({"id": request_id, "error": {"code": -32000, "message": "Authentication required"}})
+        else:
+            send({"id": request_id, "result": {"sessionId": "fake-session-1"}})
+    elif method in ("session/resume", "session/load"):
+        if params.get("sessionId") != "fake-session-1":
+            send({"id": request_id, "error": {"code": -32002, "message": "session not found"}})
+            return
+        if method == "session/load":
+            update("fake-session-1", {
+                "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "replayed"},
+            })
+        send({"id": request_id, "result": {}})
     elif method == "session/prompt":
         threading.Thread(target=run_prompt, args=(request_id, params), daemon=True).start()
     elif method == "session/cancel":

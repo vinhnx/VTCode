@@ -13,7 +13,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use super::connection::{AcpConnection, INTERNAL_ERROR, INVALID_PARAMS, Incoming, METHOD_NOT_FOUND};
+use super::connection::{AcpConnection, INTERNAL_ERROR, INVALID_PARAMS, Inbound, Incoming, METHOD_NOT_FOUND};
 use super::permissions::{PermissionGate, PermissionVerdict, ResolvedPermission, resolve_permission};
 
 const LOG_TARGET: &str = "vtcode.external_acp.router";
@@ -35,7 +35,7 @@ pub(crate) trait ClientHandler: Send + Sync {
 
 /// Drain `incoming` until the connection closes.
 pub(crate) fn spawn_router(
-    mut incoming: mpsc::UnboundedReceiver<Incoming>,
+    mut incoming: mpsc::UnboundedReceiver<Inbound>,
     connection: Arc<dyn AcpConnection>,
     handler: Arc<dyn ClientHandler>,
     permissions: Arc<PermissionGate>,
@@ -43,8 +43,14 @@ pub(crate) fn spawn_router(
     tokio::spawn(async move {
         while let Some(message) = incoming.recv().await {
             match message {
-                Incoming::Notification { method, params } => dispatch_notification(handler.as_ref(), &method, params),
-                Incoming::Request { id, method, params } => {
+                Inbound::Message(Incoming::Notification { method, params }) => {
+                    dispatch_notification(handler.as_ref(), &method, params);
+                }
+                Inbound::Barrier(done) => {
+                    // The receiver may have stopped waiting; that is fine.
+                    let _ = done.send(());
+                }
+                Inbound::Message(Incoming::Request { id, method, params }) => {
                     let connection = Arc::clone(&connection);
                     let handler = Arc::clone(&handler);
                     let permissions = Arc::clone(&permissions);

@@ -241,6 +241,26 @@ pub fn sanitize_terminal_text(input: &str, max_chars: usize) -> String {
     crate::formatting::truncate_text(&neutralized, max_chars, "…")
 }
 
+/// Neutralize control and bidi-reordering characters in multi-line text for
+/// terminal display, keeping line feeds and tabs.
+///
+/// For untrusted prose rendered as a block (an external agent's streamed
+/// reply, tool output): unlike [`sanitize_terminal_text`] it keeps the layout
+/// characters and does not truncate, so it can run on each streamed delta.
+/// Carriage returns are neutralized because they let text overwrite a line.
+pub fn sanitize_terminal_block(input: &str) -> String {
+    input
+        .chars()
+        .map(|character| {
+            if matches!(character, '\n' | '\t') || !is_neutralized_terminal_char(character) {
+                character
+            } else {
+                TERMINAL_CONTROL_REPLACEMENT
+            }
+        })
+        .collect()
+}
+
 /// Join disclosed entries with per-item sanitizing and a count-capped tail.
 ///
 /// Each item is neutralized via [`sanitize_terminal_text`] with `max_item_chars`;

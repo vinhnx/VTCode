@@ -453,3 +453,14 @@ fn redact_json_value_leaves_clean_payloads_untouched() {
     redact_json_value(&mut value);
     assert_eq!(value, before);
 }
+
+#[test]
+fn sanitize_terminal_block_keeps_layout_but_neutralizes_controls_and_bidi() {
+    assert_eq!(sanitize_terminal_block("line one\n\tindented"), "line one\n\tindented");
+    assert_eq!(
+        sanitize_terminal_block("ok\r\x1b[2Jfake\x07\u{202e}txt.exe\u{0085}"),
+        "ok\u{FFFD}\u{FFFD}[2Jfake\u{FFFD}\u{FFFD}txt.exe\u{FFFD}"
+    );
+    let long = "x".repeat(10_000);
+    assert_eq!(sanitize_terminal_block(&long), long);
+}

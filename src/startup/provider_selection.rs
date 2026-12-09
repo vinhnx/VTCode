@@ -117,7 +117,9 @@ pub(crate) async fn resolve_runtime_provider_auth(
     first_run_occurred: bool,
     command: Option<&Commands>,
 ) -> Result<String> {
-    if selection.provider.eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER) {
+    // Harness routes (the Codex sidecar, external ACP agents) authenticate
+    // inside the vendor binary; VT Code never reads or forwards their tokens.
+    if vtcode_commons::provider::is_harness_route(&selection.provider) {
         return Ok(String::new());
     }
 

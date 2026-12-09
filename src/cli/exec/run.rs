@@ -189,6 +189,9 @@ pub(super) async fn handle_exec_command_impl(
         return super::eval::handle_eval_command(config, vt_cfg, suite_path, output_path.as_deref(), *format).await;
     }
 
+    if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
+        return Err(crate::external_acp::unsupported_command_error(preset, "vtcode exec"));
+    }
     if config.provider.eq_ignore_ascii_case(CODEX_PROVIDER) {
         return handle_codex_exec_command_impl(config, vt_cfg, options).await;
     }

@@ -3,6 +3,10 @@ use super::client::{
     CodexThreadRequest, CodexTurnRequest, ServerEvent,
 };
 use crate::agent::runloop::ResumeSession;
+use crate::harness_session::{
+    HarnessArchiveOwner, create_harness_archive, finalize_archive, harness_archive_metadata, persist_archive_progress,
+    read_user_prompt, should_exit_session,
+};
 use crate::startup::require_full_auto_workspace_trust;
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
@@ -16,13 +20,9 @@ use vtcode_core::cli::args::AskCommandOptions;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::agent::steering::SteeringMessage;
 use vtcode_core::core::interfaces::session::{PlanningEntrySource, SessionRuntime, SessionRuntimeParams};
-use vtcode_core::core::threads::build_thread_archive_metadata;
 use vtcode_core::llm::provider::{FinishReason, LLMResponse, MessageRole};
 use vtcode_core::planning;
-use vtcode_core::utils::session_archive::{
-    SessionArchive, SessionArchiveMetadata, SessionMessage, SessionProgressArgs, generate_session_archive_identifier,
-    history_persistence_enabled, reserve_session_archive_identifier,
-};
+use vtcode_core::utils::session_archive::{SessionArchive, SessionMessage, history_persistence_enabled};
 use vtcode_tui_runtime::ui::terminal;
 
 const APPROVAL_POLICY_INTERACTIVE: &str = "on-request";
@@ -431,7 +431,7 @@ async fn run_interactive_session(
             Ok(output) => {
                 messages.push(SessionMessage::new(MessageRole::Assistant, output));
                 turn_number += 1;
-                if let Some(warning) = persist_archive_progress(archive.as_ref(), &messages, turn_number) {
+                if let Some(warning) = persist_archive_progress(archive.as_ref(), &messages, turn_number, CODEX_LABEL) {
                     tracing::warn!("{warning}");
                 }
                 if planning_active {
@@ -444,7 +444,7 @@ async fn run_interactive_session(
         }
     }
 
-    if let Some(warning) = finalize_archive(archive.take(), messages) {
+    if let Some(warning) = finalize_archive(archive.take(), messages, CODEX_LABEL) {
         tracing::warn!("{warning}");
     }
     Ok(())
@@ -461,7 +461,9 @@ async fn prepare_session_state(
 
     let Some(resume) = resume else {
         let thread = client.thread_start(thread_request, false).await?;
-        let archive = create_new_archive(config, &thread.thread.id, history_enabled, None).await?;
+        let archive =
+            create_harness_archive(config, codex_archive_owner(config), &thread.thread.id, history_enabled, None)
+                .await?;
         return Ok((thread, archive, Vec::new(), 0));
     };
 
@@ -484,11 +486,11 @@ async fn prepare_session_state(
     let archive = if history_enabled {
         Some(if resume.is_fork() {
             let custom_suffix = resume.custom_suffix().map(ToOwned::to_owned);
-            create_new_archive(config, &thread.thread.id, true, custom_suffix)
+            create_harness_archive(config, codex_archive_owner(config), &thread.thread.id, true, custom_suffix)
                 .await?
                 .ok_or_else(|| anyhow!("failed to create archive for forked Codex session"))?
         } else {
-            let metadata = build_archive_metadata(config, &thread.thread.id);
+            let metadata = harness_archive_metadata(config, codex_archive_owner(config), &thread.thread.id);
             SessionArchive::resume_from_listing(resume.listing(), metadata)
         })
     } else {
@@ -499,38 +501,14 @@ async fn prepare_session_state(
     Ok((thread, archive, messages, turn_number))
 }
 
-async fn create_new_archive(
-    config: &CoreAgentConfig,
-    thread_id: &str,
-    history_enabled: bool,
-    custom_suffix: Option<String>,
-) -> Result<Option<SessionArchive>> {
-    if !history_enabled {
-        return Ok(None);
+const CODEX_LABEL: &str = "Codex";
+
+fn codex_archive_owner(config: &CoreAgentConfig) -> HarnessArchiveOwner<'_> {
+    HarnessArchiveOwner {
+        provider_id: CODEX_PROVIDER,
+        label: CODEX_LABEL,
+        model: &config.model,
     }
-
-    let workspace_label = workspace_archive_label(config.workspace.as_path());
-    let archive_id = reserve_session_archive_identifier(&workspace_label, custom_suffix.clone())
-        .await
-        .unwrap_or_else(|_| generate_session_archive_identifier(&workspace_label, custom_suffix));
-    let metadata = build_archive_metadata(config, thread_id);
-    Ok(Some(
-        SessionArchive::new_with_identifier(metadata, archive_id)
-            .await
-            .context("failed to create Codex session archive")?,
-    ))
-}
-
-fn build_archive_metadata(config: &CoreAgentConfig, thread_id: &str) -> SessionArchiveMetadata {
-    build_thread_archive_metadata(
-        &config.workspace,
-        &config.model,
-        CODEX_PROVIDER,
-        &config.theme,
-        config.reasoning_effort.as_str(),
-    )
-    .with_external_thread_id(thread_id.to_string())
-    .with_debug_log_path(crate::main_helpers::runtime_debug_log_path().map(|path| path.to_string_lossy().to_string()))
 }
 
 fn build_thread_request(config: &CoreAgentConfig, read_only: bool, skip_confirmations: bool) -> CodexThreadRequest {
@@ -831,83 +809,6 @@ async fn next_event(
             }
         }
     }
-}
-
-fn read_user_prompt() -> Result<Option<String>> {
-    tokio::task::block_in_place(|| -> Result<Option<String>> {
-        print!("> ");
-        terminal::flush_stdout();
-        let mut buffer = String::new();
-        let bytes_read = std::io::stdin().read_line(&mut buffer).context("failed to read user input")?;
-        if bytes_read == 0 {
-            Ok(None)
-        } else {
-            Ok(Some(buffer.trim().to_string()))
-        }
-    })
-}
-
-fn should_exit_session(input: &str) -> bool {
-    matches!(input.trim(), "exit" | "quit" | "/exit" | "/quit")
-}
-
-fn persist_archive_progress(
-    archive: Option<&SessionArchive>,
-    messages: &[SessionMessage],
-    turn_number: usize,
-) -> Option<String> {
-    let archive = archive?;
-
-    archive
-        .persist_progress(SessionProgressArgs {
-            total_messages: messages.len(),
-            distinct_tools: Vec::new(),
-            messages: messages.to_vec(),
-            recent_messages: messages.to_vec(),
-            turn_number,
-            token_usage: None,
-            max_context_tokens: None,
-            loaded_skills: None,
-            turn_diagnostics: None,
-        })
-        .err()
-        .map(|err| archive_save_warning_message("after turn completion", &err))
-}
-
-fn finalize_archive(archive: Option<SessionArchive>, messages: Vec<SessionMessage>) -> Option<String> {
-    let archive = archive?;
-
-    let transcript = messages
-        .iter()
-        .map(|message| {
-            let role = match message.role {
-                MessageRole::User => "user",
-                MessageRole::Assistant => "assistant",
-                MessageRole::System => "system",
-                MessageRole::Tool => "tool",
-            };
-            format!("{role}: {}", message.content.as_text())
-        })
-        .collect::<Vec<_>>();
-
-    archive
-        .finalize(transcript, messages.len(), Vec::new(), messages)
-        .err()
-        .map(|err| archive_save_warning_message("during session shutdown", &err))
-}
-
-fn archive_save_warning_message(context: &str, err: &anyhow::Error) -> String {
-    format!(
-        "Failed to save the Codex session archive {context}; VT Code will continue, but persisted session history may be stale. Error: {err}"
-    )
-}
-
-fn workspace_archive_label(workspace: &std::path::Path) -> String {
-    workspace
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("workspace")
-        .to_string()
 }
 
 fn codex_experimental_features_enabled(vt_cfg: Option<&vtcode_config::VTCodeConfig>) -> bool {

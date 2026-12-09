@@ -5,7 +5,7 @@
 use anyhow::{Result, bail};
 use std::path::Path;
 use vtcode_commons::MultiErrors;
-use vtcode_commons::provider::{CODEX_PROVIDER_ID, Provider};
+use vtcode_commons::provider::{Provider, is_harness_route};
 
 use crate::config::FullAutoConfig;
 use crate::config::loader::VTCodeConfig;
@@ -169,7 +169,7 @@ pub fn validate_config(config: &VTCodeConfig, workspace: &Path) -> Result<Valida
 fn validate_agent_model(config: &VTCodeConfig, result: &mut ValidationResult) {
     let provider = &config.agent.provider;
     let model = &config.agent.default_model;
-    if provider.eq_ignore_ascii_case(CODEX_PROVIDER_ID) {
+    if is_harness_route(provider) {
         return;
     }
 
@@ -213,7 +213,7 @@ fn validate_agent_model(config: &VTCodeConfig, result: &mut ValidationResult) {
 }
 
 fn validate_context_window(config: &VTCodeConfig, result: &mut ValidationResult) {
-    if config.agent.provider.eq_ignore_ascii_case(CODEX_PROVIDER_ID) {
+    if is_harness_route(&config.agent.provider) {
         return;
     }
 
@@ -310,14 +310,17 @@ mod tests {
     }
 
     #[test]
-    fn validate_config_skips_codex_model_catalog_checks() {
-        let mut config = VTCodeConfig::default();
-        config.agent.provider = "codex".to_string();
-        config.agent.default_model = "upstream-managed-model".to_string();
+    fn validate_config_skips_harness_route_model_catalog_checks() {
+        let presets = vtcode_commons::provider::ExternalAcpPresetId::ALL.map(|preset| preset.as_str());
+        for provider in std::iter::once("codex").chain(presets) {
+            let mut config = VTCodeConfig::default();
+            config.agent.provider = provider.to_string();
+            config.agent.default_model = "upstream-managed-model".to_string();
 
-        let result = validate_config(&config, Path::new(".")).expect("config validation should run");
+            let result = validate_config(&config, Path::new(".")).expect("config validation should run");
 
-        assert!(result.errors.is_empty());
+            assert!(result.errors.is_empty(), "{provider}: {:?}", result.errors);
+        }
     }
 
     #[test]

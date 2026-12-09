@@ -84,7 +84,7 @@ async fn python_available() -> bool {
 
 fn launch_fake_agent(
     extra_env: &[(&str, &str)],
-) -> (Arc<StdioConnection>, tokio::sync::mpsc::UnboundedReceiver<super::connection::Incoming>) {
+) -> (Arc<StdioConnection>, tokio::sync::mpsc::UnboundedReceiver<super::connection::Inbound>) {
     let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
     let mut parent: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(name, _)| name == "PATH").collect();
     parent.extend(

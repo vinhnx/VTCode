@@ -13,7 +13,7 @@ use crate::config::constants::models::openai::RESPONSES_API_MODELS;
 use crate::config::loader::VTCodeConfig;
 use crate::config::models::{Provider, model_catalog_entry, supported_models_for_provider};
 use crate::utils::file_utils::read_file_with_context_sync;
-use vtcode_commons::provider::CODEX_PROVIDER_ID;
+use vtcode_commons::provider::is_harness_route;
 use vtcode_config::PromptCacheRetention;
 
 /// Loaded models database from docs/models.json
@@ -118,7 +118,7 @@ impl ConfigValidator {
         let managed_auth_provider = configured_managed_auth_provider(config);
         let custom_provider = config.custom_provider(&config.agent.provider);
         let is_custom_provider = custom_provider.is_some();
-        let is_codex_provider = config.agent.provider.eq_ignore_ascii_case(CODEX_PROVIDER_ID);
+        let harness_route = is_harness_route(&config.agent.provider);
         // Built-in OpenAI credentials are resolved at startup, which also
         // reports retired ChatGPT sessions with migration guidance. The static
         // API-key check below would duplicate that with a less specific error.
@@ -136,7 +136,7 @@ impl ConfigValidator {
                     config.agent.default_model, custom.display_name
                 ));
             }
-        } else if !is_codex_provider
+        } else if !harness_route
             && !is_managed_auth_model(managed_auth_provider, &config.agent.default_model)
             && !self.models_db.model_exists(&config.agent.provider, &config.agent.default_model)
         {
@@ -159,7 +159,7 @@ impl ConfigValidator {
         // Check if API key is available. Built-in OpenAI is skipped: the
         // startup auth resolver validates it and explains how to migrate.
         if !is_custom_provider
-            && !is_codex_provider
+            && !harness_route
             && !is_openai_provider
             && managed_auth_provider.is_none()
             && let Err(e) = get_api_key_with_mode(
@@ -231,7 +231,7 @@ impl ConfigValidator {
         let managed_auth_provider = configured_managed_auth_provider(config);
         let custom_provider = config.custom_provider(&config.agent.provider);
         let is_custom_provider = custom_provider.is_some();
-        let is_codex_provider = config.agent.provider.eq_ignore_ascii_case(CODEX_PROVIDER_ID);
+        let harness_route = is_harness_route(&config.agent.provider);
         let is_openai_provider = Provider::OpenAI.name_matches(&config.agent.provider);
 
         // Check model exists
@@ -241,7 +241,7 @@ impl ConfigValidator {
                 .iter()
                 .any(|model| model == &config.agent.default_model)
         }) || (!is_custom_provider
-            && (is_codex_provider
+            && (harness_route
                 || is_managed_auth_model(managed_auth_provider, &config.agent.default_model)
                 || self.models_db.model_exists(&config.agent.provider, &config.agent.default_model)));
         if !model_is_valid {
@@ -253,7 +253,7 @@ impl ConfigValidator {
         }
 
         // Check API key. Built-in OpenAI is validated by the startup resolver.
-        if !is_custom_provider && !is_codex_provider && !is_openai_provider && managed_auth_provider.is_none() {
+        if !is_custom_provider && !harness_route && !is_openai_provider && managed_auth_provider.is_none() {
             get_api_key_with_mode(
                 &config.agent.provider,
                 &ApiKeySources::default(),
@@ -454,16 +454,19 @@ mod tests {
     }
 
     #[test]
-    fn codex_provider_skips_builtin_model_and_api_key_checks() {
+    fn harness_routes_skip_builtin_model_and_api_key_checks() {
         let dir = create_test_models_db();
         let validator = ConfigValidator::new(&dir.path().join("models.json")).unwrap();
-        let mut config = VTCodeConfig::default();
-        config.agent.provider = "codex".to_owned();
-        config.agent.default_model = "managed-by-codex".to_owned();
+        let presets = vtcode_commons::provider::ExternalAcpPresetId::ALL.map(|preset| preset.as_str());
+        for provider in std::iter::once("codex").chain(presets) {
+            let mut config = VTCodeConfig::default();
+            config.agent.provider = provider.to_owned();
+            config.agent.default_model = "managed-by-the-harness".to_owned();
 
-        let result = validator.validate(&config).unwrap();
-
-        assert!(result.errors.is_empty());
+            let result = validator.validate(&config).unwrap();
+            assert!(result.errors.is_empty(), "{provider}: {:?}", result.errors);
+            validator.quick_validate(&config).unwrap();
+        }
     }
 
     #[test]

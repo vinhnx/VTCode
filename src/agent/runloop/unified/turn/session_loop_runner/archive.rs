@@ -1,6 +1,7 @@
 use anyhow::Result;
 
 use crate::agent::runloop::ResumeSession;
+pub(super) use crate::harness_session::workspace_archive_label;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum NextRuntimeArchiveId {
@@ -20,14 +21,6 @@ pub(super) async fn create_session_archive(
     }
 
     vtcode_core::utils::session_archive::SessionArchive::new(metadata, None).await
-}
-
-pub(super) fn workspace_archive_label(workspace: &std::path::Path) -> String {
-    workspace
-        .file_name()
-        .and_then(|value| value.to_str())
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "workspace".to_string())
 }
 
 pub(super) fn next_runtime_archive_id_request(

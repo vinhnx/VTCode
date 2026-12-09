@@ -6,10 +6,6 @@
 //! through `ThreadEvent`s, answers permission requests and enforces its own
 //! launch policy. This is distinct from `vtcode-acp`, where VT Code is the
 //! *agent* for editors. Design: `docs/project/external-acp-agents-plan.md`.
-#![expect(
-    dead_code,
-    reason = "client core lands before its session runtime wiring (plan Phase 2)"
-)]
 
 mod client;
 mod connection;
@@ -17,6 +13,9 @@ mod events;
 mod permissions;
 mod preset;
 mod router;
+mod runtime;
+
+pub(crate) use runtime::{ExternalAcpSessionRuntime, handle_external_acp_ask_command, unsupported_command_error};
 
 #[cfg(test)]
 mod test_support;

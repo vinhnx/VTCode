@@ -148,6 +148,11 @@ pub(crate) fn validate_runtime_provider(config: &VTCodeConfig, provider: &str) -
         known.push(key.trim().to_string());
     }
     known.push(crate::codex_app_server::CODEX_PROVIDER.to_string());
+    known.extend(
+        vtcode_commons::provider::ExternalAcpPresetId::ALL
+            .iter()
+            .map(|preset| preset.as_str().to_string()),
+    );
 
     if !known.iter().any(|candidate| candidate.eq_ignore_ascii_case(provider_key)) {
         let mut available = known.iter().map(|candidate| candidate.to_ascii_lowercase()).collect::<Vec<_>>();
@@ -331,6 +336,17 @@ mod tests {
         for provider in ["openai", "Merge-Gateway", "codex", "COPILOT"] {
             validate_runtime_provider(&config, provider).expect("known provider should be accepted");
         }
+    }
+
+    #[test]
+    fn runtime_provider_validation_accepts_external_acp_presets_and_lists_them() {
+        let config = VTCodeConfig::default();
+        for preset in vtcode_commons::provider::ExternalAcpPresetId::ALL {
+            validate_runtime_provider(&config, preset.as_str()).expect("preset should be accepted");
+        }
+        validate_runtime_provider(&config, "Copilot-CLI").expect("preset ids ignore case");
+        let error = validate_runtime_provider(&config, "antigravity-cli").expect_err("unknown provider");
+        assert!(error.to_string().contains("antigravity, "), "{error}");
     }
 
     #[test]

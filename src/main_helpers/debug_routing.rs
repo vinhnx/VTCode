@@ -1,3 +1,4 @@
+use crate::harness_session::workspace_archive_label;
 use crate::startup::{SessionResumeMode, StartupContext};
 use vtcode_core::cli::args::{Cli, Commands, ExecSubcommand};
 use vtcode_core::core::threads::{SessionQueryScope, list_recent_sessions_in_scope};
@@ -37,14 +38,6 @@ fn interactive_archive_backed_session(args: &Cli, startup: &StartupContext, prin
     startup.session_resume.is_some()
         || matches!(args.command, Some(Commands::Chat) | Some(Commands::ChatVerbose))
         || (args.command.is_none() && print_mode.is_none() && startup.automation_prompt.is_none())
-}
-
-fn workspace_archive_label(workspace: &std::path::Path) -> String {
-    workspace
-        .file_name()
-        .and_then(|value| value.to_str())
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "workspace".to_string())
 }
 
 async fn reserve_fresh_archive_session_id(startup: &StartupContext) -> Option<String> {

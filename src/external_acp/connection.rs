@@ -15,7 +15,7 @@ use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use serde_json::Value;
 use tokio::process::Command;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use vtcode_acp::{AcpError, StdioTransport, StdioTransportOptions};
 
 /// JSON-RPC "internal error": the client could not accept a request.
@@ -24,6 +24,8 @@ pub(crate) const INTERNAL_ERROR: i32 = -32603;
 pub(crate) const METHOD_NOT_FOUND: i32 = -32601;
 /// JSON-RPC "invalid params".
 pub(crate) const INVALID_PARAMS: i32 = -32602;
+/// ACP "authentication required": the agent needs the user to sign in.
+pub(crate) const AUTH_REQUIRED: i32 = -32000;
 
 /// A message the agent sent to the client.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +47,20 @@ impl Incoming {
             Some(id) if !id.is_null() => Self::Request { id, method, params },
             _ => Self::Notification { method, params },
         })
+    }
+}
+
+/// What the router consumes: agent messages plus ordering barriers.
+#[derive(Debug)]
+pub(crate) enum Inbound {
+    Message(Incoming),
+    /// Completed once every message queued before it has been dispatched.
+    Barrier(oneshot::Sender<()>),
+}
+
+impl From<Incoming> for Inbound {
+    fn from(message: Incoming) -> Self {
+        Self::Message(message)
     }
 }
 
@@ -94,26 +110,38 @@ pub(crate) trait AcpConnection: Send + Sync {
     fn notify(&self, method: &str, params: Value) -> Result<(), RpcError>;
     fn respond(&self, id: Value, result: Value) -> Result<(), RpcError>;
     fn respond_error(&self, id: Value, code: i32, message: &str) -> Result<(), RpcError>;
+
+    /// Wait until every agent message received so far has been dispatched.
+    ///
+    /// A `session/prompt` reply resolves its call directly, while the turn's
+    /// `session/update` notifications reach the handler through the router
+    /// queue: the reply can win that race. Awaiting the barrier after the reply
+    /// guarantees the handler saw every update the agent sent before it.
+    async fn barrier(&self) {}
 }
 
 /// [`AcpConnection`] over a spawned agent's stdio.
 pub(crate) struct StdioConnection {
     transport: StdioTransport,
+    /// Weak, so the queue still closes (ending the router) when the
+    /// transport's reader drops its sender.
+    inbound: mpsc::WeakUnboundedSender<Inbound>,
 }
 
 impl StdioConnection {
     /// Wrap a transport and start classifying incoming messages onto the
     /// returned queue. Requests the queue can no longer accept (the client
     /// shut down) are answered with an error so the agent never waits forever.
-    pub(crate) fn attach(transport: StdioTransport) -> (Arc<Self>, mpsc::UnboundedReceiver<Incoming>) {
-        let connection = Arc::new(Self { transport });
+    pub(crate) fn attach(transport: StdioTransport) -> (Arc<Self>, mpsc::UnboundedReceiver<Inbound>) {
         let (incoming_tx, incoming_rx) = mpsc::unbounded_channel();
+        let connection = Arc::new(Self { transport, inbound: incoming_tx.downgrade() });
         let weak: Weak<Self> = Arc::downgrade(&connection);
         connection.transport.set_notification_handler(Arc::new(move |message| {
             let Some(incoming) = Incoming::classify(message) else {
                 return Ok(());
             };
-            if let Err(mpsc::error::SendError(Incoming::Request { id, method, .. })) = incoming_tx.send(incoming)
+            if let Err(mpsc::error::SendError(Inbound::Message(Incoming::Request { id, method, .. }))) =
+                incoming_tx.send(incoming.into())
                 && let Some(connection) = weak.upgrade()
             {
                 connection
@@ -144,6 +172,17 @@ impl AcpConnection for StdioConnection {
     fn respond_error(&self, id: Value, code: i32, message: &str) -> Result<(), RpcError> {
         Ok(self.transport.respond_error_value(id, code, message)?)
     }
+
+    async fn barrier(&self) {
+        let Some(inbound) = self.inbound.upgrade() else {
+            return;
+        };
+        let (done_tx, done_rx) = oneshot::channel();
+        if inbound.send(Inbound::Barrier(done_tx)).is_ok() {
+            // An error means the router stopped; nothing is left to wait for.
+            let _ = done_rx.await;
+        }
+    }
 }
 
 /// Launch description for an agent process.
@@ -171,6 +210,10 @@ pub(crate) fn spawn_agent(launch: AgentLaunch<'_>) -> Result<StdioTransport> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // Own process group: a terminal Ctrl+C reaches VT Code, which cancels the
+    // turn over ACP, instead of killing the agent mid-turn.
+    #[cfg(unix)]
+    command.process_group(0);
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             anyhow!(

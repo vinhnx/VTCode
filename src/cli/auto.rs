@@ -26,6 +26,9 @@ pub async fn handle_auto_task_command(
     if trimmed.is_empty() {
         bail!("Automation prompt is empty. Provide instructions after --auto/--full-auto.");
     }
+    if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
+        return Err(crate::external_acp::unsupported_command_error(preset, "--auto/--full-auto"));
+    }
 
     require_full_auto_workspace_trust(&config.workspace, "autonomous runs", "--auto/--full-auto").await?;
 

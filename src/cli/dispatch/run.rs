@@ -1,5 +1,6 @@
 use crate::startup::SessionResumeMode;
 use anyhow::Result;
+use vtcode_commons::provider::ExternalAcpPresetId;
 use vtcode_core::cli::args::AskCommandOptions;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
@@ -14,7 +15,10 @@ pub(crate) async fn handle_ask_single_command(
     options: AskCommandOptions,
 ) -> Result<()> {
     let prompt_vec = prompt.into_iter().collect::<Vec<_>>();
-    if core_cfg.provider.eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER) {
+    if let Some(preset) = ExternalAcpPresetId::from_provider_id(&core_cfg.provider) {
+        crate::external_acp::handle_external_acp_ask_command(preset, core_cfg, prompt_vec, vt_cfg.as_ref(), options)
+            .await
+    } else if core_cfg.provider.eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER) {
         crate::codex_app_server::handle_codex_ask_command(core_cfg, prompt_vec, vt_cfg.as_ref(), options).await
     } else {
         vtcode_core::commands::ask::handle_ask_command(core_cfg, prompt_vec, options).await
@@ -46,6 +50,9 @@ pub(super) async fn handle_analyze_command(
     vt_cfg: Option<VTCodeConfig>,
     analysis_type: analyze::AnalysisType,
 ) -> Result<()> {
+    if let Some(preset) = ExternalAcpPresetId::from_provider_id(&core_cfg.provider) {
+        return Err(crate::external_acp::unsupported_command_error(preset, "vtcode analyze"));
+    }
     if core_cfg.provider.eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER) {
         let prompt = codex_analyze_prompt(&analysis_type);
         let completed = crate::codex_app_server::run_codex_noninteractive(

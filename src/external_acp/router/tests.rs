@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::{ClientHandler, spawn_router};
-use crate::external_acp::connection::{INVALID_PARAMS, Incoming, METHOD_NOT_FOUND};
+use crate::external_acp::connection::{INVALID_PARAMS, Inbound, Incoming, METHOD_NOT_FOUND};
 use crate::external_acp::permissions::{PermissionGate, PermissionVerdict, ResolvedPermission};
 use crate::external_acp::test_support::{ScriptedConnection, Sent, fixture_agent_messages};
 
@@ -67,7 +67,7 @@ fn antigravity_permission_request() -> Incoming {
 
 fn start(
     handler: Arc<RecordingHandler>,
-) -> (mpsc::UnboundedSender<Incoming>, Arc<ScriptedConnection>, Arc<PermissionGate>) {
+) -> (mpsc::UnboundedSender<Inbound>, Arc<ScriptedConnection>, Arc<PermissionGate>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let connection = Arc::new(ScriptedConnection::default());
     let gate = Arc::new(PermissionGate::default());
@@ -82,7 +82,7 @@ async fn external_acp_router_answers_permission_with_the_agents_string_id() {
         ..RecordingHandler::default()
     });
     let (tx, connection, _gate) = start(handler.clone());
-    tx.send(antigravity_permission_request()).expect("send");
+    tx.send(antigravity_permission_request().into()).expect("send");
 
     let sent = wait_for_replies(&connection, 1).await;
     assert_eq!(
@@ -100,7 +100,7 @@ async fn external_acp_router_cancel_resolves_an_unanswered_permission() {
     let handler = Arc::new(RecordingHandler::default());
     let (tx, connection, gate) = start(handler);
     gate.begin_turn();
-    tx.send(antigravity_permission_request()).expect("send");
+    tx.send(antigravity_permission_request().into()).expect("send");
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert!(connection.sent().is_empty(), "the request is still waiting on the user");
 
@@ -119,17 +119,23 @@ async fn external_acp_router_cancel_resolves_an_unanswered_permission() {
 async fn external_acp_router_rejects_unadvertised_methods_and_bad_params() {
     let handler = Arc::new(RecordingHandler::default());
     let (tx, connection, _gate) = start(handler);
-    tx.send(Incoming::Request {
-        id: json!(9),
-        method: "fs/read_text_file".into(),
-        params: json!({}),
-    })
+    tx.send(
+        Incoming::Request {
+            id: json!(9),
+            method: "fs/read_text_file".into(),
+            params: json!({}),
+        }
+        .into(),
+    )
     .expect("send");
-    tx.send(Incoming::Request {
-        id: json!(10),
-        method: "session/request_permission".into(),
-        params: json!({"nope": 1}),
-    })
+    tx.send(
+        Incoming::Request {
+            id: json!(10),
+            method: "session/request_permission".into(),
+            params: json!({"nope": 1}),
+        }
+        .into(),
+    )
     .expect("send");
 
     let mut sent = wait_for_replies(&connection, 2).await;
@@ -153,11 +159,11 @@ async fn external_acp_router_delivers_session_updates_in_order() {
     for message in fixture_agent_messages("antigravity/prompt_permission_denied.jsonl") {
         if message.get("id").is_none() {
             let method = message["method"].as_str().expect("method").to_string();
-            tx.send(Incoming::Notification { method, params: message["params"].clone() })
+            tx.send(Incoming::Notification { method, params: message["params"].clone() }.into())
                 .expect("send");
         }
     }
-    tx.send(Incoming::Notification { method: "_vendor/ping".into(), params: json!({}) })
+    tx.send(Incoming::Notification { method: "_vendor/ping".into(), params: json!({}) }.into())
         .expect("send");
     drop(tx);
 
@@ -188,4 +194,30 @@ async fn external_acp_router_delivers_session_updates_in_order() {
             "tool_call_update",
         ]
     );
+}
+
+#[tokio::test]
+async fn external_acp_router_barrier_completes_only_after_earlier_updates_are_dispatched() {
+    let handler = Arc::new(RecordingHandler::default());
+    let (tx, _connection, _gate) = start(handler.clone());
+    for index in 0..50 {
+        let params = json!({"sessionId": "s", "update": {"sessionUpdate": format!("u{index}")}});
+        tx.send(Incoming::Notification { method: "session/update".into(), params }.into())
+            .expect("send");
+    }
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+    tx.send(Inbound::Barrier(done_tx)).expect("send barrier");
+    let late = json!({"sessionId": "s", "update": {"sessionUpdate": "late"}});
+    tx.send(Incoming::Notification { method: "session/update".into(), params: late }.into())
+        .expect("send");
+
+    tokio::time::timeout(Duration::from_secs(5), done_rx)
+        .await
+        .expect("barrier completes")
+        .expect("router answered the barrier");
+    let updates = handler.updates.lock().expect("updates").clone();
+    let seen: Vec<_> = updates.iter().map(|(_, tag)| tag.as_str()).take(50).collect();
+    let expected: Vec<_> = (0..50).map(|index| format!("u{index}")).collect();
+    assert_eq!(seen, expected);
+    assert!(updates.len() <= 51, "only the post-barrier update may also have landed");
 }
