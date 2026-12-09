@@ -99,7 +99,9 @@ fn settings_destination(cx: &mut App, workspace: &Path) -> Option<(gpui_kit::Any
 fn workspace_matching_window(cx: &mut App, workspace: &Path) -> Option<gpui_kit::AnyWindowHandle> {
     let canonical = files::canonicalize_workspace_folder(workspace)?;
     for window in cx.windows() {
-        let Some(view) = desktop_view_for_window(cx, window, "settings link delivery") else {
+        // Scanning visits auxiliary windows too; only a DesktopView root can
+        // match, so skip the others quietly instead of logging each one.
+        let Some(view) = read_desktop_view(cx, window).ok().flatten() else {
             continue;
         };
         if view.read(cx).workspace.as_ref() == Some(&canonical) {
@@ -123,9 +125,7 @@ fn desktop_view_for_window(
     window: gpui_kit::AnyWindowHandle,
     context: &str,
 ) -> Option<Entity<DesktopView>> {
-    match window
-        .read::<gpui_kit::base::Root, _, _>(cx, |root, cx| root.read(cx).view().clone().downcast::<DesktopView>().ok())
-    {
+    match read_desktop_view(cx, window) {
         Ok(Some(view)) => Some(view),
         Ok(None) => {
             vtcode_commons::diagnostics::stderr(format_args!("{context}: window root is not a DesktopView"));
@@ -136,6 +136,13 @@ fn desktop_view_for_window(
             None
         }
     }
+}
+
+/// Quiet read of a window's DesktopView: `Ok(None)` when its root holds a
+/// different view, `Err` when the window could not be read (e.g. it closed).
+fn read_desktop_view(cx: &mut App, window: gpui_kit::AnyWindowHandle) -> anyhow::Result<Option<Entity<DesktopView>>> {
+    window
+        .read::<gpui_kit::base::Root, _, _>(cx, |root, cx| root.read(cx).view().clone().downcast::<DesktopView>().ok())
 }
 
 pub(in crate::desktop::view) fn show_main_window(cx: &mut App) {
