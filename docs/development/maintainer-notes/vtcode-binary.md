@@ -56,4 +56,5 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 - The child environment is an allowlist (`preset.rs`); VT Code never reads, stores or runs vendor credentials or the
   login commands an agent advertises. Repository config cannot set `agent.external_acp.{command,args,env}` or disable
   `sandbox`.
-- `session/prompt` replies race the router queue; call `ExternalAcpClient::settle` before closing a turn.
+- `session/prompt` and `session/load` replies race the router queue; the client awaits `AcpConnection::barrier` before
+  returning them. Keep that barrier inside any new call whose reply follows streamed updates.

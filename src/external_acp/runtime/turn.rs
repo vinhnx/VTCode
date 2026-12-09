@@ -57,7 +57,6 @@ pub(super) async fn run_turn(
             }
         }
     };
-    client.settle().await;
     let succeeded = matches!(&response, Ok(response) if response.stop_reason == StopReason::EndTurn);
     handler.finish_turn(succeeded);
     while let Ok(event) = events.try_recv() {

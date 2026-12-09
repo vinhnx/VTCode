@@ -82,13 +82,16 @@ async fn python_available() -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
+/// `parent_env` goes through the preset allowlist like a real parent
+/// environment; `agent_env` is set on the child directly (fake-agent switches).
 fn launch_fake_agent(
-    extra_env: &[(&str, &str)],
+    parent_env: &[(&str, &str)],
+    agent_env: &[(&str, &str)],
 ) -> (Arc<StdioConnection>, tokio::sync::mpsc::UnboundedReceiver<super::connection::Inbound>) {
     let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
     let mut parent: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(name, _)| name == "PATH").collect();
     parent.extend(
-        extra_env
+        parent_env
             .iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value))),
     );
@@ -98,7 +101,15 @@ fn launch_fake_agent(
         command: "python3",
         args: &args,
         cwd: Path::new(env!("CARGO_MANIFEST_DIR")),
-        env: preset.child_env(parent),
+        env: preset
+            .child_env(parent)
+            .into_iter()
+            .chain(
+                agent_env
+                    .iter()
+                    .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+            )
+            .collect(),
         rpc_timeout: DEADLINE,
     })
     .expect("spawn fake agent");
@@ -106,7 +117,7 @@ fn launch_fake_agent(
 }
 
 async fn start_session(handler: Arc<TestHandler>) -> (ExternalAcpClient, String) {
-    let (connection, incoming) = launch_fake_agent(&[]);
+    let (connection, incoming) = launch_fake_agent(&[], &[]);
     let connection: Arc<dyn AcpConnection> = connection;
     let gate = Arc::new(PermissionGate::default());
     drop(spawn_router(incoming, Arc::clone(&connection), handler, Arc::clone(&gate)));
@@ -214,11 +225,14 @@ async fn external_acp_process_child_env_is_scrubbed_to_the_preset_allowlist() {
         eprintln!("python3 not available, skipping external ACP process test");
         return;
     }
-    let (connection, _incoming) = launch_fake_agent(&[
-        ("OPENAI_API_KEY", "sk-should-not-leak"),
-        ("NODE_OPTIONS", "--require /tmp/evil.js"),
-        ("GEMINI_API_KEY", "declared-for-antigravity"),
-    ]);
+    let (connection, _incoming) = launch_fake_agent(
+        &[
+            ("OPENAI_API_KEY", "sk-should-not-leak"),
+            ("NODE_OPTIONS", "--require /tmp/evil.js"),
+            ("GEMINI_API_KEY", "declared-for-antigravity"),
+        ],
+        &[],
+    );
     let reply = connection
         .call("initialize", json!({"protocolVersion": 1}), Some(DEADLINE))
         .await
@@ -240,22 +254,8 @@ async fn external_acp_process_rejects_an_agent_speaking_another_protocol_version
         eprintln!("python3 not available, skipping external ACP process test");
         return;
     }
-    // The version override reaches the child only because the test builds the
-    // environment list itself; `FAKE_ACP_PROTOCOL_VERSION` is not allowlisted.
     let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
-    let mut env = preset.child_env(std::env::vars_os().filter(|(name, _)| name == "PATH"));
-    env.push(("FAKE_ACP_PROTOCOL_VERSION".into(), "2".into()));
-    let script = fixture_path("fake_agent.py").to_string_lossy().into_owned();
-    let args = vec!["-I".to_string(), script];
-    let transport = spawn_agent(AgentLaunch {
-        command: "python3",
-        args: &args,
-        cwd: Path::new(env!("CARGO_MANIFEST_DIR")),
-        env,
-        rpc_timeout: DEADLINE,
-    })
-    .expect("spawn fake agent");
-    let (connection, _incoming) = StdioConnection::attach(transport);
+    let (connection, _incoming) = launch_fake_agent(&[], &[("FAKE_ACP_PROTOCOL_VERSION", "2")]);
     let result = ExternalAcpClient::initialize(connection, preset, Arc::new(PermissionGate::default()), DEADLINE).await;
     let error = result.err().expect("version 2 rejected");
     assert!(error.to_string().contains("supports only version 1"), "{error:#}");
@@ -277,4 +277,63 @@ fn external_acp_spawn_reports_missing_binary_with_config_guidance() {
     })
     .expect_err("missing binary");
     assert!(error.to_string().contains("agent.external_acp.command"), "{error:#}");
+}
+
+/// Counts `session/update`s slowly, so the router lags far behind the
+/// transport reader and the `session/prompt` reply always wins the race.
+struct SlowCountingHandler {
+    updates: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl ClientHandler for SlowCountingHandler {
+    fn session_update(&self, _session_id: &str, _update: Value) {
+        std::thread::sleep(Duration::from_millis(2));
+        self.updates.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    async fn request_permission(&self, _request: &RequestPermissionRequest) -> PermissionVerdict {
+        PermissionVerdict::Selected(PermissionOptionId::new("allow"))
+    }
+
+    fn permission_resolved(&self, _request: &RequestPermissionRequest, _resolved: &ResolvedPermission) {}
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn external_acp_process_prompt_returns_only_after_updates_the_reply_overtook() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP process test");
+        return;
+    }
+    const TAIL: usize = 200;
+    let (connection, incoming) = launch_fake_agent(&[], &[("FAKE_ACP_TAIL_CHUNKS", "200")]);
+    let connection: Arc<dyn AcpConnection> = connection;
+    let gate = Arc::new(PermissionGate::default());
+    let handler = Arc::new(SlowCountingHandler { updates: std::sync::atomic::AtomicUsize::new(0) });
+    drop(spawn_router(incoming, Arc::clone(&connection), handler.clone(), Arc::clone(&gate)));
+    let client =
+        ExternalAcpClient::initialize(connection, PresetSpec::for_id(ExternalAcpPresetId::Antigravity), gate, DEADLINE)
+            .await
+            .expect("initialize");
+    let roots = SessionRoots {
+        cwd: env!("CARGO_MANIFEST_DIR").into(),
+        additional_directories: Vec::new(),
+        mcp_servers: Vec::new(),
+    };
+    let session_id = client
+        .new_session(&roots, DEADLINE)
+        .await
+        .expect("session/new")
+        .session_id
+        .to_string();
+
+    let response = tokio::time::timeout(DEADLINE, client.prompt(&session_id, text_prompt("create notes")))
+        .await
+        .expect("turn finished")
+        .expect("prompt");
+    assert_eq!(response.stop_reason, StopReason::EndTurn);
+    // Before the reply the agent sent: "Working", future_widget, tool_call,
+    // tool_call_update, " done", then the tail chunks.
+    let expected = 5 + TAIL;
+    assert_eq!(handler.updates.load(std::sync::atomic::Ordering::SeqCst), expected);
 }

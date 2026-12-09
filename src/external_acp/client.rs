@@ -125,14 +125,17 @@ impl ExternalAcpClient {
 
     /// Load with history replay. Requires `loadSession`. The agent streams the
     /// history as `session/update` notifications before replying, so this call
-    /// has no deadline beyond transport failure.
+    /// has no deadline beyond transport failure, and returns only after the
+    /// handler has seen the whole replay.
     pub(crate) async fn load_session(&self, session_id: &str, roots: &SessionRoots) -> Result<LoadSessionResponse> {
         self.require(self.agent.capabilities.load_session, "session/load")?;
         self.require_additional_directories(roots)?;
         let request = LoadSessionRequest::new(session_id.to_string(), roots.cwd.clone())
             .additional_directories(roots.additional_directories.clone())
             .mcp_servers(roots.mcp_servers.clone());
-        self.call(AGENT_METHOD_NAMES.session_load, &request, None).await
+        let response = self.call(AGENT_METHOD_NAMES.session_load, &request, None).await;
+        self.connection.barrier().await;
+        response
     }
 
     pub(crate) async fn close_session(&self, session_id: &str, deadline: Duration) -> Result<()> {
@@ -144,14 +147,20 @@ impl ExternalAcpClient {
     }
 
     /// Run one prompt turn. Replies only when the turn ends, so the call waits
-    /// without a deadline; cancel with [`Self::cancel`].
+    /// without a deadline; cancel with [`Self::cancel`]. Returns only after the
+    /// handler has seen every `session/update` the agent sent before replying:
+    /// the reply resolves the call directly while updates go through the
+    /// router queue, so without the barrier the turn's tail could be lost.
     pub(crate) async fn prompt(&self, session_id: &str, prompt: Vec<ContentBlock>) -> Result<PromptResponse> {
         for block in &prompt {
             self.require_prompt_content(block)?;
         }
         self.permissions.begin_turn();
-        self.call(AGENT_METHOD_NAMES.session_prompt, &PromptRequest::new(session_id.to_string(), prompt), None)
-            .await
+        let response = self
+            .call(AGENT_METHOD_NAMES.session_prompt, &PromptRequest::new(session_id.to_string(), prompt), None)
+            .await;
+        self.connection.barrier().await;
+        response
     }
 
     /// Cancel the running turn: notify the agent, then answer every pending
@@ -161,13 +170,6 @@ impl ExternalAcpClient {
         let sent = self.connection.notify(AGENT_METHOD_NAMES.session_cancel, params);
         self.permissions.cancel_turn();
         sent.map_err(|error| anyhow!(error)).context("failed to send session/cancel")
-    }
-
-    /// Wait until every agent message received so far has reached the
-    /// handler. Call after `prompt` returns so the turn's last updates are
-    /// mapped before the turn is closed.
-    pub(crate) async fn settle(&self) {
-        self.connection.barrier().await;
     }
 
     fn require(&self, advertised: bool, feature: &'static str) -> Result<()> {

@@ -210,10 +210,8 @@ impl AgentSession {
             tracing::debug!(target: LOG_TARGET, error = %format!("{resume_error:#}"), "session/resume failed; trying session/load");
         }
         self.handler.set_suppress_transcript(true);
+        // Returns after the replayed updates were mapped (and dropped).
         let loaded = self.client.load_session(session_id, roots).await;
-        // Replayed updates were mapped (and dropped) by the router; wait for
-        // them before showing new turns again.
-        self.client.settle().await;
         self.handler.set_suppress_transcript(false);
         match loaded {
             Ok(response) => {
