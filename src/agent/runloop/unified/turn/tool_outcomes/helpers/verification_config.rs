@@ -85,11 +85,17 @@ pub(crate) fn goal_cross_turn_turns(vt_cfg: Option<&vtcode_core::config::loader:
     continuation.map_or_else(|| default_continuation().goal_turns, |c| c.goal_turns)
 }
 
-/// Consecutive same-residual goal turns before a stall pause
-/// (`[agent.harness.continuation].goal_stall_turns`; `0` disables).
+/// Consecutive same-residual goal turns that pause the goal as stalled
+/// (`[agent.harness.continuation].goal_stall_turns`; `0` disables). A stall
+/// needs at least one repeat, so `1` is raised to `2`: a single turn's
+/// remaining work is never "no progress".
 pub(crate) fn goal_stall_turns(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
+    const MIN_STALL_TURNS: u8 = 2;
     let continuation = vt_cfg.map(|cfg| &cfg.agent.harness.continuation);
-    continuation.map_or_else(|| default_continuation().goal_stall_turns, |c| c.goal_stall_turns)
+    match continuation.map_or_else(|| default_continuation().goal_stall_turns, |c| c.goal_stall_turns) {
+        0 => 0,
+        turns => turns.max(MIN_STALL_TURNS),
+    }
 }
 
 fn default_continuation() -> vtcode_config::core::agent::TrackerContinuationConfig {

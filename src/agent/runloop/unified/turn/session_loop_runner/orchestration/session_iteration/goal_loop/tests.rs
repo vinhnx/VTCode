@@ -771,3 +771,13 @@ fn machine_queued_inputs_charge_the_goal_allowance_and_user_input_does_not() {
     assert!(!user.automatic, "a typed `continue` is a user turn");
     assert_eq!(user.automatic_limit(None), None);
 }
+
+#[test]
+fn a_stall_always_needs_a_repeat() {
+    let mut cfg = VTCodeConfig::default();
+    for (configured, effective) in [(0, 0), (1, 2), (2, 2), (5, 5)] {
+        cfg.agent.harness.continuation.goal_stall_turns = configured;
+        let end = GoalTurnEnd::new(GoalTurn::default(), None, false, Some(&cfg));
+        assert_eq!(end.stall_limit, effective, "goal_stall_turns = {configured}");
+    }
+}

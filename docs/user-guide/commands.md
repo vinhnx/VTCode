@@ -93,11 +93,13 @@ once for the next turn. Replacing an unfinished goal still asks for confirmation
 While a goal is active, completed turns automatically continue toward the objective. The loop is
 always bounded; each stop below pauses or ends the goal, and `/goal resume` starts a fresh run:
 
-- **Turn allowance**: every automatic turn (goal, tracker, or plan follow-up) spends one of
+- **Turn allowance**: every machine-queued turn (goal continuation, task tracker, plan, recovery,
+  verification, monitor, or background-completion follow-up) spends one of
   `agent.harness.continuation.goal_turns` (default 12; `0` disables automatic goal turns). A spent
   allowance pauses the goal with `Used all N automatic turns.`; resuming grants a new allowance.
-- **No progress**: when `goal_stall_turns` consecutive automatic turns (default 3; `0` disables)
-  end on the same remaining-work paragraph, the goal pauses as stalled instead of repeating it.
+- **No progress**: when `goal_stall_turns` consecutive automatic turns (default 3; `0` disables;
+  `1` acts as `2` because a stall needs a repeat) end on the same remaining-work paragraph, the
+  goal pauses as stalled instead of repeating it.
 - **Blocked**: a final response whose first line is `GOAL BLOCKED:` followed by what is needed (a
   human, an external system, or a user decision) blocks the goal.
 - **Budget**: a token budget stops it at the cap (see below).

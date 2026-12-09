@@ -199,16 +199,18 @@ pub struct TrackerContinuationConfig {
     /// Default: 32.
     #[serde(default = "default_tracker_cross_turn_turns")]
     pub cross_turn_turns: u8,
-    /// Automatic `/goal` continuation turns per activation. Every automatic
-    /// turn admitted while a goal is active (goal, tracker, or plan
-    /// continuation) charges this allowance. When it is spent the goal pauses
-    /// and `/goal resume` grants a fresh allowance. `0` disables goal
-    /// auto-continue. Default: 12.
+    /// Automatic `/goal` continuation turns per activation. Every
+    /// machine-queued turn admitted while a goal is active (goal continuation,
+    /// task tracker, plan, recovery, verification, monitor, or
+    /// background-completion follow-up) charges this allowance. When it is
+    /// spent the goal pauses and `/goal resume` grants a fresh allowance. `0`
+    /// disables automatic turns while a goal is active. Default: 12.
     #[serde(default = "default_goal_turns")]
     pub goal_turns: u8,
-    /// Consecutive automatic goal turns that may end with the same remaining
-    /// work (normalized last paragraph of the final response) before the goal
-    /// pauses as stalled. `0` disables stall detection. Default: 3.
+    /// Consecutive automatic goal turns ending with the same remaining work
+    /// (normalized last paragraph of the final response) that pause the goal
+    /// as stalled. A stall needs a repeat, so `1` acts as `2`. `0` disables
+    /// stall detection. Default: 3.
     #[serde(default = "default_goal_stall_turns")]
     pub goal_stall_turns: u8,
 }
