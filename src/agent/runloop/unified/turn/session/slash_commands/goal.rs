@@ -294,7 +294,11 @@ fn status_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
         return no_goal_lines();
     };
     let mut lines = vec![(MessageStyle::Info, format!("Goal [{}]: {}", status.display_name(), snapshot.objective))];
-    lines.push((MessageStyle::Info, format!("Elapsed {} · {}", snapshot.elapsed_label(), snapshot.tokens_label())));
+    let mut usage = format!("Elapsed {} · {}", snapshot.elapsed_label(), snapshot.tokens_label());
+    if let Some(turns) = snapshot.continuation_label() {
+        usage.push_str(&format!(" · automatic {turns}"));
+    }
+    lines.push((MessageStyle::Info, usage));
     if let Some(message) = &snapshot.pause_message {
         lines.push((MessageStyle::Info, format!("Note: {message}")));
     }
@@ -772,6 +776,10 @@ mod tests {
         let effect = apply_goal_command(&mut tracker, &set, 0);
         assert!(texts(&effect).iter().any(|l| l.contains("Goal [Active]: Ship it")));
         assert!(texts(&effect).iter().any(|l| l.contains("0 tokens") && !l.contains('/')));
+        tracker.set_continuation_limit(12);
+        assert!(tracker.claim_auto_continue_turn(12).is_some());
+        let effect = apply_goal_command(&mut tracker, &GoalSlashCommand::Status, 0);
+        assert!(texts(&effect).iter().any(|l| l.ends_with("· automatic turn 1/12")), "{:?}", texts(&effect));
 
         tracker.pause_with_message(GoalPauseReason::User, "taking a break".into());
         let effect = apply_goal_command(&mut tracker, &GoalSlashCommand::Status, 0);
