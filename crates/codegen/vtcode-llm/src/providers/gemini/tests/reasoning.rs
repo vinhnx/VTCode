@@ -527,6 +527,26 @@ fn gemini4_argon_output_limit_validation() {
 }
 
 #[test]
+fn nano_banana_output_limit_validation_uses_capability_table() {
+    // Validation shares the capability table (32K for Nano Banana 2.1)
+    // instead of the legacy contains("3"|"4") heuristic that capped it at 8K.
+    let provider = GeminiProvider::new("test-key".to_string());
+    let request = LLMRequest {
+        messages: vec![Message::user("test".to_string())].into(),
+        model: models::google::GEMINI_NANO_BANANA_2_1.to_string(),
+        max_tokens: Some(32_768),
+        ..Default::default()
+    };
+    assert!(provider.validate_request(&request).is_ok(), "Nano Banana should accept max_tokens up to 32768");
+
+    let over_limit = LLMRequest { max_tokens: Some(32_769), ..request };
+    assert!(
+        provider.validate_request(&over_limit).is_err(),
+        "Nano Banana should reject max_tokens above its 32768 output limit"
+    );
+}
+
+#[test]
 fn gemini_3_pro_temperature_warning_predicate_excludes_flash_models() {
     // Pro predicate is string-based by design (covers future Pro releases
     // with no catalog entry yet), so literals carry the intent here.

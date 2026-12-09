@@ -2,7 +2,7 @@ pub mod request;
 pub mod response;
 
 pub use request::{GenerateContentRequest, GenerationConfig, ThinkingConfig};
-pub use response::{Candidate, GenerateContentResponse};
+pub use response::{Candidate, GenerateContentResponse, UsageMetadata};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

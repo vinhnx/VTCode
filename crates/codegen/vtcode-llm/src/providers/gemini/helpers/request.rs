@@ -157,33 +157,13 @@ impl GeminiProvider {
             tools,
             tool_config,
             system_instruction: {
-                let owned_prompt;
-                let base_system_prompt = if self.prompt_cache_enabled {
-                    owned_prompt = Some(default_system_prompt());
-                    request
-                        .system_prompt
-                        .as_ref()
-                        .map(|prompt| prompt.as_ref())
-                        .or(owned_prompt.as_deref())
-                } else {
-                    request.system_prompt.as_ref().map(|prompt| prompt.as_ref())
-                };
-                let merged_system_prompt = merge_system_prompt_with_history_directives(
-                    base_system_prompt,
-                    &history_system_directives,
-                    Self::HISTORY_DIRECTIVES_SECTION_HEADER,
-                );
+                let merged_system_prompt = self.resolved_system_prompt(request, &history_system_directives);
 
-                if self.prompt_cache_enabled
-                    && matches!(self.prompt_cache_settings.mode, GeminiPromptCacheMode::Explicit)
-                {
-                    // Fail-safe: the inline `ttlSeconds` part is not a valid
-                    // generateContent shape (see the warn-once above). Emit the
-                    // same text-only system instruction as implicit mode.
-                    merged_system_prompt.map(SystemInstruction::new)
-                } else if request.system_prompt.is_some()
-                    || self.prompt_cache_enabled
-                    || !history_system_directives.is_empty()
+                // Explicit mode emits the same text-only instruction as
+                // implicit mode: an inline `ttlSeconds` part is not a valid
+                // generateContent shape, and the `cachedContents` lifecycle
+                // strips this field from cached bodies anyway.
+                if request.system_prompt.is_some() || self.prompt_cache_enabled || !history_system_directives.is_empty()
                 {
                     merged_system_prompt.map(SystemInstruction::new)
                 } else {
@@ -193,6 +173,34 @@ impl GeminiProvider {
             generation_config: Some(generation_config.into()),
             cached_content: None,
         })
+    }
+
+    /// Resolve the wire system prompt shared by the GenerateContent and
+    /// Interactions builders: the request prompt (or the static default when
+    /// prompt caching is on) merged with any history system directives.
+    /// Both builders must emit byte-identical text, or switching APIs
+    /// mid-session busts the implicit-cache prefix below it.
+    pub(crate) fn resolved_system_prompt(
+        &self,
+        request: &LLMRequest,
+        history_system_directives: &[String],
+    ) -> Option<String> {
+        let owned_prompt;
+        let base_system_prompt = if self.prompt_cache_enabled {
+            owned_prompt = Some(default_system_prompt());
+            request
+                .system_prompt
+                .as_ref()
+                .map(|prompt| prompt.as_ref())
+                .or(owned_prompt.as_deref())
+        } else {
+            request.system_prompt.as_ref().map(|prompt| prompt.as_ref())
+        };
+        merge_system_prompt_with_history_directives(
+            base_system_prompt,
+            history_system_directives,
+            Self::HISTORY_DIRECTIVES_SECTION_HEADER,
+        )
     }
 }
 
@@ -372,44 +380,48 @@ fn parts_require_roundtrip_history(parts: &[Part]) -> bool {
     })
 }
 
-fn gemini_built_in_tool(tool: &ToolDefinition) -> Option<Tool> {
-    match tool.tool_type.as_str() {
-        "web_search" | "google_search" => Some(Tool {
-            google_search: Some(tool.web_search.clone().unwrap_or_else(|| json!({}))),
-            ..Tool::default()
-        }),
-        "google_maps" => Some(Tool {
-            google_maps: Some(tool.hosted_tool_config.clone().unwrap_or_else(|| json!({}))),
-            ..Tool::default()
-        }),
-        "url_context" => Some(Tool {
-            url_context: Some(tool.hosted_tool_config.clone().unwrap_or_else(|| json!({}))),
-            ..Tool::default()
-        }),
-        "file_search" => Some(Tool {
-            file_search: Some(tool.hosted_tool_config.clone().unwrap_or_else(|| json!({}))),
-            ..Tool::default()
-        }),
-        "code_execution" => Some(Tool {
-            code_execution: Some(tool.hosted_tool_config.clone().unwrap_or_else(|| json!({}))),
-            ..Tool::default()
-        }),
-        other if other.starts_with("code_execution_") => {
-            Some(Tool { code_execution: Some(json!({})), ..Tool::default() })
-        }
+/// Canonical wire type for a hosted tool definition, shared by both API
+/// converters and the collector's dedup key.
+fn built_in_wire_type(tool_type: &str) -> Option<&'static str> {
+    match tool_type {
+        "web_search" | "google_search" => Some("google_search"),
+        "google_maps" => Some("google_maps"),
+        "url_context" => Some("url_context"),
+        "file_search" => Some("file_search"),
+        "code_execution" => Some("code_execution"),
+        other if other.starts_with("code_execution_") => Some("code_execution"),
         _ => None,
     }
 }
 
+fn gemini_built_in_tool(tool: &ToolDefinition) -> Option<Tool> {
+    let wire_type = built_in_wire_type(tool.tool_type.as_str())?;
+    // `code_execution_*` aliases carry no config on either API; only the
+    // canonical `code_execution` definition forwards `hosted_tool_config`.
+    let config = match wire_type {
+        "google_search" => tool.web_search.clone().unwrap_or_else(|| json!({})),
+        "code_execution" if tool.tool_type != "code_execution" => json!({}),
+        _ => tool.hosted_tool_config.clone().unwrap_or_else(|| json!({})),
+    };
+    Some(match wire_type {
+        "google_search" => Tool { google_search: Some(config), ..Tool::default() },
+        "google_maps" => Tool { google_maps: Some(config), ..Tool::default() },
+        "url_context" => Tool { url_context: Some(config), ..Tool::default() },
+        "file_search" => Tool { file_search: Some(config), ..Tool::default() },
+        _ => Tool { code_execution: Some(config), ..Tool::default() },
+    })
+}
+
 fn gemini_interaction_built_in_tool(tool: &ToolDefinition) -> Result<Option<InteractionTool>, LLMError> {
-    let (tool_type, config) = match tool.tool_type.as_str() {
-        "web_search" | "google_search" => ("google_search", tool.web_search.as_ref()),
-        "google_maps" => ("google_maps", tool.hosted_tool_config.as_ref()),
-        "url_context" => ("url_context", tool.hosted_tool_config.as_ref()),
-        "file_search" => ("file_search", tool.hosted_tool_config.as_ref()),
-        "code_execution" => ("code_execution", tool.hosted_tool_config.as_ref()),
-        other if other.starts_with("code_execution_") => ("code_execution", None),
-        _ => return Ok(None),
+    let Some(tool_type) = built_in_wire_type(tool.tool_type.as_str()) else {
+        return Ok(None);
+    };
+    // `code_execution_*` aliases carry no config on either API; only the
+    // canonical `code_execution` definition forwards `hosted_tool_config`.
+    let config = match tool_type {
+        "google_search" => tool.web_search.as_ref(),
+        "code_execution" if tool.tool_type != "code_execution" => None,
+        _ => tool.hosted_tool_config.as_ref(),
     };
 
     if let Some(config) = config.and_then(Value::as_object)
@@ -447,20 +459,30 @@ pub(crate) fn collect_gemini_tool_spec(definitions: Option<&[ToolDefinition]>) -
         });
     };
 
+    // Canonical prefix order: tools serialize before the system instruction
+    // and history, so declaration order must not depend on caller iteration
+    // order. Built-ins keep first-seen order (deduped by wire type, so
+    // `web_search`/`google_search` aliases collapse to one entry); function
+    // declarations sort by name on both APIs.
     let mut generate_tools = Vec::new();
     let mut interaction_tools = Vec::new();
     let mut function_declarations = Vec::new();
-    let mut seen = hashbrown::HashSet::new();
+    let mut seen_functions = hashbrown::HashSet::new();
+    let mut seen_built_ins = hashbrown::HashSet::new();
     let mut uses_server_side_tools = false;
     let mut has_function_tools = false;
 
     for tool in definitions {
-        if let Some(built_in_tool) = gemini_built_in_tool(tool) {
+        if let Some(wire_type) = built_in_wire_type(tool.tool_type.as_str())
+            && seen_built_ins.insert(wire_type)
+        {
             uses_server_side_tools = true;
-            generate_tools.push(built_in_tool);
-        }
-        if let Some(interaction_tool) = gemini_interaction_built_in_tool(tool)? {
-            interaction_tools.push(interaction_tool);
+            if let Some(built_in_tool) = gemini_built_in_tool(tool) {
+                generate_tools.push(built_in_tool);
+            }
+            if let Some(interaction_tool) = gemini_interaction_built_in_tool(tool)? {
+                interaction_tools.push(interaction_tool);
+            }
         }
 
         let Some(func) = tool.function.as_ref() else {
@@ -468,21 +490,22 @@ pub(crate) fn collect_gemini_tool_spec(definitions: Option<&[ToolDefinition]>) -
         };
         has_function_tools = true;
         let name = func.name.clone();
-        if !seen.insert(name.clone()) {
+        if !seen_functions.insert(name.clone()) {
             continue;
         }
 
-        let description = func.description.clone();
-        let parameters = sanitize_function_parameters(func.parameters.clone());
         function_declarations.push(FunctionDeclaration {
-            name: name.clone(),
-            description: description.clone(),
-            parameters: parameters.clone(),
+            name,
+            description: func.description.clone(),
+            parameters: sanitize_function_parameters(func.parameters.clone()),
         });
-        interaction_tools.push(InteractionTool::function(name, description, parameters));
     }
 
+    function_declarations.sort_by(|left, right| left.name.cmp(&right.name));
     if !function_declarations.is_empty() {
+        interaction_tools.extend(function_declarations.iter().map(|decl| {
+            InteractionTool::function(decl.name.clone(), decl.description.clone(), decl.parameters.clone())
+        }));
         generate_tools.push(Tool {
             function_declarations: Some(function_declarations),
             ..Tool::default()

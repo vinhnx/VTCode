@@ -659,3 +659,165 @@ fn convert_from_interaction_response_hides_raw_thought_text() {
             .is_some_and(|details| details.iter().any(|detail| detail.contains("Private chain of thought.")))
     );
 }
+
+#[test]
+fn convert_from_gemini_response_maps_usage_metadata_including_cached_tokens() {
+    let usage_metadata = UsageMetadata {
+        prompt_token_count: Some(1000),
+        candidates_token_count: Some(150),
+        thoughts_token_count: Some(50),
+        total_token_count: Some(1200),
+        cached_content_token_count: Some(800),
+    };
+    let response = GenerateContentResponse {
+        candidates: vec![Candidate {
+            content: Content {
+                role: "model".to_string(),
+                parts: vec![Part::Text { text: "done".to_string(), thought_signature: None }],
+            },
+            finish_reason: Some("STOP".to_string()),
+        }],
+        prompt_feedback: None,
+        usage_metadata: Some(usage_metadata.clone()),
+    };
+
+    let llm_response =
+        GeminiProvider::convert_from_gemini_response(response, models::google::GEMINI_3_8_FLASH.to_string())
+            .expect("conversion should succeed");
+    let usage = llm_response.usage.expect("usage should be mapped from usageMetadata");
+    assert_eq!(usage.prompt_tokens, 1000);
+    // Billed output includes thought tokens.
+    assert_eq!(usage.completion_tokens, 200);
+    assert_eq!(usage.total_tokens, 1200);
+    assert_eq!(usage.cached_prompt_tokens, Some(800));
+    assert_eq!(usage.cache_read_tokens, Some(800));
+
+    // The empty-candidates path must not drop accounting either.
+    let empty_response = GenerateContentResponse {
+        candidates: vec![Candidate {
+            content: Content { role: "model".to_string(), parts: Vec::new() },
+            finish_reason: None,
+        }],
+        prompt_feedback: None,
+        usage_metadata: Some(usage_metadata),
+    };
+    let empty_llm_response =
+        GeminiProvider::convert_from_gemini_response(empty_response, models::google::GEMINI_3_8_FLASH.to_string())
+            .expect("conversion should succeed");
+    assert_eq!(empty_llm_response.usage.expect("usage on empty path").cached_prompt_tokens, Some(800));
+}
+
+#[test]
+fn convert_to_interaction_request_replays_thought_steps_statelessly() {
+    let provider = GeminiProvider::new("test-key".to_string());
+    let thought_detail = json!({
+        "type": "thought",
+        "signature": "thought_sig_1",
+        "summary": "checking weather",
+        "text": null,
+    })
+    .to_string();
+    let assistant_message = Message::assistant_with_tools(
+        String::new(),
+        vec![ToolCall::function(
+            "call_weather_1".to_string(),
+            "get_weather".to_string(),
+            json!({ "location": "Paris" }).to_string(),
+        )],
+    )
+    .with_reasoning_details(Some(vec![json!(thought_detail)]));
+    let request = LLMRequest {
+        messages: vec![
+            Message::user("Check the weather".to_string()),
+            assistant_message,
+            Message::tool_response("call_weather_1".to_string(), json!({ "response": "Sunny." }).to_string()),
+            Message::user("And tomorrow?".to_string()),
+        ]
+        .into(),
+        tools: Some(Arc::new(vec![
+            ToolDefinition::web_search(json!({})),
+            ToolDefinition::function(
+                "get_weather".to_string(),
+                "Gets the weather".to_string(),
+                json!({ "type": "object", "properties": { "location": { "type": "string" } } }),
+            ),
+        ])),
+        model: models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
+        ..Default::default()
+    };
+
+    let interaction_request = provider
+        .convert_to_interaction_request(&request)
+        .expect("interaction request should build");
+    let InteractionInput::Turns(turns) = interaction_request.input else {
+        panic!("stateless multi-turn history should serialize as turns");
+    };
+    let model_turn = turns.iter().find(|turn| turn.role == "model").expect("model turn");
+    let InteractionTurnContent::Content(parts) = &model_turn.content else {
+        panic!("model turn should carry structured content");
+    };
+    assert!(
+        matches!(
+            parts.first(),
+            Some(InteractionContent::Thought { signature, summary, .. })
+                if signature.as_deref() == Some("thought_sig_1") && summary.as_deref() == Some("checking weather")
+        ),
+        "thought step with signature must precede the function call, got {parts:?}"
+    );
+    assert!(matches!(parts.get(1), Some(InteractionContent::FunctionCall { .. })));
+}
+
+#[test]
+fn chained_interaction_requests_resend_identical_prefix_config() {
+    // `previous_interaction_id` persists only turns: every follow-up must
+    // resend byte-identical tools/system/generation_config or the implicit
+    // cache prefix changes on every turn.
+    let provider = GeminiProvider::new("test-key".to_string());
+    let tools = Arc::new(vec![
+        ToolDefinition::function(
+            "get_weather".to_string(),
+            "Gets the weather".to_string(),
+            json!({ "type": "object", "properties": { "location": { "type": "string" } } }),
+        ),
+        ToolDefinition::web_search(json!({})),
+    ]);
+    let base = LLMRequest {
+        system_prompt: Some(Arc::from("stable instructions")),
+        tools: Some(Arc::clone(&tools)),
+        model: models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
+        ..Default::default()
+    };
+
+    let first = LLMRequest {
+        messages: vec![Message::user("Check the weather".to_string())].into(),
+        ..base.clone()
+    };
+    let chained = LLMRequest {
+        messages: vec![
+            Message::user("Check the weather".to_string()),
+            Message::assistant_with_tools(
+                String::new(),
+                vec![ToolCall::function(
+                    "call_weather_1".to_string(),
+                    "get_weather".to_string(),
+                    json!({ "location": "Paris" }).to_string(),
+                )],
+            ),
+            Message::tool_response("call_weather_1".to_string(), json!({ "response": "Sunny." }).to_string()),
+            Message::user("And tomorrow?".to_string()),
+        ]
+        .into(),
+        previous_response_id: Some("interaction_123".to_string()),
+        ..base
+    };
+
+    let first_value = serde_json::to_value(provider.convert_to_interaction_request(&first).expect("first builds"))
+        .expect("serialize");
+    let chained_value =
+        serde_json::to_value(provider.convert_to_interaction_request(&chained).expect("chained builds"))
+            .expect("serialize");
+    for field in ["tools", "system_instruction", "generation_config", "tool_choice"] {
+        assert_eq!(chained_value[field], first_value[field], "chained request must resend identical {field}");
+    }
+    assert_eq!(chained_value["previous_interaction_id"], "interaction_123");
+}

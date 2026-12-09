@@ -21,22 +21,7 @@ impl GeminiProvider {
 
     pub(crate) fn convert_to_interaction_request(&self, request: &LLMRequest) -> Result<InteractionRequest, LLMError> {
         let history_system_directives = collect_history_system_directives(request);
-        let owned_prompt;
-        let base_system_prompt = if self.prompt_cache_enabled {
-            owned_prompt = Some(default_system_prompt());
-            request
-                .system_prompt
-                .as_ref()
-                .map(|prompt| prompt.as_ref())
-                .or(owned_prompt.as_deref())
-        } else {
-            request.system_prompt.as_ref().map(|prompt| prompt.as_ref())
-        };
-        let merged_system_prompt = merge_system_prompt_with_history_directives(
-            base_system_prompt,
-            &history_system_directives,
-            Self::HISTORY_DIRECTIVES_SECTION_HEADER,
-        );
+        let merged_system_prompt = self.resolved_system_prompt(request, &history_system_directives);
 
         let tool_spec = request_gemini_tool_spec(request)?;
         let generation_config = build_generation_config(self, request);
@@ -227,6 +212,15 @@ fn build_interaction_turns(messages: &[Message], full_messages: &[Message]) -> R
         } else {
             build_interaction_content(&message.content)
         };
+        if message.role == MessageRole::Assistant {
+            // Stateless replay appends every model step verbatim: thought
+            // steps (with signatures) precede the visible text and calls
+            // they produced. Chained requests never reach this branch for
+            // prior turns because only the post-assistant delta is sent.
+            let mut with_thoughts = interaction_thought_contents(message);
+            with_thoughts.append(&mut content);
+            content = with_thoughts;
+        }
         if message.role == MessageRole::Assistant
             && let Some(tool_calls) = &message.tool_calls
         {
@@ -271,6 +265,58 @@ fn build_interaction_turns(messages: &[Message], full_messages: &[Message]) -> R
     }
 
     Ok(turns)
+}
+
+/// Rebuild thought steps stored in `reasoning_details` by
+/// `convert_from_interaction_response` (JSON strings of
+/// `{"type":"thought","signature":..,"summary":..,"text":..}`).
+/// GenerateContent preserved-parts details use a different prefix shape and
+/// never match the `type == "thought"` guard.
+fn interaction_thought_contents(message: &Message) -> Vec<InteractionContent> {
+    let Some(details) = &message.reasoning_details else {
+        return Vec::new();
+    };
+    let mut contents = Vec::new();
+    for detail in details {
+        let Some(object) = thought_detail_object(detail) else {
+            continue;
+        };
+        if object.get("type").and_then(Value::as_str) != Some("thought") {
+            continue;
+        }
+        let thought = InteractionContent::Thought {
+            summary: thought_text_field(&object, "summary"),
+            text: thought_text_field(&object, "text"),
+            signature: object.get("signature").and_then(Value::as_str).map(ToOwned::to_owned),
+        };
+        if matches!(&thought, InteractionContent::Thought { summary: None, text: None, signature: None }) {
+            continue;
+        }
+        contents.push(thought);
+    }
+    contents
+}
+
+fn thought_detail_object(detail: &Value) -> Option<Map<String, Value>> {
+    match detail {
+        Value::Object(object) => Some(object.clone()),
+        Value::String(text) => match serde_json::from_str::<Value>(text) {
+            Ok(Value::Object(object)) => Some(object),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn thought_text_field(object: &Map<String, Value>, key: &str) -> Option<String> {
+    match object.get(key) {
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(Value::Array(items)) => {
+            let parts: Vec<&str> = items.iter().filter_map(Value::as_str).collect();
+            (!parts.is_empty()).then(|| parts.join("\n"))
+        }
+        _ => None,
+    }
 }
 
 fn interaction_result_from_message_content(content: &MessageContent) -> InteractionResult {

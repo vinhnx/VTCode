@@ -3,7 +3,7 @@
 //! This module provides functionality to process streaming responses from the Gemini API,
 //! parse them in real-time, and provide callbacks for handling each chunk of data.
 
-use super::super::models::{Content, Part};
+use super::super::models::{Content, Part, UsageMetadata};
 use super::{StreamingCandidate, StreamingError, StreamingMetrics, StreamingResponse};
 use crate::providers::gemini::UNSUPPORTED_MEDIA_OUTPUT_MESSAGE;
 use futures::stream::StreamExt;
@@ -601,7 +601,9 @@ impl StreamingProcessor {
                     });
                 }
 
-                if let Some(usage) = map.remove("usageMetadata") {
+                if let Some(usage) = map.remove("usageMetadata")
+                    && let Ok(usage) = serde_json::from_value::<UsageMetadata>(usage)
+                {
                     accumulated_response.usage_metadata = Some(usage);
                 }
 

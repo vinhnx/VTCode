@@ -69,6 +69,7 @@ impl GeminiProvider {
         response: GenerateContentResponse,
         model: String,
     ) -> Result<LLMResponse, LLMError> {
+        let usage = response.usage_metadata.as_ref().map(Self::usage_from_metadata);
         let mut candidates = response.candidates.into_iter();
         let candidate = candidates.next().ok_or_else(|| {
             let formatted_error = error_display::format_llm_error("Gemini", "No candidate in response");
@@ -80,7 +81,7 @@ impl GeminiProvider {
                 content: Some(String::new()),
                 tool_calls: None,
                 model,
-                usage: None,
+                usage,
                 finish_reason: FinishReason::Stop,
                 reasoning: None,
                 reasoning_details: None,
@@ -186,7 +187,7 @@ impl GeminiProvider {
             content: cleaned_content,
             tool_calls: if tool_calls.is_empty() { None } else { Some(tool_calls) },
             model,
-            usage: None,
+            usage,
             finish_reason,
             reasoning: extracted_reasoning,
             reasoning_details: preserved_gemini_parts_detail(&raw_parts),
@@ -195,6 +196,28 @@ impl GeminiProvider {
             organization_id: None,
             compaction: None,
         })
+    }
+
+    /// Map `usageMetadata` onto the shared `Usage` shape, mirroring the
+    /// Interactions mapping so both APIs report cache reads identically.
+    /// Thought tokens are billed output, so they count as completion tokens.
+    fn usage_from_metadata(metadata: &UsageMetadata) -> vtcode_commons::llm::Usage {
+        let prompt_tokens = metadata.prompt_token_count.unwrap_or_default();
+        let completion_tokens = metadata
+            .candidates_token_count
+            .unwrap_or_default()
+            .saturating_add(metadata.thoughts_token_count.unwrap_or_default());
+        vtcode_commons::llm::Usage {
+            prompt_tokens,
+            completion_tokens,
+            total_tokens: metadata
+                .total_token_count
+                .unwrap_or_else(|| prompt_tokens.saturating_add(completion_tokens)),
+            cached_prompt_tokens: metadata.cached_content_token_count,
+            cache_creation_tokens: None,
+            cache_read_tokens: metadata.cached_content_token_count,
+            iterations: None,
+        }
     }
 
     pub(crate) fn convert_from_interaction_response(

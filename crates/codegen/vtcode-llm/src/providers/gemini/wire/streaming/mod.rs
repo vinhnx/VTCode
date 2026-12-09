@@ -24,7 +24,7 @@ pub struct StreamingMetrics {
 #[serde(rename_all = "camelCase")]
 pub struct StreamingResponse {
     pub(crate) candidates: Vec<StreamingCandidate>,
-    pub(crate) usage_metadata: Option<serde_json::Value>,
+    pub(crate) usage_metadata: Option<super::models::UsageMetadata>,
 }
 
 /// Streaming candidate structure

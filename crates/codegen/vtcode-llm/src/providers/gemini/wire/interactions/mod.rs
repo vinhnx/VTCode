@@ -54,6 +54,16 @@ pub enum InteractionContent {
     Text {
         text: String,
     },
+    /// Model thought step. Stateless replay must append these verbatim
+    /// (including `signature`); dropping them breaks turn replay.
+    Thought {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        summary: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        signature: Option<String>,
+    },
     Image {
         data: String,
         mime_type: String,

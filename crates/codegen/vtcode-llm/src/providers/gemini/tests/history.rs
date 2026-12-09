@@ -502,3 +502,61 @@ fn part_json_deserialization_function_call_with_thought_signature() {
         other => panic!("Expected FunctionCall in candidate, got {other:?}"),
     }
 }
+
+#[test]
+fn tool_prefix_is_canonical_regardless_of_definition_order() {
+    // Tools serialize before system/history, so permuting the caller's
+    // definition order (or repeating a built-in alias) must not change the
+    // wire prefix on either API.
+    let provider = GeminiProvider::new("test-key".to_string());
+    let function = |name: &str| {
+        ToolDefinition::function(
+            name.to_string(),
+            format!("{name} description"),
+            json!({ "type": "object", "properties": { "q": { "type": "string" } } }),
+        )
+    };
+    let build = |tools: Vec<ToolDefinition>| {
+        let request = LLMRequest {
+            messages: vec![Message::user("hi".to_string())].into(),
+            tools: Some(Arc::new(tools)),
+            model: models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
+            ..Default::default()
+        };
+        let generate = provider.convert_to_gemini_request(&request).expect("generate builds");
+        let interaction = provider.convert_to_interaction_request(&request).expect("interaction builds");
+        (
+            serde_json::to_value(&generate.tools).expect("serialize generate tools"),
+            serde_json::to_value(&interaction.tools).expect("serialize interaction tools"),
+        )
+    };
+
+    let (generate_a, interaction_a) = build(vec![
+        function("b_tool"),
+        ToolDefinition::web_search(json!({})),
+        function("a_tool"),
+        ToolDefinition::web_search(json!({})),
+    ]);
+    let (generate_b, interaction_b) = build(vec![
+        function("a_tool"),
+        function("b_tool"),
+        ToolDefinition::web_search(json!({})),
+    ]);
+
+    assert_eq!(generate_a, generate_b, "generateContent tools must be canonical");
+    assert_eq!(interaction_a, interaction_b, "interaction tools must be canonical");
+
+    let declarations = generate_a.as_array().expect("tools array");
+    assert_eq!(
+        declarations.iter().filter(|tool| tool.get("googleSearch").is_some()).count(),
+        1,
+        "duplicate built-in aliases collapse to one entry"
+    );
+    let names: Vec<&str> = declarations
+        .iter()
+        .filter_map(|tool| tool.get("functionDeclarations"))
+        .filter_map(|decls| decls.as_array())
+        .flat_map(|decls| decls.iter().filter_map(|decl| decl.get("name").and_then(Value::as_str)))
+        .collect();
+    assert_eq!(names, ["a_tool", "b_tool"], "function declarations sort by name");
+}

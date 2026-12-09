@@ -15,7 +15,7 @@ pub(crate) use interactions::{
 pub use models::request::{GenerationConfig, ThinkingConfig};
 pub use models::{
     Candidate, Content, FunctionDeclaration, GenerateContentRequest, GenerateContentResponse, InlineData, Part,
-    ServerToolCall, ServerToolResponse, SystemInstruction, Tool, ToolConfig,
+    ServerToolCall, ServerToolResponse, SystemInstruction, Tool, ToolConfig, UsageMetadata,
 };
 pub use streaming::{
     StreamingCandidate, StreamingConfig, StreamingError, StreamingMetrics, StreamingProcessor, StreamingResponse,

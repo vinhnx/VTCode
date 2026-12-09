@@ -131,20 +131,7 @@ impl LLMProvider for GeminiProvider {
     }
 
     fn effective_context_size(&self, model: &str) -> usize {
-        let fallback = if model.contains("gemini-4-neon")
-            || model.contains("gemini-4-hydrogen")
-            || model.contains("gemini-4-carbon")
-            || model.contains("gemini-4-argon")
-            || model.contains("gemini-3.1")
-        {
-            // Gemini 4 Neon/Hydrogen/Carbon/Argon: unified 1M limit shared by input, thinking, and output
-            1_048_576
-        } else if model.contains("3") || model.contains("1.5-pro") {
-            2_097_152
-        } else {
-            1_048_576
-        };
-        crate::provider::catalog_context_window("gemini", model, fallback)
+        crate::provider::catalog_context_window("gemini", model, Self::max_input_tokens(model))
     }
 
     async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
@@ -426,13 +413,9 @@ impl LLMProvider for GeminiProvider {
 
         if let Some(max_tokens) = request.max_tokens {
             let model = request.model.as_str();
-            let max_output_tokens = if model.contains("3") || model.contains("4") {
-                65536
-            } else {
-                8192
-            };
+            let max_output_tokens = Self::max_output_tokens(model);
 
-            if max_tokens > max_output_tokens {
+            if usize::try_from(max_tokens).unwrap_or(usize::MAX) > max_output_tokens {
                 let formatted_error = error_display::format_llm_error(
                     "Gemini",
                     &format!(

@@ -8,7 +8,7 @@ use self::wire::{
     Candidate, Content, FunctionDeclaration, GenerateContentRequest, GenerateContentResponse, Interaction,
     InteractionContent, InteractionInput, InteractionOutput, InteractionRequest, InteractionResult, InteractionTool,
     InteractionToolChoice, InteractionTurn, InteractionTurnContent, Part, StreamingCandidate, StreamingConfig,
-    StreamingError, StreamingProcessor, StreamingResponse, SystemInstruction, Tool, ToolConfig,
+    StreamingError, StreamingProcessor, StreamingResponse, SystemInstruction, Tool, ToolConfig, UsageMetadata,
 };
 use self::wire::{FunctionCallingConfig, FunctionResponse};
 use crate::client::LLMClient;
