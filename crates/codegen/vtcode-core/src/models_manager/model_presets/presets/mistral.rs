@@ -84,7 +84,7 @@ pub(crate) fn mistral_presets() -> Vec<ModelPreset> {
             id: "codestral-2508".to_string(),
             model: "codestral-2508".to_string(),
             display_name: "Codestral".to_string(),
-            description: "Cutting-edge language model for code completion".to_string(),
+            description: "Language model for code completion".to_string(),
             provider: Provider::Mistral,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
             supported_reasoning_efforts: Vec::new(),

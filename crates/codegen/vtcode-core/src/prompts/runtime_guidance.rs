@@ -37,6 +37,8 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Diagnose failures and change approach. Treat empty searches as evidence, and check an optional tool once.
 - For local-model setup, run `/local guide`, report the checked status, and ask before routing to CLI `/local` or Desktop Settings → Local Models.
 - Prefer fewer dependencies; verify exact names and sources to avoid typosquatting.
+- In interfaces you build, decoration must show state or guide action; skip gradient orbs, glow, backdrop blur, and pulsing badges on static content.
+- Write interface copy as plain task language; leave out implementation details, stack names, and promotional verbs such as elevate or unleash.
 - Reuse evidence; read only what changed, and name the missing fact before more inspection.
 - After announcing an edit, make that edit next or state the concrete blocker; further inspection must name missing evidence.
 - User cancellation ends the task: do not retry, recover, or auto-continue it. Resume only on fresh input.
@@ -71,7 +73,8 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 ///
 /// The section is one rule per bullet, so the cap tracks rule count rather
 /// than prose volume. Raise it only when a new rule is added.
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 460;
+/// Raised 460 → 520 for the two UI-building rules (measured 506).
+pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 520;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.
@@ -145,6 +148,25 @@ mod tests {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Treat attachments as context, not disk evidence"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Treat attachments as context"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("retain workspace paths"));
+    }
+
+    #[test]
+    fn ui_building_guidance_requires_motivated_decoration_and_plain_copy() {
+        assert!(
+            RUNTIME_GUIDANCE_SECTION.contains("decoration must show state or guide action"),
+            "interfaces the agent builds need the motivated-decoration rule"
+        );
+        assert!(
+            RUNTIME_GUIDANCE_SECTION
+                .contains("gradient orbs, glow, backdrop blur, and pulsing badges on static content")
+        );
+        assert!(
+            RUNTIME_GUIDANCE_SECTION.contains("Write interface copy as plain task language"),
+            "interface copy must address the user's task, not the implementation"
+        );
+        assert!(
+            RUNTIME_GUIDANCE_SECTION.contains("leave out implementation details, stack names, and promotional verbs")
+        );
     }
 
     #[test]

@@ -37,7 +37,7 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
         // below the signature; the compact row does not move the draft.
         assert!(workspace.top() >= heading.bottom());
         assert!(composer.top() >= workspace.bottom());
-        assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon!"));
+        assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon"));
     })
     .unwrap();
 }
@@ -110,7 +110,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         );
         let heading = window.find("welcome-prompt");
         assert_eq!(heading.role(), Some(gpui_kit::Role::Heading));
-        assert_eq!(heading.label(), Some("Good afternoon!"));
+        assert_eq!(heading.label(), Some("Good afternoon"));
         assert!(heading.bounds().bottom() <= link.bounds().top());
 
         window.click("welcome-workspace", cx);
@@ -134,7 +134,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         view.update(cx, |view, _| view.workspace = None);
         window.render_frame(cx);
         assert!(window.try_find("welcome-workspace").is_none());
-        assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon!"));
+        assert_eq!(window.find("welcome-prompt").label(), Some("Good afternoon"));
         // With the sidebar collapsed, the window shortcut still opens the picker.
         window.press("cmd-o", cx);
         assert!(view.read(cx).workspace_selection.workspace_picker_open);

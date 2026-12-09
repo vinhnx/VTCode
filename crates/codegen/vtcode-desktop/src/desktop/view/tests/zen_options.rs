@@ -549,7 +549,7 @@ fn welcome_greeting_stays_aligned_with_the_composer_when_toggling_zen(cx: &mut T
             let transcript = window.find("transcript-scroll").bounds();
             let mark = window.find("welcome-brand-mark").bounds();
             let divider = window.find("welcome-signature-divider").bounds();
-            assert_eq!(title.label(), Some("Good evening!"));
+            assert_eq!(title.label(), Some("Good evening"));
             // One compact signature row: the mark starts on the composer
             // spine, the hairline follows it, and the greeting follows the
             // hairline with all three sharing the same row center.

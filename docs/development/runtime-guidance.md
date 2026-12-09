@@ -7,7 +7,7 @@ VT Code has two distinct prompt sources:
 | Compiled runtime guidance | `crates/codegen/vtcode-core/src/prompts/runtime_guidance.rs`  | Small, universal user-facing behavior included in Default, Minimal, Lightweight, and Specialized profiles | Part of the application runtime                    |
 | Project instruction map   | User/workspace `AGENTS.md`, `CLAUDE.md`, and `.vtcode/rules/` | Project conventions, local architecture, and maintainer workflows                                         | User-controlled context, never a security boundary |
 
-The compiled section is deterministic, cached with the static profile, and kept below its 420-token cap. It
+The compiled section is deterministic, cached with the static profile, and kept below its 520-token cap. It
 must not read, embed, or generate content from repository instruction files. Profile-specific operating details remain
 in the prompt builder; correctness-critical behavior belongs in runtime policy, schemas, tests, or lints.
 

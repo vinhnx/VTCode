@@ -25,23 +25,27 @@
 // longer restate runtime-guidance rules, and the tool schemas own per-tool
 // mechanics. Measured after the schema-dedup rewrite: Minimal 457, Default 734.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 811).
-pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 860;
+// Raised for the UI-building guidance rules (measured 867).
+pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 920;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 502).
-pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 540;
+// Raised for the UI-building guidance rules (measured 590).
+pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 640;
 
 // Default live prompt plus the instruction appendix (`# INSTRUCTIONS`).
 // Measured after the schema-dedup rewrite: Default 1009.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 1051).
-pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_090;
+// Raised for the UI-building guidance rules (measured 1139).
+pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_180;
 
 // --- Composed prompts (`estimate_tokens`, usize) ---
 
 // Empty prompt layers, Unix shell, no dynamic tool or skill context.
 // Measured: the largest profile was Default, at 48 lines and 881 tokens.
 pub(super) const BUILT_IN_COMPOSED_MAX_LINES: usize = 90;
-pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_000;
+// Raised for the UI-building guidance rules (measured 1014).
+pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_050;
 // Registry-backed runtime fixture across modes and both shell profiles.
 // Largest measured case: Default planning, Unix shell, 2,343 tokens after
 // `web_fetch`/`web_search` became part of the read-only planning surface and
@@ -51,11 +55,13 @@ pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_500;
 
 // Measured after the schema-dedup rewrite: Minimal 725.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 802).
-pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 850;
+// Raised for the UI-building guidance rules (measured 858).
+pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 900;
 
 // Non-minimal coordinator prompt. Measured after the schema-dedup rewrite:
 // Default 1002.
-pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_080;
+// Raised for the UI-building guidance rules (measured 1135).
+pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_180;
 
 // Planning fixture with fixed tool catalog and runtime sections.
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.

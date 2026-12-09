@@ -75,7 +75,7 @@ pub(crate) fn gemini_presets() -> Vec<ModelPreset> {
             model: "gemini-3.8-flash".to_string(),
             display_name: "Gemini 3.8 Flash".to_string(),
             description:
-                "Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows with 1M context"
+                "Flash model for long-horizon SWE and agents with 1M context"
                     .to_string(),
             provider: Provider::Gemini,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
@@ -90,7 +90,7 @@ pub(crate) fn gemini_presets() -> Vec<ModelPreset> {
             id: "gemini-3-flash-preview".to_string(),
             model: "gemini-3-flash-preview".to_string(),
             display_name: "Gemini 3 Flash Preview".to_string(),
-            description: "Most intelligent model built for speed with superior search and grounding".to_string(),
+            description: "Fast model with search and grounding".to_string(),
             provider: Provider::Gemini,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
             supported_reasoning_efforts: reasoning_ladder_low_medium_high_verbose(),

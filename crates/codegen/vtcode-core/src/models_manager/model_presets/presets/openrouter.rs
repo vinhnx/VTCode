@@ -268,7 +268,7 @@ pub(crate) fn openrouter_presets() -> Vec<ModelPreset> {
             id: "openrouter/google/gemini-3.8-flash".to_string(),
             model: "google/gemini-3.8-flash".to_string(),
             display_name: "Gemini 3.8 Flash (OpenRouter)".to_string(),
-            description: "Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows via OpenRouter".to_string(),
+            description: "Flash model for long-horizon SWE and agents via OpenRouter".to_string(),
             provider: Provider::OpenRouter,
             default_reasoning_effort: ReasoningEffortLevel::Medium,
             supported_reasoning_efforts: reasoning_ladder_low_medium_high_verbose(),
