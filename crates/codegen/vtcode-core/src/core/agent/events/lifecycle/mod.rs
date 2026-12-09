@@ -596,6 +596,7 @@ fn tool_output_item(
         context: None,
         id: tool_output_item_id(call_item_id),
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta: None,
             call_id: call_item_id.to_string(),
             tool_call_id: tool_call_id.map(str::to_string),
@@ -702,6 +703,19 @@ pub fn tool_output_completed_event(
     ThreadEvent::ItemCompleted(ItemCompletedEvent {
         item: tool_output_item(&call_item_id, tool_call_id, status, exit_code, spool_path, output, app_previews),
     })
+}
+
+/// Attach the child agent ids an `agent`-family result names
+/// ([`crate::subagents::subagent_ids_in_tool_output`]) to its completed
+/// output event. Other events pass through unchanged.
+#[must_use]
+pub fn with_subagent_ids(mut event: ThreadEvent, subagent_ids: Vec<String>) -> ThreadEvent {
+    if let ThreadEvent::ItemCompleted(completed) = &mut event
+        && let ThreadItemDetails::ToolOutput(output) = &mut completed.item.details
+    {
+        output.subagent_ids = subagent_ids;
+    }
+    event
 }
 
 #[must_use]

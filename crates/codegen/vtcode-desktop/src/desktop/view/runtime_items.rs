@@ -504,7 +504,7 @@ impl DesktopView {
                     }
                     if let Some(tool_name) = invocation_tool_name(details) {
                         self.transcript.set_tool_name(&id, tool_name);
-                        self.transcript.set_agent_targets(&id, subagents::agent_call_targets(details));
+                        self.link_agent_call_targets(&id, details);
                     }
                     if ToolCategory::from_details(details) == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);

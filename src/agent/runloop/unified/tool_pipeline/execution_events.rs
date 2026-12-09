@@ -2,7 +2,7 @@ use crate::agent::runloop::unified::inline_events::harness::{HarnessEventEmitter
 use serde_json::Value;
 use vtcode_core::core::agent::events::{
     ToolOutputPayload, error_item_completed_event, tool_invocation_completed_event, tool_output_completed_event,
-    tool_output_payload_from_value, tool_started_event,
+    tool_output_payload_from_value, tool_started_event, with_subagent_ids,
 };
 use vtcode_core::exec::events::{AppPreviewItem, ToolCallStatus, tool_outcome_from_status};
 use vtcode_core::tools::registry::ToolExecutionError;
@@ -72,6 +72,7 @@ pub(super) fn emit_tool_completion_status(
     spool_path: Option<&str>,
     aggregated_output: impl Into<String>,
     app_previews: Vec<AppPreviewItem>,
+    subagent_ids: Vec<String>,
 ) {
     if !tool_started_emitted {
         return;
@@ -89,14 +90,17 @@ pub(super) fn emit_tool_completion_status(
             outcome,
         ));
         if tool_execution_started {
-            let _ = emitter.emit(tool_output_completed_event(
-                tool_item_id.to_string(),
-                Some(tool_call_id),
-                status,
-                exit_code,
-                spool_path,
-                aggregated_output,
-                app_previews,
+            let _ = emitter.emit(with_subagent_ids(
+                tool_output_completed_event(
+                    tool_item_id.to_string(),
+                    Some(tool_call_id),
+                    status,
+                    exit_code,
+                    spool_path,
+                    aggregated_output,
+                    app_previews,
+                ),
+                subagent_ids,
             ));
         } else if !aggregated_output.is_empty() {
             let _ = emitter.emit(error_item_completed_event(format!("{tool_item_id}:error"), aggregated_output));
@@ -139,6 +143,12 @@ pub(crate) fn emit_tool_completion_for_status(
             },
         ),
     };
+    let subagent_ids = match tool_status {
+        ToolExecutionStatus::Success { output, .. } => {
+            vtcode_core::subagents::subagent_ids_in_tool_output(tool_name, output)
+        }
+        _ => Vec::new(),
+    };
     if no_matches {
         output_payload.aggregated_output =
             format!("No matching results (exit code 1).\n{}", output_payload.aggregated_output);
@@ -156,6 +166,7 @@ pub(crate) fn emit_tool_completion_for_status(
         output_payload.spool_path.as_deref(),
         output_payload.aggregated_output,
         output_payload.app_previews,
+        subagent_ids,
     );
     if tool_execution_started
         && tool_started_emitted
@@ -244,6 +255,40 @@ mod tests {
                 }
             }
             assert_eq!((invocations, outputs), (1, 1));
+        }
+    }
+
+    #[test]
+    fn agent_results_carry_the_child_ids_they_name_and_other_tools_none() {
+        use vtcode_core::exec::events::{ThreadEvent, ThreadItemDetails, VersionedThreadEvent};
+        let spawn = json!({"id": "agent-explorer-1", "session_id": "s-1", "agent_name": "explorer"});
+        let exec = json!({"id": "run-1", "session_id": "run-1", "exit_code": 0, "output": "ok"});
+        for (tool, args, output, expected) in [
+            ("agent", json!({"action": "spawn", "agent_type": "explorer"}), spawn, vec!["agent-explorer-1"]),
+            ("exec_command", json!({"cmd": "true"}), exec, Vec::new()),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let path = temp.path().join("events.jsonl");
+            let emitter = HarnessEventEmitter::new(path.clone()).unwrap();
+            let status = ToolExecutionStatus::Success {
+                output,
+                stdout: None,
+                modified_files: vec![],
+                command_success: true,
+            };
+            emit_tool_completion_for_status(Some(&emitter), true, true, "item", "call", tool, &args, &status);
+            let outputs = std::fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .filter_map(|line| match serde_json::from_str::<VersionedThreadEvent>(line).unwrap().into_event() {
+                    ThreadEvent::ItemCompleted(item) => match item.item.details {
+                        ThreadItemDetails::ToolOutput(output) => Some(output.subagent_ids),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(outputs, [expected], "{tool}");
         }
     }
 

@@ -214,6 +214,7 @@ fn tool_output_item(id: &str, spool_path: Option<&str>, inline_preview: &str) ->
         id: id.into(),
         context: None,
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta: None,
             call_id: format!("{id}-call"),
             tool_call_id: None,

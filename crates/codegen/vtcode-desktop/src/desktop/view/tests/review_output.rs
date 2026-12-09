@@ -28,6 +28,7 @@ fn shell_output(
         id: id.into(),
         context: None,
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: call.into(),
             tool_call_id: None,
             spool_path: None,
@@ -917,6 +918,7 @@ fn live_tool_output_keeps_interleaved_chunks_and_replaces_them_on_completion(cx:
                 id: id.into(),
                 context: None,
                 details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                    subagent_ids: Vec::new(),
                     is_delta: Some(true),
                     call_id: id.into(),
                     tool_call_id: None,

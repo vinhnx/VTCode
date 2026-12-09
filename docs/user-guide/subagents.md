@@ -675,8 +675,8 @@ Both surfaces show delegated children as soon as the `agent` tool spawns one:
   child still running. The title reads `Background` when only shells or background processes are listed.
 - **Desktop**: the inspector opens on Utilities, then Subagents, unless you are reading another inspector tab or are in
   Zen mode. Each row shows the child's state and live preview. `View` opens a read-only transcript where the child's
-  tool calls appear as one-line headlines (`Read Cargo.toml`) between its messages. `wait`, `send_input`, `resume`, and
-  `close` rows in the main transcript link to the child they address.
+  tool calls appear as one-line headlines (`Read Cargo.toml`) between its messages. Every `agent` row in the main
+  transcript, spawn included, links to the child it started or addresses.
 
 ### Background Subagents And Subprocesses
 

@@ -705,6 +705,7 @@ fn tool_category_covers_every_event_variant() {
     // Follow-up output keeps its invocation's category; non-tool rows carry none.
     for details in [
         ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta: None,
             call_id: "call".into(),
             tool_call_id: None,

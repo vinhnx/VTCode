@@ -36,6 +36,7 @@ fn output_burst_preserves_scrolled_view_and_order(cx: &mut TestAppContext) {
                     id: "output".into(),
                     context: None,
                     details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                        subagent_ids: Vec::new(),
                         call_id: "output".into(),
                         tool_call_id: None,
                         spool_path: None,

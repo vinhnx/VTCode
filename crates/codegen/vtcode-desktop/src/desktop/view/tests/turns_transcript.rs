@@ -759,6 +759,7 @@ fn tool_summaries_keep_captured_output_out_of_details() {
     // the captured text belongs to the output body alone.
     let body = "large captured result".repeat(32);
     let details = ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+        subagent_ids: Vec::new(),
         is_delta: None,
         call_id: "call-1".into(),
         tool_call_id: Some("provider-call-1".into()),

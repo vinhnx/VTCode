@@ -11,6 +11,7 @@ mod discovery;
 pub mod matrix;
 mod messaging;
 mod model;
+mod output_ids;
 mod prompt;
 mod tool_ceiling;
 mod types;
@@ -32,6 +33,7 @@ pub use model::{
     agent_type_for_spec, load_memory_appendix, load_memory_appendix_async, load_primary_memory_appendix,
     load_primary_memory_appendix_async,
 };
+pub use output_ids::subagent_ids_in_tool_output;
 pub use prompt::{
     contains_explicit_delegation_request, contains_explicit_model_request, delegated_task_requires_clarification,
     extract_explicit_agent_mentions, normalize_requested_model_override, request_prompt, sanitize_subagent_input_items,

@@ -428,14 +428,42 @@ impl ExecEventRecorder {
         spool_path: Option<&str>,
         app_previews: Vec<AppPreviewItem>,
     ) {
-        self.record(tool_output_completed_event(
-            call_item_id.to_string(),
+        self.tool_output_finished_with_subagents(
+            call_item_id,
             tool_call_id,
             status,
             exit_code,
-            spool_path,
             aggregated_output,
+            spool_path,
             app_previews,
+            Vec::new(),
+        );
+    }
+
+    /// [`Self::tool_output_finished`] for an `agent`-family result that names
+    /// child agents.
+    pub fn tool_output_finished_with_subagents(
+        &mut self,
+        call_item_id: &str,
+        tool_call_id: Option<&str>,
+        status: crate::exec::events::ToolCallStatus,
+        exit_code: Option<i32>,
+        aggregated_output: &str,
+        spool_path: Option<&str>,
+        app_previews: Vec<AppPreviewItem>,
+        subagent_ids: Vec<String>,
+    ) {
+        self.record(with_subagent_ids(
+            tool_output_completed_event(
+                call_item_id.to_string(),
+                tool_call_id,
+                status,
+                exit_code,
+                spool_path,
+                aggregated_output,
+                app_previews,
+            ),
+            subagent_ids,
         ));
     }
 

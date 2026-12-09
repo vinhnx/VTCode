@@ -15,6 +15,7 @@ fn tool_output_update(
             context: None,
             id: id.to_string(),
             details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 call_id: format!("{id}-call"),
                 tool_call_id: None,
                 spool_path: None,

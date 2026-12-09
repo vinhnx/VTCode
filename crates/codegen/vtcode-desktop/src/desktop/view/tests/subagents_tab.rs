@@ -568,3 +568,97 @@ fn a_new_live_child_reveals_the_subagents_list_without_stealing_another_tab(cx: 
     })
     .unwrap();
 }
+
+fn spawn_call(id: &str, status: vtcode_exec_events::ToolCallStatus) -> vtcode_exec_events::ThreadItem {
+    use vtcode_exec_events::{ThreadItem, ThreadItemDetails, ToolInvocationItem};
+    ThreadItem {
+        context: None,
+        id: id.into(),
+        details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
+            tool_name: "agent".into(),
+            arguments: Some(json!({"action": "spawn", "agent_type": "explorer", "message": "find it"})),
+            tool_call_id: None,
+            status,
+            outcome: None,
+        })),
+    }
+}
+
+fn spawn_output(call_id: &str, subagent_ids: &[&str]) -> vtcode_exec_events::ThreadItem {
+    use vtcode_exec_events::{ThreadItem, ThreadItemDetails, ToolCallStatus, ToolOutputItem};
+    ThreadItem {
+        context: None,
+        id: format!("{call_id}:output"),
+        details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            call_id: call_id.into(),
+            tool_call_id: None,
+            spool_path: None,
+            output: "Structured output:\n{\"agent_name\": \"explorer\"}".into(),
+            is_delta: None,
+            exit_code: None,
+            status: ToolCallStatus::Completed,
+            app_previews: Vec::new(),
+            subagent_ids: subagent_ids.iter().map(|id| (*id).to_owned()).collect(),
+        })),
+    }
+}
+
+fn link_ids(row: &TranscriptItem) -> Vec<String> {
+    row.agent_targets.iter().map(ToString::to_string).collect()
+}
+
+#[gpui_kit::test]
+fn a_spawn_row_links_the_child_its_output_names(cx: &mut TestAppContext) {
+    use vtcode_exec_events::ToolCallStatus;
+
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("parent".into());
+            view.handle_backend_event(
+                subagents_event(
+                    "parent",
+                    vec![summary(
+                        "agent-explorer-1",
+                        "explore",
+                        protocol::SubagentRunState::Running,
+                        Some("child-a"),
+                    )],
+                ),
+                cx,
+            );
+            let row = |view: &DesktopView| {
+                link_ids(view.transcript.get(view.transcript.position_by_id("spawn-1").unwrap()).unwrap())
+            };
+            view.update_runtime_item(&spawn_call("spawn-1", ToolCallStatus::InProgress));
+            assert!(row(view).is_empty(), "a spawn's arguments name no child");
+            view.update_runtime_item(&spawn_output("spawn-1", &["agent-explorer-1", " agent-explorer-1 ", ""]));
+            assert_eq!(row(view), ["agent-explorer-1"], "the output names the spawned child, deduplicated");
+            view.update_runtime_item(&spawn_call("spawn-1", ToolCallStatus::Completed));
+            assert_eq!(row(view), ["agent-explorer-1"], "a later invocation update keeps the link");
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("agent-transcript-spawn-1-0").label(), Some("View explore transcript"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_restored_spawn_row_links_the_child_its_output_names(cx: &mut TestAppContext) {
+    use vtcode_exec_events::ToolCallStatus;
+
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, _| {
+            view.project_runtime_item(&spawn_call("spawn-old", ToolCallStatus::Completed), true);
+            view.project_runtime_item(&spawn_output("spawn-old", &["agent-explorer-9"]), true);
+            view.project_runtime_item(&spawn_call("spawn-legacy", ToolCallStatus::Completed), true);
+            view.project_runtime_item(&spawn_output("spawn-legacy", &[]), true);
+            let restored =
+                |id: &str| link_ids(view.restored_history.restored_activity.iter().find(|row| row.id == id).unwrap());
+            assert_eq!(restored("spawn-old"), ["agent-explorer-9"]);
+            assert!(restored("spawn-legacy").is_empty(), "archives from older producers carry no link");
+        });
+    })
+    .unwrap();
+}

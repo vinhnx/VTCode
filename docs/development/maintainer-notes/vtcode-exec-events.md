@@ -38,3 +38,5 @@ Schema `0.28.0` adds optional `PlanningRecoverySnapshot.previous_response_class`
 Schema `0.29.0` adds boxed `goal.updated` (`GoalUpdatedEvent.goal`: `Some(GoalSnapshot)` after a mutation, `None` on clear); unknown-to-old-reader variant, ATIF skips it like matrix/tracker checkpoints.
 
 Schema `0.30.0` adds the boxed `user_message` item (`UserMessageItem { text, is_final }`) emitted for successful `message_user` calls; `is_final` defaults to `false`. Exhaustive `ThreadItemDetails` matches in desktop, memory, ATIF, and the Open Responses bridge treat it as a message, never an activity row.
+
+Schema `0.31.0` adds `ToolOutputItem.subagent_ids` (default empty, omitted when empty): the child agent ids an `agent`-family result names (spawn/resume/close `id`, wait `entry.id`), set by the runloop and headless runner via `vtcode_core::subagents::subagent_ids_in_tool_output`. The rendered output drops `id` fields, so surfaces link tool rows to children from this field, never from the text. Desktop delta coalescing keeps the newest non-empty list.

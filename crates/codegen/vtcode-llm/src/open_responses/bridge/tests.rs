@@ -368,6 +368,7 @@ fn test_tool_output_updates_stream_as_function_call_output() {
                 context: None,
                 id: "tool_1:output".to_string(),
                 details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                    subagent_ids: Vec::new(),
                     is_delta: None,
                     call_id: "tool_1".to_string(),
                     tool_call_id: Some("tool_call_0".to_string()),
@@ -387,6 +388,7 @@ fn test_tool_output_updates_stream_as_function_call_output() {
                 context: None,
                 id: "tool_1:output".to_string(),
                 details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                    subagent_ids: Vec::new(),
                     is_delta: None,
                     call_id: "tool_1".to_string(),
                     tool_call_id: Some("tool_call_0".to_string()),
@@ -406,6 +408,7 @@ fn test_tool_output_updates_stream_as_function_call_output() {
                 context: None,
                 id: "tool_1:output".to_string(),
                 details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                    subagent_ids: Vec::new(),
                     is_delta: None,
                     call_id: "tool_1".to_string(),
                     tool_call_id: Some("tool_call_0".to_string()),
@@ -451,6 +454,7 @@ fn tool_output_delta_events_keep_repeated_chunks() {
         context: None,
         id: "tool:output".into(),
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta,
             call_id: "tool".into(),
             tool_call_id: None,
@@ -487,6 +491,7 @@ fn tool_output_delta_without_start_is_emitted_once() {
         context: None,
         id: "implicit:output".into(),
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta: Some(true),
             call_id: "implicit".into(),
             tool_call_id: None,
@@ -520,6 +525,7 @@ fn tool_output_reconciles_chunk_and_snapshot_transitions_without_retaining_strea
         context: None,
         id: "mixed:output".into(),
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta,
             call_id: "mixed".into(),
             tool_call_id: None,
@@ -587,6 +593,7 @@ fn tool_output_stream_state_stays_constant_size_for_large_output() {
         context: None,
         id: "large:output".into(),
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             is_delta,
             call_id: "large".into(),
             tool_call_id: None,
@@ -636,6 +643,7 @@ fn test_tool_output_falls_back_to_harness_call_id_without_raw_tool_call_id() {
                 context: None,
                 id: "tool_1:output".to_string(),
                 details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                    subagent_ids: Vec::new(),
                     is_delta: None,
                     call_id: "tool_1".to_string(),
                     tool_call_id: None,
@@ -670,6 +678,7 @@ fn test_tool_output_uses_spool_reference_when_inline_output_is_empty() {
                 context: None,
                 id: "tool_1:output".to_string(),
                 details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                    subagent_ids: Vec::new(),
                     is_delta: None,
                     call_id: "tool_1".to_string(),
                     tool_call_id: Some("tool_call_0".to_string()),
@@ -724,6 +733,7 @@ fn test_reused_raw_tool_call_id_falls_back_to_harness_id_for_later_pair() {
             context: None,
             id: "tool_2:output".to_string(),
             details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 is_delta: None,
                 call_id: "tool_2".to_string(),
                 tool_call_id: Some("tool_call_0".to_string()),

@@ -1,6 +1,26 @@
 use super::*;
 use vtcode_exec_events::*;
 
+/// A settled-or-running tool output with no spool, previews, or child links.
+pub(super) fn tool_output(
+    call_id: &str,
+    output: &str,
+    status: ToolCallStatus,
+    exit_code: Option<i32>,
+) -> ThreadItemDetails {
+    ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+        call_id: call_id.into(),
+        tool_call_id: None,
+        spool_path: None,
+        output: output.into(),
+        is_delta: None,
+        exit_code,
+        status,
+        app_previews: Vec::new(),
+        subagent_ids: Vec::new(),
+    }))
+}
+
 fn turn(log: &SessionEventLog, task: &str, goal: &str, origin: InputOrigin) {
     let mut event = TurnStartedEvent::default();
     event.context = Some(Box::new(ExecutionContext {
@@ -56,16 +76,7 @@ fn cancelled_calls_are_distinct_from_errors_and_do_not_verify() {
             "a",
             &format!("{id}:output"),
             activity,
-            ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
-                is_delta: None,
-                call_id: id.into(),
-                tool_call_id: None,
-                output: "retained evidence".into(),
-                exit_code,
-                spool_path: None,
-                status,
-                app_previews: Vec::new(),
-            })),
+            tool_output(id, "retained evidence", status, exit_code),
         );
     }
     let model = query_explanation(&log, ExplanationScope::Task).unwrap();
@@ -633,18 +644,7 @@ fn incomplete_or_failed_tool_output_cannot_verify_a_completed_invocation() {
             outcome: Some(ToolOutcome::Success),
         })),
     );
-    let output = |status| {
-        ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
-            is_delta: None,
-            call_id: "tool".into(),
-            tool_call_id: None,
-            spool_path: None,
-            output: String::new(),
-            exit_code: Some(0),
-            status,
-            app_previews: Vec::new(),
-        }))
-    };
+    let output = |status| tool_output("tool", "", status, Some(0));
     log.append(&ThreadEvent::ItemUpdated(ItemUpdatedEvent {
         item: ThreadItem {
             id: "output".into(),
@@ -773,18 +773,7 @@ fn async_verifier_aliases_complete_once_and_use_launch_time_for_freshness() {
                 outcome: Some(ToolOutcome::Success),
             })),
         );
-        let output = |status, exit_code| {
-            ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
-                is_delta: None,
-                call_id: "launch".into(),
-                tool_call_id: None,
-                spool_path: None,
-                output: String::new(),
-                exit_code,
-                status,
-                app_previews: Vec::new(),
-            }))
-        };
+        let output = |status, exit_code| tool_output("launch", "", status, exit_code);
         item(&log, "a", "launch:output", None, output(ToolCallStatus::Completed, None));
         item(&log, "a", "launch:execution-output", None, output(ToolCallStatus::InProgress, None));
         let pending = query_explanation(&log, ExplanationScope::Task).unwrap();
@@ -961,16 +950,7 @@ fn verifier_freshness_uses_execution_start_instead_of_streamed_argument_start() 
         let output = |status, exit_code| ThreadItem {
             id: "output".into(),
             context: Some(Box::new(context.clone())),
-            details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
-                is_delta: None,
-                call_id: "call".into(),
-                tool_call_id: None,
-                spool_path: None,
-                output: String::new(),
-                status,
-                exit_code,
-                app_previews: Vec::new(),
-            })),
+            details: tool_output("call", "", status, exit_code),
         };
         log.append(&ThreadEvent::ItemStarted(ItemStartedEvent { item: invocation(ToolCallStatus::InProgress, None) }))
             .unwrap();

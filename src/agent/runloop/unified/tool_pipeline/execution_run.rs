@@ -758,6 +758,7 @@ async fn apply_post_execution_side_effects(
                     None,
                     error.to_string(),
                     Vec::new(),
+                    Vec::new(),
                 );
                 return Err(error);
             }

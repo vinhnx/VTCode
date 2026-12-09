@@ -118,6 +118,9 @@ impl DesktopView {
                 // Identity implies output: `output_for` resolves a selection by
                 // identity and falls back to the newest capture when the row is
                 // output-less, so a blank merge must not plant an identity.
+                if row.agent_targets.is_empty() {
+                    row.agent_targets = subagents::agent_output_targets(output);
+                }
                 let human = human_output_option(&output.output);
                 if !keep_previous_poll_capture(row, &item.id, human.is_none()) {
                     row.output = human.map(Into::into);
@@ -149,10 +152,15 @@ impl DesktopView {
                     .then(|| output.output.clone())
                 });
                 let title = row.title.to_string();
+                let link_children = row.agent_targets.is_empty() && !output.subagent_ids.is_empty();
                 let payload = activity_payload(&row.text);
                 let status = describe_activity(&item.details, None).1;
                 let text = activity_text(&status, payload);
                 self.append_or_update_item(row_id.clone(), TranscriptRole::Tool.as_str(), &title, &text, true);
+                if link_children {
+                    self.transcript
+                        .set_agent_targets(&row_id, subagents::agent_output_targets(output));
+                }
                 // A settled blank capture stores no output or identity.
                 let replace_previews = row_is_poll || !output.app_previews.is_empty();
                 if keep_previous {

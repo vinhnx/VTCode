@@ -129,7 +129,7 @@ pub(super) fn record_successful_tool_result(
     if let Some(denied) = app_sandbox_denied_event(tool_name, &payload.suppressed_apps) {
         event_recorder.record_thread_event(denied);
     }
-    event_recorder.tool_output_finished(
+    event_recorder.tool_output_finished_with_subagents(
         call_item_id,
         Some(tool_call_id),
         ToolCallStatus::Completed,
@@ -140,6 +140,7 @@ pub(super) fn record_successful_tool_result(
         &payload.aggregated_output,
         payload.spool_path.as_deref(),
         payload.app_previews,
+        crate::subagents::subagent_ids_in_tool_output(tool_name, output),
     );
     event_recorder.record_exec_session_output(call_item_id, tool_name, args, output);
     if let Some(event) = crate::core::agent::events::file_change_completed_event(call_item_id, tool_name, args, output)

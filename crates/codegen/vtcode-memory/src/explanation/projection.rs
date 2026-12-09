@@ -777,23 +777,15 @@ fn review_reasons(path: &str, diff: Option<&str>, changed_lines: Option<u64>) ->
 
 #[cfg(test)]
 mod payload_tests {
+    use super::super::tests::tool_output;
     use super::*;
-    use vtcode_exec_events::{CommandExecutionItem, ItemCompletedEvent, ToolOutputItem};
+    use vtcode_exec_events::{CommandExecutionItem, ItemCompletedEvent};
 
     #[test]
     fn projection_drops_full_output_allocations_while_retaining_lifecycle_metadata() {
         let mut reducer = Reducer::new("session".into(), ExplanationScope::Session);
         let details = [
-            ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
-                is_delta: None,
-                call_id: "call".into(),
-                tool_call_id: None,
-                spool_path: None,
-                output: "x".repeat(1024 * 1024),
-                exit_code: Some(0),
-                status: ToolCallStatus::Completed,
-                app_previews: Vec::new(),
-            })),
+            tool_output("call", &"x".repeat(1024 * 1024), ToolCallStatus::Completed, Some(0)),
             ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
                 command: "check".into(),
                 arguments: None,

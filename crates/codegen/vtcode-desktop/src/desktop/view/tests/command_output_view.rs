@@ -629,6 +629,7 @@ fn command_output_renders_live_tool_output_deltas_and_completion(cx: &mut TestAp
         id: "capture".into(),
         context: None,
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "call".into(),
             tool_call_id: None,
             spool_path: None,
@@ -714,6 +715,7 @@ fn blank_live_capture_is_cleared_on_completion(cx: &mut TestAppContext) {
         id: "blank-output".into(),
         context: None,
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "blank".into(),
             tool_call_id: None,
             spool_path: None,

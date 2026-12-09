@@ -37,6 +37,9 @@ moment in the lifecycle of an execution thread:
   text is working commentary; a final `user_message` is the turn's answer and is referenced by
   `TurnCompletedEvent.final_response_item_id`. ATIF exports it as an agent step tagged `vtcode_item_type:
   "user_message"`, and Open Responses maps it to an assistant message.
+- **Subagent links** – `ToolOutputItem.subagent_ids` (schema `0.31.0`) lists the child agent ids an `agent`-family
+  result names (the child a spawn created, the entry a wait settled), so surfaces link tool rows to children without
+  parsing rendered output.
 - **Harness lifecycle** – continuation, verification, snapshot, blocked-handoff, and same-turn limit-grant events expose
   recovery state; `session_tool_limit_increased` and `tool_loop_limit_increased` are recognized for replaying older
   session logs but are no longer emitted (the tool-call count and tool-loop budgets were removed), while

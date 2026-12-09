@@ -191,8 +191,14 @@ pub(super) fn agent_call_targets(details: &vtcode_exec_events::ThreadItemDetails
         .into_iter()
         .flatten()
         .filter_map(Value::as_str);
+    bounded_agent_targets(single.chain(many))
+}
+
+/// Non-blank ids, trimmed and deduplicated in order, at most
+/// [`MAX_AGENT_ROW_LINKS`].
+fn bounded_agent_targets<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<gpui_kit::SharedString> {
     let mut targets = Vec::<gpui_kit::SharedString>::new();
-    for id in single.chain(many).map(str::trim).filter(|id| !id.is_empty()) {
+    for id in ids.map(str::trim).filter(|id| !id.is_empty()) {
         if targets.len() == MAX_AGENT_ROW_LINKS {
             break;
         }
@@ -201,6 +207,13 @@ pub(super) fn agent_call_targets(details: &vtcode_exec_events::ThreadItemDetails
         }
     }
     targets
+}
+
+/// Child agent ids a tool result names (`ToolOutputItem::subagent_ids`, set
+/// for `agent`-family results), bounded like [`agent_call_targets`]. A spawn
+/// row gets its link from here, since the child id exists only after the call.
+pub(super) fn agent_output_targets(output: &vtcode_exec_events::ToolOutputItem) -> Vec<gpui_kit::SharedString> {
+    bounded_agent_targets(output.subagent_ids.iter().map(String::as_str))
 }
 
 /// Messages the viewer shows: visible user and assistant turns plus the
@@ -236,6 +249,16 @@ impl DesktopView {
         }
         cx.notify();
         true
+    }
+
+    /// Link an `agent`-family row to the children its arguments address. A
+    /// spawn names none there; its link comes from the output
+    /// ([`agent_output_targets`]), which an invocation update must not clear.
+    pub(super) fn link_agent_call_targets(&mut self, id: &str, details: &vtcode_exec_events::ThreadItemDetails) {
+        let targets = agent_call_targets(details);
+        if !targets.is_empty() {
+            self.transcript.set_agent_targets(id, targets);
+        }
     }
 
     /// Show the Subagents list when the agent starts a new child, as the CLI

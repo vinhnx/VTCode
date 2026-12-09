@@ -103,6 +103,7 @@ fn terminal_monitor_output_still_notifies_the_drain(cx: &mut TestAppContext) {
         id: "live".into(),
         context: None,
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "call".into(),
             tool_call_id: None,
             spool_path: None,

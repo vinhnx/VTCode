@@ -17,6 +17,7 @@ fn completed_spool_keeps_canonical_capture_identity_even_when_output_is_empty(cx
             id: "capture".into(),
             context: None,
             details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 call_id: "call".into(),
                 tool_call_id: None,
                 spool_path: Some("private-path".into()),

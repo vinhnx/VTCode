@@ -31,6 +31,7 @@ fn wait_output(id: &str, call_id: &str, body: &str) -> vtcode_exec_events::Threa
         id: id.into(),
         context: None,
         details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: call_id.into(),
             tool_call_id: None,
             spool_path: None,

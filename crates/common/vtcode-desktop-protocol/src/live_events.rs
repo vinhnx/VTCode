@@ -153,6 +153,11 @@ impl LiveEventQueueInner {
                 output.push_str(&newer_output.output);
                 merged.item.details =
                     vtcode_exec_events::ThreadItemDetails::ToolOutput(Box::new(vtcode_exec_events::ToolOutputItem {
+                        subagent_ids: if newer_output.subagent_ids.is_empty() {
+                            older_output.subagent_ids.clone()
+                        } else {
+                            newer_output.subagent_ids.clone()
+                        },
                         call_id: newer_output.call_id.clone(),
                         tool_call_id: newer_output.tool_call_id.clone().or_else(|| older_output.tool_call_id.clone()),
                         spool_path: newer_output.spool_path.clone().or_else(|| older_output.spool_path.clone()),

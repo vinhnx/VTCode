@@ -29,6 +29,7 @@ fn output(id: &str, status: ToolCallStatus) -> ThreadItem {
     item(
         id,
         ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "call-item".to_string(),
             tool_call_id: None,
             spool_path: None,
@@ -272,6 +273,7 @@ fn a_running_exec_session_item_outlives_the_turn() {
     let session = item(
         "launch:exec-session-output",
         ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "launch".to_string(),
             tool_call_id: None,
             spool_path: None,

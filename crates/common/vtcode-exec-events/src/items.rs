@@ -286,6 +286,12 @@ pub struct ToolOutputItem {
     /// empty for non-app results. Schema 0.21.0; omitted when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub app_previews: Vec<AppPreviewItem>,
+    /// Child agent ids this output names, for `agent`-family tools (the
+    /// child a spawn created, the entry a wait settled). Surfaces link
+    /// the tool row to those children from this field and never parse the
+    /// rendered output. Schema 0.31.0; omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subagent_ids: Vec<String>,
 }
 
 /// Disclosure facts about one MCP Apps resource referenced by a tool output.

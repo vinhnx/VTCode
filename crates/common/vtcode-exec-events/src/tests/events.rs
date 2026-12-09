@@ -216,6 +216,7 @@ fn tool_output_round_trip_preserves_raw_tool_call_id() -> Result<(), Box<dyn Err
             context: None,
             id: "tool_1:output".to_string(),
             details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 is_delta: None,
                 call_id: "tool_1".to_string(),
                 tool_call_id: Some("tool_call_0".to_string()),
@@ -238,6 +239,7 @@ fn tool_output_round_trip_preserves_raw_tool_call_id() -> Result<(), Box<dyn Err
 #[test]
 fn tool_output_app_previews_round_trip_and_omit_when_empty() -> Result<(), Box<dyn Error>> {
     let item = ToolOutputItem {
+        subagent_ids: Vec::new(),
         is_delta: None,
         call_id: "tool_1".to_string(),
         tool_call_id: None,
@@ -267,6 +269,7 @@ fn tool_output_app_previews_round_trip_and_omit_when_empty() -> Result<(), Box<d
     assert_eq!(restored, item);
 
     let bare = ToolOutputItem {
+        subagent_ids: Vec::new(),
         is_delta: None,
         call_id: "tool_1".to_string(),
         tool_call_id: None,
@@ -293,6 +296,20 @@ fn tool_output_app_previews_round_trip_and_omit_when_empty() -> Result<(), Box<d
     let encoded = serde_json::to_value(&delta)?;
     assert_eq!(encoded["is_delta"], true);
     assert_eq!(serde_json::from_value::<ToolOutputItem>(encoded)?.is_delta, Some(true));
+    Ok(())
+}
+
+#[test]
+fn tool_output_subagent_ids_round_trip_and_omit_when_empty() -> Result<(), Box<dyn Error>> {
+    let legacy = serde_json::json!({"call_id": "spawn", "output": "", "status": "completed"});
+    let mut item: ToolOutputItem = serde_json::from_value(legacy)?;
+    assert!(item.subagent_ids.is_empty(), "older producers decode to no children");
+    assert!(serde_json::to_value(&item)?.get("subagent_ids").is_none(), "empty ids are omitted");
+
+    item.subagent_ids = vec!["agent-explorer-1".to_string()];
+    let value = serde_json::to_value(&item)?;
+    assert_eq!(value["subagent_ids"], serde_json::json!(["agent-explorer-1"]));
+    assert_eq!(serde_json::from_value::<ToolOutputItem>(value)?, item);
     Ok(())
 }
 

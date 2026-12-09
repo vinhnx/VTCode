@@ -24,6 +24,7 @@ fn live_output_chunks_keep_order_and_bound_utf8() {
 #[test]
 fn failed_tool_output_and_command_report_exit_code_consistently() {
     let output = ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+        subagent_ids: Vec::new(),
         call_id: "call".into(),
         tool_call_id: None,
         spool_path: None,

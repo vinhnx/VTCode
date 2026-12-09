@@ -346,6 +346,7 @@ mod tests {
         }));
         assert_eq!(activity_output_text(&command).as_deref(), Some("output body"));
         let tool_output = ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "call-1".into(),
             tool_call_id: None,
             spool_path: None,
@@ -420,6 +421,7 @@ mod tests {
         // Historical start_planning capture: the field list is noise, the
         // message is the content — for every tool, not just the tracker.
         let tool_output = ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "call-1".into(),
             tool_call_id: None,
             spool_path: None,
@@ -432,6 +434,7 @@ mod tests {
         assert_eq!(activity_output_text(&tool_output).as_deref(), Some("Entered Planning workflow."));
         // Asymmetric: a lone legacy line collapses like any blank capture.
         let lone = ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+            subagent_ids: Vec::new(),
             call_id: "call-2".into(),
             tool_call_id: None,
             spool_path: None,
@@ -462,6 +465,7 @@ mod tests {
         let variants = [
             command_output("body\nStructured output:\n{\"backend\": \"pipe\", \"pid\": 1}"),
             ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 call_id: "call-1".into(),
                 tool_call_id: None,
                 spool_path: None,
@@ -512,6 +516,7 @@ mod tests {
             invocation("read_file", Some(json!({"path": "a.rs", "limit": 3}))),
             invocation(tool_names::WRITE_STDIN, Some(json!({"session_id": "s"}))),
             ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 call_id: "call-1".into(),
                 tool_call_id: Some("provider-1".into()),
                 spool_path: Some("spool".into()),

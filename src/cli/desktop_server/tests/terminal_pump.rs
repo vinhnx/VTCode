@@ -86,6 +86,7 @@ async fn idle_exec_session_completion_is_forwarded_without_a_turn() {
                 activity: Some(vtcode_core::exec::events::CommandActivity::Verification),
             })),
             details: ThreadItemDetails::ToolOutput(Box::new(ToolOutputItem {
+                subagent_ids: Vec::new(),
                 call_id: "launch".into(),
                 tool_call_id: Some("launch-call".into()),
                 spool_path: None,
