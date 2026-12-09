@@ -499,7 +499,7 @@ access date.
 | 2 runtime + config | Done | Line-mode REPL, `vtcode ask`, resume/load/new fallback, `[agent.external_acp]` |
 | 3 `antigravity` | Done | Real `agy acp` 1.5.25: ask, REPL, `continue` kept context |
 | 3 `copilot-cli` | Done | Real Copilot CLI 1.0.124: ask and REPL |
-| 3 `gemini-cli` | Deferred | `gemini` not installed; fs proxy not built (nothing to exercise it) |
+| 3 `gemini-cli` | Deferred | fs proxy built (`fs_proxy.rs`, fake-agent process tests); blocked on a real `gemini` smoke test |
 | 3 `claude-code`, `pi`, `codex-acp` | Deferred | Adapters not installed; Pi below the 0.99 floor |
 | 4 TUI / desktop | Not started | Presets run in line mode, as the Codex sidecar does; the desktop app refuses them |
 | 5 docs | Done | `docs/acp/external-agents.md` |

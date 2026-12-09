@@ -10,6 +10,7 @@
 mod client;
 mod connection;
 mod events;
+mod fs_proxy;
 mod permissions;
 mod preset;
 mod router;

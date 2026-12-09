@@ -13,6 +13,12 @@ Environment switches (all optional):
 - FAKE_ACP_REQUIRE_AUTH=1: `session/new` fails with -32000 (auth required).
 - FAKE_ACP_TAIL_CHUNKS=N: end the turn with N one-character chunks written in
   the same stdout write as the prompt reply, racing the reply past them.
+- FAKE_ACP_FS: JSON list of client filesystem calls the prompt makes instead
+  of the tool/permission script, e.g. [{"method": "fs/read_text_file",
+  "path": "notes.txt", "line": 2}]. Relative paths are joined to the session
+  cwd as-is (so `..` survives). Each outcome is streamed as one line of the
+  reply: `<method> ok <content>`, `<method> error <code>`, or
+  `<method> unadvertised` when the client did not advertise the capability.
 Only `fake-session-1` can be resumed or loaded; loading replays one message.
 """
 import json
@@ -23,6 +29,7 @@ import threading
 lock = threading.Lock()
 pending = {}
 cancelled = threading.Event()
+state = {"cwd": "", "fs": {}, "calls": 0}
 
 
 def send(message):
@@ -55,9 +62,41 @@ def ask_permission(session_id):
     return pending.pop("perm-1").get("result")
 
 
+def call_client(method, params):
+    state["calls"] += 1
+    call_id = "client-%d" % state["calls"]
+    waiter = threading.Event()
+    pending[call_id] = {"event": waiter}
+    send({"id": call_id, "method": method, "params": params})
+    waiter.wait(30)
+    return pending.pop(call_id)
+
+
+def run_fs_script(request_id, session_id, script):
+    capability = {"fs/read_text_file": "readTextFile", "fs/write_text_file": "writeTextFile"}
+    for op in script:
+        method = op.pop("method")
+        if not state["fs"].get(capability[method]):
+            line = method + " unadvertised"
+        else:
+            op["path"] = os.path.join(state["cwd"], op["path"])
+            op["sessionId"] = session_id
+            reply = call_client(method, op)
+            if reply.get("error") is not None:
+                line = "%s error %d" % (method, reply["error"]["code"])
+            else:
+                line = "%s ok %s" % (method, (reply.get("result") or {}).get("content", ""))
+        update(session_id, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": line + "\n"}})
+    send({"id": request_id, "result": {"stopReason": "end_turn"}})
+
+
 def run_prompt(request_id, params):
     session_id = params["sessionId"]
     cancelled.clear()
+    script = os.environ.get("FAKE_ACP_FS")
+    if script:
+        run_fs_script(request_id, session_id, json.loads(script))
+        return
     update(session_id, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Working"}})
     update(session_id, {"sessionUpdate": "future_widget", "payload": {"x": 1}})
     update(session_id, {
@@ -96,10 +135,12 @@ def handle(message):
         entry = pending.get(request_id)
         if entry is not None:
             entry["result"] = message.get("result")
+            entry["error"] = message.get("error")
             entry["event"].set()
         return
     caps = set(filter(None, os.environ.get("FAKE_ACP_CAPS", "").split(",")))
     if method == "initialize":
+        state["fs"] = (params.get("clientCapabilities") or {}).get("fs") or {}
         session_caps = {"close": {}}
         if "resume" in caps:
             session_caps["resume"] = {}
@@ -111,6 +152,7 @@ def handle(message):
             "_meta": {"envNames": sorted(os.environ)},
         }})
     elif method == "session/new":
+        state["cwd"] = params.get("cwd", "")
         if os.environ.get("FAKE_ACP_REQUIRE_AUTH") == "1":
             send({"id": request_id, "error": {"code": -32000, "message": "Authentication required"}})
         else:

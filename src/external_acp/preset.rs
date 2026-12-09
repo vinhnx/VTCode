@@ -121,7 +121,7 @@ const GEMINI_CLI: PresetSpec = PresetSpec {
     env_passthrough_prefixes: &[],
     login_hint: "run `gemini` interactively and complete sign-in",
     status: PresetStatus::Deferred {
-        reason: "the Gemini CLI filesystem proxy has not shipped yet",
+        reason: "the Gemini CLI preset has not passed its smoke test against a real `gemini --acp`",
     },
 };
 

@@ -71,7 +71,7 @@ fn start(
     let (tx, rx) = mpsc::unbounded_channel();
     let connection = Arc::new(ScriptedConnection::default());
     let gate = Arc::new(PermissionGate::default());
-    drop(spawn_router(rx, connection.clone(), handler, gate.clone()));
+    drop(spawn_router(rx, connection.clone(), handler, gate.clone(), None));
     (tx, connection, gate)
 }
 

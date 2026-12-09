@@ -16,7 +16,7 @@ is the Copilot CLI agent, while `copilot` stays VT Code's native Copilot provide
 | ------------- | ---------------------------- | ------------------------ | ------------------------------------------- |
 | `antigravity` | Google Antigravity CLI       | `agy acp`                | Supported                                   |
 | `copilot-cli` | GitHub Copilot CLI           | `copilot --acp --stdio`  | Supported                                   |
-| `gemini-cli`  | Gemini CLI                   | `gemini --acp`           | Not yet: needs the filesystem proxy         |
+| `gemini-cli`  | Gemini CLI                   | `gemini --acp`           | Not yet: awaiting a real-binary smoke test  |
 | `claude-code` | Claude Code via adapter      | `claude-agent-acp`       | Not yet: bring-your-own adapter, terms gate |
 | `pi`          | Pi via community adapter     | `pi-acp`                 | Not yet: needs Pi 0.99 or later             |
 | `codex-acp`   | Codex via adapter            | `codex-acp`              | Not yet: use the native `codex` provider    |

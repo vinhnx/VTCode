@@ -7,13 +7,18 @@
 
 use std::sync::Arc;
 
-use agent_client_protocol::v1::schema::{CLIENT_METHOD_NAMES, RequestPermissionRequest, RequestPermissionResponse};
+use agent_client_protocol::v1::schema::{
+    CLIENT_METHOD_NAMES, ReadTextFileRequest, RequestPermissionRequest, RequestPermissionResponse, WriteTextFileRequest,
+};
 use async_trait::async_trait;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::connection::{AcpConnection, INTERNAL_ERROR, INVALID_PARAMS, Inbound, Incoming, METHOD_NOT_FOUND};
+use super::fs_proxy::FsProxy;
 use super::permissions::{PermissionGate, PermissionVerdict, ResolvedPermission, resolve_permission};
 
 const LOG_TARGET: &str = "vtcode.external_acp.router";
@@ -33,12 +38,14 @@ pub(crate) trait ClientHandler: Send + Sync {
     fn permission_resolved(&self, request: &RequestPermissionRequest, resolved: &ResolvedPermission);
 }
 
-/// Drain `incoming` until the connection closes.
+/// Drain `incoming` until the connection closes. `fs` serves `fs/*`
+/// requests; without it (the capability is not advertised) they are refused.
 pub(crate) fn spawn_router(
     mut incoming: mpsc::UnboundedReceiver<Inbound>,
     connection: Arc<dyn AcpConnection>,
     handler: Arc<dyn ClientHandler>,
     permissions: Arc<PermissionGate>,
+    fs: Option<Arc<FsProxy>>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         while let Some(message) = incoming.recv().await {
@@ -54,8 +61,14 @@ pub(crate) fn spawn_router(
                     let connection = Arc::clone(&connection);
                     let handler = Arc::clone(&handler);
                     let permissions = Arc::clone(&permissions);
+                    let fs = fs.clone();
                     drop(tokio::spawn(async move {
-                        answer_request(connection.as_ref(), handler.as_ref(), &permissions, id, &method, params).await;
+                        let services = RequestServices {
+                            handler: handler.as_ref(),
+                            permissions: &permissions,
+                            fs,
+                        };
+                        answer_request(connection.as_ref(), services, id, &method, params).await;
                     }));
                 }
             }
@@ -76,19 +89,35 @@ fn dispatch_notification(handler: &dyn ClientHandler, method: &str, mut params: 
     handler.session_update(&session_id, update);
 }
 
+/// What answering one agent request may use.
+struct RequestServices<'a> {
+    handler: &'a dyn ClientHandler,
+    permissions: &'a PermissionGate,
+    fs: Option<Arc<FsProxy>>,
+}
+
+type Reply = Result<Value, (i32, String)>;
+
 async fn answer_request(
     connection: &dyn AcpConnection,
-    handler: &dyn ClientHandler,
-    permissions: &PermissionGate,
+    services: RequestServices<'_>,
     id: Value,
     method: &str,
     params: Value,
 ) {
-    let reply = if method == CLIENT_METHOD_NAMES.session_request_permission {
-        answer_permission(handler, permissions, params).await
-    } else {
-        // `fs/*`, `terminal/*` and elicitation are not advertised in v1.
-        Err((METHOD_NOT_FOUND, format!("VT Code does not support `{method}`")))
+    let reply = match (method, services.fs) {
+        (method, _) if method == CLIENT_METHOD_NAMES.session_request_permission => {
+            answer_permission(services.handler, services.permissions, params).await
+        }
+        (method, Some(fs)) if method == CLIENT_METHOD_NAMES.fs_read_text_file => {
+            answer_fs(method, params, move |request: ReadTextFileRequest| fs.read_text_file(&request)).await
+        }
+        (method, Some(fs)) if method == CLIENT_METHOD_NAMES.fs_write_text_file => {
+            answer_fs(method, params, move |request: WriteTextFileRequest| fs.write_text_file(&request)).await
+        }
+        // `terminal/*`, elicitation, and `fs/*` for agents without the
+        // capability are not advertised in v1.
+        _ => Err((METHOD_NOT_FOUND, format!("VT Code does not support `{method}`"))),
     };
     let sent = match reply {
         Ok(result) => connection.respond(id, result),
@@ -99,11 +128,32 @@ async fn answer_request(
     }
 }
 
-async fn answer_permission(
-    handler: &dyn ClientHandler,
-    permissions: &PermissionGate,
+/// Run one filesystem request off the async workers. A refused or failed
+/// operation is an RPC error carrying the reason; paths come from the agent,
+/// so nothing beyond the request itself is disclosed.
+async fn answer_fs<Request, Response>(
+    method: &str,
     params: Value,
-) -> Result<Value, (i32, String)> {
+    operation: impl FnOnce(Request) -> anyhow::Result<Response> + Send + 'static,
+) -> Reply
+where
+    Request: DeserializeOwned + Send + 'static,
+    Response: Serialize + Send + 'static,
+{
+    let request: Request = serde_json::from_value(params)
+        .map_err(|error| (INVALID_PARAMS, format!("invalid {method} params: {error}")))?;
+    let response = tokio::task::spawn_blocking(move || operation(request))
+        .await
+        .map_err(|error| (INTERNAL_ERROR, format!("{method} did not finish: {error}")))?
+        .map_err(|error| {
+            tracing::debug!(target: LOG_TARGET, %method, error = %format!("{error:#}"), "refused filesystem request");
+            (INTERNAL_ERROR, format!("{error:#}"))
+        })?;
+    serde_json::to_value(response)
+        .map_err(|error| (INTERNAL_ERROR, format!("failed to encode {method} reply: {error}")))
+}
+
+async fn answer_permission(handler: &dyn ClientHandler, permissions: &PermissionGate, params: Value) -> Reply {
     let request: RequestPermissionRequest = serde_json::from_value(params)
         .map_err(|error| (INVALID_PARAMS, format!("invalid session/request_permission params: {error}")))?;
     let turn = permissions.current();

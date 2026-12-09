@@ -18,6 +18,7 @@ use crate::external_acp::client::{ExternalAcpClient, SessionRoots, Unadvertised}
 use crate::external_acp::connection::{
     AUTH_REQUIRED, AcpConnection, AgentLaunch, RpcError, StdioConnection, spawn_agent,
 };
+use crate::external_acp::fs_proxy::FsProxy;
 use crate::external_acp::permissions::PermissionGate;
 use crate::external_acp::preset::{PresetSpec, PresetStatus, SpawnOptions, derive_spawn_args};
 use crate::external_acp::router::spawn_router;
@@ -133,6 +134,9 @@ impl AgentSession {
         workspace: &Path,
         prompter: Option<PermissionPrompter>,
     ) -> Result<Self> {
+        // Agents that route file access through the client get a proxy
+        // confined to the workspace; others have `fs/*` refused.
+        let fs = preset.fs_proxy.then(|| FsProxy::new([workspace])).transpose()?.map(Arc::new);
         let transport = spawn_agent(AgentLaunch {
             command: &plan.command,
             args: &plan.args,
@@ -145,7 +149,7 @@ impl AgentSession {
         let (sink, events) = mpsc::unbounded_channel();
         let handler = Arc::new(RuntimeHandler::new(preset.display_name, sink, prompter));
         let permissions = Arc::new(PermissionGate::default());
-        let router = spawn_router(inbound, Arc::clone(&connection), handler.clone(), Arc::clone(&permissions));
+        let router = spawn_router(inbound, Arc::clone(&connection), handler.clone(), Arc::clone(&permissions), fs);
         let client = ExternalAcpClient::initialize(connection, preset, permissions, plan.deadline)
             .await
             .map_err(|error| explain_agent_error(preset, &[], error));
