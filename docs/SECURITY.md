@@ -86,6 +86,8 @@ VT Code enforces the following CI/CD security controls for GitHub Actions:
 - **Lockfile verification in CI**: `verify-lockfile.yml` runs `gh actions-lock --verify` to fail when the
   lockfile is stale, incomplete, or a pin no longer verifies upstream. Dependabot updates workflow refs
   and the lockfile together, with a 7-day cooldown for fresh releases.
+- **Dependabot PR shaping**: minor/patch updates are grouped and majors arrive as individual PRs across
+  the cargo, bun, and GitHub Actions ecosystems. See [Dependabot grouping and cooldowns](development/ci-cd.md#dependabot-grouping-and-cooldowns).
 - **Workflow policy check in CI**: `scripts/check_workflow_security.sh` enforces trigger bans and lockfile
   coverage offline; run it locally via `./scripts/check.sh workflow-security`.
 - **Least-privilege token permissions**: workflows default to `permissions: {}` and grant only job-level minimum

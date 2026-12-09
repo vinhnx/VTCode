@@ -88,6 +88,33 @@ Two conventions keep the gate meaningful:
 Bumping zizmor means updating both `ZIZMOR_VERSION` and `ZIZMOR_SHA256` in `verify-lockfile.yml` in
 the same commit, and re-running `./scripts/check.sh workflow-audit` to confirm a clean audit.
 
+### Dependabot grouping and cooldowns
+
+`.github/dependabot.yml` follows GitHub's guidance for optimizing version-update PRs
+([grouping related dependencies](https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/optimizing-pr-creation-version-updates#grouping-related-dependencies-together)):
+monthly checks for every ecosystem, minor/patch updates grouped into one PR, and major updates
+always as individual PRs so a breaking bump is never buried in a batch. Cooldowns are tiered where
+the ecosystem supports semver tiers: 7 days by default, 30 days for majors (cooldown never applies
+to security updates). The contracts are pinned by `scripts/tests/test_dependabot_config.py`, which
+runs in the governance gates; do not relax a group without updating that test and this section.
+
+- **github-actions**: all action refs group into a single monthly PR (one `verify-lockfile` run
+  validates the batch, including `actions.lock`). Security updates stay individual so a compromised
+  action is reviewed alone.
+- **cargo**: `minor-and-patch` (version) and `security-minor-and-patch` (security) catch-all groups
+  carry only minor/patch bumps; a security fix that requires a major arrives on its own. Cargo has
+  no `dependency-type` grouping, so there is no production/development split.
+- **bun**: the JS entry uses the `bun` ecosystem over every tracked `package.json` directory (`/`,
+  `/apps/webmcp`, `/crates/codegen/vtcode-computer-use/browser`) so PRs refresh `bun.lock` and pass
+  `--frozen-lockfile` CI without a manual `bun install` — the `npm` ecosystem never writes
+  `bun.lock`. The CodeMirror family (`codemirror`, `@codemirror/*`, `@lezer/*`) groups separately
+  and first (first match wins); everything else minor/patch groups per directory. Tradeoff: per
+  GitHub's supported-ecosystems table, `bun` has version updates but no Dependabot security
+  updates — the monthly grouped cadence is the mitigation, and security fixes land within the
+  month as ordinary minor/patch bumps. `group-by: dependency-name` is deliberately unused: it
+  creates one PR per dependency name, which would defeat the family/catch-all grouping, and no
+  dependency name is currently shared across the directories.
+
 ### 1. Build Linux & Windows (`build-linux-windows.yml`)
 
 **Triggers:**

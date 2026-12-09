@@ -1,7 +1,12 @@
 version: 2
-# A 7-day cooldown keeps freshly published (potentially compromised) releases
-# out of automated PRs. The key is `default-days` — `default` is silently
-# ignored by Dependabot. Enforced by zizmor's dependabot-cooldown audit in CI.
+# Dependabot strategy (see docs/development/ci-cd.md): monthly checks, a
+# 7-day cooldown for ordinary releases and 30 days for semver majors
+# (zizmor's dependabot-cooldown audit enforces cooldown in CI; the key is
+# `default-days` — `default` is silently ignored by Dependabot). Minor and
+# patch updates are grouped into one PR per ecosystem/directory so review
+# focuses on what matters; major updates are excluded from every group and
+# always arrive as individual PRs for closer scrutiny. Cooldown never
+# applies to security updates.
 updates:
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
@@ -11,8 +16,17 @@ updates:
     open-pull-requests-limit: 10
     # Workflow actions are resolved through .github/workflows/actions.lock, so
     # a PR updates both the workflow ref and its locked commit together.
+    # Semver cooldown tiers are not supported for this ecosystem.
     cooldown:
       default-days: 7
+    groups:
+      # One monthly PR for all action refs (13 distinct actions): a single
+      # verify-lockfile run validates the whole batch. Security updates stay
+      # ungrouped (individual PRs) so a compromised action is reviewed alone.
+      actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
 
   # Maintain dependencies for Rust/Cargo
   - package-ecosystem: "cargo"
@@ -22,19 +36,64 @@ updates:
     open-pull-requests-limit: 10
     cooldown:
       default-days: 7
+      semver-major-days: 30
     groups:
-      # Group all Rust dependencies together
-      all-rust-deps:
+      # Minor/patch version bumps ship together; majors get individual PRs.
+      minor-and-patch:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Security fixes below major severity also ship together (one review,
+      # one CI run); a security fix that needs a major bump stays individual.
+      security-minor-and-patch:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
-  # Maintain JS dependencies (repo toolchain is bun; the npm ecosystem entry
-  # keys off package.json files). Dependabot does not refresh bun.lock, so
-  # every merged bump must run `bun install` in the touched directory first.
-  - package-ecosystem: "npm"
-    directory: "/"
+  # Maintain JS dependencies with the bun ecosystem. The repo toolchain is
+  # bun: CI installs with --frozen-lockfile, so PRs must refresh bun.lock —
+  # the npm ecosystem never writes bun.lock and left every bump needing a
+  # manual `bun install`. Tradeoff (GitHub supported-ecosystems table): bun
+  # has version updates but no Dependabot security updates, and the monthly
+  # cadence is the mitigation — security fixes land as ordinary grouped
+  # minor/patch bumps within the month. `group-by: dependency-name` is
+  # deliberately unused: it creates one PR per dependency name, which would
+  # defeat the family/catch-all grouping below, and no dependency name is
+  # currently shared across these directories.
+  - package-ecosystem: "bun"
+    directories:
+      - "/"
+      - "/apps/webmcp"
+      - "/crates/codegen/vtcode-computer-use/browser"
     schedule:
       interval: "monthly"
+    open-pull-requests-limit: 10
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 5
+      semver-major-days: 30
+    groups:
+      # CodeMirror packages release as a family and must move together.
+      # Listed first: a dependency joins the first group it matches.
+      codemirror:
+        applies-to: version-updates
+        patterns:
+          - "codemirror"
+          - "@codemirror/*"
+          - "@lezer/*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Everything else minor/patch, one PR per directory; majors individual.
+      minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

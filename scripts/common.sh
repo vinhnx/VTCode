@@ -174,6 +174,10 @@ run_repo_governance_gates() {
 	run_python_gate "All vtcode crates share one workspace version." \
 		"Version drift detected across vtcode crates." \
 		scripts/check_workspace_version_unity.py || failed=1
+	print_status "Checking Dependabot grouping and coverage..."
+	run_python_gate "Dependabot groups minor/patch, isolates majors, and covers every package.json." \
+		"Dependabot config drifted from the grouping/coverage contract in docs/development/ci-cd.md." \
+		scripts/tests/test_dependabot_config.py || failed=1
 	print_status "Checking release allocator wiring..."
 	run_python_gate "Release builds keep musl off the stock allocator." \
 		"Musl release path or mimalloc wiring drifted." \
