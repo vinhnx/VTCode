@@ -474,21 +474,38 @@ access date.
 | --- | --- | --- |
 | `antigravity` | go | Full turn, permission, cancel, list, close verified without client `fs`/`terminal` |
 | `copilot-cli` | go (handshake only) | Turn not verified: account had no available model; re-run with a working model before 3c exit |
-| `gemini-cli` | deferred | `gemini` not installed (BYO) |
+| `gemini-cli` | deferred | Handshake verified on 0.73.0 (§14.5); no turn yet: the machine is not signed in to Gemini CLI |
 | `claude-code` | deferred | `claude-agent-acp` not installed (BYO); `claude` 2.1.340 meets the >=2.1.328 floor |
 | `pi` | deferred | `pi-acp` not installed; `pi` 0.83.0 is below the >=0.99.0 floor |
 | `codex-acp` | deferred | adapter not installed; optional preset |
 
 ### 14.4 Answers to §12
 
-1. agy 1.5.25 and copilot 1.0.117 both negotiate v1. Gemini is not yet measured.
+1. agy 1.5.25, copilot 1.0.117 and gemini 0.73.0 all negotiate v1.
 2. agy advertises no `mcpCapabilities`, so only stdio MCP servers are sent. `--ide-mcp-port` is
    not needed.
-3. Open (Gemini not installed). agy supports both `resume` and `load`.
+3. Gemini 0.73.0 advertises `loadSession` and `close`, not `resume`. agy supports both `resume` and `load`.
 4. agy: `model` and `thought_level` (`low|medium|high|xhigh`), plus `mode`
    (`default|accept-edits|auto|plan`).
 5. No `elicitation/create` was observed in agy or Copilot turns.
 6. Open. The spike ran on macOS only.
+
+### 14.5 Gemini CLI 0.73.0 probe (2026-12-10)
+
+Installed with `npm install -g @google/gemini-cli@0.73.0`; its optional native install scripts
+(`keytar`, `node-pty`) were not allowed.
+
+- `initialize` (v1): `loadSession: true`, `sessionCapabilities: {close}`, prompt capabilities `image`,
+  `audio`, `embeddedContext`, and MCP `http` and `sse`. Auth methods: `oauth-personal`, `gemini-api-key`,
+  `vertex-ai`, `gateway`.
+- `session/new` without a Gemini sign-in returns `-32000` "Gemini API key is missing or not configured.",
+  which VT Code already maps to the preset login hint.
+- `gemini --acp --sandbox` did not answer `initialize` within 20 seconds in the same unsigned state.
+  Re-test after sign-in before the preset ships. If it still stalls, the default `sandbox = true` must not
+  pass `--sandbox` to Gemini CLI.
+- `--model` exists (`-m, --model`); the preset now derives it from `agent.external_acp.model`.
+- Exit check still open: one signed-in turn covering an `fs/read_text_file`, a permission request and a
+  cancel.
 
 ## 15. Implementation status (2026-12-09)
 

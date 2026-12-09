@@ -115,7 +115,8 @@ const GEMINI_CLI: PresetSpec = PresetSpec {
     fs_proxy: true,
     sandbox_flag: Some("--sandbox"),
     reasoning_effort_flag: None,
-    model_flag: None,
+    // `gemini --help` 0.73.0: `-m, --model`.
+    model_flag: Some("--model"),
     http_mcp_isolation_flag: None,
     env_passthrough: GOOGLE_AGENT_ENV,
     env_passthrough_prefixes: &[],

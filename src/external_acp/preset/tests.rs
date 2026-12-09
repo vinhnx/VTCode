@@ -100,6 +100,21 @@ fn external_acp_user_args_replace_defaults_and_win_over_derived_flags() {
 }
 
 #[test]
+fn external_acp_gemini_derives_model_but_never_effort() {
+    let gemini = PresetSpec::for_id(ExternalAcpPresetId::GeminiCli);
+    let derived = args(
+        gemini,
+        SpawnOptions {
+            model: Some("gemini-3-pro"),
+            reasoning_effort: Some("high"),
+            ..SpawnOptions::default()
+        },
+    );
+    assert_eq!(derived, ["--acp", "--model", "gemini-3-pro"]);
+    assert_eq!(args(gemini, SpawnOptions::default()), ["--acp"]);
+}
+
+#[test]
 fn external_acp_blank_model_and_effort_add_no_flags() {
     let copilot = PresetSpec::for_id(ExternalAcpPresetId::CopilotCli);
     let derived = args(

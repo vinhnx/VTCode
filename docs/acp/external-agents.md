@@ -47,7 +47,7 @@ When the agent reports that you are not signed in, VT Code shows the vendor's lo
 [agent.external_acp]
 # command = "/opt/homebrew/bin/agy"   # binary to launch; default is the preset's
 # args = ["acp"]                      # replaces the preset's default arguments
-model = "gpt-5.5"                     # launch flag, for agents that take one (Copilot CLI)
+model = "gpt-5.5"                     # launch flag, for agents that take one (Copilot CLI, Gemini CLI)
 reasoning_effort = "high"             # launch flag, for agents that take one (Copilot CLI)
 sandbox = true                        # ask the agent to sandbox its tools (default)
 startup_timeout_secs = 30
