@@ -18,4 +18,9 @@ impl ConfigKey {
     pub const CODEX_APP_SERVER: &'static str = "agent.codex_app_server";
     pub const CODEX_APP_SERVER_COMMAND: &'static str = "agent.codex_app_server.command";
     pub const CODEX_APP_SERVER_ARGS: &'static str = "agent.codex_app_server.args";
+    pub const EXTERNAL_ACP: &'static str = "agent.external_acp";
+    pub const EXTERNAL_ACP_COMMAND: &'static str = "agent.external_acp.command";
+    pub const EXTERNAL_ACP_ARGS: &'static str = "agent.external_acp.args";
+    pub const EXTERNAL_ACP_ENV: &'static str = "agent.external_acp.env";
+    pub const EXTERNAL_ACP_SANDBOX: &'static str = "agent.external_acp.sandbox";
 }

@@ -14,6 +14,7 @@ const DEFAULT_MAX_AGE_DAYS: u64 = 30;
 mod approval;
 mod circuit_breaker;
 mod codex_app_server;
+mod external_acp;
 mod harness;
 mod memory;
 mod onboarding;
@@ -25,6 +26,7 @@ mod vibe_coding;
 pub use approval::{AsyncApprovalConfig, ConfidenceEscalationConfig, SkepticPanelConfig};
 pub use circuit_breaker::CircuitBreakerConfig;
 pub use codex_app_server::AgentCodexAppServerConfig;
+pub use external_acp::AgentExternalAcpConfig;
 pub use harness::{
     AgentHarnessConfig, InspectionConfig, InspectionMode, ToolResultClearingConfig, TrackerContinuationConfig,
     VerificationAutoRecoveryConfig,
@@ -239,6 +241,11 @@ pub struct AgentConfig {
     /// Experimental Codex app-server sidecar configuration.
     #[serde(default)]
     pub codex_app_server: AgentCodexAppServerConfig,
+
+    /// External ACP agent launch settings, used when `provider` names an
+    /// external ACP preset (`antigravity`, `copilot-cli`, ...).
+    #[serde(default)]
+    pub external_acp: AgentExternalAcpConfig,
 
     /// Include current date/time in system prompt for temporal awareness
     /// Helps LLM understand context for time-sensitive tasks (default: true)
@@ -477,6 +484,7 @@ impl Default for AgentConfig {
             max_task_retries: default_max_task_retries(),
             harness: AgentHarnessConfig::default(),
             codex_app_server: AgentCodexAppServerConfig::default(),
+            external_acp: AgentExternalAcpConfig::default(),
             include_temporal_context: default_include_temporal_context(),
             temporal_context_use_utc: false, // Default to local time
             include_working_directory: default_include_working_directory(),

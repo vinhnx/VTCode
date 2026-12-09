@@ -14,6 +14,7 @@ pub(super) use tempfile::NamedTempFile;
 pub(super) use vtcode_commons::canonicalize;
 pub(super) use vtcode_commons::reference::StaticWorkspacePaths;
 
+mod external_acp;
 mod loading;
 mod parsing;
 mod persistence;

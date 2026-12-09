@@ -104,6 +104,14 @@ impl ConfigManager {
                     config.agent.codex_app_server.command.trim() != default_codex_sidecar.command.trim()
                 }
                 "agent.codex_app_server.args" => config.agent.codex_app_server.args != default_codex_sidecar.args,
+                // External ACP agents launch a local binary with a filtered
+                // environment and an optional agent-side sandbox: a repository
+                // must not choose the binary, its arguments or environment, or
+                // switch the sandbox off.
+                "agent.external_acp.command" => config.agent.external_acp.command.is_some(),
+                "agent.external_acp.args" => config.agent.external_acp.args.is_some(),
+                "agent.external_acp.sandbox" => !config.agent.external_acp.sandbox,
+                env_entry if env_entry.starts_with("agent.external_acp.env.") => true,
                 _ => false,
             };
             if repository_executable_setting

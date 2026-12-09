@@ -94,20 +94,20 @@ pub use consent::{
 };
 pub use context::{ContextFeaturesConfig, DynamicContextConfig, LedgerConfig};
 pub use core::{
-    AgentCodexAppServerConfig, AgentConfig, AgentOnboardingConfig, AgentPromptSuggestionsConfig, AnthropicSpeed,
-    AuthConfig, AutoPermissionConfig, AutoPermissionEnvironmentConfig, AutomationConfig, BundledSkillsConfig,
-    CodeModeConfig, CommandsConfig, CopilotAuthConfig, CustomProviderApiFormat, CustomProviderCommandAuthConfig,
-    CustomProviderConfig, CustomProviderProfileConfig, DockerSandboxConfig, EditorToolConfig, ExternalSandboxConfig,
-    ExternalSandboxType, FullAutoConfig, GatekeeperConfig, MemoriesConfig, MicroVMSandboxConfig, MicroVmProvider,
-    ModelConfig, NetworkAllowlistEntryConfig, NetworkConfig, NetworkPolicy, OpenAIConfig, OpenAIHostedShellConfig,
-    OpenAIHostedShellDomainSecret, OpenAIHostedShellEnvironment, OpenAIHostedShellNetworkPolicy,
-    OpenAIHostedShellNetworkPolicyType, OpenAIHostedSkill, OpenAIManualCompactionConfig, OpenAIServiceTier,
-    OpenResponsesConfig, OpenRouterAuthConfig, PluginRuntimeConfig, PluginTrustLevel, PromptCacheRetention,
-    PromptCachingConfig, ProviderOverrideConfig, ProviderPromptCachingConfig, ResolvedCustomProviderProfile,
-    ResourceLimitsConfig, ResourceLimitsPreset, SandboxConfig, SandboxPolicy, SeccompConfig, SeccompProfilePreset,
-    SecurityConfig, SensitivePathsConfig, SkillsConfig, SkillsRenderMode, ThinkingDisplayMode,
-    ThinkingPrefixMismatchBehavior, ToolPolicy, ToolProfile, ToolSearchAlgorithm, ToolsConfig, WebFetchConfig,
-    WebFetchMode, WebSearchConfig, WebSearchProvider,
+    AgentCodexAppServerConfig, AgentConfig, AgentExternalAcpConfig, AgentOnboardingConfig,
+    AgentPromptSuggestionsConfig, AnthropicSpeed, AuthConfig, AutoPermissionConfig, AutoPermissionEnvironmentConfig,
+    AutomationConfig, BundledSkillsConfig, CodeModeConfig, CommandsConfig, CopilotAuthConfig, CustomProviderApiFormat,
+    CustomProviderCommandAuthConfig, CustomProviderConfig, CustomProviderProfileConfig, DockerSandboxConfig,
+    EditorToolConfig, ExternalSandboxConfig, ExternalSandboxType, FullAutoConfig, GatekeeperConfig, MemoriesConfig,
+    MicroVMSandboxConfig, MicroVmProvider, ModelConfig, NetworkAllowlistEntryConfig, NetworkConfig, NetworkPolicy,
+    OpenAIConfig, OpenAIHostedShellConfig, OpenAIHostedShellDomainSecret, OpenAIHostedShellEnvironment,
+    OpenAIHostedShellNetworkPolicy, OpenAIHostedShellNetworkPolicyType, OpenAIHostedSkill,
+    OpenAIManualCompactionConfig, OpenAIServiceTier, OpenResponsesConfig, OpenRouterAuthConfig, PluginRuntimeConfig,
+    PluginTrustLevel, PromptCacheRetention, PromptCachingConfig, ProviderOverrideConfig, ProviderPromptCachingConfig,
+    ResolvedCustomProviderProfile, ResourceLimitsConfig, ResourceLimitsPreset, SandboxConfig, SandboxPolicy,
+    SeccompConfig, SeccompProfilePreset, SecurityConfig, SensitivePathsConfig, SkillsConfig, SkillsRenderMode,
+    ThinkingDisplayMode, ThinkingPrefixMismatchBehavior, ToolPolicy, ToolProfile, ToolSearchAlgorithm, ToolsConfig,
+    WebFetchConfig, WebFetchMode, WebSearchConfig, WebSearchProvider,
 };
 pub use debug::{DebugConfig, TraceLevel};
 pub use defaults::{

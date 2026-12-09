@@ -67,6 +67,10 @@ impl ConfigManager {
             &["ui", "status_line", "command"][..],
             &["agent", "codex_app_server", "command"][..],
             &["agent", "codex_app_server", "args"][..],
+            &["agent", "external_acp", "command"][..],
+            &["agent", "external_acp", "args"][..],
+            &["agent", "external_acp", "env"][..],
+            &["agent", "external_acp", "sandbox"][..],
             &["mcp", "providers"][..],
             &["mcp", "requirements"][..],
             &["telemetry", "atif_enabled"][..],
@@ -169,6 +173,12 @@ impl ConfigManager {
         safe_config.ui.status_line.command = None;
         safe_config.ui.status_line.mode = crate::status_line::StatusLineMode::Auto;
         safe_config.agent.codex_app_server = crate::core::agent::AgentCodexAppServerConfig::default();
+        let external_acp = &mut safe_config.agent.external_acp;
+        let external_acp_defaults = crate::core::agent::AgentExternalAcpConfig::default();
+        external_acp.command = external_acp_defaults.command;
+        external_acp.args = external_acp_defaults.args;
+        external_acp.env = external_acp_defaults.env;
+        external_acp.sandbox = external_acp_defaults.sandbox;
         safe_config.mcp.providers.clear();
         safe_config.mcp.requirements = crate::mcp::McpRequirementsConfig::default();
         safe_config.permissions.audit_directory =

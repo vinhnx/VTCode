@@ -43,6 +43,16 @@ python3 scripts/generate_config_field_reference.py
 | `agent.default_model` | `string` | no | `"claude-sonnet-5-5"` | Default model for new conversations. |
 | `agent.enable_self_review` | `boolean` | no | `false` | Enable an extra self-review pass to refine final responses |
 | `agent.enable_split_tool_results` | `boolean` | no | `true` | Enable split tool results for massive token savings (Phase 4) When enabled, tools return dual-channel output: - llm_content: Concise summary sent to LLM (token-optimized, 53-95% reduction) - ui_content: Rich output displayed to user (full details preserved) Applies to: exec_command, code_search, apply_patch, and retained internal helpers Default: true (opt-out for compatibility), recommended for production use |
+| `agent.external_acp.args` | `array \| null` | no | `-` | Arguments that replace the preset's default arguments. Derived flags (sandbox, model, reasoning effort) are still appended unless already present. Repository-controlled configuration cannot set this. |
+| `agent.external_acp.args[]` | `string` | no | `-` | - |
+| `agent.external_acp.command` | `null \| string` | no | `-` | Executable to launch. Unset uses the preset default (`agy`, `copilot`, ...). Repository-controlled configuration cannot set this. |
+| `agent.external_acp.env` | `object` | no | `-` | Extra environment variables for the agent process. The parent environment is otherwise filtered to a per-agent allowlist. Values are never logged. Repository-controlled configuration cannot set this. |
+| `agent.external_acp.env.*` | `string` | no | `-` | - |
+| `agent.external_acp.model` | `null \| string` | no | `-` | Model passed at launch to agents that select models by flag (Copilot CLI). Unset leaves the agent's own default. |
+| `agent.external_acp.permission_timeout_secs` | `integer` | no | `300` | How long a permission prompt waits before it is answered as a denial. |
+| `agent.external_acp.reasoning_effort` | `null \| string` | no | `-` | Reasoning effort passed at launch to agents that accept it (Copilot CLI). Changing it takes effect on the next launch. |
+| `agent.external_acp.sandbox` | `boolean` | no | `true` | Ask the agent to run its tools in its own sandbox, for agents that support one. Repository-controlled configuration cannot disable it. |
+| `agent.external_acp.startup_timeout_secs` | `integer` | no | `30` | Maximum time for the agent to start and complete the ACP handshake. |
 | `agent.harness.async_approval.auto_approve_below_usd` | `number` | no | `0.1` | Auto-approve tool calls whose estimated cost is below this threshold (USD). Set to 0.0 to require approval for everything. |
 | `agent.harness.async_approval.auto_approve_timeout_secs` | `integer \| null` | no | `null` | When set, auto-approve after this many seconds if no explicit answer. The blocker file is updated with the auto-approval decision. |
 | `agent.harness.async_approval.enabled` | `boolean` | no | `false` | Master switch. Default: false (opt-in). |
@@ -201,7 +211,7 @@ python3 scripts/generate_config_field_reference.py
 | `auth.openrouter.callback_port` | `integer` | no | `8484` | Port for the local callback server |
 | `auth.openrouter.flow_timeout_secs` | `integer` | no | `300` | Timeout in seconds for completing the OAuth browser flow. |
 | `auth.openrouter.use_oauth` | `boolean` | no | `false` | Whether to use OAuth instead of API key |
-| `automation.full_auto.allowed_tools` | `array` | no | `["exec_command", "write_stdin", "apply_patch", "code_search", "task_tracker", "start_planning", "request_user_input"]` | Allow-list of tools that may execute automatically. |
+| `automation.full_auto.allowed_tools` | `array` | no | `["exec_command", "write_stdin", "apply_patch", "code_search", "task_tracker", "start_planning", "request_user_input",...` | Allow-list of tools that may execute automatically. |
 | `automation.full_auto.allowed_tools[]` | `string` | no | `-` | - |
 | `automation.full_auto.enabled` | `boolean` | no | `false` | Enable the runtime flag once the workspace is configured for autonomous runs. |
 | `automation.full_auto.max_turns` | `integer` | no | `100` | Maximum number of autonomous agent turns before the exec runner pauses. |
@@ -502,7 +512,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.188.5"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.189.0"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |

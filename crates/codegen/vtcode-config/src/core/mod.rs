@@ -20,8 +20,8 @@ pub mod tools;
 
 pub use advisor::{AdvisorCacheTtl, AdvisorCachingConfig, AdvisorConfig};
 pub use agent::{
-    AgentCodexAppServerConfig, AgentConfig, AgentOnboardingConfig, AgentPromptSuggestionsConfig, MemoriesConfig,
-    OpenResponsesConfig, PersistentMemoryConfig,
+    AgentCodexAppServerConfig, AgentConfig, AgentExternalAcpConfig, AgentOnboardingConfig,
+    AgentPromptSuggestionsConfig, MemoriesConfig, OpenResponsesConfig, PersistentMemoryConfig,
 };
 pub use anthropic_speed::AnthropicSpeed;
 pub use auth::{AuthConfig, CopilotAuthConfig, OpenRouterAuthConfig};
