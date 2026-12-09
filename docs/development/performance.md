@@ -128,10 +128,11 @@ Artifacts are written to `.vtcode/perf/` and include JSON metrics plus raw logs.
 
 ### Workspace audit and release-matched comparisons
 
-Record the revision and dirty diff, host CPU/RAM/OS, Rust toolchain, features, allocator, compiler flags, fixture sizes,
-and cache state alongside each result. Run builds, tests, benchmarks, and profilers sequentially. Keep build wall time
-separate from test execution and operation latency: a timed `cargo bench` command includes compilation, fixture setup,
-warm-up, and analysis. Its wall time is not the latency of a tool call.
+The capture script records the git revision and dirty state, the binary SHA-256, the Rust version, host uname/CPU/load
+average, and the timestamp alongside each result. A Criterion session should additionally record features, allocator,
+compiler flags, fixture sizes, and cache state in its session directory. Run builds, tests, benchmarks, and profilers
+sequentially. Keep build wall time separate from test execution and operation latency: a timed `cargo bench` command
+includes compilation, fixture setup, warm-up, and analysis. Its wall time is not the latency of a tool call.
 
 The baseline script always invokes `cargo build --release --locked --bin vtcode`, even when the executable already
 exists, and stops on build/check failures. It records `release_build_ms` separately. The optional `*_bench_ms` fields
@@ -199,33 +200,62 @@ filesystem metadata;
 the wide/deep walker cases do not claim a cold OS cache. The older persistent-index benchmark measures a library API
 that currently has only benchmark/test callers. Confirm shipping callers before ranking it as a production hotspot.
 
-Capture three paired baseline/candidate runs with identical settings, fixtures, warm-up, and sample counts. Retain
-explicitly built baseline executables with hashes, rebuild the release executable before comparisons, and run control
-samples to estimate host noise. Keep a change only when its gain exceeds that noise and another required workload has
-no repeatable regression beyond noise. Archive Criterion samples and all failures under `.vtcode/perf/`; performance
-results remain informational, without machine-dependent CI thresholds.
+Judge changes with paired rounds on the same machine in the same session, never against a capture from another day:
+run a 3-round pilot for the effect size, plan the round count (below), then run the planned rounds (at least 6; the
+runner default is 9) with identical settings, fixtures, warm-up, and sample counts. Retain explicitly built baseline
+executables with hashes, rebuild the release executable before comparisons, and run control samples to estimate host
+noise. Keep a change only when its gain exceeds that noise and another required workload has no repeatable regression
+beyond noise. Archive Criterion samples and all failures under `.vtcode/perf/`; performance results remain
+informational, without machine-dependent CI thresholds.
 
-For executable-level wall-time comparisons, use the portable paired runner:
+For executable-level wall-time comparisons, use the portable paired runner. Start with a 3-round pilot (effect size
+only; its verdict is always inconclusive), plan the full session from it, then run the planned rounds:
 
 ```bash
-python3 scripts/perf/paired_compare.py --rounds 9 --timeout 30 --report .vtcode/perf/paired.json -- \
-  .vtcode/perf/baseline/vtcode --version -- \
-  target/release/vtcode --version
+python3 scripts/perf/paired_compare.py --rounds 3 --report .vtcode/perf/pilot.json -- \
+  .vtcode/perf/baseline/vtcode --version -- target/release/vtcode --version
+python3 scripts/perf/paired_compare.py --plan-from .vtcode/perf/pilot.json
+python3 scripts/perf/paired_compare.py --rounds 12 --seed 42 --timeout 30 \
+  --report .vtcode/perf/paired.json -- \
+  .vtcode/perf/baseline/vtcode --version -- target/release/vtcode --version
 ```
 
-It warms both commands, alternates their order, and measures the baseline against itself as an A/A control. The JSON
-report retains every sample and both medians. Positive deltas mean slower. The defaults are fixed policy: at most +3%
-passes, at least +5% fails, and the interval is inconclusive. An A/A difference above 3% or a candidate/control spread
-above 6 percentage points also makes the result inconclusive. Exit codes are 0 for pass, 1 for fail, and 2 for
-inconclusive or execution failure. These are local investigation limits, not CI gates. Wall time includes process
-startup and cleanup; use Criterion or a scoped runner for operation-level costs. Child stdin is closed. The optional
-`--timeout` bounds each invocation and is recorded in the report; expiry kills the POSIX process group with `SIGKILL`,
-or uses `taskkill /T /F` on Windows, then reaps the direct child. Descendants that leave the POSIX process group are
-not covered. Without `--timeout`, a hung command can still block the runner. Reports are atomically replaced with
-owner-only permissions on POSIX hosts after a successful comparison; command lines are recorded verbatim, so do not
-pass secrets as arguments. Do not tune struct alignment or code layout
+The planner simulates log-ratios at the pilot spread's upper confidence bound and reports the smallest round count
+with 80% power both to detect a 5% difference and to show equivalence within 5%; a zero-variance pilot is flagged as
+a likely stuck metric instead of being planned from. Each round pairs one baseline run with one candidate run in
+seeded-shuffled order (`--seed` is recorded with the per-round order) and then repeats the baseline twice as an A/A
+control. A failed invocation is retried once, identically for both commands, and counted in `invalid_attempts`; a
+second failure aborts without a report. The unit of replication is the round: the analysis works on per-round
+log-ratios (candidate / baseline), reports the Hodges-Lehmann ratio with 95% and 90% intervals (exact up to 30
+rounds, normal-approximation cut above), a Wilcoxon signed-rank p-value (exact up to 30 rounds without ties, normal
+approximation with tie correction otherwise), and a
+sign-flip permutation cross-check. The verdict needs the test and the interval to agree: pass means better (significant
+and the 95% interval is below 1) or parity (the TOST equivalence test passes at a ±5% margin and the 90% interval lies
+inside it; a significant result inside the margin still reads as parity), fail means worse, and anything else is
+inconclusive. Fewer than six effective rounds cannot support an exact 95% interval, so pilot-sized sessions report the
+effect size and the round range with no verdict. When one session judges many metrics, correct their Wilcoxon p-values
+within each family (Benjamini-Hochberg) before reading per-metric verdicts together; this runner judges one metric per
+invocation. The report also retains every sample, both medians, the median delta (positive means slower), the A/A
+control gate (a control median difference above 3% is inconclusive, however large the candidate effect), the host
+load at each round, and the SHA-256 of each command when its first argument is a file. Exit
+codes are 0 for pass, 1 for fail, and 2 for inconclusive or execution failure. These are local investigation limits,
+not CI gates. Wall time includes process startup and cleanup; use Criterion or a scoped runner for operation-level
+costs. Child stdin is closed. The optional `--timeout` bounds each invocation and is recorded in the report; expiry
+kills the POSIX process group with `SIGKILL`, or uses `taskkill /T /F` on Windows, then reaps the direct child.
+Descendants that leave the POSIX process group are not covered. Without `--timeout`, a hung command can still block the
+runner. Reports are atomically replaced with owner-only permissions on POSIX hosts after a successful comparison;
+command lines are recorded verbatim, so do not pass secrets as arguments. Do not tune struct alignment or code layout
 from a single comparison: identical code can move substantially with stack placement, and an alignment change can trade
 one workload's gain for another's regression.
+
+Validity gates come before any number is trusted. The responsiveness fixture records per-chunk lateness (scheduled
+send time versus actual send) as p50/p99/max and the share over 2 ms; a trial with large lateness measured the harness,
+not the application. Percentiles need samples beyond them: the capture summaries and the startup bench report a p95
+only when at least 100 samples support it (`p95_reliable=false` otherwise). The paired runner's own tests plant known
+deltas (a constant −6% must read better, +5% and +6% must fail, a noisy candidate near +4% must stay inconclusive)
+so the
+analysis is checked against faults of known size. Check `host_load_per_round` and rerun rounds that overlapped a build
+or another benchmark, and never edit the runner script while a session is running.
 
 Keep the benchmark source identical in both builds as well as the production fixtures. Adding cases can change LTO
 layout even for unchanged code. When coverage expands during an audit, rebuild the baseline production revision with
@@ -466,7 +496,9 @@ result. The schema case is still useful because it exercises tool registry const
 provider-free.
 
 For each case and launch mode, retain the raw millisecond samples and report the median and p95. The median is the
-primary central result; p95 exposes startup tail behavior. Use the same binary, machine, environment, sample count, and
+primary central result; p95 exposes startup tail behavior. Below 100 samples the harness marks `p95_reliable=false`
+(at the default 5 runs the p95 is the maximum), so tail claims need a larger `VTCODE_BENCH_RUNS`. Use the same binary,
+machine, environment, sample count, and
 isolation layout for before/after comparisons. Keep `VTCODE_STARTUP_TRACE=0` (or unset) during timed runs; enable
 `VTCODE_STARTUP_TRACE=1` only for a separate diagnostic run.
 

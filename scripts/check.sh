@@ -310,7 +310,8 @@ run_release_contract_tests() {
 
 run_perf_tool_tests() {
 	print_status "Running performance tool contract tests..."
-	if python3 scripts/tests/test_perf_paired_compare.py; then
+	if python3 scripts/tests/test_perf_paired_compare.py &&
+		python3 scripts/tests/test_perf_baseline.py; then
 		print_success "Performance tool contract tests passed."
 		return 0
 	fi

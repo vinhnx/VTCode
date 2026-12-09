@@ -64,6 +64,9 @@ for key in keys:
 lines = [
     "# VT Code Performance Diff",
     "",
+    "Evidence type: unpaired descriptive comparison of separate captures.",
+    "No paired interval exists here; use `scripts/perf/paired_compare.py` for pass/fail inference.",
+    "",
     f"Baseline: `{baseline_path}`",
     f"Current: `{current_path}`",
     f"Baseline startup source: `{baseline_startup_source}`",

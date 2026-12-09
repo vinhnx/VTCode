@@ -14,10 +14,13 @@ These scripts provide a repeatable local performance workflow for VT Code.
   .vtcode/perf/baseline.json \
   .vtcode/perf/latest.json
 
-# Compare two executables with rotating order and an A/A noise control
-python3 scripts/perf/paired_compare.py --rounds 9 --timeout 30 --report .vtcode/perf/paired.json -- \
-  .vtcode/perf/baseline/vtcode --version -- \
-  target/release/vtcode --version
+# Compare two executables with seeded-shuffled paired rounds and an A/A control
+python3 scripts/perf/paired_compare.py --rounds 3 --report .vtcode/perf/pilot.json -- \
+  .vtcode/perf/baseline/vtcode --version -- target/release/vtcode --version
+python3 scripts/perf/paired_compare.py --plan-from .vtcode/perf/pilot.json
+python3 scripts/perf/paired_compare.py --rounds 12 --seed 42 --timeout 30 \
+  --report .vtcode/perf/paired.json -- \
+  .vtcode/perf/baseline/vtcode --version -- target/release/vtcode --version
 
 # Build release binary for profiling (line tables + frame pointers)
 ./scripts/perf/profile.sh
@@ -39,15 +42,21 @@ comparison; none of these measurements is a CI performance gate.
 Criterion workloads are skipped by default so launch measurements do not wait for a full benchmark-profile rebuild. Set
 `PERF_RUN_BENCHMARKS=1` to include them in the JSON capture.
 
-`paired_compare.py` is for executable wall time, including process startup and cleanup. It interleaves baseline and
-candidate runs instead of comparing independent captures, then repeats the baseline as an A/A control. Its JSON report
-includes raw samples, medians, positive-is-slower deltas, fixed noise limits, and a `pass`/`fail`/`inconclusive` verdict
-(exit codes 0/1/2). Child stdin is closed. Optional `--timeout` seconds bounds each invocation and is recorded in the
-report. Expiry sends `SIGKILL` to the POSIX process group or uses `taskkill /T /F` on Windows, then reaps the direct
-child. Descendants that leave the POSIX process group are not covered. Without a timeout, a hung command can still block
-the runner. Reports are atomically replaced after success, with owner-only permissions on POSIX
-hosts; command lines are recorded verbatim, so do not pass secrets as arguments. Run it on an otherwise idle host and
-repeat inconclusive comparisons; do not turn these local limits into CI gates. See
+`paired_compare.py` is for executable wall time, including process startup and cleanup. It pairs one baseline run
+with one candidate run per round in seeded-shuffled order (`--seed` recorded) instead of comparing independent
+captures, then repeats the baseline as an A/A control. A 3-round pilot reports only the effect size; `--plan-from`
+simulates the rounds a full session needs for 80% power at the ±5% margin from the pilot spread. The analysis works
+on per-round log-ratios: Hodges-Lehmann ratio with exact intervals, Wilcoxon signed-rank p-value, and a TOST parity
+test. Verdicts need at least six effective rounds: pass means better or parity within the margin, fail means worse,
+and anything else is inconclusive (exit codes 0/1/2). A failed invocation retries once for either command and is
+counted in `invalid_attempts`. The JSON report includes raw samples, medians, positive-is-slower deltas, the A/A
+control gate, per-round host load, command SHA-256 values when the first argument is a file, and the paired
+statistics. Child stdin is closed. Optional `--timeout` seconds bounds each invocation and is recorded in the report.
+Expiry sends `SIGKILL` to the POSIX process group or uses `taskkill /T /F` on Windows, then reaps the direct child.
+Descendants that leave the POSIX process group are not covered. Without a timeout, a hung command can still block the
+runner. Reports are atomically replaced after success, with owner-only permissions on POSIX hosts; command lines are
+recorded verbatim, so do not pass secrets as arguments. Run it on an otherwise idle host and repeat inconclusive
+comparisons; do not turn these local limits into CI gates. See
 [comparison methodology](../../docs/development/performance.md#workspace-audit-and-release-matched-comparisons).
 
 ## Responsiveness replay

@@ -40,9 +40,11 @@ warm sample launches the same executable repeatedly after warm-up. Both modes ru
 the developer's normal configuration, credentials, data, or repository. The workspace is also explicitly selected for
 each child process.
 
-The harness writes the raw duration samples and reports a stable median and p95 for every case/mode. Keep the raw
-samples with the result so regressions can be reproduced and distributions can be inspected; do not compare a lone
-best-case launch. Fresh executable copies are a process/loader cold proxy, not an operating-system cache flush: the
+The harness writes the raw duration samples and reports a stable median and p95 for every case/mode. At the default
+sample count the p95 is the maximum, so the harness marks it `p95_reliable=false`; raise `VTCODE_BENCH_RUNS` to at
+least 100 before making tail claims. Keep the raw samples with the result so regressions can be reproduced and
+distributions can be inspected; do not compare a lone best-case launch. Fresh executable copies are a
+process/loader cold proxy, not an operating-system cache flush: the
 benchmark deliberately does not flush or evict OS page caches. `VTCODE_STARTUP_TRACE=1` may be enabled for phase
 diagnostics, but should remain disabled for timing samples.
 

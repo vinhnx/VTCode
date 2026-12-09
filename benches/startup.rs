@@ -249,8 +249,11 @@ fn benchmark_case(binary: &Path, case: BenchmarkCase, mode: LaunchMode, sample_c
         .collect::<Vec<_>>()
         .join(",");
 
+    // A tail percentile needs samples beyond it: with the default of 5 runs
+    // the p95 is just the maximum. Flag reliability instead of implying one.
+    let p95_reliable = samples.len() >= 100;
     println!(
-        "startup case={} mode={} sample_count={} median_ms={median:.3} p95_ms={p95:.3} raw_ms=[{raw_samples}]",
+        "startup case={} mode={} sample_count={} median_ms={median:.3} p95_ms={p95:.3} p95_reliable={p95_reliable} raw_ms=[{raw_samples}]",
         case.name,
         mode.name(),
         samples.len(),

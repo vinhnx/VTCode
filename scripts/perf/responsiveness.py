@@ -4,6 +4,7 @@ import argparse
 import errno
 import fcntl
 import json
+import math
 import os
 import platform
 import re
@@ -64,11 +65,19 @@ class Provider(BaseHTTPRequestHandler):
             self.send_text(0, parts[0])
             if not seed:
                 self.server.stream_started.set()
+                self.server.stream_lateness_ms = []
             deadline = time.monotonic()
             for index in range(line_count):
                 if not seed:
                     deadline += CHUNK_INTERVAL
                     time.sleep(max(0, deadline - time.monotonic()))
+                    # Lateness is the load generator's own delay: how far past
+                    # the scheduled send time this chunk actually left. A
+                    # trial whose p99 lateness is large measured the harness,
+                    # not the application under test.
+                    self.server.stream_lateness_ms.append(
+                        max(0.0, time.monotonic() - deadline) * 1000.0
+                    )
                 parts.append(
                     f"Replay line {index:04d} with **markdown** and a long line for resize and reflow.\n"
                 )
@@ -441,6 +450,24 @@ def run(binary, root, base_url, server, args):
     phases["tui_frame_metrics"] = frame_metrics(root)
     if process_samples:
         phases["macos_process_usage"] = process_samples
+    lateness_ms = sorted(getattr(server, "stream_lateness_ms", []))
+    if lateness_ms:
+
+        def percentile_ms(pct):
+            rank = max(1, math.ceil(pct / 100 * len(lateness_ms)))
+            return round(lateness_ms[rank - 1], 3)
+
+        phases["stream_lateness_ms"] = {
+            "n": len(lateness_ms),
+            "p50_ms": percentile_ms(50),
+            "p99_ms": percentile_ms(99),
+            "max_ms": round(lateness_ms[-1], 3),
+            "share_over_2ms_pct": round(
+                100.0 * sum(1 for value in lateness_ms if value > 2.0)
+                / len(lateness_ms),
+                3,
+            ),
+        }
     if len(phases["tui_frame_metrics"]) < 2 or not any(
         window.get("input_to_draw_max_us") for window in phases["tui_frame_metrics"]
     ):
@@ -605,6 +632,7 @@ def main():
         server.seed_requests = 0
         server.stream_started = threading.Event()
         server.stream_finished = threading.Event()
+        server.stream_lateness_ms = []
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:

@@ -86,19 +86,28 @@ summary = {
     "command": command,
     "warmup_runs_ms": [round(value, 3) for value in warmup_runs],
     "runs_ms": [round(value, 3) for value in measured_runs],
+    "n_measured": len(measured_runs),
     "mean_ms": round(statistics.mean(measured_runs), 3),
+    "median_ms": round(statistics.median(measured_runs), 3),
     "min_ms": round(min(measured_runs), 3),
     "max_ms": round(max(measured_runs), 3),
-    "p95_ms": round(statistics.quantiles(measured_runs, n=20)[-1], 3),
+    # A tail percentile from a handful of samples is fiction; report it only
+    # when at least 100 samples support it (5+ samples beyond the percentile).
+    "p95_ms": (
+        round(statistics.quantiles(measured_runs, n=20)[-1], 3)
+        if len(measured_runs) >= 100
+        else None
+    ),
 }
 json_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 log_path.write_text(
     "\n".join(
         [
             f"mean {summary['mean_ms']}",
+            f"median {summary['median_ms']}",
             f"min {summary['min_ms']}",
             f"max {summary['max_ms']}",
-            f"p95 {summary['p95_ms']}",
+            f"p95 {summary['p95_ms'] if summary['p95_ms'] is not None else 'unavailable (needs >= 100 samples)'}",
         ]
     )
     + "\n",
@@ -119,6 +128,7 @@ measure_cold_startup() {
   ms="$(python3 - "${ROOT_DIR}/scripts/perf" "${RELEASE_BIN}" "${RUN_DIR}" "${json_path}" "${log_path}" <<'PY'
 import json
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -154,7 +164,9 @@ for index in range(3):
 summary = {
     "command": [str(binary), "--version"],
     "runs_ms": [round(value, 3) for value in runs],
+    "n_measured": len(runs),
     "mean_ms": round(sum(runs) / len(runs), 3),
+    "median_ms": round(statistics.median(runs), 3),
     "min_ms": round(min(runs), 3),
     "max_ms": round(max(runs), 3),
 }
@@ -179,6 +191,7 @@ import os
 import pty
 import select
 import signal
+import statistics
 import struct
 import sys
 import termios
@@ -289,7 +302,9 @@ runs = [run_sample(index) for index in range(3)]
 summary = {
     "command": [binary, "--provider", "ollama", "--model", "llama3"],
     "runs_ms": [round(value, 3) for value in runs],
+    "n_measured": len(runs),
     "mean_ms": round(sum(runs) / len(runs), 3),
+    "median_ms": round(statistics.median(runs), 3),
     "min_ms": round(min(runs), 3),
     "max_ms": round(max(runs), 3),
 }
@@ -325,6 +340,27 @@ startup_ms="${warm_startup_ms}"
 startup_src="${warm_startup_src}"
 
 release_binary_bytes="$(wc -c <"${RELEASE_BIN}" | tr -d ' ')"
+
+# Provenance: every capture states its revision, binary, toolchain, and host
+# so a number can be traced to the evidence that produced it. All probes are
+# fail-soft: a missing git checkout or tool records "unknown", never aborts.
+git_revision="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo unknown)"
+git_dirty="unknown"
+if git -C "${ROOT_DIR}" rev-parse --git-dir >/dev/null 2>&1; then
+  if [ -n "$(git -C "${ROOT_DIR}" status --porcelain 2>/dev/null)" ]; then
+    git_dirty="true"
+  else
+    git_dirty="false"
+  fi
+fi
+binary_sha256="$({ shasum -a 256 "${RELEASE_BIN}" 2>/dev/null || sha256sum "${RELEASE_BIN}" 2>/dev/null; } | awk '{print $1}')"
+if [ -z "${binary_sha256}" ]; then
+  binary_sha256="unknown"
+fi
+rustc_version="$(rustc --version 2>/dev/null || echo unknown)"
+host_uname="$(uname -srm 2>/dev/null || echo unknown)"
+host_cpu="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || nproc 2>/dev/null || echo unknown)"
+host_load="$(sysctl -n vm.loadavg 2>/dev/null || awk '{print $1, $2, $3}' /proc/loadavg 2>/dev/null || echo unknown)"
 python3 - <<PY
 import json
 from datetime import datetime, timezone
@@ -334,6 +370,15 @@ out = {
     "workspace": r"${ROOT_DIR}",
     "label": r"${LABEL}",
     "binary": r"${RELEASE_BIN}",
+    "git_revision": r"${git_revision}",
+    "git_dirty": r"${git_dirty}",
+    "binary_sha256": r"${binary_sha256}",
+    "rustc_version": r"${rustc_version}",
+    "host": {
+        "uname": r"${host_uname}",
+        "cpu": r"${host_cpu}",
+        "load_average": r"${host_load}",
+    },
     "metrics": {
         "release_build_ms": int(r"${release_build_ms}"),
         "cargo_check_ms": int(r"${check_ms}"),

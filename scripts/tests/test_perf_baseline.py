@@ -75,6 +75,19 @@ class PerformanceBaselineTests(unittest.TestCase):
                 if result.returncode == 0:
                     terminal_log = root / ".vtcode/perf/fixture-interactive_first_render.log"
                     self.assertEqual(terminal_log.read_bytes().count(b"Type a request"), 3)
+                    summary = json.loads(
+                        (root / ".vtcode/perf/fixture.json").read_text()
+                    )
+                    # The fixture root is not a git checkout: probes fail soft.
+                    self.assertEqual(summary["git_revision"], "unknown")
+                    self.assertEqual(summary["git_dirty"], "unknown")
+                    self.assertRegex(
+                        summary["binary_sha256"], r"^([0-9a-f]{64}|unknown)$"
+                    )
+                    self.assertIn("rustc_version", summary)
+                    self.assertEqual(
+                        set(summary["host"]), {"uname", "cpu", "load_average"}
+                    )
             return result, calls.read_text().splitlines(), (root / ".vtcode/perf/fixture.json").exists()
 
     def test_existing_binary_does_not_skip_failed_rebuild(self):

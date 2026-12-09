@@ -3,7 +3,9 @@
 import importlib.util
 import io
 import json
+import math
 import os
+import random
 import signal
 import time
 from contextlib import redirect_stderr, redirect_stdout
@@ -182,37 +184,56 @@ class PairedCompareTests(unittest.TestCase):
                 return control_second_ms
             return baseline_ms
 
-        report = paired_compare.compare(["baseline"], ["candidate"], 4, runner)
+        report = paired_compare.compare(
+            ["baseline"], ["candidate"], 6, runner, seed=7
+        )
         # Two warmups per command, then two measured and two control runs per round.
-        self.assertEqual(len(calls), 20)
+        self.assertEqual(len(calls), 28)
         self.assertEqual(calls[:4], ["baseline", "candidate", "baseline", "candidate"])
         return report, calls
 
     def test_faster_candidate_passes_and_order_rotates(self):
         report, calls = self.compare_samples(100.0, 94.0, 100.0)
         self.assertEqual(report["verdict"], "pass")
+        self.assertEqual(report["reason"], "better-than-baseline")
+        self.assertEqual(report["detail"], "better")
         self.assertAlmostEqual(report["delta_pct"], -6.0)
         self.assertEqual(report["control_delta_pct"], 0.0)
-        self.assertEqual(calls[4:8], ["baseline", "candidate", "baseline", "baseline"])
-        self.assertEqual(calls[8:12], ["candidate", "baseline", "baseline", "baseline"])
+        self.assertAlmostEqual(report["paired"]["hl_ratio"], 0.94)
+        self.assertEqual(report["paired"]["ci95_ratio"], [0.94, 0.94])
+        # Seeded shuffle: every round runs one of each command, in the seeded order.
+        expected_rng = random.Random(7)
+        expected_order = [
+            "candidate_first" if expected_rng.random() < 0.5 else "baseline_first"
+            for _ in range(6)
+        ]
+        self.assertEqual(report["round_order"], expected_order)
+        self.assertEqual(report["seed"], 7)
+        for index, order in enumerate(expected_order):
+            pair = calls[4 + index * 4 : 6 + index * 4]
+            self.assertEqual(sorted(pair), ["baseline", "candidate"], order)
 
     def test_slower_candidate_fails(self):
         report, _ = self.compare_samples(100.0, 106.0, 100.0)
         self.assertEqual(report["verdict"], "fail")
+        self.assertEqual(report["reason"], "worse-than-baseline")
         self.assertAlmostEqual(report["delta_pct"], 6.0)
 
     def test_outlier_does_not_replace_the_median_with_the_mean(self):
-        calls = 0
+        baseline_calls = 0
 
         def runner(command):
-            nonlocal calls
-            calls += 1
+            nonlocal baseline_calls
             if command[0] == "candidate":
                 return 94.0
-            # The first measured baseline is an outlier; warmups and controls are normal.
-            return 1000.0 if calls == 5 else 100.0
+            baseline_calls += 1
+            # The third baseline invocation is the first measured round (the
+            # first two are warmups); controls and later rounds are normal.
+            return 1000.0 if baseline_calls == 3 else 100.0
 
-        report = paired_compare.compare(["baseline"], ["candidate"], 4, runner)
+        report = paired_compare.compare(
+            ["baseline"], ["candidate"], 6, runner, seed=7
+        )
         self.assertEqual(report["baseline_median_ms"], 100.0)
         self.assertEqual(report["verdict"], "pass")
         self.assertAlmostEqual(report["delta_pct"], -6.0)
@@ -221,22 +242,44 @@ class PairedCompareTests(unittest.TestCase):
         passing, _ = self.compare_samples(100.0, 103.0, 100.0)
         failing, _ = self.compare_samples(100.0, 105.0, 100.0)
         self.assertEqual(passing["verdict"], "pass")
+        self.assertEqual(passing["reason"], "parity-within-margin")
         self.assertEqual(failing["verdict"], "fail")
+        self.assertEqual(failing["reason"], "worse-than-baseline")
 
     def test_identical_code_drift_overrides_apparent_pass(self):
         report, _ = self.compare_samples(100.0, 90.0, 104.0)
         self.assertEqual(report["verdict"], "inconclusive")
         self.assertEqual(report["reason"], "host-noise-control-exceeded")
 
-    def test_between_thresholds_is_inconclusive(self):
-        report, _ = self.compare_samples(100.0, 104.0, 100.0)
-        self.assertEqual(report["verdict"], "inconclusive")
-        self.assertEqual(report["reason"], "between-pass-and-fail-limits")
+    def test_noisy_candidate_inside_margin_is_inconclusive(self):
+        measured = iter([92.0, 116.0, 98.0, 110.0, 104.0, 108.0])
+        candidate_calls = 0
 
-    def test_inconsistent_control_and_candidate_are_inconclusive(self):
-        report, _ = self.compare_samples(100.0, 104.0, 97.0)
+        def runner(command):
+            nonlocal candidate_calls
+            if command[0] == "baseline":
+                return 100.0
+            candidate_calls += 1
+            if candidate_calls <= 2:
+                return 104.0
+            return next(measured)
+
+        report = paired_compare.compare(
+            ["baseline"], ["candidate"], 6, runner, seed=7
+        )
+        self.assertEqual(report["verdict"], "inconclusive")
+        self.assertEqual(report["reason"], "insufficient-evidence")
+
+    def test_negative_control_drift_overrides_apparent_pass(self):
+        report, _ = self.compare_samples(100.0, 94.0, 96.0)
         self.assertEqual(report["verdict"], "inconclusive")
         self.assertEqual(report["reason"], "host-noise-control-exceeded")
+
+    def test_large_true_effect_is_not_masked_by_control_spread(self):
+        report, _ = self.compare_samples(100.0, 130.0, 100.0)
+        self.assertEqual(report["verdict"], "fail")
+        self.assertEqual(report["reason"], "worse-than-baseline")
+        self.assertGreater(report["spread_pct"], 6.0)
 
     def test_single_round_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "at least 2"):
@@ -389,6 +432,147 @@ class PairedCompareTests(unittest.TestCase):
             self.assertEqual(report["candidate_command"], command)
             self.assertEqual(report["rounds"], 2)
             self.assertEqual(json.loads(result.stdout), report)
+
+    def test_pilot_rounds_report_effect_without_verdict(self):
+        def runner(command):
+            return 94.0 if command[0] == "candidate" else 100.0
+
+        report = paired_compare.compare(
+            ["baseline"], ["candidate"], 3, runner, seed=7
+        )
+        self.assertEqual(report["verdict"], "inconclusive")
+        self.assertEqual(report["reason"], "too-few-rounds-for-exact-interval")
+        self.assertAlmostEqual(report["paired"]["hl_ratio"], 0.94)
+        self.assertIsNone(report["paired"]["ci95_ratio"])
+        self.assertEqual(
+            report["paired"]["log_ratio_range"],
+            [math.log(0.94), math.log(0.94)],
+        )
+
+    def test_wilcoxon_exact_table_at_six_rounds(self):
+        result = paired_compare.wilcoxon_p_values(
+            [0.01, 0.02, 0.03, 0.04, 0.05, 0.06]
+        )
+        self.assertEqual(result["method"], "exact")
+        self.assertAlmostEqual(result["p_two_sided"], 2 / 64)
+
+    def test_exact_95_interval_needs_six_rounds(self):
+        five = paired_compare.paired_analysis([0.01, -0.02, 0.03, 0.005, -0.01])
+        six = paired_compare.paired_analysis(
+            [0.01, -0.02, 0.03, 0.005, -0.01, 0.02]
+        )
+        self.assertIsNone(five["ci95_ratio"])
+        self.assertIsNotNone(five["ci90_ratio"])
+        self.assertIsNotNone(six["ci95_ratio"])
+
+    def test_hl_interval_above_exact_limit_uses_normal_cut(self):
+        # n=40 distinct diffs: the exact table would be cubic to build, so
+        # the interval comes from the normal cut and must bracket the HL.
+        diffs = [index * 0.001 - 0.02 for index in range(40)]
+        analysis = paired_compare.paired_analysis(diffs)
+        ci95 = analysis["ci95_ratio"]
+        self.assertIsNotNone(ci95)
+        self.assertLessEqual(ci95[0], analysis["hl_ratio"])
+        self.assertLessEqual(analysis["hl_ratio"], ci95[1])
+        self.assertLess(ci95[0], ci95[1])
+
+    def test_hl_estimate_matches_independent_brute_force(self):
+        diffs = [0.03, -0.01, 0.005, 0.02, -0.04, 0.012]
+        pairwise = sorted(
+            (diffs[i] + diffs[j]) / 2.0
+            for i in range(len(diffs))
+            for j in range(i, len(diffs))
+        )
+        count = len(pairwise)
+        expected = (
+            pairwise[count // 2]
+            if count % 2
+            else (pairwise[count // 2 - 1] + pairwise[count // 2]) / 2.0
+        )
+        analysis = paired_compare.paired_analysis(diffs)
+        self.assertAlmostEqual(analysis["hl_ratio"], math.exp(expected))
+
+    def test_retry_once_recovers_and_counts_invalid_attempt(self):
+        candidate_calls = 0
+        failed_once = False
+
+        def runner(command):
+            nonlocal candidate_calls, failed_once
+            if command[0] == "candidate":
+                candidate_calls += 1
+                # Fail the first measured candidate run, not a warmup.
+                if candidate_calls > 2 and not failed_once:
+                    failed_once = True
+                    raise subprocess.CalledProcessError(3, command)
+                return 94.0
+            return 100.0
+
+        report = paired_compare.compare(
+            ["baseline"], ["candidate"], 6, runner, seed=7
+        )
+        self.assertEqual(report["invalid_attempts"], {"baseline": 0, "candidate": 1})
+        self.assertEqual(report["verdict"], "pass")
+
+    def test_seed_makes_round_order_reproducible(self):
+        sequences = []
+        for _ in range(2):
+            calls = []
+
+            def runner(command):
+                calls.append(command[0])
+                return 100.0
+
+            report = paired_compare.compare(
+                ["baseline"], ["candidate"], 6, runner, seed=99
+            )
+            sequences.append((list(calls), list(report["round_order"])))
+        self.assertEqual(sequences[0], sequences[1])
+
+    def test_nonpositive_duration_is_rejected(self):
+        def runner(command):
+            return 0.0 if command[0] == "candidate" else 100.0
+
+        with self.assertRaisesRegex(ValueError, "finite and positive"):
+            paired_compare.compare(["baseline"], ["candidate"], 6, runner, seed=7)
+
+    def test_plan_rounds_from_tight_pilot(self):
+        plan = paired_compare.plan_rounds([0.01, -0.005, 0.02], sims=200, seed=1)
+        self.assertFalse(plan["zero_variance"])
+        self.assertGreater(plan["sd_planning_log"], plan["sd_measured_log"])
+        self.assertIsNotNone(plan["rounds_recommended"])
+        self.assertGreaterEqual(plan["rounds_recommended"], 6)
+
+    def test_plan_rounds_two_value_pilot_uses_exact_chi2(self):
+        # df=1 boundary: the Wilson-Hilferty cubic collapses there, so the
+        # planner must use the exact percentile (factor ~16x, not ~30000x).
+        plan = paired_compare.plan_rounds([0.0, 0.02], sims=20, seed=1)
+        self.assertAlmostEqual(
+            plan["sd_planning_log"] / plan["sd_measured_log"],
+            math.sqrt(1.0 / 0.003932140028544284),
+            places=6,
+        )
+
+    def test_plan_rounds_flags_zero_variance_pilot(self):
+        plan = paired_compare.plan_rounds([0.01, 0.01, 0.01], sims=20)
+        self.assertTrue(plan["zero_variance"])
+        self.assertIsNone(plan["rounds_recommended"])
+
+    def test_plan_from_paired_report_file(self):
+        candidate_values = iter([99.0, 102.0, 101.0, 100.0, 103.0, 99.0])
+
+        def runner(command):
+            if command[0] == "baseline":
+                return 100.0
+            return next(candidate_values, 101.0)
+
+        report = paired_compare.compare(
+            ["baseline"], ["candidate"], 3, runner, seed=7
+        )
+        with tempfile.TemporaryDirectory(prefix="vtcode-paired-plan-") as directory:
+            path = Path(directory) / "pilot.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            plan = paired_compare._plan_from_report(str(path), sims=50, seed=1)
+        self.assertEqual(plan["pilot_rounds"], 3)
 
 
 if __name__ == "__main__":
