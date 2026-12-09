@@ -98,8 +98,9 @@ the ecosystem supports semver tiers: 7 days by default, 30 days for majors (cool
 to security updates). The contracts are pinned by `scripts/tests/test_dependabot_config.py`, which
 runs in the governance gates; do not relax a group without updating that test and this section.
 
-- **github-actions**: all action refs group into a single monthly PR (one `verify-lockfile` run
-  validates the batch, including `actions.lock`). Security updates stay individual so a compromised
+- **github-actions**: minor/patch action bumps group into a single monthly PR (one
+  `verify-lockfile` run validates the batch, including `actions.lock`); major bumps arrive as
+  individual PRs like every other ecosystem. Security updates stay individual so a compromised
   action is reviewed alone.
 - **cargo**: `minor-and-patch` (version) and `security-minor-and-patch` (security) catch-all groups
   carry only minor/patch bumps; a security fix that requires a major arrives on its own. Cargo has

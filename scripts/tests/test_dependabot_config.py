@@ -4,7 +4,8 @@
 Pins the strategy in docs/development/ci-cd.md so it cannot silently drift:
 
 - minor/patch updates are grouped; no catch-all group may swallow a major
-  bump (majors must arrive as individual PRs), for cargo and bun;
+  bump (majors must arrive as individual PRs) in any ecosystem, including
+  github-actions;
 - cargo security updates below major are grouped the same way;
 - github-actions version updates are grouped into one monthly PR;
 - every tracked package.json directory is covered by the bun entry
@@ -32,6 +33,14 @@ IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_|-]*[A-Za-z]$")
 
 def _scalar(value):
     return value.strip().strip('"').strip("'")
+
+
+def _flow_list(value):
+    """Parse a YAML flow list (`["a", "b"]`) or a single inline scalar."""
+    value = value.strip()
+    if value.startswith("[") and value.endswith("]"):
+        return [_scalar(item) for item in value[1:-1].split(",") if item.strip()]
+    return [_scalar(value)] if value else []
 
 
 def parse_updates(text):
@@ -78,7 +87,12 @@ def parse_updates(text):
                 current["directories"] = [_scalar(stripped.split(":", 1)[1])]
                 list_key = None
             elif key == "directories":
-                list_key = "directories"
+                inline = stripped.split(":", 1)[1].strip()
+                if inline:
+                    current["directories"] = _flow_list(inline)
+                    list_key = None
+                else:
+                    list_key = "directories"
             elif key == "groups":
                 list_key = None
             else:
@@ -102,7 +116,7 @@ def parse_updates(text):
             if key in ("patterns", "update-types"):
                 list_key = key
                 if value.strip():
-                    group[key].append(_scalar(value))
+                    group[key].extend(_flow_list(value))
             elif key == "applies-to":
                 group[key] = _scalar(value)
                 list_key = None
@@ -157,7 +171,7 @@ class DependabotConfigTests(unittest.TestCase):
         )
 
     def test_catch_all_groups_never_swallow_majors(self):
-        for ecosystem in ("cargo", "bun"):
+        for ecosystem in ("cargo", "bun", "github-actions"):
             entry = by_ecosystem(self.updates, ecosystem)
             for name, group in entry["groups"].items():
                 if "*" in group["patterns"]:
@@ -227,7 +241,19 @@ class DependabotConfigTests(unittest.TestCase):
                 f"{update['ecosystem']} default cooldown regressed below 7 days",
             )
             major = cooldown.get("semver-major-days")
-            if major is not None:
+            if update["ecosystem"] in ("cargo", "bun"):
+                # Both ecosystems support semver tiers (github-actions does
+                # not); deleting the tier must fail, not pass vacuously.
+                self.assertIsNotNone(
+                    major,
+                    f"{update['ecosystem']} must define semver-major-days",
+                )
+                self.assertGreaterEqual(
+                    major,
+                    30,
+                    f"{update['ecosystem']} major cooldown regressed below 30 days",
+                )
+            elif major is not None:
                 self.assertGreaterEqual(major, cooldown["default-days"])
 
     def test_group_identifiers_valid(self):

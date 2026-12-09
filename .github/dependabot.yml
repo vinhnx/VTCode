@@ -20,13 +20,17 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      # One monthly PR for all action refs (13 distinct actions): a single
-      # verify-lockfile run validates the whole batch. Security updates stay
-      # ungrouped (individual PRs) so a compromised action is reviewed alone.
+      # One monthly PR for minor/patch action bumps: a single verify-lockfile
+      # run validates the whole batch. Major action bumps and security updates
+      # stay ungrouped (individual PRs) so a breaking or compromised action is
+      # reviewed alone.
       actions:
         applies-to: version-updates
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # Maintain dependencies for Rust/Cargo
   - package-ecosystem: "cargo"
