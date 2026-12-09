@@ -89,6 +89,11 @@ pub struct ApprovalPattern {
     pub last_decision: Option<bool>,
     /// Most recent reason (if available)
     pub recent_reason: Option<String>,
+    /// Epoch seconds of the last recorded decision. `None` only for
+    /// patterns persisted before stamps existed; those are treated as
+    /// fresh at first load instead of expiring silently on upgrade.
+    #[serde(default)]
+    pub last_decision_at: Option<i64>,
 }
 
 impl ApprovalPattern {
@@ -105,6 +110,14 @@ impl ApprovalPattern {
     /// Check if this tool has high approval rate (>80%)
     pub fn has_high_approval_rate(&self) -> bool {
         self.approval_count() >= 3 && self.approval_rate() > 0.8
+    }
+
+    /// Whether the last decision is within the approval TTL at `now`.
+    /// Undated legacy patterns count as fresh (see the field doc).
+    #[must_use]
+    pub fn is_fresh(&self, now: i64) -> bool {
+        self.last_decision_at
+            .is_none_or(|stamp| stamp >= now.saturating_sub(crate::tool_policy::APPROVAL_CACHE_TTL_SECS))
     }
 
     /// Return approval count
@@ -132,10 +145,29 @@ fn merge_pattern_from_disk(local: &mut ApprovalPattern, disk: &ApprovalPattern) 
     if disk.recent_reason.is_some() {
         local.recent_reason = disk.recent_reason.clone();
     }
+    // Freshest stamp wins; `None` (legacy undated) sorts below any stamp.
+    if disk.last_decision_at.unwrap_or(i64::MIN) > local.last_decision_at.unwrap_or(i64::MIN) {
+        local.last_decision_at = disk.last_decision_at;
+    }
 }
 
-fn merge_pattern_map(local: &mut HashMap<String, ApprovalPattern>, disk_patterns: HashMap<String, ApprovalPattern>) {
-    for (key, disk) in disk_patterns {
+/// Drop patterns whose last decision is past the approval TTL at `now`.
+fn prune_stale_patterns(patterns: &mut HashMap<String, ApprovalPattern>, now: i64) {
+    patterns.retain(|_, pattern| pattern.is_fresh(now));
+}
+
+fn merge_pattern_map(
+    local: &mut HashMap<String, ApprovalPattern>,
+    disk_patterns: HashMap<String, ApprovalPattern>,
+    now: i64,
+) {
+    for (key, mut disk) in disk_patterns {
+        if !disk.is_fresh(now) {
+            continue;
+        }
+        if disk.last_decision_at.is_none() {
+            disk.last_decision_at = Some(now);
+        }
         local
             .entry(key)
             .and_modify(|local| merge_pattern_from_disk(local, &disk))
@@ -245,7 +277,7 @@ impl JustificationManager {
             .map_err(|e| anyhow::anyhow!("Failed to lock patterns: {e}"))?;
 
         for loaded in loaded_patterns {
-            merge_pattern_map(&mut patterns, loaded);
+            merge_pattern_map(&mut patterns, loaded, crate::tool_policy::epoch_secs_now());
         }
         drop(patterns);
 
@@ -282,6 +314,7 @@ impl JustificationManager {
                 deny_count: 0,
                 last_decision: None,
                 recent_reason: None,
+                last_decision_at: None,
             });
 
             if let Some(display_name) = display_name {
@@ -296,6 +329,7 @@ impl JustificationManager {
 
             pattern.last_decision = Some(approved);
             pattern.recent_reason = reason;
+            pattern.last_decision_at = Some(crate::tool_policy::epoch_secs_now());
             true
         } else {
             false
@@ -313,9 +347,11 @@ impl JustificationManager {
     /// process-shared file lock outside the mutex.
     fn persist_patterns(&self) -> Result<()> {
         let (patterns_file, mut patterns_snapshot) = self.current_patterns_snapshot()?;
+        let now = crate::tool_policy::epoch_secs_now();
+        prune_stale_patterns(&mut patterns_snapshot, now);
         VtCodePaths::with_private_file_lock(&patterns_file, || {
             if let PatternFileState::Valid(disk_patterns) = read_patterns_file(&patterns_file)? {
-                merge_pattern_map(&mut patterns_snapshot, disk_patterns);
+                merge_pattern_map(&mut patterns_snapshot, disk_patterns, now);
             }
             let content = serde_json::to_vec_pretty(&patterns_snapshot)?;
             VtCodePaths::write_private_file_atomic(&patterns_file, &content)
@@ -364,6 +400,38 @@ impl JustificationManager {
             pattern.approve_count + pattern.deny_count,
             pattern.approval_rate() * 100.0
         ))
+    }
+
+    /// Every learned pattern sorted by approval key, for management
+    /// surfaces that show what friction was traded away.
+    pub fn patterns_snapshot(&self) -> Vec<(String, ApprovalPattern)> {
+        let Ok(mut patterns) = self.patterns.lock() else {
+            return Vec::new();
+        };
+        prune_stale_patterns(&mut patterns, crate::tool_policy::epoch_secs_now());
+        let mut snapshot: Vec<(String, ApprovalPattern)> =
+            patterns.iter().map(|(key, pattern)| (key.clone(), pattern.clone())).collect();
+        snapshot.sort_by(|left, right| left.0.cmp(&right.0));
+        snapshot
+    }
+
+    /// Forget every learned pattern, in memory and on disk. Unlike
+    /// [`Self::persist_patterns`] this does not merge with the on-disk
+    /// file: an explicit clear must not resurrect merged entries.
+    pub fn clear_patterns(&self) -> Result<()> {
+        {
+            let mut patterns = self
+                .patterns
+                .lock()
+                .map_err(|e| anyhow::anyhow!("Failed to lock patterns: {e}"))?;
+            patterns.clear();
+        }
+        let patterns_file = self.cache_dir.join("approval_patterns.json");
+        VtCodePaths::with_private_file_lock(&patterns_file, || {
+            VtCodePaths::write_private_file_atomic(&patterns_file, b"{}")
+                .context("failed to clear approval patterns cache")?;
+            Ok(())
+        })
     }
 }
 
@@ -438,6 +506,7 @@ mod tests {
             deny_count: 1,
             last_decision: Some(true),
             recent_reason: None,
+            last_decision_at: None,
         };
 
         assert!((pattern.approval_rate() - 0.9).abs() < f32::EPSILON);
@@ -464,6 +533,92 @@ mod tests {
         assert_eq!(pattern.display_name.as_deref(), Some("Read File"));
 
         // Cleanup
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_pattern_freshness_uses_ttl_with_legacy_grace() {
+        let now = 100 * crate::tool_policy::APPROVAL_CACHE_TTL_SECS;
+        let mut pattern = ApprovalPattern {
+            tool_name: "read_file".to_owned(),
+            display_name: None,
+            approve_count: 9,
+            deny_count: 1,
+            last_decision: Some(true),
+            recent_reason: None,
+            last_decision_at: Some(now - crate::tool_policy::APPROVAL_CACHE_TTL_SECS - 1),
+        };
+        assert!(!pattern.is_fresh(now), "past-TTL patterns are stale");
+
+        pattern.last_decision_at = Some(now - crate::tool_policy::APPROVAL_CACHE_TTL_SECS);
+        assert!(pattern.is_fresh(now), "exactly-at-TTL patterns stay fresh");
+
+        pattern.last_decision_at = None;
+        assert!(pattern.is_fresh(now), "undated legacy patterns get one TTL of grace");
+    }
+
+    #[test]
+    fn test_merge_skips_stale_disk_patterns_and_stamps_legacy() {
+        let now = 100 * crate::tool_policy::APPROVAL_CACHE_TTL_SECS;
+        let mut local: HashMap<String, ApprovalPattern> = HashMap::new();
+        let mut disk: HashMap<String, ApprovalPattern> = HashMap::new();
+        disk.insert(
+            "stale".to_owned(),
+            ApprovalPattern {
+                tool_name: "stale".to_owned(),
+                display_name: None,
+                approve_count: 9,
+                deny_count: 0,
+                last_decision: Some(true),
+                recent_reason: None,
+                last_decision_at: Some(now - crate::tool_policy::APPROVAL_CACHE_TTL_SECS - 1),
+            },
+        );
+        disk.insert(
+            "legacy".to_owned(),
+            ApprovalPattern {
+                tool_name: "legacy".to_owned(),
+                display_name: None,
+                approve_count: 9,
+                deny_count: 0,
+                last_decision: Some(true),
+                recent_reason: None,
+                last_decision_at: None,
+            },
+        );
+
+        merge_pattern_map(&mut local, disk, now);
+
+        assert!(!local.contains_key("stale"), "stale disk patterns must not merge in");
+        let legacy = local.get("legacy").expect("undated legacy patterns merge in");
+        assert_eq!(legacy.last_decision_at, Some(now), "legacy patterns are stamped at merge");
+    }
+
+    #[test]
+    fn test_patterns_snapshot_prunes_stale_in_memory_entries() {
+        let temp_dir = std::env::temp_dir().join(format!("vtcode_test_snapshot_{}", std::process::id()));
+        let manager = JustificationManager::new(temp_dir.clone());
+        manager.record_decision("fresh", Some("Fresh"), true, None);
+        {
+            let mut patterns = manager.patterns.lock().expect("lock patterns");
+            patterns.insert(
+                "stale".to_owned(),
+                ApprovalPattern {
+                    tool_name: "stale".to_owned(),
+                    display_name: None,
+                    approve_count: 9,
+                    deny_count: 0,
+                    last_decision: Some(true),
+                    recent_reason: None,
+                    last_decision_at: Some(0),
+                },
+            );
+        }
+
+        let snapshot = manager.patterns_snapshot();
+        assert_eq!(snapshot.len(), 1, "stale in-memory patterns must not list as remembered: {snapshot:?}");
+        assert_eq!(snapshot[0].0, "fresh");
+
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 

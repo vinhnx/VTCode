@@ -68,6 +68,12 @@ pub struct ApprovalCacheConfig {
     /// Regex patterns matched against approval keys for advanced manual policy tuning
     #[serde(default)]
     pub regexes: IndexSet<String>,
+    /// Recorded epoch seconds per entry, keyed by the entry text across the
+    /// collections above. Entries persisted before stamps existed have no
+    /// stamp until the first prune stamps them as recorded then, so they
+    /// get one full TTL of grace instead of expiring silently on upgrade.
+    #[serde(default)]
+    pub recorded_at: IndexMap<String, i64>,
 }
 
 /// Maximum remembered approval entries per cache collection. Unbounded growth
@@ -76,7 +82,118 @@ pub struct ApprovalCacheConfig {
 /// insertions are dropped first so recent approvals survive.
 pub const APPROVAL_CACHE_MAX_ENTRIES: usize = 256;
 
+/// How long a remembered approval keeps bypassing prompts. Friction that
+/// was deliberately traded away is re-earned on a delay: after this TTL a
+/// pattern must be approved again before it bypasses.
+pub const APPROVAL_CACHE_TTL_SECS: i64 = 30 * 24 * 60 * 60;
+
+/// Which collection of [`ApprovalCacheConfig`] an entry belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ApprovalCacheKind {
+    /// Exact approval key (`allowed`).
+    Allowed,
+    /// Shell command prefix (`prefixes`).
+    Prefix,
+    /// Approval-key regex (`regexes`).
+    Regex,
+}
+
+/// One remembered approval with its recording time, for management surfaces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalCacheEntry {
+    pub kind: ApprovalCacheKind,
+    pub key: String,
+    /// Epoch seconds when recorded; `None` until a prune stamps the entry.
+    #[serde(default)]
+    pub recorded_at: Option<i64>,
+}
+
+/// Current Unix epoch seconds (0 if the system clock is before the epoch).
+#[must_use]
+pub fn epoch_secs_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs().min(i64::MAX as u64) as i64)
+        .unwrap_or(0)
+}
+
 impl ApprovalCacheConfig {
+    /// Clear every collection and stamp, the single clear owner for the cache.
+    pub fn clear(&mut self) {
+        self.allowed.clear();
+        self.prefixes.clear();
+        self.regexes.clear();
+        self.recorded_at.clear();
+    }
+
+    /// Record (or refresh) when `key` was approved.
+    pub fn stamp(&mut self, key: &str, now: i64) {
+        self.recorded_at.insert(key.to_owned(), now);
+    }
+
+    /// Drop entries recorded before `now - APPROVAL_CACHE_TTL_SECS`, stamp
+    /// undated legacy entries as recorded at `now`, and drop stamps whose
+    /// entry no longer exists. Returns `true` when anything changed.
+    pub fn prune_expired(&mut self, now: i64) -> bool {
+        let cutoff = now.saturating_sub(APPROVAL_CACHE_TTL_SECS);
+        let mut changed = false;
+        for collection in [&mut self.allowed, &mut self.prefixes, &mut self.regexes] {
+            let mut missing: Vec<String> = Vec::new();
+            for key in collection.iter() {
+                let Some(stamped_at) = self.recorded_at.get(key) else {
+                    missing.push(key.clone());
+                    continue;
+                };
+                if *stamped_at < cutoff {
+                    missing.push(key.clone());
+                }
+            }
+            // `missing` holds legacy-undated keys to stamp now; expired keys
+            // are removed below via retain against the cutoff.
+            for key in &missing {
+                if !self.recorded_at.contains_key(key) {
+                    self.recorded_at.insert(key.clone(), now);
+                    changed = true;
+                }
+            }
+            let before = collection.len();
+            collection.retain(|key| self.recorded_at.get(key).is_none_or(|stamped_at| *stamped_at >= cutoff));
+            changed |= collection.len() != before;
+        }
+        changed | self.drop_orphan_stamps()
+    }
+
+    /// Every entry across the collections, in collection order, with its
+    /// recorded stamp when one exists. The read model behind approval
+    /// management surfaces; `recorded_at` is `None` only for entries
+    /// persisted before stamps existed and not yet stamped by a prune.
+    #[must_use]
+    pub fn entries(&self) -> Vec<ApprovalCacheEntry> {
+        let mut entries = Vec::with_capacity(self.allowed.len() + self.prefixes.len() + self.regexes.len());
+        for (kind, collection) in [
+            (ApprovalCacheKind::Allowed, &self.allowed),
+            (ApprovalCacheKind::Prefix, &self.prefixes),
+            (ApprovalCacheKind::Regex, &self.regexes),
+        ] {
+            for key in collection {
+                entries.push(ApprovalCacheEntry {
+                    kind,
+                    key: key.clone(),
+                    recorded_at: self.recorded_at.get(key).copied(),
+                });
+            }
+        }
+        entries
+    }
+
+    /// Drop stamps whose entry is in none of the collections.
+    fn drop_orphan_stamps(&mut self) -> bool {
+        let before = self.recorded_at.len();
+        self.recorded_at
+            .retain(|key, _| self.allowed.contains(key) || self.prefixes.contains(key) || self.regexes.contains(key));
+        self.recorded_at.len() != before
+    }
+
     /// Drop the oldest entries so each collection stays within
     /// [`APPROVAL_CACHE_MAX_ENTRIES`]. Returns `true` when anything was trimmed.
     pub fn trim_to_budget(&mut self) -> bool {
@@ -87,7 +204,7 @@ impl ApprovalCacheConfig {
                 trimmed = true;
             }
         }
-        trimmed
+        trimmed | self.drop_orphan_stamps()
     }
 }
 

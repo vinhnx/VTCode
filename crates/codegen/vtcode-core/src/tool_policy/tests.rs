@@ -162,6 +162,79 @@ fn approval_cache_trim_drops_oldest_entries() {
     assert!(!cache.trim_to_budget());
 }
 
+#[test]
+fn approval_cache_prune_expired_drops_stale_and_stamps_legacy() {
+    let now = 100 * APPROVAL_CACHE_TTL_SECS;
+    let mut cache = ApprovalCacheConfig::default();
+    cache.allowed.insert("stale".to_owned());
+    cache.stamp("stale", now - APPROVAL_CACHE_TTL_SECS - 1);
+    cache.allowed.insert("boundary".to_owned());
+    cache.stamp("boundary", now - APPROVAL_CACHE_TTL_SECS);
+    cache.prefixes.insert("legacy-prefix".to_owned());
+    cache.recorded_at.insert("orphan".to_owned(), now);
+
+    assert!(cache.prune_expired(now));
+    assert!(!cache.allowed.contains("stale"), "past-TTL entries expire");
+    assert!(cache.allowed.contains("boundary"), "exactly-at-TTL entries survive");
+    assert!(cache.prefixes.contains("legacy-prefix"), "undated legacy entries get one TTL of grace");
+    assert_eq!(cache.recorded_at.get("legacy-prefix"), Some(&now), "legacy entries are stamped at prune");
+    assert!(!cache.recorded_at.contains_key("stale"), "expired stamps are dropped");
+    assert!(!cache.recorded_at.contains_key("orphan"), "orphan stamps are dropped");
+    assert!(!cache.prune_expired(now), "prune is idempotent at the same instant");
+}
+
+#[test]
+fn approval_cache_legacy_json_without_stamps_loads() {
+    let legacy = r#"{"allowed":["cargo test"],"prefixes":["cargo"],"regexes":[]}"#;
+    let cache: ApprovalCacheConfig = serde_json::from_str(legacy).expect("legacy cache without stamps");
+    assert!(cache.allowed.contains("cargo test"));
+    assert!(cache.prefixes.contains("cargo"));
+    assert!(cache.recorded_at.is_empty());
+}
+
+#[test]
+fn prune_approval_cache_expires_entries_in_a_running_process() {
+    let mut manager = ToolPolicyManager {
+        config_path: std::path::PathBuf::from("tool-policy.json"),
+        config: ToolPolicyConfig::default(),
+        permission_handler: None,
+        workspace_root: None,
+        private_storage: false,
+    };
+    let now = epoch_secs_now();
+    manager.config.approval_cache.allowed.insert("stale".to_owned());
+    manager.config.approval_cache.stamp("stale", now - APPROVAL_CACHE_TTL_SECS - 1);
+    manager.config.approval_cache.allowed.insert("fresh".to_owned());
+    manager.config.approval_cache.stamp("fresh", now);
+    // Without the prune the stale key would still bypass in this process;
+    // the check paths prune first (gateway), so expiry holds mid-session.
+    assert!(manager.prune_approval_cache());
+    assert!(!manager.has_approval_cache_key("stale"));
+    assert!(manager.has_approval_cache_key("fresh"));
+    assert!(!manager.prune_approval_cache(), "second prune at the same instant is a no-op");
+}
+
+#[tokio::test]
+async fn approval_cache_expired_key_no_longer_bypasses_after_reload() {
+    let dir = tempdir().unwrap();
+    let config_path = dir.path().join("tool-policy.json");
+    let mut manager = ToolPolicyManager::new_with_config_path(&config_path).await.expect("manager");
+
+    manager.add_approval_cache_key("cargo test").await.expect("persist approval");
+    assert!(manager.has_approval_cache_key("cargo test"));
+
+    // Backdate the stamp to the epoch so the entry is far past the TTL, then
+    // reload: the load-time prune must drop it before any bypass check.
+    manager.config.approval_cache.stamp("cargo test", 0);
+    manager.save_config().await.expect("save backdated config");
+
+    let reloaded = ToolPolicyManager::new_with_config_path(&config_path)
+        .await
+        .expect("reload manager");
+    assert!(!reloaded.has_approval_cache_key("cargo test"), "expired remembered approvals must not bypass");
+    assert!(reloaded.approval_cache_entries().is_empty(), "expired entries are pruned at load");
+}
+
 #[tokio::test]
 async fn approval_cache_persist_trims_to_budget() {
     let dir = tempdir().unwrap();

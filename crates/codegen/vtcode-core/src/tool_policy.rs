@@ -25,8 +25,8 @@ pub use self::alternative::{
 pub use self::manager::ToolPolicyManager;
 pub use self::mcp::{McpPolicyStore, McpProviderPolicy};
 pub use self::model::{
-    APPROVAL_CACHE_MAX_ENTRIES, ApprovalCacheConfig, PermissionPromptHandler, ToolConstraints, ToolExecutionDecision,
-    ToolPolicyConfig,
+    APPROVAL_CACHE_MAX_ENTRIES, APPROVAL_CACHE_TTL_SECS, ApprovalCacheConfig, ApprovalCacheEntry, ApprovalCacheKind,
+    PermissionPromptHandler, ToolConstraints, ToolExecutionDecision, ToolPolicyConfig, epoch_secs_now,
 };
 pub use self::shell_approval::{
     DEFAULT_APPROVAL_SCOPE_SIGNATURE, KNOWN_MUTATING_COMMANDS, MUTATING_OPTION_HINTS, SHELL_APPROVAL_SCOPE_MARKER,

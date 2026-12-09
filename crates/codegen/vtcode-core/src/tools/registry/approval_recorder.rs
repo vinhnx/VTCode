@@ -103,14 +103,24 @@ impl ApprovalRecorder {
         manager.get_pattern(approval_key)
     }
 
-    /// Check if a key has high approval rate from history
+    /// Check if a key has high approval rate from history within the TTL
     pub async fn has_high_approval_rate(&self, approval_key: &str) -> bool {
         let manager = self.manager.read().await;
         if let Some(pattern) = manager.get_pattern(approval_key) {
-            pattern.has_high_approval_rate()
+            pattern.has_high_approval_rate() && pattern.is_fresh(crate::tool_policy::epoch_secs_now())
         } else {
             false
         }
+    }
+
+    /// Every learned pattern sorted by key, for management surfaces.
+    pub async fn list_patterns(&self) -> Vec<(String, ApprovalPattern)> {
+        self.manager.read().await.patterns_snapshot()
+    }
+
+    /// Forget every learned pattern, in memory and on disk.
+    pub async fn clear_patterns(&self) -> Result<()> {
+        self.manager.read().await.clear_patterns()
     }
 
     /// Get learning summary for a learned approval key
@@ -147,7 +157,7 @@ impl ApprovalRecorder {
             );
         }
         if let Some(pattern) = manager.get_pattern(approval_key) {
-            pattern.has_high_approval_rate()
+            pattern.has_high_approval_rate() && pattern.is_fresh(crate::tool_policy::epoch_secs_now())
         } else {
             false
         }
@@ -162,7 +172,7 @@ impl ApprovalRecorder {
         let manager = self.manager.read().await;
         if let Some(pattern) = manager.get_pattern(approval_key) {
             let rate = pattern.approval_rate();
-            if pattern.approval_count() >= 5 {
+            if pattern.approval_count() >= 5 && pattern.is_fresh(crate::tool_policy::epoch_secs_now()) {
                 let display_name = pattern.display_name(fallback_display_name);
                 return Some(format!(
                     "You've approved {} {} times ({:.0}% approval rate)",
@@ -313,6 +323,7 @@ mod tests {
                 deny_count: 0,
                 last_decision: Some(true),
                 recent_reason: None,
+                last_decision_at: None,
             },
         );
         std::fs::write(
@@ -342,6 +353,7 @@ mod tests {
             deny_count: 0,
             last_decision: Some(true),
             recent_reason: None,
+            last_decision_at: None,
         };
         let mut canonical_patterns = HashMap::new();
         canonical_patterns.insert("run_command".to_owned(), pattern(1));
@@ -383,6 +395,7 @@ mod tests {
                 deny_count: 0,
                 last_decision: Some(true),
                 recent_reason: None,
+                last_decision_at: None,
             },
         );
         std::fs::write(
@@ -413,6 +426,7 @@ mod tests {
                 deny_count: 0,
                 last_decision: Some(true),
                 recent_reason: None,
+                last_decision_at: None,
             },
         );
         std::fs::write(
@@ -431,6 +445,57 @@ mod tests {
         recorder.reload().await;
         assert_eq!(recorder.get_approval_count("run_command").await, 3);
         assert!(recorder.has_high_approval_rate("run_command").await);
+    }
+
+    #[tokio::test]
+    async fn stale_high_rate_patterns_do_not_auto_approve() {
+        let temp_dir = temp_cache_dir();
+        let cache_dir = temp_dir.path().join("cache/approval");
+        std::fs::create_dir_all(&cache_dir).expect("canonical cache directory");
+
+        let mut patterns = HashMap::new();
+        patterns.insert(
+            "run_command".to_string(),
+            ApprovalPattern {
+                tool_name: "run_command".to_string(),
+                display_name: Some("Run Command".to_string()),
+                approve_count: 9,
+                deny_count: 0,
+                last_decision: Some(true),
+                recent_reason: None,
+                // Epoch 0 is far past any TTL measured from the real clock.
+                last_decision_at: Some(0),
+            },
+        );
+        std::fs::write(
+            cache_dir.join("approval_patterns.json"),
+            serde_json::to_vec(&patterns).expect("serialize patterns"),
+        )
+        .expect("write patterns");
+
+        let recorder = ApprovalRecorder::new(cache_dir);
+        assert!(!recorder.should_auto_approve("run_command").await, "stale patterns must not auto-approve");
+        assert!(recorder.list_patterns().await.is_empty(), "stale patterns are pruned at load");
+    }
+
+    #[tokio::test]
+    async fn clear_patterns_forgets_and_persists_empty() {
+        let temp_dir = temp_cache_dir();
+        let cache_dir = temp_dir.path().join("cache/approval");
+        let recorder = ApprovalRecorder::new(cache_dir.clone());
+        for _ in 0..3 {
+            recorder
+                .record_approval("run_command", Some("Run Command"), true, None)
+                .await
+                .unwrap();
+        }
+        assert_eq!(recorder.list_patterns().await.len(), 1);
+
+        recorder.clear_patterns().await.unwrap();
+        assert!(recorder.list_patterns().await.is_empty());
+
+        let reloaded = ApprovalRecorder::new(cache_dir);
+        assert!(reloaded.list_patterns().await.is_empty(), "clear must persist, not resurrect from disk");
     }
 
     #[tokio::test]

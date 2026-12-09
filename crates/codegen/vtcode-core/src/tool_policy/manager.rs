@@ -10,7 +10,8 @@ use super::ToolPolicy;
 use super::alternative::AlternativeToolPolicyConfig;
 use super::mcp::{McpPolicyStore, mcp_standard_logging, parse_mcp_policy_key};
 use super::model::{
-    ApprovalCacheConfig, PermissionPromptHandler, ToolConstraints, ToolExecutionDecision, ToolPolicyConfig,
+    ApprovalCacheConfig, ApprovalCacheEntry, PermissionPromptHandler, ToolConstraints, ToolExecutionDecision,
+    ToolPolicyConfig, epoch_secs_now,
 };
 use super::shell_approval::{
     derived_shell_approval_prefixes, shell_command_words_match_prefix, shell_words_lossy, split_shell_approval_entry,
@@ -174,6 +175,9 @@ impl ToolPolicyManager {
                 Ok(mut config) => {
                     Self::apply_auto_allow_defaults(&mut config);
                     Self::ensure_network_constraints(&mut config);
+                    // Expire remembered approvals past the TTL in memory;
+                    // the pruned state persists on the next save.
+                    let _ = config.approval_cache.prune_expired(epoch_secs_now());
                     Ok(config)
                 }
                 Err(parse_err) => {
@@ -605,9 +609,7 @@ impl ToolPolicyManager {
                 *policy = ToolPolicy::Prompt;
             }
         }
-        self.config.approval_cache.allowed.clear();
-        self.config.approval_cache.prefixes.clear();
-        self.config.approval_cache.regexes.clear();
+        self.config.approval_cache.clear();
         self.save_config().await
     }
 
@@ -643,9 +645,7 @@ impl ToolPolicyManager {
                 *policy = ToolPolicy::Deny;
             }
         }
-        self.config.approval_cache.allowed.clear();
-        self.config.approval_cache.prefixes.clear();
-        self.config.approval_cache.regexes.clear();
+        self.config.approval_cache.clear();
         self.save_config().await
     }
 
@@ -730,10 +730,20 @@ impl ToolPolicyManager {
     }
 
     /// Persist an explicit approval key for future prompts in this workspace.
+    /// Re-approving an already-remembered key refreshes its stamp, so the
+    /// TTL runs from the latest approval, not the first.
     pub async fn add_approval_cache_key(&mut self, approval_key: impl Into<String>) -> Result<()> {
-        if self.config.approval_cache.allowed.insert(approval_key.into()) {
-            self.config.approval_cache.trim_to_budget();
-            self.save_config().await?;
+        let key = approval_key.into();
+        let now = epoch_secs_now();
+        let inserted = self.config.approval_cache.allowed.insert(key.clone());
+        let restamped = self.config.approval_cache.recorded_at.get(&key) != Some(&now);
+        self.config.approval_cache.stamp(&key, now);
+        if inserted || restamped {
+            let pruned = self.config.approval_cache.prune_expired(now);
+            let trimmed = self.config.approval_cache.trim_to_budget();
+            if inserted || restamped || pruned || trimmed {
+                self.save_config().await?;
+            }
         }
         Ok(())
     }
@@ -745,31 +755,51 @@ impl ToolPolicyManager {
     /// "cargo check" as a segment prefix, so "cargo check --release" also matches.
     pub async fn add_approval_cache_key_with_segments(&mut self, approval_key: impl Into<String>) -> Result<()> {
         let key: String = approval_key.into();
+        let now = epoch_secs_now();
         let mut changed = false;
 
         // Add the exact key
         if self.config.approval_cache.allowed.insert(key.clone()) {
             changed = true;
         }
+        if self.config.approval_cache.recorded_at.get(&key) != Some(&now) {
+            changed = true;
+        }
+        self.config.approval_cache.stamp(&key, now);
 
         for prefix in derived_shell_approval_prefixes(&key) {
-            if self.config.approval_cache.prefixes.insert(prefix) {
+            if self.config.approval_cache.prefixes.insert(prefix.clone()) {
                 changed = true;
             }
+            if self.config.approval_cache.recorded_at.get(&prefix) != Some(&now) {
+                changed = true;
+            }
+            self.config.approval_cache.stamp(&prefix, now);
         }
 
         if changed {
-            self.config.approval_cache.trim_to_budget();
-            self.save_config().await?;
+            let pruned = self.config.approval_cache.prune_expired(now);
+            let trimmed = self.config.approval_cache.trim_to_budget();
+            if changed || pruned || trimmed {
+                self.save_config().await?;
+            }
         }
         Ok(())
     }
 
     /// Persist a shell prefix approval entry for future prompts in this workspace.
     pub async fn add_approval_cache_prefix(&mut self, prefix_entry: impl Into<String>) -> Result<()> {
-        if self.config.approval_cache.prefixes.insert(prefix_entry.into()) {
-            self.config.approval_cache.trim_to_budget();
-            self.save_config().await?;
+        let entry = prefix_entry.into();
+        let now = epoch_secs_now();
+        let inserted = self.config.approval_cache.prefixes.insert(entry.clone());
+        let restamped = self.config.approval_cache.recorded_at.get(&entry) != Some(&now);
+        self.config.approval_cache.stamp(&entry, now);
+        if inserted || restamped {
+            let pruned = self.config.approval_cache.prune_expired(now);
+            let trimmed = self.config.approval_cache.trim_to_budget();
+            if inserted || restamped || pruned || trimmed {
+                self.save_config().await?;
+            }
         }
         Ok(())
     }
@@ -785,15 +815,29 @@ impl ToolPolicyManager {
         })
     }
 
+    /// Every remembered approval across the cache collections, for
+    /// management surfaces that let the user inspect what friction was
+    /// traded away.
+    pub fn approval_cache_entries(&self) -> Vec<ApprovalCacheEntry> {
+        self.config.approval_cache.entries()
+    }
+
+    /// Drop remembered approvals past the TTL. Called on the check paths
+    /// (not only load/record) so a long-lived process cannot keep
+    /// bypassing prompts on approvals that expired while it ran; the
+    /// pruned state persists on the next save.
+    pub fn prune_approval_cache(&mut self) -> bool {
+        self.config.approval_cache.prune_expired(epoch_secs_now())
+    }
+
     /// Remove all persisted approval cache entries.
     pub async fn clear_approval_cache(&mut self) -> Result<()> {
         if !self.config.approval_cache.allowed.is_empty()
             || !self.config.approval_cache.prefixes.is_empty()
             || !self.config.approval_cache.regexes.is_empty()
+            || !self.config.approval_cache.recorded_at.is_empty()
         {
-            self.config.approval_cache.allowed.clear();
-            self.config.approval_cache.prefixes.clear();
-            self.config.approval_cache.regexes.clear();
+            self.config.approval_cache.clear();
             self.save_config().await?;
         }
         Ok(())
