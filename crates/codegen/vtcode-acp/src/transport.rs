@@ -179,6 +179,22 @@ impl StdioTransport {
     /// Returns [`AcpError::Timeout`] if the peer does not reply in time, or
     /// [`AcpError::Internal`] if the transport is shut down.
     pub async fn call(&self, method: &str, params: Value) -> AcpResult<Value> {
+        self.call_with_timeout(method, params, Some(self.rpc_timeout)).await
+    }
+
+    /// Send a JSON-RPC request with a per-call deadline.
+    ///
+    /// `None` waits until the peer replies or the transport fails: use it only
+    /// for requests whose reply marks the end of open-ended work (an ACP
+    /// `session/prompt` replies when the whole turn finishes). Stdout EOF and
+    /// read failures still resolve the call with an error, and dropping the
+    /// returned future removes the pending entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AcpError::Timeout`] when a deadline is set and elapses, or
+    /// [`AcpError::Internal`] if the transport is shut down.
+    pub async fn call_with_timeout(&self, method: &str, params: Value, deadline: Option<Duration>) -> AcpResult<Value> {
         let id = self.request_counter.fetch_add(1, Ordering::Relaxed);
         let id_value = Value::from(id);
         let pending_key = response_id_key(&id_value);
@@ -200,9 +216,13 @@ impl StdioTransport {
         maybe_strip_jsonrpc_field(&mut payload, self.options);
         self.send_raw(payload)?;
 
-        timeout(self.rpc_timeout, rx)
-            .await
-            .map_err(|_err| AcpError::Timeout(format!("{method} timed out")))?
+        let response = match deadline {
+            Some(deadline) => timeout(deadline, rx)
+                .await
+                .map_err(|_err| AcpError::Timeout(format!("{method} timed out")))?,
+            None => rx.await,
+        };
+        response
             .map_err(|_err| AcpError::Internal(format!("{method} response channel closed")))
             .and_then(|r| r)
     }
@@ -640,6 +660,22 @@ mod tests {
         assert!(matches!(result, Err(AcpError::Timeout(_))));
         drop(rx.recv().await);
         assert!(transport.pending.lock().unwrap_or_else(|error| error.into_inner()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn call_without_deadline_outlives_rpc_timeout_until_pending_fails() {
+        let (tx, mut rx) = mpsc::channel(WRITE_CHANNEL_CAPACITY);
+        let transport = Arc::new(StdioTransport::new_for_testing(tx, Duration::from_millis(1)));
+        let caller = Arc::clone(&transport);
+        let call = tokio::spawn(async move { caller.call_with_timeout("session/prompt", Value::Null, None).await });
+
+        drop(rx.recv().await);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!call.is_finished(), "an unbounded call must not use rpc_timeout");
+
+        fail_pending_calls(&transport.pending, "stdio transport stdout reached EOF");
+        let result = call.await.expect("call task");
+        assert_eq!(result.unwrap_err().to_string(), "Internal error: stdio transport stdout reached EOF");
     }
 
     #[tokio::test]

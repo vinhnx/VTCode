@@ -12079,6 +12079,7 @@ dependencies = [
 name = "vtcode"
 version = "0.189.0"
 dependencies = [
+ "agent-client-protocol",
  "anstyle",
  "anyhow",
  "assert_cmd",

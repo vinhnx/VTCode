@@ -53,6 +53,7 @@ use vtcode_ui::tui::panic_hook;
 mod agent;
 mod cli; // local CLI handlers in src/cli // agent runloops (single-agent only)
 mod codex_app_server;
+mod external_acp;
 mod main_helpers;
 mod process_hardening;
 pub(crate) mod startup;

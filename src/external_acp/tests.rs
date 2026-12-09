@@ -1,0 +1,280 @@
+//! Process-level tests: a real child speaking ACP over stdio through the
+//! transport, router, client and mapper together. The agent is
+//! `tests/fixtures/acp_external/fake_agent.py`; tests skip when `python3` is
+//! unavailable, matching the MCP process tests in `vtcode-core`.
+
+use std::ffi::OsString;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use agent_client_protocol::v1::schema::{
+    ContentBlock, PermissionOptionId, RequestPermissionRequest, StopReason, TextContent,
+};
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use tokio::sync::Notify;
+use vtcode_commons::provider::ExternalAcpPresetId;
+use vtcode_core::exec::events::{PermissionDecision, ThreadEvent, ThreadItemDetails, ToolCallStatus};
+
+use super::client::{ExternalAcpClient, SessionRoots};
+use super::connection::{AcpConnection, AgentLaunch, StdioConnection, spawn_agent};
+use super::events::SessionUpdateMapper;
+use super::permissions::{PermissionGate, PermissionVerdict, ResolvedPermission};
+use super::preset::PresetSpec;
+use super::router::{ClientHandler, spawn_router};
+use super::test_support::fixture_path;
+
+const DEADLINE: Duration = Duration::from_secs(20);
+
+struct TestHandler {
+    verdict: Option<PermissionVerdict>,
+    mapper: Mutex<SessionUpdateMapper>,
+    events: Mutex<Vec<ThreadEvent>>,
+    decisions: Mutex<Vec<PermissionDecision>>,
+    permission_asked: Notify,
+}
+
+impl TestHandler {
+    fn new(verdict: Option<PermissionVerdict>) -> Arc<Self> {
+        Arc::new(Self {
+            verdict,
+            mapper: Mutex::new(SessionUpdateMapper::default()),
+            events: Mutex::new(Vec::new()),
+            decisions: Mutex::new(Vec::new()),
+            permission_asked: Notify::new(),
+        })
+    }
+
+    fn finish_turn(&self, succeeded: bool) -> Vec<ThreadEvent> {
+        let tail = self.mapper.lock().expect("mapper").finish_turn(succeeded);
+        let mut events = self.events.lock().expect("events");
+        events.extend(tail);
+        events.clone()
+    }
+}
+
+#[async_trait]
+impl ClientHandler for TestHandler {
+    fn session_update(&self, _session_id: &str, update: Value) {
+        let mapped = self.mapper.lock().expect("mapper").apply(update);
+        self.events.lock().expect("events").extend(mapped);
+    }
+
+    async fn request_permission(&self, _request: &RequestPermissionRequest) -> PermissionVerdict {
+        self.permission_asked.notify_one();
+        match &self.verdict {
+            Some(verdict) => verdict.clone(),
+            None => std::future::pending().await,
+        }
+    }
+
+    fn permission_resolved(&self, _request: &RequestPermissionRequest, resolved: &ResolvedPermission) {
+        self.decisions.lock().expect("decisions").push(resolved.decision);
+    }
+}
+
+async fn python_available() -> bool {
+    tokio::process::Command::new("python3")
+        .arg("--version")
+        .output()
+        .await
+        .is_ok_and(|output| output.status.success())
+}
+
+fn launch_fake_agent(
+    extra_env: &[(&str, &str)],
+) -> (Arc<StdioConnection>, tokio::sync::mpsc::UnboundedReceiver<super::connection::Incoming>) {
+    let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
+    let mut parent: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(name, _)| name == "PATH").collect();
+    parent.extend(
+        extra_env
+            .iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+    );
+    let script = fixture_path("fake_agent.py").to_string_lossy().into_owned();
+    let args = vec!["-I".to_string(), script];
+    let transport = spawn_agent(AgentLaunch {
+        command: "python3",
+        args: &args,
+        cwd: Path::new(env!("CARGO_MANIFEST_DIR")),
+        env: preset.child_env(parent),
+        rpc_timeout: DEADLINE,
+    })
+    .expect("spawn fake agent");
+    StdioConnection::attach(transport)
+}
+
+async fn start_session(handler: Arc<TestHandler>) -> (ExternalAcpClient, String) {
+    let (connection, incoming) = launch_fake_agent(&[]);
+    let connection: Arc<dyn AcpConnection> = connection;
+    let gate = Arc::new(PermissionGate::default());
+    drop(spawn_router(incoming, Arc::clone(&connection), handler, Arc::clone(&gate)));
+    let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
+    let client = ExternalAcpClient::initialize(connection, preset, gate, DEADLINE)
+        .await
+        .expect("initialize");
+    let roots = SessionRoots {
+        cwd: env!("CARGO_MANIFEST_DIR").into(),
+        additional_directories: Vec::new(),
+        mcp_servers: Vec::new(),
+    };
+    let session = client.new_session(&roots, DEADLINE).await.expect("session/new");
+    (client, session.session_id.to_string())
+}
+
+fn text_prompt(text: &str) -> Vec<ContentBlock> {
+    vec![ContentBlock::Text(TextContent::new(text))]
+}
+
+fn tool_status(events: &[ThreadEvent]) -> Option<ToolCallStatus> {
+    events.iter().rev().find_map(|event| match event {
+        ThreadEvent::ItemCompleted(completed) => match &completed.item.details {
+            ThreadItemDetails::ToolInvocation(invocation) => Some(invocation.status.clone()),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+fn completed_texts(events: &[ThreadEvent]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ItemCompleted(completed) => match &completed.item.details {
+                ThreadItemDetails::AgentMessage(message) => Some(message.text.clone()),
+                ThreadItemDetails::ToolOutput(output) => Some(output.output.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn external_acp_process_allowed_turn_runs_tool_and_streams_text() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP process test");
+        return;
+    }
+    let handler = TestHandler::new(Some(PermissionVerdict::Selected(PermissionOptionId::new("allow"))));
+    let (client, session_id) = start_session(Arc::clone(&handler)).await;
+
+    let response = tokio::time::timeout(DEADLINE, client.prompt(&session_id, text_prompt("create notes")))
+        .await
+        .expect("turn finished")
+        .expect("prompt");
+    assert_eq!(response.stop_reason, StopReason::EndTurn);
+
+    let events = handler.finish_turn(true);
+    assert_eq!(*handler.decisions.lock().expect("decisions"), [PermissionDecision::Allow]);
+    assert_eq!(tool_status(&events), Some(ToolCallStatus::Completed));
+    // "Working" closes when the tool starts, the tool reports "created", and
+    // the trailing " done" chunk is a new message closed at turn end. The
+    // unknown `future_widget` update in between is skipped.
+    assert_eq!(completed_texts(&events), ["Working", "created", " done"]);
+    client.close_session(&session_id, DEADLINE).await.expect("session/close");
+}
+
+#[tokio::test]
+async fn external_acp_process_cancel_answers_pending_permission_and_fails_tool() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP process test");
+        return;
+    }
+    let handler = TestHandler::new(None);
+    let (client, session_id) = start_session(Arc::clone(&handler)).await;
+    let client = Arc::new(client);
+
+    let turn = {
+        let client = Arc::clone(&client);
+        let session_id = session_id.clone();
+        tokio::spawn(async move { client.prompt(&session_id, text_prompt("create notes")).await })
+    };
+    tokio::time::timeout(DEADLINE, handler.permission_asked.notified())
+        .await
+        .expect("permission requested");
+    client.cancel(&session_id).expect("cancel");
+
+    let response = tokio::time::timeout(DEADLINE, turn)
+        .await
+        .expect("turn finished")
+        .expect("join")
+        .expect("prompt");
+    assert_eq!(response.stop_reason, StopReason::Cancelled);
+    let events = handler.finish_turn(false);
+    assert_eq!(*handler.decisions.lock().expect("decisions"), [PermissionDecision::Cancelled]);
+    assert_eq!(tool_status(&events), Some(ToolCallStatus::Failed));
+    assert_eq!(completed_texts(&events), ["Working", "denied"]);
+}
+
+#[tokio::test]
+async fn external_acp_process_child_env_is_scrubbed_to_the_preset_allowlist() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP process test");
+        return;
+    }
+    let (connection, _incoming) = launch_fake_agent(&[
+        ("OPENAI_API_KEY", "sk-should-not-leak"),
+        ("NODE_OPTIONS", "--require /tmp/evil.js"),
+        ("GEMINI_API_KEY", "declared-for-antigravity"),
+    ]);
+    let reply = connection
+        .call("initialize", json!({"protocolVersion": 1}), Some(DEADLINE))
+        .await
+        .expect("initialize");
+    let names: Vec<&str> = reply["_meta"]["envNames"]
+        .as_array()
+        .expect("env names")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(names.contains(&"GEMINI_API_KEY"), "{names:?}");
+    assert!(!names.contains(&"OPENAI_API_KEY"), "{names:?}");
+    assert!(!names.contains(&"NODE_OPTIONS"), "{names:?}");
+}
+
+#[tokio::test]
+async fn external_acp_process_rejects_an_agent_speaking_another_protocol_version() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP process test");
+        return;
+    }
+    // The version override reaches the child only because the test builds the
+    // environment list itself; `FAKE_ACP_PROTOCOL_VERSION` is not allowlisted.
+    let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
+    let mut env = preset.child_env(std::env::vars_os().filter(|(name, _)| name == "PATH"));
+    env.push(("FAKE_ACP_PROTOCOL_VERSION".into(), "2".into()));
+    let script = fixture_path("fake_agent.py").to_string_lossy().into_owned();
+    let args = vec!["-I".to_string(), script];
+    let transport = spawn_agent(AgentLaunch {
+        command: "python3",
+        args: &args,
+        cwd: Path::new(env!("CARGO_MANIFEST_DIR")),
+        env,
+        rpc_timeout: DEADLINE,
+    })
+    .expect("spawn fake agent");
+    let (connection, _incoming) = StdioConnection::attach(transport);
+    let result = ExternalAcpClient::initialize(connection, preset, Arc::new(PermissionGate::default()), DEADLINE).await;
+    let error = result.err().expect("version 2 rejected");
+    assert!(error.to_string().contains("supports only version 1"), "{error:#}");
+}
+
+#[test]
+fn external_acp_spawn_reports_missing_binary_with_config_guidance() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let _guard = runtime.enter();
+    let error = spawn_agent(AgentLaunch {
+        command: "vtcode-no-such-acp-agent-binary",
+        args: &[],
+        cwd: Path::new(env!("CARGO_MANIFEST_DIR")),
+        env: Vec::new(),
+        rpc_timeout: DEADLINE,
+    })
+    .expect_err("missing binary");
+    assert!(error.to_string().contains("agent.external_acp.command"), "{error:#}");
+}

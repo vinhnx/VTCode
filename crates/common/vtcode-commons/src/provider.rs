@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
+mod external_acp;
+pub use external_acp::ExternalAcpPresetId;
+
 /// Legacy config provider id for the Codex app-server path.
 ///
 /// This is intentionally not a [`Provider`] variant: it selects an auth and

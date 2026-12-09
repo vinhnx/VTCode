@@ -1,0 +1,107 @@
+"""Scripted ACP v1 agent for VT Code's external ACP process tests.
+
+Speaks newline-delimited JSON-RPC on stdio. One prompt turn streams a text
+chunk, an unknown future update, a tool call, then asks permission with a
+string request id. An allowed call completes; a rejected or cancelled call
+fails. A `session/cancel` while permission is pending ends the turn with
+`stopReason: cancelled`. The initialize reply lists the agent's environment
+variable names (never values) under `_meta` so tests can audit the scrub.
+"""
+import json
+import os
+import sys
+import threading
+
+lock = threading.Lock()
+pending = {}
+cancelled = threading.Event()
+
+
+def send(message):
+    message["jsonrpc"] = "2.0"
+    with lock:
+        sys.stdout.write(json.dumps(message) + "\n")
+        sys.stdout.flush()
+
+
+def update(session_id, body):
+    send({"method": "session/update", "params": {"sessionId": session_id, "update": body}})
+
+
+def ask_permission(session_id):
+    waiter = threading.Event()
+    pending["perm-1"] = {"event": waiter}
+    send({
+        "id": "perm-1",
+        "method": "session/request_permission",
+        "params": {
+            "sessionId": session_id,
+            "toolCall": {"toolCallId": "call-1", "title": "touch notes.txt", "kind": "edit", "status": "pending"},
+            "options": [
+                {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                {"optionId": "deny", "name": "Deny", "kind": "reject_once"},
+            ],
+        },
+    })
+    waiter.wait(30)
+    return pending.pop("perm-1").get("result")
+
+
+def run_prompt(request_id, params):
+    session_id = params["sessionId"]
+    cancelled.clear()
+    update(session_id, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Working"}})
+    update(session_id, {"sessionUpdate": "future_widget", "payload": {"x": 1}})
+    update(session_id, {
+        "sessionUpdate": "tool_call", "toolCallId": "call-1", "title": "touch notes.txt",
+        "kind": "edit", "status": "pending", "rawInput": {"path": "notes.txt"},
+    })
+    result = ask_permission(session_id) or {}
+    outcome = result.get("outcome", {})
+    allowed = outcome.get("outcome") == "selected" and outcome.get("optionId") == "allow"
+    update(session_id, {
+        "sessionUpdate": "tool_call_update", "toolCallId": "call-1",
+        "status": "completed" if allowed else "failed",
+        "content": [{"type": "content", "content": {"type": "text", "text": "created" if allowed else "denied"}}],
+    })
+    if cancelled.is_set():
+        send({"id": request_id, "result": {"stopReason": "cancelled"}})
+        return
+    update(session_id, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " done"}})
+    send({"id": request_id, "result": {"stopReason": "end_turn"}})
+
+
+def handle(message):
+    method = message.get("method")
+    request_id = message.get("id")
+    params = message.get("params") or {}
+    if method is None:
+        entry = pending.get(request_id)
+        if entry is not None:
+            entry["result"] = message.get("result")
+            entry["event"].set()
+        return
+    if method == "initialize":
+        send({"id": request_id, "result": {
+            "protocolVersion": int(os.environ.get("FAKE_ACP_PROTOCOL_VERSION", "1")),
+            "agentCapabilities": {"loadSession": False, "sessionCapabilities": {"close": {}}},
+            "agentInfo": {"name": "fake-acp-agent", "version": "0.0.1"},
+            "authMethods": [],
+            "_meta": {"envNames": sorted(os.environ)},
+        }})
+    elif method == "session/new":
+        send({"id": request_id, "result": {"sessionId": "fake-session-1"}})
+    elif method == "session/prompt":
+        threading.Thread(target=run_prompt, args=(request_id, params), daemon=True).start()
+    elif method == "session/cancel":
+        cancelled.set()
+    elif method == "session/close":
+        send({"id": request_id, "result": {}})
+    elif request_id is not None:
+        send({"id": request_id, "error": {"code": -32601, "message": "unknown method " + method}})
+
+
+for line in sys.stdin:
+    line = line.strip()
+    if line:
+        handle(json.loads(line))
