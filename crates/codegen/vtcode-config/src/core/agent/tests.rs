@@ -24,6 +24,22 @@ fn test_tracker_continuation_defaults_and_deserializes() {
 }
 
 #[test]
+fn test_goal_continuation_limits_default_and_deserialize() {
+    let defaults = TrackerContinuationConfig::default();
+    assert_eq!(defaults.goal_turns, 12);
+    assert_eq!(defaults.goal_stall_turns, 3);
+    let parsed: AgentHarnessConfig =
+        toml::from_str("[continuation]\ngoal_turns = 4\ngoal_stall_turns = 0").expect("valid harness config");
+    assert_eq!(parsed.continuation.goal_turns, 4);
+    assert_eq!(parsed.continuation.goal_stall_turns, 0);
+    // Goal limits are independent of the tracker cap.
+    assert_eq!(parsed.continuation.cross_turn_turns, 32);
+    let fallback: AgentHarnessConfig = toml::from_str("[continuation]\ncross_turn_turns = 5").expect("partial");
+    assert_eq!(fallback.continuation.goal_turns, 12);
+    assert_eq!(fallback.continuation.goal_stall_turns, 3);
+}
+
+#[test]
 fn test_harness_config_continuation_policy_deserializes_with_fallback() {
     let parsed: AgentHarnessConfig = toml::from_str("continuation_policy = \"all\"").expect("valid harness config");
     assert_eq!(parsed.continuation_policy, ContinuationPolicy::All);

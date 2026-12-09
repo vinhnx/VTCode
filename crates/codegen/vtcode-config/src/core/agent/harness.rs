@@ -199,6 +199,18 @@ pub struct TrackerContinuationConfig {
     /// Default: 32.
     #[serde(default = "default_tracker_cross_turn_turns")]
     pub cross_turn_turns: u8,
+    /// Automatic `/goal` continuation turns per activation. Every automatic
+    /// turn admitted while a goal is active (goal, tracker, or plan
+    /// continuation) charges this allowance. When it is spent the goal pauses
+    /// and `/goal resume` grants a fresh allowance. `0` disables goal
+    /// auto-continue. Default: 12.
+    #[serde(default = "default_goal_turns")]
+    pub goal_turns: u8,
+    /// Consecutive automatic goal turns that may end with the same remaining
+    /// work (normalized last paragraph of the final response) before the goal
+    /// pauses as stalled. `0` disables stall detection. Default: 3.
+    #[serde(default = "default_goal_stall_turns")]
+    pub goal_stall_turns: u8,
 }
 
 impl Default for TrackerContinuationConfig {
@@ -206,6 +218,8 @@ impl Default for TrackerContinuationConfig {
         Self {
             auto_continue_tracker: default_tracker_auto_continue(),
             cross_turn_turns: default_tracker_cross_turn_turns(),
+            goal_turns: default_goal_turns(),
+            goal_stall_turns: default_goal_stall_turns(),
         }
     }
 }
@@ -218,6 +232,16 @@ const fn default_tracker_auto_continue() -> bool {
 #[inline]
 const fn default_tracker_cross_turn_turns() -> u8 {
     32
+}
+
+#[inline]
+const fn default_goal_turns() -> u8 {
+    12
+}
+
+#[inline]
+const fn default_goal_stall_turns() -> u8 {
+    3
 }
 /// Completion verification and bounded corrective recovery.
 ///

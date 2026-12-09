@@ -72,6 +72,7 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
             CoreCommand::SetSubprocessEntries { entries: entries.clone() }
         }
         InlineCommand::SetSubagentPreview { text } => CoreCommand::SetSubagentPreview { text: text.clone() },
+        InlineCommand::SetGoalTracker(row) => CoreCommand::SetGoalTracker(row.clone()),
         InlineCommand::SetLocalAgents { .. } => return None,
         InlineCommand::SetSubagentTranscript { .. } => return None,
         InlineCommand::SetActivePlan { .. } => return None,

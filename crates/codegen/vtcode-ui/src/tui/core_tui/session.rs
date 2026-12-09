@@ -23,12 +23,13 @@ use super::{
     },
 };
 use crate::tui::config::constants::ui;
-use crate::tui::core_tui::types::{ActivePlanEntry, LocalAgentEntry};
+use crate::tui::core_tui::types::{ActivePlanEntry, GoalTrackerRow, LocalAgentEntry};
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::tui::widgets::SessionWidget;
 
 mod diagnostics;
 mod frame_layout;
+mod goal_tracker;
 mod header;
 mod impl_events;
 mod impl_init;
@@ -338,6 +339,7 @@ pub struct Session {
     local_agents_drawer_visible: bool,
     subprocess_entries: Vec<String>,
     subagent_preview: Option<String>,
+    goal_tracker: Option<GoalTrackerRow>,
     queue_overlay_cache: Option<QueueOverlay>,
     queue_overlay_version: u64,
     active_overlay: Option<ActiveOverlay>,

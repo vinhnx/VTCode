@@ -23,11 +23,17 @@ use super::{SlashCommandContext, SlashCommandControl};
 /// Shareable handle to the session's loop-lived goal tracker.
 pub(crate) type SharedGoalTracker = Arc<Mutex<GoalTracker>>;
 
-/// Completion contract taught to the model in every goal (re)start prompt:
-/// the `GOAL ACHIEVED:` first-line sentinel the turn-boundary gate accepts.
-/// Shared by `Set`, `Resume`, and the auto-continue follow-up so all three
-/// teach one vocabulary.
-pub(crate) const GOAL_COMPLETION_CONTRACT: &str = "If the goal is fully achieved and verified against current evidence, end your turn without further tool calls and with a final message whose first line is exactly \"GOAL ACHIEVED:\" followed by a one-line summary.";
+/// First-line sentinel that completes the goal at the turn boundary.
+pub(crate) const GOAL_ACHIEVED_MARKER: &str = "GOAL ACHIEVED:";
+/// First-line sentinel that blocks the goal (needs a human, an external
+/// system, or a user decision) at the turn boundary.
+pub(crate) const GOAL_BLOCKED_MARKER: &str = "GOAL BLOCKED:";
+/// Stop contract taught to the model in every goal (re)start prompt: the
+/// [`GOAL_ACHIEVED_MARKER`] and [`GOAL_BLOCKED_MARKER`] first-line sentinels
+/// the turn-boundary gate accepts. Shared by `Set`, `Resume`, and the
+/// auto-continue follow-up so all three teach one vocabulary. Open-ended
+/// objectives must still end: "no further high-value work" counts as achieved.
+pub(crate) const GOAL_COMPLETION_CONTRACT: &str = "If the goal is fully achieved and verified against current evidence, or an open-ended objective has no further high-value work left, end your turn without further tool calls and with a final message whose first line is exactly \"GOAL ACHIEVED:\" followed by a one-line summary. If the remaining work needs a human, an external system, or a user decision, end your turn with a final message whose first line is exactly \"GOAL BLOCKED:\" followed by what is needed; do not keep reporting the same remaining work.";
 const GOAL_ACTIVATION_LABEL: &str = "\n\nGoal activation ID: ";
 pub(crate) const GOAL_CONFIRM_REPLACE_ACTION: &str = "goal:confirm-replace";
 pub(crate) const GOAL_CANCEL_REPLACE_ACTION: &str = "goal:cancel-replace";
@@ -96,7 +102,6 @@ pub(crate) fn apply_goal_command(
                 None,
                 session_tokens,
                 chrono::Utc::now().to_rfc3339(),
-                None,
             );
             let mut lines = if replaced {
                 vec![(MessageStyle::Info, "Replaced previous goal.".to_string())]
@@ -617,7 +622,7 @@ mod tests {
         let (_dir, mut tracker) = test_tracker();
         assert_eq!(goal_indicator_line(&tracker), None);
 
-        tracker.create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+        tracker.create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into());
         let active = goal_indicator_line(&tracker).expect("active goal shows");
         assert!(active.starts_with("[i] Pursuing goal: Ship it ("), "{active}");
         assert!(active.ends_with(")"), "{active}");
@@ -722,14 +727,10 @@ mod tests {
     async fn session_end_pauses_active_goal_persists_and_emits() {
         let dir = tempfile::tempdir().unwrap();
         let tracker: SharedGoalTracker = Arc::new(Mutex::new(GoalTracker::new(dir.path().join("session-1"))));
-        tracker.lock().await.create_goal(
-            "goal-1".into(),
-            "Ship it".into(),
-            None,
-            0,
-            "2026-01-01T00:00:00Z".into(),
-            None,
-        );
+        tracker
+            .lock()
+            .await
+            .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into());
         let events_path = dir.path().join("events.jsonl");
         let emitter = HarnessEventEmitter::new(events_path.clone()).unwrap();
 
@@ -751,14 +752,10 @@ mod tests {
         let tracker: SharedGoalTracker = Arc::new(Mutex::new(GoalTracker::new(dir.path().join("session-1"))));
         assert!(!pause_goal_at_session_end(&tracker, 0, None), "no goal must no-op");
 
-        tracker.lock().await.create_goal(
-            "goal-1".into(),
-            "Ship it".into(),
-            None,
-            0,
-            "2026-01-01T00:00:00Z".into(),
-            None,
-        );
+        tracker
+            .lock()
+            .await
+            .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into());
         {
             let _held = tracker.lock().await;
             assert!(!pause_goal_at_session_end(&tracker, 0, None), "contended lock must fail closed");

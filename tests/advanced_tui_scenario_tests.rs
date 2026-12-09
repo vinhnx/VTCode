@@ -51,6 +51,7 @@ fn inline_command_variant_name(command: &InlineCommand) -> &'static str {
         InlineCommand::SetQueuedInputs { .. } => "SetQueuedInputs",
         InlineCommand::SetSubprocessEntries { .. } => "SetSubprocessEntries",
         InlineCommand::SetSubagentPreview { .. } => "SetSubagentPreview",
+        InlineCommand::SetGoalTracker(_) => "SetGoalTracker",
         InlineCommand::SetLocalAgents { .. } => "SetLocalAgents",
         InlineCommand::SetSubagentTranscript { .. } => "SetSubagentTranscript",
         InlineCommand::SetActivePlan { .. } => "SetActivePlan",

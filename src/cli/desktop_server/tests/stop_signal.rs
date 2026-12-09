@@ -212,7 +212,7 @@ async fn turn_cancel_pauses_an_active_goal_and_stops_its_timer() {
     tracker
         .lock()
         .await
-        .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+        .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into());
     use std::sync::atomic::Ordering;
 
     let mut stats = crate::agent::runloop::unified::state::SessionStats::default();

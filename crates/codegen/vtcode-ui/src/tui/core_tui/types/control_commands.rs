@@ -118,6 +118,11 @@ macro_rules! impl_inline_control_methods {
             self.send_command($command::SetSubagentPreview { text });
         }
 
+        /// Show, refresh, or hide (`None`) the live `/goal` tracker row.
+        pub fn set_goal_tracker(&self, row: Option<$crate::tui::core_tui::types::GoalTrackerRow>) {
+            self.send_command($command::SetGoalTracker(row));
+        }
+
         pub fn set_primary_agent(&self, name: Option<String>, color: Option<String>) {
             self.send_command($command::SetPrimaryAgent { name, color });
         }

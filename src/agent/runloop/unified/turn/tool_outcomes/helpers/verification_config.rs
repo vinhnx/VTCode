@@ -78,6 +78,24 @@ pub(crate) fn tracker_cross_turn_turns(vt_cfg: Option<&vtcode_core::config::load
     vt_cfg.map(|cfg| cfg.agent.harness.continuation.cross_turn_turns).unwrap_or(32)
 }
 
+/// Automatic `/goal` turns per activation
+/// (`[agent.harness.continuation].goal_turns`).
+pub(crate) fn goal_cross_turn_turns(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
+    let continuation = vt_cfg.map(|cfg| &cfg.agent.harness.continuation);
+    continuation.map_or_else(|| default_continuation().goal_turns, |c| c.goal_turns)
+}
+
+/// Consecutive same-residual goal turns before a stall pause
+/// (`[agent.harness.continuation].goal_stall_turns`; `0` disables).
+pub(crate) fn goal_stall_turns(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
+    let continuation = vt_cfg.map(|cfg| &cfg.agent.harness.continuation);
+    continuation.map_or_else(|| default_continuation().goal_stall_turns, |c| c.goal_stall_turns)
+}
+
+fn default_continuation() -> vtcode_config::core::agent::TrackerContinuationConfig {
+    vtcode_config::core::agent::TrackerContinuationConfig::default()
+}
+
 /// Whether automatic interactive completion checks and corrective recovery are enabled.
 pub(crate) fn verification_auto_execute_enabled(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> bool {
     vt_cfg.map(|cfg| cfg.agent.harness.verification.auto_execute).unwrap_or(true)

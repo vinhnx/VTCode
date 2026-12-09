@@ -18,6 +18,7 @@ use super::super::harness;
 use super::*;
 
 mod corrective;
+mod goal_loop;
 mod harness_finalize;
 mod initialization;
 mod outcome;
@@ -288,14 +289,12 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 && session.events.is_empty()
                 && !tool_registry.is_planning_active()
             {
-                corrective::prepare_goal_continuation(
+                goal_loop::prepare_goal_continuation(
                     &goal_tracker,
                     id,
                     &mut runtime,
                     &ctrl_c_state,
-                    crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_cross_turn_turns(
-                        vt_cfg.as_ref(),
-                    ),
+                    goal_loop::goal_cross_turn_turns(vt_cfg.as_ref()),
                 )
                 .await
                 .map(|input| (input, id))
@@ -502,9 +501,6 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     }
                 }
             };
-            let automatic_goal_limit = goal_turn_activation.map(|_| {
-                crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_cross_turn_turns(vt_cfg.as_ref())
-            });
             let required_goal_activation = goal_turn_activation.or_else(|| {
                 crate::agent::runloop::unified::turn::session::slash_commands::goal_prompt_activation(&next_turn_input)
             });
@@ -516,6 +512,8 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                         &next_turn_input,
                     );
             }
+            let goal_turn = goal_loop::GoalTurn::new(goal_turn_activation, &next_turn_input);
+            let automatic_goal_limit = goal_turn.automatic_limit(vt_cfg.as_ref());
             let (
                 working_history,
                 runtime_steering,
@@ -738,7 +736,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 provider_client: provider_client.as_ref(),
                 loaded_skills: &loaded_skills,
                 plan_session: &plan_session,
-                goal_turn_activation,
+                goal_turn,
                 goal_tracker: &goal_tracker,
                 tool_result_cache: &tool_result_cache,
                 safety_validator: &safety_validator,

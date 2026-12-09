@@ -161,7 +161,6 @@ async fn headless_goal_replacement_refuses_without_parking_a_modal() {
         None,
         0,
         "2026-01-01T00:00:00Z".into(),
-        None,
     );
 
     let control = timeout(

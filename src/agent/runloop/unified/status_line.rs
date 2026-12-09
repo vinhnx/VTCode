@@ -13,7 +13,6 @@ use vtcode_ui::tui::app::InlineHandle;
 
 use super::status_line_command::run_status_line_command;
 use crate::agent::runloop::git::{GitStatusSummary, git_status_summary};
-use vtcode_core::exec::events::goal::{GoalSnapshot, GoalState};
 use vtcode_core::llm::providers::clean_reasoning_text;
 #[derive(Default, Clone)]
 pub(crate) struct InputStatusState {
@@ -35,11 +34,6 @@ pub(crate) struct InputStatusState {
     // Dynamic context discovery status
     pub(crate) spooled_files_count: Option<usize>,
     pub(crate) thread_context: Option<String>,
-    // Thread goal snapshot, mirrored from the shared `GoalTracker` on the
-    // status cadence. `None` hides the goal segment (no goal, blank
-    // objective, or hidden status mode). Terminal states stay visible so
-    // the outcome is not silently dropped.
-    pub(crate) goal: Option<GoalSnapshot>,
     // Balance & cost info (shown for DeepSeek and OpenAI providers)
     pub(crate) show_costs: bool,
     pub(crate) balance: Option<String>,
@@ -424,8 +418,6 @@ fn auto_status_components(
             .map(str::to_string),
     );
 
-    parts.push(goal_status_segment(state.goal.as_ref()));
-
     // Provider-specific balance/cost/cache display (DeepSeek, OpenAI)
     if state.show_costs {
         if let Some(bal) = &state.balance {
@@ -465,110 +457,6 @@ fn push_unique(values: &mut Vec<String>, value: String) {
         return;
     }
     values.push(trimmed.to_string());
-}
-
-/// Compact goal indicator for the bottom status line, following the Codex CLI
-/// pattern (`codex-rs/tui/src/bottom_pane/footer.rs::goal_status_indicator_line`
-/// at `openai/codex@89461ea683`): a short state label plus a compact usage
-/// readout, with a `/goal resume` recovery hint for recoverable states.
-///
-/// Returns `None` only when there is no snapshot or the objective is empty.
-/// Terminal states stay visible so the outcome is not silently dropped:
-/// `Goal achieved (…)`, `Goal unmet (…)`, `Goal abandoned`.
-fn goal_status_segment(goal: Option<&GoalSnapshot>) -> Option<String> {
-    let snapshot = goal?;
-    let objective = snapshot.short_objective(48);
-    if objective.trim().is_empty() {
-        return None;
-    }
-    match snapshot.state {
-        GoalState::Active => {
-            let usage = active_goal_usage(snapshot);
-            Some(match usage {
-                Some(usage) => format!("Pursuing goal ({usage})"),
-                None => "Pursuing goal".to_string(),
-            })
-        }
-        GoalState::Paused => Some("Goal paused (/goal resume)".to_string()),
-        GoalState::Blocked => Some("Goal stalled (/goal resume)".to_string()),
-        GoalState::BudgetLimited => Some(match stopped_goal_budget_usage(snapshot) {
-            Some(usage) => format!("Goal unmet ({usage})"),
-            None => "Goal abandoned".to_string(),
-        }),
-        GoalState::Complete => Some(match completed_goal_usage(snapshot) {
-            Some(usage) => format!("Goal achieved ({usage})"),
-            None => "Goal achieved".to_string(),
-        }),
-        GoalState::Unknown => None,
-    }
-}
-
-/// Usage readout for an active goal: compact `used / budget` tokens when a
-/// budget applies, otherwise elapsed time. Mirrors Codex's `active_goal_usage`
-/// (`codex-rs/tui/src/chatwidget/goal_status.rs`).
-fn active_goal_usage(snapshot: &GoalSnapshot) -> Option<String> {
-    match snapshot.token_budget.filter(|limit| *limit > 0) {
-        Some(budget) => {
-            Some(format!("{} / {}", format_tokens_compact(snapshot.tokens_used), format_tokens_compact(budget)))
-        }
-        None => Some(snapshot.elapsed_label()),
-    }
-}
-
-/// Budget usage readout for a goal that stopped before completion
-/// (`used / budget tokens`), or `None` when no budget applies. Mirrors
-/// Codex's `stopped_goal_budget_usage`.
-fn stopped_goal_budget_usage(snapshot: &GoalSnapshot) -> Option<String> {
-    snapshot.token_budget.filter(|limit| *limit > 0).map(|budget| {
-        format!("{} / {} tokens", format_tokens_compact(snapshot.tokens_used), format_tokens_compact(budget))
-    })
-}
-
-/// Usage readout for a completed goal: total tokens when a budget applied,
-/// otherwise elapsed time. Mirrors Codex's `completed_goal_usage`.
-fn completed_goal_usage(snapshot: &GoalSnapshot) -> Option<String> {
-    if snapshot.token_budget.filter(|limit| *limit > 0).is_some() {
-        return Some(format!("{} tokens", format_tokens_compact(snapshot.tokens_used)));
-    }
-    Some(snapshot.elapsed_label())
-}
-
-/// Compact token count (`12500` -> `12.5K`), following Codex's
-/// `format_tokens_compact` (`codex-rs/tui/src/status/helpers.rs`).
-fn format_tokens_compact(value: i64) -> String {
-    let value = value.max(0);
-    if value < 1000 {
-        return value.to_string();
-    }
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "Display-only scaling; token counters fit comfortably in f64 precision."
-    )]
-    let scaled = value as f64;
-    let (divisor, suffix) = if value >= 1_000_000_000 {
-        (1_000_000_000.0, "B")
-    } else if value >= 1_000_000 {
-        (1_000_000.0, "M")
-    } else {
-        (1_000.0, "K")
-    };
-    let scaled = scaled / divisor;
-    if scaled >= 100.0 {
-        format!("{:.0}{suffix}", scaled)
-    } else {
-        format!("{:.1}{suffix}", scaled)
-    }
-}
-
-/// Mirror the tracker's latest snapshot into the status state. Called on the
-/// status cadence; marks the layout dirty only when the visible goal segment
-/// actually changes so idle ticks keep skipping the rebuild.
-pub(crate) fn update_goal_status(state: &mut InputStatusState, goal: Option<&GoalSnapshot>) {
-    let next = goal.filter(|snapshot| !snapshot.objective.trim().is_empty());
-    if goal_status_segment(state.goal.as_ref()) != goal_status_segment(next) {
-        state.status_dirty = true;
-    }
-    state.goal = next.cloned();
 }
 
 fn normalize_for_dedup(value: &str) -> String {

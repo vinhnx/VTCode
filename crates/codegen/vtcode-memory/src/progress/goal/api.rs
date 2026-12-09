@@ -40,9 +40,7 @@ impl GoalStatus {
         match self {
             Self::Active => "active",
             Self::UserPaused => "user_paused",
-            Self::BackOffPaused => "back_off_paused",
             Self::NoProgressPaused => "no_progress_paused",
-            Self::InfraPaused => "infra_paused",
             Self::Blocked => "blocked",
             Self::BudgetLimited => "budget_limited",
             Self::Complete => "complete",
@@ -55,9 +53,7 @@ impl GoalStatus {
         match self {
             Self::Active => "Active",
             Self::UserPaused => "Paused",
-            Self::BackOffPaused => "Paused (backing off)",
             Self::NoProgressPaused => "Paused (no progress)",
-            Self::InfraPaused => "Paused (infra error)",
             Self::Blocked => "Blocked",
             Self::BudgetLimited => "Budget limited",
             Self::Complete => "Complete",
@@ -116,7 +112,7 @@ impl GoalTracker {
         self.orchestration.as_ref().map_or(0, |o| o.tokens_used_high_water)
     }
 
-    /// Consumed auto-continue turns this episode. Zero without a goal.
+    /// Consumed automatic continuation turns this activation. Zero without a goal.
     #[must_use]
     pub fn auto_continue_turns(&self) -> u8 {
         self.orchestration.as_ref().map_or(0, |o| o.auto_continue_turns)
@@ -226,6 +222,8 @@ impl GoalTracker {
             tokens_used: o.tokens_used_high_water,
             token_budget: o.token_budget,
             pause_message: o.pause_message.clone(),
+            continuation_turns: Some(u32::from(o.auto_continue_turns)),
+            continuation_limit: self.continuation_limit.map(u32::from),
         })
     }
 
@@ -246,10 +244,7 @@ impl From<GoalStatus> for vtcode_exec_events::goal::GoalState {
         use vtcode_exec_events::goal::GoalState;
         match status {
             GoalStatus::Active => GoalState::Active,
-            GoalStatus::UserPaused
-            | GoalStatus::BackOffPaused
-            | GoalStatus::NoProgressPaused
-            | GoalStatus::InfraPaused => GoalState::Paused,
+            GoalStatus::UserPaused | GoalStatus::NoProgressPaused => GoalState::Paused,
             GoalStatus::Blocked => GoalState::Blocked,
             GoalStatus::BudgetLimited => GoalState::BudgetLimited,
             GoalStatus::Complete => GoalState::Complete,

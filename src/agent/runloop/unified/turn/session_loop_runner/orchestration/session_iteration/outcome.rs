@@ -107,7 +107,7 @@ pub(super) struct OutcomeGate<'a> {
     pub provider_client: &'a dyn LLMProvider,
     pub loaded_skills: &'a Arc<RwLock<HashMap<String, Skill>>>,
     pub plan_session: &'a PlanningWorkflowSessionState,
-    pub goal_turn_activation: Option<uuid::Uuid>,
+    pub goal_turn: super::goal_loop::GoalTurn,
     pub goal_tracker: &'a crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
     pub tool_result_cache: &'a Arc<RwLock<ToolResultCache>>,
     pub safety_validator: &'a Arc<ToolCallSafetyValidator>,
@@ -177,7 +177,7 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
         provider_client,
         loaded_skills,
         plan_session,
-        goal_turn_activation,
+        goal_turn,
         goal_tracker,
         tool_result_cache,
         safety_validator,
@@ -320,14 +320,12 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
     } else {
         None
     };
-    let goal_at_turn_end = corrective::settle_goal_turn(
+    let goal_at_turn_end = super::goal_loop::settle_goal_turn(
         goal_tracker,
         session_stats,
         renderer,
         harness_emitter.as_ref(),
-        goal_completion_response,
-        goal_turn_activation,
-        goal_interrupted,
+        super::goal_loop::GoalTurnEnd::new(goal_turn, goal_completion_response, goal_interrupted, vt_cfg.as_ref()),
     )
     .await;
     // Plan-mode "switch to build/auto agent" handoff: perform the

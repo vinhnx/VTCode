@@ -676,6 +676,8 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
             &mut tool_registry,
             harness_emitter.clone(),
             Some(&goal_slot),
+            crate::agent::runloop::unified::turn::tool_outcomes::helpers::goal_cross_turn_turns(vt_cfg.as_ref()),
+            stop_slot.is_none().then(|| handle.clone()),
         )
         .await,
     )

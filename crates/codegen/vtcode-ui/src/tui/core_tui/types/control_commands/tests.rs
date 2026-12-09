@@ -108,6 +108,7 @@ macro_rules! protocol_control_tests {
                 handle.set_input_status(None, Some("right".into()));
                 handle.set_primary_agent(Some("agent".into()), Some("blue".into()));
                 handle.set_subagent_preview(None);
+                handle.set_goal_tracker(None);
                 handle.set_queued_inputs(vec!["queued-first".into(), "queued-second".into()]);
                 handle.set_subprocess_entries(vec!["process".into()]);
                 handle.set_activity_state(ActivityState::Blocked);
@@ -117,6 +118,7 @@ macro_rules! protocol_control_tests {
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetInputStatus { left: None, right: Some(right) } if right == "right"));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetPrimaryAgent { name: Some(name), color: Some(color) } if name == "agent" && color == "blue"));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetSubagentPreview { text: None }));
+                assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetGoalTracker(None)));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetQueuedInputs { entries } if entries == ["queued-first", "queued-second"]));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetSubprocessEntries { entries } if entries == ["process"]));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetActivityState(ActivityState::Blocked)));

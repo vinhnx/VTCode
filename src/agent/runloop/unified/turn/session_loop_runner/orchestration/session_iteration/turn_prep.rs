@@ -85,11 +85,6 @@ pub(super) enum TurnPrepFlow<'a> {
     },
 }
 
-fn admit_prepared_goal(tracker: &mut vtcode_memory::GoalTracker, expected: uuid::Uuid, limit: Option<u8>) -> bool {
-    tracker.active_activation_id() == Some(expected)
-        && limit.is_none_or(|limit| tracker.claim_auto_continue_turn(limit).is_some())
-}
-
 /// Preparation runs before the turn loop emits `turn.started`, so a reported
 /// prep failure opens the turn itself: every `turn.failed` has a start.
 fn emit_prep_failure(emitter: Option<&HarnessEventEmitter>, reports_terminal: bool, reason: &str) -> Result<()> {
@@ -166,7 +161,7 @@ pub(super) async fn run_turn_prep<'a>(runtime: &'a mut AgentRuntime, gate: TurnP
     let reports_terminal = required_goal_activation.is_none() || !active_task_follow_up;
     let reject_superseded_goal = |history: &mut Vec<Message>| -> Result<()> {
         refused_turn_rollback.apply(history);
-        emit_prep_failure(harness_emitter.as_ref(), reports_terminal, "goal changed before turn admission")?;
+        emit_prep_failure(harness_emitter.as_ref(), reports_terminal, "goal changed or paused before turn admission")?;
         handle.set_activity_state(ActivityState::Idle);
         Ok(())
     };
@@ -330,8 +325,14 @@ pub(super) async fn run_turn_prep<'a>(runtime: &'a mut AgentRuntime, gate: TurnP
         tool_registry,
         unrelated_dirty_note,
     ));
-    if let Some(expected) = required_goal_activation
-        && !admit_prepared_goal(&mut *goal_tracker.lock().await, expected, automatic_goal_limit)
+    if !super::goal_loop::admit_goal_turn(
+        goal_tracker,
+        required_goal_activation,
+        automatic_goal_limit,
+        renderer,
+        harness_emitter.as_ref(),
+    )
+    .await
     {
         reject_superseded_goal(working_history)?;
         return Ok(TurnPrepFlow::ContinueLoop);
@@ -445,23 +446,6 @@ pub(super) async fn run_turn_prep<'a>(runtime: &'a mut AgentRuntime, gate: TurnP
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn final_goal_admission_charges_only_a_current_automatic_turn() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut tracker = vtcode_memory::GoalTracker::new(dir.path().to_path_buf());
-        tracker.create_goal("goal-id".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
-        let activation = tracker.active_activation_id().unwrap();
-        assert!(admit_prepared_goal(&mut tracker, activation, None));
-        assert_eq!(tracker.auto_continue_turns(), 0);
-        assert!(tracker.pause(vtcode_memory::GoalPauseReason::User));
-        assert!(tracker.resume());
-        assert!(!admit_prepared_goal(&mut tracker, activation, Some(1)));
-        let resumed = tracker.active_activation_id().unwrap();
-        assert!(admit_prepared_goal(&mut tracker, resumed, Some(1)));
-        assert!(!admit_prepared_goal(&mut tracker, resumed, Some(1)));
-        assert_eq!(tracker.auto_continue_turns(), 1);
-    }
 
     #[test]
     fn goal_prep_failure_only_publishes_for_an_owned_turn() {

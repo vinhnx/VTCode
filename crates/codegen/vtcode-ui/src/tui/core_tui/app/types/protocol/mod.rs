@@ -169,6 +169,8 @@ define_inline_message_commands! {
         SetSubagentPreview {
             text: Option<String>,
         },
+        /// Show, refresh, or hide (`None`) the live `/goal` tracker row.
+        SetGoalTracker(Option<crate::tui::core_tui::types::GoalTrackerRow>),
         SetLocalAgents {
             entries: Vec<LocalAgentEntry>,
         },

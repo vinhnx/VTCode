@@ -90,6 +90,8 @@ mod tests {
                 tokens_used: 0,
                 token_budget: None,
                 pause_message: None,
+                continuation_turns: None,
+                continuation_limit: None,
             }),
         };
         let json = serde_json::to_string(&full).unwrap();

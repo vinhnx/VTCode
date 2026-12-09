@@ -93,6 +93,11 @@ has incomplete steps, and when a turn ends on a recoverable block — in every m
   validation failure allowance; policy errors retain precedence and every rejected/skipped call gets one response.
   Tracker notes append, so repeating an update does not replace earlier notes.
 - Kill-switch: `[agent.harness.continuation].auto_continue_tracker = false`.
+- Goal loop (`/goal`): while a goal is active, every machine-queued turn (goal, tracker, plan, recovery follow-up)
+  is charged at admission against `[agent.harness.continuation].goal_turns` (default 12), so no follow-up mix can
+  outrun it; a spent allowance pauses the goal. Settlement also stops it on `GOAL ACHIEVED:` (complete),
+  `GOAL BLOCKED:` (blocked), the token budget, or `goal_stall_turns` (default 3) consecutive automatic turns ending on
+  the same remaining-work paragraph (paused, no progress). `/goal resume` grants a fresh allowance and stall streak.
 
 Harness-generated tracker, plan, blocked-end, verification, and background continuations preserve the existing episode
 budgets; their prompt text must never reset counters as if it were a new user request. Without progress, the configured

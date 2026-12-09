@@ -15,11 +15,11 @@ use serde::{Deserialize, Serialize};
 pub enum GoalState {
     /// Goal is actively driving turns.
     Active,
-    /// Goal is paused for any reason (user, back-off, no progress, infra).
+    /// Goal is paused for any reason (user, stop, no progress, spent allowance).
     Paused,
     /// Goal completed successfully.
     Complete,
-    /// Goal was judged unachievable.
+    /// Goal is blocked on a human, an external system, or a user decision.
     Blocked,
     /// Goal hit its token budget.
     BudgetLimited,
@@ -63,6 +63,13 @@ pub struct GoalSnapshot {
     /// User-facing pause message, if the goal paused with one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pause_message: Option<String>,
+    /// Automatic continuation turns used by the current activation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation_turns: Option<u32>,
+    /// Automatic continuation turns allowed per activation, when the host
+    /// enforces a limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation_limit: Option<u32>,
 }
 
 /// Goal mutation payload. `goal: None` signals a cleared goal.
@@ -111,6 +118,17 @@ impl GoalSnapshot {
         format!("{}…", head.trim_end())
     }
 
+    /// Automatic-turn label (`turn 3/12`, or `turn 3` without a limit);
+    /// `None` before the first automatic turn of an unlimited goal.
+    #[must_use]
+    pub fn continuation_label(&self) -> Option<String> {
+        let used = self.continuation_turns.unwrap_or(0);
+        match self.continuation_limit {
+            Some(limit) => Some(format!("turn {used}/{limit}")),
+            None => (used > 0).then(|| format!("turn {used}")),
+        }
+    }
+
     /// Token usage label (`250 tokens`, or `250/100000 tokens` with a budget).
     #[must_use]
     pub fn tokens_label(&self) -> String {
@@ -135,7 +153,40 @@ mod tests {
             tokens_used: 250,
             token_budget: Some(100_000),
             pause_message: None,
+            continuation_turns: None,
+            continuation_limit: None,
         }
+    }
+
+    #[test]
+    fn continuation_label_shows_used_against_limit() {
+        assert_eq!(snapshot().continuation_label(), None);
+        let unlimited = GoalSnapshot { continuation_turns: Some(4), ..snapshot() };
+        assert_eq!(unlimited.continuation_label().as_deref(), Some("turn 4"));
+        let limited = GoalSnapshot {
+            continuation_turns: Some(3),
+            continuation_limit: Some(12),
+            ..snapshot()
+        };
+        assert_eq!(limited.continuation_label().as_deref(), Some("turn 3/12"));
+        let fresh = GoalSnapshot { continuation_limit: Some(12), ..snapshot() };
+        assert_eq!(fresh.continuation_label().as_deref(), Some("turn 0/12"));
+    }
+
+    #[test]
+    fn continuation_fields_are_optional_on_the_wire() {
+        let legacy = r#"{"goal_id":"g","state":"active","objective":"o","elapsed_ms":1,"tokens_used":2}"#;
+        let parsed: GoalSnapshot = serde_json::from_str(legacy).unwrap();
+        assert_eq!((parsed.continuation_turns, parsed.continuation_limit), (None, None));
+        let json = serde_json::to_string(&snapshot()).unwrap();
+        assert!(!json.contains("continuation"), "unset fields stay omitted: {json}");
+        let limited = GoalSnapshot {
+            continuation_turns: Some(3),
+            continuation_limit: Some(12),
+            ..snapshot()
+        };
+        let back: GoalSnapshot = serde_json::from_str(&serde_json::to_string(&limited).unwrap()).unwrap();
+        assert_eq!(back, limited);
     }
 
     #[test]

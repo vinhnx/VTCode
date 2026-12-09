@@ -11,7 +11,8 @@ impl Session {
         self.set_modal_list_area(None);
         self.set_bottom_panel_area(None);
         self.render_base_frame(frame, &layout, transcript_area);
-        self.render_input(frame, layout.input_area);
+        let input_area = self.render_goal_tracker(frame, layout.input_area);
+        self.render_input(frame, input_area);
         if let Some(modal_area) = modal_area {
             render::render_modal(self, frame, modal_area);
         } else {

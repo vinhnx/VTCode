@@ -57,8 +57,8 @@ pub use pack::{
     read_audit_pack, verify_audit_pack, write_audit_pack,
 };
 pub use progress::{
-    GoalClassifierVerdict, GoalEvent, GoalHistoryEntry, GoalOrchestration, GoalPauseReason, GoalPhase, GoalStatus,
-    GoalTracker, Milestone, MilestoneStatus, ProgressLedger, load_progress, progress_path, save_progress,
+    GoalEvent, GoalHistoryEntry, GoalOrchestration, GoalPauseReason, GoalPhase, GoalStatus, GoalTracker, Milestone,
+    MilestoneStatus, ProgressLedger, goal_residual_fingerprint, load_progress, progress_path, save_progress,
 };
 pub use query::{
     FactRecord, MemorySearchResult, SessionMemoryView, SessionSummary, live_sessions, query_facts, recent_sessions,

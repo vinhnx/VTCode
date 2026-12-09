@@ -75,6 +75,8 @@ define_inline_message_commands! {
         SetSubagentPreview {
             text: Option<String>,
         },
+        /// Show, refresh, or hide (`None`) the live `/goal` tracker row.
+        SetGoalTracker(Option<super::GoalTrackerRow>),
         SetPrimaryAgent {
             name: Option<String>,
             color: Option<String>,

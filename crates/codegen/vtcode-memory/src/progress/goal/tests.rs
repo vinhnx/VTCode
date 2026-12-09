@@ -5,7 +5,7 @@ fn make_tracker() -> GoalTracker {
 }
 
 fn activate_tracker(t: &mut GoalTracker) {
-    t.create_goal("goal-1".into(), "Build a widget".into(), Some(100_000), 0, "2026-01-01T00:00:00Z".into(), None);
+    t.create_goal("goal-1".into(), "Build a widget".into(), Some(100_000), 0, "2026-01-01T00:00:00Z".into());
 }
 
 #[test]
@@ -86,11 +86,9 @@ fn resume_only_from_paused_variants() {
 fn complete_from_active_succeeds() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
-    t.set_current_subagent(Some("sub-1".into()), Some("worker".into()));
-
     assert!(t.complete());
     assert_eq!(t.status(), Some(GoalStatus::Complete));
-    assert!(t.current_subagent_id().is_none());
+    assert_eq!(t.phase(), Some(GoalPhase::Idle));
 }
 
 #[test]
@@ -107,7 +105,7 @@ fn complete_from_paused_succeeds() {
 fn complete_from_blocked_succeeds() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
-    t.pause(GoalPauseReason::Verification);
+    t.pause(GoalPauseReason::ModelBlocked);
     assert!(t.complete());
     assert_eq!(t.status(), Some(GoalStatus::Complete));
 }
@@ -116,7 +114,7 @@ fn complete_from_blocked_succeeds() {
 fn budget_limit_from_active_succeeds() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
-    t.set_phase(GoalPhase::Executing);
+    assert_eq!(t.phase(), Some(GoalPhase::Executing));
 
     assert!(t.budget_limit());
     assert_eq!(t.status(), Some(GoalStatus::BudgetLimited));
@@ -132,16 +130,12 @@ fn pause_reason_maps_to_correct_status() {
     assert_eq!(t.status(), Some(GoalStatus::UserPaused));
 
     t.resume();
-    assert!(t.pause(GoalPauseReason::BackOff));
-    assert_eq!(t.status(), Some(GoalStatus::BackOffPaused));
-
-    t.resume();
     assert!(t.pause(GoalPauseReason::NoProgress));
     assert_eq!(t.status(), Some(GoalStatus::NoProgressPaused));
 
     t.resume();
-    assert!(t.pause_with_message(GoalPauseReason::Infra, "Turn failed: rate limit".into()));
-    assert_eq!(t.status(), Some(GoalStatus::InfraPaused));
+    assert!(t.pause_with_message(GoalPauseReason::ContinuationLimit, "Paused after 12 automatic turns".into()));
+    assert_eq!(t.status(), Some(GoalStatus::UserPaused));
 
     t.resume();
     assert!(t.pause_with_message(GoalPauseReason::ModelBlocked, "Waiting on API keys".into()));
@@ -181,9 +175,7 @@ fn turn_stop_pause_freezes_the_timer_and_resume_restarts_it() {
 #[test]
 fn is_paused_matches_all_paused_variants() {
     assert!(GoalStatus::UserPaused.is_paused());
-    assert!(GoalStatus::BackOffPaused.is_paused());
     assert!(GoalStatus::NoProgressPaused.is_paused());
-    assert!(GoalStatus::InfraPaused.is_paused());
     assert!(GoalStatus::Blocked.is_paused());
     assert!(!GoalStatus::Active.is_paused());
     assert!(!GoalStatus::Complete.is_paused());
@@ -191,14 +183,15 @@ fn is_paused_matches_all_paused_variants() {
 }
 
 #[test]
-fn no_progress_paused_round_trips_distinctly_from_back_off() {
+fn no_progress_paused_round_trips_and_retired_pauses_restore_paused() {
     assert_eq!(GoalStatus::from_wire_str("no_progress_paused"), GoalStatus::NoProgressPaused);
     let json = serde_json::to_string(&GoalStatus::NoProgressPaused).unwrap();
     assert_eq!(json, "\"no_progress_paused\"");
     let back: GoalStatus = serde_json::from_str(&json).unwrap();
     assert_eq!(back, GoalStatus::NoProgressPaused);
-    assert_eq!(GoalStatus::from_wire_str("back_off_paused"), GoalStatus::BackOffPaused);
-    assert_ne!(GoalStatus::NoProgressPaused, GoalStatus::BackOffPaused);
+    for retired in ["back_off_paused", "infra_paused", "doom_loop_paused"] {
+        assert_eq!(GoalStatus::from_wire_str(retired), GoalStatus::UserPaused, "{retired}");
+    }
 }
 
 #[test]
@@ -211,22 +204,22 @@ fn resume_from_user_paused() {
 }
 
 #[test]
-fn resume_from_infra_paused() {
+fn resume_from_no_progress_clears_message() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
-    t.pause_with_message(GoalPauseReason::Infra, "Turn failed: auth".into());
-    assert_eq!(t.snapshot().and_then(|o| o.pause_message.clone()), Some("Turn failed: auth".into()));
+    t.pause_with_message(GoalPauseReason::NoProgress, "No progress across 3 turns".into());
+    assert_eq!(t.snapshot().and_then(|o| o.pause_message.clone()), Some("No progress across 3 turns".into()));
     assert!(t.resume());
     assert_eq!(t.status(), Some(GoalStatus::Active));
     assert!(t.snapshot().unwrap().pause_message.is_none());
 }
 
 #[test]
-fn pause_with_verification_reason_transitions_to_blocked() {
+fn pause_with_model_blocked_reason_transitions_to_blocked() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
 
-    assert!(t.pause(GoalPauseReason::Verification));
+    assert!(t.pause(GoalPauseReason::ModelBlocked));
     assert_eq!(t.status(), Some(GoalStatus::Blocked));
     assert!(t.status().unwrap().is_paused());
 }
@@ -235,7 +228,7 @@ fn pause_with_verification_reason_transitions_to_blocked() {
 fn resume_from_blocked_transitions_to_active() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
-    t.pause(GoalPauseReason::Verification);
+    t.pause(GoalPauseReason::ModelBlocked);
     assert!(t.resume());
     assert_eq!(t.status(), Some(GoalStatus::Active));
 }
@@ -275,9 +268,9 @@ fn legacy_pascal_case_other_variants_deserialize() {
 }
 
 #[test]
-fn legacy_infra_paused_deserializes() {
+fn legacy_infra_paused_restores_as_user_paused() {
     let parsed: GoalStatus = serde_json::from_str(r#""infra_paused""#).unwrap();
-    assert_eq!(parsed, GoalStatus::InfraPaused);
+    assert_eq!(parsed, GoalStatus::UserPaused);
 }
 
 #[test]
@@ -289,58 +282,15 @@ fn goal_event_unknown_string_deserializes_to_unknown() {
 }
 
 #[test]
-fn record_classifier_stall_trips_on_two_consecutive_identical_fingerprints() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    assert!(!t.record_classifier_stall("fp-a"), "first occurrence of a fingerprint is not a stall");
-    assert!(t.record_classifier_stall("fp-a"), "the same fingerprint twice running trips the stall early-exit");
-    assert_eq!(t.snapshot().unwrap().classifier_stall_count, 2);
-}
-
-#[test]
-fn record_classifier_stall_resets_when_fingerprint_changes() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    assert!(!t.record_classifier_stall("fp-a"));
-    assert!(t.record_classifier_stall("fp-a"));
-    assert!(
-        !t.record_classifier_stall("fp-b"),
-        "a different fingerprint resets the streak to its first occurrence"
-    );
-    assert_eq!(t.snapshot().unwrap().classifier_stall_count, 1);
-    assert!(t.record_classifier_stall("fp-b"), "the new fingerprint then trips on its own second occurrence");
-}
-
-#[test]
-fn reset_classifier_stall_clears_streak_so_next_occurrence_is_first() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    assert!(!t.record_classifier_stall("fp-a"));
-    assert!(t.record_classifier_stall("fp-a"));
-    t.reset_classifier_stall();
-    {
-        let o = t.snapshot().unwrap();
-        assert_eq!(o.classifier_stall_count, 0);
-        assert!(o.last_gap_fingerprint.is_none());
-    }
-    assert!(!t.record_classifier_stall("fp-a"), "after reset, a repeat of the old fingerprint must not re-stall");
-}
-
-#[test]
 fn full_lifecycle_create_to_complete() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
 
-    t.set_phase(GoalPhase::Executing);
     assert_eq!(t.phase(), Some(GoalPhase::Executing));
-
-    t.set_current_subagent(Some("sub-1".into()), Some("worker".into()));
-    assert_eq!(t.current_subagent_id(), Some("sub-1"));
 
     assert!(t.complete());
     assert_eq!(t.status(), Some(GoalStatus::Complete));
     assert_eq!(t.phase(), Some(GoalPhase::Idle));
-    assert!(t.current_subagent_id().is_none());
     assert!(t.active_since.is_none());
 }
 
@@ -348,7 +298,6 @@ fn full_lifecycle_create_to_complete() {
 fn serde_round_trip_preserves_data() {
     let mut t = make_tracker();
     activate_tracker(&mut t);
-    t.set_phase(GoalPhase::Executing);
 
     let original = t.snapshot().unwrap().clone();
     let json = serde_json::to_string(&original).unwrap();
@@ -358,69 +307,6 @@ fn serde_round_trip_preserves_data() {
     assert_eq!(restored.objective, original.objective);
     assert_eq!(restored.status, original.status);
     assert_eq!(restored.phase, original.phase);
-}
-
-#[test]
-fn record_not_achieved_streak_increments_and_returns_new_count() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    assert_eq!(t.record_not_achieved_streak(), 1);
-    assert_eq!(t.record_not_achieved_streak(), 2);
-    assert_eq!(t.record_not_achieved_streak(), 3);
-    assert_eq!(t.snapshot().unwrap().consecutive_not_achieved, 3);
-}
-
-#[test]
-fn claim_strategist_fire_marks_current_streak() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    let _ = t.record_not_achieved_streak();
-    let _ = t.record_not_achieved_streak();
-    assert_eq!(t.claim_strategist_fire(|_, _| true), Some(2));
-    let o = t.snapshot().unwrap();
-    assert_eq!((o.consecutive_not_achieved, o.last_strategist_fired_at), (2, 2));
-}
-
-#[test]
-fn claim_strategist_fire_skips_and_preserves_state_when_predicate_false() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    let _ = t.record_not_achieved_streak();
-    assert_eq!(t.claim_strategist_fire(|_, _| false), None);
-    let o = t.snapshot().unwrap();
-    assert_eq!(o.last_strategist_fired_at, 0, "no fire => marker untouched");
-    assert_eq!(o.strategist_cap_bonus, 0, "no fire => no cap bonus");
-}
-
-#[test]
-fn strategist_fire_grants_cap_bonus_then_reset_clears_it() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    assert_eq!(t.snapshot().unwrap().strategist_cap_bonus, 0);
-    let _ = t.record_not_achieved_streak();
-    let _ = t.record_not_achieved_streak();
-    let _ = t.claim_strategist_fire(|_, _| true);
-    assert_eq!(t.snapshot().unwrap().strategist_cap_bonus, 3,);
-    t.reset_strategist_state();
-    assert_eq!(t.snapshot().unwrap().strategist_cap_bonus, 0);
-}
-
-#[test]
-fn reset_strategist_state_clears_streak_marker_and_recommendation() {
-    let mut t = make_tracker();
-    activate_tracker(&mut t);
-    let _ = t.record_not_achieved_streak();
-    let _ = t.record_not_achieved_streak();
-    let _ = t.claim_strategist_fire(|_, _| true);
-    t.record_strategy_recommendation("/tmp/goal/strategy.md".into(), "split it".into());
-
-    t.reset_strategist_state();
-
-    let o = t.snapshot().unwrap();
-    assert_eq!(o.consecutive_not_achieved, 0);
-    assert_eq!(o.last_strategist_fired_at, 0);
-    assert!(o.last_strategy_path.is_none());
-    assert!(o.last_strategy_recommendation.is_none());
 }
 
 #[test]
@@ -507,7 +393,7 @@ fn goal_clear_rejects_a_redirected_session_directory() {
     let root = tempfile::tempdir().unwrap();
     let target = root.path().join("other-session");
     let mut tracker = GoalTracker::new(target.clone());
-    tracker.create_goal("other-goal".into(), "Keep this goal".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+    tracker.create_goal("other-goal".into(), "Keep this goal".into(), None, 0, "2026-01-01T00:00:00Z".into());
     tracker.persist().unwrap();
     let redirected = root.path().join("session-1");
     symlink(&target, &redirected).unwrap();
@@ -521,7 +407,7 @@ fn goal_clear_rejects_a_redirected_session_directory() {
 fn restored_goal_preserves_usage_with_a_new_runloop_counter() {
     let dir = tempfile::tempdir().unwrap();
     let mut tracker = GoalTracker::new(dir.path().to_path_buf());
-    tracker.create_goal("goal-1".into(), "Ship it".into(), Some(105), 900, "2026-01-01T00:00:00Z".into(), None);
+    tracker.create_goal("goal-1".into(), "Ship it".into(), Some(105), 900, "2026-01-01T00:00:00Z".into());
     tracker.record_token_observation(968);
     tracker.persist().unwrap();
 
@@ -549,7 +435,7 @@ fn goal_restores_paused_even_after_a_previous_resume_left_its_phase_idle() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_path_buf();
     let mut tracker = GoalTracker::new(path.clone());
-    tracker.create_goal("goal-1".into(), "Ship it".into(), None, 350, "2026-01-01T00:00:00Z".into(), None);
+    tracker.create_goal("goal-1".into(), "Ship it".into(), None, 350, "2026-01-01T00:00:00Z".into());
     tracker.persist().unwrap();
 
     let mut reopened = GoalTracker::restore(path.clone()).unwrap();
@@ -610,9 +496,7 @@ fn set_objective_replaces_in_place_and_trims() {
 fn goal_status_labels_cover_every_variant() {
     assert_eq!(GoalStatus::Active.display_name(), "Active");
     assert_eq!(GoalStatus::UserPaused.display_name(), "Paused");
-    assert_eq!(GoalStatus::BackOffPaused.display_name(), "Paused (backing off)");
     assert_eq!(GoalStatus::NoProgressPaused.display_name(), "Paused (no progress)");
-    assert_eq!(GoalStatus::InfraPaused.display_name(), "Paused (infra error)");
     assert_eq!(GoalStatus::Blocked.display_name(), "Blocked");
     assert_eq!(GoalStatus::BudgetLimited.display_name(), "Budget limited");
     assert_eq!(GoalStatus::Complete.display_name(), "Complete");
@@ -623,15 +507,15 @@ fn persist_and_restore_round_trip_preserves_paused_goal() {
     let dir = tempfile::tempdir().unwrap();
     let session_dir = dir.path().join("session-1");
     let mut t = GoalTracker::new(session_dir.clone());
-    t.create_goal("goal-1".into(), "Build a widget".into(), Some(100_000), 0, "2026-01-01T00:00:00Z".into(), None);
+    t.create_goal("goal-1".into(), "Build a widget".into(), Some(100_000), 0, "2026-01-01T00:00:00Z".into());
     t.record_token_observation(250);
-    assert!(t.pause_with_message(GoalPauseReason::Infra, "Turn failed: auth".into()));
+    assert!(t.pause_with_message(GoalPauseReason::NoProgress, "Turn failed: auth".into()));
     t.persist().unwrap();
 
     let restored = GoalTracker::restore(session_dir).unwrap();
     assert!(restored.has_goal());
     assert_eq!(restored.goal_id(), Some("goal-1"));
-    assert_eq!(restored.status(), Some(GoalStatus::InfraPaused));
+    assert_eq!(restored.status(), Some(GoalStatus::NoProgressPaused));
     assert_eq!(restored.objective(), Some("Build a widget"));
     assert_eq!(restored.token_budget(), Some(100_000));
     assert_eq!(restored.tokens_used(), 250);
@@ -652,7 +536,7 @@ fn persist_after_clear_removes_snapshot_so_goal_never_resurrects() {
     let dir = tempfile::tempdir().unwrap();
     let session_dir = dir.path().join("session-1");
     let mut t = GoalTracker::new(session_dir.clone());
-    t.create_goal("goal-1".into(), "Build a widget".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+    t.create_goal("goal-1".into(), "Build a widget".into(), None, 0, "2026-01-01T00:00:00Z".into());
     t.persist().unwrap();
     assert!(session_dir.join("goal").join("goal.json").exists());
 
@@ -684,7 +568,7 @@ fn to_goal_updated_event_maps_state_and_cleared() {
         other => panic!("expected GoalUpdated, got {other:?}"),
     }
 
-    t.pause(GoalPauseReason::BackOff);
+    t.pause(GoalPauseReason::NoProgress);
     let paused = t.to_goal_updated_event();
     assert!(
         matches!(paused, vtcode_exec_events::ThreadEvent::GoalUpdated(e) if e.goal.as_ref().is_some_and(|g| g.state == vtcode_exec_events::goal::GoalState::Paused)),
@@ -697,10 +581,90 @@ fn restore_demotes_in_flight_active_goal_to_paused() {
     let dir = tempfile::tempdir().unwrap();
     let session_dir = dir.path().join("session-1");
     let mut t = GoalTracker::new(session_dir.clone());
-    t.create_goal("goal-1".into(), "Build a widget".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+    t.create_goal("goal-1".into(), "Build a widget".into(), None, 0, "2026-01-01T00:00:00Z".into());
     t.persist().unwrap();
 
     let restored = GoalTracker::restore(session_dir).unwrap();
     assert_eq!(restored.status(), Some(GoalStatus::UserPaused));
     assert!(!restored.is_active());
+}
+
+#[test]
+fn residual_streak_counts_repeats_and_restarts_on_new_work() {
+    let mut t = make_tracker();
+    activate_tracker(&mut t);
+    assert_eq!(t.record_turn_residual(Some("visual pass".into())), 1);
+    assert_eq!(t.record_turn_residual(Some("visual pass".into())), 2);
+    assert_eq!(t.record_turn_residual(Some("visual pass".into())), 3);
+    assert_eq!(t.record_turn_residual(Some("wire the toggle".into())), 1, "new remaining work restarts");
+    assert_eq!(t.record_turn_residual(None), 0, "no residual clears the streak");
+    assert_eq!(t.record_turn_residual(Some("wire the toggle".into())), 1, "a cleared streak forgets the old work");
+}
+
+#[test]
+fn resume_create_and_finish_reset_the_residual_streak() {
+    let mut t = make_tracker();
+    activate_tracker(&mut t);
+    t.record_turn_residual(Some("same".into()));
+    t.record_turn_residual(Some("same".into()));
+    assert!(t.pause(GoalPauseReason::NoProgress));
+    assert_eq!(t.stall_turns(), 2, "pausing keeps the evidence visible");
+    assert!(t.resume());
+    assert_eq!(t.stall_turns(), 0);
+    assert_eq!(t.record_turn_residual(Some("same".into())), 1, "resume grants a fresh streak");
+
+    t.record_turn_residual(Some("same".into()));
+    assert!(t.complete());
+    assert_eq!(t.stall_turns(), 0);
+
+    activate_tracker(&mut t);
+    assert_eq!(t.stall_turns(), 0);
+    assert!(t.snapshot().unwrap().stall_fingerprint.is_none());
+}
+
+#[test]
+fn record_turn_residual_without_goal_is_noop() {
+    let mut t = make_tracker();
+    assert_eq!(t.record_turn_residual(Some("x".into())), 0);
+    assert_eq!(t.stall_turns(), 0);
+}
+
+/// A `goal.json` written before the classifier, verifier, and strategist
+/// fields were retired (shape taken from a real stuck-loop session).
+const LEGACY_GOAL_JSON: &str = r#"{"goal_id":"goal-60b9","objective":"Continue improving.","status":"user_paused","phase":"executing","token_budget":null,"elapsed_ms":2740979,"created_at":"2026-12-04T03:14:19.059362+00:00","current_subagent_id":null,"current_subagent_role":null,"total_worker_rounds":0,"total_verify_rounds":0,"tokens_used_high_water":44788788,"parent_tokens_spent":0,"history":[{"timestamp":"2026-12-04T03:14:19.059367+00:00","event":"goal_created"},{"timestamp":"2026-12-04T03:20:00+00:00","event":"worker_started","round":2,"unmet":["x"]},{"timestamp":"2026-12-04T04:00:00.060964+00:00","event":"goal_paused","detail":"turn_stopped"}],"pause_message":"Turn stopped; resume to continue.","classifier_stall_count":2,"classifier_runs_attempted":0,"rounds_since_verify":0,"consecutive_not_achieved":0,"auto_continue_turns":11,"last_strategist_fired_at":0,"strategist_cap_bonus":0,"last_gap_fingerprint":"remaining visual pass"}"#;
+
+#[test]
+fn legacy_snapshot_restores_paused_with_stall_state_and_resumes_fresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let session_dir = dir.path().join("session-legacy");
+    std::fs::create_dir_all(session_dir.join("goal")).unwrap();
+    std::fs::write(session_dir.join("goal").join("goal.json"), LEGACY_GOAL_JSON).unwrap();
+
+    let mut restored = GoalTracker::restore(session_dir.clone()).unwrap();
+    assert_eq!(restored.status(), Some(GoalStatus::UserPaused));
+    assert_eq!(restored.phase(), Some(GoalPhase::Idle));
+    assert_eq!(restored.tokens_used(), 44_788_788);
+    assert_eq!(restored.auto_continue_turns(), 11);
+    assert_eq!(restored.stall_turns(), 2, "classifier_stall_count aliases the stall streak");
+    assert_eq!(
+        restored.snapshot().unwrap().stall_fingerprint.as_deref(),
+        Some("remaining visual pass"),
+        "last_gap_fingerprint aliases the stall fingerprint"
+    );
+
+    assert!(restored.resume());
+    assert_eq!(restored.auto_continue_turns(), 0);
+    assert_eq!(restored.stall_turns(), 0);
+    restored.persist().unwrap();
+    let rewritten = std::fs::read_to_string(session_dir.join("goal").join("goal.json")).unwrap();
+    for retired in [
+        "classifier_runs_attempted",
+        "strategist_cap_bonus",
+        "current_subagent_id",
+        "\"round\"",
+    ] {
+        assert!(!rewritten.contains(retired), "retired key {retired} must not be written back");
+    }
+    let reread = GoalTracker::restore(session_dir).unwrap();
+    assert_eq!(reread.objective(), Some("Continue improving."));
 }

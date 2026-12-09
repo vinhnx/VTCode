@@ -90,9 +90,19 @@ shared goal immediately; setting or resuming a goal steers its activation prompt
 instead of waiting for the turn to finish. If the turn closes before accepting that prompt, it is queued
 once for the next turn. Replacing an unfinished goal still asks for confirmation.
 
-While a goal is active, completed turns automatically continue toward the objective (up to the
-cross-turn budget; type `continue` to resume after it exhausts). Pausing, clearing, stopping, hard
-budget stops, and turns that ask for input all idle the loop instead of continuing. Stopping or
+While a goal is active, completed turns automatically continue toward the objective. The loop is
+always bounded; each stop below pauses or ends the goal, and `/goal resume` starts a fresh run:
+
+- **Turn allowance**: every automatic turn (goal, tracker, or plan follow-up) spends one of
+  `agent.harness.continuation.goal_turns` (default 12; `0` disables automatic goal turns). A spent
+  allowance pauses the goal with `Used all N automatic turns.`; resuming grants a new allowance.
+- **No progress**: when `goal_stall_turns` consecutive automatic turns (default 3; `0` disables)
+  end on the same remaining-work paragraph, the goal pauses as stalled instead of repeating it.
+- **Blocked**: a final response whose first line is `GOAL BLOCKED:` followed by what is needed (a
+  human, an external system, or a user decision) blocks the goal.
+- **Budget**: a token budget stops it at the cap (see below).
+
+Pausing, clearing, stopping, and turns that ask for input also idle the loop instead of continuing. Stopping or
 interrupting a turn pauses the goal and freezes its elapsed timer; resume (`/goal resume` or the
 bar's Resume button) restarts the timer and submits a fresh continuation turn. Pause prevents
 the next automatic goal turn from starting. An already admitted turn can finish. The agent can
@@ -109,7 +119,11 @@ cap at a turn boundary. Lowering the cap to recorded usage or below takes effect
 Setting the budget to `0` clears it. Provider-reported input and output are counted when usage
 arrives, including cached input once. A response arriving after a pause or replacement is attributed
 according to the goal state at that point. Accumulated usage carries over when the session is reopened.
-An active goal prints a one-line status (`[i] Pursuing goal: …`) as turns settle.
+The CLI shows a goal tracker row directly above the input while a goal exists, refreshed every
+second including mid-turn: `Goal Pursuing · turn 3/12 · 1.2M tok · 17m 11s · <objective>`. Paused,
+stalled, and blocked goals show the reason with a `/goal resume` hint; achieved and budget-limited
+goals keep their final readout until cleared. The row hides in terminals shorter than 12 rows.
+Transitions (achieved, blocked, stalled, allowance spent) also print one transcript line.
 In VT Code Desktop the same commands run through the goal bar above the composer, which
 shows the `Pursuing goal` / `Paused goal` status with pause/resume, clear, and expand actions. The
 bar's elapsed timer ticks live while the goal is active. Setting or resuming a goal during an

@@ -5,7 +5,6 @@ use super::support::selected_model_supports_image_input;
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::status_line;
-use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
 use crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::llm::provider::LLMProvider;
@@ -46,7 +45,6 @@ pub(super) struct StatusRefreshContext<'a> {
     tool_registry: &'a ToolRegistry,
     active_thread_label: &'a str,
     session_stats: &'a SessionStats,
-    goal_tracker: SharedGoalTracker,
 }
 
 impl<'a> StatusRefreshContext<'a> {
@@ -65,7 +63,6 @@ impl<'a> StatusRefreshContext<'a> {
             tool_registry: ctx.tool_registry,
             active_thread_label: ctx.active_thread_label,
             session_stats: ctx.session_stats,
-            goal_tracker: ctx.goal_tracker.clone(),
         }
     }
 }
@@ -188,8 +185,6 @@ async fn refresh_status_line(
         status.status_dirty = true;
     }
 
-    refresh_goal_status(&ctx.goal_tracker, status).await;
-
     // Only rebuild the status line when something actually changed or the
     // displayed clock second ticked. This keeps idle ticks out of the status
     // command, Git query, and layout paths.
@@ -211,11 +206,6 @@ async fn refresh_status_line(
         Ok(()) => status.status_dirty = false,
         Err(error) => tracing::warn!("Failed to refresh status line: {}", error),
     }
-}
-
-async fn refresh_goal_status(goal_tracker: &SharedGoalTracker, status: &mut status_line::InputStatusState) {
-    let goal_snapshot = goal_tracker.lock().await.goal_snapshot();
-    status_line::update_goal_status(status, goal_snapshot.as_ref());
 }
 
 async fn refresh_balance(ctx: &StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
@@ -250,58 +240,4 @@ fn sync_terminal_title(ctx: &StatusRefreshContext<'_>, state: &mut InteractionSt
         )
     });
     status_line::sync_terminal_title(ctx.handle, state.input_status_state, title_items.as_deref());
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use tokio::sync::Mutex;
-    use vtcode_core::exec::events::goal::GoalState;
-    use vtcode_memory::GoalTracker;
-
-    use super::*;
-
-    #[tokio::test]
-    async fn goal_status_refresh_waits_for_tracker_and_mirrors_changes() {
-        let dir = tempfile::tempdir().unwrap();
-        let tracker = Arc::new(Mutex::new(GoalTracker::new(dir.path().join("session"))));
-        let mut status = status_line::InputStatusState::default();
-
-        refresh_goal_status(&tracker, &mut status).await;
-        assert!(status.goal.is_none());
-        assert!(!status.status_dirty);
-
-        {
-            let mut guard = tracker.lock().await;
-            let refresh = refresh_goal_status(&tracker, &mut status);
-            tokio::pin!(refresh);
-            tokio::select! {
-                biased;
-                () = &mut refresh => panic!("refresh must wait for the tracker"),
-                () = tokio::task::yield_now() => {}
-            }
-            guard.create_goal(
-                "goal-1".to_string(),
-                "Verify the fix".to_string(),
-                Some(500),
-                0,
-                "2026-01-01T00:00:00Z".to_string(),
-                None,
-            );
-            drop(guard);
-            refresh.await;
-        }
-        let goal = status.goal.as_ref().unwrap();
-        assert_eq!(goal.objective, "Verify the fix");
-        assert_eq!(goal.state, GoalState::Active);
-        assert_eq!(goal.token_budget, Some(500));
-        assert!(status.status_dirty);
-
-        status.status_dirty = false;
-        tracker.lock().await.clear();
-        refresh_goal_status(&tracker, &mut status).await;
-        assert!(status.goal.is_none());
-        assert!(status.status_dirty);
-    }
 }

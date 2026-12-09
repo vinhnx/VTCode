@@ -13,12 +13,10 @@ use vtcode_core::tools::ToolRegistry;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::super::super::support::latest_assistant_result_text;
-use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
-use crate::agent::runloop::unified::turn::session::slash_commands::{SharedGoalTracker, TURN_STOP_PAUSE_MESSAGE};
-use vtcode_memory::GoalPauseReason;
+use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
 
 /// Mutable corrective-gate state threaded through auto-continue scheduling.
 pub(super) struct CorrectiveGate<'a> {
@@ -340,10 +338,9 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
     }
     // Goal-loop fallback runs last: none of the corrective/plan/tracker
     // branches queued work, so an Active goal may continue the thread.
-    run_goal_gate_tail(GoalGateTail {
+    super::goal_loop::run_goal_gate_tail(super::goal_loop::GoalGateTail {
         session_stats,
         runtime,
-        renderer,
         tool_registry,
         goal_tracker,
         goal_at_turn_end,
@@ -360,7 +357,7 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
 /// Shared auto-continue kill switch: no stop/exit/cancel, auto-continue
 /// enabled, and no blocking recovery state. Used by the corrective gate and
 /// the goal tail gate alike.
-fn auto_continue_kill_switch(
+pub(super) fn auto_continue_kill_switch(
     outcome_result: &RunLoopTurnLoopResult,
     ctrl_c_state: &Arc<CtrlCState>,
     vt_cfg: Option<&VTCodeConfig>,
@@ -373,200 +370,6 @@ fn auto_continue_kill_switch(
         && !session_stats.navigation_recovery.blocked()
         && !session_stats.preflight_recovery.exhausted()
         && !session_stats.preflight_recovery.corrective_pending()
-}
-
-/// Settle goal accounting before any handoff or recovery can schedule more work.
-///
-/// A cancelled, aborted, or exited turn pauses the goal (freezing its elapsed
-/// timer) instead of leaving it Active with no work driving it. Usage is
-/// observed while the goal is still Active so tokens already produced by the
-/// interrupted turn are charged before the pause.
-pub(super) async fn settle_goal_turn(
-    goal_tracker: &SharedGoalTracker,
-    session_stats: &SessionStats,
-    renderer: &mut AnsiRenderer,
-    emitter: Option<&HarnessEventEmitter>,
-    completion_response: Option<&str>,
-    turn_activation_id: Option<uuid::Uuid>,
-    interrupted: bool,
-) -> Option<uuid::Uuid> {
-    let mut tracker = goal_tracker.lock().await;
-    if !tracker.is_active() {
-        return None;
-    }
-    tracker.account_elapsed();
-    tracker.record_token_observation(session_stats.total_tokens_i64());
-
-    let completed = !interrupted
-        && turn_activation_id == tracker.active_activation_id()
-        && goal_claims_completion(completion_response);
-    let budget_reached = !interrupted && tracker.token_budget().is_some_and(|budget| tracker.tokens_used() >= budget);
-    let result = if interrupted {
-        // A stale turn tail must not pause a goal that was resumed or
-        // replaced while the stop was still being processed: that would
-        // discard the fresh activation and its queued continuation.
-        let mut staged = tracker.clone();
-        if turn_activation_id == tracker.active_activation_id()
-            && staged.pause_with_message(GoalPauseReason::TurnStopped, TURN_STOP_PAUSE_MESSAGE.to_string())
-        {
-            tracker.commit(staged)
-        } else {
-            tracker.persist()
-        }
-    } else if completed || budget_reached {
-        let mut staged = tracker.clone();
-        if completed {
-            staged.complete();
-        } else {
-            staged.enforce_budget();
-        }
-        tracker.commit(staged)
-    } else {
-        tracker.persist()
-    };
-    if let Err(err) = result {
-        tracing::warn!("goal snapshot persist failed: {err:#}");
-        return None;
-    }
-    if interrupted {
-        if let Some(line) = crate::agent::runloop::unified::turn::session::slash_commands::goal_indicator_line(&tracker)
-        {
-            let _ = renderer.line(MessageStyle::Info, &line);
-        }
-    } else if completed {
-        let done = format!("[i] Goal complete: {}", tracker.objective().unwrap_or_default());
-        let _ = renderer.line(MessageStyle::Info, &done);
-    } else if budget_reached {
-        let _ = renderer.line(
-            MessageStyle::Info,
-            "[i] Goal hit its token budget and is now limited. Clear it or set a new goal to continue.",
-        );
-    } else if let Some(line) =
-        crate::agent::runloop::unified::turn::session::slash_commands::goal_indicator_line(&tracker)
-    {
-        let _ = renderer.line(MessageStyle::Info, &line);
-    }
-    if let Some(emitter) = emitter
-        && let Err(err) = emitter.emit(tracker.to_goal_updated_event())
-    {
-        tracing::warn!("goal event emit failed: {err:#}");
-    }
-    tracker.active_activation_id().filter(|id| Some(*id) == turn_activation_id)
-}
-
-/// Inputs for the goal-loop tail gate.
-struct GoalGateTail<'a> {
-    session_stats: &'a mut SessionStats,
-    runtime: &'a mut AgentRuntime,
-    renderer: &'a mut AnsiRenderer,
-    tool_registry: &'a ToolRegistry,
-    goal_tracker: &'a SharedGoalTracker,
-    goal_at_turn_end: Option<uuid::Uuid>,
-    goal_final_text: Option<&'a str>,
-    vt_cfg: &'a Option<VTCodeConfig>,
-    outcome_result: &'a RunLoopTurnLoopResult,
-    ctrl_c_state: &'a Arc<CtrlCState>,
-    turn_refused: bool,
-    incoming_exhausted: bool,
-}
-
-/// Goal-loop fallback gate: per-turn accounting plus one auto-continue
-/// attempt. An Active goal keeps Completed turns going until paused, cleared,
-/// stopped, or budget-cut. Completed-only continuation keeps hard budget
-/// stops (a handoff, never auto-continue) idle.
-async fn run_goal_gate_tail(tail: GoalGateTail<'_>) -> Result<CorrectiveFlow> {
-    let GoalGateTail {
-        session_stats,
-        runtime,
-        renderer,
-        tool_registry,
-        goal_tracker,
-        goal_at_turn_end,
-        goal_final_text,
-        vt_cfg,
-        outcome_result,
-        ctrl_c_state,
-        turn_refused,
-        incoming_exhausted,
-    } = tail;
-    let idle = |exhausted: bool| CorrectiveFlow::Proceed {
-        tracker_auto_continue_exhausted: incoming_exhausted || exhausted,
-    };
-    let Some(activation_id) = goal_at_turn_end else {
-        return Ok(idle(false));
-    };
-    let tracker = goal_tracker.lock().await;
-    if tracker.active_activation_id() != Some(activation_id) {
-        return Ok(idle(false));
-    }
-    let max_turns =
-        crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_cross_turn_turns(vt_cfg.as_ref());
-    let Some(final_text) = goal_final_text else {
-        return Ok(idle(false));
-    };
-    let should_queue = auto_continue_kill_switch(outcome_result, ctrl_c_state, vt_cfg.as_ref(), session_stats)
-        && !tool_registry.is_planning_active()
-        && matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. })
-        && !vtcode_core::core::agent::completion::tracker_final_text_requires_user_input(final_text)
-        && !vtcode_core::core::agent::completion::tracker_final_text_is_safety_handoff(final_text)
-        && !session_stats.last_turn_ended_on_safety_block()
-        && !turn_refused
-        // Already-queued input runs first; the gate re-runs after that
-        // turn, so idling here only defers the follow-up by one turn.
-        && !runtime.has_pending_follow_up_inputs();
-    if !should_queue {
-        return Ok(idle(false));
-    }
-    if tracker.auto_continue_turns() >= max_turns {
-        let _ = renderer.line(
-            MessageStyle::Info,
-            "[i] Goal auto-continue budget exhausted; the goal stays active. Type `continue` to resume it.",
-        );
-        return Ok(idle(true));
-    }
-    Ok(CorrectiveFlow::GoalContinuation(activation_id))
-}
-
-/// Insert the reserved goal prompt for preparation. Final admission spends its allowance.
-pub(super) async fn prepare_goal_continuation(
-    goal_tracker: &SharedGoalTracker,
-    activation_id: uuid::Uuid,
-    runtime: &mut AgentRuntime,
-    ctrl_c_state: &Arc<CtrlCState>,
-    max_turns: u8,
-) -> Option<String> {
-    let tracker = goal_tracker.lock().await;
-    if tracker.active_activation_id() != Some(activation_id)
-        || runtime.has_pending_follow_up_inputs()
-        || crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_some()
-    {
-        return None;
-    }
-    if tracker.auto_continue_turns() >= max_turns {
-        return None;
-    }
-    let objective = tracker.objective().unwrap_or_default();
-    let input = format!(
-        "{}\"{objective}\". Build on prior turns in this thread; if blocked or needing input, say so instead of stopping silently. {}",
-        crate::agent::runloop::unified::turn::session::slash_commands::GOAL_AUTO_CONTINUE_PREFIX,
-        crate::agent::runloop::unified::turn::session::slash_commands::GOAL_COMPLETION_CONTRACT
-    );
-    runtime.state.add_synthetic_user_message(input.clone());
-    Some(input)
-}
-
-/// Whether the model's final text claims the active goal is achieved: the
-/// first non-empty line starts with `GOAL ACHIEVED:` and has a summary.
-/// Same trust class as the sibling final-text classifiers; a spurious claim
-/// completes visibly and the user can re-set in one command.
-fn goal_claims_completion(final_text: Option<&str>) -> bool {
-    final_text.is_some_and(|text| {
-        text.lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .and_then(|line| line.strip_prefix("GOAL ACHIEVED:"))
-            .is_some_and(|summary| !summary.trim().is_empty())
-    })
 }
 
 fn planning_budget_exhausted(planning_budget_exhausted: bool, blocked_reason: Option<&str>) -> bool {

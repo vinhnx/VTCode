@@ -54,6 +54,7 @@ impl Session {
             let body = self.core.transcript_area().unwrap_or(transcript_area);
             self.rebuild_compact_activity_hit_regions(buffer, body);
         }
+        let input_area = self.core.render_goal_tracker(frame, input_area);
         self.core.render_input(frame, input_area);
         if let Some(panel_area) = bottom_panel_area {
             match panel.kind {

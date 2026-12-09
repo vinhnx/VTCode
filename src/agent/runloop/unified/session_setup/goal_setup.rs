@@ -22,6 +22,9 @@ use vtcode_utility_tool_specs::{
     get_goal_description, get_goal_parameters, update_goal_description, update_goal_parameters,
 };
 
+use vtcode_ui::tui::app::InlineHandle;
+
+use crate::agent::runloop::unified::goal_tracker_view::spawn_goal_tracker_view;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::stop_requests::{HostGoalHandles, StopHandleSlot, publish_goal_handles};
@@ -204,21 +207,27 @@ impl Tool for UpdateGoalTool {
     }
 }
 
-/// Restore the tracker, wire its model tools, and publish the same state to the host.
+/// Restore the tracker, wire its model tools, publish the same state to the
+/// host, and start the live tracker row when a terminal `view` is attached.
+/// Host sessions (Desktop) pass no view: they render their own goal bar from
+/// `goal.updated` events. `continuation_limit` is the configured allowance.
 pub(crate) async fn prepare_goal_runtime(
     session_dir: PathBuf,
     session_stats: &mut SessionStats,
     tool_registry: &mut ToolRegistry,
     emitter: Option<HarnessEventEmitter>,
     stop_slot: Option<&StopHandleSlot>,
+    continuation_limit: u8,
+    view: Option<InlineHandle>,
 ) -> Result<SharedGoalTracker> {
-    let tracker = match vtcode_memory::GoalTracker::restore(session_dir.clone()) {
+    let mut tracker = match vtcode_memory::GoalTracker::restore(session_dir.clone()) {
         Ok(tracker) => tracker,
         Err(err) => {
             tracing::warn!("goal snapshot restore failed, starting without a goal: {err:#}");
             vtcode_memory::GoalTracker::new(session_dir)
         }
     };
+    tracker.set_continuation_limit(continuation_limit);
     if let Some(emitter) = &emitter
         && tracker.has_goal()
         && let Err(err) = emitter.emit(tracker.to_goal_updated_event())
@@ -228,6 +237,9 @@ pub(crate) async fn prepare_goal_runtime(
     let tracker = Arc::new(tokio::sync::Mutex::new(tracker));
     let token_total = session_stats.share_goal_token_total();
     register_goal_tools(tool_registry, tracker.clone(), token_total.clone(), emitter.clone()).await?;
+    if let Some(view) = view {
+        spawn_goal_tracker_view(&tracker, token_total.clone(), view);
+    }
     if let Some(slot) = stop_slot {
         publish_goal_handles(slot, HostGoalHandles { tracker: tracker.clone(), token_total, emitter });
     }
@@ -295,7 +307,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let session_dir = dir.path().join("session-1");
         let mut prior = vtcode_memory::GoalTracker::new(session_dir.clone());
-        prior.create_goal("prior-goal".into(), "Ship it".into(), None, 50, "2026-01-01T00:00:00Z".into(), None);
+        prior.create_goal("prior-goal".into(), "Ship it".into(), None, 50, "2026-01-01T00:00:00Z".into());
         prior.record_token_observation(67);
         prior.persist().unwrap();
 
@@ -304,9 +316,10 @@ mod tests {
         let slot = new_stop_handle_slot();
         let events = dir.path().join("restored-goal.jsonl");
         let emitter = HarnessEventEmitter::new(events.clone()).unwrap();
-        let tracker = prepare_goal_runtime(session_dir, &mut stats, &mut registry, Some(emitter), Some(&slot))
-            .await
-            .unwrap();
+        let tracker =
+            prepare_goal_runtime(session_dir, &mut stats, &mut registry, Some(emitter), Some(&slot), 12, None)
+                .await
+                .unwrap();
         let host = host_goal_handles(&slot).unwrap();
         assert!(Arc::ptr_eq(&host.tracker, &tracker));
         assert!(registry.get_tool(tool_constants::UPDATE_GOAL).is_some());
@@ -329,14 +342,10 @@ mod tests {
         let empty = tool.execute(json!({})).await.unwrap();
         assert!(empty["goal"].is_null(), "{empty}");
 
-        tracker.lock().await.create_goal(
-            "goal-1".into(),
-            "Ship it".into(),
-            None,
-            0,
-            "2026-01-01T00:00:00Z".into(),
-            None,
-        );
+        tracker
+            .lock()
+            .await
+            .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into());
         total.store(240, Ordering::Relaxed);
         let full = tool.execute(json!({})).await.unwrap();
         assert_eq!(full["goal"]["objective"], "Ship it");
@@ -365,14 +374,10 @@ mod tests {
                 .is_err()
         );
 
-        tracker.lock().await.create_goal(
-            "goal-1".into(),
-            "Ship it".into(),
-            None,
-            0,
-            "2026-01-01T00:00:00Z".into(),
-            None,
-        );
+        tracker
+            .lock()
+            .await
+            .create_goal("goal-1".into(), "Ship it".into(), None, 0, "2026-01-01T00:00:00Z".into());
         let old_id = tracker.lock().await.active_activation_id().unwrap();
         let blocked = tool
             .execute(json!({"action": "block", "reason": "waiting on keys", "activation_id": old_id}))

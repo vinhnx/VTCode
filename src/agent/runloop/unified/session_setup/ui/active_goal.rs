@@ -361,7 +361,7 @@ mod tests {
         let mut goal = BusyGoal::new(Some(fixture.slot.clone()), None);
         {
             let mut tracker = fixture.goal.tracker.lock().await;
-            tracker.create_goal("goal-1".into(), "original".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+            tracker.create_goal("goal-1".into(), "original".into(), None, 0, "2026-01-01T00:00:00Z".into());
         }
 
         goal.handle_command("/goal replacement".into(), &mut fixture.renderer, &fixture.handle)
@@ -386,7 +386,6 @@ mod tests {
             None,
             0,
             "2026-01-01T00:00:00Z".into(),
-            None,
         );
         assert!(
             goal.handle_selection(confirm(), &mut fixture.renderer, &fixture.handle)
@@ -407,7 +406,7 @@ mod tests {
         let mut goal = BusyGoal::new(Some(fixture.slot.clone()), Some(steering_tx));
         {
             let mut tracker = fixture.goal.tracker.lock().await;
-            tracker.create_goal("goal-1".into(), "original".into(), None, 0, "2026-01-01T00:00:00Z".into(), None);
+            tracker.create_goal("goal-1".into(), "original".into(), None, 0, "2026-01-01T00:00:00Z".into());
         }
         goal.handle_command("/goal replacement".into(), &mut fixture.renderer, &fixture.handle)
             .await

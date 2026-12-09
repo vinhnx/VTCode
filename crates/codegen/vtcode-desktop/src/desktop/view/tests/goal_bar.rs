@@ -17,6 +17,8 @@ fn snapshot(objective: &str, state: GoalState) -> GoalSnapshot {
         tokens_used: 250,
         token_budget: None,
         pause_message: None,
+        continuation_turns: None,
+        continuation_limit: None,
     }
 }
 

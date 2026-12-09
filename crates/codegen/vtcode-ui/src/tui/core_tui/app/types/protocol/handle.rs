@@ -83,6 +83,12 @@ impl InlineHandle {
         self.transient_activity.wait_for_change().await;
     }
 
+    /// Whether the UI side has gone away; background pushers use this to stop.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.sender.is_closed()
+    }
+
     fn send_command(&self, command: InlineCommand) {
         if self.sender.is_closed() {
             return;
