@@ -7,7 +7,7 @@ VT Code has two distinct prompt sources:
 | Compiled runtime guidance | `crates/codegen/vtcode-core/src/prompts/runtime_guidance.rs`  | Small, universal user-facing behavior included in Default, Minimal, Lightweight, and Specialized profiles | Part of the application runtime                    |
 | Project instruction map   | User/workspace `AGENTS.md`, `CLAUDE.md`, and `.vtcode/rules/` | Project conventions, local architecture, and maintainer workflows                                         | User-controlled context, never a security boundary |
 
-The compiled section is deterministic, cached with the static profile, and kept below its 520-token cap. It
+The compiled section is deterministic, cached with the static profile, and kept below its 600-token cap. It
 must not read, embed, or generate content from repository instruction files. Profile-specific operating details remain
 in the prompt builder; correctness-critical behavior belongs in runtime policy, schemas, tests, or lints.
 
@@ -20,6 +20,8 @@ Repository claims must follow observed code and current metadata. Exact versions
 when that evidence is unavailable, rather than filled in from model memory. This rule shares the existing runtime
 guidance presence and size tests across prompt profiles; it adds no automatic metadata scans or provider requests.
 Low prompt-cache reuse alone does not establish prefix churn; compare actual request or provider diagnostic evidence.
+
+The compiled section also carries the interface-building rules for surfaces the agent builds: decoration must show state or guide action, badges and status pills are reserved for non-default or in-flight states, content separates by whitespace and type hierarchy rather than bordered cards, and interface copy is plain task language without implementation details, stack names, or promotional verbs. These rules live in the same single `## Rules` list; the presence test `ui_building_guidance_requires_motivated_decoration_and_plain_copy` pins them.
 
 Prompt refinement is opt-in (`agent.refine_prompts_enabled`, default `false`). Its tool-free request asks for a rewrite
 only, preserving intent, negations, authorization limits, paths, and identifiers without inventing context or requirements.

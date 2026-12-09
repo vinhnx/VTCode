@@ -26,18 +26,21 @@
 // mechanics. Measured after the schema-dedup rewrite: Minimal 457, Default 734.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 811).
 // Raised for the UI-building guidance rules (measured 867).
-pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 920;
+// Raised for the badge and container UI rules (measured 951).
+pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_000;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 502).
 // Raised for the UI-building guidance rules (measured 590).
-pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 640;
+// Raised for the badge and container UI rules (measured 674).
+pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 720;
 
 // Default live prompt plus the instruction appendix (`# INSTRUCTIONS`).
 // Measured after the schema-dedup rewrite: Default 1009.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 1051).
 // Raised for the UI-building guidance rules (measured 1139).
-pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_180;
+// Raised for the badge and container UI rules (measured 1223).
+pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_270;
 
 // --- Composed prompts (`estimate_tokens`, usize) ---
 
@@ -45,35 +48,41 @@ pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_1
 // Measured: the largest profile was Default, at 48 lines and 881 tokens.
 pub(super) const BUILT_IN_COMPOSED_MAX_LINES: usize = 90;
 // Raised for the UI-building guidance rules (measured 1014).
-pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_050;
+// Raised for the badge and container UI rules (measured 1098).
+pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_140;
 // Registry-backed runtime fixture across modes and both shell profiles.
 // Largest measured case: Default planning, Unix shell, 2,343 tokens after
 // `web_fetch`/`web_search` became part of the read-only planning surface and
 // their guidance moved into the compiled runtime prompt (session-20261127).
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 2,431).
-pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_500;
+// Raised for the badge and container UI rules (measured 2,571).
+pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_650;
 
 // Measured after the schema-dedup rewrite: Minimal 725.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 802).
 // Raised for the UI-building guidance rules (measured 858).
-pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 900;
+// Raised for the badge and container UI rules (measured 942).
+pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 990;
 
 // Non-minimal coordinator prompt. Measured after the schema-dedup rewrite:
 // Default 1002.
 // Raised for the UI-building guidance rules (measured 1135).
-pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_180;
+// Raised for the badge and container UI rules (measured 1219).
+pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_270;
 
 // Planning fixture with fixed tool catalog and runtime sections.
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 9460 bytes / 1979 tokens).
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 9_800;
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_060;
+// Raised for the badge and container UI rules (measured 10156 bytes / 2119 tokens).
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 10_500;
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_200;
 // Minimal density adds the planning-mode tool guidance, so it is the larger
 // of the two. Measured after the schema-dedup rewrite: 9399 bytes / 1995 tokens.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured
 // 9829 bytes / 2071 tokens).
-pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_BYTES: usize = 10_200;
-pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_TOKENS_USIZE: usize = 2_160;
+// Raised for the badge and container UI rules (measured 10525 bytes / 2211 tokens).
+pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_BYTES: usize = 10_900;
+pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_TOKENS_USIZE: usize = 2_300;
 
 // --- Composed prompt byte smoke checks (`len()`, usize; tokens stay authoritative) ---
 

@@ -37,8 +37,10 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Diagnose failures and change approach. Treat empty searches as evidence, and check an optional tool once.
 - For local-model setup, run `/local guide`, report the checked status, and ask before routing to CLI `/local` or Desktop Settings → Local Models.
 - Prefer fewer dependencies; verify exact names and sources to avoid typosquatting.
-- In interfaces you build, decoration must show state or guide action; skip gradient orbs, glow, backdrop blur, and pulsing badges on static content.
-- Write interface copy as plain task language; leave out implementation details, stack names, and promotional verbs such as elevate or unleash.
+- In interfaces you build, decoration must show state or guide action; skip gradient orbs, glow, backdrop blur, pulsing badges on static content, eyebrows above self-naming headers, and cards nested in cards.
+- Reserve badges and status pills for non-default or in-flight states; a perpetual normal state earns no badge, pulse, or semantic fill.
+- Write interface copy as plain task language; leave out implementation details, stack names, promotional verbs (elevate, unleash), and server-state phrasing; name actions by result, not instructions.
+- Separate content with whitespace and type hierarchy, not a bordered card per block; match the visual language to the domain, not a template trend.
 - Reuse evidence; read only what changed, and name the missing fact before more inspection.
 - After announcing an edit, make that edit next or state the concrete blocker; further inspection must name missing evidence.
 - User cancellation ends the task: do not retry, recover, or auto-continue it. Resume only on fresh input.
@@ -74,7 +76,8 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 /// The section is one rule per bullet, so the cap tracks rule count rather
 /// than prose volume. Raise it only when a new rule is added.
 /// Raised 460 → 520 for the two UI-building rules (measured 506).
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 520;
+/// Raised 520 → 600 for the badge and container UI rules (measured 590).
+pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 600;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.
@@ -157,15 +160,28 @@ mod tests {
             "interfaces the agent builds need the motivated-decoration rule"
         );
         assert!(
-            RUNTIME_GUIDANCE_SECTION
-                .contains("gradient orbs, glow, backdrop blur, and pulsing badges on static content")
+            RUNTIME_GUIDANCE_SECTION.contains("gradient orbs, glow, backdrop blur, pulsing badges on static content")
+        );
+        assert!(
+            RUNTIME_GUIDANCE_SECTION.contains("eyebrows above self-naming headers, and cards nested in cards"),
+            "interfaces the agent builds need the eyebrow and card-nesting rules"
+        );
+        assert!(
+            RUNTIME_GUIDANCE_SECTION.contains("Reserve badges and status pills for non-default or in-flight states"),
+            "perpetual normal states must not earn badges"
         );
         assert!(
             RUNTIME_GUIDANCE_SECTION.contains("Write interface copy as plain task language"),
             "interface copy must address the user's task, not the implementation"
         );
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("leave out implementation details, stack names, promotional verbs"));
         assert!(
-            RUNTIME_GUIDANCE_SECTION.contains("leave out implementation details, stack names, and promotional verbs")
+            RUNTIME_GUIDANCE_SECTION.contains("name actions by result, not instructions"),
+            "actions are named by outcome, not by an instruction to act"
+        );
+        assert!(
+            RUNTIME_GUIDANCE_SECTION.contains("not a bordered card per block"),
+            "content separates by whitespace and type, not card containment"
         );
     }
 
