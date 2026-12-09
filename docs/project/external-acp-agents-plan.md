@@ -420,3 +420,72 @@ cargo nextest run -p vtcode-config -E 'test(external_acp)'
 - Third-party model allowlist workarounds.
 - Subagent/tool-mode delegation (`agy -p`), which is permitted but can be a follow-up once the ACP
   runtime exists.
+
+## 14. Phase 0 spike results (2026-12-09)
+
+The 2026-12-09 amendment widens the plan to six presets: `gemini-cli`, `antigravity`,
+`copilot-cli`, `claude-code`, `pi`, `codex-acp`. Each preset is gated separately. Raw
+transcripts are redacted and stored under `tests/fixtures/acp_external/<preset>/`. Each
+file starts with a provenance header: agent version, command, capture date, and docs
+access date.
+
+### 14.1 Capability matrix
+
+| | `antigravity` (`agy` 1.5.25) | `copilot-cli` (1.0.117) |
+| --- | --- | --- |
+| Negotiated version | v1 | v1 |
+| `loadSession` | yes (also emits snake_case duplicates `load_session`, `session_capabilities`) | yes |
+| `sessionCapabilities` | `resume`, `close`, `load`, `list`, `additionalDirectories`, `fork` | `close`, `list` (no `resume`) |
+| `promptCapabilities` | image, embeddedContext | image, embeddedContext |
+| `mcpCapabilities` | not advertised (stdio only) | `http`, `sse` |
+| `auth` | `logout`; methods `oauth-personal`, `oauth-business`, `gemini-api-key`, `agent-platform` | `logout`; method `copilot-login` with `_meta.terminal-auth` |
+| `systemPrompt` | `_meta.antigravity.systemPrompt.append` only (not the spec field) | not advertised |
+| `session/new` extras | `models`, `modes`, `configOptions` (`model`, `thought_level`, `mode`), `_meta` account tier | `configOptions` (`mode`, `allow_all`), `modes`; no model option |
+| Permission request | JSON-RPC id is a **string** (`"1"`); options `allow`/`allow_once`, `deny`/`reject_once` | not captured (see 14.2) |
+| Tool call shape | spec fields plus non-spec `name` and `args` | not captured |
+| Cancel during pending permission | client answers `cancelled`; tool ends `failed`; prompt returns `stopReason: cancelled` with usage | not captured |
+| Prompt response | `stopReason` plus `usage` (input/output/cached/thought tokens) | `stopReason` only |
+| Unsolicited updates | `available_commands_update` can arrive after `session/close` succeeds | `available_commands_update` re-sent several times per turn (replace semantics) |
+
+### 14.2 Findings that change the design
+
+- Copilot reports turn failures (for example `Model "..." is not available`) as an
+  `agent_message_chunk` followed by `stopReason: end_turn`. It does not return a JSON-RPC
+  error. The runtime cannot tell these apart from a normal reply, so it renders them as text.
+  Model selection is spawn-time only (`--model`). `--model auto` combined with a configured
+  reasoning effort fails `session/new` with `-32603`.
+- The Copilot reasoning flag is `--reasoning-effort <none|minimal|low|medium|high|xhigh|max>`,
+  not `--effort`.
+- Copilot `_meta.terminal-auth.command` was an absolute path to an older install
+  (`.../copilot-cli/1.0.65/copilot`) while 1.0.117 was running. VT Code must never execute a
+  terminal-auth command from the agent. Login guidance uses the user's own `copilot login`.
+- v1 `SessionUpdate` in `agent-client-protocol-schema` 1.21.2 is `#[non_exhaustive]` but has
+  no catch-all variant. The client must check the `sessionUpdate` tag on the raw value before
+  typed deserialization, so unknown variants degrade to a debug log. Unknown fields inside
+  known variants (agy `name`/`args`) are ignored by serde.
+- Request ids from the agent may be strings. Responses must echo the id value unchanged.
+- agy model ids differ between `models.availableModels` (`gemini-4-hydrogen-high`) and the
+  `model` config option (`gemini-4-hydrogen`), with effort split into `thought_level`.
+  VT Code drives only `configOptions`.
+
+### 14.3 Go / no-go
+
+| Preset | Status | Reason |
+| --- | --- | --- |
+| `antigravity` | go | Full turn, permission, cancel, list, close verified without client `fs`/`terminal` |
+| `copilot-cli` | go (handshake only) | Turn not verified: account had no available model; re-run with a working model before 3c exit |
+| `gemini-cli` | deferred | `gemini` not installed (BYO) |
+| `claude-code` | deferred | `claude-agent-acp` not installed (BYO); `claude` 2.1.340 meets the >=2.1.328 floor |
+| `pi` | deferred | `pi-acp` not installed; `pi` 0.83.0 is below the >=0.99.0 floor |
+| `codex-acp` | deferred | adapter not installed; optional preset |
+
+### 14.4 Answers to §12
+
+1. agy 1.5.25 and copilot 1.0.117 both negotiate v1. Gemini is not yet measured.
+2. agy advertises no `mcpCapabilities`, so only stdio MCP servers are sent. `--ide-mcp-port` is
+   not needed.
+3. Open (Gemini not installed). agy supports both `resume` and `load`.
+4. agy: `model` and `thought_level` (`low|medium|high|xhigh`), plus `mode`
+   (`default|accept-edits|auto|plan`).
+5. No `elicitation/create` was observed in agy or Copilot turns.
+6. Open. The spike ran on macOS only.
