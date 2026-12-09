@@ -489,3 +489,20 @@ access date.
    (`default|accept-edits|auto|plan`).
 5. No `elicitation/create` was observed in agy or Copilot turns.
 6. Open. The spike ran on macOS only.
+
+## 15. Implementation status (2026-12-09)
+
+| Phase | State | Notes |
+| --- | --- | --- |
+| 0 spike | Done | §14 |
+| 1 client core | Done | `src/external_acp/` |
+| 2 runtime + config | Done | Line-mode REPL, `vtcode ask`, resume/load/new fallback, `[agent.external_acp]` |
+| 3 `antigravity` | Done | Real `agy acp` 1.5.25: ask, REPL, `continue` kept context |
+| 3 `copilot-cli` | Done | Real Copilot CLI 1.0.124: ask and REPL |
+| 3 `gemini-cli` | Deferred | `gemini` not installed; fs proxy not built (nothing to exercise it) |
+| 3 `claude-code`, `pi`, `codex-acp` | Deferred | Adapters not installed; Pi below the 0.99 floor |
+| 4 TUI / desktop | Not started | Presets run in line mode; the TUI and desktop do not render them |
+| 5 docs | Done | `docs/acp/external-agents.md` |
+
+Not supported yet: `vtcode exec`, `vtcode analyze` and `--auto` refuse presets with guidance. VT Code MCP servers
+are not forwarded to agents.
