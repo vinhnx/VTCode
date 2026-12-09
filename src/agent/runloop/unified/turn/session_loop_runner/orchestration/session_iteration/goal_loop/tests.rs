@@ -755,21 +755,60 @@ async fn continuation_prompt_routes_blockers_to_the_stop_markers() {
     assert!(!prompt.contains("say so instead"), "prose blockers never stop the loop: {prompt}");
 }
 
-#[test]
-fn machine_queued_inputs_charge_the_goal_allowance_and_user_input_does_not() {
+/// Every harness follow-up kind, end to end: its real prompt prefix is
+/// classified automatic, the configured allowance reaches admission, the turn
+/// is charged, and the next one pauses the goal. Dropping a prefix from
+/// `is_internal_harness_follow_up` or the limit wiring fails here.
+#[tokio::test]
+async fn every_harness_follow_up_is_charged_and_pauses_a_spent_goal() {
+    use crate::agent::runloop::unified::state::PREFLIGHT_CORRECTIVE_FOLLOW_UP_PREFIX;
     use crate::agent::runloop::unified::turn::session::slash_commands::GOAL_AUTO_CONTINUE_PREFIX;
-    use crate::agent::runloop::unified::turn::tool_outcomes::helpers::TRACKER_CONTINUE_FOLLOW_UP_PREFIX;
+    use crate::agent::runloop::unified::turn::session_loop::{
+        BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX, MONITOR_CONTINUATION_PROMPT_PREFIX,
+        VERIFICATION_AUTO_RECOVERY_PREFIX,
+    };
+    use crate::agent::runloop::unified::turn::tool_outcomes::helpers::{
+        PLAN_MODE_AUTO_CONTINUE_MARKER, RECOVERABLE_BLOCKED_CONTINUE_FOLLOW_UP_PREFIX,
+        TRACKER_CONTINUE_FOLLOW_UP_PREFIX,
+    };
 
-    let id = Some(uuid::Uuid::new_v4());
-    let goal = GoalTurn::new(id, &format!("{GOAL_AUTO_CONTINUE_PREFIX}\"Ship it\"."));
-    assert!(goal.automatic);
-    assert_eq!(goal.activation, id);
-    assert_eq!(goal.automatic_limit(None), Some(12), "default goal_turns");
-    let tracker = GoalTurn::new(None, &format!("{TRACKER_CONTINUE_FOLLOW_UP_PREFIX} step 2."));
-    assert_eq!(tracker.automatic_limit(None), Some(12), "tracker follow-ups spend goal allowance too");
-    let user = GoalTurn::new(id, "continue");
-    assert!(!user.automatic, "a typed `continue` is a user turn");
-    assert_eq!(user.automatic_limit(None), None);
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.continuation.goal_turns = 1;
+    let mut renderer = AnsiRenderer::stdout();
+    for prefix in [
+        GOAL_AUTO_CONTINUE_PREFIX,
+        TRACKER_CONTINUE_FOLLOW_UP_PREFIX,
+        PLAN_MODE_AUTO_CONTINUE_MARKER,
+        RECOVERABLE_BLOCKED_CONTINUE_FOLLOW_UP_PREFIX,
+        VERIFICATION_AUTO_RECOVERY_PREFIX,
+        PREFLIGHT_CORRECTIVE_FOLLOW_UP_PREFIX,
+        MONITOR_CONTINUATION_PROMPT_PREFIX,
+        BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX,
+    ] {
+        let (_dir, tracker) = active_goal_tracker("Ship it").await;
+        let turn = GoalTurn::new(None, &format!("{prefix} next step."));
+        assert!(turn.automatic, "{prefix:?} must be classified as automatic");
+        let limit = turn.automatic_limit(Some(&cfg));
+        assert_eq!(limit, Some(1), "{prefix:?} carries the configured goal_turns");
+        assert!(admit_goal_turn(&tracker, None, limit, &mut renderer, None).await, "{prefix:?} first turn admitted");
+        assert_eq!(tracker.lock().await.auto_continue_turns(), 1, "{prefix:?} is charged");
+        assert!(!admit_goal_turn(&tracker, None, limit, &mut renderer, None).await, "{prefix:?} refused when spent");
+        let guard = tracker.lock().await;
+        assert_eq!(guard.status(), Some(vtcode_memory::GoalStatus::UserPaused), "{prefix:?}");
+        assert_eq!(guard.pause_message(), Some("Used all 1 automatic turns."), "{prefix:?}");
+    }
+
+    // A typed `continue` is a user turn: never charged, so never refused.
+    let (_dir, tracker) = active_goal_tracker("Ship it").await;
+    let user = GoalTurn::new(None, "continue");
+    assert!(!user.automatic);
+    let limit = user.automatic_limit(Some(&cfg));
+    assert_eq!(limit, None);
+    for _ in 0..3 {
+        assert!(admit_goal_turn(&tracker, None, limit, &mut renderer, None).await);
+    }
+    assert_eq!(tracker.lock().await.auto_continue_turns(), 0);
+    assert!(tracker.lock().await.is_active());
 }
 
 #[test]
