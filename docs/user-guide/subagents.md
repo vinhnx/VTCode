@@ -665,6 +665,19 @@ The agent definition body (below the frontmatter) becomes the agent's runtime in
 Approval prompts raised by child runs still include `Source: <label>`. Use `/agent` to inspect that delegated run
 without switching the session itself.
 
+### Watching Subagents
+
+Both surfaces show delegated children as soon as the `agent` tool spawns one:
+
+- **CLI**: the bottom panel opens on its own, titled `Local Agents` with a header such as
+  `1 local agent · 1 running`. If a picker or prompt is open, the panel opens once it closes. It stays up while the
+  parent turn runs, so a child that finishes quickly still shows its final state, and closes when the turn ends with no
+  child still running. The title reads `Background` when only shells or background processes are listed.
+- **Desktop**: the inspector opens on Utilities, then Subagents, unless you are reading another inspector tab or are in
+  Zen mode. Each row shows the child's state and live preview. `View` opens a read-only transcript where the child's
+  tool calls appear as one-line headlines (`Read Cargo.toml`) between its messages. `wait`, `send_input`, `resume`, and
+  `close` rows in the main transcript link to the child they address.
+
 ### Background Subagents And Subprocesses
 
 VT Code can also run a background subagent as a managed child `vtcode` subprocess. This path is separate from foreground

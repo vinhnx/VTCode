@@ -55,7 +55,10 @@ use super::response_content::{
 };
 #[cfg(test)]
 use super::subagent_memory::{build_subagent_memory_update, parse_subagent_summary_markdown};
-use super::subagent_memory::{merge_subagent_completion_into_memory, record_request_user_input_interview_result};
+use super::subagent_memory::{
+    merge_subagent_completion_into_memory, record_request_user_input_interview_result,
+    refresh_local_agents_after_delegation,
+};
 use crate::agent::runloop::mcp_events;
 use crate::agent::runloop::unified::tool_output_handler::handle_pipeline_output_from_turn_ctx;
 use crate::agent::runloop::unified::tool_pipeline::{ToolExecutionStatus, ToolPipelineOutcome};
@@ -352,6 +355,7 @@ async fn handle_success<'a>(
         .session_stats
         .record_touched_files(t_ctx.turn_modified_files.iter().map(|path| path.display().to_string()));
     merge_subagent_completion_into_memory(t_ctx.ctx, tool_name, output)?;
+    refresh_local_agents_after_delegation(t_ctx.ctx, tool_name).await;
 
     // Run post-tool hooks
     run_post_tool_hooks(t_ctx.ctx, &tool_call_id, tool_name, args_val, output).await?;

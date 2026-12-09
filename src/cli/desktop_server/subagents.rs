@@ -80,7 +80,8 @@ pub(super) async fn read_history(context: &ServiceContext, params: protocol::Sub
     if params.before_index.is_some_and(|before| before > messages.len()) {
         bail!("subagent history cursor is out of range");
     }
-    let page = restored_history_page(messages, params.before_index, params.limit);
+    let mut page = restored_history_page(messages, params.before_index, params.limit);
+    headline_tool_results(messages, &mut page.messages, &context.workspace);
     Ok(serde_json::to_value(protocol::SessionHistoryPage {
         session_id: params.child_session_id,
         request_id: params.request_id,
@@ -88,4 +89,36 @@ pub(super) async fn read_history(context: &ServiceContext, params: protocol::Sub
         messages: page.messages,
         has_earlier: page.has_earlier,
     })?)
+}
+
+/// Replace each tool result in a child page with the headline of the call
+/// that produced it (`Read Cargo.toml`, `Ran cargo check`), so the viewer
+/// shows what the child did, not raw tool output. A result whose call is not
+/// in the archive is blanked; the viewer skips empty rows.
+pub(super) fn headline_tool_results(
+    archived: &[vtcode_core::utils::session_archive::SessionMessage],
+    messages: &mut [protocol::SessionHistoryMessage],
+    workspace: &Path,
+) {
+    use vtcode_core::llm::provider::MessageRole;
+    let calls = archived
+        .iter()
+        .filter_map(|message| message.tool_calls.as_deref())
+        .flatten()
+        .filter_map(|call| call.function.as_ref().map(|function| (call.id.as_str(), function)))
+        .collect::<std::collections::HashMap<_, _>>();
+    for message in messages.iter_mut().filter(|message| !message.hidden) {
+        let Some(result) = message
+            .archive_index
+            .and_then(|index| archived.get(index))
+            .filter(|archived| archived.role == MessageRole::Tool)
+        else {
+            continue;
+        };
+        let function = result.tool_call_id.as_deref().and_then(|id| calls.get(id.as_str()));
+        message.text = function.map_or_else(String::new, |function| {
+            let args = function.parsed_arguments().unwrap_or(Value::Null);
+            vtcode_commons::tool_headlines::verb_callout_headline(&function.name, &args, Some(workspace))
+        });
+    }
 }

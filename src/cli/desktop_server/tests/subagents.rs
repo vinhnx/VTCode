@@ -178,3 +178,42 @@ async fn session_pump_forwards_local_agents_once_per_change() {
     let last = &published[1].entries[0];
     assert_eq!((last.state, last.exit_code), (protocol::SubagentRunState::Exited, Some(2)));
 }
+
+#[test]
+fn child_tool_results_render_as_call_headlines() {
+    use vtcode_core::llm::provider::ToolCall;
+    let workspace = Path::new("/work");
+    let archived = [
+        Message::user("find the package name".into()),
+        Message::assistant_with_tools(
+            String::new(),
+            vec![ToolCall::function(
+                "call-read".into(),
+                "read_file".into(),
+                r#"{"path":"/work/crates/app/Cargo.toml"}"#.into(),
+            )],
+        ),
+        Message::tool_response("call-read".into(), "[package]\nname = \"vtcode\"".into()),
+        Message::tool_response("call-unknown".into(), "orphan raw output".into()),
+        Message::assistant("The package is vtcode.".into()),
+    ]
+    .iter()
+    .map(SessionMessage::from)
+    .collect::<Vec<_>>();
+    let mut page = restored_history_page(&archived, None, archived.len());
+
+    crate::cli::desktop_server::subagents::headline_tool_results(&archived, &mut page.messages, workspace);
+
+    let rows = page
+        .messages
+        .iter()
+        .map(|message| (message.role.as_str(), message.text.as_str()))
+        .collect::<Vec<_>>();
+    let read = rows[2].1;
+    assert_eq!(rows[2].0, "tool");
+    assert!(read.starts_with("Read") && read.contains("Cargo.toml"), "{read}");
+    assert!(!read.contains("[package]"), "raw tool output never reaches the viewer: {read}");
+    assert_eq!(rows[3], ("tool", ""), "a result without a recorded call is blanked");
+    assert_eq!(rows[0], ("user", "find the package name"));
+    assert_eq!(rows[4], ("assistant", "The package is vtcode."));
+}

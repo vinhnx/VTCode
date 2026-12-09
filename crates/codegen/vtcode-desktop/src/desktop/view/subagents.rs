@@ -15,6 +15,8 @@
 
 use super::*;
 
+mod viewer_render;
+
 /// Most transcript messages the viewer retains (three service pages).
 const MAX_VIEWER_MESSAGES: usize = 3 * protocol::MAX_SESSION_HISTORY_PAGE_MESSAGES;
 /// Preview lines shown per subagent row.
@@ -201,9 +203,11 @@ pub(super) fn agent_call_targets(details: &vtcode_exec_events::ThreadItemDetails
     targets
 }
 
-/// Messages the viewer shows: visible user and assistant turns.
+/// Messages the viewer shows: visible user and assistant turns plus the
+/// child's tool calls, which the service sends as one-line headlines.
+/// Empty rows (an assistant turn that only called tools) are skipped.
 fn visible_message(message: &SessionHistoryMessage) -> bool {
-    !message.hidden && matches!(message.role.as_str(), "user" | "assistant")
+    !message.hidden && !message.text.trim().is_empty() && matches!(message.role.as_str(), "user" | "assistant" | "tool")
 }
 
 impl DesktopView {
@@ -220,10 +224,31 @@ impl DesktopView {
         if state.entries == changed.entries && state.truncated == changed.truncated {
             return false;
         }
+        let new_live_child = changed.entries.iter().any(|entry| {
+            entry.kind == protocol::SubagentKind::Delegated
+                && entry.state.is_live()
+                && !state.entries.iter().any(|known| known.id == entry.id)
+        });
         state.entries = changed.entries;
         state.truncated = changed.truncated;
+        if new_live_child {
+            self.reveal_subagents_for_new_child(cx);
+        }
         cx.notify();
         true
+    }
+
+    /// Show the Subagents list when the agent starts a new child, as the CLI
+    /// opens its Local Agents panel. Never takes over another inspector tab
+    /// the user is reading, and never breaks out of Zen.
+    fn reveal_subagents_for_new_child(&mut self, cx: &mut Context<Self>) {
+        let reading_other_tab =
+            self.inspector.inspector_open && self.inspector.inspector_tab != InspectorTab::Utilities;
+        if reading_other_tab || self.pane_layout.zen_mode {
+            return;
+        }
+        self.set_utilities_tab(UtilitiesTab::Subagents, cx);
+        self.reveal_inspector_tab(InspectorTab::Utilities, cx);
     }
 
     pub(super) fn set_utilities_tab(&mut self, tab: UtilitiesTab, cx: &mut Context<Self>) {
@@ -617,165 +642,5 @@ impl DesktopView {
         let focus = self.inspector.subagents.viewer.take().and_then(|viewer| viewer.return_focus);
         self.restore_overlay_focus(focus, window, cx);
         cx.notify();
-    }
-
-    pub(super) fn render_subagent_viewer(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(viewer) = self.inspector.subagents.viewer.as_ref() else {
-            return div().into_any_element();
-        };
-        let colors = cx.theme().colors;
-        let loading = viewer.pending.as_ref().is_some_and(|(_, kind)| *kind != PageKind::Follow);
-        let activity = self
-            .subagent_entry(&viewer.child_session_id)
-            .filter(|entry| entry.state.is_live())
-            .map(|entry| preview_tail(&entry.preview, VIEWER_ACTIVITY_LINES))
-            .filter(|tail| !tail.is_empty());
-        let live = activity.is_some();
-        let can_load_earlier = viewer.has_earlier && viewer.messages.len() < MAX_VIEWER_MESSAGES && !loading;
-        let messages = viewer
-            .messages
-            .iter()
-            .enumerate()
-            .map(|(index, message)| {
-                let user = message.role == "user";
-                let source: gpui_kit::SharedString = message.text.clone().into();
-                let prepared = prepared_markdown(&source);
-                div()
-                    .id(gpui_kit::SharedString::from(format!("subagent-message-{index}")))
-                    .test_support()
-                    .aria_label(prepared.accessible_text.clone())
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p_2()
-                    .rounded_md()
-                    .when(user, |bubble| bubble.bg(colors.secondary))
-                    .child(div().text_xs().text_color(colors.muted_foreground).child(if user {
-                        "Message"
-                    } else {
-                        "Subagent"
-                    }))
-                    .child(render_markdown_with_style(
-                        format!("subagent-message-text-{index}"),
-                        prepared.markdown,
-                        false,
-                        markdown_style(cx),
-                    ))
-                    .into_any_element()
-            })
-            .collect::<Vec<_>>();
-        let empty = messages.is_empty() && !loading && viewer.error.is_none();
-        div()
-            .id("subagent-viewer")
-            .test_support()
-            .track_focus(&viewer.focus)
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(colors.background)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_2()
-                    .child(div().flex_1().min_w_0().truncate().font_medium().child(viewer.title.clone()))
-                    .child(
-                        desktop_ghost_button("subagent-viewer-refresh")
-                            .label("Refresh")
-                            .small()
-                            .desktop_disabled(loading)
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                // A manual read that cannot be sent reports it in the viewer.
-                                let _ = view.request_subagent_page(PageKind::Newest, cx);
-                            })),
-                    )
-                    .child(
-                        desktop_ghost_button("close-subagent-viewer")
-                            .label("Close")
-                            .small()
-                            .on_click(cx.listener(|view, _, window, cx| view.close_subagent_viewer(window, cx))),
-                    ),
-            )
-            .child(
-                div()
-                    .id("subagent-viewer-readonly")
-                    .test_support()
-                    .px_3()
-                    .text_sm()
-                    .text_color(colors.muted_foreground)
-                    .child("This chat is read-only. Message the subagent from the main thread."),
-            )
-            .when(viewer.has_earlier, |panel| {
-                panel.child(
-                    div().px_3().py_1().child(
-                        desktop_ghost_button("subagent-viewer-earlier")
-                            .label("Load earlier messages")
-                            .small()
-                            .desktop_disabled(!can_load_earlier)
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                // A manual read that cannot be sent reports it in the viewer.
-                                let _ = view.request_subagent_page(PageKind::Earlier, cx);
-                            })),
-                    ),
-                )
-            })
-            .when(loading, |panel| {
-                panel.child(
-                    div()
-                        .id("subagent-viewer-loading")
-                        .test_support()
-                        .px_3()
-                        .text_sm()
-                        .child("Loading transcript…"),
-                )
-            })
-            .when_some(viewer.error.clone(), |panel, error| {
-                panel.child(warning_alert("subagent-viewer-error", error, &colors))
-            })
-            .when(empty, |panel| {
-                panel.child(div().px_3().text_sm().text_color(colors.muted_foreground).child(if live {
-                    "No transcript has been saved yet. It appears here as the subagent runs."
-                } else {
-                    "No transcript has been saved yet. Refresh after the subagent makes progress."
-                }))
-            })
-            .child(
-                div()
-                    .id("subagent-viewer-body")
-                    .test_support()
-                    .flex_1()
-                    .min_h_0()
-                    .track_scroll(&viewer.scroll)
-                    .overflow_y_scroll()
-                    .vertical_scrollbar(&viewer.scroll)
-                    .p_3()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .children(messages),
-            )
-            .when_some(activity, |panel, activity| {
-                panel.child(
-                    div()
-                        .id("subagent-viewer-activity")
-                        .test_support()
-                        .aria_label(format!("Live activity: {activity}"))
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .px_3()
-                        .py_2()
-                        .border_t_1()
-                        .border_color(colors.border)
-                        .child(div().text_xs().text_color(colors.muted_foreground).child("Live activity"))
-                        .child(div().text_sm().whitespace_normal().child(activity)),
-                )
-            })
-            .into_any_element()
     }
 }

@@ -1,5 +1,5 @@
 use super::super::InspectorTab;
-use super::super::subagents::VIEWER_FOLLOW_INTERVAL;
+use super::super::subagents::{UtilitiesTab, VIEWER_FOLLOW_INTERVAL};
 use super::*;
 use vtcode_desktop_protocol as protocol;
 
@@ -103,6 +103,8 @@ fn transcript_viewer_pages_read_only_history_and_closes_on_escape(cx: &mut TestA
                     "sessionId": "child-a", "requestId": request_id, "startIndex": 4, "hasEarlier": true,
                     "messages": [
                         history_message("user", "Implement spool paging", false),
+                        history_message("assistant", " ", false),
+                        history_message("tool", "Read Cargo.toml", false),
                         history_message("system", "internal", false),
                         history_message("assistant", "hidden context", true),
                         history_message("user", "Do not start cargo builds yet.", false),
@@ -131,15 +133,17 @@ fn transcript_viewer_pages_read_only_history_and_closes_on_escape(cx: &mut TestA
                 view.inspector.subagents.viewer_messages().unwrap(),
                 [
                     ("user".to_string(), "Implement spool paging".to_string()),
+                    ("tool".to_string(), "Read Cargo.toml".to_string()),
                     ("user".to_string(), "Do not start cargo builds yet.".to_string()),
                     ("assistant".to_string(), "Understood.".to_string()),
                 ],
-                "parent messages show as user turns; hidden and system rows stay out"
+                "parent messages show as user turns, tool calls as headlines; hidden, empty and system rows stay out"
             );
         });
         window.render_frame(cx);
         assert!(window.find("subagent-viewer-readonly").visible());
         assert!(window.find("subagent-message-1").visible());
+        assert_eq!(window.find("subagent-message-1").label(), Some("Read Cargo.toml"), "tool call row");
         window.click("subagent-viewer-earlier", cx);
     })
     .unwrap();
@@ -531,4 +535,36 @@ fn agent_rows_link_each_addressed_child_with_a_transcript(cx: &mut TestAppContex
     assert_eq!(method, protocol::method::SUBAGENT_HISTORY);
     let params: protocol::SubagentHistoryParams = serde_json::from_value(params).unwrap();
     assert_eq!(params.child_session_id, "child-a");
+}
+
+#[gpui_kit::test]
+fn a_new_live_child_reveals_the_subagents_list_without_stealing_another_tab(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("parent".into());
+            view.inspector.inspector_open = false;
+            let running = |id: &str| summary(id, id, protocol::SubagentRunState::Running, None);
+
+            view.handle_backend_event(subagents_event("parent", vec![running("a")]), cx);
+            assert!(view.inspector.inspector_open, "a new child opens the inspector");
+            assert_eq!(view.inspector.inspector_tab, InspectorTab::Utilities);
+            assert_eq!(view.inspector.subagents.utilities_tab, UtilitiesTab::Subagents);
+
+            view.inspector.inspector_open = false;
+            let mut progressed = running("a");
+            progressed.updated_at_ms = 2;
+            view.handle_backend_event(subagents_event("parent", vec![progressed.clone()]), cx);
+            assert!(!view.inspector.inspector_open, "progress of a known child never reopens a closed inspector");
+
+            let finished = summary("b", "b", protocol::SubagentRunState::Completed, None);
+            view.handle_backend_event(subagents_event("parent", vec![progressed.clone(), finished.clone()]), cx);
+            assert!(!view.inspector.inspector_open, "a child seen only after it finished does not reveal");
+
+            view.reveal_inspector_tab(InspectorTab::Files, cx);
+            view.handle_backend_event(subagents_event("parent", vec![progressed, finished, running("c")]), cx);
+            assert_eq!(view.inspector.inspector_tab, InspectorTab::Files, "another tab the user reads is kept");
+        });
+    })
+    .unwrap();
 }

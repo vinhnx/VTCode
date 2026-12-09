@@ -216,6 +216,25 @@ pub(super) fn build_subagent_memory_update(output: &serde_json::Value) -> Option
     .then_some(update)
 }
 
+/// Refresh the local-agents panel right after a delegation call, so a new or
+/// changed child shows at once (TUI panel and the Desktop Subagents list, which
+/// mirrors the same command) instead of on the next background poll tick.
+pub(super) async fn refresh_local_agents_after_delegation(ctx: &TurnProcessingContext<'_>, tool_name: &str) {
+    if !vtcode_core::subagents::is_subagent_tool(tool_name) {
+        return;
+    }
+    let controller = ctx.tool_registry.subagent_controller();
+    if let Err(error) = crate::agent::runloop::unified::session_setup::refresh_local_agents(
+        ctx.handle,
+        controller.as_ref(),
+        ctx.tool_registry.exec_session_manager(),
+    )
+    .await
+    {
+        tracing::debug!(%error, "local agents refresh after delegation failed");
+    }
+}
+
 pub(super) fn merge_subagent_completion_into_memory(
     ctx: &mut TurnProcessingContext<'_>,
     tool_name: &str,

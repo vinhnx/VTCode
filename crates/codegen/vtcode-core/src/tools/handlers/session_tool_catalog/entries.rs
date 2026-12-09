@@ -165,15 +165,14 @@ impl ToolCatalogEntry {
 pub(super) fn profile_allows_tool(profile: ToolProfile, tool_name: &str, planning_active: bool) -> bool {
     // `agent` mirrors `matrix`: both are control-plane tools whose real
     // availability gate is controller attachment (the registry strips them
-    // when no controller exists), not the baseline profile. Planning's
-    // dispatch gate rejects every `agent` call (delegation is a mutating
-    // intent), so planning never offers it: an advertised but unusable
-    // `agent` burns turns and keeps the Subagents prompt section alive.
-    if tool_name == tools::MATRIX {
+    // when no controller exists), not the baseline profile. Planning
+    // visibility is not decided here: interactive sessions build their base
+    // catalog as a planning-inclusive superset, so hiding a tool here removes
+    // it from every turn. The per-turn mode filter
+    // (`FeatureSet::tool_enabled_for_mode`) and the planning dispatch gate
+    // own planning behaviour.
+    if tool_name == tools::MATRIX || tool_name == tools::AGENT {
         return true;
-    }
-    if tool_name == tools::AGENT {
-        return !planning_active;
     }
     match profile {
         // Planning keeps every read-only inspection surface plus the

@@ -381,6 +381,78 @@ async fn hydrate_reuses_critical_discovery_for_controller() {
     }
 }
 
+/// Hydrate an interactive session and return its attached model tool names.
+async fn hydrated_interactive_tool_names(cfg: &VTCodeConfig, session_id: &str) -> Vec<String> {
+    let temp = TempDir::new().expect("temp dir");
+    let cli = Cli::parse_from(["vtcode"]);
+    let runtime_config = build_runtime_agent_config(
+        &cli,
+        cfg,
+        temp.path().to_path_buf(),
+        RuntimeModelSelection {
+            model: "gpt-5".to_string(),
+            provider: "openai".to_string(),
+            api_key_env: "OPENAI_API_KEY".to_string(),
+            model_source: ModelSelectionSource::WorkspaceConfig,
+        },
+        "test-key".to_string(),
+        vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
+    );
+    let mut critical = initialize_session_critical(&runtime_config, Some(cfg), false, false, None, session_id, None)
+        .await
+        .expect("critical session");
+    complete_session_registry(&mut critical, &runtime_config, Some(cfg), false, false, None, session_id, None)
+        .await
+        .expect("complete registry");
+    let mut context_manager = ContextManager::new(
+        critical.base_system_prompt.clone(),
+        (),
+        critical.loaded_skills.clone(),
+        Some(cfg.agent.clone()),
+    );
+    context_manager.set_workspace_root(&runtime_config.workspace);
+    hydrate_session_runtime(
+        &mut critical,
+        &mut context_manager,
+        &runtime_config,
+        Some(cfg),
+        false,
+        false,
+        None,
+        session_id,
+        None,
+    )
+    .await
+    .expect("hydrate session");
+    critical
+        .tools
+        .read()
+        .await
+        .iter()
+        .map(|tool| tool.function_name().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn hydrated_interactive_catalog_offers_agent_when_subagents_are_enabled() {
+    // Regression (2026-12-09 run-debug/run-desktop sessions): the interactive
+    // base catalog is a planning-inclusive superset, and a profile rule that
+    // hid `agent` while planning dropped it from every interactive turn.
+    // Headless `exec` builds its catalog differently, so only this path broke.
+    use vtcode_core::config::constants::tools;
+
+    for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
+        let mut cfg = VTCodeConfig::default();
+        cfg.tools.profile = profile;
+        let names = hydrated_interactive_tool_names(&cfg, "test-agent-offered").await;
+        assert!(names.iter().any(|name| name == tools::AGENT), "{profile:?} must offer agent: {names:?}");
+
+        cfg.subagents.enabled = false;
+        let names = hydrated_interactive_tool_names(&cfg, "test-agent-disabled").await;
+        assert!(!names.iter().any(|name| name == tools::AGENT), "{profile:?} without subagents: {names:?}");
+    }
+}
+
 #[tokio::test]
 async fn critical_path_defers_policy_manager_to_hydrate() {
     let temp = TempDir::new().expect("temp dir");

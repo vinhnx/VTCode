@@ -102,6 +102,9 @@ pub struct AppSession {
     pub(crate) history_picker_state: HistoryPickerState,
     local_agents_state: LocalAgentsState,
     local_agents_auto_opened: bool,
+    /// A new delegated child arrived while another surface blocked the
+    /// auto-open; open the panel once that surface closes.
+    local_agents_auto_open_pending: bool,
     pub(crate) show_task_panel: bool,
     pub(crate) task_panel_lines: Vec<String>,
     pub(crate) task_panel_statuses: Vec<TaskItemStatus>,
@@ -154,6 +157,7 @@ impl AppSession {
             history_picker_state: HistoryPickerState::new(),
             local_agents_state: LocalAgentsState::default(),
             local_agents_auto_opened: false,
+            local_agents_auto_open_pending: false,
             show_task_panel: false,
             task_panel_lines: Vec::new(),
             task_panel_statuses: Vec::new(),
@@ -206,6 +210,7 @@ impl AppSession {
             history_picker_state: HistoryPickerState::new(),
             local_agents_state: LocalAgentsState::default(),
             local_agents_auto_opened: false,
+            local_agents_auto_open_pending: false,
             show_task_panel: false,
             task_panel_lines: Vec::new(),
             task_panel_statuses: Vec::new(),
@@ -350,6 +355,18 @@ impl AppSession {
             .set_local_agents_drawer_visible(change.current_visible == Some(TransientSurface::LocalAgents));
         self.sync_transient_focus();
         self.sync_transient_activity_signal();
+        // Retry an auto-open a modal or palette blocked, once it is gone and a
+        // delegated child is still running. Clear first: opening re-enters here.
+        if self.local_agents_auto_open_pending
+            && change.current_visible.is_none()
+            && self.should_auto_open_local_agents()
+        {
+            self.local_agents_auto_open_pending = false;
+            if self.local_agents_state.has_live_delegated() {
+                self.ensure_inline_lists_visible_for_trigger();
+                self.open_local_agents_drawer(true);
+            }
+        }
     }
 
     pub fn handle_command(&mut self, command: InlineCommand) {
@@ -358,25 +375,30 @@ impl AppSession {
                 let has_delegated_entries = entries
                     .iter()
                     .any(|entry| entry.kind == crate::tui::core_tui::types::LocalAgentKind::Delegated);
-                // Auto-open is for live delegated work attention. Finished rows
-                // stay listed for history, so close the auto-opened window when
-                // nothing delegated is still loading (not when the list empties).
-                let has_live_delegated = entries.iter().any(|entry| {
-                    entry.kind == crate::tui::core_tui::types::LocalAgentKind::Delegated && entry.is_loading()
-                });
                 let update = self.local_agents_state.set_entries(entries.clone());
+                // Auto-open is for live delegated work attention. Finished rows
+                // stay listed for history, so close the auto-opened panel once
+                // nothing delegated is still loading and the parent turn is
+                // over: a child that finishes between polls must not flash.
+                let has_live_delegated = self.local_agents_state.has_live_delegated();
                 let background_count = self.local_agents_state.loading_count();
                 let finished_count = self.local_agents_state.finished_count();
                 self.core.set_local_agents(entries);
                 self.core.set_background_activity_count(background_count);
                 self.core.set_background_finished_count(finished_count);
                 if update.has_new_delegated_entries && self.should_auto_open_local_agents() {
+                    self.local_agents_auto_open_pending = false;
                     self.ensure_inline_lists_visible_for_trigger();
                     self.open_local_agents_drawer(true);
-                } else if self.local_agents_auto_opened && !has_live_delegated {
+                } else if update.has_new_delegated_entries {
+                    self.local_agents_auto_open_pending = true;
+                } else if self.local_agents_auto_opened && !has_live_delegated && !self.is_running_activity() {
                     self.close_local_agents_drawer(true);
                 } else if !self.local_agents_visible() && !has_delegated_entries {
                     self.local_agents_auto_opened = false;
+                }
+                if !has_live_delegated {
+                    self.local_agents_auto_open_pending = false;
                 }
             }
             InlineCommand::SetActivePlan { entry } => {

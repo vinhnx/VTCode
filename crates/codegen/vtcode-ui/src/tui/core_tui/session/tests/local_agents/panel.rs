@@ -183,7 +183,10 @@ fn expanded_panel_stays_within_three_quarters_and_keeps_transcript() {
     assert!(panel_height <= 22, "expanded panel {panel_height} must stay within 75% of {rows}");
     assert!(panel_height > 6, "expanded panel must grow beyond compact height");
     assert!(session.core.input_area().is_some());
-    assert!(lines.iter().any(|line| line.contains("Background")), "expanded dock must render, got: {lines:?}");
+    assert!(
+        lines.iter().any(|line| line.contains("Local Agents ─ expanded")),
+        "expanded dock must render, got: {lines:?}"
+    );
 }
 #[test]
 fn header_click_toggles_expanded_without_closing_panel() {

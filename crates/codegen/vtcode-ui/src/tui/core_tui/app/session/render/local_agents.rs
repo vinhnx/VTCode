@@ -99,6 +99,28 @@ pub(crate) fn local_agents_expanded_panel_height(available_height: u16) -> u16 {
     expanded.max(local_agents_fixed_rows().saturating_add(1)).min(available_height)
 }
 
+/// Panel title: "Local Agents" while delegated subagents are listed (the
+/// attention case), "Background" when only shells or background processes are.
+pub(super) fn local_agents_panel_title(entries: &[LocalAgentEntry], expanded: bool) -> &'static str {
+    let delegated = entries.iter().any(|entry| entry.kind == LocalAgentKind::Delegated);
+    match (delegated, expanded) {
+        (true, false) => "Local Agents",
+        (true, true) => "Local Agents ─ expanded",
+        (false, false) => "Background",
+        (false, true) => "Background ─ expanded",
+    }
+}
+
+/// Header line: leads with the delegated count when subagents are listed.
+pub(super) fn local_agents_header_line(entries: &[LocalAgentEntry], live: usize, finished: usize) -> String {
+    let summary = local_agents_header_summary(live, finished);
+    match entries.iter().filter(|entry| entry.kind == LocalAgentKind::Delegated).count() {
+        0 => summary,
+        1 => format!("1 local agent · {summary}"),
+        delegated => format!("{delegated} local agents · {summary}"),
+    }
+}
+
 fn local_agents_header_summary(live: usize, finished: usize) -> String {
     match (live, finished) {
         (0, 0) => "No background agents yet".to_string(),
@@ -161,11 +183,7 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
         )
     };
 
-    let title = if expanded {
-        "Background ─ expanded"
-    } else {
-        "Background"
-    };
+    let title = local_agents_panel_title(&entries, expanded);
     let block = Block::bordered()
         .border_set(crate::tui::core_tui::session::terminal_capabilities::border_set_with_fallback(
             BorderType::Plain.to_border_set(),
@@ -190,7 +208,7 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
 
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            local_agents_header_summary(live_count, finished_count),
+            local_agents_header_line(&entries, live_count, finished_count),
             highlight_style,
         )))
         .style(default_style),

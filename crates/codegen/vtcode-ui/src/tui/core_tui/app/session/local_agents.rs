@@ -65,6 +65,14 @@ impl LocalAgentsState {
         self.entries.iter().filter(|entry| entry.is_loading()).count()
     }
 
+    /// Whether a delegated subagent is still running: the attention signal
+    /// that keeps an auto-opened panel up and retries a blocked auto-open.
+    pub(super) fn has_live_delegated(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.kind == LocalAgentKind::Delegated && entry.is_loading())
+    }
+
     /// Retained terminal rows (completed / failed / stopped / exited).
     pub(super) fn finished_count(&self) -> usize {
         self.entries.iter().filter(|entry| entry.is_finished()).count()

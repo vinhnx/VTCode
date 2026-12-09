@@ -375,21 +375,29 @@ fn default_operating_profile_core_tools_match_the_vtcode_catalog() {
     }
 }
 
-/// Review finding: the profile bypass offered `agent` in planning, where the
-/// dispatch gate rejects every delegation, so the model wasted turns on an
-/// advertised but unusable tool. Pin the profile to the gate.
+/// Planning visibility for `agent` belongs to the per-turn mode filter, not
+/// the profile. Interactive sessions build their base catalog with
+/// `planning_active = true` as a superset; a profile rule hiding `agent` there
+/// removed it from every interactive turn (2026-12-09 regression).
 #[tokio::test]
-async fn planning_never_offers_agent_because_its_gate_rejects_delegation() {
+async fn agent_survives_the_planning_superset_and_planning_hides_it_per_turn() {
+    use crate::core::agent::features::FeatureSet;
+
+    for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
+        assert!(entries::profile_allows_tool(profile, tools::AGENT, false), "{profile:?} outside planning");
+        assert!(entries::profile_allows_tool(profile, tools::AGENT, true), "{profile:?} planning superset");
+    }
+    assert!(
+        !FeatureSet::tool_enabled_for_mode(tools::AGENT, true, true),
+        "the non-stable planning filter hides agent"
+    );
+    assert!(FeatureSet::tool_enabled_for_mode(tools::AGENT, false, true), "execution mode offers agent");
+
     let temp = tempfile::TempDir::new().expect("tempdir");
     let registry = crate::tools::registry::ToolRegistry::new(temp.path().to_path_buf()).await;
     let spawn = serde_json::json!({"action": "spawn", "agent_type": "explorer", "message": "look"});
     assert!(
         !registry.is_planning_active_allowed(tools::AGENT, &spawn),
-        "premise: planning rejects `agent` dispatch"
+        "the planning dispatch gate still rejects delegation"
     );
-    for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
-        assert!(entries::profile_allows_tool(profile, tools::AGENT, false), "{profile:?} outside planning");
-        assert!(!entries::profile_allows_tool(profile, tools::AGENT, true), "{profile:?} in planning");
-    }
-    assert!(entries::profile_allows_tool(ToolProfile::VtCode, tools::MATRIX, true), "matrix keeps its bypass");
 }
