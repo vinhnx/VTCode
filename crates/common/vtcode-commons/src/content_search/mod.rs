@@ -19,8 +19,13 @@
 
 use std::path::{Path, PathBuf};
 use std::result::Result;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use regex::Regex;
+
+mod glob;
+
+use glob::{lowercase_globs, path_matches_exclude_globs, path_matches_include_globs, path_matches_language_globs};
 
 /// How the search pattern should be interpreted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,7 +263,6 @@ pub enum SearchError {
 /// broad pattern over a large tree does not scan the whole repository.
 pub fn search(request: &SearchRequest) -> Result<Vec<LineMatch>, SearchError> {
     let matcher = request.compile()?;
-    let mut matches = Vec::new();
 
     // The candidate files are sorted before scanning so that a capped result
     // set is a stable, path-ordered prefix rather than whichever files the
@@ -266,46 +270,120 @@ pub fn search(request: &SearchRequest) -> Result<Vec<LineMatch>, SearchError> {
     let mut candidates = candidate_files(request);
     candidates.sort();
 
-    for path in candidates {
-        // The remaining budget bounds both the per-file cap and the total, so
-        // one large file cannot push the result set past `max_results`.
-        let remaining = request.max_results.saturating_sub(matches.len());
-        if remaining == 0 {
-            break;
-        }
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        // In path-only mode one hit per file is enough, so the scan stops at
-        // the first match instead of collecting every hit in the file.
-        let per_file_cap = if request.files_with_matches {
-            1
-        } else {
-            request.max_per_file.min(remaining)
-        };
-        let file_matches = scan_file(&path, &content, &matcher, per_file_cap);
-        if file_matches.is_empty() {
-            continue;
-        }
-        if request.files_with_matches {
-            // Only the path matters in this mode, so one record per file is
-            // kept. The record is the file's first real match, so every field
-            // stays truthful instead of pointing at a fabricated offset.
-            matches.extend(file_matches.into_iter().next());
-        } else {
-            matches.extend(file_matches);
-        }
-    }
+    // Small searches stay serial: thread startup would cost more than the
+    // scan it parallelizes.
+    let workers = crate::walk::default_parallel_threads();
+    let mut matches = if workers <= 1 || candidates.len() < PARALLEL_MIN_CANDIDATES {
+        scan_serial(&candidates, &matcher, request)
+    } else {
+        scan_windowed(&candidates, &matcher, request, workers)
+    };
 
     // Sorting by path makes a capped result set a stable prefix rather than
-    // whatever order the directory walk happened to produce.
+    // whatever order the directory walk happened to produce. The windowed
+    // scan may overshoot `max_results` inside its last window, so truncate
+    // after sorting to keep exactly that prefix.
     matches.sort_by(|left, right| {
         left.path
             .cmp(&right.path)
             .then_with(|| left.line.cmp(&right.line))
             .then_with(|| left.column.cmp(&right.column))
     });
+    matches.truncate(request.max_results);
     Ok(matches)
+}
+
+/// Candidate count below which a search scans serially on the caller thread.
+const PARALLEL_MIN_CANDIDATES: usize = 256;
+
+/// Per-file match cap with `remaining` results left in the total budget.
+///
+/// Path-only mode needs one hit per file. Otherwise the tighter of the
+/// per-file cap and the remaining budget bounds the file, so one large file
+/// cannot push the result set past `max_results`.
+fn cap_for(request: &SearchRequest, remaining: usize) -> usize {
+    if request.files_with_matches {
+        1
+    } else {
+        request.max_per_file.min(remaining)
+    }
+}
+
+/// Scans candidates in path order until `max_results` matches are collected.
+fn scan_serial(candidates: &[PathBuf], matcher: &Regex, request: &SearchRequest) -> Vec<LineMatch> {
+    let mut matches = Vec::new();
+    for path in candidates {
+        let remaining = request.max_results.saturating_sub(matches.len());
+        if remaining == 0 {
+            break;
+        }
+        matches.extend(scan_one(path, matcher, cap_for(request, remaining), request.files_with_matches));
+    }
+    matches
+}
+
+/// Scans candidates in parallel windows of path-sorted files.
+///
+/// Workers pull file indexes from a shared cursor, so one large file cannot
+/// strand the rest of a window on idle threads. Each window applies one
+/// per-file cap computed at its start; the overshoot that allows is trimmed
+/// by the sort-and-truncate in [`search`], which keeps the result identical
+/// to the serial prefix while preserving the early stop between windows.
+fn scan_windowed(candidates: &[PathBuf], matcher: &Regex, request: &SearchRequest, workers: usize) -> Vec<LineMatch> {
+    let mut matches = Vec::new();
+    for window in candidates.chunks(workers.saturating_mul(64).max(1)) {
+        let remaining = request.max_results.saturating_sub(matches.len());
+        if remaining == 0 {
+            break;
+        }
+        let per_file_cap = cap_for(request, remaining);
+        let cursor = AtomicUsize::new(0);
+        let window_matches = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for _ in 0..workers {
+                let cursor = &cursor;
+                handles.push(scope.spawn(move || {
+                    let mut local = Vec::new();
+                    loop {
+                        let index = cursor.fetch_add(1, Ordering::Relaxed);
+                        let Some(path) = window.get(index) else {
+                            break;
+                        };
+                        local.extend(scan_one(path, matcher, per_file_cap, request.files_with_matches));
+                    }
+                    local
+                }));
+            }
+            // A panicking worker must fail the search, not silently drop the
+            // files it scanned: resume the unwind on this thread.
+            handles
+                .into_iter()
+                .flat_map(|handle| match handle.join() {
+                    Ok(local) => local,
+                    Err(payload) => std::panic::resume_unwind(payload),
+                })
+                .collect::<Vec<_>>()
+        });
+        matches.extend(window_matches);
+    }
+    matches
+}
+
+/// Reads and scans one candidate file, applying the caller's per-file cap.
+///
+/// In path-only mode one hit per file is enough, so only the first match is
+/// kept; that record is the file's first real match, so every field stays
+/// truthful instead of pointing at a fabricated offset.
+fn scan_one(path: &Path, matcher: &Regex, per_file_cap: usize, files_with_matches: bool) -> Vec<LineMatch> {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let file_matches = scan_file(path, &content, matcher, per_file_cap);
+    if files_with_matches {
+        file_matches.into_iter().next().into_iter().collect()
+    } else {
+        file_matches
+    }
 }
 
 /// Walks the request's root and yields the files eligible for scanning.
@@ -330,167 +408,52 @@ fn candidate_files(request: &SearchRequest) -> Vec<PathBuf> {
     // lower-cased once here instead of once per candidate file.
     let language_globs = lowercase_globs(&request.language_globs);
 
-    builder
-        .build()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .map(|entry| entry.into_path())
-        .filter(|path| {
-            // The relative path is empty when the search root is the file
-            // itself, so the file name is used instead: a glob must still be
-            // able to select the file that was searched directly.
-            let relative = path.trim_prefix(&request.root);
-            let relative = if relative.as_os_str().is_empty() {
-                path
-            } else {
-                relative
+    // The walk runs on the `ignore` thread pool so candidate discovery does
+    // not serialize the search ahead of the parallel scan. Collection order
+    // is nondeterministic; `search` sorts candidates before scanning.
+    let _ = builder.threads(crate::walk::default_parallel_threads());
+    let candidates = std::sync::Mutex::new(Vec::new());
+    builder.build_parallel().run(|| {
+        let candidates = &candidates;
+        let language_globs = &language_globs;
+        Box::new(move |entry| {
+            let Ok(entry) = entry else {
+                return ignore::WalkState::Continue;
             };
-            path_matches_include_globs(relative, &request.include_globs)
-                && path_matches_language_globs(relative, &language_globs)
-                && !path_matches_exclude_globs(relative, &request.exclude_globs)
+            if entry.file_type().is_some_and(|kind| kind.is_file()) {
+                let path = entry.into_path();
+                if candidate_accepted(&path, request, language_globs) {
+                    candidates.lock().unwrap_or_else(|err| err.into_inner()).push(path);
+                }
+            }
+            ignore::WalkState::Continue
         })
-        .filter(|path| {
-            request
-                .max_file_size
-                .is_none_or(|limit| std::fs::metadata(path).map(|meta| meta.len() <= limit).unwrap_or(false))
-        })
-        .collect()
+    });
+    candidates.into_inner().unwrap_or_else(|err| err.into_inner())
 }
 
-/// Whether `relative_path` matches any of the include `globs`.
-///
-/// An empty list includes everything. Globs follow gitignore-style rules: a
-/// pattern without a slash matches the file name at any depth (`*.rs`), while
-/// a pattern with a slash matches the whole relative path (`src/**`).
-fn path_matches_include_globs(relative_path: &Path, globs: &[String]) -> bool {
-    if globs.is_empty() {
-        return true;
-    }
-    globs.iter().any(|glob| glob_matches_path(relative_path, glob))
-}
-
-/// Lower-cases a list of globs so they can be matched case-insensitively.
-fn lowercase_globs(globs: &[String]) -> Vec<String> {
-    globs.iter().map(|glob| glob.to_ascii_lowercase()).collect()
-}
-
-/// Whether `relative_path` matches any of the case-insensitive language
-/// globs.
-///
-/// Both sides are lower-cased — the globs by [`lowercase_globs`], the path by
-/// [`lowercase_relative_path`] — so `*.RS` matches `main.rs`.
-fn path_matches_language_globs(relative_path: &Path, globs: &[String]) -> bool {
-    if globs.is_empty() {
-        return true;
-    }
-    let Some(lowered) = lowercase_relative_path(relative_path) else {
-        return false;
+/// Whether a walked file passes the request's glob and size filters.
+fn candidate_accepted(path: &Path, request: &SearchRequest, language_globs: &[String]) -> bool {
+    // The relative path is empty when the search root is the file itself, so
+    // the file name is used instead: a glob must still be able to select the
+    // file that was searched directly.
+    let relative = path.trim_prefix(&request.root);
+    let relative = if relative.as_os_str().is_empty() {
+        path
+    } else {
+        relative
     };
-    let lowered = Path::new(&lowered);
-    globs.iter().any(|glob| {
-        glob_matches_path(lowered, glob)
-            // A language glob is an extension filter, so it must also match
-            // the file name when the relative path carries directories.
-            || lowered.file_name().is_some_and(|name| glob_matches_path(Path::new(name), glob))
-    })
-}
-
-/// Lower-cases a relative path so it can be matched case-insensitively.
-///
-/// The result keeps the directory separators so it can be re-parsed as a
-/// path, and it is empty only when the relative path itself is empty.
-fn lowercase_relative_path(relative_path: &Path) -> Option<String> {
-    let mut lowered = String::new();
-    for component in relative_path.components() {
-        let std::path::Component::Normal(name) = component else {
-            return None;
-        };
-        if !lowered.is_empty() {
-            lowered.push('/');
-        }
-        lowered.push_str(&name.to_string_lossy().to_ascii_lowercase());
-    }
-    Some(lowered)
-}
-/// Whether `relative_path` is excluded by any of the exclude `globs`.
-///
-/// An empty list excludes nothing. Globs follow the same rules as includes, so
-/// `**/target/**` excludes a `target` directory at any depth.
-fn path_matches_exclude_globs(relative_path: &Path, globs: &[String]) -> bool {
-    globs.iter().any(|glob| glob_matches_path(relative_path, glob))
+    path_matches_include_globs(relative, &request.include_globs)
+        && path_matches_language_globs(relative, language_globs)
+        && !path_matches_exclude_globs(relative, &request.exclude_globs)
+        && request
+            .max_file_size
+            .is_none_or(|limit| std::fs::metadata(path).map(|meta| meta.len() <= limit).unwrap_or(false))
 }
 
 /// Whether a character can appear inside an identifier.
 fn is_identifier_char(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
-}
-
-/// Whether `relative_path` matches a single gitignore-style glob.
-///
-/// `**` matches any number of path components, `*` matches any run of
-/// characters within one component, and `?` matches exactly one character. A
-/// pattern without a slash is matched against the file name alone.
-fn glob_matches_path(relative_path: &Path, glob: &str) -> bool {
-    let glob = glob.trim_start_matches('/');
-    let pattern_components: Vec<&str> = glob.split('/').collect();
-    let path_components: Vec<String> = relative_path
-        .components()
-        .filter_map(|component| match component {
-            std::path::Component::Normal(name) => name.to_str().map(str::to_owned),
-            _ => None,
-        })
-        .collect();
-
-    if !glob.contains('/') {
-        let Some(name) = path_components.last() else {
-            return false;
-        };
-        return match_components(&pattern_components, &[name.as_str()]);
-    }
-
-    let path_components: Vec<&str> = path_components.iter().map(String::as_str).collect();
-    match_components(&pattern_components, &path_components)
-}
-
-/// Matches `pattern` against `path` component by component.
-fn match_components(pattern: &[&str], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((&"**", rest)) => {
-            // `**` matches zero or more components.
-            (0..=path.len()).any(|skip| match_components(rest, path.get(skip..).unwrap_or_default()))
-        }
-        Some((&head, rest)) => match path.split_first() {
-            Some((&first, tail)) if component_matches(head, first) => match_components(rest, tail),
-            _ => false,
-        },
-    }
-}
-
-/// Whether one path component matches one pattern component.
-fn component_matches(pattern: &str, component: &str) -> bool {
-    let pattern: Vec<char> = pattern.chars().collect();
-    let component: Vec<char> = component.chars().collect();
-    component_glob_matches(&pattern, &component)
-}
-
-/// Matches a single-component glob against a single-component name.
-fn component_glob_matches(pattern: &[char], component: &[char]) -> bool {
-    match pattern.split_first() {
-        None => component.is_empty(),
-        Some((&'*', rest)) => {
-            // `*` matches zero or more characters.
-            (0..=component.len()).any(|skip| component_glob_matches(rest, component.get(skip..).unwrap_or_default()))
-        }
-        Some((&'?', rest)) => match component.split_first() {
-            Some((_, tail)) => component_glob_matches(rest, tail),
-            None => false,
-        },
-        Some((&head, rest)) => match component.split_first() {
-            Some((&first, tail)) if head == first => component_glob_matches(rest, tail),
-            _ => false,
-        },
-    }
 }
 
 /// Scans one file's content, returning its matching lines.
@@ -535,7 +498,8 @@ fn scan_file(path: &Path, content: &str, matcher: &Regex, max_per_file: usize) -
 
 #[cfg(test)]
 mod tests {
-    use super::{CaseSensitivity, MatchMode, SearchRequest, glob_matches_path, search};
+    use super::glob::glob_matches_path;
+    use super::{CaseSensitivity, MatchMode, SearchRequest, search};
 
     use std::fs;
     use std::path::Path;
@@ -627,6 +591,59 @@ mod tests {
         let matches = search(&request).expect("search runs");
 
         assert_eq!(matches.len(), 2);
+    }
+
+    #[test]
+    fn capped_results_are_the_sorted_prefix_across_windows() {
+        // Enough files to cross several parallel scan windows on multi-core
+        // machines; the serial path (single-core) must produce the identical
+        // prefix, so this pins the semantics, not the execution strategy.
+        let dir = tempdir().expect("tempdir");
+        for index in 0..600 {
+            fs::write(dir.path().join(format!("f{index:03}.txt")), "needle\nneedle\n").expect("write fixture file");
+        }
+
+        let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_results(7);
+        let matches = search(&request).expect("search runs");
+
+        assert_eq!(matches.len(), 7);
+        let names: Vec<String> = matches
+            .iter()
+            .map(|found| found.path.file_name().expect("file name").to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "f000.txt", "f000.txt", "f001.txt", "f001.txt", "f002.txt", "f002.txt", "f003.txt"
+            ],
+            "the cap keeps the path-ordered prefix: {names:?}"
+        );
+    }
+
+    #[test]
+    fn files_with_matches_cap_keeps_path_prefix_across_windows() {
+        // Window-scale twin of `files_with_matches_honours_the_result_cap`:
+        // the small fixture there stays on the serial path, so this one
+        // exercises the windowed cap with one record per file.
+        let dir = tempdir().expect("tempdir");
+        for index in 0..600 {
+            fs::write(dir.path().join(format!("f{index:03}.txt")), "needle\nneedle\n").expect("write fixture file");
+        }
+
+        let mut request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_results(3);
+        request.files_with_matches = true;
+        let matches = search(&request).expect("search runs");
+
+        assert_eq!(matches.len(), 3, "one record per file, bounded by the cap");
+        let names: Vec<String> = matches
+            .iter()
+            .map(|found| found.path.file_name().expect("file name").to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            ["f000.txt", "f001.txt", "f002.txt"],
+            "the cap keeps the first files in path order: {names:?}"
+        );
     }
 
     #[test]

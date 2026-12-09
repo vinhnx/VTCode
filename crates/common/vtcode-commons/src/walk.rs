@@ -14,11 +14,13 @@ use std::path::Path;
 
 use crate::exclusions::{DEFAULT_EXCLUDED_DIRS, VTCODE_IGNORE_FILE};
 
-/// Build a multi-threaded [`WalkBuilder`] with sensible defaults.
+/// Build a [`WalkBuilder`] with sensible defaults.
 ///
 /// - Respects `.gitignore`, `.ignore`, `.git/exclude`, and parent ignore files
 /// - Does not follow symlinks
-/// - Uses the `ignore` crate's default thread pool
+/// - Walks sequentially via [`WalkBuilder::build`]; call
+///   [`WalkBuilder::build_parallel`] for the threaded walk (see
+///   [`default_parallel_threads`])
 ///
 /// Callers that need to prune additional directories should use
 /// [`filter_entry`](WalkBuilder::filter_entry) with [`is_excluded_dir`].
@@ -41,6 +43,19 @@ pub fn build_walker_single_threaded(root: &Path) -> WalkBuilder {
     builder.threads(1);
     apply_defaults(&mut builder);
     builder
+}
+
+/// Thread count for parallel walks and parallel scans over walked trees.
+///
+/// Capped below the `ignore` crate's own default (12) because searches nest:
+/// parallel tool batches can run several searches at once, and each one
+/// spawning a full core-count pool oversubscribes the machine.
+#[must_use]
+pub fn default_parallel_threads() -> usize {
+    std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(8)
 }
 
 /// Apply standard walker defaults to an existing [`WalkBuilder`].
