@@ -7,8 +7,9 @@ Zed launch VT Code as an external agent and drive sessions through standard ACP 
 - Implementation: the `vtcode-acp` crate. `StandardAcpAdapter` and `ZedAcpAdapter` are the entrypoints; the agent lives
   in `crates/codegen/vtcode-acp/src/zed/`.
 
-VT Code does not ship an ACP client for calling other agents over HTTP. The earlier client, agent registry, and
-`acp_call`/`acp_discover`/`acp_health` tools were removed.
+VT Code is also an ACP **client** for vendor agents launched over stdio (Antigravity, Copilot CLI, ...): see
+[External ACP agents](external-agents.md). There is no HTTP ACP client: the earlier HTTP client, agent registry, and
+`acp_call`/`acp_discover`/`acp_health` tools were removed and are not coming back.
 
 ## VT Code Lifecycle Extensions
 

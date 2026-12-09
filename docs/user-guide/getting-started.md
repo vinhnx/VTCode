@@ -159,6 +159,10 @@ From a shell, you can also use `vtcode secret add openai`.
 **ChatGPT plan users:** No API key needed. Install the Codex CLI and run `vtcode login openai`; VT Code then runs
 through the official Codex sidecar (`provider = "codex"`).
 
+**Other agent subscriptions (Antigravity, Copilot CLI):** No API key needed either. Sign in with the vendor's CLI and
+set `provider = "antigravity"` or `provider = "copilot-cli"`; VT Code then drives that agent over the Agent Client
+Protocol. See [External ACP agents](../acp/external-agents.md).
+
 The first-run wizard auto-discovers any key already in your shell environment (e.g. `~/.zshrc`) or in your OS keyring,
 and skips re-prompting. It tells you exactly which source it found — e.g. "Found OPENAI_API_KEY in environment" or
 "Found stored Gemini key in OS keyring."

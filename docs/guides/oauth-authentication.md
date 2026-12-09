@@ -160,6 +160,14 @@ on 2026-12-07. A session it stored is never used again:
 - `vtcode logout openai` (or `/logout openai`) deletes it from the keyring and the auth directory.
 - An `[auth.openai]` table in `vtcode.toml` is ignored and removed on the next save.
 
+### External ACP Agents (Vendor Sign-In)
+
+External ACP presets such as `antigravity` and `copilot-cli` run the vendor's own agent binary, which signs in with the
+vendor's own command (`agy acp --login`, `copilot login`). VT Code has no OAuth flow for them: it never reads the
+vendor's credential store, never stores their tokens, and never runs a login command the agent advertises. When the
+agent reports `authentication required`, VT Code prints the vendor login command. See
+[External ACP agents](../acp/external-agents.md).
+
 ### OpenRouter OAuth
 
 Authenticate with OpenRouter for access to multiple model providers.

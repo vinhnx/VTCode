@@ -45,3 +45,15 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 
 - A real model/provider switch drops retained `reasoning_details` before any compaction outcome (including disabled and already-compact paths); same-model selections keep them. The skipped-no-client path preserves them because the active client does not change.
 - Verification failure state (`state/verification.rs`) carries a content-free shape plus fingerprint streak from `vtcode-commons::verification_signal`, localized from the same bounded tail retained for display; in-turn coaching and blocked handoffs surface it, and a repeated known shape changes the repair guidance instead of retrying the same fix. Unrecognized failures have no fingerprint and never advance the streak. Raw output remains only in the bounded tail.
+
+## External ACP agents
+
+- `src/external_acp/` is the stdio ACP client for vendor agents (`antigravity`, `copilot-cli`, ...); user guide:
+  [External ACP agents](../../acp/external-agents.md). `src/harness_session.rs` holds the line-mode REPL and archive
+  helpers it shares with `codex_app_server/`.
+- Permission requests fail closed: only an explicit choice of an offered option is sent; timeout, no terminal, EOF and
+  cancel reject (or answer `cancelled`). Never answer with an "always" option the user did not pick.
+- The child environment is an allowlist (`preset.rs`); VT Code never reads, stores or runs vendor credentials or the
+  login commands an agent advertises. Repository config cannot set `agent.external_acp.{command,args,env}` or disable
+  `sandbox`.
+- `session/prompt` replies race the router queue; call `ExternalAcpClient::settle` before closing a turn.
