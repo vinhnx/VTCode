@@ -501,8 +501,12 @@ access date.
 | 3 `copilot-cli` | Done | Real Copilot CLI 1.0.124: ask and REPL |
 | 3 `gemini-cli` | Deferred | `gemini` not installed; fs proxy not built (nothing to exercise it) |
 | 3 `claude-code`, `pi`, `codex-acp` | Deferred | Adapters not installed; Pi below the 0.99 floor |
-| 4 TUI / desktop | Not started | Presets run in line mode; the TUI and desktop do not render them |
+| 4 TUI / desktop | Not started | Presets run in line mode, as the Codex sidecar does; the desktop app refuses them |
 | 5 docs | Done | `docs/acp/external-agents.md` |
 
-Not supported yet: `vtcode exec`, `vtcode analyze` and `--auto` refuse presets with guidance. VT Code MCP servers
-are not forwarded to agents.
+Not supported yet: `vtcode exec`, `vtcode analyze`, `--auto` and VT Code Desktop refuse presets with guidance.
+
+MCP forwarding is declined, not pending. A forwarded stdio server would be launched by the vendor agent, outside VT
+Code's per-server sandbox overrides, tool policy and workspace-trust gate. A forwarded HTTP server would need VT Code
+to pass OAuth or `api_key_env` credentials to the agent, which the no-token-handling rule forbids. Users configure MCP
+in the vendor CLI instead.

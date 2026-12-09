@@ -58,3 +58,6 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
   `sandbox`.
 - `session/prompt` and `session/load` replies race the router queue; the client awaits `AcpConnection::barrier` before
   returning them. Keep that barrier inside any new call whose reply follows streamed updates.
+- Every entry point that would run the unified runloop must route or refuse presets: `agents.rs` selects
+  `EitherRuntime::ExternalAcp`, `ask` routes to the runtime, and `exec`, `analyze`, `--auto` and desktop
+  `start_session` refuse. Codex differs: it is also an OpenAI backend, so the unified runloop serves it.

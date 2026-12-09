@@ -133,3 +133,21 @@ async fn credential_setup_command_matches_provider_auth_route() {
         );
     }
 }
+
+#[tokio::test]
+async fn start_session_refuses_external_acp_presets_before_installing_a_runtime() {
+    let directory = tempfile::tempdir().expect("workspace");
+    let workspace = directory.path().to_path_buf();
+    let mut startup = test_startup_context(&workspace);
+    startup.agent_config.provider = "Copilot-CLI".to_string();
+    let (context, _) = test_service_context(startup, workspace);
+    context.state.lock().await.initialized = true;
+
+    let error = start_session(&context, "external-acp-refused".into(), None)
+        .await
+        .expect_err("a preset provider cannot drive the desktop runloop");
+    let message = error.to_string();
+    assert!(message.contains("external ACP agent `copilot-cli`"), "{message}");
+    assert!(message.contains("vtcode --provider copilot-cli"), "{message}");
+    assert!(context.state.lock().await.runtime.is_none(), "no host runtime is installed");
+}

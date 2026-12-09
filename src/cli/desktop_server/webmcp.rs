@@ -106,6 +106,15 @@ pub(super) async fn start_session(
     session_id: String,
     resume: Option<ResumeSession>,
 ) -> Result<()> {
+    let config = active_agent_config(context).await;
+    // External ACP agents run their own loop in line mode; the desktop host
+    // drives the unified runloop, which cannot serve them. Refuse before any
+    // host thread or archive state is set up.
+    if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
+        anyhow::bail!(
+            "VT Code Desktop does not support the external ACP agent `{preset}` yet; pick another provider, or run `vtcode --provider {preset}` in a terminal."
+        );
+    }
     let vtcode_ui::tui::app::HostSession { session, input, commands } = new_host_session();
     let stop = stop_requests::new_stop_handle_slot();
     let (command_sender, command_receiver) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
@@ -115,7 +124,6 @@ pub(super) async fn start_session(
         .context("failed to start desktop host command bridge")?;
     crate::main_helpers::set_runtime_archive_session_id(Some(session_id.clone()));
     let (event_sender, event_receiver) = protocol::live_event_channel(protocol::DEFAULT_QUEUE_CAPACITY);
-    let config = active_agent_config(context).await;
     let mut vt_config = effective_speed_config(context, &config).await;
     vt_config.agent.theme.clone_from(&config.theme);
     let options = context.state.lock().await.session_options.clone();

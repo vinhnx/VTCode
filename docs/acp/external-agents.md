@@ -82,7 +82,8 @@ permission_timeout_secs = 300
 ## Limitations
 
 - `vtcode exec`, `vtcode analyze` and `--auto` do not support external agents yet.
-- The session runs in line mode; the full TUI and the desktop app do not render external agents yet.
+- The session runs in line mode; the full TUI does not render external agents yet, and VT Code Desktop refuses to
+  start a session with a preset provider.
 - Usage and billing are the vendor's. VT Code shows no token or cost figures for these sessions.
 - Agents that require client terminals (`terminal/*`) or elicitation for a basic turn are not supported.
 
