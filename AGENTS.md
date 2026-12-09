@@ -9,7 +9,7 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 - Orient: repository instructions, relevant source/tests, and task-relevant entries in `.vtcode/memory/` (search, do not concatenate). For self-bugs, read `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, `.vtcode/sessions`.
 - Research hard problems only: DeepWiki MCP for `vinhnx/vtcode` (baseline) and `openai/codex` (upstream); verify claims against the checkout or pinned upstream source, attribute sources, stay within the original authorization. See the [reference workflow](docs/development/codex-reference-workflow.md).
 - Read and apply: use `read-and-apply`, `rust-skills`/`agentic-testing`, `verification-discipline`; implement the smallest complete DRY/KISS improvement for CLI and desktop; preserve `ThreadEvent`, harness split, sandbox/approval boundaries, rollback, durable history, unrelated work. Adapted upstream code keeps Apache-2.0 attribution ([root notes](docs/development/maintainer-notes/root.md)).
-- Self-verification loop: never call a feature or bug fix done untested/unverified. Reproduce (bug: failing test), implement, run focused locked nextest filters (nonzero matches) plus `./scripts/check-dev.sh`, fix root causes, rerun until green. Then self-test e2e: e2e/integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`) plus the built binary's real flow. Report passed/failed/excluded/unrun checks; docs-only: Markdown and diff checks. Ask open plan questions one at a time via the question tool, recommended answer first; never assume defaults.
+- Self-verification loop: never call work done unverified. Reproduce (bug: failing test), implement, run focused locked nextest filters (nonzero matches) plus `./scripts/check-dev.sh`, fix root causes, rerun to green. Then e2e: integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`) plus the built binary's real run. Then review the final diff: rank real issues by severity, apply the best (not simplest) root-cause fix, DRY/KISS, no speculation; add tests, revalidate until clean. Report fixes, passed/failed/excluded/unrun checks, unresolved risks; docs-only: Markdown and diff checks. Ask open plan questions one at a time via the question tool, recommended answer first; never assume defaults.
 
 ## Rules
 
@@ -34,7 +34,7 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 
 - When a bug appears in VT Code's own behavior, **fix VT Code — do not work around it yourself.** Patch the VT Code source that caused the bug; never substitute a manual workaround, wrapper script, or config shim in place of a source fix.
 - Before proposing a fix, read the trajectory log at `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, `<repo>/.vtcode/sessions` to see what actually happened (tool calls, errors, retries) rather than guessing from the symptom.
-- Every self-bug fix must land in the **shipped surfaces** the release binary carries — runloop/tool logic and compiled prompts (`crates/codegen/vtcode-core/src/prompts/`) — not only in workspace-local files (AGENTS.md, docs), which affect this repository alone. Changing compiled guidance requires updating its budget/presence test.
+- Every self-bug fix must land in **shipped surfaces** (runloop/tool logic, compiled prompts in `crates/codegen/vtcode-core/src/prompts/`), not only in repo-local files (AGENTS.md, docs). Changing compiled guidance requires updating its budget/presence test.
 
 ## Detailed Guides
 
@@ -60,11 +60,11 @@ After significant changes, use the `audit-module-agents` skill. Keep each module
 
 ## Project Memory
 
-Session-independent knowledge lives in `.vtcode/memory/` (gitignored, repo-local only): `gotchas.md`, `issues.md`, `library.md`, `decisions.md`, `scratch.md`. Read them when context is needed; write durable learnings there. The `openai/codex` harness pattern lives in `library.md` (2026-09-24). See `.vtcode/memory/README.md` for format rules.
+Durable knowledge lives in `.vtcode/memory/` (gitignored, repo-local): `gotchas.md`, `issues.md`, `library.md`, `decisions.md`, `scratch.md`. Read when needed; write durable learnings there. The `openai/codex` harness pattern lives in `library.md` (2026-09-24). See `.vtcode/memory/README.md` for format rules.
 
 ## Build & Verification
 
-- CI: overlap independent setup steps, keep Cargo steps sharing `target/` sequential, and key `Swatinem/rust-cache` per target in cross-target matrices ([ci-cd](docs/development/ci-cd.md)).
+- CI: overlap independent setup, keep Cargo steps sharing `target/` sequential, key `Swatinem/rust-cache` per target ([ci-cd](docs/development/ci-cd.md)).
 - Release builds keep `debug-assertions` and `overflow-checks` on: a violated invariant must crash loud. Gate expensive diagnostics behind `#[cfg(debug_assertions)]`.
 
 | Change | Command |
