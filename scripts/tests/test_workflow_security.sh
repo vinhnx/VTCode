@@ -67,6 +67,7 @@ expect_fail() {
 }
 
 expect_pass "pinned tool" "          tool: ripgrep@15.2.0"
+# shellcheck disable=SC2016 # literal GitHub Actions expression, not shell expansion
 expect_pass "expression-resolved version" '          tool: nextest@${{ steps.nextest.outputs.version }}'
 expect_pass "pinned multi-tool list" "          tool: foo@1.0, bar@2.0"
 expect_pass "quoted pin with trailing comment" '          tool: "ripgrep@15.2.0" # bump deliberately'

@@ -12,7 +12,7 @@ makes sense, how it compares to remote APIs, what hardware you need, and how to 
 | Dimension                | Local (Ollama / LM Studio / llama.cpp) | Remote API                        |
 | ------------------------ | -------------------------------------- | --------------------------------- |
 | **Privacy**              | Data never leaves your machine         | Sent to a third-party API         |
-| **Cost**                 | Free after hardware                    | Per-token billing                  |
+| **Cost**                 | Free after hardware                    | Per-token billing                 |
 | **Latency**              | Limited by your CPU/GPU                | Typically faster, datacenter GPUs |
 | **Model quality**        | Smaller open-weight models             | Frontier models (GPT-5.x, etc.)   |
 | **Tool use / reasoning** | Works, but less consistent             | Most reliable                     |
@@ -27,14 +27,14 @@ privacy, or want to avoid API costs for lightweight tasks.
 VT Code's curated local catalog tracks current model families rather than legacy releases. Inkling 2 Mini is the default
 local model on all three backends; Inkling 2 Small is the default Ollama Cloud model:
 
-| Model | Ollama | LM Studio | llama.cpp | Context | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Qwen4 35B A3B | `qwen4:35b-a3b` | `unsloth/Qwen4-35B-A3B-GGUF` | `qwen4-35b-a3b` | 1M | Newest efficient Qwen; vision, tools, thinking |
-| Qwen3.8 27B | `qwen3.8:27b` | `unsloth/Qwen3.8-27B-GGUF` | `qwen3.8-27b` | 256K | Dense coding and agent model |
-| Gemma 4 E4B | `gemma4:e4b` | `unsloth/gemma-4-E4B-it-GGUF` | `gemma-4-e4b` | 128K | Compact multimodal model |
-| Gemma 4 26B A4B | `gemma4:26b` | `unsloth/gemma-4-26B-A4B-it-GGUF` | `gemma-4-26b-a4b` | 256K | Workstation MoE |
-| GPT-OSS 20B | `gpt-oss:20b` | `unsloth/gpt-oss-20b-GGUF` | `gpt-oss-20b` | 128K | Open-weight reasoning and tool use |
-| Inkling 2 Mini | `inkling-2-mini:26b-a5b` | `unsloth/Inkling-2-Mini-GGUF` | `inkling-2-mini` | 1M | Compact coding and computer-use model |
+| Model           | Ollama                   | LM Studio                         | llama.cpp         | Context | Notes                                          |
+| --------------- | ------------------------ | --------------------------------- | ----------------- | ------- | ---------------------------------------------- |
+| Qwen4 35B A3B   | `qwen4:35b-a3b`          | `unsloth/Qwen4-35B-A3B-GGUF`      | `qwen4-35b-a3b`   | 1M      | Newest efficient Qwen; vision, tools, thinking |
+| Qwen3.8 27B     | `qwen3.8:27b`            | `unsloth/Qwen3.8-27B-GGUF`        | `qwen3.8-27b`     | 256K    | Dense coding and agent model                   |
+| Gemma 4 E4B     | `gemma4:e4b`             | `unsloth/gemma-4-E4B-it-GGUF`     | `gemma-4-e4b`     | 128K    | Compact multimodal model                       |
+| Gemma 4 26B A4B | `gemma4:26b`             | `unsloth/gemma-4-26B-A4B-it-GGUF` | `gemma-4-26b-a4b` | 256K    | Workstation MoE                                |
+| GPT-OSS 20B     | `gpt-oss:20b`            | `unsloth/gpt-oss-20b-GGUF`        | `gpt-oss-20b`     | 128K    | Open-weight reasoning and tool use             |
+| Inkling 2 Mini  | `inkling-2-mini:26b-a5b` | `unsloth/Inkling-2-Mini-GGUF`     | `inkling-2-mini`  | 1M      | Compact coding and computer-use model          |
 
 Legacy local entries such as Llama 3.1, Qwen2.5, Gemma 3, Phi 3.1, and Laguna XS.2 are no longer part of the curated
 catalog. You can still enter any model ID exposed by your server.
@@ -43,11 +43,11 @@ catalog. You can still enter any model ID exposed by your server.
 
 Local performance is dominated by memory bandwidth and VRAM. Rough guidance:
 
-| Tier | VRAM / RAM | Example models | Use case |
-| --- | --- | --- | --- |
-| Tiny | 8–16 GB | Gemma 4 E4B | Quick edits and lightweight assistance |
-| Mid | 16–32 GB | Qwen3.8 27B, GPT-OSS 20B | General coding assistance |
-| Workstation | 32–64 GB | Qwen4 35B A3B, Gemma 4 26B A4B, Inkling 2 Mini | Long-horizon coding and agent workflows |
+| Tier        | VRAM / RAM | Example models                                 | Use case                                |
+| ----------- | ---------- | ---------------------------------------------- | --------------------------------------- |
+| Tiny        | 8–16 GB    | Gemma 4 E4B                                    | Quick edits and lightweight assistance  |
+| Mid         | 16–32 GB   | Qwen3.8 27B, GPT-OSS 20B                       | General coding assistance               |
+| Workstation | 32–64 GB   | Qwen4 35B A3B, Gemma 4 26B A4B, Inkling 2 Mini | Long-horizon coding and agent workflows |
 
 Quantized GGUF models run with far less VRAM than full-precision weights. Prefer Q4/Q5 quantizations for the best
 speed/quality trade-off.

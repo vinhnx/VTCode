@@ -27,10 +27,10 @@ settings section is a static guide; use `/local status` for live server state.
 
 ## Supported Providers
 
-| Provider      | Default Endpoint           | Binary         | Install                        |
-| ------------- | -------------------------- | -------------- | ------------------------------ |
-| **Ollama**    | `http://localhost:11434`   | `ollama`       | `brew install ollama`          |
-| **LM Studio** | `http://localhost:1234/v1` | `lms`          | <https://lmstudio.ai/download> |
+| Provider                  | Default Endpoint                                 | Binary         | Install                        |
+| ------------------------- | ------------------------------------------------ | -------------- | ------------------------------ |
+| **Ollama**                | `http://localhost:11434`                         | `ollama`       | `brew install ollama`          |
+| **LM Studio**             | `http://localhost:1234/v1`                       | `lms`          | <https://lmstudio.ai/download> |
 | **llama.cpp / llama.app** | `http://localhost:8080/v1` (auto-detects `9931`) | `llama-server` | <https://llama.app>            |
 
 [llmman](https://github.com/llmmanorg/llmman) serves the Ollama API on port `17434` and works through the `ollama`
@@ -331,13 +331,13 @@ export LLAMACPP_EXTRA_ARGS="--ctx-size 4096 --n-gpu-layers 99"
 
 ### Environment variables
 
-| Variable                           | Description               | Default                    |
-| ---------------------------------- | ------------------------- | -------------------------- |
+| Variable                           | Description               | Default                                          |
+| ---------------------------------- | ------------------------- | ------------------------------------------------ |
 | `LLAMACPP_BASE_URL`                | Server URL                | `http://localhost:8080/v1` (auto-detects `9931`) |
-| `LLAMACPP_MODEL_PATH`              | Model file for auto-start | (none)                     |
-| `LLAMACPP_BINARY_PATH`             | Path to `llama-server`    | search `PATH`              |
-| `LLAMACPP_EXTRA_ARGS`              | Extra server arguments    | (none)                     |
-| `LLAMACPP_STARTUP_TIMEOUT_SECONDS` | Startup timeout           | 60                         |
+| `LLAMACPP_MODEL_PATH`              | Model file for auto-start | (none)                                           |
+| `LLAMACPP_BINARY_PATH`             | Path to `llama-server`    | search `PATH`                                    |
+| `LLAMACPP_EXTRA_ARGS`              | Extra server arguments    | (none)                                           |
+| `LLAMACPP_STARTUP_TIMEOUT_SECONDS` | Startup timeout           | 60                                               |
 
 ### VT Code integration
 

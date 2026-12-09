@@ -24,7 +24,8 @@
 // The universal guidance is one rule per bullet, the contract lines no
 // longer restate runtime-guidance rules, and the tool schemas own per-tool
 // mechanics. Measured after the schema-dedup rewrite: Minimal 457, Default 734.
-pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 780;
+// Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 811).
+pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 860;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 502).
@@ -45,10 +46,12 @@ pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_000;
 // Largest measured case: Default planning, Unix shell, 2,343 tokens after
 // `web_fetch`/`web_search` became part of the read-only planning surface and
 // their guidance moved into the compiled runtime prompt (session-20261127).
-pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_400;
+// Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 2,431).
+pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_500;
 
 // Measured after the schema-dedup rewrite: Minimal 725.
-pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 780;
+// Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 802).
+pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 850;
 
 // Non-minimal coordinator prompt. Measured after the schema-dedup rewrite:
 // Default 1002.
@@ -56,12 +59,15 @@ pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_080;
 
 // Planning fixture with fixed tool catalog and runtime sections.
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 9_400;
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 1_980;
+// Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 9460 bytes / 1979 tokens).
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 9_800;
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_060;
 // Minimal density adds the planning-mode tool guidance, so it is the larger
 // of the two. Measured after the schema-dedup rewrite: 9399 bytes / 1995 tokens.
-pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_BYTES: usize = 9_800;
-pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_TOKENS_USIZE: usize = 2_080;
+// Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured
+// 9829 bytes / 2071 tokens).
+pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_BYTES: usize = 10_200;
+pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_TOKENS_USIZE: usize = 2_160;
 
 // --- Composed prompt byte smoke checks (`len()`, usize; tokens stay authoritative) ---
 
