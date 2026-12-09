@@ -376,6 +376,12 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "/secret [list|status [provider] [key-name]|add <provider> [key-name]|delete <provider> [key-name]|migrate [provider]|help]",
         "auth"
     ),
+    built_in_command_spec!(
+        "approvals",
+        "List or clear remembered approvals that skip future prompts (usage: /approvals [list|clear])",
+        "/approvals [list|clear]",
+        "configuration"
+    ),
 ];
 
 pub fn command_skill_specs() -> &'static [CommandSkillSpec] {

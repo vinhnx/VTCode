@@ -72,6 +72,7 @@ pub(crate) async fn handle_input_commands(
                         model_picker_state: state.model_picker_state,
                         palette_state: state.palette_state,
                         tool_registry: ctx.tool_registry,
+                        approval_recorder: ctx.approval_recorder,
                         conversation_history: ctx.conversation_history,
                         decision_ledger: ctx.decision_ledger,
                         context_manager: ctx.context_manager,

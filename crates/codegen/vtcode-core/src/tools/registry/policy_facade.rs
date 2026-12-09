@@ -236,6 +236,17 @@ impl ToolRegistry {
         self.policy_gateway.has_approval_cache_key(approval_key).await
     }
 
+    /// Every remembered approval in the persisted cache, for management
+    /// surfaces that show what approval friction was traded away.
+    pub async fn approval_cache_entries(&self) -> Vec<crate::tool_policy::ApprovalCacheEntry> {
+        self.policy_gateway.approval_cache_entries().await
+    }
+
+    /// Forget every remembered approval in the persisted cache.
+    pub async fn clear_approval_cache(&self) -> Result<()> {
+        self.policy_gateway.clear_approval_cache().await
+    }
+
     pub async fn find_persisted_shell_approval_prefix(
         &self,
         command_words: &[String],

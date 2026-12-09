@@ -4,7 +4,7 @@ use vtcode_core::llm::providers::local_server::LocalProvider;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::rendering::{render_local_usage, render_mcp_usage, render_secret_usage};
-use super::{LocalServerAction, McpCommandAction, SecretCommandAction, SlashCommandOutcome};
+use super::{ApprovalsCommandAction, LocalServerAction, McpCommandAction, SecretCommandAction, SlashCommandOutcome};
 
 pub(super) fn handle_mcp_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     if args.is_empty() {
@@ -244,6 +244,26 @@ pub(super) fn handle_secret_command(args: &str, renderer: &mut AnsiRenderer) -> 
         }
         _ => {
             render_secret_usage(renderer)?;
+            Ok(SlashCommandOutcome::Handled)
+        }
+    }
+}
+
+/// Parse `/approvals` subcommands into an [`ApprovalsCommandAction`].
+///
+/// Bare `/approvals` lists; `clear` forgets. Unknown input renders usage
+/// and returns `Handled`, mirroring the `/secret` pattern.
+pub(super) fn handle_approvals_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
+    let tokens: Vec<&str> = args.split_whitespace().collect();
+    let action = match tokens.as_slice() {
+        [] | ["list"] | ["ls"] => Some(ApprovalsCommandAction::List),
+        ["clear"] => Some(ApprovalsCommandAction::Clear),
+        _ => None,
+    };
+    match action {
+        Some(action) => Ok(SlashCommandOutcome::ManageApprovals { action }),
+        None => {
+            renderer.line(MessageStyle::Error, "Usage: /approvals [list|clear]")?;
             Ok(SlashCommandOutcome::Handled)
         }
     }

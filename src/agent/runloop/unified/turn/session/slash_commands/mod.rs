@@ -11,7 +11,7 @@ use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::hooks::{LifecycleHookEngine, SessionEndReason};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::primary_agent::ActivePrimaryAgentState;
-use vtcode_core::tools::ToolRegistry;
+use vtcode_core::tools::{ApprovalRecorder, ToolRegistry};
 use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext, InlineSession};
 
 use crate::agent::runloop::mcp_events;
@@ -69,6 +69,7 @@ pub(crate) struct SlashCommandContext<'a> {
     pub(crate) model_picker_state: &'a mut Option<ModelPickerState>,
     pub(crate) palette_state: &'a mut Option<ActivePalette>,
     pub(crate) tool_registry: &'a mut ToolRegistry,
+    pub(crate) approval_recorder: &'a Arc<ApprovalRecorder>,
     pub(crate) conversation_history: &'a mut Vec<uni::Message>,
     pub(crate) decision_ledger: &'a Arc<RwLock<DecisionTracker>>,
     pub(crate) context_manager: &'a mut ContextManager,
@@ -110,6 +111,7 @@ impl<'a> SlashCommandContext<'a> {
             model_picker_state: self.model_picker_state,
             palette_state: self.palette_state,
             tool_registry: self.tool_registry,
+            approval_recorder: self.approval_recorder,
             conversation_history: self.conversation_history,
             decision_ledger: self.decision_ledger,
             context_manager: self.context_manager,

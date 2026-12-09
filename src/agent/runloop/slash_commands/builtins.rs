@@ -13,7 +13,7 @@ use super::flow::{
     handle_auth_command, handle_fork_command, handle_login_command, handle_logout_command, handle_plan_command,
     handle_resume_command, handle_rewind_command,
 };
-use super::management::{handle_local_command, handle_mcp_command, handle_secret_command};
+use super::management::{handle_approvals_command, handle_local_command, handle_mcp_command, handle_secret_command};
 use super::models::{
     AgentDefinitionScope, AgentManagerAction, LogFormat, LogScope, SlashCommandOutcome, SubprocessManagerAction,
     ThemePaletteMode,
@@ -590,6 +590,7 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "refresh-oauth" => super::flow::handle_refresh_oauth_command(args, renderer),
         "auth" => Ok(handle_auth_command(args)),
         "secret" => handle_secret_command(args, renderer),
+        "approvals" => handle_approvals_command(args, renderer),
         "help" => handle_help_command(args, renderer, workspace).await,
         "terminal-setup" => handle_terminal_setup_command(args, renderer),
         "vim" => handle_vim_command(args, renderer),

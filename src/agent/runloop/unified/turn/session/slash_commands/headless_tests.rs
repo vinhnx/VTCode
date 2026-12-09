@@ -112,6 +112,7 @@ impl HeadlessHarness {
             model_picker_state: &mut *self.model_picker_state,
             palette_state: &mut *self.palette_state,
             tool_registry: turn.tool_registry,
+            approval_recorder: turn.approval_recorder,
             conversation_history: &mut *self.conversation_history,
             decision_ledger: turn.decision_ledger,
             context_manager: turn.context_manager,

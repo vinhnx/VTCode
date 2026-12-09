@@ -55,7 +55,8 @@ pub(super) async fn route_outcome(
         | SlashCommandOutcome::AuditInstructions
         | SlashCommandOutcome::Update { .. }
         | SlashCommandOutcome::StartTerminalSetup
-        | SlashCommandOutcome::ManageLocalServer { .. }) => route_runtime_outcome(outcome, ctx).await,
+        | SlashCommandOutcome::ManageLocalServer { .. }
+        | SlashCommandOutcome::ManageApprovals { .. }) => route_runtime_outcome(outcome, ctx).await,
         outcome @ (SlashCommandOutcome::NewSession
         | SlashCommandOutcome::OpenDocs
         | SlashCommandOutcome::OpenDesktop
@@ -157,6 +158,7 @@ async fn route_runtime_outcome(
         }
         SlashCommandOutcome::StartTerminalSetup => handlers::handle_start_terminal_setup(ctx).await,
         SlashCommandOutcome::ManageLocalServer { action } => handlers::handle_manage_local_server(ctx, action).await,
+        SlashCommandOutcome::ManageApprovals { action } => handlers::handle_manage_approvals(ctx, action).await,
         _ => anyhow::bail!("unexpected runtime outcome"),
     }
 }

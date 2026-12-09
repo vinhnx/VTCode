@@ -61,6 +61,7 @@ async fn openrouter_login_returns_continue_when_ctrl_c_is_pending() {
         model_picker_state,
         palette_state,
         tool_registry: turn.tool_registry,
+        approval_recorder: turn.approval_recorder,
         conversation_history,
         decision_ledger: turn.decision_ledger,
         context_manager: turn.context_manager,

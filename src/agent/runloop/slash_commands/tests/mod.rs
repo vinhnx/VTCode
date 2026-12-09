@@ -2,8 +2,8 @@ pub(super) use super::builtins::{
     CheckupCommand, DoctorCommand, parse_checkup_args, parse_doctor_args, parse_update_args,
 };
 pub(super) use super::{
-    AgentManagerAction, CompactConversationCommand, SecretCommandAction, SessionLogExportFormat, SlashCommandOutcome,
-    SubprocessManagerAction, handle_slash_command,
+    AgentManagerAction, ApprovalsCommandAction, CompactConversationCommand, SecretCommandAction,
+    SessionLogExportFormat, SlashCommandOutcome, SubprocessManagerAction, handle_slash_command,
 };
 pub(super) use vtcode_core::compaction::ManualCompactionOptions;
 pub(super) use vtcode_core::config::types::ReasoningEffortLevel;
@@ -21,6 +21,7 @@ fn renderer_for_tests() -> AnsiRenderer {
 
 use super::LocalServerAction;
 
+mod approvals;
 mod config_agents;
 mod goal;
 mod parse_session;

@@ -281,7 +281,7 @@ Three-tier approval system for tool execution:
 
 1. **Approve Once** - Single execution approval
 2. **Allow for Session** - Approved for current session only
-3. **Always approve** - Permanently saved for this workspace
+3. **Always approve** - Saved for this workspace until it expires (30 days) or you clear it with `/approvals clear`
 
 When the safety gateway flags a call as needing review, the session and permanent allow rows are hidden: a saved
 approval cannot satisfy a review the gateway explicitly demanded. `load_skill` is the narrow exception. Its dialog shows
@@ -300,6 +300,12 @@ write-free `awk <program> <path>`), **Always approve** and **Allow for Session**
 exact invocation, so an equivalent read with different arguments (for example a new `awk` line range) reuses the
 approval instead of re-prompting. The learned family is only derived for read-only shapes — mutating forms such as
 `awk 'print > file'`, `find -delete`, or `sed -i` stay exact-only and can never inherit the family approval.
+
+Remembered approvals expire. Persisted cache keys, prefixes, and regexes (`tool-policy.json`) and the statistical
+patterns that auto-approve after repeated approvals (`approval_patterns.json`) both carry a 30-day TTL
+(`APPROVAL_CACHE_TTL_SECS`): after it, the prompt asks again and re-learns from there. Re-approving refreshes the
+stamp. Entries written before stamps existed are stamped at first prune, so nothing expires silently on upgrade.
+`/approvals` lists everything currently remembered (with recording ages); `/approvals clear` forgets it all.
 
 #### Workspace Lifecycle Hook Approval
 
@@ -416,7 +422,7 @@ root = "/path/to/project"
 ### For Users
 
 1. **Review Tool Approvals**
-   - Review the generated `tool-policy.json` in the canonical user config directory regularly
+   - Review remembered approvals with `/approvals` regularly (they expire after 30 days; `/approvals clear` forgets them)
    - Use "Approve Once" for unfamiliar operations
    - Only use "Always approve" for trusted tools
 

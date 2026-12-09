@@ -260,6 +260,9 @@ pub(crate) enum SlashCommandOutcome {
     ManageSecrets {
         action: SecretCommandAction,
     },
+    ManageApprovals {
+        action: ApprovalsCommandAction,
+    },
     ShareLog {
         format: SessionLogExportFormat,
     },
@@ -268,6 +271,20 @@ pub(crate) enum SlashCommandOutcome {
         scope: LogScope,
         save: bool,
     },
+}
+
+/// Actions for the `/approvals` remembered-approvals controller.
+///
+/// Bare `/approvals` (or `list`) shows every remembered approval-key,
+/// prefix, and regex plus the statistical patterns that auto-approve,
+/// with recording ages. `clear` forgets all of them; the next matching
+/// prompt asks again and re-learns from there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ApprovalsCommandAction {
+    /// `/approvals` or `/approvals list` — render the remembered approvals.
+    List,
+    /// `/approvals clear` — forget every remembered approval and pattern.
+    Clear,
 }
 
 /// Actions for the `/secret` API-key controller.

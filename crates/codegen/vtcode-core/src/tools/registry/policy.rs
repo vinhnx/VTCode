@@ -362,11 +362,31 @@ impl ToolPolicyGateway {
     }
 
     pub async fn has_approval_cache_key(&self, approval_key: &str) -> bool {
-        self.tool_policy
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|manager| manager.has_approval_cache_key(approval_key))
+        let mut guard = self.tool_policy.lock().await;
+        guard.as_mut().is_some_and(|manager| {
+            manager.prune_approval_cache();
+            manager.has_approval_cache_key(approval_key)
+        })
+    }
+
+    /// Every remembered approval currently in the cache (empty when no
+    /// policy manager is initialized). Expired entries are pruned first
+    /// so the list never shows approvals that no longer bypass.
+    pub async fn approval_cache_entries(&self) -> Vec<crate::tool_policy::ApprovalCacheEntry> {
+        let mut guard = self.tool_policy.lock().await;
+        guard.as_mut().map_or_else(Vec::new, |manager| {
+            manager.prune_approval_cache();
+            manager.approval_cache_entries()
+        })
+    }
+
+    /// Forget every remembered approval.
+    pub async fn clear_approval_cache(&self) -> Result<()> {
+        if let Some(ref mut manager) = *self.tool_policy.lock().await {
+            manager.clear_approval_cache().await
+        } else {
+            Err(anyhow!(ERR_POLICY_MANAGER_NOT_INITIALIZED))
+        }
     }
 
     pub async fn matching_shell_approval_prefix(
@@ -374,11 +394,11 @@ impl ToolPolicyGateway {
         command_words: &[String],
         scope_signature: &str,
     ) -> Option<String> {
-        self.tool_policy
-            .lock()
-            .await
-            .as_ref()
-            .and_then(|manager| manager.matching_shell_approval_prefix(command_words, scope_signature))
+        let mut guard = self.tool_policy.lock().await;
+        guard.as_mut().and_then(|manager| {
+            manager.prune_approval_cache();
+            manager.matching_shell_approval_prefix(command_words, scope_signature)
+        })
     }
 
     pub async fn get_tool_policy(&self, tool_name: &str) -> ToolPolicy {

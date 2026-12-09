@@ -4,6 +4,8 @@ pub(crate) use super::{SlashCommandContext, SlashCommandControl};
 mod activation;
 #[path = "agents.rs"]
 mod agents;
+#[path = "approvals.rs"]
+mod approvals;
 #[path = "apps.rs"]
 mod apps;
 #[path = "compact.rs"]
@@ -50,6 +52,7 @@ mod webmcp;
 mod workspace;
 
 pub(super) use agents::{handle_manage_agents, handle_manage_subprocesses};
+pub(super) use approvals::handle_manage_approvals;
 pub(super) use apps::{handle_new_session, handle_open_docs, handle_open_donate_links, handle_open_feedback};
 pub(super) use compact::handle_compact_conversation;
 pub(super) use control::{
