@@ -126,10 +126,18 @@ fn latest_flagship_selects_newest_top_tier_first_in_catalog() {
     );
     assert_eq!(
         ModelId::latest_flagship(Provider::Anthropic).map(|model| model.as_str().into_owned()),
-        Some(models::anthropic::CLAUDE_SONNET_5_5.to_string())
+        Some(models::anthropic::CLAUDE_OPUS_5_5.to_string()),
+        "the Anthropic flagship is the newest Opus tier, not a same-generation Sonnet sibling"
     );
     for provider in [Provider::OpenAI, Provider::Anthropic] {
         let flagship = ModelId::latest_flagship(provider).expect("flagship exists");
+        if provider == Provider::Anthropic {
+            assert!(
+                flagship.as_str().starts_with("claude-opus-"),
+                "Anthropic flagship {} must stay on the Opus tier line (update flagship_tier_rank when a new tier ships)",
+                flagship.as_str()
+            );
+        }
         assert!(flagship.is_top_tier());
         assert_eq!(flagship.provider(), provider);
         for model in ModelId::all_models() {

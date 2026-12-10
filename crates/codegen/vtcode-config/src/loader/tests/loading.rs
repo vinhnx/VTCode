@@ -78,8 +78,10 @@ manifests = []
 ///
 /// Deliberately narrow rather than a full field-by-field diff: the scaffold
 /// legitimately differs from `VTCodeConfig::default()` in quickstart
-/// presentation (provider, theme, status-line timings, a commented example MCP
-/// server). Only the security-relevant invariants are asserted here.
+/// presentation (theme, status-line timings, a commented example MCP
+/// server). Only the security-relevant invariants are asserted here. The
+/// provider route is pinned separately by
+/// `scaffold_config_matches_compiled_default_route`.
 #[test]
 fn scaffold_config_does_not_weaken_security_defaults() {
     let scaffold_text = include_str!("../../../data/default_config.toml");
@@ -146,6 +148,29 @@ fn scaffold_full_auto_allowlist_matches_compiled_default() {
     assert_eq!(
         scaffold.automation.full_auto.allowed_tools, compiled.automation.full_auto.allowed_tools,
         "scaffold allowed_tools must mirror default_full_auto_allowed_tools"
+    );
+}
+
+/// The scaffold must restate the compiled default route exactly: `vtcode
+/// init` writes it verbatim as the user's starting config, so a diverging
+/// provider/model silently re-routes every scaffolded install away from the
+/// SOTA default the loader itself would have picked.
+#[test]
+fn scaffold_config_matches_compiled_default_route() {
+    let scaffold_text = include_str!("../../../data/default_config.toml");
+    let scaffold: VTCodeConfig = toml::from_str(scaffold_text).expect("scaffold config must parse");
+    let compiled = VTCodeConfig::default();
+    assert_eq!(
+        scaffold.agent.provider, compiled.agent.provider,
+        "scaffold provider must mirror the compiled default provider"
+    );
+    assert_eq!(
+        scaffold.agent.default_model, compiled.agent.default_model,
+        "scaffold default_model must mirror the compiled default model"
+    );
+    assert_eq!(
+        scaffold.agent.api_key_env, compiled.agent.api_key_env,
+        "scaffold api_key_env must mirror the compiled default"
     );
 }
 

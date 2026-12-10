@@ -10,9 +10,9 @@ memories = true
 
 [agent]
 # Replace these values for your provider and API key environment variable.
-provider = "ollama"
-api_key_env = "OLLAMA_API_KEY"
-default_model = "inkling-2-small:cloud"
+provider = "anthropic"
+api_key_env = "ANTHROPIC_API_KEY"
+default_model = "claude-opus-5-5"
 reasoning_effort = "low"
 
 # Example OpenAI-compatible custom provider (Atlas Cloud):

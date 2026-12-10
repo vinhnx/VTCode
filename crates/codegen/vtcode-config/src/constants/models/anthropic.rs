@@ -1,14 +1,18 @@
 // Claude 5.x series - Latest Anthropic models
-pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
+// The default route is the Opus flagship tier; runtime resolution goes
+// through `ModelId::latest_flagship` (see `core::agent::default_model`), so
+// this constant is only the fallback/tripwire that the anti-rot test in
+// `model_id::table::tests` keeps aligned with the newest Opus generation.
+pub const DEFAULT_MODEL: &str = CLAUDE_OPUS_5_5;
 pub const SUPPORTED_MODELS: &[&str] = &[
+    "claude-opus-5-5", // Default flagship: Opus-tier successor with adaptive thinking always on, 1M context
+    "claude-opus-5",   // Opus-tier premium flagship with adaptive thinking, 1M context
     "claude-sonnet-5-5", // Latest Sonnet: best speed/intelligence balance, 1M context, between_tools is the lowest thinking setting
     "claude-sonnet-5",   // Previous Sonnet generation with adaptive thinking on by default
     "claude-haiku-5-5", // High-volume latency-sensitive work: classification, routing, extraction, subagents; adaptive thinking, 1M context, 128K output
     "claude-fable-5",   // Most capable widely released model
     "claude-fable-5-1", // Successor to Fable 5, 1M context, cache reads at 1/4 cost
     "claude-fable-5-2", // Latest Fable: demanding reasoning and long-horizon agentic work, 1M context, 128K output, default effort high
-    "claude-opus-5",    // Opus-tier premium flagship with adaptive thinking, 1M context
-    "claude-opus-5-5",  // Opus-tier successor with adaptive thinking always on, 1M context
 ];
 
 // Convenience constants for alias models

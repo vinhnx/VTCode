@@ -56,14 +56,14 @@ persistence = "file"
 
 # Core agent behavior; see docs/config/configuration_precedence.md.
 [agent]
-# Primary LLM provider to use (e.g., "openai", "gemini", "anthropic", "openrouter")
-provider = "openai"
+# Primary LLM provider to use (e.g., "anthropic", "openai", "gemini", "openrouter")
+provider = "anthropic"
 
 # Environment variable containing the API key for the provider
-api_key_env = "OPENAI_API_KEY"
+api_key_env = "ANTHROPIC_API_KEY"
 
 # Default model to use when no specific model is specified
-default_model = "gpt-6.2-astra"
+default_model = "claude-opus-5-5"
 
 # Visual theme for the terminal interface
 theme = "ciapre-dark"

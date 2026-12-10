@@ -5,6 +5,7 @@ pub fn supported_for(provider: &str) -> Option<&'static [&'static str]> {
     match provider {
         "google" | "gemini" => Some(models::google::SUPPORTED_MODELS),
         "openai" | "codex" => Some(models::openai::SUPPORTED_MODELS),
+        "openresponses" => Some(models::openresponses::SUPPORTED_MODELS),
         "anthropic" => Some(models::anthropic::SUPPORTED_MODELS),
         "copilot" => Some(models::copilot::SUPPORTED_MODELS),
         "mimo" => Some(models::mimo::SUPPORTED_MODELS),
@@ -39,6 +40,7 @@ pub fn default_for(provider: &str) -> Option<&'static str> {
     match provider {
         "google" | "gemini" => Some(models::google::DEFAULT_MODEL),
         "openai" | "codex" => Some(models::openai::DEFAULT_MODEL),
+        "openresponses" => Some(models::openresponses::DEFAULT_MODEL),
         "anthropic" => Some(models::anthropic::DEFAULT_MODEL),
         "copilot" => Some(models::copilot::DEFAULT_MODEL),
         "mimo" => Some(models::mimo::DEFAULT_MODEL),

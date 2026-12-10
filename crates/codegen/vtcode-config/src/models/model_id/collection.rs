@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
@@ -304,19 +305,34 @@ impl ModelId {
 
     /// Newest top-tier model for a provider, resolved from the compiled catalog.
     ///
-    /// Candidates sort by [`ModelId::generation_sort_key`] (newest first) with
-    /// a stable sort, so ties keep catalog order — and the catalog lists
-    /// flagship lines first. This keeps runtime defaults on SOTA without
-    /// pinned per-generation constants: adding a newer top-tier model moves
-    /// the default automatically. Providers without a top-tier entry (local
-    /// engines, niche vendors) return `None` so callers fall back to their
-    /// curated `DEFAULT_MODEL`.
+    /// Candidates sort by [`ModelId::generation_sort_key`] (newest first),
+    /// then by within-generation tier rank, then (stable) catalog order.
+    /// This keeps runtime defaults on SOTA without pinned per-generation
+    /// constants: adding a newer top-tier model moves the default
+    /// automatically, and a same-generation flagship tier (Anthropic Opus)
+    /// wins over its sibling tiers instead of falling back to catalog order.
+    /// Providers without a top-tier entry (local engines, niche vendors)
+    /// return `None` so callers fall back to their curated `DEFAULT_MODEL`.
     pub fn latest_flagship(provider: Provider) -> Option<Self> {
         let mut candidates: Vec<Self> = Self::all_models()
             .into_iter()
             .filter(|model| model.provider() == provider && model.is_top_tier())
             .collect();
-        candidates.sort_by_key(Self::generation_sort_key);
+        candidates.sort_by_key(|model| (model.generation_sort_key(), Reverse(flagship_tier_rank(model))));
         candidates.into_iter().next()
+    }
+}
+
+/// Within-generation tier rank for flagship selection. Only families with a
+/// same-generation tier ladder need a rank today (Anthropic Claude: Opus is
+/// the flagship tier, ahead of Fable and Sonnet); every other model ranks 0
+/// and keeps the historical stable catalog-order tie-break.
+fn flagship_tier_rank(model: &ModelId) -> u8 {
+    match model {
+        ModelId::ClaudeOpus5 | ModelId::ClaudeOpus55 => 40,
+        ModelId::ClaudeFable5 | ModelId::ClaudeFable51 | ModelId::ClaudeFable52 => 30,
+        ModelId::ClaudeSonnet5 | ModelId::ClaudeSonnet55 => 20,
+        ModelId::ClaudeHaiku55 => 10,
+        _ => 0,
     }
 }
