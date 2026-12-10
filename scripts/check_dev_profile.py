@@ -27,7 +27,8 @@ MANIFEST_REL = Path("Cargo.toml")
 LOCK_REL = Path("Cargo.lock")
 # Adapted from the guide for the pinned 0.10.0 graph: gpui-base and the macOS
 # platform backends are still separate crates there, while gpui-fast is in the
-# lockfile but not enabled.
+# lockfile but not enabled. The 0.12.0 graph replaces rustybuzz with harfrust
+# for text shaping; the override follows the shaping crate.
 FRAMEWORK_PACKAGES = (
     "gpui-base",
     "gpui-component",
@@ -37,7 +38,7 @@ FRAMEWORK_PACKAGES = (
     "gpui-pre-apple",
     "gpui-pre-macos",
     "gpui-pre-platform",
-    "rustybuzz",
+    "harfrust",
     "taffy",
     "ttf-parser",
 )
