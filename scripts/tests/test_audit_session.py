@@ -162,7 +162,7 @@ class AuditSessionTests(unittest.TestCase):
             [
                 "not json",
                 line("item.started", {"type": "harness"}),
-                {"schema_version": 1, "event": {"type": "turn.completed", "usage": {"input_tokens": 100, "output_tokens": 10}}},
+                {"schema_version": 1, "event": {"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 80, "output_tokens": 10}}},
                 {"schema_version": 1, "event": {"type": "turn.failed", "usage": {"input_tokens": 50, "output_tokens": 5}}},
                 line(
                     "item.completed",
@@ -194,6 +194,8 @@ class AuditSessionTests(unittest.TestCase):
         )
         self.assertEqual(data["malformed"], 1)
         self.assertEqual((data["context_in"], data["context_out"]), (150, 15))
+        self.assertEqual(data["context_cached"], 80)
+        self.assertIn("cached=80 hit_rate=53.3%", module.format_report(data))
         self.assertEqual(data["latencies"]["exec_command"], [300, 30000])
         self.assertEqual(data["latencies"]["unknown"], [7])
         self.assertEqual(data["diag_codes"], [("tool.command_failed", 1)])
@@ -245,7 +247,7 @@ class AuditSessionTests(unittest.TestCase):
         self.assertIn("outputs: completed=1, failed=1", report)
         self.assertIn("turn.failed", report)
         self.assertIn("thread verdict", report)
-        self.assertIn("turns total: input=7 output=0", report)
+        self.assertIn("turns total: input=7 cached=0 hit_rate=0.0% output=0", report)
 
     def test_cli_rejects_bad_invocation_and_missing_directory(self):
         script = str(Path(module.__file__))

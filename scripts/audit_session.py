@@ -222,11 +222,12 @@ def analyze_session(session: Path) -> dict:
         reads.update(file_reads_in(command))
     rereads = [{"path": path, "count": count} for path, count in reads.most_common() if count >= 2][:TOP_REPEATS]
 
-    context_in = context_out = 0
+    context_in = context_out = context_cached = 0
     for row in turn_rows:
         if row["type"] in ("turn.completed", "turn.failed"):
             usage = _as_dict(row["event"].get("usage"))
             context_in += usage.get("input_tokens", 0) or 0
+            context_cached += usage.get("cached_input_tokens", 0) or 0
             context_out += usage.get("output_tokens", 0) or 0
 
     entries = turns_index.get("entries", [])
@@ -264,6 +265,7 @@ def analyze_session(session: Path) -> dict:
         "exec_redacted": sum(1 for _, command in exec_cmds if not command),
         "rereads": rereads,
         "context_in": context_in,
+        "context_cached": context_cached,
         "context_out": context_out,
         "latencies": {tool: sorted(durations) for tool, durations in latencies.items()},
     }
@@ -354,7 +356,9 @@ def format_report(data: dict) -> str:
         lines.append("re-reads: (none found via sed/cat/head/tail)")
 
     lines.append("\n--- context cost ---")
-    lines.append(f"turns total: input={data['context_in']} output={data['context_out']}")
+    cached = data.get("context_cached", 0)
+    hit_rate = f"{cached / data['context_in']:.1%}" if data["context_in"] else "?"
+    lines.append(f"turns total: input={data['context_in']} cached={cached} hit_rate={hit_rate} output={data['context_out']}")
     for row in data["turn_rows"]:
         if row["type"] == "thread.completed":
             usage = _as_dict(row["event"].get("usage"))
