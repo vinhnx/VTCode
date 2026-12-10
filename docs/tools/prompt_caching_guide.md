@@ -146,6 +146,9 @@ shaping:
   trailing `[Runtime Context]` block. Providers with a settings block respect their enable flag (and Gemini's `off`
   mode); unlisted providers default to shaped because the layout is wire-safe prompt ordering and their upstreams
   commonly serve automatic prefix caches.
+- Both runloops apply the same shaping gate: the headless `AgentRunner` bundle omits the volatile
+  `[Runtime Tool Catalog]` version/epoch block from the system prefix when shaping is enabled, mirroring the
+  interactive path (the alignment guard tolerates its absence).
 
 ### Static first, dynamic last
 
@@ -231,7 +234,10 @@ compaction preserves the streak. Initial cold writes and intentionally compacted
 when the client prefix/catalog hashes are unchanged; check comparison evidence before attributing churn to VT Code.
 An unchanged cached-token count with growing total input can also lower the ratio: inspect eligible cache-write
 boundaries and request-only reminders, rather than assuming model switches or prefix churn. Stable prefix/catalog
-hashes do not cover the entire serialized conversation. These alerts measure reuse, not its cause.
+hashes do not cover the entire serialized conversation. These alerts measure reuse, not its cause. Do not tune
+compaction or tool-result-clearing thresholds from hit-rate alerts alone: re-audit recent sessions with
+`scripts/audit_session.py` (per-session `cached=`/`hit_rate=`) and only tune when reporting routes show sustained
+low reuse, counting the summary-fork cost of earlier compaction against the prefix resend it saves.
 
 No-op catalog refreshes (version/epoch bump with identical tool bytes and stable prompt) preserve the frozen request
 envelope so the provider prefix stays hot; only provider-visible changes rebuild it.
@@ -291,7 +297,7 @@ and HTTP header `X-Session-Id`, both equal to the session lineage id (the cache 
 
 | Provider path                                          | Session / cache identity                             | Notes                                                                                                                       |
 | ------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI native / OpenResponses                          | `prompt_cache_key` = `vtcode:openai:{lineage}`       | Routing hint on earlier models; optional separate cache accounting on GPT-5.6+                                              |
+| OpenAI native / OpenResponses                          | `prompt_cache_key` = `vtcode:openai:{lineage}`       | Routing hint on earlier models; optional separate cache accounting on GPT-5.6+; usage and cache counters are parsed on both routes (streaming and non-streaming) via the shared Responses usage parser |
 | Merge Gateway native                                   | `session_id` + `X-Session-Id` (+ `prompt_cache_key`) | Automatic caching on many upstream routes; no explicit `prompt_cache_breakpoint` markers (Merge rejects the field with 400) |
 | OpenRouter                                             | body `session_id` + header `x-session-id`            | Sticky provider routing; body wins over header; **requires global `[prompt_cache] enabled=true`**                           |
 | xAI native Chat Completions                            | header `x-grok-conv-id` + body `prompt_cache_key`    | Per-server cache affinity; **requires global `[prompt_cache] enabled=true`**                                                |
