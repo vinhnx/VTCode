@@ -56,15 +56,17 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 - The child environment is an allowlist (`preset.rs`); VT Code never reads, stores or runs vendor credentials or the
   login commands an agent advertises. Repository config cannot set `agent.external_acp.{command,args,env}` or disable
   `sandbox`.
-- `fs_proxy.rs` serves `fs/*` only for presets with `fs_proxy` (Gemini CLI): absolute paths without `.`/`..`,
-  resolved inside the session roots, writes refused under `PROTECTED_WRITABLE_ROOT_DIR_NAMES` at any depth, and
-  replaced atomically. It guards what the agent's model can reach through VT Code, not the agent process itself.
+- No preset advertises `fs/*`, `terminal/*` or elicitation; the router refuses `fs/*` and `terminal/*` and declines
+  elicitation with the protocol response. The former Gemini-only `fs_proxy.rs` was removed with the `gemini-cli`
+  preset (2026-12-10).
 - `session/prompt` and `session/load` replies race the router queue; the client awaits `AcpConnection::barrier` before
   returning them. Keep that barrier inside any new call whose reply follows streamed updates.
 - Every entry point that would run the unified runloop must route or refuse presets: `agents.rs` selects
   `EitherRuntime::ExternalAcp`, `ask` routes to the runtime, desktop `start_session` runs
-  `run_external_acp_desktop_session`, and `exec`, `analyze` and `--auto` refuse. Codex differs: it is also an OpenAI
-  backend, so the unified runloop serves it.
+  `run_external_acp_desktop_session`, plain `exec` runs one turn through the ask path, and `analyze` and `--auto`
+  refuse. Codex differs: it is also an OpenAI backend, so the unified runloop serves it.
+- Hosted sessions record every published `ThreadEvent` in the canonical session event log (`HarnessEventEmitter`,
+  re-exported from `agent::runloop::unified`) through the host painter; line mode, `ask` and `exec` do not.
 - `runtime/host/` is the TUI and desktop surface; line mode (`runtime/mod.rs`) is the no-terminal fallback. The runtime
   never writes to the terminal itself: turns report through `TurnObserver`, launch notices ride on
   `AgentSession::launch_notices`, and permission questions go through `PermissionPrompter` (console or host). Inline

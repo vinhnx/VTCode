@@ -14,14 +14,16 @@ is the Copilot CLI agent, while `copilot` stays VT Code's native Copilot provide
 
 | Provider id   | Agent                        | Launch                   | Status                                      |
 | ------------- | ---------------------------- | ------------------------ | ------------------------------------------- |
-| `antigravity` | Google Antigravity CLI       | `agy acp`                | Supported                                   |
-| `copilot-cli` | GitHub Copilot CLI           | `copilot --acp --stdio`  | Supported                                   |
-| `gemini-cli`  | Gemini CLI                   | `gemini --acp`           | Not yet: awaiting a real-binary smoke test  |
-| `claude-code` | Claude Code via adapter      | `claude-agent-acp`       | Not yet: bring-your-own adapter, terms gate |
-| `pi`          | Pi via community adapter     | `pi-acp`                 | Not yet: needs Pi 0.99 or later             |
-| `codex-acp`   | Codex via adapter            | `codex-acp`              | Not yet: use the native `codex` provider    |
+| `antigravity` | Google Antigravity CLI       | `agy acp`                | Supported                                        |
+| `copilot-cli` | GitHub Copilot CLI           | `copilot --acp --stdio`  | Supported                                        |
+| `codex-acp`   | Codex via adapter            | `codex-acp`              | Not yet: adapter fails `session/prompt` (rpc -32603); use the native `codex` provider |
 
-Selecting a preset that is not yet available fails with the reason before anything is launched.
+Selecting a preset that is not yet available fails with the reason before anything is launched. There is no
+`claude-code` preset: Anthropic bars Claude subscription OAuth use through third-party tools, including the
+Agent SDK. Use the native Anthropic API provider instead. There is no `pi` preset either: scope is AI
+providers' own harnesses only. In the TUI,
+`/model` lists external agents after the native providers; in VT Code Desktop they appear in the model palette.
+Picking one saves it as the provider for your next session; the current session keeps its runtime.
 
 ## Setup
 
@@ -47,7 +49,7 @@ When the agent reports that you are not signed in, VT Code shows the vendor's lo
 [agent.external_acp]
 # command = "/opt/homebrew/bin/agy"   # binary to launch; default is the preset's
 # args = ["acp"]                      # replaces the preset's default arguments
-model = "gpt-5.5"                     # launch flag, for agents that take one (Copilot CLI, Gemini CLI)
+model = "gpt-5.5"                     # launch flag, for agents that take one (Copilot CLI)
 reasoning_effort = "high"             # launch flag, for agents that take one (Copilot CLI)
 sandbox = true                        # ask the agent to sandbox its tools (default; see below)
 startup_timeout_secs = 30
@@ -58,7 +60,7 @@ permission_timeout_secs = 300
 ```
 
 - `sandbox` passes the agent's own sandbox flag (`agy acp --sandbox`, `copilot --sandbox`). Agents without one
-  that works over ACP, such as Gemini CLI, run their tools with your user permissions; VT Code says so at launch.
+  that works over ACP run their tools with your user permissions; VT Code says so at launch.
 - `model` and `reasoning_effort` come from this section, not from `agent.default_model`: the vendor owns its model
   catalog. Changing them takes effect on the next launch.
 - Repository configuration (a checked-in `vtcode.toml`) cannot set `command`, `args` or `env`, and cannot turn
@@ -92,11 +94,17 @@ permission_timeout_secs = 300
 
 ## Limitations
 
-- `vtcode exec`, `vtcode analyze` and `--auto` do not support external agents yet.
-- The agent's events reach the TUI and VT Code Desktop but are not written to VT Code's session event log; the
-  session archive keeps the transcript.
+- `vtcode exec --provider <preset> "<prompt>"` runs one plain turn (with `--json` and `--last-message-file`); its
+  `resume`, `review`, `eval`, `--dry-run` and `--events` forms refuse presets. `vtcode analyze` and `--auto` refuse
+  presets: the vendor agent owns permissions, and VT Code never auto-approves them.
+- Hosted sessions (inline TUI and VT Code Desktop) write the agent's events to VT Code's session event log alongside
+  the archive transcript. Line mode, `ask` and `exec` return only the reply text.
 - Usage and billing are the vendor's. VT Code shows no token or cost figures for these sessions.
-- Agents that require client terminals (`terminal/*`) or elicitation for a basic turn are not supported.
+- Google AI Ultra plan connection inside third-party apps is limited to Google's eligible-apps list; VT Code is not
+  on it and never connects your plan directly. The Antigravity preset runs the official `agy` runtime, which owns
+  sign-in and limits.
+- Agents that require client terminals (`terminal/*`), filesystem routing (`fs/*`) or elicitation for a basic turn
+  are not supported; elicitation requests are declined.
 
 ## Implementation
 

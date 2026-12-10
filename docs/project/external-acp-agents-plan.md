@@ -1,6 +1,6 @@
 # External ACP Agents: Gemini CLI and Antigravity
 
-Status: proposed (not started)
+Status: implemented 2026-12-09; §16 follow-ups closed 2026-12-10
 Owner: TBD
 Created: 2026-12-07
 Related: [ACP integration](../acp/acp_integration.md), [Codex app-server](../config/models.md),
@@ -16,9 +16,16 @@ Build **one** generic ACP client runtime in the VT Code binary and register two 
 | `antigravity` | Antigravity CLI | `agy acp` | Antigravity CLI |
 
 VT Code acts as the ACP **client**: it spawns the unmodified vendor binary, forwards prompts,
-renders session updates, answers permission requests, and proxies filesystem reads/writes where
-the agent requires it. The agent keeps its own authentication, model selection, tools, sandbox,
-and quota accounting.
+renders session updates, and answers permission requests. The agent keeps its own authentication,
+model selection, tools, sandbox, and quota accounting.
+
+**2026-12-10 amendment:** the `gemini-cli` preset was removed by user decision (no smoke-test path;
+the Google focus is `antigravity` only). Its Gemini-only filesystem proxy went with it. `copilot-cli`
+remains supported. The `codex-acp` adapter was installed and probed on 2026-12-10: it fails before
+the first turn completes (rpc -32603), so that preset stays deferred with a dated reason in
+`preset.rs`. The `claude-code` preset was removed the same day on legal grounds (§2.7). `pi` stays
+deferred below its 0.99 floor; the `pi` preset was removed the same day by scope decision: only AI
+providers' own harnesses are wrapped (§2.7).
 
 This mirrors the existing Codex sidecar (`src/codex_app_server/`) and reuses
 `vtcode_acp::StdioTransport`, which is already protocol-agnostic.
@@ -115,6 +122,53 @@ Applied here:
 The OpenAI path was first demoted (sidecar-first login) and then removed: `vtcode login openai` is
 sidecar-only, and stored sessions get a migration error. See invariant 28 in
 [architectural invariants](../harness/architectural_invariants.md).
+
+### 2.6 Re-verification (2026-12-10): official ACP docs and the AI Ultra pilot
+
+Sources fetched 2026-12-10:
+
+- Antigravity CLI ACP docs ([cli/acp](https://antigravity.google/docs/cli/acp/)) and IDE extensions ACP page
+  ([ide/extensions/acp](https://antigravity.google/docs/ide/extensions/acp/)): `agy acp` is the documented ACP
+  stdio server; the editor launches it as a subprocess and the agent owns its tools, sign-in and settings.
+  Verified against the local `agy` 1.5.25 (`agy acp --help` lists the ACP stdio server). The
+  [FAQ](https://antigravity.google/docs/faq/) repeats the §2.1 permission and §2.2 prohibitions verbatim
+  (checked 2026-12-10) and states the remedy scope: violations may suspend Antigravity access, with an appeal
+  path, and do not affect the broader Google account.
+- Google AI Ultra eligible-agents announcement
+  ([blog](https://blog.google/innovation-and-ai/technology/developers-tools/google-ai-ultra-eligible-coding-agents/))
+  and AI Studio docs ([eligible coding agents](https://aistudio.google.com/docs/google-ai-plan-in-other-apps#eligible-coding-agents)):
+  a fixed 30-day pilot (through 2027-01-09) lets personal Ultra subscribers use Gemini 4 inside listed
+  third-party agents (Amp, fx, Hermes Agent, omp, OpenClaw, OpenCode, Pi). VT Code is not listed, and Google
+  warns that using the plan in unlisted apps or proxies may permanently lose access. The pilot is direct model
+  connection, not runtime wrapping: the same AI Studio page notes T3 Code runs the official Antigravity runtime
+  over ACP without the pilot.
+
+Consequence for VT Code: unchanged. We wrap the official `agy` runtime over its documented ACP interface and
+never connect an Ultra plan or reuse its tokens directly. Do not add a direct Ultra-plan provider unless VT Code
+is officially listed. Pilot requests follow Gemini API unpaid-services terms (logged prompts and code context);
+Antigravity runtime usage follows Antigravity terms — users choose which surface handles their code. Pi's pilot
+eligibility covers Pi itself connecting Ultra; it does not by itself clear VT Code wrapping Pi through `pi-acp`,
+so the Pi preset gates in §14.3 were unchanged at that date (preset later removed by scope, §2.7).
+
+### 2.7 Per-preset legal audit (2026-12-10)
+
+Rule: no ACP preset ships or enables without a primary-source legal check. A preset that does not comply is
+removed, not deferred.
+
+| Preset | Verdict | Basis |
+| --- | --- | --- |
+| `antigravity` | Keep, supported | Terms §6 and FAQ: wrapping the unmodified harness through ACP is permitted. VT Code stays an interactive thin client: the human prompts verbatim, VT Code injects no system prompt, and MCP servers come only from user config as the protocol intends. |
+| `copilot-cli` | Keep, supported | GitHub documents Copilot CLI over ACP for use in any third-party tool. |
+| `claude-code` | Removed 2026-12-10 | Anthropic bars using Free/Pro/Max subscription OAuth in any other product or tool, including the Agent SDK, and bars third-party apps from offering Claude.ai login or routing through plan credentials. The adapter drives the Agent SDK, so subscription use does not comply. An API-key-only variant would need a fresh legal design; it is not shipped. |
+| `pi` | Removed 2026-12-10 (scope) | Legally fine (Pi is MIT-licensed), but Pi is a third-party harness, not an AI provider's own harness. Scope decision: only providers' harnesses are wrapped. |
+| `codex-acp` | Keep, deferred | OpenAI permits local/open-source applications on Codex app-server authentication to continue; commercial or hosted services were never permitted. VT Code is local and open-source with the user's own credentials and no intermediation. Re-audit is required before enabling, and before any hosted or commercial offering. |
+
+Sources: [Antigravity CLI ACP](https://antigravity.google/docs/cli/acp/),
+[Antigravity FAQ](https://antigravity.google/docs/faq/),
+[Copilot CLI docs](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli),
+[Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
+[Codex app-server docs](https://learn.chatgpt.com/docs/app-server),
+[Pi LICENSE](https://raw.githubusercontent.com/earendil-works/pi/main/LICENSE).
 
 ## 3. Architecture
 
@@ -219,12 +273,12 @@ Unknown variants must be ignored with a debug log, never fatal.
 
 ```toml
 [agent]
-provider = "gemini-cli"   # or "antigravity"
+provider = "antigravity"   # or "copilot-cli"
 default_model = ""        # optional; applied only if the agent advertises a model option
 
 [agent.external_acp]
-command = "gemini"        # optional; preset default when omitted
-args = ["--acp"]          # optional; preset default when omitted
+command = "agy"           # optional; preset default when omitted
+args = ["acp"]            # optional; preset default when omitted
 startup_timeout_secs = 20
 sandbox = true            # pass --sandbox when the preset supports it
 skip_permissions = false  # maps to --dangerously-skip-permissions / --yolo; opt-in only
@@ -236,7 +290,7 @@ env = {}
 Rules:
 
 - `command` and `args` are `Option` so each preset keeps its own defaults. `antigravity` defaults to
-  `agy` + `["acp"]`; `gemini-cli` defaults to `gemini` + `["--acp"]`.
+  `agy` + `["acp"]`; `copilot-cli` defaults to `copilot` + `["--acp", "--stdio"]`.
 - `sandbox = true` passes `--sandbox`. Never silently enable `skip_permissions`; `--full-auto` may
   set it only after the existing workspace-trust check.
 - Config keys are added to `docs/config/config_field_reference.md` through the existing generator.
@@ -517,20 +571,25 @@ Installed with `npm install -g @google/gemini-cli@0.73.0`; its optional native i
 | 2 runtime + config | Done | Line-mode REPL, `vtcode ask`, resume/load/new fallback, `[agent.external_acp]` |
 | 3 `antigravity` | Done | Real `agy acp` 1.5.25: ask, REPL, `continue` kept context |
 | 3 `copilot-cli` | Done | Real Copilot CLI 1.0.124: ask and REPL |
-| 3 `gemini-cli` | Deferred | fs proxy built (`fs_proxy.rs`, fake-agent process tests); blocked on a real `gemini` smoke test |
-| 3 `claude-code`, `pi`, `codex-acp` | Deferred | Adapters not installed; Pi below the 0.99 floor |
+| 3 `gemini-cli` | Removed 2026-12-10 | User decision; preset and Gemini-only fs proxy deleted |
+| 3 `claude-code` | Removed 2026-12-10 | Legal: Anthropic bars subscription OAuth in third-party tools including the Agent SDK (§2.7) |
+| 3 `codex-acp` | Deferred | Adapter installed 2026-12-10 (`@agentclientprotocol/*` rename) and probed: fails rpc -32603 at `session/prompt`; legal basis is the local/open-source app-server carve-out (§2.7) |
+| 3 `pi` | Removed 2026-12-10 | Scope: only AI providers' own harnesses (it was also below its 0.99 floor with no adapter installed) |
 | 4 TUI / desktop | Done | `runtime/host/`: inline TUI on a terminal, desktop host session; see §15.1 |
 | 5 docs | Done | `docs/acp/external-agents.md` |
 
-Not supported yet: `vtcode exec`, `vtcode analyze` and `--auto` refuse presets with guidance.
+Since 2026-12-10: plain `vtcode exec` runs one turn through the ask path (`--json` and
+`--last-message-file` included); `exec resume|review|eval`, `--dry-run` and `--events`, plus
+`vtcode analyze` and `--auto`, refuse presets with guidance. Hosted sessions write the canonical
+session event log; line mode, `ask` and `exec` do not.
 
 ### 15.1 Phase 4 notes (2026-12-10)
 
 - One driver (`src/external_acp/runtime/host/`) serves both surfaces through `initialize_session_shell`: the TUI on a
   terminal, and the desktop `HostSession` (live event sender plus stop slot) from `start_session`. Line mode remains
   for `ask` and sessions without a terminal.
-- Events go straight to the desktop `LiveEventSender` instead of `HarnessEventEmitter`: the emitter is private to the
-  unified runloop and adds canonical persistence the external runtime does not own. The host adds `ThreadStarted`,
+- Events go to the desktop `LiveEventSender` and (since the 2026-12-10 follow-up) into the canonical session event
+  log through `HarnessEventEmitter`, re-exported from `agent::runloop::unified`. The host adds `ThreadStarted`,
   `TurnStarted`, a terminal `TurnCompleted`/`TurnFailed` for every submission (local `/help` included, so the desktop
   never waits on a turn) and `ThreadCompleted`.
 - Permission overlay: `allow_once` maps to `ToolApproval(true)`, `allow_always` to `ToolApprovalSession`,
@@ -548,19 +607,33 @@ Code's per-server sandbox overrides, tool policy and workspace-trust gate. A for
 to pass OAuth or `api_key_env` credentials to the agent, which the no-token-handling rule forbids. Users configure MCP
 in the vendor CLI instead.
 
-## 16. Follow-ups (2026-12-10)
+## 16. Follow-ups (2026-12-10) — closed
 
-In priority order:
-
-1. **`gemini-cli` real smoke test.** The preset and fs proxy are built; run ask, REPL, a permission prompt, fs
-   read/write and resume against `gemini` 0.73.0 once the user has signed in, then mark it Done in §15.
-2. **Session event log.** Host events reach the TUI and Desktop but not the session event log. Add a public wrapper
-   over the persistent `HarnessEventEmitter` path and route the host painter through it.
-3. **`vtcode exec` / `--auto`.** `exec` maps onto the `ask` path plus JSON output. `--auto` needs a decision first:
-   permissions belong to the vendor agent and VT Code never auto-approves them.
-4. **TUI Ctrl+C regression.** Add a PTY test that presses Ctrl+C during a turn and checks that one press cancels
-   rather than abandons the turn.
-5. **Remaining presets.** `claude-code`, `pi`, `codex-acp`: each needs its adapter installed (ask first); Pi is below
-   the 0.99 floor.
-6. **Native steering and elicitation.** Steering only for presets whose wire shape the spike proved; elicitation is
-   declined until it is rendered.
+1. **`gemini-cli` — removed by decision.** No smoke test; preset and fs proxy deleted, Google focus is
+   `antigravity` (plus supported `copilot-cli`).
+2. **Session event log — done.** `HarnessEventEmitter` and `resolve_event_log_path` are re-exported from
+   `agent::runloop::unified`; the host painter records every published event (canonical store, ephemeral when
+   history persistence is off, legacy export path honored) and finalizes on session end. Host test asserts the
+   log file carries the lifecycle. Line mode, `ask` and `exec` remain reply-only.
+3. **`vtcode exec` / `--auto` — done and decided.** Plain `exec` runs through the shared one-shot ask path,
+   with `--json` (same envelope as `ask --json`) and `--last-message-file`; resume/review/eval/`--dry-run`/
+   `--events` refuse. `--auto` keeps refusing: it skips confirmations, but permissions belong to the vendor
+   agent and VT Code never auto-approves them.
+4. **TUI Ctrl+C regression — done.** PTY e2e presses Ctrl+C during a permission wait, checks the turn cancels
+   (agent sees the rejection) and a second turn then completes in the same session.
+5. **Remaining presets — probed; Claude removed on legal grounds.** `codex-acp` 0.16.0 installed 2026-12-10
+   (now published under `@agentclientprotocol/*`) fails `session/prompt` rpc -32603 on this machine (Codex is
+   signed in, so this is adapter drift, not auth) and stays deferred. `claude-code` was removed after the §2.7
+   legal audit: Anthropic bars subscription OAuth use in third-party tools including the Agent SDK, which the
+   Claude adapter drives. `pi` was removed by scope decision (AI providers' harnesses only); it was also
+   below its 0.99 floor with `pi-acp` not installed, though Pi itself is MIT-licensed.
+6. **Steering and elicitation — settled at current evidence.** ACP v1 has no mid-turn steering message, so
+   steered/queued submissions run as the next turn (host test proves order and completion). Elicitation is not
+   advertised and elicitation requests are declined with the protocol response (router test); rendering a form
+   needs a new transient kind and no spike-verified preset sends elicitation, so it stays declined until a real
+   agent requires it.
+7. **Discoverability — picker rows (2026-12-10).** Presets appear in the TUI `/model` picker (inline, plain and
+   ratatui lists) and the Desktop model palette. They ride the custom-provider selection shape with a dedicated
+   completion outcome: picking a supported preset persists the provider for the next session and leaves the live
+   runtime untouched; picking a deferred preset shows its reason and changes nothing. `--provider` help lists
+   the preset ids.
