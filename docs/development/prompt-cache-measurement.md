@@ -12,6 +12,7 @@ Interactive `prompt_cache_metrics` trajectory rows retain existing fields and ad
 | `provider`, `model`, `requested_model` | Provider route, provider-returned route model, and original request model; separate fallback routes when comparing. |
 | `input_tokens` | Normalized total input, including reads and writes. |
 | `cache_read_tokens_reported`, `cache_write_tokens_reported` | Provider counters; `null` means unavailable, distinct from a reported zero. |
+| `output_tokens_reported` | Billable output summed across every sampling iteration; `null` when the producer cannot establish that output was reported (the raw `completion_tokens` field defaults to zero and is not iteration-summed, so cost accounting uses this field). |
 | `elapsed_ms` | End-to-end request duration, including retries; this is not time to first token. |
 | `run_id`, `turn_id`, `turn` | Correlate foreground usage and clearing projections by run, user turn, and request step. |
 
@@ -78,24 +79,33 @@ The report also consumes events the trajectory already emits, so a run's cost ca
 runtime instrumentation (HarnessTax, arXiv:2612.05657 — harness choice moves cost severalfold at similar
 success rates; prefix, accumulated context, output, and subagent calls are where the tax comes from):
 
-- `token_budget_by_model` sums the pre-provider `token_budget_breakdown` estimates per model: system
-  prompt, tool schemas, fixed overhead (their sum), message history, first-call count, peak on-wire
-  tools, and client-local-deferral requests. These are local estimates, not billed usage, and the rows
-  carry no provider, so they key by model rather than joining to a provider/model group.
-- Each usage group gains `output_tokens` (from `completion_tokens` on normalized rows; legacy rows
-  never contribute) and `requests_missing_output_counter`. `--output-rate` additionally prices output
-  and reports `estimated_total_cost_usd`, only when every counter is complete.
+- `token_budget_by_model` sums the pre-provider `token_budget_breakdown` estimates per provider and
+  requested model: system prompt, tool schemas, fixed overhead (their sum), message history,
+  first-call count, peak on-wire tools, and client-local-deferral requests. These are local estimates,
+  not billed usage. Rows recorded before the provider field existed key under provider `unknown`.
+  The `--model` filter matches either the requested or the provider-returned model identity.
+- Each usage group gains `observed_output_tokens` (from `output_tokens_reported`, falling back to
+  positive legacy `completion_tokens` on older rows), `legacy_reported_output_tokens` for rows without
+  normalized input accounting, and `requests_missing_output_counter`. `--output-rate` additionally
+  prices output and reports `estimated_total_cost_usd`, only when every counter is complete.
 - `tool_usage_by_file` lists, per trajectory file (usually one run), the union of on-wire tool names
-  from catalog-change rows, the tools actually called, the on-wire-but-never-called difference, and
-  subagent tool-call counts. Tool arguments are never printed. Unused is not automatically waste:
+  from catalog-change rows, the tools with logged calls, the on-wire-but-never-logged difference
+  (`wire_tools_without_logged_calls`, with `wire_tools_known` false when no catalog snapshot was
+  recorded), and subagent tool-call counts. Only files with rows matching the active
+  provider/model/scope filters appear. Tool arguments are never printed. The producer logs every
+  attempted unified-loop call exactly once, including HITL, planning, safety-denied, and rolled-back
+  executions; child-agent internal executions are not recorded in this file, and
+  `subagent_tool_calls` counts rows the producer flags as subagent-related (delegation calls such as
+  spawn/send/wait, plus any child-context calls). Without logged calls is not automatically waste:
   conditionally needed tools (for example `request_user_input`, planning tools) are on the wire for
   runs that legitimately never call them, so judge by schema-token share from the budget split, not
-  by unused name count alone.
+  by name count alone.
 
 A corpus baseline (34 local trajectory files, 2026-12-10): fixed overhead averaged about 11.6k
-estimated tokens per call against about 53k of message history, output was under 1% of input tokens,
-and subagent tool calls were absent. Re-measure before acting on any of these numbers; they describe
-one operator's interactive history, not a benchmark.
+estimated tokens per call against about 53k of message history, and output was under 1% of input
+tokens. The same corpus showed zero subagent-flagged calls, but that flag was always false in rows
+recorded before the producer fix, so read it as unmeasured rather than absent. Re-measure before
+acting on any of these numbers; they describe one operator's interactive history, not a benchmark.
 
 ## Compare policies after paid testing is authorized
 

@@ -4,7 +4,11 @@ use super::*;
 fn reported_cache_usage_matches_sampling_totals_and_preserves_unknown_zero() {
     assert_eq!(
         ReportedCacheUsage::from_usage(&Usage::default()),
-        ReportedCacheUsage { read_tokens: None, write_tokens: None }
+        ReportedCacheUsage {
+            read_tokens: None,
+            write_tokens: None,
+            output_tokens: None
+        }
     );
     let mut usage = Usage {
         cached_prompt_tokens: Some(0),
@@ -13,19 +17,27 @@ fn reported_cache_usage_matches_sampling_totals_and_preserves_unknown_zero() {
     };
     assert_eq!(
         ReportedCacheUsage::from_usage(&usage),
-        ReportedCacheUsage { read_tokens: Some(0), write_tokens: Some(0) }
+        ReportedCacheUsage {
+            read_tokens: Some(0),
+            write_tokens: Some(0),
+            output_tokens: None
+        }
     );
     usage.cache_read_tokens = Some(2);
     usage.cache_creation_tokens = Some(3);
     usage.iterations = Some(vec![
         serde_json::json!({"type": "message", "input_tokens": 50, "cache_read_input_tokens": 80,
-            "cache_creation_input_tokens": 11}),
+            "cache_creation_input_tokens": 11, "output_tokens": 4}),
         serde_json::json!({"type": "message", "input_tokens": 20, "cache_read_input_tokens": 7,
-            "cache_creation_input_tokens": 5}),
+            "cache_creation_input_tokens": 5, "output_tokens": 6}),
     ]);
     assert_eq!(
         ReportedCacheUsage::from_usage(&usage),
-        ReportedCacheUsage { read_tokens: Some(87), write_tokens: Some(16) }
+        ReportedCacheUsage {
+            read_tokens: Some(87),
+            write_tokens: Some(16),
+            output_tokens: Some(10)
+        }
     );
 }
 

@@ -216,6 +216,14 @@ async fn run_tool_call_with_args_inner(
                     error: structured_failure(requested_name, &anyhow!("Tool argument validation failed: {err}")),
                 });
                 outcome.total_duration = invocation_started_at.elapsed();
+                ctx.traj.log_tool_call(
+                    turn_index,
+                    requested_name,
+                    args_val,
+                    false,
+                    ctx.agent_name.as_deref(),
+                    ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(requested_name),
+                );
                 emit_tool_outcome_observation(ctx.harness_emitter, requested_name, &outcome);
                 return Ok(outcome);
             }
@@ -244,8 +252,25 @@ async fn run_tool_call_with_args_inner(
         effective_args.as_ref(),
     );
     let max_tool_retries = ctx.harness_state.max_tool_retries as usize;
+    // Capture owned logging inputs before defining the closure: capturing
+    // `ctx` itself would hold an immutable borrow across the mutable safety
+    // and permission checks below.
+    let trajectory_logger = ctx.traj.clone();
+    let logged_agent_name = ctx.agent_name.clone();
+    let logged_is_subagent = ctx.is_subagent;
     let finish_with_status = |status: ToolExecutionStatus, tool_execution_started: bool, args: &Value| {
         let status = annotate_tool_status_with_call_id(status, tool_call_id);
+        // Single logging choke point for every early pipeline exit (hooks,
+        // safety, permissions, HITL): attempted calls must reach the
+        // trajectory exactly once, or cost attribution reads them as unused.
+        trajectory_logger.log_tool_call(
+            turn_index,
+            name,
+            args,
+            matches!(&status, ToolExecutionStatus::Success { command_success: true, .. }),
+            logged_agent_name.as_deref(),
+            logged_is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+        );
         let mut outcome = ToolPipelineOutcome::from_status(status);
         if outcome.total_duration.is_zero() {
             outcome.total_duration = invocation_started_at.elapsed();
@@ -456,6 +481,14 @@ async fn run_tool_call_with_args_inner(
             &outcome.status,
         );
         emit_tool_outcome_observation(harness_emitter, name, &outcome);
+        ctx.traj.log_tool_call(
+            turn_index,
+            name,
+            effective_args.as_ref(),
+            matches!(&outcome.status, ToolExecutionStatus::Success { command_success: true, .. }),
+            ctx.agent_name.as_deref(),
+            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+        );
         return Ok(outcome);
     }
     let budget_excluded_wait = excludes_wait_from_turn_clock(name, effective_args.as_ref());
@@ -771,7 +804,7 @@ async fn apply_post_execution_side_effects(
                 args_val,
                 pipeline_outcome.command_success,
                 ctx.agent_name.as_deref(),
-                ctx.is_subagent,
+                ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
             );
             if pipeline_outcome.command_success {
                 let invalidation_paths =
@@ -780,6 +813,16 @@ async fn apply_post_execution_side_effects(
                 cache.invalidate_for_paths(&invalidation_paths);
             }
         } else {
+            // Rolled-back executions were attempted calls too; log them once
+            // with ok=false instead of dropping them from the trajectory.
+            ctx.traj.log_tool_call(
+                turn_index,
+                name,
+                args_val,
+                false,
+                ctx.agent_name.as_deref(),
+                ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+            );
             if let Some(files) = pipeline_outcome.modified_files_mut() {
                 files.clear();
             }
@@ -792,7 +835,7 @@ async fn apply_post_execution_side_effects(
             args_val,
             pipeline_outcome.command_success,
             ctx.agent_name.as_deref(),
-            ctx.is_subagent,
+            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
         );
     }
 

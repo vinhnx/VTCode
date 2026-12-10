@@ -107,6 +107,7 @@ class PromptCacheReportTests(unittest.TestCase):
             self.breakdown(model="other-model", system_prompt_tokens=100, tool_schema_tokens=900),
         ])
         luna, other = result["token_budget_by_model"]
+        self.assertEqual(luna["provider"], "unknown")
         self.assertEqual(luna["model"], "gpt-6-luna")
         self.assertEqual(luna["breakdown_requests"], 2)
         self.assertEqual(luna["first_call_requests"], 1)
@@ -141,7 +142,8 @@ class PromptCacheReportTests(unittest.TestCase):
                            cache_write_tokens_reported=25, completion_tokens=68)]
         group, = self.summarize(rows, provider="openai", model="gpt-6-luna",
                                 rates=(10, 1, 12.5), output_rate=30)["groups"]
-        self.assertEqual(group["output_tokens"], 500)
+        self.assertEqual(group["observed_output_tokens"], 500)
+        self.assertEqual(group["legacy_reported_output_tokens"], 0)
         self.assertEqual(group["requests_missing_output_counter"], 0)
         self.assertAlmostEqual(group["estimated_output_cost_usd"], 500 * 30 / 1_000_000)
         self.assertAlmostEqual(group["estimated_total_cost_usd"],
@@ -154,11 +156,12 @@ class PromptCacheReportTests(unittest.TestCase):
         self.assertIsNone(group["estimated_output_cost_usd"])
         self.assertIsNone(group["estimated_total_cost_usd"])
 
-    def test_legacy_rows_do_not_contribute_output_tokens(self):
+    def test_legacy_rows_report_output_separately(self):
         group, = self.summarize([{"kind": "prompt_cache_metrics", "provider": "anthropic",
                                    "model": "legacy", "prompt_tokens": 200, "completion_tokens": 999,
                                    "cache_read_tokens": 0, "cache_creation_tokens": 0}])["groups"]
-        self.assertEqual(group["output_tokens"], 0)
+        self.assertEqual(group["observed_output_tokens"], 0)
+        self.assertEqual(group["legacy_reported_output_tokens"], 999)
         self.assertEqual(group["requests_missing_output_counter"], 0)
 
     def test_unused_wire_tools_and_subagent_calls_are_per_file(self):
@@ -172,7 +175,9 @@ class PromptCacheReportTests(unittest.TestCase):
         ]
         result = self.summarize(rows)
         entry, = result["tool_usage_by_file"]
-        self.assertEqual(entry["unused_wire_tools"], ["web_fetch"])
+        self.assertTrue(entry["file"].endswith("/trajectory.jsonl"))
+        self.assertTrue(entry["wire_tools_known"])
+        self.assertEqual(entry["wire_tools_without_logged_calls"], ["web_fetch"])
         self.assertEqual(entry["called_tools"], ["exec_command", "unlisted_tool", "workflow"])
         self.assertEqual(entry["subagent_tool_calls"], 1)
         self.assertEqual(entry["catalog_rows_with_wire_names"], 1)
@@ -187,6 +192,91 @@ class PromptCacheReportTests(unittest.TestCase):
             rejected = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(rejected.returncode, 2)
             self.assertIn("pricing requires an exact provider and model", rejected.stderr)
+            command[-1] = "--output-rate=-5"
+            command += ["--input-rate", "10", "--read-rate", "1", "--write-rate", "12.5"]
+            rejected = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(rejected.returncode, 2)
+
+    def test_budget_groups_split_by_provider_and_skip_filtered_malformed(self):
+        rows = [
+            self.breakdown(provider="openai", model="shared"),
+            self.breakdown(provider="anthropic", model="shared"),
+            self.breakdown(provider="openai", model="other", system_prompt_tokens="bad"),
+        ]
+        result = self.summarize(rows, model="shared")
+        self.assertEqual(result["malformed_rows"], 0)
+        self.assertEqual([entry["provider"] for entry in result["token_budget_by_model"]],
+                         ["anthropic", "openai"])
+
+    def test_deferral_non_bool_is_malformed(self):
+        result = self.summarize([self.breakdown(client_local_deferral="yes")])
+        self.assertEqual(result["malformed_rows"], 1)
+        self.assertEqual(result["token_budget_by_model"], [])
+
+    def test_output_reported_field_wins_and_explicit_zero_is_known(self):
+        group, = self.summarize([self.usage(output_tokens_reported=500, completion_tokens=10)])["groups"]
+        self.assertEqual(group["observed_output_tokens"], 500)
+        self.assertEqual(group["requests_missing_output_counter"], 0)
+        group, = self.summarize([self.usage(output_tokens_reported=0, completion_tokens=10)])["groups"]
+        self.assertEqual(group["observed_output_tokens"], 0)
+        self.assertEqual(group["requests_missing_output_counter"], 0)
+
+    def test_model_filter_matches_requested_or_returned_identity(self):
+        rows = [self.usage(model="returned-model", requested_model="requested-model",
+                           completion_tokens=5),
+                self.breakdown(provider="openai", model="requested-model")]
+        by_requested = self.summarize(rows, model="requested-model")
+        self.assertEqual([g["model"] for g in by_requested["groups"]], ["returned-model"])
+        self.assertEqual(len(by_requested["token_budget_by_model"]), 1)
+        by_returned = self.summarize(rows, model="returned-model")
+        self.assertEqual(len(by_returned["groups"]), 1)
+        self.assertEqual(by_returned["token_budget_by_model"], [])
+
+    def test_tool_usage_honors_filters_and_labels_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for label, model in (("run-a", "gpt-6-luna"), ("run-b", "other-model")):
+                folder = Path(directory) / label
+                folder.mkdir()
+                path = folder / "trajectory.jsonl"
+                rows = [self.usage(model=model),
+                        {"kind": "tool_catalog_cache_metrics", "model": model,
+                         "ordered_wire_tool_names": ["exec_command"]},
+                        {"kind": "tool", "name": "exec_command", "is_subagent": False}]
+                path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+                paths.append(path)
+            unfiltered = module.summarize(paths)
+            self.assertEqual([e["file"] for e in unfiltered["tool_usage_by_file"]],
+                             ["run-a/trajectory.jsonl", "run-b/trajectory.jsonl"])
+            filtered = module.summarize(paths, model="gpt-6-luna")
+            self.assertEqual([e["file"] for e in filtered["tool_usage_by_file"]],
+                             ["run-a/trajectory.jsonl"])
+            self.assertEqual(module.summarize(paths, scope="auxiliary")["tool_usage_by_file"], [])
+
+    def test_catalog_empty_snapshot_is_known_and_invalid_shapes_are_malformed(self):
+        result = self.summarize([
+            {"kind": "tool_catalog_cache_metrics", "model": "m", "ordered_wire_tool_names": []},
+            {"kind": "tool", "name": "exec_command", "is_subagent": False},
+        ])
+        entry, = result["tool_usage_by_file"]
+        self.assertTrue(entry["wire_tools_known"])
+        self.assertEqual(entry["wire_tools"], [])
+        self.assertEqual(self.summarize([
+            {"kind": "tool_catalog_cache_metrics", "model": "m", "ordered_wire_tool_names": "oops"},
+        ])["malformed_rows"], 1)
+        self.assertEqual(self.summarize([
+            {"kind": "tool", "name": 123, "is_subagent": False},
+        ])["malformed_rows"], 1)
+        unknown, = self.summarize([
+            {"kind": "tool", "name": "exec_command", "is_subagent": False},
+        ])["tool_usage_by_file"]
+        self.assertFalse(unknown["wire_tools_known"])
+
+    def test_output_rate_requires_rates(self):
+        with self.assertRaises(ValueError):
+            module.summarize([], output_rate=30)
+        with self.assertRaises(ValueError):
+            module.summarize([], rates=(10, 1, 12.5), output_rate=-1)
 
 
 if __name__ == "__main__":

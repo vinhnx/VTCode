@@ -667,6 +667,7 @@ pub(super) async fn build_turn_request(
         ctx,
         TokenBudgetBreakdown {
             step_count,
+            provider: ctx.provider_client.name(),
             model: request_model,
             system_prompt_tokens,
             tool_schema_tokens,

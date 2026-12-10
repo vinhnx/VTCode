@@ -13,6 +13,7 @@ pub(super) fn prompt_cache_hit_ratio(provider: &str, usage: &Usage) -> f64 {
 pub(super) struct ReportedCacheUsage {
     pub read_tokens: Option<u32>,
     pub write_tokens: Option<u32>,
+    pub output_tokens: Option<u32>,
 }
 
 impl ReportedCacheUsage {
@@ -25,6 +26,11 @@ impl ReportedCacheUsage {
                 .then_some(totals.cache_read_tokens),
             write_tokens: (usage.cache_creation_tokens.is_some() || totals.cache_creation_tokens > 0)
                 .then_some(totals.cache_creation_tokens),
+            // Billable output across iterations. `completion_tokens` is a
+            // non-Option u32, so presence can only be established beyond the
+            // totals being positive; a genuine zero-output response reads as
+            // unmeasured, which cost readers must treat as unknown, not zero.
+            output_tokens: (totals.completion_tokens > 0).then_some(totals.completion_tokens),
         }
     }
 }
@@ -255,6 +261,71 @@ pub(super) fn emit_llm_retry_metrics(
     });
 }
 
+/// Foreground per-response cache and output accounting. Normalized input and
+/// billable (iteration-summed) reported counters only: the raw completion
+/// fields are recorded for shape compatibility, but cost readers must use the
+/// reported presence-bit fields, whose `None` means unmeasured, not zero.
+pub(super) fn emit_prompt_cache_metrics(
+    ctx: &TurnProcessingContext<'_>,
+    step_count: usize,
+    provider: &str,
+    model: &str,
+    requested_model: &str,
+    usage: &Usage,
+    elapsed_ms: u128,
+) {
+    #[derive(serde::Serialize)]
+    struct PromptCacheMetricsRecord<'a> {
+        kind: &'static str,
+        scope: &'static str,
+        turn: usize,
+        run_id: &'a str,
+        turn_id: &'a str,
+        provider: &'a str,
+        model: &'a str,
+        requested_model: &'a str,
+        input_tokens: u64,
+        cache_read_tokens_reported: Option<u32>,
+        cache_write_tokens_reported: Option<u32>,
+        output_tokens_reported: Option<u32>,
+        elapsed_ms: u128,
+        prompt_tokens: u32,
+        completion_tokens: u32,
+        total_tokens: u32,
+        cached_prompt_tokens: u32,
+        cache_read_tokens: u32,
+        cache_creation_tokens: u32,
+        cache_hit_ratio: f64,
+        ts: i64,
+    }
+
+    let reported = ReportedCacheUsage::from_usage(usage);
+    let record = PromptCacheMetricsRecord {
+        kind: "prompt_cache_metrics",
+        scope: "foreground",
+        turn: step_count,
+        run_id: &ctx.harness_state.run_id.0,
+        turn_id: &ctx.harness_state.turn_id.0,
+        provider,
+        model,
+        requested_model,
+        input_tokens: vtcode_core::llm::usage_cost::normalized_turn_usage(provider, usage).input_tokens,
+        cache_read_tokens_reported: reported.read_tokens,
+        cache_write_tokens_reported: reported.write_tokens,
+        output_tokens_reported: reported.output_tokens,
+        elapsed_ms,
+        prompt_tokens: usage.prompt_tokens,
+        completion_tokens: usage.completion_tokens,
+        total_tokens: usage.total_tokens,
+        cached_prompt_tokens: usage.cached_prompt_tokens.unwrap_or(0),
+        cache_read_tokens: usage.cache_read_tokens_or_fallback(),
+        cache_creation_tokens: usage.cache_creation_tokens_or_zero(),
+        cache_hit_ratio: prompt_cache_hit_ratio(provider, usage),
+        ts: chrono::Utc::now().timestamp(),
+    };
+    ctx.traj.log(&record);
+}
+
 /// Trajectory records are durable: provider errors arrive styled for the
 /// terminal and may echo credentials, so persist plain, redacted text.
 fn durable_error_preview(raw: &str) -> String {
@@ -300,6 +371,7 @@ pub(super) fn estimate_message_history_tokens(messages: &[Message]) -> usize {
 #[derive(Copy, Clone)]
 pub(super) struct TokenBudgetBreakdown<'a> {
     pub step_count: usize,
+    pub provider: &'a str,
     pub model: &'a str,
     pub system_prompt_tokens: usize,
     pub tool_schema_tokens: usize,
@@ -326,6 +398,7 @@ pub(super) fn emit_token_budget_breakdown(ctx: &TurnProcessingContext<'_>, break
         run_id = %ctx.harness_state.run_id.0,
         turn_id = %ctx.harness_state.turn_id.0,
         turn = breakdown.step_count,
+        provider = breakdown.provider,
         model = breakdown.model,
         system_prompt_tokens = breakdown.system_prompt_tokens,
         tool_schema_tokens = breakdown.tool_schema_tokens,
@@ -342,6 +415,7 @@ pub(super) fn emit_token_budget_breakdown(ctx: &TurnProcessingContext<'_>, break
     struct TokenBudgetBreakdownRecord<'a> {
         kind: &'static str,
         turn: usize,
+        provider: &'a str,
         model: &'a str,
         system_prompt_tokens: usize,
         tool_schema_tokens: usize,
@@ -357,6 +431,7 @@ pub(super) fn emit_token_budget_breakdown(ctx: &TurnProcessingContext<'_>, break
     ctx.traj.log(&TokenBudgetBreakdownRecord {
         kind: "token_budget_breakdown",
         turn: breakdown.step_count,
+        provider: breakdown.provider,
         model: breakdown.model,
         system_prompt_tokens: breakdown.system_prompt_tokens,
         tool_schema_tokens: breakdown.tool_schema_tokens,
