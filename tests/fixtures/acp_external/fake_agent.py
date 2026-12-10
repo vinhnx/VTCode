@@ -16,6 +16,8 @@ Environment switches (all optional):
 - FAKE_ACP_IGNORE_CANCEL=1: after the permission answer, never finish the
   turn, as an agent that does not stop on `session/cancel`.
 - FAKE_ACP_LOAD_HANG=1: never answer `session/load`.
+- FAKE_ACP_INIT_HANG=1: never answer `initialize`.
+- FAKE_ACP_PID_FILE: path the agent writes its process id to at start.
 - FAKE_ACP_FS: JSON list of client filesystem calls the prompt makes instead
   of the tool/permission script, e.g. [{"method": "fs/read_text_file",
   "path": "notes.txt", "line": 2}]. Relative paths are joined to the session
@@ -144,6 +146,8 @@ def handle(message):
             entry["event"].set()
         return
     caps = set(filter(None, os.environ.get("FAKE_ACP_CAPS", "").split(",")))
+    if method == "initialize" and os.environ.get("FAKE_ACP_INIT_HANG") == "1":
+        return
     if method == "initialize":
         state["fs"] = (params.get("clientCapabilities") or {}).get("fs") or {}
         session_caps = {"close": {}}
@@ -182,6 +186,10 @@ def handle(message):
     elif request_id is not None:
         send({"id": request_id, "error": {"code": -32601, "message": "unknown method " + method}})
 
+
+if os.environ.get("FAKE_ACP_PID_FILE"):
+    with open(os.environ["FAKE_ACP_PID_FILE"], "w") as pid_file:
+        pid_file.write(str(os.getpid()))
 
 for line in sys.stdin:
     line = line.strip()

@@ -50,14 +50,18 @@ pub(super) struct AgentSession {
     pub(super) session_id: String,
     pub(super) origin: SessionOrigin,
     deadline: Duration,
-    router: JoinHandle<()>,
+    _router: RouterTask,
 }
 
-impl Drop for AgentSession {
+/// The router task, aborted when dropped. The router holds a connection
+/// handle; stopping it lets the transport drop, which kills and reaps the
+/// agent process. Owning it in a guard covers every exit, including a
+/// startup future dropped mid-handshake by Ctrl+C.
+struct RouterTask(JoinHandle<()>);
+
+impl Drop for RouterTask {
     fn drop(&mut self) {
-        // The router holds a connection handle; stopping it lets the
-        // transport drop, which kills and reaps the agent process.
-        self.router.abort();
+        self.0.abort();
     }
 }
 
@@ -155,17 +159,11 @@ impl AgentSession {
         let (sink, events) = mpsc::unbounded_channel();
         let handler = Arc::new(RuntimeHandler::new(preset.display_name, sink, prompter));
         let permissions = Arc::new(PermissionGate::default());
-        let router = spawn_router(inbound, Arc::clone(&connection), handler.clone(), Arc::clone(&permissions), fs);
+        let router =
+            RouterTask(spawn_router(inbound, Arc::clone(&connection), handler.clone(), Arc::clone(&permissions), fs));
         let client = ExternalAcpClient::initialize(connection, preset, permissions, plan.deadline)
             .await
-            .map_err(|error| explain_agent_error(preset, &[], error));
-        let client = match client {
-            Ok(client) => client,
-            Err(error) => {
-                router.abort();
-                return Err(error);
-            }
-        };
+            .map_err(|error| explain_agent_error(preset, &[], error))?;
         Ok(Self {
             client,
             handler,
@@ -173,7 +171,7 @@ impl AgentSession {
             session_id: String::new(),
             origin: SessionOrigin::New,
             deadline: plan.deadline,
-            router,
+            _router: router,
         })
     }
 

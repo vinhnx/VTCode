@@ -653,3 +653,39 @@ async fn external_acp_runtime_abandoned_turn_still_closes_every_started_item() {
         );
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn external_acp_runtime_dropping_a_stalled_launch_kills_the_agent() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP runtime test");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let pid_file = scratch.path().join("agent.pid");
+    let pid_path = pid_file.to_string_lossy().into_owned();
+    let env = [("FAKE_ACP_INIT_HANG", "1"), ("FAKE_ACP_PID_FILE", pid_path.as_str())];
+    let parent = std::env::vars_os().filter(|(name, _)| name == "PATH");
+    let plan = LaunchPlan::resolve(antigravity(), &fake_agent_settings(&env), parent).expect("plan");
+
+    // Ctrl+C during the handshake drops the startup future mid-await.
+    let launch = AgentSession::launch(antigravity(), plan, workspace(), None);
+    tokio::select! {
+        _ = launch => panic!("the agent never answers initialize"),
+        () = tokio::time::sleep(Duration::from_millis(500)) => {}
+    }
+
+    let pid = std::fs::read_to_string(&pid_file).expect("agent wrote its pid");
+    let alive = || {
+        std::process::Command::new("kill")
+            .args(["-0", pid.trim()])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    let deadline = tokio::time::Instant::now() + DEADLINE;
+    while alive() {
+        assert!(tokio::time::Instant::now() < deadline, "agent {pid} outlived its dropped launch");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
