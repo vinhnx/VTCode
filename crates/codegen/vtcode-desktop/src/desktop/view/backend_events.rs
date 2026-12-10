@@ -156,6 +156,18 @@ impl DesktopView {
         {
             self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
         }
+        if interaction_replaced
+            && let Some(step) = self
+                .interaction_panel
+                .interaction
+                .as_ref()
+                .and_then(|interaction| interaction.steps.first().cloned())
+        {
+            // First visible step owns the answer field's presentation initial
+            // value; later steps re-apply it in `show_interaction_step`.
+            let answer = step.freeform_default.clone().unwrap_or_default();
+            self.apply_question_answer_step(&step, answer, window, cx);
+        }
         let overlay_open = self.current_route() != Route::Workspace
             || self.palette_panel.palette.is_some()
             || self.workspace_files.file_preview.is_some()

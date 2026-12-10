@@ -100,6 +100,18 @@ pub struct InteractionStep {
     pub selected_choice_id: Option<String>,
     /// Whether the client may submit a free-form answer.
     pub allow_freeform: bool,
+    /// Label for the free-form answer field (`None` keeps the client's own copy).
+    #[serde(default)]
+    pub freeform_label: Option<String>,
+    /// Placeholder hint inside the free-form answer field.
+    #[serde(default)]
+    pub freeform_placeholder: Option<String>,
+    /// Initial free-form answer pre-filled when the step first shows.
+    #[serde(default)]
+    pub freeform_default: Option<String>,
+    /// Render the free-form answer masked (secret entry).
+    #[serde(default)]
+    pub mask_input: bool,
 }
 
 /// Interaction category understood by native clients.
@@ -130,4 +142,49 @@ pub struct InteractionChoice {
     pub description: Option<String>,
     /// Whether the service recommends this option.
     pub recommended: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::InteractionStep;
+
+    /// Payloads from services predating the free-form presentation fields
+    /// must still decode, with the new fields at their neutral defaults.
+    #[test]
+    fn step_payload_without_freeform_presentation_fields_defaults() {
+        let legacy = r#"{
+            "multiSelect": false,
+            "selectedChoiceIds": [],
+            "title": "Scope",
+            "question": "Which scope?",
+            "choices": [],
+            "selectedChoiceId": null,
+            "allowFreeform": true
+        }"#;
+        let step: InteractionStep = serde_json::from_str(legacy).expect("legacy payload decodes");
+        assert_eq!(step.freeform_label, None);
+        assert_eq!(step.freeform_placeholder, None);
+        assert_eq!(step.freeform_default, None);
+        assert!(!step.mask_input);
+    }
+
+    #[test]
+    fn step_freeform_presentation_fields_round_trip() {
+        let step = InteractionStep {
+            multi_select: false,
+            selected_choice_ids: Vec::new(),
+            title: "Timeout".into(),
+            question: "How long?".into(),
+            choices: Vec::new(),
+            selected_choice_id: None,
+            allow_freeform: true,
+            freeform_label: Some("Custom note".into()),
+            freeform_placeholder: Some("Timeout ms".into()),
+            freeform_default: Some("25600".into()),
+            mask_input: true,
+        };
+        let encoded = serde_json::to_string(&step).expect("encode step");
+        let decoded: InteractionStep = serde_json::from_str(&encoded).expect("decode step");
+        assert_eq!(decoded, step);
+    }
 }

@@ -113,6 +113,10 @@ pub struct HostInteractionStep {
     pub choices: Vec<HostInteractionChoice>,
     pub selected_choice_id: Option<String>,
     pub allow_freeform: bool,
+    pub freeform_label: Option<String>,
+    pub freeform_placeholder: Option<String>,
+    pub freeform_default: Option<String>,
+    pub mask_input: bool,
 }
 
 /// Renderer-neutral view of an existing runtime interaction.
@@ -158,6 +162,10 @@ pub fn host_interaction_from_command(command: &InlineCommand) -> Option<HostInte
                     choices,
                     selected_choice_id,
                     allow_freeform: false,
+                    freeform_label: None,
+                    freeform_placeholder: None,
+                    freeform_default: None,
+                    mask_input: false,
                 }],
                 selected_choice_ids,
                 plan_markdown: request.plan_markdown.clone(),
@@ -193,6 +201,10 @@ pub fn host_interaction_from_command(command: &InlineCommand) -> Option<HostInte
                         choices,
                         selected_choice_id,
                         allow_freeform: step.allow_freeform,
+                        freeform_label: step.freeform_label.clone(),
+                        freeform_placeholder: step.freeform_placeholder.clone(),
+                        freeform_default: step.freeform_default.clone(),
+                        mask_input: step.mask_input,
                     }
                 })
                 .collect::<Vec<_>>();
@@ -631,9 +643,9 @@ mod tests {
                     answer: None,
                     allow_freeform: true,
                     freeform_label: Some("Custom answer".to_string()),
-                    freeform_placeholder: None,
-                    mask_input: false,
-                    freeform_default: None,
+                    freeform_placeholder: Some("Type the goal".to_string()),
+                    mask_input: true,
+                    freeform_default: Some("10m".to_string()),
                 }],
                 current_step: 0,
                 search: None,
@@ -646,6 +658,13 @@ mod tests {
             host_interaction_response(&interaction, &[choice_id], &[Some("Keep the change scoped".to_string())], false)
                 .expect("host response");
         assert!(interaction.wizard);
+        // Free-form presentation rides the host bridge instead of being
+        // dropped at conversion (asymmetric values pin each field's origin).
+        let step = &interaction.steps[0];
+        assert_eq!(step.freeform_label.as_deref(), Some("Custom answer"));
+        assert_eq!(step.freeform_placeholder.as_deref(), Some("Type the goal"));
+        assert_eq!(step.freeform_default.as_deref(), Some("10m"));
+        assert!(step.mask_input);
         assert!(matches!(
             event,
             InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(selections)))
@@ -686,6 +705,10 @@ mod tests {
                 choices,
                 selected_choice_id: None,
                 allow_freeform: true,
+                freeform_label: None,
+                freeform_placeholder: None,
+                freeform_default: None,
+                mask_input: false,
             }],
             selected_choice_ids: vec![],
             plan_markdown: None,

@@ -630,9 +630,49 @@ impl DesktopView {
             .get(index)
             .and_then(Clone::clone)
             .unwrap_or_default();
-        self.question_answer.update(cx, |state, cx| state.set_value(answer, window, cx));
+        let step = self
+            .interaction_panel
+            .interaction
+            .as_ref()
+            .and_then(|interaction| interaction.steps.get(index).cloned());
+        match step {
+            Some(step) => {
+                let answer = if answer.is_empty() {
+                    step.freeform_default.clone().unwrap_or_default()
+                } else {
+                    answer
+                };
+                self.apply_question_answer_step(&step, answer, window, cx);
+            }
+            None => self.question_answer.update(cx, |state, cx| state.set_value(answer, window, cx)),
+        }
         self.clear_error();
         cx.notify();
+    }
+
+    /// Apply one step's free-form presentation (placeholder) and initial
+    /// answer text to the shared question-answer field. Rendering never
+    /// mutates the field; callers run at event time (interaction arrival,
+    /// step navigation) where the step is the newly visible one. Masking is
+    /// carried by the protocol but not applied here — see the note inside.
+    pub(super) fn apply_question_answer_step(
+        &mut self,
+        step: &InteractionStep,
+        answer: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let placeholder = step.freeform_placeholder.clone().unwrap_or_default();
+        self.question_answer.update(cx, |state, cx| {
+            state.set_placeholder(placeholder, window, cx);
+            // `mask_input` is carried end-to-end for clients that can render
+            // it, but gpui-base masking is single-line only: flipping it on
+            // this multi-line textarea trips a layout assertion upstream, so
+            // the desktop keeps the plain field (pre-existing behavior)
+            // rather than crashing on a masked step.
+            let _ = step.mask_input;
+            state.set_value(answer, window, cx);
+        });
     }
 
     pub(super) fn advance_interaction_step(&mut self, window: &mut Window, cx: &mut Context<Self>) {

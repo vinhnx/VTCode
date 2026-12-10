@@ -700,6 +700,10 @@ fn multi_step_question_progress_tracks_the_runtime_step_order(cx: &mut TestAppCo
             choices,
             selected_choice_id: None,
             allow_freeform: true,
+            freeform_label: None,
+            freeform_placeholder: None,
+            freeform_default: None,
+            mask_input: false,
         }
     })
     .collect();

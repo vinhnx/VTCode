@@ -27,6 +27,10 @@ fn interaction_acknowledgements_preserve_retry_drafts_and_cannot_dismiss_new_que
                 title: "Approach".into(),
                 question: "How should we proceed?".into(),
                 allow_freeform: true,
+                freeform_label: None,
+                freeform_placeholder: None,
+                freeform_default: None,
+                mask_input: false,
                 choices: vec![InteractionChoice {
                     id: "accept".into(),
                     label: "Proceed".into(),

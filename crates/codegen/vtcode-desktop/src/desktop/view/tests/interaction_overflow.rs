@@ -1,7 +1,9 @@
 //! Interaction overflow guards: shared-Escape cancellation and the capped,
-//! scrollable interaction body for long choice lists.
+//! scrollable interaction body for long choice lists. Also hosts the
+//! choice-row render and free-form presentation arrival tests moved out of
+//! `interaction_choices` to keep that file under the length gate.
 
-use super::interaction_choices::tool_loop_interaction;
+use super::interaction_choices::{question_interaction, tool_loop_interaction};
 use super::*;
 
 /// `interaction` with 24 filler rows appended past the tool-loop choices.
@@ -196,6 +198,63 @@ fn arrow_navigation_keeps_the_highlighted_choice_in_view(cx: &mut TestAppContext
             highlighted.top() >= body.top() - px(1.) && highlighted.bottom() <= body.bottom() + px(1.),
             "walking back up keeps the first row visible: row={highlighted:?} body={body:?}"
         );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn choice_rows_show_inline_descriptions_with_service_default_preselected(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    deliver(&view, tool_loop_interaction(Some("grant-20")), cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let options = window.find("interaction-choice-options");
+        assert_eq!(options.role(), Some(gpui_kit::Role::RadioGroup));
+        assert_eq!(options.label(), Some("Tool Loop Limit Reached"));
+        // The service-selected row — not the first row — carries the default.
+        assert_eq!(window.find("choice-grant-40").selected(), Some(false));
+        assert_eq!(window.find("choice-grant-20").selected(), Some(true));
+        assert_eq!(window.find("choice-stop").selected(), Some(false));
+        // Every description renders inline in the tree: no hover tooltip owns
+        // decision-critical copy.
+        for id in ["choice-desc-grant-40", "choice-desc-grant-20", "choice-desc-stop"] {
+            assert!(window.find(id).visible(), "{id} description renders inline");
+        }
+        assert!(window.find("interaction-keyboard-hint").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn question_step_freeform_default_and_placeholder_reach_answer_field(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let mut interaction = question_interaction(true);
+    interaction.steps[0].freeform_label = Some("Custom note".into());
+    interaction.steps[0].freeform_placeholder = Some("Timeout ms".into());
+    interaction.steps[0].freeform_default = Some("25600".into());
+    // `mask_input` rides the wire for clients that can render it; the desktop
+    // textarea cannot mask (gpui-base limitation pinned in submit.rs), so
+    // this test pins only the presentation the desktop actually applies.
+    interaction.steps[0].mask_input = true;
+    // Drive the real drain path (arrival handling lives there, not in
+    // `handle_backend_event`). A stale private draft from an earlier prompt
+    // must never survive into the next interaction; the step's own service
+    // default replaces it.
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some(interaction.session_id.clone());
+            view.question_answer
+                .update(cx, |input, cx| input.set_value("stale private draft", window, cx));
+            view.event_tx.send(BackendEvent::Interaction(interaction)).unwrap();
+            let _batch_full = view.drain_events(window, cx);
+        });
+    })
+    .unwrap();
+    cx.update_window(window, |_, _, cx| {
+        let answer = view.read(cx).question_answer.read(cx);
+        assert_eq!(answer.value(), "25600", "the step default pre-fills the answer field");
+        assert_eq!(answer.presentation().placeholder().as_str(), "Timeout ms");
+        assert!(!answer.presentation().is_masked(), "desktop textarea cannot mask (gpui-base limitation)");
     })
     .unwrap();
 }

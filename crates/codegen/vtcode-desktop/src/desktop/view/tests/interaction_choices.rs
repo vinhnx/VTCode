@@ -1,6 +1,30 @@
 use super::*;
 use vtcode_desktop_protocol::{InteractionChoice, InteractionKind, InteractionRequest, InteractionStep};
 
+/// Single-choice step with neutral free-form presentation; tests override
+/// individual fields after construction when they exercise them.
+fn bare_step(
+    title: &str,
+    question: &str,
+    choices: Vec<InteractionChoice>,
+    selected_choice_id: Option<String>,
+    allow_freeform: bool,
+) -> InteractionStep {
+    InteractionStep {
+        multi_select: false,
+        selected_choice_ids: Vec::new(),
+        title: title.into(),
+        question: question.into(),
+        choices,
+        selected_choice_id,
+        allow_freeform,
+        freeform_label: None,
+        freeform_placeholder: None,
+        freeform_default: None,
+        mask_input: false,
+    }
+}
+
 fn tool_loop_choices() -> Vec<InteractionChoice> {
     vec![
         InteractionChoice {
@@ -41,22 +65,20 @@ pub(super) fn tool_loop_interaction(selected: Option<&str>) -> InteractionReques
             "Current agent: build".into(),
         ],
         choices: choices.clone(),
-        steps: vec![InteractionStep {
-            multi_select: false,
-            selected_choice_ids: Vec::new(),
-            title: "Tool Loop Limit Reached".into(),
-            question: "Maximum tool loops reached: 20 (cap 60, 40 remaining)".into(),
+        steps: vec![bare_step(
+            "Tool Loop Limit Reached",
+            "Maximum tool loops reached: 20 (cap 60, 40 remaining)",
             choices,
-            selected_choice_id: selected.map(str::to_string),
-            allow_freeform: false,
-        }],
+            selected.map(str::to_string),
+            false,
+        )],
         selected_choice_id: selected.map(str::to_string),
         selected_choice_ids: selected.map(|id| vec![id.to_string()]).unwrap_or_default(),
         plan_markdown: None,
     }
 }
 
-fn question_interaction(freeform: bool) -> InteractionRequest {
+pub(super) fn question_interaction(freeform: bool) -> InteractionRequest {
     let choices = vec![
         InteractionChoice {
             id: "first".into(),
@@ -80,15 +102,7 @@ fn question_interaction(freeform: bool) -> InteractionRequest {
         title: "Pick one".into(),
         details: vec!["Choose the scope".into()],
         choices: choices.clone(),
-        steps: vec![InteractionStep {
-            multi_select: false,
-            selected_choice_ids: Vec::new(),
-            title: "Scope".into(),
-            question: "Which scope?".into(),
-            choices,
-            selected_choice_id: None,
-            allow_freeform: freeform,
-        }],
+        steps: vec![bare_step("Scope", "Which scope?", choices, None, freeform)],
         selected_choice_id: None,
         selected_choice_ids: Vec::new(),
         plan_markdown: None,
@@ -99,44 +113,19 @@ fn question_interaction(freeform: bool) -> InteractionRequest {
 fn two_step_question() -> InteractionRequest {
     let mut interaction = question_interaction(false);
     interaction.interaction_id = "two-step".into();
-    interaction.steps.push(InteractionStep {
-        multi_select: false,
-        selected_choice_ids: Vec::new(),
-        title: "Detail".into(),
-        question: "How much detail?".into(),
-        choices: vec![InteractionChoice {
+    interaction.steps.push(bare_step(
+        "Detail",
+        "How much detail?",
+        vec![InteractionChoice {
             id: "third".into(),
             label: "Third option".into(),
             description: None,
             recommended: false,
         }],
-        selected_choice_id: None,
-        allow_freeform: false,
-    });
+        None,
+        false,
+    ));
     interaction
-}
-
-#[gpui_kit::test]
-fn choice_rows_show_inline_descriptions_with_service_default_preselected(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    deliver(&view, tool_loop_interaction(Some("grant-20")), cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let options = window.find("interaction-choice-options");
-        assert_eq!(options.role(), Some(gpui_kit::Role::RadioGroup));
-        assert_eq!(options.label(), Some("Tool Loop Limit Reached"));
-        // The service-selected row — not the first row — carries the default.
-        assert_eq!(window.find("choice-grant-40").selected(), Some(false));
-        assert_eq!(window.find("choice-grant-20").selected(), Some(true));
-        assert_eq!(window.find("choice-stop").selected(), Some(false));
-        // Every description renders inline in the tree: no hover tooltip owns
-        // decision-critical copy.
-        for id in ["choice-desc-grant-40", "choice-desc-grant-20", "choice-desc-stop"] {
-            assert!(window.find(id).visible(), "{id} description renders inline");
-        }
-        assert!(window.find("interaction-keyboard-hint").visible());
-    })
-    .unwrap();
 }
 
 #[gpui_kit::test]

@@ -101,7 +101,14 @@ impl DesktopView {
                 div().w_full().rounded_md().bg(colors.background).p_2().child(
                     Textarea::new(&self.question_answer)
                         .accessibility_id("question-answer")
-                        .aria_label(rust_i18n::t!("app.interaction.your_answer").to_string())
+                        .aria_label(
+                            step.freeform_label
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|label| !label.is_empty())
+                                .map(ToString::to_string)
+                                .unwrap_or_else(|| rust_i18n::t!("app.interaction.your_answer").to_string()),
+                        )
                         .when(self.interaction_panel.pending_interaction_response.is_some(), |input| {
                             input.cursor_default()
                         })
