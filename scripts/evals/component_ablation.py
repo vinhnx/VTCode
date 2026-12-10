@@ -1,0 +1,465 @@
+#!/usr/bin/env python3
+"""Paired harness-component ablation pilot. Standard library only; no LLM grading.
+
+One component varies per study (HarnessTax RQ5 pattern); everything else is
+frozen: binary, source hashes, provider/model, reasoning effort, fixtures,
+prompts, tool-call/wall-clock limits, and the per-run budget threshold.
+Frozen by default: writes fixtures and provenance only, executes nothing and
+looks up no credentials. `--live` runs paired attempts (real API spend) with
+an external verifier owning success; canonical usage and priced cost come
+from thread.completed events. Results are diagnostic evidence with small
+samples, not statistical proof.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+REPO = Path(__file__).resolve().parents[2]
+CASES = ("oversized_read_repair", "cross_file_fix", "control_small")
+DIAGNOSTIC = "local tool-result clearing projection"
+FIELDS = ("original_tokens", "projected_tokens", "cleared_result_count", "protected_batch_count")
+INFRA = re.compile(
+    r"invalid_api_key|incorrect api key|authentication|unauthorized|\b401\b|\b403\b|"
+    r"\b429\b|rate.limit|connection refused|dns|timed out connecting|"
+    r"pricing.*unavailable|complete pricing|failed to.*provider|unsupported model|"
+    r"model.*(?:not found|does not exist|not available)|"
+    r"network.*(?:error|unreachable)|error sending request|\b50[0234]\b",
+    re.I,
+)
+CODEC_BUGGY = '''def normalize(text):
+    return text.strip().lower()
+'''
+ADAPTER_BUGGY = '''import codec
+
+
+def render(text):
+    return "<" + codec.normalize(text) + ">"
+'''
+FIX_BUGGY = '''def total(values):
+    return sum(values) - 1
+'''
+# This verifier lives outside agent workspaces; fixtures cannot change its oracle.
+VERIFIER = """
+import importlib.util, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+case = sys.argv[2]
+sys.path.insert(0, str(root))
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, root / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+if case == 'control_small':
+    fix = load('fix')
+    assert fix.total([1, 2, 3]) == 6
+    assert fix.total([]) == 0
+    assert fix.total([-1, 1]) == 0
+else:
+    codec = load('codec')
+    adapter = load('adapter')
+    assert codec.normalize('  MiXeD  ') == 'MIXED'
+    assert adapter.render('  MiXeD  ') == '[MIXED]'
+    assert codec.normalize('') == ''
+    assert adapter.render('') == '[]'
+print("external-verification-complete")
+"""
+# One component per study: control arm is the product-shaped default, variant
+# changes exactly one override. Everything else comes from BASE_OVERRIDES.
+STUDIES = {
+    "tool-profile": {
+        "control": ("tools.profile=vt_code",),
+        "variant": ("tools.profile=advanced_vtcode",),
+    },
+    "clearing-trigger": {
+        "control": ("agent.harness.tool_result_clearing.trigger_tokens=40000",),
+        "variant": ("agent.harness.tool_result_clearing.trigger_tokens=2500",),
+    },
+}
+BASE_OVERRIDES = (
+    "agent.reasoning_effort=medium",
+    "agent.api_key_env=OPENAI_API_KEY",
+    "default_primary_agent=build",
+    "agent.allow_reasoning_effort_downgrade=false",
+    "agent.todo_planning_mode=false",
+    "agent.enable_split_tool_results=false",
+    "agent.harness.orchestration_mode=single",
+    "agent.harness.max_parallel_tool_calls=1",
+    "agent.harness.max_tool_wall_clock_secs=30",
+    "agent.harness.max_budget_usd=0.25",
+    "agent.harness.auto_compaction_enabled=true",
+    "agent.harness.tool_result_clearing.enabled=true",
+    "agent.harness.tool_result_clearing.keep_tool_uses=2",
+    "agent.harness.tool_result_clearing.clear_at_least_tokens=1",
+    "agent.harness.tool_result_clearing.clear_tool_inputs=true",
+    "automation.full_auto.enabled=true",
+    "automation.full_auto.require_profile_ack=false",
+    "automation.full_auto.max_turns=16",
+    "mcp.enabled=false",
+    "agent.persistent_memory.enabled=false",
+    "prompt_cache.enabled=false",
+    "permissions.auto.use_decisions_probe=false",
+    "context.max_context_tokens=32000",
+    "context.preserve_recent_turns=2",
+    "debug.enable_tracing=true",
+    "debug.trace_level=debug",
+    'debug.trace_targets=["vtcode_core::core::agent::state"]',
+)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_hashes(root, names):
+    return {name: digest((root / name).read_bytes()) for name in names}
+
+
+def oversized_data():
+    return "".join(f"row-{index:06d} payload payload payload payload\n" for index in range(2400))
+
+
+def fixture(case):
+    if case == "oversized_read_repair":
+        files = {"codec.py": CODEC_BUGGY, "adapter.py": ADAPTER_BUGGY, "data.txt": oversized_data()}
+        prompt = ("data.txt is large. Inspect it in several batched reads, then fix codec.py so "
+                  "normalize strips surrounding whitespace and uppercases, and adapter.py so render "
+                  "wraps the normalized text in square brackets. Do not rewrite data.txt.")
+    elif case == "cross_file_fix":
+        files = {"codec.py": CODEC_BUGGY, "adapter.py": ADAPTER_BUGGY}
+        prompt = ("Fix codec.py so normalize strips surrounding whitespace and uppercases, and "
+                  "adapter.py so render wraps the normalized text in square brackets.")
+    elif case == "control_small":
+        files = {"fix.py": FIX_BUGGY}
+        prompt = "fix.py should return the sum of its values. Fix the bug so total([]) is 0."
+    else:
+        raise ValueError(f"unknown case: {case}")
+    return {"files": files, "prompt": prompt}
+
+
+def arm_overrides(study, arm):
+    return STUDIES[study][arm]
+
+
+def command(binary, workspace, attempt, overrides, prompt):
+    merged = BASE_OVERRIDES + tuple(overrides) + (
+        "debug.debug_log_dir=" + json.dumps(str(attempt / "debug")),
+    )
+    args = [str(binary), "--provider", "openai", "--model", "gpt-6-luna", "--workspace", str(workspace)]
+    for value in merged:
+        args.extend(("-c", value))
+    args.extend(("exec", "--json", "--events", str(attempt / "export.jsonl"),
+                 "--last-message-file", str(attempt / "last-message.txt"), prompt))
+    return args, merged
+
+
+def read_events(workspace):
+    paths = sorted(workspace.glob(".vtcode/sessions/*/events.jsonl"))
+    if len(paths) != 1:
+        raise ValueError(f"expected one canonical event log, found {len(paths)}")
+    events = []
+    for line in paths[0].read_text().splitlines():
+        row = json.loads(line)
+        event = row.get("event") if isinstance(row, dict) else None
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            raise ValueError("malformed canonical event envelope")
+        events.append(event)
+    return events, str(paths[0])
+
+
+def tool_count(events):
+    # Count admission once per item.started; completion and update rows duplicate IDs.
+    return len({event["item"]["id"] for event in events
+                if event.get("type") == "item.started"
+                and event.get("item", {}).get("type") == "tool_invocation"})
+
+
+def summarize(events):
+    terminal = [event for event in events if event["type"] == "thread.completed"]
+    if len(terminal) != 1 or not any(event["type"] == "thread.started" for event in events):
+        raise ValueError("missing or duplicate canonical thread lifecycle")
+    terminal = terminal[0]
+    usage = terminal.get("usage")
+    keys = ("input_tokens", "cached_input_tokens", "cache_creation_tokens", "output_tokens")
+    if not isinstance(usage, dict) or any(type(usage.get(key)) is not int or usage[key] < 0 for key in keys):
+        usage = None
+    elif usage["input_tokens"] + usage["output_tokens"] == 0:
+        usage = None  # No observed provider usage, rather than a measured zero.
+    cost = terminal.get("total_cost_usd")
+    if usage is None or type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0:
+        cost = None
+    return {
+        "canonical_outcome": terminal.get("outcome_code"),
+        "canonical_success": terminal.get("subtype") == "success",
+        "usage": usage, "priced_cost_usd": cost,
+        "tool_calls": tool_count(events),
+        "compaction_boundaries": [event for event in events if event["type"] == "thread.compact_boundary"],
+    }
+
+
+def clearing_diagnostics(attempt):
+    rows = []
+    paths = sorted((attempt / "debug").glob("*.log"))
+    if not paths:
+        raise ValueError("missing debug diagnostics artifact")
+    for path in paths:
+        for line in path.read_text(errors="replace").splitlines():
+            if DIAGNOSTIC not in line:
+                continue
+            row = {}
+            for field in FIELDS:
+                match = re.search(r"\b" + field + r"=(\d+)", line)
+                if not match:
+                    raise ValueError("incomplete clearing diagnostic")
+                row[field] = int(match[1])
+            rows.append(row)
+    return rows
+
+
+def trajectory_engagement(workspace):
+    """Peak on-wire tool count from trajectory budget rows; None if unrecorded."""
+    peak = None
+    for path in sorted(workspace.glob(".vtcode/logs/trajectory*.jsonl")):
+        for line in path.read_text(errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            fields = row.get("fields") if isinstance(row.get("fields"), dict) else row
+            if fields.get("kind") != "token_budget_breakdown":
+                continue
+            value = fields.get("on_wire_tools")
+            if type(value) is int and value >= 0:
+                peak = value if peak is None else max(peak, value)
+    return peak
+
+
+def stop_owned(process):
+    """Always terminate the new session's process group, including descendants."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            break
+        if sig == signal.SIGTERM:
+            try:
+                process.wait(timeout=0.3)
+            except subprocess.TimeoutExpired:
+                pass
+    process.wait(timeout=5)
+
+
+def run_process(args, workspace, attempt, env, deadline=120):
+    started = time.monotonic()
+    reason = None
+    with (attempt / "stdout.jsonl").open("wb") as stdout, (attempt / "stderr.txt").open("wb") as stderr:
+        process = subprocess.Popen(args, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=stdout, stderr=stderr, start_new_session=True)
+        try:
+            while process.poll() is None:
+                if time.monotonic() - started >= deadline:
+                    reason = "timeout"
+                    break
+                try:
+                    events, _ = read_events(workspace)
+                    if tool_count(events) >= 16:
+                        reason = "tool_call_limit"
+                        break
+                except (ValueError, OSError):
+                    pass  # The writer may be creating a log or appending its last line.
+                time.sleep(0.02)
+        finally:
+            stop_owned(process)
+    return process.returncode, reason, time.monotonic() - started
+
+
+def verify(workspace, case):
+    try:
+        process = subprocess.Popen([sys.executable, "-I", "-c", VERIFIER, str(workspace), case],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                   cwd=workspace, start_new_session=True)
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            stop_owned(process)
+            return {"passed": False, "reason": "verifier timeout", "stderr": ""}
+    except OSError as error:
+        return {"passed": False, "reason": f"verifier startup failed: {error}", "stderr": ""}
+    return {"passed": process.returncode == 0 and "external-verification-complete" in stdout,
+            "stderr": stderr[-2000:] if process.returncode != 0 else ""}
+
+
+def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
+    attempt.mkdir()
+    workspace = attempt / "workspace"
+    workspace.mkdir()
+    spec = fixture(case)
+    for name, content in spec["files"].items():
+        (workspace / name).write_text(content)
+    baseline = file_hashes(workspace, spec["files"])
+    (attempt / "fixture.json").write_text(json.dumps(spec, indent=2))
+    (attempt / "prompt.txt").write_text(spec["prompt"])
+    # A local config fixes the API endpoint and prevents account routes/auxiliary
+    # probes from being inherited. No credentials are written into artifacts.
+    (workspace / "vtcode.toml").write_text(
+        '[agent]\nprovider = "openai"\nmodel = "gpt-6-luna"\n'
+        '[providers.openai]\nbase_url = "https://api.openai.com/v1"\n'
+    )
+    args, overrides = command(binary, workspace, attempt, arm_overrides(study, arm), spec["prompt"])
+    (attempt / "command.json").write_text(json.dumps(args, indent=2))
+    (attempt / "overrides.json").write_text(json.dumps(overrides, indent=2))
+    result = {"case": case, "study": study, "arm": arm, "fixture_hashes": baseline,
+              "prompt_sha256": digest(spec["prompt"].encode()),
+              "config_sha256": digest(json.dumps(overrides).encode()),
+              "workspace_config_sha256": digest((workspace / "vtcode.toml").read_bytes()),
+              "verifier_sha256": digest(VERIFIER.encode())}
+    try:
+        code, reason, elapsed = run_process(args, workspace, attempt, env, deadline)
+    except OSError as error:
+        code, reason, elapsed = None, None, None
+        (attempt / "stderr.txt").write_text(f"process startup failed: {error}")
+    result.update(returncode=code, termination=reason, elapsed_seconds=elapsed)
+    after = file_hashes(workspace, spec["files"])
+    config_intact = file_hashes(workspace, ["vtcode.toml"])["vtcode.toml"] == result["workspace_config_sha256"]
+    result.update(final_fixture_hashes=after, workspace_config_intact=config_intact)
+    verification = verify(workspace, case)
+    result["independent_verification"] = verification
+    evidence_error = None
+    events = []
+    try:
+        events, path = read_events(workspace)
+        result["canonical_event_log"] = path
+        result["tool_calls"] = tool_count(events)
+        result["compaction_boundaries"] = [event for event in events if event["type"] == "thread.compact_boundary"]
+        result.update(summarize(events))
+    except (ValueError, OSError) as error:
+        evidence_error = str(error)
+        result["evidence_error"] = evidence_error
+    try:
+        result["clearing_diagnostics"] = clearing_diagnostics(attempt)
+        result["clearing_engaged"] = any(row["cleared_result_count"] > 0 for row in result["clearing_diagnostics"])
+    except (ValueError, OSError) as error:
+        result["diagnostic_error"] = str(error)
+        # Diagnostics are secondary evidence; missing logs do not negate a
+        # valid canonical outcome, but engagement remains unknown.
+    result["peak_on_wire_tools"] = trajectory_engagement(workspace)
+    failure_text = (attempt / "stderr.txt").read_text(errors="replace") + "\n" + "\n".join(
+        str(event.get("message", "")) for event in events
+        if event["type"] in ("turn.failed", "turn.blocked", "error"))
+    infra = bool(INFRA.search(failure_text)) or (evidence_error is not None and reason is None)
+    result["infrastructure_failure"] = infra
+    result["status"] = (
+        "inconclusive" if infra or reason else
+        "success" if code == 0 and result.get("canonical_success") and verification["passed"]
+                     and config_intact and result.get("tool_calls", 17) <= 16 else "failed"
+    )
+    result.setdefault("canonical_outcome", None)
+    result.setdefault("compaction_boundaries", [])
+    result.setdefault("tool_calls", None)
+    result.setdefault("usage", None)
+    result.setdefault("priced_cost_usd", None)
+    result.setdefault("clearing_engaged", None)
+    result.setdefault("peak_on_wire_tools", None)
+    (attempt / "result.json").write_text(json.dumps(result, indent=2))
+    return result
+
+
+def provenance(binary):
+    # Explicit scope excludes owner TODO and ignored/session/credential files.
+    names = subprocess.check_output(
+        ["git", "ls-files", "src", "crates", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/evals"],
+        cwd=REPO, text=True).splitlines()
+    hashes = file_hashes(REPO, names)
+    return {"head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+            "source_sha256": digest(json.dumps(hashes, sort_keys=True).encode()),
+            "source_hashes": hashes,
+            "binary_sha256": digest(binary.read_bytes()) if binary.exists() else None,
+            "runner_sha256": digest(Path(__file__).read_bytes()),
+            "base_overrides": BASE_OVERRIDES, "studies": STUDIES,
+            "deadline_seconds": 120, "tool_call_limit": 16, "budget_threshold_usd": 0.25,
+            "provider": "openai", "model": "gpt-6-luna", "reasoning_effort": "medium"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=REPO / "target/debug/vtcode")
+    parser.add_argument("--output", type=Path, required=True, help="New artifact directory; never overwritten")
+    parser.add_argument("--study", choices=sorted(STUDIES), required=True,
+                        help="One component study: exactly one override family varies")
+    parser.add_argument("--repeats", type=int, default=2, help="Paired repeats per case and arm (default 2)")
+    parser.add_argument("--live", action="store_true",
+                        help="Run paired billable attempts; otherwise freeze fixtures only")
+    args = parser.parse_args()
+    if args.repeats < 1 or args.repeats > 7:
+        parser.error("--repeats must be between 1 and 7")
+    binary = args.binary.resolve()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    total = len(CASES) * len(STUDIES[args.study]) * args.repeats
+    report = {"provenance": provenance(binary), "study": args.study, "attempts": [], "stopped": None,
+              "interpretation": (f"{total} attempts are diagnostic, not statistical proof. "
+                                 "Compare correctness, engagement, tokens, and priced cost together.")}
+    report_path = output / "report.json"
+    report_path.write_text(json.dumps(report, indent=2))
+    # Freeze fixture sources before dispatch.
+    for case in CASES:
+        (output / f"{case}.json").write_text(json.dumps(fixture(case), indent=2))
+    if not args.live:
+        print(f"Frozen fixtures and provenance: {report_path}")
+        return
+    if not os.environ.get("OPENAI_API_KEY"):
+        report["stopped"] = "missing_openai_api_key"
+        report_path.write_text(json.dumps(report, indent=2))
+        print(f"Ablation inconclusive: OPENAI_API_KEY is unavailable. Artifacts: {report_path}")
+        return
+    if not binary.exists():
+        report["stopped"] = "binary_missing"
+        report_path.write_text(json.dumps(report, indent=2))
+        print(f"Ablation inconclusive: binary not found at {binary}. Artifacts: {report_path}")
+        return
+    # Keep credentials only in the child environment; isolate configuration/cache,
+    # preserve HOME rather than changing the user's system identity.
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "OPENAI_API_KEY", "SSL_CERT_FILE", "SSL_CERT_DIR")
+           if key in os.environ}
+    env.update(VTCODE_CONFIG=str(output / "config"), VTCODE_DATA=str(output / "data"),
+               VTCODE_HOME=str(output / "legacy"), USER=os.environ.get("USER", "eval"),
+               XDG_CONFIG_HOME=str(output / "config"), XDG_CACHE_HOME=str(output / "cache"),
+               XDG_DATA_HOME=str(output / "data"), XDG_STATE_HOME=str(output / "state"),
+               NO_COLOR="1", VTCODE_TRUST_WORKSPACE="full-auto")
+    arms = tuple(STUDIES[args.study])
+    for repeat in range(args.repeats):
+        for case_index, case in enumerate(CASES):
+            order = arms if (case_index + repeat) % 2 == 0 else arms[::-1]
+            for arm in order:
+                # Detect edits after freezing source/binary rather than comparing mixed runs.
+                if provenance(binary) != report["provenance"]:
+                    report["stopped"] = "source_or_binary_changed"
+                    break
+                result = run_attempt(binary, output / f"{case}-{arm}-r{repeat + 1}", case, args.study, arm, env)
+                report["attempts"].append(result)
+                report_path.write_text(json.dumps(report, indent=2))
+                print(f"{case} {arm} r{repeat + 1}: {result['status']}, "
+                      f"cost={result['priced_cost_usd']}, wire={result['peak_on_wire_tools']}, "
+                      f"clearing={result['clearing_engaged']}", flush=True)
+                if result["infrastructure_failure"]:
+                    report["stopped"] = "authentication_or_infrastructure_failure"
+                    break
+            if report["stopped"]:
+                break
+        if report["stopped"]:
+            break
+    report_path.write_text(json.dumps(report, indent=2))
+    print(f"Artifacts: {report_path}")
+
+
+if __name__ == "__main__":
+    main()

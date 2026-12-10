@@ -126,3 +126,32 @@ whether clearing happened and do not replace canonical outcomes.
 Ten attempts provide diagnostic evidence, not statistical proof. A run that does not clear results cannot establish a
 retention benefit. Compare correctness, retained context, and measured efficiency separately. Successful task outcomes
 alone do not prove the requested 1/4/3 evidence protocol was followed, so inspect trajectories before drawing conclusions.
+
+## Component ablation pilot (HarnessTax Step 2)
+
+`component_ablation.py` generalizes the pilot above: one harness component varies per study while the pinned
+binary, source hashes, provider/model, reasoning effort, fixtures, prompts, and limits stay frozen. Studies:
+
+- `tool-profile`: `tools.profile=vt_code` (control) vs `advanced_vtcode` (variant).
+- `clearing-trigger`: `agent.harness.tool_result_clearing.trigger_tokens=40000` (control, the product default)
+  vs `2500` (variant, aggressive old-result masking).
+
+Cases are an oversized-read repair, a cross-file fix, and a small control that stays below both clearing triggers.
+Success is owned by an external verifier held outside the workspace; canonical `thread.completed` events supply
+usage and priced cost, trajectory budget rows supply peak on-wire tools, and clearing diagnostics supply clearing
+engagement for the clearing study. Frozen by default (fixtures and provenance only, no execution, no credential
+lookup); `--live` spends real API budget (default 2 paired repeats × 3 cases × 2 arms = 12 attempts, each with
+the $0.25 post-response budget threshold from the pilot — a checked threshold, not a prepaid ceiling):
+
+```bash
+cargo build --locked -p vtcode --bin vtcode
+# Freeze without credential lookup or network dispatch:
+python3 scripts/evals/component_ablation.py --binary target/debug/vtcode --output /tmp/ablation-frozen --study tool-profile
+# Run at most twelve billable attempts with an existing OPENAI_API_KEY:
+python3 scripts/evals/component_ablation.py --binary target/debug/vtcode --output /tmp/ablation-live --study tool-profile --live
+python3 -m unittest discover -s scripts/evals -p test_component_ablation.py
+```
+
+Twelve attempts are diagnostic, not statistical proof. An unengaged arm (no clearing diagnostics, or no wire-tool
+evidence) cannot establish a component effect. Report correctness, engagement, tokens, and priced cost together,
+and keep the honest sample-size label when comparing arms.

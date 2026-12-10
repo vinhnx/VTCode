@@ -47,6 +47,7 @@ class EvaluationEngineCommandTests(unittest.TestCase):
         cases_path = os.path.join(
             os.path.dirname(__file__),
             "..",
+            "..",
             "docs",
             "development",
             "ai-tool-surface-eval-cases.json",
