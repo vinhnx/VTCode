@@ -6,3 +6,33 @@ who = "vinhnx"
 criteria = "safe-to-deploy"
 delta = "0.23.46 -> 0.23.48"
 notes = "Reviewed the full 0.23.46->0.23.48 delta: no new unsafe code or ambient capabilities. PQ KEX is now unconditional and ordered X25519MLKEM768, SECP384R1, X25519, SECP256R1; ring is deprecated. Record writes now fail closed after traffic-key confidentiality exhaustion instead of silently dropping plaintext. QUIC validates the AES-128 initial suite and rejects handshake fragments spanning packet-number spaces. VT Code uses the aws-lc-rs provider and does not expose QUIC."
+
+[[audits.serde]]
+who = "vinhnx"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+notes = "Reviewed the full 1.0.229 -> 1.0.230 delta (cargo vet diff): MSRV raised 1.56 -> 1.71 and pre-1.71 cfg shims (no_core_cstr, no_serde_derive, no_std_atomic) removed, inline format args, is_some_and. No new unsafe blocks and no de/ser logic changes beyond cfg simplification. 1.0.229 was yanked upstream; 1.0.230 is the replacement release."
+
+[[audits.serde_core]]
+who = "vinhnx"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+notes = "Reviewed the full 1.0.229 -> 1.0.230 delta (cargo vet diff): same cfg-shim removal and format-args cleanup as serde; the vendored core copy in serde carries the identical changes. No new unsafe blocks. 1.0.229 was yanked upstream; 1.0.230 is the replacement release."
+
+[[audits.serde_derive]]
+who = "vinhnx"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+notes = "Reviewed the full 1.0.229 -> 1.0.230 delta (cargo vet diff): version/docs only, plus removal of #[automatically_derived] on generated impls. No codegen logic changes. 1.0.229 was yanked upstream; 1.0.230 is the replacement release."
+
+[[audits.strip-ansi-escapes]]
+who = "vinhnx"
+criteria = "safe-to-run"
+version = "0.2.1"
+notes = "New dev-only dependency via insta (snapshot test harness); not shipped. Single-file 212-line crate with zero unsafe blocks, no build script, sole dependency vte. Strips ANSI sequences via a vte Performer; reviewed the full source."
+
+[[audits.vte]]
+who = "vinhnx"
+criteria = "safe-to-run"
+version = "0.14.1"
+notes = "New dev-only dependency via strip-ansi-escapes/insta; not shipped. Alacritty VT parser, no build script. Unsafe is confined to the OSC parameter buffer (MaybeUninit array transmute of fully-initialized prefix) and from_utf8_unchecked/unwrap_unchecked after valid_up_to/length validation; reviewed all five unsafe sites. Runs only on test output bytes."
