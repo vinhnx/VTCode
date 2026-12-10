@@ -462,7 +462,7 @@ async fn prepare_session_state(
     let Some(resume) = resume else {
         let thread = client.thread_start(thread_request, false).await?;
         let archive =
-            create_harness_archive(config, codex_archive_owner(config), &thread.thread.id, history_enabled, None)
+            create_harness_archive(config, codex_archive_owner(config), &thread.thread.id, history_enabled, None, None)
                 .await?;
         return Ok((thread, archive, Vec::new(), 0));
     };
@@ -486,7 +486,7 @@ async fn prepare_session_state(
     let archive = if history_enabled {
         Some(if resume.is_fork() {
             let custom_suffix = resume.custom_suffix().map(ToOwned::to_owned);
-            create_harness_archive(config, codex_archive_owner(config), &thread.thread.id, true, custom_suffix)
+            create_harness_archive(config, codex_archive_owner(config), &thread.thread.id, true, custom_suffix, None)
                 .await?
                 .ok_or_else(|| anyhow!("failed to create archive for forked Codex session"))?
         } else {

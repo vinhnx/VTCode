@@ -26,7 +26,7 @@ use super::console::ConsoleInput;
 use super::handler::{PermissionPrompter, parse_permission_choice, render_permission_prompt};
 use super::render::TranscriptRenderer;
 use super::session::{AgentSession, LaunchPlan, SessionOrigin, explain_agent_error};
-use super::turn::{TurnAbandoned, run_turn, stop_reason_notice};
+use super::turn::{TurnAbandoned, TurnObserver, run_turn, stop_reason_notice};
 use super::{InputAction, classify_input, restorable_session_id, session_is_finished, until_interrupted};
 use crate::external_acp::client::SessionRoots;
 use crate::external_acp::connection::RpcError;
@@ -297,7 +297,7 @@ fn external_acp_renderer_caps_tool_output_on_its_own_lines() {
 
 // ---- sessions and turns against the fake agent ----------------------------
 
-async fn python_available() -> bool {
+pub(super) async fn python_available() -> bool {
     tokio::process::Command::new("python3")
         .arg("--version")
         .output()
@@ -305,7 +305,7 @@ async fn python_available() -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
-fn fake_agent_settings(env: &[(&str, &str)]) -> AgentExternalAcpConfig {
+pub(super) fn fake_agent_settings(env: &[(&str, &str)]) -> AgentExternalAcpConfig {
     AgentExternalAcpConfig {
         command: Some("python3".into()),
         args: Some(vec![
@@ -354,11 +354,26 @@ async fn recorded_turn(
     session: &mut AgentSession,
     interrupts: &mut mpsc::UnboundedReceiver<()>,
 ) -> (anyhow::Result<super::turn::TurnOutput>, Vec<ThreadEvent>) {
-    let mut events = Vec::new();
-    let output =
-        run_turn(session, "create notes".into(), &mut |event: &ThreadEvent| events.push(event.clone()), interrupts)
-            .await;
-    (output, events)
+    let mut recorder = Recorder::default();
+    let output = run_turn(session, "create notes".into(), &mut recorder, interrupts).await;
+    (output, recorder.events)
+}
+
+/// Records every event and notice a turn reports.
+#[derive(Default)]
+struct Recorder {
+    events: Vec<ThreadEvent>,
+    notices: Vec<String>,
+}
+
+impl TurnObserver for Recorder {
+    fn event(&mut self, event: &ThreadEvent) {
+        self.events.push(event.clone());
+    }
+
+    fn notice(&mut self, notice: &str) {
+        self.notices.push(notice.to_string());
+    }
 }
 
 fn permission_decisions(events: &[ThreadEvent]) -> Vec<PermissionDecision> {

@@ -1,13 +1,17 @@
-//! Session runtime for external ACP agents: the line-mode REPL behind
-//! `vtcode --provider <preset>` and the one-shot `vtcode ask` path.
+//! Session runtime for external ACP agents: the inline TUI (and VT Code
+//! Desktop) host behind `vtcode --provider <preset>`, the line-mode REPL it
+//! falls back to without a terminal, and the one-shot `vtcode ask` path.
 //!
 //! The vendor agent owns its loop, tools, model and credentials; VT Code
 //! launches it, relays prompts, renders its `ThreadEvent`s, answers its
 //! permission requests (fail-closed) and keeps a session archive whose
 //! `external_thread_id` is the ACP session id used to restore it later.
 
+mod commands;
 mod console;
 mod handler;
+mod host;
+mod ledger;
 mod render;
 mod session;
 mod turn;
@@ -16,7 +20,7 @@ use std::io::{IsTerminal, Write as _};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_client_protocol::v1::schema::{AvailableCommand, StopReason};
+use agent_client_protocol::v1::schema::StopReason;
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 use serde_json::json;
@@ -28,26 +32,24 @@ use vtcode_core::cli::args::{AskCommandOptions, AskOutputFormat};
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::interfaces::session::{PlanningEntrySource, SessionRuntime, SessionRuntimeParams};
 use vtcode_core::exec::events::ThreadEvent;
-use vtcode_core::llm::provider::{FinishReason, LLMResponse, MessageRole};
-use vtcode_core::utils::session_archive::{SessionArchive, SessionMessage, history_persistence_enabled};
+use vtcode_core::llm::provider::{FinishReason, LLMResponse};
 
+use self::commands::{InputAction, classify_input, render_help};
 use self::console::ConsoleInput;
 use self::handler::PermissionPrompter;
+use self::host::HostSurface;
+use self::ledger::SessionLedger;
 use self::render::TranscriptRenderer;
-use self::session::{AgentSession, LaunchPlan, SessionOrigin};
-use self::turn::{TurnAbandoned, run_turn, stop_reason_notice};
+use self::session::{AgentSession, LaunchPlan};
+use self::turn::{TurnAbandoned, TurnObserver, run_turn, stop_reason_notice};
 use super::client::SessionRoots;
 use super::connection::RpcError;
 use super::preset::PresetSpec;
 use crate::agent::runloop::ResumeSession;
-use crate::harness_session::{
-    HarnessArchiveOwner, create_harness_archive, finalize_archive, harness_archive_metadata, persist_archive_progress,
-    should_exit_session,
-};
+use crate::harness_session::{HarnessArchiveOwner, should_exit_session};
 
 /// Model recorded in archives when the agent picks its own.
 const AGENT_DEFAULT_MODEL_LABEL: &str = "agent-default";
-const COMMAND_DESCRIPTION_MAX_CHARS: usize = 120;
 
 /// [`SessionRuntime`] for one external ACP preset.
 pub(crate) struct ExternalAcpSessionRuntime {
@@ -72,15 +74,48 @@ impl SessionRuntime<ResumeSession> for ExternalAcpSessionRuntime {
                 PresetSpec::for_id(self.preset).display_name
             );
         }
-        run_interactive_session(
-            PresetSpec::for_id(self.preset),
-            params.agent_config,
-            &settings,
-            params.planning_entry_source,
-            params.resume,
-        )
-        .await
+        let preset = PresetSpec::for_id(self.preset);
+        if !matches!(params.planning_entry_source, PlanningEntrySource::None) {
+            eprintln!(
+                "VT Code planning mode does not apply to {}; use the agent's own modes instead.",
+                preset.display_name
+            );
+        }
+        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+            return host::run_hosted_session(
+                preset,
+                params.agent_config,
+                params.vt_config.as_ref(),
+                &settings,
+                params.resume,
+                HostSurface::terminal(),
+            )
+            .await;
+        }
+        run_interactive_session(preset, params.agent_config, &settings, params.resume).await
     }
+}
+
+/// Run an external agent session for VT Code Desktop: the host session,
+/// live event stream and stop slot come from the desktop service.
+pub(crate) async fn run_external_acp_desktop_session(
+    preset: ExternalAcpPresetId,
+    config: &CoreAgentConfig,
+    vt_cfg: Option<&vtcode_config::VTCodeConfig>,
+    resume: Option<ResumeSession>,
+    session: vtcode_ui::tui::app::InlineSession,
+    live_events: vtcode_desktop_protocol::LiveEventSender,
+    stop: crate::agent::runloop::unified::stop_requests::StopHandleSlot,
+) -> Result<()> {
+    host::run_hosted_session(
+        PresetSpec::for_id(preset),
+        config,
+        vt_cfg,
+        &external_acp_settings(vt_cfg),
+        resume,
+        HostSurface::desktop(session, live_events, stop),
+    )
+    .await
 }
 
 /// The error for a VT Code command that cannot drive an external agent.
@@ -144,19 +179,37 @@ async fn start_session(
     preset: &'static PresetSpec,
     config: &CoreAgentConfig,
     settings: &AgentExternalAcpConfig,
-    console: Option<Arc<ConsoleInput>>,
+    prompter: Option<PermissionPrompter>,
     restore_id: Option<&str>,
     interrupts: &mut mpsc::UnboundedReceiver<()>,
 ) -> Result<AgentSession> {
     let plan = LaunchPlan::resolve(preset, settings, std::env::vars_os())?;
-    let prompter = console
-        .map(|console| PermissionPrompter::new(console, Duration::from_secs(settings.permission_timeout_secs.max(1))));
     let startup = async {
         let mut session = AgentSession::launch(preset, plan, &config.workspace, prompter).await?;
         session.open(&session_roots(config), restore_id).await?;
         Ok(session)
     };
     until_interrupted(preset.display_name, interrupts, startup).await
+}
+
+/// How long a permission question waits for an answer before it rejects.
+fn permission_timeout(settings: &AgentExternalAcpConfig) -> Duration {
+    Duration::from_secs(settings.permission_timeout_secs.max(1))
+}
+
+/// Line mode asks on the terminal, when there is one to ask on.
+fn console_prompter(
+    console: Option<Arc<ConsoleInput>>,
+    settings: &AgentExternalAcpConfig,
+) -> Option<PermissionPrompter> {
+    console.map(|console| PermissionPrompter::new(console, permission_timeout(settings)))
+}
+
+/// Line mode shows launch notices on stderr, before the first turn.
+fn print_launch_notices(session: &mut AgentSession) {
+    for notice in session.launch_notices.drain(..) {
+        eprintln!("{notice}");
+    }
 }
 
 /// Run `step`, ending it with an error on the first Ctrl+C.
@@ -192,13 +245,8 @@ async fn run_interactive_session(
     preset: &'static PresetSpec,
     config: &CoreAgentConfig,
     settings: &AgentExternalAcpConfig,
-    planning_entry_source: PlanningEntrySource,
     resume: Option<ResumeSession>,
 ) -> Result<()> {
-    let label = preset.display_name;
-    if !matches!(planning_entry_source, PlanningEntrySource::None) {
-        eprintln!("VT Code planning mode does not apply to {label}; use the agent's own modes instead.");
-    }
     let console = Arc::new(ConsoleInput::from_stdin());
     let (mut interrupts, interrupt_task) = spawn_interrupt_listener();
     let result = interactive_loop(preset, config, settings, resume, &console, &mut interrupts).await;
@@ -218,49 +266,22 @@ async fn interactive_loop(
     let owner = archive_owner(preset, settings);
     let prompt_console = can_prompt().then(|| Arc::clone(console));
     let restore = restore_id(preset, resume.as_ref());
-    let mut session = start_session(preset, config, settings, prompt_console, restore, interrupts).await?;
-    if let SessionOrigin::Replaced { reason } = &session.origin {
-        eprintln!(
-            "Could not restore the {label} session ({}); started a new one. Earlier turns stay in VT Code's archive, but {label} will not see them.",
-            sanitize_terminal_text(reason, 300)
-        );
+    let prompter = console_prompter(prompt_console, settings);
+    let mut session = start_session(preset, config, settings, prompter, restore, interrupts).await?;
+    let mut notices = std::mem::take(&mut session.launch_notices);
+    let ledger = SessionLedger::open(config, owner, &session, resume.as_ref(), &mut notices).await;
+    for notice in &notices {
+        eprintln!("{notice}");
     }
-
-    let history_enabled = history_persistence_enabled();
-    let (mut archive, mut messages) = match &resume {
-        None => (create_harness_archive(config, owner, &session.session_id, history_enabled, None).await?, Vec::new()),
-        Some(resume) if resume.is_fork() => {
-            eprintln!("{label} starts the fork as a new session; it will not see the earlier turns.");
-            let messages = if resume.summarize_fork() {
-                Vec::new()
-            } else {
-                resume.history().iter().map(SessionMessage::from).collect()
-            };
-            let suffix = resume.custom_suffix().map(ToOwned::to_owned);
-            (create_harness_archive(config, owner, &session.session_id, history_enabled, suffix).await?, messages)
+    let mut ledger = match ledger {
+        Ok(ledger) => ledger,
+        Err(error) => {
+            session.close().await;
+            return Err(error);
         }
-        Some(resume) => (
-            history_enabled.then(|| {
-                SessionArchive::resume_from_listing(
-                    resume.listing(),
-                    harness_archive_metadata(config, owner, &session.session_id),
-                )
-            }),
-            resume.history().iter().map(SessionMessage::from).collect(),
-        ),
     };
-    let mut turn_number = messages.len() / 2;
 
-    let agent_version = session
-        .client
-        .agent()
-        .info
-        .as_ref()
-        .map(|info| {
-            format!(" ({} {})", sanitize_terminal_text(&info.name, 80), sanitize_terminal_text(&info.version, 40))
-        })
-        .unwrap_or_default();
-    println!("{label}{agent_version} session: {}", sanitize_terminal_text(&session.session_id, 200));
+    println!("{}", session_banner(&session));
     println!("Type `exit` or `/exit` to end the session, `/help` for commands. Ctrl+C cancels a running turn.");
     let mut renderer = TranscriptRenderer::default();
     loop {
@@ -296,20 +317,16 @@ async fn interactive_loop(
             InputAction::Forward => {}
         }
 
-        messages.push(SessionMessage::new(MessageRole::User, input.to_string()));
-        let mut render = |event: &ThreadEvent| print_stdout(&renderer.render(event));
-        let turn = run_turn(&mut session, input.to_string(), &mut render, interrupts).await;
+        ledger.record_prompt(input);
+        let mut observer = LineObserver { renderer: Some(&mut renderer) };
+        let turn = run_turn(&mut session, input.to_string(), &mut observer, interrupts).await;
         print_stdout(&renderer.finish());
         match turn {
             Ok(output) => {
                 if let Some(notice) = stop_reason_notice(label, output.stop_reason) {
                     eprintln!("{notice}");
                 }
-                messages.push(SessionMessage::new(MessageRole::Assistant, output.text));
-                turn_number += 1;
-                if let Some(warning) = persist_archive_progress(archive.as_ref(), &messages, turn_number, label) {
-                    tracing::warn!("{warning}");
-                }
+                ledger.record_reply(output.text);
             }
             Err(error) => {
                 eprintln!("{label}: {}", sanitize_terminal_block(&format!("{error:#}")));
@@ -321,10 +338,44 @@ async fn interactive_loop(
     }
 
     session.close().await;
-    if let Some(warning) = finalize_archive(archive.take(), messages, label) {
-        tracing::warn!("{warning}");
-    }
+    ledger.finish();
     Ok(())
+}
+
+/// "<agent> (<name> <version>) session: <id>", neutralized for display.
+fn session_banner(session: &AgentSession) -> String {
+    let agent_version = session
+        .client
+        .agent()
+        .info
+        .as_ref()
+        .map(|info| {
+            format!(" ({} {})", sanitize_terminal_text(&info.name, 80), sanitize_terminal_text(&info.version, 40))
+        })
+        .unwrap_or_default();
+    format!(
+        "{}{agent_version} session: {}",
+        session.client.preset().display_name,
+        sanitize_terminal_text(&session.session_id, 200)
+    )
+}
+
+/// Line mode: events print through the transcript renderer (when the caller
+/// shows a transcript) and notices go to stderr.
+struct LineObserver<'a> {
+    renderer: Option<&'a mut TranscriptRenderer>,
+}
+
+impl TurnObserver for LineObserver<'_> {
+    fn event(&mut self, event: &ThreadEvent) {
+        if let Some(renderer) = self.renderer.as_deref_mut() {
+            print_stdout(&renderer.render(event));
+        }
+    }
+
+    fn notice(&mut self, notice: &str) {
+        eprintln!("\n{notice}");
+    }
 }
 
 /// Whether a turn error leaves the session unusable: the connection failed
@@ -335,61 +386,6 @@ fn session_is_finished(error: &anyhow::Error) -> bool {
         cause.downcast_ref::<TurnAbandoned>().is_some()
             || matches!(cause.downcast_ref::<RpcError>(), Some(RpcError::Transport(_)))
     })
-}
-
-/// How the REPL treats a line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum InputAction {
-    /// Send to the agent as a prompt.
-    Forward,
-    /// VT Code's local `/help`.
-    Help,
-    /// A `/command` neither VT Code nor the agent offers; never sent.
-    Unknown(String),
-}
-
-/// VT Code's own commands run locally; a `/command` the agent advertised is
-/// forwarded as prompt text; any other `/name` is refused locally so a typo
-/// never reaches the agent as a prompt. Text such as `/path/to/file` is not
-/// a command and is forwarded.
-#[must_use]
-pub(super) fn classify_input(input: &str, agent_commands: &[AvailableCommand]) -> InputAction {
-    let Some(rest) = input.trim_start().strip_prefix('/') else {
-        return InputAction::Forward;
-    };
-    let name = rest.split_whitespace().next().unwrap_or_default();
-    let is_command_name = !name.is_empty()
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
-    if !is_command_name {
-        return InputAction::Forward;
-    }
-    if name == "help" {
-        return InputAction::Help;
-    }
-    if agent_commands.iter().any(|command| command.name == name) {
-        return InputAction::Forward;
-    }
-    InputAction::Unknown(name.to_string())
-}
-
-fn render_help(label: &str, agent_commands: &[AvailableCommand]) -> String {
-    let mut help =
-        String::from("VT Code commands:\n  /help  show this list\n  /exit  end the session (also /quit, exit, quit)\n");
-    if agent_commands.is_empty() {
-        help.push_str(&format!("{label} has not advertised any commands.\n"));
-        return help;
-    }
-    help.push_str(&format!("{label} commands (sent to the agent):\n"));
-    for command in agent_commands {
-        help.push_str(&format!(
-            "  /{}  {}\n",
-            sanitize_terminal_text(&command.name, 60),
-            sanitize_terminal_text(&command.description, COMMAND_DESCRIPTION_MAX_CHARS)
-        ));
-    }
-    help
 }
 
 /// `vtcode ask --provider <preset>`: one turn in a fresh session.
@@ -409,8 +405,10 @@ pub(crate) async fn handle_external_acp_ask_command(
     let console = can_prompt().then(|| Arc::new(ConsoleInput::from_stdin()));
     let (mut interrupts, interrupt_task) = spawn_interrupt_listener();
     let output = async {
-        let mut session = start_session(preset, &config, &settings, console, None, &mut interrupts).await?;
-        let output = run_turn(&mut session, prompt_text, &mut |_: &ThreadEvent| {}, &mut interrupts).await;
+        let prompter = console_prompter(console, &settings);
+        let mut session = start_session(preset, &config, &settings, prompter, None, &mut interrupts).await?;
+        print_launch_notices(&mut session);
+        let output = run_turn(&mut session, prompt_text, &mut LineObserver { renderer: None }, &mut interrupts).await;
         session.close().await;
         output
     }

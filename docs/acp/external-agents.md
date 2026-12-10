@@ -72,11 +72,20 @@ permission_timeout_secs = 300
 
 - **Prompts.** Plain text goes to the agent. `/help` lists VT Code's commands and the commands the agent advertised; an
   advertised `/command` is sent to the agent, and an unknown one is refused locally. `exit` or `/exit` ends the session.
-- **Permissions.** The agent's permission requests are shown with numbered options. Only an explicit choice of an
-  offered option counts: an empty answer, a timeout, a non-interactive session (`vtcode ask` with piped input) or a
+- **Where it runs.** On a terminal the session uses VT Code's inline TUI: streamed replies, tool rows, plans, a status
+  line with the agent's mode, session title and context usage, and a slash menu that labels each command `VT Code:`
+  or with the agent's name. VT Code Desktop runs presets the same way. Without a terminal (piped input) the session
+  falls back to line mode.
+- **Permissions.** The agent's permission requests open the approval overlay (numbered options in line mode) with the
+  agent's own labels; the preselected row is a rejection. Only an explicit choice of an offered option counts:
+  dismissing the overlay, an empty answer, a timeout, a non-interactive session (`vtcode ask` with piped input) or a
   cancelled turn rejects the request. `--full-auto` does not auto-approve them.
-- **Cancel.** Ctrl+C cancels the running turn over ACP and answers pending permission requests as cancelled. A second
-  Ctrl+C ends a session whose agent does not stop.
+- **Cancel.** Ctrl+C (or Stop in VT Code Desktop) cancels the running turn over ACP and answers pending permission
+  requests as cancelled. A second one ends a session whose agent does not stop. Prompts submitted while a turn runs
+  queue and run next.
+- **Untrusted output.** Agent text is neutralized before it is rendered: control and escape sequences are made
+  visible, and VT Code never opens links or renders images an agent sends. Agents only send text; attachments you add
+  are not forwarded.
 - **Resume.** `vtcode continue` and `vtcode --resume` restore the agent's session with `session/resume` when the agent
   supports it, otherwise `session/load`. If neither works, a new agent session starts; earlier turns stay in VT Code's
   archive, but the agent does not see them. A fork always starts a new agent session.
@@ -84,8 +93,8 @@ permission_timeout_secs = 300
 ## Limitations
 
 - `vtcode exec`, `vtcode analyze` and `--auto` do not support external agents yet.
-- The session runs in line mode; the full TUI does not render external agents yet, and VT Code Desktop refuses to
-  start a session with a preset provider.
+- The agent's events reach the TUI and VT Code Desktop but are not written to VT Code's session event log; the
+  session archive keeps the transcript.
 - Usage and billing are the vendor's. VT Code shows no token or cost figures for these sessions.
 - Agents that require client terminals (`terminal/*`) or elicitation for a basic turn are not supported.
 

@@ -1,0 +1,193 @@
+//! Paints an external agent's `ThreadEvent`s into the inline transcript and
+//! forwards the same events to a desktop live stream, so the TUI, VT Code
+//! Desktop and the session log read one contract.
+//!
+//! Agent text is untrusted: it is neutralized (`sanitize_terminal_block`)
+//! before the markdown renderer sees it, the renderer strips any remaining
+//! ANSI, and nothing here opens links or renders images.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use vtcode_commons::sanitizer::{sanitize_terminal_block, sanitize_terminal_text};
+use vtcode_core::exec::events::{
+    PermissionDecision, ThreadEvent, ThreadItemDetails, ToolCallStatus, VersionedThreadEvent,
+};
+use vtcode_desktop_protocol::LiveEventSender;
+use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_ui::tui::app::InlineHandle;
+
+use super::super::render::tool_output_lines;
+use super::super::turn::TurnObserver;
+
+const NAME_MAX_CHARS: usize = 120;
+
+/// How much of one streamed agent message is on screen.
+#[derive(Debug, Default, Clone, Copy)]
+struct MessageStream {
+    /// Bytes of the message text already committed above the live block.
+    committed: usize,
+    /// Bytes of the message text seen so far.
+    seen: usize,
+    /// Transcript lines the live block occupies.
+    lines: usize,
+}
+
+/// Item lifecycle stage of an event.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Started,
+    Updated,
+    Completed,
+}
+
+pub(super) struct Painter {
+    renderer: AnsiRenderer,
+    live: Option<LiveEventSender>,
+    /// Open agent messages by item id.
+    streams: HashMap<String, MessageStream>,
+}
+
+impl Painter {
+    pub(super) fn new(handle: InlineHandle, live: Option<LiveEventSender>) -> Self {
+        Self {
+            renderer: AnsiRenderer::with_inline_ui(handle, Default::default()),
+            live,
+            streams: HashMap::new(),
+        }
+    }
+
+    /// Paint `event` and forward it to the live stream.
+    pub(super) fn event(&mut self, event: &ThreadEvent) {
+        self.publish(event);
+        self.paint(event);
+    }
+
+    /// Forward an event that is not painted (turn and thread lifecycle).
+    pub(super) fn publish(&self, event: &ThreadEvent) {
+        if let Some(live) = &self.live
+            && live.publish(VersionedThreadEvent::new(event.clone())).is_err()
+        {
+            tracing::debug!(target: "vtcode.external_acp.host", "desktop live stream closed");
+        }
+    }
+
+    /// One entry for the user; it may span several lines. Errors and
+    /// warnings become diagnostics (first line as the summary).
+    pub(super) fn line(&mut self, style: MessageStyle, text: &str) {
+        self.seal_streams();
+        if let Err(error) = self.renderer.line(style, text) {
+            tracing::debug!(target: "vtcode.external_acp.host", %error, "failed to paint a transcript line");
+        }
+    }
+
+    fn paint(&mut self, event: &ThreadEvent) {
+        match event {
+            ThreadEvent::ItemStarted(started) => {
+                self.paint_item(&started.item.id, &started.item.details, Stage::Started);
+            }
+            ThreadEvent::ItemUpdated(updated) => {
+                self.paint_item(&updated.item.id, &updated.item.details, Stage::Updated);
+            }
+            ThreadEvent::ItemCompleted(completed) => {
+                self.paint_item(&completed.item.id, &completed.item.details, Stage::Completed);
+            }
+            ThreadEvent::PermissionResolved(resolved) => match resolved.decision {
+                PermissionDecision::Deny => self.line(MessageStyle::Info, "Permission rejected."),
+                PermissionDecision::Cancelled => {
+                    self.line(MessageStyle::Info, "Permission request cancelled with the turn.");
+                }
+                PermissionDecision::Allow | PermissionDecision::Followup => {}
+            },
+            _ => {}
+        }
+    }
+
+    fn paint_item(&mut self, id: &str, details: &ThreadItemDetails, stage: Stage) {
+        let completed = stage == Stage::Completed;
+        match details {
+            ThreadItemDetails::AgentMessage(message) => self.stream_message(id, &message.text, completed),
+            ThreadItemDetails::ToolInvocation(invocation) => {
+                let name = sanitize_terminal_text(&invocation.tool_name, NAME_MAX_CHARS);
+                match stage {
+                    Stage::Started => self.line(MessageStyle::Tool, &name),
+                    Stage::Completed if invocation.status == ToolCallStatus::Failed => {
+                        self.line(MessageStyle::ToolError, &format!("{name} failed"));
+                    }
+                    Stage::Updated | Stage::Completed => {}
+                }
+            }
+            ThreadItemDetails::ToolOutput(output) if completed => {
+                // One block: the renderer fences each call as its own code block.
+                let excerpt = tool_output_lines(&output.output).join("\n");
+                if !excerpt.is_empty() {
+                    self.line(MessageStyle::ToolOutput, &excerpt);
+                }
+            }
+            ThreadItemDetails::Plan(plan) if completed => {
+                self.line(MessageStyle::Info, &format!("Plan:\n{}", sanitize_terminal_block(&plan.text)));
+            }
+            ThreadItemDetails::Error(error) if completed => {
+                self.line(MessageStyle::Error, &sanitize_terminal_block(&error.message));
+            }
+            _ => {}
+        }
+    }
+
+    /// Re-render the live block of a growing message. Text another line
+    /// interrupted stays committed above; only the rest is re-rendered.
+    fn stream_message(&mut self, id: &str, text: &str, completed: bool) {
+        let mut stream = self.streams.get(id).copied().unwrap_or_default();
+        if text.len() >= stream.committed && text.is_char_boundary(stream.committed) {
+            let block = sanitize_terminal_block(&text[stream.committed..]);
+            if !block.trim().is_empty() || stream.lines > 0 {
+                match self.renderer.stream_markdown_response(&block, stream.lines) {
+                    Ok(lines) => stream.lines = lines,
+                    Err(error) => {
+                        tracing::debug!(target: "vtcode.external_acp.host", %error, "failed to stream agent text");
+                    }
+                }
+            }
+            stream.seen = text.len();
+        }
+        if completed {
+            self.streams.remove(id);
+        } else {
+            self.streams.insert(id.to_string(), stream);
+        }
+    }
+
+    /// Freeze every live message block before another line is painted below
+    /// it; later text of those messages starts a new block.
+    fn seal_streams(&mut self) {
+        for stream in self.streams.values_mut() {
+            stream.committed = stream.seen;
+            stream.lines = 0;
+        }
+    }
+
+    /// Forget open messages at the end of a turn.
+    pub(super) fn finish_turn(&mut self) {
+        self.streams.clear();
+    }
+}
+
+/// [`TurnObserver`] over a shared painter, so the host can paint its own
+/// lines while a turn holds the observer.
+pub(super) struct SharedPainter(pub(super) Arc<Mutex<Painter>>);
+
+impl SharedPainter {
+    pub(super) fn with<T>(&self, paint: impl FnOnce(&mut Painter) -> T) -> T {
+        paint(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl TurnObserver for SharedPainter {
+    fn event(&mut self, event: &ThreadEvent) {
+        self.with(|painter| painter.event(event));
+    }
+
+    fn notice(&mut self, notice: &str) {
+        self.with(|painter| painter.line(MessageStyle::Warning, notice));
+    }
+}

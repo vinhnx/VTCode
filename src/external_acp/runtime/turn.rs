@@ -23,13 +23,23 @@ pub(super) struct TurnAbandoned {
     pub(super) agent: &'static str,
 }
 
+/// Where a turn reports what happens. The runtime never writes to the
+/// terminal itself: line mode prints, and the TUI host paints, so a stray
+/// write cannot corrupt a full-screen session.
+pub(super) trait TurnObserver: Send {
+    /// One mapped event, in order.
+    fn event(&mut self, event: &ThreadEvent);
+    /// A status line for the user (for example that a cancel was sent).
+    fn notice(&mut self, notice: &str);
+}
+
 /// Run one turn. The first interrupt sends `session/cancel` (which also
 /// answers pending permission requests `cancelled`); a second one abandons a
 /// turn the agent does not wind down, and the caller ends the session.
 pub(super) async fn run_turn(
     session: &mut AgentSession,
     prompt: String,
-    on_event: &mut (dyn FnMut(&ThreadEvent) + Send),
+    observer: &mut dyn TurnObserver,
     interrupts: &mut mpsc::UnboundedReceiver<()>,
 ) -> Result<TurnOutput> {
     while interrupts.try_recv().is_ok() {}
@@ -42,19 +52,19 @@ pub(super) async fn run_turn(
         loop {
             tokio::select! {
                 biased;
-                Some(event) = events.recv() => observe(&event, on_event, &mut collected),
+                Some(event) = events.recv() => observe(&event, observer, &mut collected),
                 Some(()) = interrupts.recv() => {
                     if cancel_sent {
                         // Close what the turn opened so every started item
                         // and permission request is paired for observers.
                         handler.finish_turn(false);
                         while let Ok(event) = events.try_recv() {
-                            observe(&event, on_event, &mut collected);
+                            observe(&event, observer, &mut collected);
                         }
                         return Err(TurnAbandoned { agent: client.preset().display_name }.into());
                     }
                     cancel_sent = true;
-                    eprintln!("\nCancelling the turn (press Ctrl+C again to end the session)...");
+                    observer.notice("Cancelling the turn (press Ctrl+C again to end the session)...");
                     if let Err(error) = client.cancel(session_id) {
                         tracing::warn!(error = %format!("{error:#}"), "failed to send session/cancel");
                     }
@@ -66,7 +76,7 @@ pub(super) async fn run_turn(
     let succeeded = matches!(&response, Ok(response) if response.stop_reason == StopReason::EndTurn);
     handler.finish_turn(succeeded);
     while let Ok(event) = events.try_recv() {
-        observe(&event, on_event, &mut collected);
+        observe(&event, observer, &mut collected);
     }
     let response =
         response.map_err(|error| explain_agent_error(client.preset(), &client.agent().auth_methods, error))?;
@@ -76,14 +86,14 @@ pub(super) async fn run_turn(
     })
 }
 
-fn observe(event: &ThreadEvent, on_event: &mut (dyn FnMut(&ThreadEvent) + Send), collected: &mut Vec<String>) {
+fn observe(event: &ThreadEvent, observer: &mut dyn TurnObserver, collected: &mut Vec<String>) {
     if let ThreadEvent::ItemCompleted(completed) = event
         && let ThreadItemDetails::AgentMessage(message) = &completed.item.details
         && !message.text.trim().is_empty()
     {
         collected.push(message.text.clone());
     }
-    on_event(event);
+    observer.event(event);
 }
 
 /// A one-line notice for a stop reason other than a normal end of turn.

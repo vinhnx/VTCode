@@ -50,6 +50,9 @@ pub(super) struct AgentSession {
     pub(super) session_id: String,
     pub(super) origin: SessionOrigin,
     deadline: Duration,
+    /// Notes for the user about how the agent was launched (for example an
+    /// unavailable sandbox). The caller shows them on its own surface.
+    pub(super) launch_notices: Vec<String>,
     _router: RouterTask,
 }
 
@@ -144,9 +147,6 @@ impl AgentSession {
         // Agents that route file access through the client get a proxy
         // confined to the workspace; others have `fs/*` refused.
         let fs = preset.fs_proxy.then(|| FsProxy::new([workspace])).transpose()?.map(Arc::new);
-        if let Some(notice) = &plan.sandbox_notice {
-            eprintln!("{notice}");
-        }
         let transport = spawn_agent(AgentLaunch {
             command: &plan.command,
             args: &plan.args,
@@ -171,6 +171,7 @@ impl AgentSession {
             session_id: String::new(),
             origin: SessionOrigin::New,
             deadline: plan.deadline,
+            launch_notices: plan.sandbox_notice.into_iter().collect(),
             _router: router,
         })
     }

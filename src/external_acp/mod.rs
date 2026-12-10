@@ -16,7 +16,10 @@ mod preset;
 mod router;
 mod runtime;
 
-pub(crate) use runtime::{ExternalAcpSessionRuntime, handle_external_acp_ask_command, unsupported_command_error};
+pub(crate) use runtime::{
+    ExternalAcpSessionRuntime, handle_external_acp_ask_command, run_external_acp_desktop_session,
+    unsupported_command_error,
+};
 
 #[cfg(test)]
 mod test_support;

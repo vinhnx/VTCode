@@ -79,20 +79,29 @@ pub(crate) struct HarnessArchiveOwner<'a> {
 }
 
 /// Create a fresh archive, or `None` when history persistence is disabled.
+/// `reserved_id` is an identifier the host already chose (VT Code Desktop
+/// names a session before its runtime starts); otherwise one is reserved,
+/// with `custom_suffix` when given.
 pub(crate) async fn create_harness_archive(
     config: &CoreAgentConfig,
     owner: HarnessArchiveOwner<'_>,
     external_thread_id: &str,
     history_enabled: bool,
     custom_suffix: Option<String>,
+    reserved_id: Option<String>,
 ) -> Result<Option<SessionArchive>> {
     if !history_enabled {
         return Ok(None);
     }
-    let workspace_label = workspace_archive_label(config.workspace.as_path());
-    let archive_id = reserve_session_archive_identifier(&workspace_label, custom_suffix.clone())
-        .await
-        .unwrap_or_else(|_| generate_session_archive_identifier(&workspace_label, custom_suffix));
+    let archive_id = match reserved_id {
+        Some(reserved_id) => reserved_id,
+        None => {
+            let workspace_label = workspace_archive_label(config.workspace.as_path());
+            reserve_session_archive_identifier(&workspace_label, custom_suffix.clone())
+                .await
+                .unwrap_or_else(|_| generate_session_archive_identifier(&workspace_label, custom_suffix))
+        }
+    };
     let metadata = harness_archive_metadata(config, owner, external_thread_id);
     Ok(Some(
         SessionArchive::new_with_identifier(metadata, archive_id)

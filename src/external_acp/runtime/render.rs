@@ -107,18 +107,23 @@ impl TranscriptRenderer {
 }
 
 fn tool_output_excerpt(output: &str) -> String {
+    tool_output_lines(output)
+        .into_iter()
+        .map(|line| format!("  | {line}\n"))
+        .collect()
+}
+
+/// The first lines of a tool's output, neutralized, with a count of the rest.
+#[must_use]
+pub(super) fn tool_output_lines(output: &str) -> Vec<String> {
     let lines: Vec<&str> = output.lines().collect();
-    if lines.is_empty() {
-        return String::new();
-    }
-    let mut excerpt = String::new();
-    for line in lines.iter().take(TOOL_OUTPUT_MAX_LINES) {
-        excerpt.push_str("  | ");
-        excerpt.push_str(&sanitize_terminal_block(line));
-        excerpt.push('\n');
-    }
+    let mut shown: Vec<String> = lines
+        .iter()
+        .take(TOOL_OUTPUT_MAX_LINES)
+        .map(|line| sanitize_terminal_block(line))
+        .collect();
     if lines.len() > TOOL_OUTPUT_MAX_LINES {
-        excerpt.push_str(&format!("  | ... {} more lines\n", lines.len() - TOOL_OUTPUT_MAX_LINES));
+        shown.push(format!("... {} more lines", lines.len() - TOOL_OUTPUT_MAX_LINES));
     }
-    excerpt
+    shown
 }

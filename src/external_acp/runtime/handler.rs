@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use agent_client_protocol::v1::schema::{PermissionOption, PermissionOptionId, RequestPermissionRequest};
 use async_trait::async_trait;
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use vtcode_commons::sanitizer::sanitize_terminal_text;
 use vtcode_core::exec::events::{PermissionDecision, PermissionRequestedEvent, PermissionResolvedEvent, ThreadEvent};
 
@@ -27,36 +27,79 @@ const MAX_EARLY_UPDATES: usize = 64;
 /// Locations listed in a permission prompt before the rest are counted.
 const PROMPT_MAX_LOCATIONS: usize = 5;
 
-/// Asks the user about permission requests on an interactive terminal.
+/// A permission question handed to the UI host that owns the screen. The
+/// host answers on `reply`; dropping it unanswered rejects the request, and
+/// the host sees `reply` close when the turn is cancelled first.
+pub(super) struct HostPermissionRequest {
+    pub(super) agent_label: &'static str,
+    pub(super) request: RequestPermissionRequest,
+    pub(super) reply: oneshot::Sender<PermissionVerdict>,
+}
+
+/// Asks the user about permission requests: on the terminal in line mode, or
+/// through the UI host (TUI overlay, desktop interaction). Either way an
+/// unanswered question resolves as a rejection after `timeout`.
 pub(super) struct PermissionPrompter {
-    console: Arc<ConsoleInput>,
     timeout: Duration,
-    /// One question on screen at a time; concurrent requests queue here.
-    asking: tokio::sync::Mutex<()>,
+    backend: PromptBackend,
+}
+
+enum PromptBackend {
+    Console {
+        console: Arc<ConsoleInput>,
+        /// One question on screen at a time; concurrent requests queue here.
+        asking: tokio::sync::Mutex<()>,
+    },
+    Host(mpsc::UnboundedSender<HostPermissionRequest>),
 }
 
 impl PermissionPrompter {
     pub(super) fn new(console: Arc<ConsoleInput>, timeout: Duration) -> Self {
         Self {
-            console,
             timeout,
-            asking: tokio::sync::Mutex::new(()),
+            backend: PromptBackend::Console { console, asking: tokio::sync::Mutex::new(()) },
         }
     }
 
-    async fn ask(&self, agent_label: &str, request: &RequestPermissionRequest) -> PermissionVerdict {
-        let _asking = self.asking.lock().await;
-        eprint!("{}", render_permission_prompt(agent_label, request));
-        let _ = std::io::stderr().flush();
-        match tokio::time::timeout(self.timeout, self.console.fresh_line()).await {
-            Ok(Some(line)) => match parse_permission_choice(&line, &request.options) {
-                Some(option_id) => PermissionVerdict::Selected(option_id),
-                None => PermissionVerdict::Denied,
-            },
-            Ok(None) => PermissionVerdict::Denied,
-            Err(_) => {
-                eprintln!("\nNo answer within {}s.", self.timeout.as_secs());
-                PermissionVerdict::Denied
+    pub(super) fn host(requests: mpsc::UnboundedSender<HostPermissionRequest>, timeout: Duration) -> Self {
+        Self { timeout, backend: PromptBackend::Host(requests) }
+    }
+
+    /// Whether outcomes are reported on the terminal; a UI host shows them
+    /// from the permission events instead.
+    fn reports_on_terminal(&self) -> bool {
+        matches!(self.backend, PromptBackend::Console { .. })
+    }
+
+    async fn ask(&self, agent_label: &'static str, request: &RequestPermissionRequest) -> PermissionVerdict {
+        match &self.backend {
+            PromptBackend::Console { console, asking } => {
+                let _asking = asking.lock().await;
+                eprint!("{}", render_permission_prompt(agent_label, request));
+                let _ = std::io::stderr().flush();
+                match tokio::time::timeout(self.timeout, console.fresh_line()).await {
+                    Ok(Some(line)) => match parse_permission_choice(&line, &request.options) {
+                        Some(option_id) => PermissionVerdict::Selected(option_id),
+                        None => PermissionVerdict::Denied,
+                    },
+                    Ok(None) => PermissionVerdict::Denied,
+                    Err(_) => {
+                        eprintln!("\nNo answer within {}s.", self.timeout.as_secs());
+                        PermissionVerdict::Denied
+                    }
+                }
+            }
+            PromptBackend::Host(requests) => {
+                let (reply, answer) = oneshot::channel();
+                let question = HostPermissionRequest { agent_label, request: request.clone(), reply };
+                if requests.send(question).is_err() {
+                    return PermissionVerdict::Denied;
+                }
+                // A host that goes away or never answers rejects the request.
+                match tokio::time::timeout(self.timeout, answer).await {
+                    Ok(Ok(verdict)) => verdict,
+                    Ok(Err(_)) | Err(_) => PermissionVerdict::Denied,
+                }
             }
         }
     }
@@ -210,10 +253,12 @@ impl ClientHandler for RuntimeHandler {
             }));
         }
         let wait_ms = started.map_or(0, |started| u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
-        match resolved.decision {
-            PermissionDecision::Allow | PermissionDecision::Followup => {}
-            PermissionDecision::Deny => eprintln!("Permission rejected."),
-            PermissionDecision::Cancelled => eprintln!("Permission request cancelled with the turn."),
+        if self.prompter.as_ref().is_none_or(PermissionPrompter::reports_on_terminal) {
+            match resolved.decision {
+                PermissionDecision::Allow | PermissionDecision::Followup => {}
+                PermissionDecision::Deny => eprintln!("Permission rejected."),
+                PermissionDecision::Cancelled => eprintln!("Permission request cancelled with the turn."),
+            }
         }
         let _ = self.sink.send(ThreadEvent::PermissionResolved(PermissionResolvedEvent {
             tool_name: permission_tool_name(request),
@@ -225,7 +270,8 @@ impl ClientHandler for RuntimeHandler {
 }
 
 /// Short single-line name for the permission subject.
-fn permission_tool_name(request: &RequestPermissionRequest) -> String {
+#[must_use]
+pub(super) fn permission_tool_name(request: &RequestPermissionRequest) -> String {
     let fields = &request.tool_call.fields;
     let name = fields
         .title
@@ -236,17 +282,17 @@ fn permission_tool_name(request: &RequestPermissionRequest) -> String {
     sanitize_terminal_text(name, PROMPT_FIELD_MAX_CHARS)
 }
 
-/// The prompt shown for a permission request. Every agent-supplied string is
-/// neutralized: a hostile agent must not be able to restyle or rewrite the
-/// question the user answers.
+/// Detail lines for a permission request (its kind and the paths it
+/// touches), neutralized for display. Shared by the terminal prompt and the
+/// TUI overlay so both show the user the same facts.
 #[must_use]
-pub(super) fn render_permission_prompt(agent_label: &str, request: &RequestPermissionRequest) -> String {
-    let mut prompt = format!("\n{agent_label} requests permission: {}\n", permission_tool_name(request));
+pub(super) fn permission_detail_lines(request: &RequestPermissionRequest) -> Vec<String> {
+    let mut lines = Vec::new();
     let fields = &request.tool_call.fields;
-    if let Some(kind) = fields.kind.and_then(|kind| serde_json::to_value(kind).ok()) {
-        if let Some(kind) = kind.as_str() {
-            prompt.push_str(&format!("  kind: {}\n", sanitize_terminal_text(kind, PROMPT_FIELD_MAX_CHARS)));
-        }
+    if let Some(kind) = fields.kind.and_then(|kind| serde_json::to_value(kind).ok())
+        && let Some(kind) = kind.as_str()
+    {
+        lines.push(format!("kind: {}", sanitize_terminal_text(kind, PROMPT_FIELD_MAX_CHARS)));
     }
     if let Some(locations) = fields.locations.as_deref().filter(|locations| !locations.is_empty()) {
         let shown: Vec<String> = locations
@@ -254,18 +300,32 @@ pub(super) fn render_permission_prompt(agent_label: &str, request: &RequestPermi
             .take(PROMPT_MAX_LOCATIONS)
             .map(|location| sanitize_terminal_text(&location.path.to_string_lossy(), PROMPT_FIELD_MAX_CHARS))
             .collect();
-        prompt.push_str(&format!("  paths: {}", shown.join(", ")));
+        let mut line = format!("paths: {}", shown.join(", "));
         if locations.len() > PROMPT_MAX_LOCATIONS {
-            prompt.push_str(&format!(" (+{} more)", locations.len() - PROMPT_MAX_LOCATIONS));
+            line.push_str(&format!(" (+{} more)", locations.len() - PROMPT_MAX_LOCATIONS));
         }
-        prompt.push('\n');
+        lines.push(line);
+    }
+    lines
+}
+
+/// An agent-supplied option label, neutralized for display.
+#[must_use]
+pub(super) fn permission_option_label(option: &PermissionOption) -> String {
+    sanitize_terminal_text(&option.name, PROMPT_FIELD_MAX_CHARS)
+}
+
+/// The prompt shown for a permission request. Every agent-supplied string is
+/// neutralized: a hostile agent must not be able to restyle or rewrite the
+/// question the user answers.
+#[must_use]
+pub(super) fn render_permission_prompt(agent_label: &str, request: &RequestPermissionRequest) -> String {
+    let mut prompt = format!("\n{agent_label} requests permission: {}\n", permission_tool_name(request));
+    for line in permission_detail_lines(request) {
+        prompt.push_str(&format!("  {line}\n"));
     }
     for (index, option) in request.options.iter().enumerate() {
-        prompt.push_str(&format!(
-            "  {}) {}\n",
-            index + 1,
-            sanitize_terminal_text(&option.name, PROMPT_FIELD_MAX_CHARS)
-        ));
+        prompt.push_str(&format!("  {}) {}\n", index + 1, permission_option_label(option)));
     }
     prompt.push_str(&format!("Choose 1-{} (anything else rejects): ", request.options.len()));
     prompt

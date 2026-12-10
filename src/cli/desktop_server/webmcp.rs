@@ -107,14 +107,9 @@ pub(super) async fn start_session(
     resume: Option<ResumeSession>,
 ) -> Result<()> {
     let config = active_agent_config(context).await;
-    // External ACP agents run their own loop in line mode; the desktop host
-    // drives the unified runloop, which cannot serve them. Refuse before any
-    // host thread or archive state is set up.
-    if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
-        anyhow::bail!(
-            "VT Code Desktop does not support the external ACP agent `{preset}` yet; pick another provider, or run `vtcode --provider {preset}` in a terminal."
-        );
-    }
+    // External ACP agents run their own loop; the host session drives it in
+    // place of the unified runloop.
+    let external_preset = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider);
     let vtcode_ui::tui::app::HostSession { session, input, commands } = new_host_session();
     let stop = stop_requests::new_stop_handle_slot();
     let (command_sender, command_receiver) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
@@ -139,6 +134,18 @@ pub(super) async fn start_session(
     let planning_entry_source = session_options::planning_source(&options, context.startup.planning_entry_source);
     let stop_for_runloop = stop.clone();
     let runtime_task = tokio::spawn(async move {
+        if let Some(preset) = external_preset {
+            return crate::external_acp::run_external_acp_desktop_session(
+                preset,
+                &config,
+                Some(&vt_config),
+                resume,
+                session,
+                event_sender,
+                stop_for_runloop,
+            )
+            .await;
+        }
         run_single_agent_loop_unified_with_host(
             &config,
             Some(vt_config),

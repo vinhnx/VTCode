@@ -1,0 +1,138 @@
+#![cfg(unix)]
+#![allow(
+    missing_docs,
+    clippy::expect_used,
+    reason = "Intentional compatibility, platform, test, or API-shape suppression."
+)]
+//! The inline TUI driving an external ACP agent in a real terminal: the
+//! built `vtcode` binary runs `--provider antigravity` against the scripted
+//! fake agent under a pseudo-terminal. No vendor binary or credentials.
+
+use std::path::Path;
+use std::process::Command;
+
+/// Drives the TUI in a PTY: wait for the session banner, submit a prompt,
+/// wait for the permission overlay, move from the preselected rejection up
+/// to "Allow", confirm, wait for the reply, then `/exit`. Prints a JSON
+/// summary; writes the escape-stripped screen stream to the output path.
+const DRIVER: &str = r#"
+import json, os, pty, fcntl, termios, struct, select, sys, time, signal, re
+binary, config, workspace, home, out = sys.argv[1:6]
+pid, fd = pty.fork()
+if pid == 0:
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 110, 0, 0))
+    env = {'PATH': os.environ['PATH'], 'TERM': 'xterm-256color', 'HOME': home, 'VTCODE_CONFIG': home, 'USER': 'test'}
+    os.chdir(workspace)
+    os.execve(binary, [binary, '--config', config, '--provider', 'antigravity', '--workspace', workspace], env)
+data = bytearray()
+def pump(seconds, until=None):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if select.select([fd], [], [], 0.05)[0]:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                return False
+            if not chunk:
+                return False
+            data.extend(chunk)
+            if b'\x1b[6n' in chunk:
+                os.write(fd, b'\x1b[1;1R')
+            if until is not None and until in data:
+                return True
+    return False
+def plain():
+    text = re.sub(rb'\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\x1b[=>78]', b'\n', bytes(data))
+    return text.decode('utf-8', 'replace')
+steps = {}
+steps['session'] = pump(30, b'fake-session-1')
+os.write(fd, b'create notes')
+pump(1)
+os.write(fd, b'\r')
+steps['overlay'] = pump(20, b'Antigravity permission')
+pump(1)
+os.write(fd, b'\x1b[A')
+pump(0.5)
+os.write(fd, b'\r')
+steps['reply'] = pump(20, b'done')
+pump(1)
+os.write(fd, b'/exit')
+pump(0.5)
+os.write(fd, b'\r')
+exited = False
+end = time.monotonic() + 15
+while time.monotonic() < end:
+    pump(0.2)
+    finished, status = os.waitpid(pid, os.WNOHANG)
+    if finished:
+        exited = True
+        break
+if not exited:
+    os.kill(pid, signal.SIGKILL)
+    _, status = os.waitpid(pid, 0)
+os.close(fd)
+open(out, 'w').write(plain())
+print(json.dumps({'steps': steps, 'exited': exited, 'code': os.waitstatus_to_exitcode(status)}))
+"#;
+
+fn python_available() -> bool {
+    Command::new("python3")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+#[test]
+fn external_acp_tui_streams_a_turn_and_answers_the_permission_overlay() {
+    if !python_available() {
+        eprintln!("python3 not available, skipping the external ACP TUI test");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let home = scratch.path().join("home");
+    let workspace = scratch.path().join("workspace");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(workspace.join(".vtcode")).expect("workspace");
+    std::fs::write(workspace.join(".vtcode/.keep"), "").expect("workspace marker");
+    let fake_agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/acp_external/fake_agent.py");
+    let config = scratch.path().join("vtcode.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[agent]\nprovider = \"antigravity\"\n\n[agent.external_acp]\ncommand = \"python3\"\nargs = [\"-I\", {:?}]\n",
+            fake_agent.to_string_lossy()
+        ),
+    )
+    .expect("config");
+    let screen = scratch.path().join("screen.txt");
+
+    let output = Command::new("python3")
+        .args(["-I", "-c", DRIVER])
+        .arg(env!("CARGO_BIN_EXE_vtcode"))
+        .arg(&config)
+        .arg(&workspace)
+        .arg(&home)
+        .arg(&screen)
+        .output()
+        .expect("run the PTY driver");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "driver failed: {stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    let summary: serde_json::Value = serde_json::from_str(stdout.trim()).expect("driver summary");
+    let screen = std::fs::read_to_string(&screen).expect("screen capture");
+    for step in ["session", "overlay", "reply"] {
+        assert_eq!(summary["steps"][step], true, "step {step} did not happen:\n{screen}");
+    }
+    assert_eq!(summary["exited"], true, "/exit ends the session:\n{screen}");
+    assert_eq!(summary["code"], 0, "{screen}");
+
+    // The overlay carries the agent's own labels, and the answer reached the
+    // agent: it reports `created` only for the allow option.
+    let position = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("missing {needle:?}:\n{screen}"));
+    let banner = position("fake-session-1");
+    let overlay = position("Antigravity permission");
+    assert!(screen.contains("Allow") && screen.contains("Deny"), "{screen}");
+    let created = position("created");
+    let reply = screen.get(created..).and_then(|rest| rest.find("done"));
+    assert!(banner < overlay && overlay < created && reply.is_some(), "{screen}");
+    assert!(!screen.contains("denied"), "the allow answer must not reach the agent as a rejection:\n{screen}");
+}

@@ -1,4 +1,5 @@
 use super::*;
+use serial_test::serial;
 
 fn unauthenticated_startup_context(workspace: &Path) -> StartupContext {
     let mut startup = test_startup_context(workspace);
@@ -134,20 +135,64 @@ async fn credential_setup_command_matches_provider_auth_route() {
     }
 }
 
-#[tokio::test]
-async fn start_session_refuses_external_acp_presets_before_installing_a_runtime() {
-    let directory = tempfile::tempdir().expect("workspace");
-    let workspace = directory.path().to_path_buf();
-    let mut startup = test_startup_context(&workspace);
-    startup.agent_config.provider = "Copilot-CLI".to_string();
-    let (context, _) = test_service_context(startup, workspace);
-    context.state.lock().await.initialized = true;
+#[test]
+#[serial]
+fn start_session_runs_external_acp_presets_on_the_host_session() {
+    let python = std::process::Command::new("python3")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !python {
+        eprintln!("python3 not available, skipping the desktop external ACP test");
+        return;
+    }
+    block_on_with_desktop_stack(async {
+        let sessions = IsolatedSessionStore::new();
+        let directory = tempfile::tempdir().expect("workspace");
+        let workspace = directory.path().to_path_buf();
+        let mut startup = test_startup_context(&workspace);
+        startup.agent_config.provider = "Antigravity".to_string();
+        let fake_agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/acp_external/fake_agent.py");
+        startup.config.agent.external_acp.command = Some("python3".to_string());
+        startup.config.agent.external_acp.args =
+            Some(vec!["-I".to_string(), fake_agent.to_string_lossy().into_owned()]);
+        let (context, mut notifications) = test_service_context(startup, workspace);
+        context.state.lock().await.initialized = true;
 
-    let error = start_session(&context, "external-acp-refused".into(), None)
+        start_session(&context, "external-acp-desktop".into(), None)
+            .await
+            .expect("a preset runs on the desktop host");
+        assert!(context.state.lock().await.runtime.is_some(), "the host runtime is installed");
+        // The agent's session opens on the live stream the desktop renders.
+        let thread_id = timeout(Duration::from_secs(30), async {
+            loop {
+                let notification = notifications.recv().await.expect("service remains connected");
+                if notification.method != protocol::method::THREAD_EVENT {
+                    continue;
+                }
+                let event: ThreadEventNotification = serde_json::from_value(notification.params).expect("thread event");
+                if let vtcode_core::exec::events::ThreadEvent::ThreadStarted(started) = event.event.event() {
+                    return started.thread_id.clone();
+                }
+            }
+        })
         .await
-        .expect_err("a preset provider cannot drive the desktop runloop");
-    let message = error.to_string();
-    assert!(message.contains("external ACP agent `copilot-cli`"), "{message}");
-    assert!(message.contains("vtcode --provider copilot-cli"), "{message}");
-    assert!(context.state.lock().await.runtime.is_none(), "no host runtime is installed");
+        .expect("the external agent session starts");
+        assert_eq!(thread_id, "fake-session-1");
+        timeout(Duration::from_secs(30), shutdown_current_session(&context, true))
+            .await
+            .expect("shutdown completes")
+            .expect("shutdown succeeds");
+        // The archive takes the id the desktop named the session with, so
+        // the desktop can list and reopen it.
+        let archive = sessions.path().join("external-acp-desktop.json");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !archive.exists() {
+            assert!(Instant::now() < deadline, "no archive at {}", archive.display());
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let snapshot: Value =
+            serde_json::from_slice(&std::fs::read(&archive).expect("archive")).expect("archive parses");
+        assert_eq!(snapshot["metadata"]["external_thread_id"], "fake-session-1", "{snapshot}");
+    });
 }

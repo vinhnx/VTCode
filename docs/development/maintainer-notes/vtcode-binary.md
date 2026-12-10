@@ -62,5 +62,11 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 - `session/prompt` and `session/load` replies race the router queue; the client awaits `AcpConnection::barrier` before
   returning them. Keep that barrier inside any new call whose reply follows streamed updates.
 - Every entry point that would run the unified runloop must route or refuse presets: `agents.rs` selects
-  `EitherRuntime::ExternalAcp`, `ask` routes to the runtime, and `exec`, `analyze`, `--auto` and desktop
-  `start_session` refuse. Codex differs: it is also an OpenAI backend, so the unified runloop serves it.
+  `EitherRuntime::ExternalAcp`, `ask` routes to the runtime, desktop `start_session` runs
+  `run_external_acp_desktop_session`, and `exec`, `analyze` and `--auto` refuse. Codex differs: it is also an OpenAI
+  backend, so the unified runloop serves it.
+- `runtime/host/` is the TUI and desktop surface; line mode (`runtime/mod.rs`) is the no-terminal fallback. The runtime
+  never writes to the terminal itself: turns report through `TurnObserver`, launch notices ride on
+  `AgentSession::launch_notices`, and permission questions go through `PermissionPrompter` (console or host). Inline
+  `InlineEvent::Interrupt` is ignored by the host because the shell callback already recorded it in `CtrlCState`;
+  handling both would count one Ctrl+C twice and abandon the turn.

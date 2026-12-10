@@ -519,10 +519,29 @@ Installed with `npm install -g @google/gemini-cli@0.73.0`; its optional native i
 | 3 `copilot-cli` | Done | Real Copilot CLI 1.0.124: ask and REPL |
 | 3 `gemini-cli` | Deferred | fs proxy built (`fs_proxy.rs`, fake-agent process tests); blocked on a real `gemini` smoke test |
 | 3 `claude-code`, `pi`, `codex-acp` | Deferred | Adapters not installed; Pi below the 0.99 floor |
-| 4 TUI / desktop | Not started | Presets run in line mode, as the Codex sidecar does; the desktop app refuses them |
+| 4 TUI / desktop | Done | `runtime/host/`: inline TUI on a terminal, desktop host session; see §15.1 |
 | 5 docs | Done | `docs/acp/external-agents.md` |
 
-Not supported yet: `vtcode exec`, `vtcode analyze`, `--auto` and VT Code Desktop refuse presets with guidance.
+Not supported yet: `vtcode exec`, `vtcode analyze` and `--auto` refuse presets with guidance.
+
+### 15.1 Phase 4 notes (2026-12-10)
+
+- One driver (`src/external_acp/runtime/host/`) serves both surfaces through `initialize_session_shell`: the TUI on a
+  terminal, and the desktop `HostSession` (live event sender plus stop slot) from `start_session`. Line mode remains
+  for `ask` and sessions without a terminal.
+- Events go straight to the desktop `LiveEventSender` instead of `HarnessEventEmitter`: the emitter is private to the
+  unified runloop and adds canonical persistence the external runtime does not own. The host adds `ThreadStarted`,
+  `TurnStarted`, a terminal `TurnCompleted`/`TurnFailed` for every submission (local `/help` included, so the desktop
+  never waits on a turn) and `ThreadCompleted`.
+- Permission overlay: `allow_once` maps to `ToolApproval(true)`, `allow_always` to `ToolApprovalSession`,
+  `reject_once` to `ToolApprovalDenyOnce`, `reject_always` to `ToolApproval(false)`; the first option of each kind is
+  offered with the agent's label, the default row is a rejection, and unknown kinds are not offered. The desktop
+  infers an approval interaction from these selections.
+- Stops: the TUI callback and the desktop stop slot both set `CtrlCState`; the host turns each request into one
+  interrupt for `run_turn` (cancel, then abandon). Exit cancels the turn and abandons it after 2 s.
+- Tests: `host/tests.rs` drives the fake agent through a desktop host session (painted transcript, overlay, live event
+  order, stop); `tests/external_acp_tui_e2e.rs` runs the built binary in a PTY and answers the overlay; the desktop
+  server test boots a preset from `start_session`.
 
 MCP forwarding is declined, not pending. A forwarded stdio server would be launched by the vendor agent, outside VT
 Code's per-server sandbox overrides, tool policy and workspace-trust gate. A forwarded HTTP server would need VT Code
