@@ -146,7 +146,7 @@ nix = { workspace = true, features = ["user", "signal", "poll", "term"] }
 xattr = "1.6"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }
 
 [[example]]
 name = "dialoguer_example"
