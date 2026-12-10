@@ -691,6 +691,68 @@ mod tests {
         ));
     }
 
+    /// Regression (session 20261202T043557Z): a submission that arrives while
+    /// a `request_user_input` wizard waits must not be lost or treated as the
+    /// answer. It is deferred, the wizard answer wins the wait, and the
+    /// deferred submission replays as the next input after the overlay
+    /// closes — asymmetric texts ("queued text" vs "wizard answer") pin both
+    /// directions of the handoff.
+    #[tokio::test]
+    async fn wizard_wait_defers_early_submission_until_the_answer() {
+        use super::super::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
+        use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode, WizardStep};
+
+        let mut host = new_host_session();
+        let queued = SubmittedInput::new("the chart are too complex", Vec::new());
+        host.input.send(InlineEvent::Submit(queued.clone())).expect("queued submission");
+        host.input
+            .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(vec![
+                InlineListSelection::RequestUserInputAnswer {
+                    question_id: "diagram_style".to_string(),
+                    selected: vec!["Mindmap".to_string()],
+                    other: Some("chart too complex".to_string()),
+                },
+            ]))))
+            .expect("wizard answer");
+        let step = WizardStep {
+            multi_select: false,
+            title: "Diagram".into(),
+            question: "Which style?".into(),
+            items: Vec::new(),
+            completed: false,
+            answer: None,
+            allow_freeform: true,
+            freeform_label: Some("Custom note".into()),
+            freeform_placeholder: None,
+            mask_input: false,
+            freeform_default: None,
+        };
+        let handle = host.session.handle.clone();
+        let result = show_wizard_modal_and_wait(
+            &handle,
+            &mut host.session,
+            "Diagram".into(),
+            vec![step],
+            0,
+            None,
+            WizardModalMode::MultiStep,
+            &Arc::new(CtrlCState::new()),
+            &Arc::new(Notify::new()),
+        )
+        .await
+        .expect("wizard result");
+
+        assert!(
+            matches!(result, WizardModalOutcome::Submitted(selections) if selections.len() == 1),
+            "the wizard answer must win the wait",
+        );
+        assert!(
+            matches!(host.session.next_event().await, Some(InlineEvent::Submit(input)) if input == queued),
+            "the deferred submission must replay after the wizard closes",
+        );
+        assert!(!handle.has_deferred_event());
+    }
+
     #[test]
     fn attention_events_use_sanitized_titles_without_prompt_contents() {
         use vtcode_ui::tui::app::ListOverlayRequest;

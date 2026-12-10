@@ -218,6 +218,117 @@ fn wizard_notes_paste_appends_to_custom_note_editor() {
 }
 
 #[test]
+fn wizard_typed_text_submits_as_freeform_note_with_highlighted_answer() {
+    // Session-level funnel check (both key funnels share WizardModalState):
+    // typing while the cursor sits on a regular option must start the notes
+    // editor instead of dying behind the modal, and Enter must submit the
+    // highlighted answer carrying the typed text as `other`.
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.handle_command(InlineCommand::ShowOverlay {
+        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
+            title: "Diagram".to_string(),
+            steps: vec![request_user_input_step("diagram_style", "Mindmap")],
+            current_step: 0,
+            search: None,
+            mode: WizardModalMode::MultiStep,
+        })),
+    });
+    assert!(session.wizard_overlay().is_some());
+
+    // Core-funnel twin of the app-funnel shortcut gate: bound composer
+    // actions that emit Submit (Ctrl+M → OpenModelPicker) are consumed while
+    // the wizard owns input, in both funnels.
+    let ctrl_m = session.process_key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::CONTROL));
+    assert!(ctrl_m.is_none(), "Ctrl+M must not emit during the wizard, got {ctrl_m:?}");
+    assert!(session.wizard_overlay().is_some(), "Ctrl+M must not disturb the wizard");
+
+    for ch in "chart too complex".chars() {
+        let event = session.process_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        assert!(event.is_none(), "typing into the wizard must not emit composer events, got {event:?}");
+    }
+    let wizard = session.wizard_overlay().expect("wizard open while typing");
+    let step = &wizard.steps[wizard.current_step];
+    assert!(step.notes_active, "typing must activate the notes editor");
+    assert_eq!(step.notes, "chart too complex");
+
+    let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    match submit {
+        Some(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(selections)))) => {
+            assert_eq!(selections.len(), 1);
+            match &selections[0] {
+                InlineListSelection::RequestUserInputAnswer { question_id, selected, other } => {
+                    assert_eq!(question_id, "diagram_style");
+                    assert_eq!(selected, &vec!["Mindmap".to_string()]);
+                    assert_eq!(other.as_deref(), Some("chart too complex"));
+                }
+                other => panic!("unexpected selection: {other:?}"),
+            }
+        }
+        other => panic!("expected wizard submission, got {other:?}"),
+    }
+    assert!(session.wizard_overlay().is_none(), "wizard closes after submission");
+}
+
+#[test]
+fn wizard_shows_queued_input_waiting_for_this_turn() {
+    // A message queued before the picker opened dispatches only after the
+    // current turn ends, but the turn blocks in the picker. The wizard must
+    // surface that queued text is waiting (and that typing here answers now),
+    // otherwise the queued answer looks ignored and the picker looks stuck.
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.push_queued_input("the chart are too complex".to_string());
+    session.handle_command(InlineCommand::ShowOverlay {
+        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
+            title: "Diagram".to_string(),
+            steps: vec![request_user_input_step("diagram_style", "Mindmap")],
+            current_step: 0,
+            search: None,
+            mode: WizardModalMode::MultiStep,
+        })),
+    });
+    assert!(session.wizard_overlay().is_some());
+
+    // Tall frame: at fixture height the modal layout squeezes the info chunk.
+    let rendered = rendered_session_lines(&mut session, 40).join("\n");
+    // Pin the wizard's own hint line, not the transcript queue overlay (which
+    // also contains the text): without the hint the picker still looks stuck.
+    assert!(
+        rendered.contains("↳ queued: the chart are too complex — runs after this turn; type here to answer now"),
+        "wizard must surface its queued-input hint, frame:\n{rendered}"
+    );
+    assert_frame_snapshot!("wizard_queued_input_frame", rendered);
+
+    // The queue itself is untouched: answering the picker must not consume it.
+    assert_eq!(session.queued_inputs, vec!["the chart are too complex".to_string()]);
+}
+
+#[test]
+fn wizard_queued_hint_neutralizes_terminal_controls() {
+    // Queued entries can arrive over host sync, so the hint preview must not
+    // carry raw escape/bidi controls into the modal's instruction lines.
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.push_queued_input("\u{1b}[31m\u{202e}red\u{7}".to_string());
+    session.handle_command(InlineCommand::ShowOverlay {
+        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
+            title: "Diagram".to_string(),
+            steps: vec![request_user_input_step("diagram_style", "Mindmap")],
+            current_step: 0,
+            search: None,
+            mode: WizardModalMode::MultiStep,
+        })),
+    });
+
+    let hint = session
+        .wizard_overlay()
+        .and_then(|wizard| wizard.queued_hint.clone())
+        .expect("queued hint present");
+    assert!(!hint.contains('\u{1b}'), "hint must not carry ESC: {hint:?}");
+    assert!(!hint.contains('\u{202e}'), "hint must not carry bidi override: {hint:?}");
+    assert!(hint.contains('\u{fffd}'), "controls must be neutralized visibly: {hint:?}");
+    assert!(hint.contains("red"), "printable text survives sanitization: {hint:?}");
+}
+
+#[test]
 fn wizard_masked_typing_and_paste_stay_out_of_both_render_paths() {
     for inline in [true, false] {
         let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);

@@ -197,8 +197,9 @@ impl Session {
     }
 
     fn activate_wizard_overlay(&mut self, request: WizardOverlayRequest) {
-        let wizard =
+        let mut wizard =
             WizardModalState::new(request.title, request.steps, request.current_step, request.search, request.mode);
+        wizard.queued_hint = Self::queued_hint_line(&self.queued_inputs);
         self.active_overlay = Some(ActiveOverlay::Wizard(Box::new(wizard)));
         self.input_enabled = false;
         self.cursor_visible = false;

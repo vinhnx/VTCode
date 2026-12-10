@@ -33,6 +33,10 @@ pub struct WizardModalState {
     pub(crate) current_step: usize,
     pub(crate) search: Option<ModalSearchState>,
     pub(crate) mode: WizardModalMode,
+    /// Session-owned queued-input hint, synced whenever the queue changes
+    /// while this wizard is active. Surfacing it here keeps a message queued
+    /// before the picker opened from looking ignored while the picker waits.
+    pub(crate) queued_hint: Option<String>,
 }
 
 /// State for a single wizard step

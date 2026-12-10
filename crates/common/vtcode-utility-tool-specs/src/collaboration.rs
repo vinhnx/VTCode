@@ -230,6 +230,7 @@ pub fn request_user_input_parameters() -> Value {
                         },
                         "header": {
                             "type": "string",
+                            "maxLength": 12,
                             "description": "Short header label shown in the UI (12 or fewer chars)."
                         },
                         "question": {
@@ -448,5 +449,9 @@ mod tests {
             schema["properties"]["questions"]["items"]["properties"]["options"]["items"]["properties"]["description"]["type"],
             json!("string")
         );
+        // The runtime validator rejects headers over 12 chars; the schema
+        // must state the bound machine-readably so models do not spend a
+        // turn on a picker that validation refuses before it can render.
+        assert_eq!(schema["properties"]["questions"]["items"]["properties"]["header"]["maxLength"], json!(12));
     }
 }

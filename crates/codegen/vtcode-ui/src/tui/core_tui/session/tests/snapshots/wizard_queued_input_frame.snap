@@ -1,0 +1,44 @@
+---
+source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/wizard.rs
+expression: rendered
+---
+> VT Code (VERSION)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ↳ [1/1] the chart are too complex
+ ⌥ + ↑ edit
+Diagram
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Question 1/1 (1 unanswered)
+Select diagram_style
+type to add notes | enter to submit answer
+esc to interrupt
+↳ queued: the chart are too complex — runs after this turn; type here to answer now
+┃ 1. (*) Mindmap
+  Option
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+Action required

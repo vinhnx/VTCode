@@ -158,6 +158,59 @@ fn secure_prompt_modal_consumes_composer_shortcuts() {
     assert!(session.has_active_overlay(), "modal should remain open when Tab is pressed");
 }
 #[test]
+fn wizard_consumes_composer_submit_shortcuts() {
+    use crate::tui::core_tui::app::types::{InlineListItem, InlineListSelection, WizardOverlayRequest, WizardStep};
+
+    let mut session = build_session();
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Diagram".to_string(),
+        steps: vec![WizardStep {
+            multi_select: false,
+            title: "Diagram".to_string(),
+            question: "Which style?".to_string(),
+            items: vec![InlineListItem {
+                title: "Mindmap".to_string(),
+                subtitle: None,
+                badge: None,
+                indent: 0,
+                selection: Some(InlineListSelection::RequestUserInputAnswer {
+                    question_id: "diagram_style".to_string(),
+                    selected: vec!["Mindmap".to_string()],
+                    other: None,
+                }),
+                search_value: Some("Mindmap".to_string()),
+                ..Default::default()
+            }],
+            completed: false,
+            answer: None,
+            allow_freeform: true,
+            freeform_label: Some("Custom note".to_string()),
+            freeform_placeholder: Some("Type your response...".to_string()),
+            mask_input: false,
+            freeform_default: None,
+        }],
+        current_step: 0,
+        search: None,
+        mode: crate::tui::core_tui::app::types::WizardModalMode::MultiStep,
+    }));
+    assert!(session.wizard_overlay().is_some(), "wizard should be open");
+
+    // Composer shortcuts that emit Submit(...) would be deferred invisibly by
+    // the overlay wait (replayed only after the answer) or leak past the
+    // picker entirely. While a wizard owns input they must be consumed.
+    for (code, modifiers, name) in [
+        (KeyCode::Char('m'), KeyModifiers::CONTROL, "Ctrl+M /model"),
+        (KeyCode::Char('l'), KeyModifiers::CONTROL, "Ctrl+L /clear"),
+        (KeyCode::Char('o'), KeyModifiers::CONTROL, "Ctrl+O /copy"),
+        (KeyCode::Char('s'), KeyModifiers::ALT, "Alt+S /subprocesses"),
+    ] {
+        let event = session.process_key(KeyEvent::new(code, modifiers));
+        assert!(event.is_none(), "{name} must not emit during wizard, got {event:?}");
+        assert!(session.wizard_overlay().is_some(), "{name} must not disturb the wizard");
+    }
+}
+
+#[test]
 fn modified_enter_preserves_command_drafts_and_literal_backslashes() {
     for running in [false, true] {
         for modifiers in [KeyModifiers::SHIFT, KeyModifiers::ALT] {

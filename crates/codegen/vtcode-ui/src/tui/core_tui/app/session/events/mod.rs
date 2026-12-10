@@ -531,11 +531,18 @@ fn process_key_with_clipboard_readers(
             }
             None
         }
-        KeyCode::Char('m') | KeyCode::Char('M') if has_control && !has_alt && !has_command => {
+        // Composer submit shortcuts are consumed while an overlay owns input:
+        // a Submit emitted here would be deferred invisibly by the overlay
+        // wait and replayed only after the prompt is answered.
+        KeyCode::Char('m') | KeyCode::Char('M')
+            if has_control && !has_alt && !has_command && !session.has_active_overlay() =>
+        {
             session.mark_dirty();
             Some(InlineEvent::Submit("/model".into()))
         }
-        KeyCode::Char('s') | KeyCode::Char('S') if has_alt && !has_control && !has_command => {
+        KeyCode::Char('s') | KeyCode::Char('S')
+            if has_alt && !has_control && !has_command && !session.has_active_overlay() =>
+        {
             session.mark_dirty();
             Some(InlineEvent::Submit("/subprocesses".into()))
         }
@@ -608,7 +615,7 @@ fn process_key_with_clipboard_readers(
             session.mark_dirty();
             None
         }
-        KeyCode::Char('l') | KeyCode::Char('L') if has_control => {
+        KeyCode::Char('l') | KeyCode::Char('L') if has_control && !session.has_active_overlay() => {
             session.mark_dirty();
             Some(InlineEvent::Submit("/clear".into()))
         }
@@ -778,7 +785,9 @@ fn process_key_with_clipboard_readers(
             }
             None
         }
-        KeyCode::Char('o') | KeyCode::Char('O') if has_control && !has_alt && !has_command => {
+        KeyCode::Char('o') | KeyCode::Char('O')
+            if has_control && !has_alt && !has_command && !session.has_active_overlay() =>
+        {
             // Ctrl+O: Copy last agent response as markdown to clipboard
             session.mark_dirty();
             Some(InlineEvent::Submit("/copy".into()))

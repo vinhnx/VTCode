@@ -18,8 +18,39 @@ pub(crate) struct QueueOverlay {
 const MAX_QUEUED_INPUTS: usize = 256;
 
 impl Session {
+    /// One-line hint shown inside an active wizard when composer input is
+    /// already queued behind the running turn. The queued text dispatches
+    /// only after the turn ends, but the turn blocks in the wizard — without
+    /// this line the queued answer looks ignored and the picker looks stuck.
+    /// Typing in the wizard is the way to answer now; the queue is untouched.
+    pub(crate) fn queued_hint_line(queued_inputs: &[String]) -> Option<String> {
+        const PREVIEW_WIDTH: usize = 72;
+        let first = queued_inputs.first()?;
+        let flattened = first.replace(['\r', '\n'], " ⏎ ");
+        // Queued entries can arrive over host sync (desktop/webmcp), not only
+        // from local typing: neutralize terminal controls/bidi and bound the
+        // preview before it reaches the modal's instruction lines.
+        let preview = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, PREVIEW_WIDTH);
+        let count = queued_inputs.len();
+        if count == 1 {
+            Some(format!("↳ queued: {preview} — runs after this turn; type here to answer now"))
+        } else {
+            Some(format!(
+                "↳ {count} queued messages — first: {preview} — run after this turn; type here to answer now"
+            ))
+        }
+    }
+
+    fn sync_wizard_queued_hint(&mut self) {
+        let hint = Self::queued_hint_line(&self.queued_inputs);
+        if let Some(wizard) = self.wizard_overlay_mut() {
+            wizard.queued_hint = hint;
+        }
+    }
+
     pub(crate) fn set_queued_inputs_entries(&mut self, entries: Vec<String>) {
         self.queued_inputs = entries;
+        self.sync_wizard_queued_hint();
         self.invalidate_queue_overlay();
     }
 
@@ -33,12 +64,14 @@ impl Session {
         while self.queued_inputs.len() > MAX_QUEUED_INPUTS {
             self.queued_inputs.remove(0);
         }
+        self.sync_wizard_queued_hint();
         self.invalidate_queue_overlay();
     }
 
     pub(crate) fn pop_latest_queued_input(&mut self) -> Option<String> {
         let result = self.queued_inputs.pop();
         if result.is_some() {
+            self.sync_wizard_queued_hint();
             self.invalidate_queue_overlay();
         }
         result

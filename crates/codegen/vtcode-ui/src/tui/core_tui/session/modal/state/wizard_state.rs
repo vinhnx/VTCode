@@ -92,6 +92,7 @@ impl WizardModalState {
             current_step: clamped_step,
             search: search.map(ModalSearchState::from),
             mode,
+            queued_hint: None,
         }
     }
 
@@ -592,12 +593,14 @@ impl WizardModalState {
             None => return Vec::new(),
         };
         if step.multi_select && !step.notes_active {
-            return vec!["space to toggle | enter to continue | type to add notes | esc to cancel".to_string()];
+            let mut lines = vec!["space to toggle | enter to continue | type to add notes | esc to cancel".to_string()];
+            self.push_queued_hint(&mut lines);
+            return lines;
         }
         let custom_note_selected = self.current_step_requires_custom_note_input();
 
         if self.notes_active() {
-            if custom_note_selected {
+            let mut lines = if custom_note_selected {
                 vec![if self.current_step_has_freeform_default() {
                     "type custom note | enter to submit or accept default | esc to clear".to_string()
                 } else {
@@ -605,7 +608,9 @@ impl WizardModalState {
                 }]
             } else {
                 vec!["tab or esc to clear notes | enter to submit answer".to_string()]
-            }
+            };
+            self.push_queued_hint(&mut lines);
+            lines
         } else {
             let mut lines = Vec::new();
             if custom_note_selected {
@@ -624,7 +629,14 @@ impl WizardModalState {
             } else {
                 lines.push("esc to interrupt".to_string());
             }
+            self.push_queued_hint(&mut lines);
             lines
+        }
+    }
+
+    fn push_queued_hint(&self, lines: &mut Vec<String>) {
+        if let Some(hint) = &self.queued_hint {
+            lines.push(hint.clone());
         }
     }
 

@@ -351,7 +351,9 @@ When a task is already running, VT Code keeps the active turn alive and queues f
   completes. Queued attachments stay with their message and dispatch alone. If the turn ends before the queue drains,
   the message simply runs at the next turn boundary — nothing is lost. Because queueing goes through the MPSC FIFO plus
   the runloop's drain-then-`flush_sync`, rapid Enters keep FIFO order with one consistent overlay snapshot and avoids racing
-  a mid-turn injection.
+  a mid-turn injection. Queued text queued before a question picker opens does not answer the picker — the
+  picker shows it in its instruction lines (`↳ queued: …`) and typing in the picker answers immediately; the
+  queued message still runs as its own turn after this one.
   Harness-generated continuations (tracker/plan auto-continue, recoverable blocked-end resume, background
   completion, verification recovery) stay quiet and never echo their full internal prompt.
 - Set `ui.busy_enter_behavior = "steer"` (via `/config` or `vtcode.toml`) to inject busy plain-Enter text into the

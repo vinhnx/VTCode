@@ -44,6 +44,11 @@ pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) 
             session.mark_dirty();
             Some(InlineEvent::ForceCancelPtySession)
         }
+        // Submit-emitting composer actions are consumed while an overlay owns
+        // input: the overlay wait would defer the submission invisibly and
+        // replay it only after the prompt is answered. (The unbound-key
+        // fallback arms in the app funnel carry the same gate.)
+        Action::OpenModelPicker | Action::ClearScreen if session.has_active_overlay() => None,
         Action::OpenModelPicker => {
             session.mark_dirty();
             Some(InlineEvent::Submit("/model".into()))
