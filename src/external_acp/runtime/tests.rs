@@ -189,13 +189,13 @@ fn env_value<'a>(plan: &'a LaunchPlan, name: &str) -> Option<&'a str> {
 #[test]
 fn external_acp_launch_plan_rejects_deferred_presets() {
     let error = LaunchPlan::resolve(
-        PresetSpec::for_id(ExternalAcpPresetId::ClaudeCode),
+        PresetSpec::for_id(ExternalAcpPresetId::CodexAcp),
         &AgentExternalAcpConfig::default(),
         Vec::new(),
     )
     .err()
     .expect("deferred preset");
-    assert!(error.to_string().contains("`claude-code` external agent is not available yet"), "{error}");
+    assert!(error.to_string().contains("`codex-acp` external agent is not available yet"), "{error}");
 }
 
 #[test]

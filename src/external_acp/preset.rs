@@ -8,7 +8,7 @@
 
 use std::ffi::{OsStr, OsString};
 
-use agent_client_protocol::v1::schema::{ClientCapabilities, FileSystemCapabilities};
+use agent_client_protocol::v1::schema::ClientCapabilities;
 use vtcode_commons::provider::ExternalAcpPresetId;
 
 /// Whether a preset may be selected yet.
@@ -28,9 +28,6 @@ pub(crate) struct PresetSpec {
     pub(crate) display_name: &'static str,
     pub(crate) default_command: &'static str,
     pub(crate) default_args: &'static [&'static str],
-    /// The agent routes file access through the client (`fs/*`), so VT Code
-    /// advertises the `fs` capability and serves the proxy.
-    pub(crate) fs_proxy: bool,
     /// Flag that enables the agent's own sandbox, when it has one.
     pub(crate) sandbox_flag: Option<&'static str>,
     /// Spawn-time reasoning-effort flag; changing effort requires a respawn.
@@ -96,7 +93,7 @@ const BASE_ENV_ALLOWLIST: &[&str] = &[
 
 const BASE_ENV_PREFIXES: &[&str] = &["LC_"];
 
-/// Google credentials for Gemini-backed agents. `GEMINI_API_KEY` switches the
+/// Google credentials for the Google-backed agent (Antigravity). `GEMINI_API_KEY` switches the
 /// agent from subscription quota to API billing; the runtime announces that.
 const GOOGLE_AGENT_ENV: &[&str] = &[
     "GEMINI_API_KEY",
@@ -107,34 +104,11 @@ const GOOGLE_AGENT_ENV: &[&str] = &[
     "GOOGLE_GENAI_USE_VERTEXAI",
 ];
 
-const GEMINI_CLI: PresetSpec = PresetSpec {
-    id: ExternalAcpPresetId::GeminiCli,
-    display_name: "Gemini CLI",
-    default_command: "gemini",
-    default_args: &["--acp"],
-    fs_proxy: true,
-    // `gemini --sandbox` (0.73.0) reads non-TTY stdin to EOF as a prompt
-    // before relaunching inside the sandbox, which consumes the ACP stream
-    // and never answers `initialize`. Its sandbox cannot be used over ACP.
-    sandbox_flag: None,
-    reasoning_effort_flag: None,
-    // `gemini --help` 0.73.0: `-m, --model`.
-    model_flag: Some("--model"),
-    http_mcp_isolation_flag: None,
-    env_passthrough: GOOGLE_AGENT_ENV,
-    env_passthrough_prefixes: &[],
-    login_hint: "run `gemini` interactively and complete sign-in",
-    status: PresetStatus::Deferred {
-        reason: "the Gemini CLI preset has not passed its smoke test against a real `gemini --acp`",
-    },
-};
-
 const ANTIGRAVITY: PresetSpec = PresetSpec {
     id: ExternalAcpPresetId::Antigravity,
     display_name: "Antigravity",
     default_command: "agy",
     default_args: &["acp"],
-    fs_proxy: false,
     sandbox_flag: Some("--sandbox"),
     reasoning_effort_flag: None,
     model_flag: None,
@@ -150,7 +124,6 @@ const COPILOT_CLI: PresetSpec = PresetSpec {
     display_name: "GitHub Copilot CLI",
     default_command: "copilot",
     default_args: &["--acp", "--stdio"],
-    fs_proxy: false,
     sandbox_flag: Some("--sandbox"),
     reasoning_effort_flag: Some("--reasoning-effort"),
     model_flag: Some("--model"),
@@ -161,48 +134,11 @@ const COPILOT_CLI: PresetSpec = PresetSpec {
     status: PresetStatus::Supported,
 };
 
-const CLAUDE_CODE: PresetSpec = PresetSpec {
-    id: ExternalAcpPresetId::ClaudeCode,
-    display_name: "Claude Code",
-    default_command: "claude-agent-acp",
-    default_args: &[],
-    fs_proxy: false,
-    sandbox_flag: None,
-    reasoning_effort_flag: None,
-    model_flag: None,
-    http_mcp_isolation_flag: None,
-    env_passthrough: &["CLAUDE_CODE_EXECUTABLE", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY"],
-    env_passthrough_prefixes: &[],
-    login_hint: "run `claude auth login`",
-    status: PresetStatus::Deferred {
-        reason: "the Claude Code preset has not passed its terms and smoke-test gate",
-    },
-};
-
-const PI: PresetSpec = PresetSpec {
-    id: ExternalAcpPresetId::Pi,
-    display_name: "Pi",
-    default_command: "pi-acp",
-    default_args: &[],
-    fs_proxy: false,
-    sandbox_flag: None,
-    reasoning_effort_flag: None,
-    model_flag: None,
-    http_mcp_isolation_flag: None,
-    env_passthrough: &[],
-    env_passthrough_prefixes: &[],
-    login_hint: "run `pi` interactively and configure a provider",
-    status: PresetStatus::Deferred {
-        reason: "the Pi preset needs `pi-acp` and `pi` >= 0.99.0 and has not passed its smoke test",
-    },
-};
-
 const CODEX_ACP: PresetSpec = PresetSpec {
     id: ExternalAcpPresetId::CodexAcp,
     display_name: "Codex (ACP adapter)",
     default_command: "codex-acp",
     default_args: &[],
-    fs_proxy: false,
     sandbox_flag: None,
     reasoning_effort_flag: None,
     model_flag: None,
@@ -211,7 +147,7 @@ const CODEX_ACP: PresetSpec = PresetSpec {
     env_passthrough_prefixes: &[],
     login_hint: "run `codex login`",
     status: PresetStatus::Deferred {
-        reason: "the codex-acp preset is optional and has not passed its parity check; use provider `codex`",
+        reason: "the codex-acp preset's adapter (`codex-acp` 0.16.0) fails `session/prompt` with rpc -32603 against `codex` 0.174.0",
     },
 };
 
@@ -220,11 +156,8 @@ impl PresetSpec {
     #[must_use]
     pub(crate) const fn for_id(id: ExternalAcpPresetId) -> &'static Self {
         match id {
-            ExternalAcpPresetId::GeminiCli => &GEMINI_CLI,
             ExternalAcpPresetId::Antigravity => &ANTIGRAVITY,
             ExternalAcpPresetId::CopilotCli => &COPILOT_CLI,
-            ExternalAcpPresetId::ClaudeCode => &CLAUDE_CODE,
-            ExternalAcpPresetId::Pi => &PI,
             ExternalAcpPresetId::CodexAcp => &CODEX_ACP,
         }
     }
@@ -242,14 +175,13 @@ impl PresetSpec {
         })
     }
 
-    /// Client capabilities advertised in `initialize`. Only the filesystem
-    /// proxy is ever advertised in v1; terminal, elicitation, plan and notice
-    /// support stay off until VT Code renders them.
+    /// Client capabilities advertised in `initialize`. None are advertised
+    /// in v1: filesystem, terminal, elicitation, plan and notice support stay
+    /// off until VT Code renders them (elicitation requests are declined, not
+    /// advertised for).
     #[must_use]
     pub(crate) fn client_capabilities(&self) -> ClientCapabilities {
-        ClientCapabilities::new().fs(FileSystemCapabilities::new()
-            .read_text_file(self.fs_proxy)
-            .write_text_file(self.fs_proxy))
+        ClientCapabilities::new()
     }
 
     /// Whether the child may inherit the environment variable `name`.

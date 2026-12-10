@@ -11,40 +11,24 @@ use std::fmt;
 /// Identity of an external ACP agent preset, keyed by its config provider id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExternalAcpPresetId {
-    /// Google Gemini CLI (`gemini --acp`).
-    GeminiCli,
     /// Google Antigravity CLI (`agy acp`).
     Antigravity,
     /// GitHub Copilot CLI (`copilot --acp --stdio`).
     CopilotCli,
-    /// Claude Code through the `claude-agent-acp` adapter.
-    ClaudeCode,
-    /// Pi through the community `pi-acp` adapter.
-    Pi,
     /// OpenAI Codex through the `codex-acp` adapter.
     CodexAcp,
 }
 
 impl ExternalAcpPresetId {
     /// Every preset, in documentation order.
-    pub const ALL: [Self; 6] = [
-        Self::GeminiCli,
-        Self::Antigravity,
-        Self::CopilotCli,
-        Self::ClaudeCode,
-        Self::Pi,
-        Self::CodexAcp,
-    ];
+    pub const ALL: [Self; 3] = [Self::Antigravity, Self::CopilotCli, Self::CodexAcp];
 
     /// The canonical config provider id.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::GeminiCli => "gemini-cli",
             Self::Antigravity => "antigravity",
             Self::CopilotCli => "copilot-cli",
-            Self::ClaudeCode => "claude-code",
-            Self::Pi => "pi",
             Self::CodexAcp => "codex-acp",
         }
     }

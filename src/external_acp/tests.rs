@@ -20,7 +20,6 @@ use vtcode_core::exec::events::{PermissionDecision, ThreadEvent, ThreadItemDetai
 use super::client::{ExternalAcpClient, SessionRoots};
 use super::connection::{AcpConnection, AgentLaunch, StdioConnection, spawn_agent};
 use super::events::SessionUpdateMapper;
-use super::fs_proxy::FsProxy;
 use super::permissions::{PermissionGate, PermissionVerdict, ResolvedPermission};
 use super::preset::PresetSpec;
 use super::router::{ClientHandler, spawn_router};
@@ -122,8 +121,7 @@ async fn start_session(handler: Arc<TestHandler>) -> (ExternalAcpClient, String)
     start_session_with(handler, ExternalAcpPresetId::Antigravity, cwd, &[]).await
 }
 
-/// Start a session for `preset` in `cwd`. The router gets a filesystem proxy
-/// over `cwd` exactly when the preset advertises one, as the runtime does.
+/// Start a session for `preset` in `cwd`.
 async fn start_session_with(
     handler: Arc<TestHandler>,
     preset: ExternalAcpPresetId,
@@ -134,8 +132,7 @@ async fn start_session_with(
     let connection: Arc<dyn AcpConnection> = connection;
     let gate = Arc::new(PermissionGate::default());
     let preset = PresetSpec::for_id(preset);
-    let fs = preset.fs_proxy.then(|| Arc::new(FsProxy::new([cwd]).expect("fs proxy")));
-    drop(spawn_router(incoming, Arc::clone(&connection), handler, Arc::clone(&gate), fs));
+    drop(spawn_router(incoming, Arc::clone(&connection), handler, Arc::clone(&gate)));
     let client = ExternalAcpClient::initialize(connection, preset, gate, DEADLINE)
         .await
         .expect("initialize");
@@ -324,7 +321,7 @@ async fn external_acp_process_prompt_returns_only_after_updates_the_reply_overto
     let connection: Arc<dyn AcpConnection> = connection;
     let gate = Arc::new(PermissionGate::default());
     let handler = Arc::new(SlowCountingHandler { updates: std::sync::atomic::AtomicUsize::new(0) });
-    drop(spawn_router(incoming, Arc::clone(&connection), handler.clone(), Arc::clone(&gate), None));
+    drop(spawn_router(incoming, Arc::clone(&connection), handler.clone(), Arc::clone(&gate)));
     let client =
         ExternalAcpClient::initialize(connection, PresetSpec::for_id(ExternalAcpPresetId::Antigravity), gate, DEADLINE)
             .await
@@ -375,40 +372,7 @@ async fn run_fs_script(preset: ExternalAcpPresetId, workspace: &Path, script: &V
 }
 
 #[tokio::test]
-async fn external_acp_process_fs_proxy_serves_contained_calls_and_refuses_escapes() {
-    if !python_available().await {
-        eprintln!("python3 not available, skipping external ACP process test");
-        return;
-    }
-    let scratch = tempfile::tempdir().expect("scratch");
-    let base = vtcode_commons::paths::canonicalize(scratch.path()).expect("canonical scratch");
-    let workspace = base.join("workspace");
-    std::fs::create_dir_all(&workspace).expect("workspace");
-    std::fs::write(workspace.join("notes.txt"), "alpha\nbeta\ngamma\n").expect("fixture");
-    let script = json!([
-        {"method": "fs/read_text_file", "path": "notes.txt", "line": 2, "limit": 1},
-        {"method": "fs/write_text_file", "path": "src/new.txt", "content": "fresh"},
-        {"method": "fs/write_text_file", "path": "../escape.txt", "content": "pwned"},
-        {"method": "fs/write_text_file", "path": ".git/hooks/pre-commit", "content": "pwned"},
-        {"method": "fs/read_text_file", "path": "src/new.txt"},
-    ]);
-
-    let reply = run_fs_script(ExternalAcpPresetId::GeminiCli, &workspace, &script).await;
-    assert_eq!(
-        reply,
-        "fs/read_text_file ok beta\n\n\
-         fs/write_text_file ok \n\
-         fs/write_text_file error -32603\n\
-         fs/write_text_file error -32603\n\
-         fs/read_text_file ok fresh\n"
-    );
-    assert_eq!(std::fs::read_to_string(workspace.join("src/new.txt")).expect("written"), "fresh");
-    assert!(!base.join("escape.txt").exists());
-    assert!(!workspace.join(".git").exists());
-}
-
-#[tokio::test]
-async fn external_acp_process_fs_calls_are_unadvertised_and_refused_without_the_proxy() {
+async fn external_acp_process_fs_calls_are_unadvertised_and_refused() {
     if !python_available().await {
         eprintln!("python3 not available, skipping external ACP process test");
         return;

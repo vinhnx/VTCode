@@ -71,7 +71,7 @@ fn start(
     let (tx, rx) = mpsc::unbounded_channel();
     let connection = Arc::new(ScriptedConnection::default());
     let gate = Arc::new(PermissionGate::default());
-    drop(spawn_router(rx, connection.clone(), handler, gate.clone(), None));
+    drop(spawn_router(rx, connection.clone(), handler, gate.clone()));
     (tx, connection, gate)
 }
 
@@ -149,6 +149,34 @@ async fn external_acp_router_rejects_unadvertised_methods_and_bad_params() {
             Sent::RespondError { id: json!(9), code: METHOD_NOT_FOUND },
             Sent::RespondError { id: json!(10), code: INVALID_PARAMS },
         ]
+    );
+}
+
+#[tokio::test]
+async fn external_acp_router_declines_unadvertised_elicitation() {
+    let handler = Arc::new(RecordingHandler::default());
+    let (tx, connection, _gate) = start(handler);
+    tx.send(
+        Incoming::Request {
+            id: json!(11),
+            method: "elicitation/create".into(),
+            params: json!({
+                "sessionId": "s1",
+                "message": "Which file?",
+                "requestedSchema": {"type": "object", "properties": {"path": {"type": "string"}}},
+            }),
+        }
+        .into(),
+    )
+    .expect("send");
+
+    let sent = wait_for_replies(&connection, 1).await;
+    assert_eq!(
+        sent,
+        [Sent::Respond {
+            id: json!(11),
+            result: json!({"action": "decline"}),
+        }]
     );
 }
 

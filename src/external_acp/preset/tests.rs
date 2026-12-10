@@ -16,12 +16,22 @@ fn external_acp_every_preset_id_has_a_matching_table_entry() {
 }
 
 #[test]
-fn external_acp_spike_verified_presets_are_supported_and_others_deferred() {
+fn external_acp_gated_presets_are_supported_and_codex_stays_deferred() {
     let supported: Vec<_> = ExternalAcpPresetId::ALL
         .into_iter()
         .filter(|id| PresetSpec::for_id(*id).status == PresetStatus::Supported)
         .collect();
     assert_eq!(supported, [ExternalAcpPresetId::Antigravity, ExternalAcpPresetId::CopilotCli]);
+    // The Codex adapter fails before the first turn ends (rpc -32603 on
+    // this machine). Claude Code and Pi have no presets: Anthropic bars
+    // subscription OAuth in third-party tools, and scope is AI providers'
+    // own harnesses only (plan §2.7).
+    assert_eq!(
+        PresetSpec::for_id(ExternalAcpPresetId::CodexAcp).status,
+        PresetStatus::Deferred {
+            reason: "the codex-acp preset's adapter (`codex-acp` 0.16.0) fails `session/prompt` with rpc -32603 against `codex` 0.174.0"
+        }
+    );
 }
 
 #[test]
@@ -100,21 +110,6 @@ fn external_acp_user_args_replace_defaults_and_win_over_derived_flags() {
 }
 
 #[test]
-fn external_acp_gemini_derives_model_but_never_effort() {
-    let gemini = PresetSpec::for_id(ExternalAcpPresetId::GeminiCli);
-    let derived = args(
-        gemini,
-        SpawnOptions {
-            model: Some("gemini-3-pro"),
-            reasoning_effort: Some("high"),
-            ..SpawnOptions::default()
-        },
-    );
-    assert_eq!(derived, ["--acp", "--model", "gemini-3-pro"]);
-    assert_eq!(args(gemini, SpawnOptions::default()), ["--acp"]);
-}
-
-#[test]
 fn external_acp_blank_model_and_effort_add_no_flags() {
     let copilot = PresetSpec::for_id(ExternalAcpPresetId::CopilotCli);
     let derived = args(
@@ -129,12 +124,11 @@ fn external_acp_blank_model_and_effort_add_no_flags() {
 }
 
 #[test]
-fn external_acp_only_gemini_advertises_the_filesystem_proxy() {
+fn external_acp_no_preset_advertises_client_capabilities() {
     for id in ExternalAcpPresetId::ALL {
         let caps = PresetSpec::for_id(id).client_capabilities();
-        let expected = id == ExternalAcpPresetId::GeminiCli;
-        assert_eq!(caps.fs.read_text_file, expected, "{id}");
-        assert_eq!(caps.fs.write_text_file, expected, "{id}");
+        assert!(!caps.fs.read_text_file, "{id} must not advertise fs reads");
+        assert!(!caps.fs.write_text_file, "{id} must not advertise fs writes");
         assert!(!caps.terminal, "{id} must not advertise terminal");
         assert!(caps.elicitation.is_none(), "{id} must not advertise elicitation");
         assert!(caps.plan.is_none(), "{id} must not advertise plan");
@@ -174,10 +168,8 @@ fn external_acp_child_env_scrubs_foreign_credentials_and_keeps_declared_ones() {
     let copilot = PresetSpec::for_id(ExternalAcpPresetId::CopilotCli).child_env(parent.clone());
     assert_eq!(names(&copilot), ["PATH", "LC_ALL", "COPILOT_PROVIDER_BASE_URL", "COPILOT_GITHUB_TOKEN"]);
 
-    let claude = PresetSpec::for_id(ExternalAcpPresetId::ClaudeCode).child_env(parent);
-    assert_eq!(names(&claude), ["PATH", "LC_ALL", "ANTHROPIC_API_KEY"]);
     // Values pass through untouched.
-    assert_eq!(claude[2].1, OsString::from("value-of-ANTHROPIC_API_KEY"));
+    assert_eq!(copilot[3].1, OsString::from("value-of-COPILOT_GITHUB_TOKEN"));
 }
 
 #[test]
@@ -202,12 +194,6 @@ fn external_acp_sandbox_request_is_flagged_or_explained_never_dropped_silently()
         assert!(passes_flag != notice.is_some(), "{id}: exactly one of flag or notice");
         assert!(spec.sandbox_notice(false).is_none(), "{id}: no notice when sandbox is off");
     }
-    // Gemini CLI's sandbox swallows the ACP stream (it reads stdin to EOF).
-    let gemini = PresetSpec::for_id(ExternalAcpPresetId::GeminiCli);
-    let derived = args(gemini, SpawnOptions { sandbox: true, ..SpawnOptions::default() });
-    assert_eq!(derived, ["--acp"]);
-    let notice = gemini.sandbox_notice(true).expect("gemini explains the missing sandbox");
-    assert!(notice.starts_with("Gemini CLI has no sandbox"), "{notice}");
     assert!(
         PresetSpec::for_id(ExternalAcpPresetId::Antigravity)
             .sandbox_notice(true)
