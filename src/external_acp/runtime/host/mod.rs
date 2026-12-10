@@ -45,11 +45,13 @@ use super::{
     session_is_finished, start_session,
 };
 use crate::agent::runloop::ResumeSession;
+use crate::agent::runloop::unified::run_loop_context::TurnRunId;
 use crate::agent::runloop::unified::session_setup::{SessionUiLaunchOptions, initialize_session_shell};
 use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::stop_requests::{
     StopHandleSlot, mark_host_turns_ready, publish_stop_handles, request_local_exit, wait_for_stop,
 };
+use crate::agent::runloop::unified::{HarnessEventEmitter, resolve_event_log_path};
 use crate::external_acp::preset::PresetSpec;
 use crate::harness_session::should_exit_session;
 
@@ -128,7 +130,7 @@ pub(super) async fn run_hosted_session(
     };
     let prompter = PermissionPrompter::host(permission_sender, permission_timeout(settings));
     let result = host
-        .run(config, settings, resume, prompter, stop.as_ref(), &mut interrupts)
+        .run(config, vt_cfg, settings, resume, prompter, stop.as_ref(), &mut interrupts)
         .await;
     if let Err(error) = &result {
         host.painter
@@ -166,6 +168,7 @@ impl Host {
     async fn run(
         &mut self,
         config: &CoreAgentConfig,
+        vt_cfg: Option<&VTCodeConfig>,
         settings: &AgentExternalAcpConfig,
         resume: Option<ResumeSession>,
         prompter: PermissionPrompter,
@@ -203,6 +206,14 @@ impl Host {
                 return Err(error);
             }
         };
+        let emitter = match open_host_event_log(config, vt_cfg).await {
+            Ok(emitter) => emitter,
+            Err(error) => {
+                agent.close().await;
+                return Err(error);
+            }
+        };
+        self.painter.with(|painter| painter.set_log_emitter(emitter));
         self.painter.with(|painter| {
             painter.publish(&ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id: agent.session_id.clone() }));
         });
@@ -289,6 +300,11 @@ impl Host {
         self.painter.with(|painter| {
             painter.publish(&thread_completed(session_id, subtype, turns));
         });
+        if let Some(emitter) = self.painter.with(Painter::take_log_emitter)
+            && let Err(error) = emitter.finish().await
+        {
+            tracing::warn!(target: "vtcode.external_acp.host", %error, "failed to finalize session event log");
+        }
         Ok(())
     }
 
@@ -450,6 +466,29 @@ impl Host {
             vtcode_tui_runtime::ui::set_tui_mode(false);
         }
         vtcode_tui_runtime::utils::transcript::clear_inline_handle();
+    }
+}
+
+/// Open the canonical session event log for this hosted session, mirroring
+/// the unified runloop: canonical persistence unless history persistence is
+/// disabled (ephemeral), plus the configured legacy export path when set.
+/// The run id is fresh per host session because an ACP session can be
+/// restored across several VT Code runs.
+async fn open_host_event_log(config: &CoreAgentConfig, vt_cfg: Option<&VTCodeConfig>) -> Result<HarnessEventEmitter> {
+    let run_id = TurnRunId(format!("external-acp-{}", uuid::Uuid::new_v4()));
+    let persistence_enabled = vtcode_core::utils::session_archive::history_persistence_enabled();
+    let legacy_path = persistence_enabled
+        .then(|| {
+            vt_cfg
+                .and_then(|cfg| cfg.agent.harness.event_log_path.as_deref())
+                .filter(|path| !path.trim().is_empty())
+                .map(|path| resolve_event_log_path(path, &run_id))
+        })
+        .flatten();
+    if persistence_enabled {
+        HarnessEventEmitter::new_async(&config.workspace, &run_id.0, legacy_path).await
+    } else {
+        HarnessEventEmitter::new_async_ephemeral(&config.workspace, &run_id.0).await
     }
 }
 

@@ -213,6 +213,12 @@ impl Harness {
             .expect("host accepts input");
     }
 
+    fn steer(&self, text: &str) {
+        self.input
+            .send(InlineEvent::Steer(SubmittedInput::new(text.to_string(), Vec::new())))
+            .expect("host accepts steering");
+    }
+
     /// Wait for the next permission overlay, recording painted text.
     async fn next_overlay(&mut self) -> vtcode_ui::tui::app::ListOverlayRequest {
         tokio::time::timeout(DEADLINE, async {
@@ -310,6 +316,30 @@ fn kinds(events: &[ThreadEvent]) -> Vec<&'static str> {
         .collect()
 }
 
+/// Concatenate every canonical `events.jsonl` under the isolated session
+/// root and the workspace session tree (the run id is fresh per session).
+fn session_event_log_text(isolated_root: &Path, workspace: &Path) -> String {
+    fn collect(dir: &Path, out: &mut String) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect(&path, out);
+            } else if path.file_name().is_some_and(|name| name == "events.jsonl") {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    out.push_str(&text);
+                }
+            }
+        }
+    }
+    let mut text = String::new();
+    collect(isolated_root, &mut text);
+    collect(&workspace.join(".vtcode").join("sessions"), &mut text);
+    text
+}
+
 fn completed_messages(events: &[ThreadEvent]) -> Vec<String> {
     events
         .iter()
@@ -375,6 +405,12 @@ async fn external_acp_host_streams_a_turn_and_answers_the_permission_overlay() {
     ] {
         assert!(transcript.contains(expected), "missing {expected:?} in:\n{transcript}");
     }
+
+    // The same lifecycle reached the canonical session event log.
+    let log = session_event_log_text(_sessions._dir.path(), workspace.path());
+    assert!(log.contains("thread.started"), "event log missing thread.started:\n{log}");
+    assert!(log.contains("fake-session-1"), "event log missing the agent thread id:\n{log}");
+    assert!(log.contains("turn.completed"), "event log missing turn.completed:\n{log}");
 }
 
 #[tokio::test]
@@ -427,4 +463,48 @@ async fn external_acp_host_stop_cancels_the_turn_and_closes_its_permission_overl
     });
     assert_eq!(failed.as_deref(), Some("Turn cancelled."));
     assert!(painted.iter().any(|line| line.contains("Cancelling the turn")), "{painted:?}");
+}
+
+/// ACP has no mid-turn steering message: a prompt submitted while a turn
+/// runs (the TUI's Steer action) queues and becomes the next turn, in
+/// order, instead of being sent concurrently or dropped.
+#[tokio::test]
+#[serial]
+async fn external_acp_host_steered_prompt_queues_and_runs_after_the_turn() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP host test");
+        return;
+    }
+    let _sessions = IsolatedSessions::new();
+    let workspace = tempfile::tempdir().expect("workspace");
+    let mut harness = Harness::start(workspace.path());
+
+    harness.submit("create notes");
+    harness.next_overlay().await;
+    harness.steer("create notes");
+    answer(&harness, InlineListSelection::ToolApproval(true));
+    harness.events_until(is_turn_end).await;
+
+    // The queued prompt starts its own turn and asks permission again.
+    harness.next_overlay().await;
+    answer(&harness, InlineListSelection::ToolApproval(true));
+    harness.events_until(is_turn_end).await;
+    let (events, _painted) = harness.exit().await;
+
+    assert_eq!(
+        kinds(&events),
+        [
+            "thread.started",
+            "turn.started",
+            "permission.requested",
+            "permission.resolved",
+            "turn.completed",
+            "turn.started",
+            "permission.requested",
+            "permission.resolved",
+            "turn.completed",
+            "thread.completed",
+        ]
+    );
+    assert_eq!(completed_messages(&events), ["Working", " done", "Working", " done"]);
 }

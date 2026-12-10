@@ -17,6 +17,8 @@ use vtcode_desktop_protocol::LiveEventSender;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
 
+use crate::agent::runloop::unified::HarnessEventEmitter;
+
 use super::super::render::tool_output_lines;
 use super::super::turn::TurnObserver;
 
@@ -44,6 +46,10 @@ enum Stage {
 pub(super) struct Painter {
     renderer: AnsiRenderer,
     live: Option<LiveEventSender>,
+    /// Canonical session event log sink. Set once the session exists; every
+    /// published event is recorded before it reaches the desktop stream, in
+    /// the same order the unified runloop persists events.
+    log: Option<HarnessEventEmitter>,
     /// Open agent messages by item id.
     streams: HashMap<String, MessageStream>,
 }
@@ -53,8 +59,19 @@ impl Painter {
         Self {
             renderer: AnsiRenderer::with_inline_ui(handle, Default::default()),
             live,
+            log: None,
             streams: HashMap::new(),
         }
+    }
+
+    /// Start recording published events into the session event log.
+    pub(super) fn set_log_emitter(&mut self, emitter: HarnessEventEmitter) {
+        self.log = Some(emitter);
+    }
+
+    /// Take the event log sink back for finalization at session end.
+    pub(super) fn take_log_emitter(&mut self) -> Option<HarnessEventEmitter> {
+        self.log.take()
     }
 
     /// Paint `event` and forward it to the live stream.
@@ -63,8 +80,15 @@ impl Painter {
         self.paint(event);
     }
 
-    /// Forward an event that is not painted (turn and thread lifecycle).
+    /// Record an event in the session event log and forward it to the live
+    /// stream. A log failure is reported but does not fail the vendor turn:
+    /// the archive and transcript still carry the conversation.
     pub(super) fn publish(&self, event: &ThreadEvent) {
+        if let Some(log) = &self.log
+            && let Err(error) = log.emit(event.clone())
+        {
+            tracing::warn!(target: "vtcode.external_acp.host", %error, "failed to record event in session event log");
+        }
         if let Some(live) = &self.live
             && live.publish(VersionedThreadEvent::new(event.clone())).is_err()
         {
