@@ -209,7 +209,6 @@ impl DesktopView {
                             .flex_1()
                             .min_w_0()
                             .max_w_full()
-                            .flex_shrink_0()
                             .overflow_x_hidden()
                             .text_sm()
                             .text_color(themes::muted_text(&colors))

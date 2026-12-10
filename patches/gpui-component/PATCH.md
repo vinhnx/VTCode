@@ -106,6 +106,14 @@ And in `src/command/state.rs` (palette selection timing):
   callbacks before the first draw, when `matched` is still empty; without
   this a palette that selects its current item on open loses the request.
 
+And in `src/radio.rs` (content column sizing):
+
+- The label/children column is `flex_1().min_w_0()` instead of `w_full()`.
+  GPUI 0.12's flex sizing resolves a `w_full()` row item at full container
+  width without yielding to the indicator sibling, so long unbreakable
+  content escapes the radio's right edge. Flexing with a zero minimum lets
+  the column take the remaining space and shrink for long content.
+
 And in `src/highlighter/language_name.rs` / `src/highlighter/mod.rs`
 (fence-header naming contract):
 
@@ -131,8 +139,9 @@ the `CommandState::pending_selection_index` timing fix, and the
 `src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,
 `src/command/state.rs`, `src/input/input.rs`, `src/input/textarea.rs`,
 `src/input/editor.rs`, `src/input/group.rs`,
-`src/highlighter/language_name.rs`, and `src/highlighter/mod.rs` against
-the registry copy to confirm the deltas contain only these changes
+`src/highlighter/language_name.rs`, `src/highlighter/mod.rs`, and
+`src/radio.rs` against the registry copy to confirm the deltas contain
+only these changes
 (`diff -u` each file; `Cargo.toml` must differ only by the machete
 stanza). See `.vtcode/memory/gotchas.md` for the general re-vendor
 checklist.

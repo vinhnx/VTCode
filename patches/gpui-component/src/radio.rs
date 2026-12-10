@@ -1,14 +1,13 @@
 use std::{rc::Rc, time::Duration};
 
 use crate::{
-    ActiveTheme, AxisExt, IconName, Sizable, Size, StyledExt, checkbox::checkbox_check_icon,
-    h_flex, text::Text, tooltip::ComponentTooltip, v_flex,
+    ActiveTheme, AxisExt, IconName, Sizable, Size, StyledExt, checkbox::checkbox_check_icon, h_flex, text::Text,
+    tooltip::ComponentTooltip, v_flex,
 };
 use crate::{StyleSized as _, ThemeStyled as _};
 use gpui::{
-    AnyElement, App, Axis, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder, relative, rems,
+    AnyElement, App, Axis, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, relative, rems,
 };
 use gpui_base::{LogicalStyledExt as _, Radio as BaseRadio, RadioGroup as BaseRadioGroup};
 
@@ -208,13 +207,10 @@ impl RenderOnce for Radio {
             .track_focus(&focus_handle)
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)
-            .when_some(accessibility_label, |this, label| {
-                this.accessibility_label(label)
+            .when_some(accessibility_label, |this, label| this.accessibility_label(label))
+            .when_some(self.position_in_set.zip(self.size_of_set), |this, (position, size)| {
+                this.set_position(position, size)
             })
-            .when_some(
-                self.position_in_set.zip(self.size_of_set),
-                |this, (position, size)| this.set_position(position, size),
-            )
             .h_flex()
             // The indicator leads, on the start edge.
             .flex_row_dir(cx)
@@ -223,9 +219,7 @@ impl RenderOnce for Radio {
             .items_start()
             .line_height(relative(1.))
             .rounded(cx.theme().radius * 0.5)
-            .when(is_focused && self.focus_ring_enabled, |this| {
-                this.focus_ring_style(window, cx)
-            })
+            .when(is_focused && self.focus_ring_enabled, |this| this.focus_ring_style(window, cx))
             .map(|this| match self.size {
                 Size::Size(_) => this,
                 size => this.input_text_size(size),
@@ -258,25 +252,22 @@ impl RenderOnce for Radio {
             .when(!self.children.is_empty() || self.label.is_some(), |this| {
                 this.child(
                     v_flex()
-                        .w_full()
+                        .flex_1()
+                        .min_w_0()
                         .line_height(relative(1.25))
                         .gap_1()
                         .when_some(self.label, |this, label| {
                             this.child(
                                 div()
                                     .size_full()
-                                    .when(self.disabled, |this| {
-                                        this.text_color(cx.theme().muted_foreground)
-                                    })
+                                    .when(self.disabled, |this| this.text_color(cx.theme().muted_foreground))
                                     .child(label),
                             )
                         })
                         .children(self.children),
                 )
             })
-            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
-                window.prevent_default()
-            })
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
             .when_some(self.on_click.clone(), |this, on_click| {
                 this.on_change(move |next, _, window, cx| {
                     window.prevent_default();
