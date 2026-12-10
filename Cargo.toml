@@ -213,7 +213,7 @@ mac-notification-sys = { path = "patches/mac-notification-sys" }
 # `enum Class {}` (fixes `static_of_uninhabited_type` future-compat warning;
 # see patches/block/PATCH.md). Upstream is abandoned with no fixed release.
 block = { path = "patches/block" }
-# Patched gpui-component 0.10.0: tail-follow pause, trigger contract, cursors
+# Patched gpui-component 0.12.0: tail-follow pause, trigger contract, cursors
 # (see patches/gpui-component/PATCH.md). Drop when upstream publishes them.
 gpui-component = { path = "patches/gpui-component" }
 vtcode-diff = { path = "crates/common/vtcode-diff" }
@@ -536,7 +536,7 @@ gpui-component = { opt-level = 3 }
 gpui-base = { opt-level = 3 }
 gpui-kit = { opt-level = 3 }
 gpui-kit-assets = { opt-level = 3 }
-rustybuzz = { opt-level = 3 }
+harfrust = { opt-level = 3 }
 taffy = { opt-level = 3 }
 ttf-parser = { opt-level = 3 }
 
