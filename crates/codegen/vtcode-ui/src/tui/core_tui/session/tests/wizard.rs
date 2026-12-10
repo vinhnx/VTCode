@@ -296,6 +296,9 @@ fn wizard_shows_queued_input_waiting_for_this_turn() {
         rendered.contains("↳ queued: the chart are too complex — runs after this turn; type here to answer now"),
         "wizard must surface its queued-input hint, frame:\n{rendered}"
     );
+    // The edit-key glyph is platform-dependent (⌥ on macOS, Alt elsewhere);
+    // normalize it so one snapshot serves every host.
+    let rendered = rendered.replace(terminal_capabilities::queued_input_edit_hint(), "<edit-key-hint>");
     assert_frame_snapshot!("wizard_queued_input_frame", rendered);
 
     // The queue itself is untouched: answering the picker must not consume it.
