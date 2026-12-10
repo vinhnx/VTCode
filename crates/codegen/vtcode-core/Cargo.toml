@@ -109,7 +109,7 @@ schemars = { workspace = true, optional = true }
 # MCP (Model Context Protocol) support
 # Phase 1: Upgrade to 0.9.0+ for improved transport and lifecycle management
 url = { workspace = true }
-jsonschema = "0.63"
+jsonschema = "0.64"
 uuid = { workspace = true, features = ["v4", "serde"] }
 which = { workspace = true }
 textwrap = "0.16"
