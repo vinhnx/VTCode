@@ -29,11 +29,28 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
     budget_groups = defaultdict(lambda: {"requests": 0, "first_calls": 0, "system": 0, "tool_schema": 0,
                                          "history": 0, "max_wire_tools": 0, "deferral_requests": 0})
     tool_files = {}
+    join_breakdown = defaultdict(list)
+    join_usage = defaultdict(list)
     malformed_rows = 0
+
+    def file_entry(path, run_id):
+        return tool_files.setdefault((str(path), run_id), {"wire": set(), "called": set(), "tool_rows": 0,
+                                                           "subagent_tool_calls": 0, "catalog_rows": 0,
+                                                           "catalog_name_rows": 0, "matched": False})
+
+    def run_key(record):
+        run_id = record.get("run_id")
+        return run_id if isinstance(run_id, str) else ""
+
+    def join_key(record):
+        run_id = record.get("run_id")
+        turn_id = record.get("turn_id")
+        turn = counter(record.get("turn"))
+        if isinstance(run_id, str) and run_id and isinstance(turn_id, str) and turn_id and turn is not None:
+            return (run_id, turn_id, turn)
+        return None
+
     for path in dict.fromkeys(Path(path).resolve() for path in paths):
-        file_tools = tool_files.setdefault(str(path), {"wire": set(), "called": set(), "tool_rows": 0,
-                                                      "subagent_tool_calls": 0, "catalog_rows": 0,
-                                                      "catalog_name_rows": 0, "matched": False})
         with path.open(encoding="utf-8") as source:
             for line in source:
                 if not line.strip():
@@ -52,7 +69,9 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                 if kind == "token_budget_breakdown":
                     name = record.get("model")
                     route = record.get("provider", "unknown")
-                    if (model is not None and model != name) or scope == "auxiliary":
+                    if ((model is not None and model != name)
+                            or (provider is not None and provider != route)
+                            or scope == "auxiliary"):
                         continue
                     system = counter(record.get("system_prompt_tokens"))
                     schemas = counter(record.get("tool_schema_tokens"))
@@ -64,6 +83,7 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                             or type(record.get("first_call")) is not bool or type(deferral) is not bool):
                         malformed_rows += 1
                         continue
+                    file_entry(path, run_key(record))["matched"] = True
                     budget = budget_groups[route, name]
                     budget["requests"] += 1
                     budget["first_calls"] += record["first_call"]
@@ -72,16 +92,22 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                     budget["history"] += history
                     budget["max_wire_tools"] = max(budget["max_wire_tools"], wire_tools)
                     budget["deferral_requests"] += deferral
+                    key = join_key(record)
+                    if key is not None:
+                        join_breakdown[key].append(((route, name), system + schemas))
                     continue
                 if kind == "tool_catalog_cache_metrics":
                     if model is not None and record.get("model") != model:
                         continue
-                    file_tools["catalog_rows"] += 1
+                    entry = file_entry(path, run_key(record))
+                    if provider is None and scope != "auxiliary":
+                        entry["matched"] = True
+                    entry["catalog_rows"] += 1
                     if "ordered_wire_tool_names" in record:
                         names = record["ordered_wire_tool_names"]
                         if isinstance(names, list) and all(isinstance(item, str) for item in names):
-                            file_tools["wire"].update(names)
-                            file_tools["catalog_name_rows"] += 1
+                            entry["wire"].update(names)
+                            entry["catalog_name_rows"] += 1
                         else:
                             malformed_rows += 1
                     continue
@@ -90,9 +116,14 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                     if not isinstance(name, str) or not name:
                         malformed_rows += 1
                         continue
-                    file_tools["tool_rows"] += 1
-                    file_tools["called"].add(name)
-                    file_tools["subagent_tool_calls"] += record.get("is_subagent") is True
+                    is_subagent = record.get("is_subagent", False)
+                    if type(is_subagent) is not bool:
+                        malformed_rows += 1
+                        continue
+                    entry = file_entry(path, run_key(record))
+                    entry["tool_rows"] += 1
+                    entry["called"].add(name)
+                    entry["subagent_tool_calls"] += is_subagent
                     continue
                 if kind not in ("prompt_cache_metrics", "history_projection_metrics"):
                     continue
@@ -111,7 +142,7 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                     continue
                 if scope is not None and scope != usage_scope:
                     continue
-                file_tools["matched"] = True
+                file_entry(path, run_key(record))["matched"] = True
                 if kind == "history_projection_metrics":
                     fields = ("original_estimated_tokens", "projected_estimated_tokens", "changed_message_count")
                     if all(counter(record.get(key)) is not None for key in fields):
@@ -131,6 +162,9 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                 groups[route, name, usage_scope]["usage"].append(
                     (total, reads, writes, legacy, counter(record.get("elapsed_ms")),
                      reported_counter(record, "output_tokens_reported", "completion_tokens")))
+                key = join_key(record)
+                if key is not None and not legacy:
+                    join_usage[key].append(total)
 
     result = []
     for (route, name, usage_scope), group in sorted(groups.items()):
@@ -184,29 +218,47 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                 item["estimated_output_cost_usd"] = output_cost
                 item["estimated_total_cost_usd"] = cost + output_cost
         result.append(item)
-    budget_result = [{
-        "provider": route,
-        "model": name,
-        "breakdown_requests": budget["requests"],
-        "first_call_requests": budget["first_calls"],
-        "system_prompt_tokens_est": budget["system"],
-        "tool_schema_tokens_est": budget["tool_schema"],
-        "fixed_overhead_tokens_est": budget["system"] + budget["tool_schema"],
-        "message_history_tokens_est": budget["history"],
-        "max_on_wire_tools": budget["max_wire_tools"],
-        "deferral_requests": budget["deferral_requests"],
-    } for (route, name), budget in sorted(budget_groups.items())]
+    joined_by_budget = defaultdict(lambda: {"requests": 0, "prefix": 0, "input": 0})
+    joined_pairs = 0
+    for key, breakdowns in join_breakdown.items():
+        usages = join_usage.get(key, [])
+        for index in range(min(len(breakdowns), len(usages))):
+            (budget_route, budget_name), overhead = breakdowns[index]
+            joined = joined_by_budget[budget_route, budget_name]
+            joined["requests"] += 1
+            joined["prefix"] += overhead
+            joined["input"] += usages[index]
+            joined_pairs += 1
+    budget_result = []
+    for (route, name), budget in sorted(budget_groups.items()):
+        joined = joined_by_budget.get((route, name), {"requests": 0, "prefix": 0, "input": 0})
+        budget_result.append({
+            "provider": route,
+            "model": name,
+            "breakdown_requests": budget["requests"],
+            "first_call_requests": budget["first_calls"],
+            "system_prompt_tokens_est": budget["system"],
+            "tool_schema_tokens_est": budget["tool_schema"],
+            "fixed_overhead_tokens_est": budget["system"] + budget["tool_schema"],
+            "message_history_tokens_est": budget["history"],
+            "max_on_wire_tools": budget["max_wire_tools"],
+            "deferral_requests": budget["deferral_requests"],
+            "joined_requests": joined["requests"],
+            "joined_prefix_tokens_est": joined["prefix"],
+            "joined_reported_input_tokens": joined["input"],
+        })
     filters_active = provider is not None or model is not None or scope is not None
     tool_result = []
-    for path, data in sorted(tool_files.items()):
+    for (file_path, run_id), data in sorted(tool_files.items()):
         if not data["wire"] and not data["tool_rows"]:
             continue
         if filters_active and not data["matched"]:
             continue
-        resolved = Path(path)
-        label = f"{resolved.parent.name}/{resolved.name}" if resolved.parent.name else resolved.name
+        resolved = Path(file_path)
+        label = "/".join(resolved.parts[-3:]) if len(resolved.parts) >= 3 else resolved.name
         tool_result.append({
             "file": label,
+            "run_id": run_id or None,
             "wire_tools": sorted(data["wire"]),
             "wire_tools_known": data["catalog_name_rows"] > 0,
             "called_tools": sorted(data["called"]),
@@ -222,9 +274,12 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
     return {"groups": result, "malformed_rows": malformed_rows,
             "token_budget_by_model": budget_result,
             "tool_usage_by_file": tool_result,
+            "join_coverage": {"breakdown_rows_with_ids": sum(len(v) for v in join_breakdown.values()),
+                             "usage_rows_with_ids": sum(len(v) for v in join_usage.values()),
+                             "joined_pairs": joined_pairs},
             "pricing_usd_per_million": pricing,
             "cost_note": "Estimates use supplied USD-per-million rates; verify endpoint, tier, region and context premiums. Missing counters or legacy normalization leave cost unknown.",
-            "budget_note": "Token-budget splits are local pre-provider estimates keyed by provider and requested model (legacy breakdown rows carry no provider), not billed usage. Tool usage is per trajectory file (usually one run), limited to files with rows matching the active filters; wire names appear only on catalog-change rows, and wire_tools_known is false when no snapshot was recorded."}
+            "budget_note": "Token-budget splits are local pre-provider estimates keyed by provider and requested model (legacy breakdown rows carry no provider), not billed usage. Joined prefix stats pair breakdown and usage rows by run/turn ids when present; legacy rows without ids join nothing. Tool usage is per file and run, limited to runs with rows matching the active filters; wire names appear only on catalog-change rows, and wire_tools_known is false when no snapshot was recorded."}
 
 
 def main():

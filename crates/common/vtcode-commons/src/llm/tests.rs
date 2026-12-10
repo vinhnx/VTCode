@@ -1,4 +1,4 @@
-use super::{LLMError, LLMErrorMetadata, ToolCall};
+use super::{LLMError, LLMErrorMetadata, ToolCall, Usage};
 use serde_json::json;
 
 #[test]
@@ -234,4 +234,157 @@ fn function_call_parsed_arguments_match_the_execution_parse() {
             .parsed_arguments()
             .is_err()
     );
+}
+
+#[test]
+fn cache_helpers_fall_back_to_cached_prompt_tokens() {
+    let usage = Usage {
+        prompt_tokens: 1_000,
+        completion_tokens: 200,
+        total_tokens: 1_200,
+        cached_prompt_tokens: Some(600),
+        cache_creation_tokens: Some(150),
+        cache_read_tokens: None,
+        iterations: None,
+    };
+
+    assert_eq!(usage.cache_read_tokens_or_fallback(), 600);
+    assert_eq!(usage.cache_creation_tokens_or_zero(), 150);
+    assert_eq!(usage.total_cache_tokens(), 750);
+    assert_eq!(usage.is_cache_hit(), Some(true));
+    assert_eq!(usage.is_cache_miss(), Some(false));
+    assert_eq!(usage.cache_savings_ratio(), Some(0.6));
+    assert_eq!(usage.cache_hit_rate(), Some(80.0));
+}
+
+#[test]
+fn cache_helpers_preserve_unknown_without_metrics() {
+    let usage = Usage {
+        prompt_tokens: 1_000,
+        completion_tokens: 200,
+        total_tokens: 1_200,
+        cached_prompt_tokens: None,
+        cache_creation_tokens: None,
+        cache_read_tokens: None,
+        iterations: None,
+    };
+
+    assert_eq!(usage.total_cache_tokens(), 0);
+    assert_eq!(usage.is_cache_hit(), None);
+    assert_eq!(usage.is_cache_miss(), None);
+    assert_eq!(usage.cache_savings_ratio(), None);
+    assert_eq!(usage.cache_hit_rate(), None);
+}
+
+#[test]
+fn has_any_cache_metrics_distinguishes_reported_zero_from_absent() {
+    // Presence is the signal cache-health monitoring needs: Some(0) is a
+    // measurable miss, None is a provider that does not report metrics.
+    for reported in [
+        Usage { cache_read_tokens: Some(0), ..Default::default() },
+        Usage {
+            cached_prompt_tokens: Some(0),
+            ..Default::default()
+        },
+        Usage {
+            cache_creation_tokens: Some(0),
+            ..Default::default()
+        },
+        Usage { cache_read_tokens: Some(9), ..Default::default() },
+    ] {
+        assert!(reported.has_any_cache_metrics(), "{reported:?}");
+    }
+    assert!(!Usage::default().has_any_cache_metrics());
+}
+
+#[test]
+fn billable_totals_aggregate_recognized_iterations() {
+    let usage = Usage {
+        prompt_tokens: 10,
+        completion_tokens: 1,
+        total_tokens: 11,
+        cached_prompt_tokens: None,
+        cache_creation_tokens: Some(2),
+        cache_read_tokens: Some(3),
+        iterations: Some(vec![
+            json!({
+                "type": "compaction",
+                "input_tokens": 50,
+                "output_tokens": 5,
+                "cache_creation_input_tokens": 4,
+                "cache_read_input_tokens": 6,
+            }),
+            json!({
+                "type": "message",
+                "input_tokens": 10,
+                "output_tokens": 2,
+                "cache_creation_input_tokens": 1,
+                "cache_read_input_tokens": 2,
+            }),
+        ]),
+    };
+
+    assert_eq!(
+        usage.billable_totals(),
+        super::UsageTotals {
+            prompt_tokens: 60,
+            completion_tokens: 7,
+            total_tokens: 67,
+            cache_read_tokens: 8,
+            cache_creation_tokens: 5,
+        }
+    );
+}
+
+#[test]
+fn billable_totals_fall_back_to_top_level_without_known_iterations() {
+    let usage = Usage {
+        prompt_tokens: 10,
+        completion_tokens: 1,
+        total_tokens: 11,
+        cached_prompt_tokens: Some(4),
+        cache_creation_tokens: Some(2),
+        cache_read_tokens: None,
+        iterations: Some(vec![json!({"type": "future_iteration"})]),
+    };
+
+    assert_eq!(
+        usage.billable_totals(),
+        super::UsageTotals {
+            prompt_tokens: 10,
+            completion_tokens: 1,
+            total_tokens: 11,
+            cache_read_tokens: 4,
+            cache_creation_tokens: 2,
+        }
+    );
+}
+
+#[test]
+fn reported_output_tokens_distinguishes_reported_from_absent() {
+    assert_eq!(Usage::default().reported_output_tokens(), None);
+    assert_eq!(Usage { completion_tokens: 5, ..Usage::default() }.reported_output_tokens(), Some(5));
+    // Explicit zero in an iteration payload is a reported zero.
+    let explicit_zero = Usage {
+        iterations: Some(vec![json!({"type": "message", "input_tokens": 3, "output_tokens": 0})]),
+        ..Usage::default()
+    };
+    assert_eq!(explicit_zero.reported_output_tokens(), Some(0));
+    // Iterations without output keys fall back to the top-level count.
+    let silent_iterations = Usage {
+        completion_tokens: 7,
+        iterations: Some(vec![json!({"type": "message", "input_tokens": 3})]),
+        ..Usage::default()
+    };
+    assert_eq!(silent_iterations.reported_output_tokens(), Some(7));
+    // Iteration-summed output wins over the top-level field.
+    let summed = Usage {
+        completion_tokens: 1,
+        iterations: Some(vec![
+            json!({"type": "message", "input_tokens": 3, "output_tokens": 5}),
+            json!({"type": "message", "input_tokens": 2, "output_tokens": 2}),
+        ]),
+        ..Usage::default()
+    };
+    assert_eq!(summed.reported_output_tokens(), Some(7));
 }

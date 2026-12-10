@@ -318,7 +318,6 @@ impl provider::LLMProvider for OpenAIProvider {
         if self.is_native_openai_api()
             && let Some(usage) = response.usage.as_ref()
         {
-            let billable_output_tokens = usage.billable_totals().completion_tokens;
             tracing::debug!(
                 target: "vtcode::llm::prompt_cache",
                 kind = "prompt_cache_metrics",
@@ -329,7 +328,7 @@ impl provider::LLMProvider for OpenAIProvider {
                 input_tokens = usage.prompt_tokens,
                 cache_read_tokens_reported = usage.cache_read_tokens.or(usage.cached_prompt_tokens),
                 cache_write_tokens_reported = usage.cache_creation_tokens,
-                output_tokens_reported = (billable_output_tokens > 0).then_some(billable_output_tokens),
+                output_tokens_reported = usage.reported_output_tokens(),
                 elapsed_ms = started.elapsed().as_millis(),
                 "OpenAI auxiliary cache usage"
             );

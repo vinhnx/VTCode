@@ -26,11 +26,7 @@ impl ReportedCacheUsage {
                 .then_some(totals.cache_read_tokens),
             write_tokens: (usage.cache_creation_tokens.is_some() || totals.cache_creation_tokens > 0)
                 .then_some(totals.cache_creation_tokens),
-            // Billable output across iterations. `completion_tokens` is a
-            // non-Option u32, so presence can only be established beyond the
-            // totals being positive; a genuine zero-output response reads as
-            // unmeasured, which cost readers must treat as unknown, not zero.
-            output_tokens: (totals.completion_tokens > 0).then_some(totals.completion_tokens),
+            output_tokens: usage.reported_output_tokens(),
         }
     }
 }
@@ -145,6 +141,8 @@ pub(super) fn emit_tool_catalog_cache_metrics(ctx: &TurnProcessingContext<'_>, m
     struct ToolCatalogCacheRecord<'a> {
         kind: &'static str,
         turn: usize,
+        run_id: &'a str,
+        turn_id: &'a str,
         model: &'a str,
         cache_hit: bool,
         planning_active: bool,
@@ -169,6 +167,8 @@ pub(super) fn emit_tool_catalog_cache_metrics(ctx: &TurnProcessingContext<'_>, m
     ctx.traj.log(&ToolCatalogCacheRecord {
         kind: "tool_catalog_cache_metrics",
         turn: metrics.step_count,
+        run_id: &ctx.harness_state.run_id.0,
+        turn_id: &ctx.harness_state.turn_id.0,
         model: metrics.model,
         cache_hit: metrics.cache_hit,
         planning_active: metrics.planning_active,
@@ -415,6 +415,8 @@ pub(super) fn emit_token_budget_breakdown(ctx: &TurnProcessingContext<'_>, break
     struct TokenBudgetBreakdownRecord<'a> {
         kind: &'static str,
         turn: usize,
+        run_id: &'a str,
+        turn_id: &'a str,
         provider: &'a str,
         model: &'a str,
         system_prompt_tokens: usize,
@@ -431,6 +433,8 @@ pub(super) fn emit_token_budget_breakdown(ctx: &TurnProcessingContext<'_>, break
     ctx.traj.log(&TokenBudgetBreakdownRecord {
         kind: "token_budget_breakdown",
         turn: breakdown.step_count,
+        run_id: &ctx.harness_state.run_id.0,
+        turn_id: &ctx.harness_state.turn_id.0,
         provider: breakdown.provider,
         model: breakdown.model,
         system_prompt_tokens: breakdown.system_prompt_tokens,

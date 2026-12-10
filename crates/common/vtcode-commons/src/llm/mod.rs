@@ -122,6 +122,30 @@ impl Usage {
         totals
     }
 
+    /// Billable output with presence semantics, mirroring the cache counters:
+    /// `Some` only when a provider reporting channel establishes that output
+    /// was actually reported. `completion_tokens` is a non-Option `u32`, so a
+    /// provider that omits output is indistinguishable from a genuine zero
+    /// beyond these channels: positive billable totals, an iteration payload
+    /// carrying an explicit `output_tokens` key (including zero), or a
+    /// positive top-level count when iterations carry no output keys.
+    #[inline]
+    #[must_use]
+    pub fn reported_output_tokens(&self) -> Option<u32> {
+        let totals = self.billable_totals();
+        if totals.completion_tokens > 0 {
+            return Some(totals.completion_tokens);
+        }
+        let iteration_output_seen = self
+            .iterations
+            .as_ref()
+            .is_some_and(|iterations| iterations.iter().any(|iteration| iteration.get("output_tokens").is_some()));
+        if iteration_output_seen {
+            return Some(totals.completion_tokens);
+        }
+        (self.completion_tokens > 0).then_some(self.completion_tokens)
+    }
+
     #[inline]
     fn has_cache_read_metric(&self) -> bool {
         self.cache_read_tokens.is_some() || self.cached_prompt_tokens.is_some()
@@ -243,136 +267,6 @@ fn saturating_u32(value: u64) -> u32 {
 #[inline]
 fn json_u32(value: Option<&serde_json::Value>) -> u32 {
     value.and_then(serde_json::Value::as_u64).map_or(0, saturating_u32)
-}
-
-#[cfg(test)]
-mod usage_tests {
-    use super::Usage;
-    use serde_json::json;
-
-    #[test]
-    fn cache_helpers_fall_back_to_cached_prompt_tokens() {
-        let usage = Usage {
-            prompt_tokens: 1_000,
-            completion_tokens: 200,
-            total_tokens: 1_200,
-            cached_prompt_tokens: Some(600),
-            cache_creation_tokens: Some(150),
-            cache_read_tokens: None,
-            iterations: None,
-        };
-
-        assert_eq!(usage.cache_read_tokens_or_fallback(), 600);
-        assert_eq!(usage.cache_creation_tokens_or_zero(), 150);
-        assert_eq!(usage.total_cache_tokens(), 750);
-        assert_eq!(usage.is_cache_hit(), Some(true));
-        assert_eq!(usage.is_cache_miss(), Some(false));
-        assert_eq!(usage.cache_savings_ratio(), Some(0.6));
-        assert_eq!(usage.cache_hit_rate(), Some(80.0));
-    }
-
-    #[test]
-    fn cache_helpers_preserve_unknown_without_metrics() {
-        let usage = Usage {
-            prompt_tokens: 1_000,
-            completion_tokens: 200,
-            total_tokens: 1_200,
-            cached_prompt_tokens: None,
-            cache_creation_tokens: None,
-            cache_read_tokens: None,
-            iterations: None,
-        };
-
-        assert_eq!(usage.total_cache_tokens(), 0);
-        assert_eq!(usage.is_cache_hit(), None);
-        assert_eq!(usage.is_cache_miss(), None);
-        assert_eq!(usage.cache_savings_ratio(), None);
-        assert_eq!(usage.cache_hit_rate(), None);
-    }
-
-    #[test]
-    fn has_any_cache_metrics_distinguishes_reported_zero_from_absent() {
-        // Presence is the signal cache-health monitoring needs: Some(0) is a
-        // measurable miss, None is a provider that does not report metrics.
-        for reported in [
-            Usage { cache_read_tokens: Some(0), ..Default::default() },
-            Usage {
-                cached_prompt_tokens: Some(0),
-                ..Default::default()
-            },
-            Usage {
-                cache_creation_tokens: Some(0),
-                ..Default::default()
-            },
-            Usage { cache_read_tokens: Some(9), ..Default::default() },
-        ] {
-            assert!(reported.has_any_cache_metrics(), "{reported:?}");
-        }
-        assert!(!Usage::default().has_any_cache_metrics());
-    }
-
-    #[test]
-    fn billable_totals_aggregate_recognized_iterations() {
-        let usage = Usage {
-            prompt_tokens: 10,
-            completion_tokens: 1,
-            total_tokens: 11,
-            cached_prompt_tokens: None,
-            cache_creation_tokens: Some(2),
-            cache_read_tokens: Some(3),
-            iterations: Some(vec![
-                json!({
-                    "type": "compaction",
-                    "input_tokens": 50,
-                    "output_tokens": 5,
-                    "cache_creation_input_tokens": 4,
-                    "cache_read_input_tokens": 6,
-                }),
-                json!({
-                    "type": "message",
-                    "input_tokens": 10,
-                    "output_tokens": 2,
-                    "cache_creation_input_tokens": 1,
-                    "cache_read_input_tokens": 2,
-                }),
-            ]),
-        };
-
-        assert_eq!(
-            usage.billable_totals(),
-            super::UsageTotals {
-                prompt_tokens: 60,
-                completion_tokens: 7,
-                total_tokens: 67,
-                cache_read_tokens: 8,
-                cache_creation_tokens: 5,
-            }
-        );
-    }
-
-    #[test]
-    fn billable_totals_fall_back_to_top_level_without_known_iterations() {
-        let usage = Usage {
-            prompt_tokens: 10,
-            completion_tokens: 1,
-            total_tokens: 11,
-            cached_prompt_tokens: Some(4),
-            cache_creation_tokens: Some(2),
-            cache_read_tokens: None,
-            iterations: Some(vec![json!({"type": "future_iteration"})]),
-        };
-
-        assert_eq!(
-            usage.billable_totals(),
-            super::UsageTotals {
-                prompt_tokens: 10,
-                completion_tokens: 1,
-                total_tokens: 11,
-                cache_read_tokens: 4,
-                cache_creation_tokens: 2,
-            }
-        );
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

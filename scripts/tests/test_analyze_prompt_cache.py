@@ -246,11 +246,13 @@ class PromptCacheReportTests(unittest.TestCase):
                 path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
                 paths.append(path)
             unfiltered = module.summarize(paths)
-            self.assertEqual([e["file"] for e in unfiltered["tool_usage_by_file"]],
-                             ["run-a/trajectory.jsonl", "run-b/trajectory.jsonl"])
+            labels = [e["file"] for e in unfiltered["tool_usage_by_file"]]
+            self.assertEqual(len(labels), 2)
+            self.assertTrue(labels[0].endswith("/run-a/trajectory.jsonl"), labels)
+            self.assertTrue(labels[1].endswith("/run-b/trajectory.jsonl"), labels)
             filtered = module.summarize(paths, model="gpt-6-luna")
-            self.assertEqual([e["file"] for e in filtered["tool_usage_by_file"]],
-                             ["run-a/trajectory.jsonl"])
+            self.assertEqual(len(filtered["tool_usage_by_file"]), 1)
+            self.assertTrue(filtered["tool_usage_by_file"][0]["file"].endswith("/run-a/trajectory.jsonl"))
             self.assertEqual(module.summarize(paths, scope="auxiliary")["tool_usage_by_file"], [])
 
     def test_catalog_empty_snapshot_is_known_and_invalid_shapes_are_malformed(self):
@@ -271,6 +273,47 @@ class PromptCacheReportTests(unittest.TestCase):
             {"kind": "tool", "name": "exec_command", "is_subagent": False},
         ])["tool_usage_by_file"]
         self.assertFalse(unknown["wire_tools_known"])
+
+    def test_provider_filter_gates_budget_rows(self):
+        rows = [self.breakdown(provider="openai", model="shared")]
+        self.assertEqual(self.summarize(rows, provider="anthropic")["token_budget_by_model"], [])
+        self.assertEqual(len(self.summarize(rows, provider="openai")["token_budget_by_model"]), 1)
+
+    def test_joined_prefix_stats_pair_by_run_and_turn(self):
+        rows = [
+            self.breakdown(provider="openai", model="req", run_id="r1", turn_id="t1", turn=3),
+            self.usage(model="returned", requested_model="req", run_id="r1", turn_id="t1", turn=3),
+            self.breakdown(provider="openai", model="req"),
+            self.usage(),
+        ]
+        result = self.summarize(rows, model="req")
+        entry, = [e for e in result["token_budget_by_model"] if e["model"] == "req"]
+        self.assertEqual(entry["joined_requests"], 1)
+        self.assertEqual(entry["joined_prefix_tokens_est"], 10000)
+        self.assertEqual(entry["joined_reported_input_tokens"], 200)
+        self.assertEqual(result["join_coverage"],
+                         {"breakdown_rows_with_ids": 1, "usage_rows_with_ids": 1, "joined_pairs": 1})
+
+    def test_tool_usage_splits_by_run_and_catalog_marks_matched(self):
+        rows = [
+            {"kind": "tool_catalog_cache_metrics", "model": "m", "run_id": "run-a",
+             "ordered_wire_tool_names": ["exec_command", "web_fetch"]},
+            {"kind": "tool", "name": "exec_command", "is_subagent": False, "run_id": "run-a"},
+            {"kind": "tool_catalog_cache_metrics", "model": "m", "run_id": "run-b",
+             "ordered_wire_tool_names": ["exec_command", "web_fetch"]},
+        ]
+        result = self.summarize(rows, model="m")
+        by_run = {e["run_id"]: e for e in result["tool_usage_by_file"]}
+        self.assertEqual(set(by_run), {"run-a", "run-b"})
+        self.assertEqual(by_run["run-a"]["wire_tools_without_logged_calls"], ["web_fetch"])
+        self.assertEqual(by_run["run-b"]["wire_tools_without_logged_calls"],
+                         ["exec_command", "web_fetch"])
+        self.assertEqual(self.summarize(rows, scope="auxiliary")["tool_usage_by_file"], [])
+
+    def test_non_bool_subagent_flag_is_malformed(self):
+        result = self.summarize([{"kind": "tool", "name": "exec_command", "is_subagent": "yes"}])
+        self.assertEqual(result["malformed_rows"], 1)
+        self.assertEqual(result["tool_usage_by_file"], [])
 
     def test_output_rate_requires_rates(self):
         with self.assertRaises(ValueError):

@@ -141,11 +141,13 @@ impl TrajectoryLogger {
         ok: bool,
         agent_name: Option<&str>,
         is_subagent: bool,
+        run_id: &str,
     ) {
         #[derive(Serialize)]
         struct ToolRec<'a> {
             kind: &'static str,
             turn: usize,
+            run_id: &'a str,
             name: &'a str,
             args: serde_json::Value,
             ok: bool,
@@ -158,6 +160,7 @@ impl TrajectoryLogger {
         let rec = ToolRec {
             kind: "tool",
             turn,
+            run_id,
             name,
             args,
             ok,
@@ -481,6 +484,7 @@ mod tests {
             true,
             None,
             false,
+            "test-run",
         );
         logger.flush().await;
 

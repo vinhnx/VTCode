@@ -83,18 +83,26 @@ success rates; prefix, accumulated context, output, and subagent calls are where
   requested model: system prompt, tool schemas, fixed overhead (their sum), message history,
   first-call count, peak on-wire tools, and client-local-deferral requests. These are local estimates,
   not billed usage. Rows recorded before the provider field existed key under provider `unknown`.
-  The `--model` filter matches either the requested or the provider-returned model identity.
+  Usage rows match either the requested or the provider-returned model identity; budget rows match
+  the requested model recorded before the provider responds, so filtering by a provider-returned
+  alias drops budget rows. `joined_requests`, `joined_prefix_tokens_est`, and
+  `joined_reported_input_tokens` pair breakdown and usage rows exactly by run and turn identifiers
+  when present, and `join_coverage` reports how many rows carried identifiers and paired; rows
+  recorded before the identifiers existed join nothing.
 - Each usage group gains `observed_output_tokens` (from `output_tokens_reported`, falling back to
   positive legacy `completion_tokens` on older rows), `legacy_reported_output_tokens` for rows without
   normalized input accounting, and `requests_missing_output_counter`. `--output-rate` additionally
   prices output and reports `estimated_total_cost_usd`, only when every counter is complete.
-- `tool_usage_by_file` lists, per trajectory file (usually one run), the union of on-wire tool names
-  from catalog-change rows, the tools with logged calls, the on-wire-but-never-logged difference
-  (`wire_tools_without_logged_calls`, with `wire_tools_known` false when no catalog snapshot was
-  recorded), and subagent tool-call counts. Only files with rows matching the active
-  provider/model/scope filters appear. Tool arguments are never printed. The producer logs every
-  attempted unified-loop call exactly once, including HITL, planning, safety-denied, and rolled-back
-  executions; child-agent internal executions are not recorded in this file, and
+- `tool_usage_by_file` lists, per trajectory file and run (`run_id`, null on legacy rows without
+  identifiers), the union of on-wire tool names from catalog-change rows, the tools with logged
+  calls, the on-wire-but-never-logged difference (`wire_tools_without_logged_calls`, with
+  `wire_tools_known` false when no catalog snapshot was recorded), and subagent tool-call counts.
+  Only runs with usage, budget, or catalog rows matching the active provider/model/scope filters
+  appear; tool rows alone carry no model identity and cannot establish a match. Tool arguments are
+  never printed. The producer logs every attempted unified-loop call exactly once, including
+  malformed calls, HITL, planning, safety-denied, conflict-failed, and rolled-back executions
+  (calls that fail admission before name resolution log the requested, possibly aliased, name);
+  child-agent internal executions are not recorded in this file, and
   `subagent_tool_calls` counts rows the producer flags as subagent-related (delegation calls such as
   spawn/send/wait, plus any child-context calls). Without logged calls is not automatically waste:
   conditionally needed tools (for example `request_user_input`, planning tools) are on the wire for

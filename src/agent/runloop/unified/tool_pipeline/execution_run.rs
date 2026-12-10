@@ -105,6 +105,15 @@ pub(crate) async fn run_tool_call(
             &call.id,
         );
         let outcome = ToolPipelineOutcome::from_status(status);
+        ctx.traj.log_tool_call(
+            turn_index,
+            requested_name,
+            &serde_json::json!({}),
+            false,
+            ctx.agent_name.as_deref(),
+            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(requested_name),
+            &ctx.harness_state.run_id.0,
+        );
         emit_tool_outcome_observation(ctx.harness_emitter, requested_name, &outcome);
         return Ok(outcome);
     }
@@ -117,6 +126,15 @@ pub(crate) async fn run_tool_call(
                 &call.id,
             );
             let outcome = ToolPipelineOutcome::from_status(status);
+            ctx.traj.log_tool_call(
+                turn_index,
+                requested_name,
+                &serde_json::json!({}),
+                false,
+                ctx.agent_name.as_deref(),
+                ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(requested_name),
+                &ctx.harness_state.run_id.0,
+            );
             emit_tool_outcome_observation(ctx.harness_emitter, requested_name, &outcome);
             return Ok(outcome);
         }
@@ -223,6 +241,7 @@ async fn run_tool_call_with_args_inner(
                     false,
                     ctx.agent_name.as_deref(),
                     ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(requested_name),
+                    &ctx.harness_state.run_id.0,
                 );
                 emit_tool_outcome_observation(ctx.harness_emitter, requested_name, &outcome);
                 return Ok(outcome);
@@ -258,6 +277,7 @@ async fn run_tool_call_with_args_inner(
     let trajectory_logger = ctx.traj.clone();
     let logged_agent_name = ctx.agent_name.clone();
     let logged_is_subagent = ctx.is_subagent;
+    let logged_run_id = ctx.harness_state.run_id.0.clone();
     let finish_with_status = |status: ToolExecutionStatus, tool_execution_started: bool, args: &Value| {
         let status = annotate_tool_status_with_call_id(status, tool_call_id);
         // Single logging choke point for every early pipeline exit (hooks,
@@ -270,6 +290,7 @@ async fn run_tool_call_with_args_inner(
             matches!(&status, ToolExecutionStatus::Success { command_success: true, .. }),
             logged_agent_name.as_deref(),
             logged_is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+            &logged_run_id,
         );
         let mut outcome = ToolPipelineOutcome::from_status(status);
         if outcome.total_duration.is_zero() {
@@ -386,7 +407,7 @@ async fn run_tool_call_with_args_inner(
                             ),
                         },
                         false,
-                        effective_args.as_ref(),
+                        &updated_args,
                     ));
                 }
                 let rewritten_differ = effective_args.as_ref() != &updated_args;
@@ -488,6 +509,7 @@ async fn run_tool_call_with_args_inner(
             matches!(&outcome.status, ToolExecutionStatus::Success { command_success: true, .. }),
             ctx.agent_name.as_deref(),
             ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+            &ctx.harness_state.run_id.0,
         );
         return Ok(outcome);
     }
@@ -555,6 +577,15 @@ async fn run_tool_call_with_args_inner(
                 &outcome.status,
             );
             emit_tool_outcome_observation(harness_emitter, name, &outcome);
+            ctx.traj.log_tool_call(
+                turn_index,
+                name,
+                effective_args.as_ref(),
+                false,
+                ctx.agent_name.as_deref(),
+                ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+                &ctx.harness_state.run_id.0,
+            );
             return Err(error);
         }
     };
@@ -793,6 +824,15 @@ async fn apply_post_execution_side_effects(
                     Vec::new(),
                     Vec::new(),
                 );
+                ctx.traj.log_tool_call(
+                    turn_index,
+                    name,
+                    args_val,
+                    false,
+                    ctx.agent_name.as_deref(),
+                    ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+                    &ctx.harness_state.run_id.0,
+                );
                 return Err(error);
             }
         };
@@ -805,6 +845,7 @@ async fn apply_post_execution_side_effects(
                 pipeline_outcome.command_success,
                 ctx.agent_name.as_deref(),
                 ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+                &ctx.harness_state.run_id.0,
             );
             if pipeline_outcome.command_success {
                 let invalidation_paths =
@@ -822,6 +863,7 @@ async fn apply_post_execution_side_effects(
                 false,
                 ctx.agent_name.as_deref(),
                 ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+                &ctx.harness_state.run_id.0,
             );
             if let Some(files) = pipeline_outcome.modified_files_mut() {
                 files.clear();
@@ -836,6 +878,7 @@ async fn apply_post_execution_side_effects(
             pipeline_outcome.command_success,
             ctx.agent_name.as_deref(),
             ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+            &ctx.harness_state.run_id.0,
         );
     }
 
