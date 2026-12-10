@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-component"
-version = "0.11.0"
+version = "0.12.0"
 build = "build.rs"
 publish = true
 autolib = false
@@ -37,14 +37,20 @@ resolver = "2"
 
 [features]
 decimal = ["gpui-base/decimal"]
+default = ["gpui-pre"]
 gpui-fast = [
     "dep:gpui-fast",
     "gpui-base/gpui-fast",
     "gpui-kit-assets/gpui-fast",
 ]
+gpui-pre = [
+    "dep:gpui",
+    "gpui-base/gpui-pre",
+    "gpui-kit-assets/gpui-pre",
+]
 inspector = [
     "gpui_macros/inspector",
-    "gpui/inspector",
+    "gpui?/inspector",
     "gpui-base/inspector",
     "gpui-fast?/inspector",
 ]
@@ -54,6 +60,7 @@ speech = [
     "dep:objc2-speech",
     "dep:objc2-avf-audio",
     "dep:objc2-av-foundation",
+    "objc2-foundation/NSArray",
     "objc2-foundation/NSBundle",
     "objc2-foundation/NSDictionary",
     "objc2-foundation/NSError",
@@ -61,13 +68,15 @@ speech = [
     "windows/Foundation_Collections",
     "windows/Globalization",
     "windows/Media_SpeechRecognition",
+    "dep:windows-collections",
+    "dep:windows-future",
 ]
 syntect = [
     "dep:syntect",
     "dep:two-face",
 ]
 test-support = [
-    "gpui/test-support",
+    "gpui?/test-support",
     "gpui-base/test-support",
     "gpui-fast?/test-support",
 ]
@@ -260,6 +269,10 @@ path = "src/lib.rs"
 doctest = false
 
 [[test]]
+name = "candlestick_bench"
+path = "tests/candlestick_bench.rs"
+
+[[test]]
 name = "integration"
 path = "tests/integration/main.rs"
 
@@ -274,26 +287,29 @@ version = "1"
 version = "2.1.0"
 
 [dependencies.gpui]
-version = "=0.3.14"
+version = "=0.3.15"
+optional = true
 package = "gpui-pre"
 
 [dependencies.gpui-base]
-version = "0.11.0"
+version = "0.12.0"
+default-features = false
 
 [dependencies.gpui-component-macros]
-version = "0.11.0"
+version = "0.12.0"
 
 [dependencies.gpui-fast]
-version = "0.1.19"
+version = "0.1.20"
 features = ["windows-manifest-provided-by-host"]
 optional = true
 package = "gpui-fast"
 
 [dependencies.gpui-kit-assets]
-version = "0.11.0"
+version = "0.12.0"
+default-features = false
 
 [dependencies.gpui_macros]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-macros"
 
 [dependencies.instant]
@@ -301,7 +317,7 @@ version = "0.1"
 features = ["wasm-bindgen"]
 
 [dependencies.itertools]
-version = "0.13.0"
+version = "0.14.0"
 
 [dependencies.jiff]
 version = "1.0"
@@ -318,7 +334,7 @@ version = "1.0.0"
 features = ["serde"]
 
 [dependencies.notify]
-version = "8.2.0"
+version = "9.0.0"
 
 [dependencies.num-traits]
 version = "0.2"
@@ -364,7 +380,7 @@ features = ["unicode"]
 version = "1"
 
 [dependencies.sum-tree]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-sum-tree"
 
 [dependencies.syntect]
@@ -396,12 +412,12 @@ version = "0.2"
 version = "1.10"
 
 [dev-dependencies.gpui]
-version = "=0.3.14"
+version = "=0.3.15"
 features = ["test-support"]
 package = "gpui-pre"
 
 [dev-dependencies.gpui-fast]
-version = "0.1.19"
+version = "0.1.20"
 features = [
     "windows-manifest-provided-by-host",
     "test-support",
@@ -632,10 +648,10 @@ version = "0.6.2"
 version = "0.6.2"
 
 [target.'cfg(target_os = "windows")'.dependencies.resvg]
-version = "0.45.1"
+version = "0.49.0"
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
-version = "0.58.0"
+version = "0.62"
 features = [
     "Wdk",
     "Wdk_System",
@@ -650,6 +666,14 @@ features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+[target.'cfg(target_os = "windows")'.dependencies.windows-collections]
+version = "0.3"
+optional = true
+
+[target.'cfg(target_os = "windows")'.dependencies.windows-future]
+version = "0.3"
+optional = true
 
 [lints.clippy]
 almost_complete_range = "allow"
