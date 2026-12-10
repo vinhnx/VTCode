@@ -436,8 +436,8 @@ below based on the topic area.
 
 - **File**: `docs/development/prompt-cache-measurement.md`
   - **Content**: Prompt-cache measurement
-  - **Topics**: Available observations, Read-only report, Compare policies after paid testing is authorized, Retention
-    and deferred optimizations
+  - **Topics**: Available observations, Read-only report, Harness-tax attribution, Compare policies after paid testing
+    is authorized, Retention and deferred optimizations
   - **User Questions**: "What can you tell me about Prompt-cache measurement?", "How does Available observations work?",
     "How does Read-only report work?"
 

@@ -72,6 +72,31 @@ OpenAI GPT-5.6+ usage may include `input_tokens_details.cache_write_tokens_detai
 additional charges. When `prompt_cache.providers.openai.stable_prefix_ttl` mixes lifetimes in one request, estimate
 cost from each component's write rate instead of a single `--write-rate`.
 
+## Harness-tax attribution
+
+The report also consumes events the trajectory already emits, so a run's cost can be split without new
+runtime instrumentation (HarnessTax, arXiv:2612.05657 — harness choice moves cost severalfold at similar
+success rates; prefix, accumulated context, output, and subagent calls are where the tax comes from):
+
+- `token_budget_by_model` sums the pre-provider `token_budget_breakdown` estimates per model: system
+  prompt, tool schemas, fixed overhead (their sum), message history, first-call count, peak on-wire
+  tools, and client-local-deferral requests. These are local estimates, not billed usage, and the rows
+  carry no provider, so they key by model rather than joining to a provider/model group.
+- Each usage group gains `output_tokens` (from `completion_tokens` on normalized rows; legacy rows
+  never contribute) and `requests_missing_output_counter`. `--output-rate` additionally prices output
+  and reports `estimated_total_cost_usd`, only when every counter is complete.
+- `tool_usage_by_file` lists, per trajectory file (usually one run), the union of on-wire tool names
+  from catalog-change rows, the tools actually called, the on-wire-but-never-called difference, and
+  subagent tool-call counts. Tool arguments are never printed. Unused is not automatically waste:
+  conditionally needed tools (for example `request_user_input`, planning tools) are on the wire for
+  runs that legitimately never call them, so judge by schema-token share from the budget split, not
+  by unused name count alone.
+
+A corpus baseline (34 local trajectory files, 2026-12-10): fixed overhead averaged about 11.6k
+estimated tokens per call against about 53k of message history, output was under 1% of input tokens,
+and subagent tool calls were absent. Re-measure before acting on any of these numbers; they describe
+one operator's interactive history, not a benchmark.
+
 ## Compare policies after paid testing is authorized
 
 1. Keep endpoint, exact model, service tier, reasoning effort, tool definitions/order, and task inputs fixed.

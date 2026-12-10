@@ -22,10 +22,16 @@ def reported_counter(record, reported_key, legacy_key):
     return value if value else None
 
 
-def summarize(paths, provider=None, model=None, rates=None, scope=None):
+def summarize(paths, provider=None, model=None, rates=None, scope=None, output_rate=None):
     groups = defaultdict(lambda: {"usage": [], "projections": []})
+    budget_groups = defaultdict(lambda: {"requests": 0, "first_calls": 0, "system": 0, "tool_schema": 0,
+                                         "history": 0, "max_wire_tools": 0, "deferral_requests": 0})
+    tool_files = {}
     malformed_rows = 0
     for path in dict.fromkeys(Path(path).resolve() for path in paths):
+        file_tools = tool_files.setdefault(str(path), {"wire": set(), "called": set(), "tool_rows": 0,
+                                                      "subagent_tool_calls": 0, "catalog_rows": 0,
+                                                      "catalog_name_rows": 0})
         with path.open(encoding="utf-8") as source:
             for line in source:
                 if not line.strip():
@@ -41,6 +47,42 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None):
                 if isinstance(record.get("fields"), dict):
                     record = record["fields"]
                 kind = record.get("kind")
+                if kind == "token_budget_breakdown":
+                    name = record.get("model")
+                    system = counter(record.get("system_prompt_tokens"))
+                    schemas = counter(record.get("tool_schema_tokens"))
+                    history = counter(record.get("message_history_tokens"))
+                    wire_tools = counter(record.get("on_wire_tools"))
+                    if (not isinstance(name, str) or not name or system is None or schemas is None
+                            or history is None or wire_tools is None
+                            or type(record.get("first_call")) is not bool):
+                        malformed_rows += 1
+                        continue
+                    if (model is not None and model != name) or scope == "auxiliary":
+                        continue
+                    budget = budget_groups[name]
+                    budget["requests"] += 1
+                    budget["first_calls"] += record["first_call"]
+                    budget["system"] += system
+                    budget["tool_schema"] += schemas
+                    budget["history"] += history
+                    budget["max_wire_tools"] = max(budget["max_wire_tools"], wire_tools)
+                    budget["deferral_requests"] += record.get("client_local_deferral") is True
+                    continue
+                if kind == "tool_catalog_cache_metrics":
+                    file_tools["catalog_rows"] += 1
+                    names = record.get("ordered_wire_tool_names")
+                    if isinstance(names, list) and names and all(isinstance(item, str) for item in names):
+                        file_tools["wire"].update(names)
+                        file_tools["catalog_name_rows"] += 1
+                    continue
+                if kind == "tool":
+                    name = record.get("name")
+                    if isinstance(name, str) and name:
+                        file_tools["tool_rows"] += 1
+                        file_tools["called"].add(name)
+                        file_tools["subagent_tool_calls"] += record.get("is_subagent") is True
+                    continue
                 if kind not in ("prompt_cache_metrics", "history_projection_metrics"):
                     continue
                 route = record.get("provider") or "unknown"
@@ -72,7 +114,9 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None):
                 if total is None or (not legacy and (reads or 0) + (writes or 0) > total):
                     malformed_rows += 1
                     continue
-                groups[route, name, usage_scope]["usage"].append((total, reads, writes, legacy, counter(record.get("elapsed_ms"))))
+                groups[route, name, usage_scope]["usage"].append(
+                    (total, reads, writes, legacy, counter(record.get("elapsed_ms")),
+                     counter(record.get("completion_tokens"))))
 
     result = []
     for (route, name, usage_scope), group in sorted(groups.items()):
@@ -84,6 +128,8 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None):
         missing_writes = sum(row[2] is None for row in rows)
         legacy_rows = sum(row[3] for row in rows)
         latencies = [row[4] for row in rows if row[4] is not None]
+        outputs = [row[5] for row in rows if not row[3]]
+        missing_outputs = sum(value is None for value in outputs)
         complete = bool(rows) and not (missing_reads or missing_writes or legacy_rows) and route != "unknown"
         projections = group["projections"]
         item = {
@@ -103,7 +149,11 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None):
             "clearing_changed_projections": sum(row["changed_message_count"] > 0 for row in projections),
             "estimated_tokens_removed_by_clearing": sum(
                 row["original_estimated_tokens"] - row["projected_estimated_tokens"] for row in projections),
+            "output_tokens": sum(value or 0 for value in outputs),
+            "requests_missing_output_counter": missing_outputs,
             "estimated_input_cost_usd": None,
+            "estimated_output_cost_usd": None,
+            "estimated_total_cost_usd": None,
         }
         if rates is not None and complete:
             ordinary = total - reads - writes
@@ -111,10 +161,47 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None):
             if not math.isfinite(cost):
                 raise ValueError("input-cost estimate exceeds the finite numeric range")
             item["estimated_input_cost_usd"] = cost
+            if output_rate is not None and not missing_outputs:
+                output_cost = item["output_tokens"] * output_rate / 1_000_000
+                if not math.isfinite(output_cost):
+                    raise ValueError("output-cost estimate exceeds the finite numeric range")
+                item["estimated_output_cost_usd"] = output_cost
+                item["estimated_total_cost_usd"] = cost + output_cost
         result.append(item)
+    budget_result = [{
+        "model": name,
+        "breakdown_requests": budget["requests"],
+        "first_call_requests": budget["first_calls"],
+        "system_prompt_tokens_est": budget["system"],
+        "tool_schema_tokens_est": budget["tool_schema"],
+        "fixed_overhead_tokens_est": budget["system"] + budget["tool_schema"],
+        "message_history_tokens_est": budget["history"],
+        "max_on_wire_tools": budget["max_wire_tools"],
+        "deferral_requests": budget["deferral_requests"],
+    } for name, budget in sorted(budget_groups.items())]
+    tool_result = []
+    for path, data in sorted(tool_files.items(), key=lambda item: Path(item[0]).name):
+        if not data["wire"] and not data["tool_rows"]:
+            continue
+        tool_result.append({
+            "file": Path(path).name,
+            "wire_tools": sorted(data["wire"]),
+            "called_tools": sorted(data["called"]),
+            "unused_wire_tools": sorted(data["wire"] - data["called"]),
+            "tool_rows": data["tool_rows"],
+            "subagent_tool_calls": data["subagent_tool_calls"],
+            "catalog_rows": data["catalog_rows"],
+            "catalog_rows_with_wire_names": data["catalog_name_rows"],
+        })
+    pricing = dict(zip(("input", "cache_read", "cache_write"), rates)) if rates else None
+    if pricing is not None and output_rate is not None:
+        pricing["output"] = output_rate
     return {"groups": result, "malformed_rows": malformed_rows,
-            "pricing_usd_per_million": dict(zip(("input", "cache_read", "cache_write"), rates)) if rates else None,
-            "cost_note": "Estimates use supplied USD-per-million rates; verify endpoint, tier, region and context premiums. Missing counters or legacy normalization leave cost unknown."}
+            "token_budget_by_model": budget_result,
+            "tool_usage_by_file": tool_result,
+            "pricing_usd_per_million": pricing,
+            "cost_note": "Estimates use supplied USD-per-million rates; verify endpoint, tier, region and context premiums. Missing counters or legacy normalization leave cost unknown.",
+            "budget_note": "Token-budget splits are local pre-provider estimates keyed by model (breakdown rows carry no provider), not billed usage. Tool usage is per trajectory file (usually one run); wire names appear only on catalog-change rows."}
 
 
 def main():
@@ -126,15 +213,18 @@ def main():
     parser.add_argument("--input-rate", type=float, help="Uncached input USD per million tokens")
     parser.add_argument("--read-rate", type=float, help="Cache-read USD per million tokens")
     parser.add_argument("--write-rate", type=float, help="Cache-write USD per million tokens")
+    parser.add_argument("--output-rate", type=float, help="Output USD per million tokens (enables total-cost estimate)")
     args = parser.parse_args()
     rates = (args.input_rate, args.read_rate, args.write_rate)
-    if any(rate is not None for rate in rates):
-        if not args.provider or not args.model or any(rate is None or not math.isfinite(rate) or rate < 0 for rate in rates):
+    if any(rate is not None for rate in rates) or args.output_rate is not None:
+        if (not args.provider or not args.model
+                or any(rate is None or not math.isfinite(rate) or rate < 0 for rate in rates)
+                or (args.output_rate is not None and (not math.isfinite(args.output_rate) or args.output_rate < 0))):
             parser.error("pricing requires an exact provider and model plus three finite non-negative rates")
     else:
         rates = None
     try:
-        result = summarize(args.paths, args.provider, args.model, rates, args.scope)
+        result = summarize(args.paths, args.provider, args.model, rates, args.scope, args.output_rate)
     except (OSError, ValueError, OverflowError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
