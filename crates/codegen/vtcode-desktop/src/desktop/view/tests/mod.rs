@@ -59,21 +59,16 @@ pub(super) fn assert_element_snapshot(name: &str, elements: &[gpui_kit::test::El
         .iter()
         .map(|element| {
             let bounds = element.bounds();
-            // Leaf readable id only: full Debug paths carry entity counters
-            // and code locations that churn on unrelated edits.
+            // Leaf readable id only: full paths carry entity counters and
+            // code locations that churn on unrelated edits.
             let leaf_id = element
                 .path()
                 .iter()
                 .rev()
-                .find_map(|segment| {
-                    let rendered = format!("{segment:?}");
-                    let rest = rendered
-                        .strip_prefix("Name(\"")
-                        .or_else(|| rendered.strip_prefix("NamedInteger(\""))?;
-                    let mut parts = rest.split('"');
-                    let name = parts.next()?;
-                    let _closing_quote = parts.next()?;
-                    Some(name.to_string())
+                .find_map(|segment| match segment {
+                    gpui_kit::ElementId::Name(name) => Some(name.to_string()),
+                    gpui_kit::ElementId::NamedInteger(name, _) => Some(name.to_string()),
+                    _ => None,
                 })
                 .unwrap_or_else(|| "element".to_string());
             format!(
