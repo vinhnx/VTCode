@@ -103,7 +103,7 @@ impl AgentRunner {
         Ok((prompt, report))
     }
 
-    async fn build_runtime_prompt_bundle(&self, is_simple_task: bool) -> Result<RuntimePromptBundle> {
+    pub(super) async fn build_runtime_prompt_bundle(&self, is_simple_task: bool) -> Result<RuntimePromptBundle> {
         let tool_snapshot = self.build_universal_tool_snapshot().await?;
         let request_tools = tool_snapshot.snapshot.clone();
         let prompt_tools = request_tools.clone().unwrap_or_else(|| Arc::new(Vec::new()));
@@ -132,10 +132,19 @@ impl AgentRunner {
         // Fresh assembly appends only; this offset equals the writer's internal
         // boundary, so the alignment guard below parses only runtime-owned blocks.
         let runtime_sections_boundary = system_prompt.len();
+        // Parity with the interactive runloop: when prompt shaping is on,
+        // the volatile `[Runtime Tool Catalog]` version/epoch block stays
+        // out of the system prefix so catalog bookkeeping bumps do not
+        // churn the provider cache prefix. The alignment guard tolerates
+        // its absence (it parses only the runtime-owned suffix).
+        let include_catalog_metadata = !self
+            .config()
+            .prompt_cache
+            .is_prompt_shaping_enabled(&self.provider_client.name().to_ascii_lowercase());
         append_fresh_runtime_tool_prompt_sections_for_model(
             &mut system_prompt,
             &tool_snapshot,
-            true,
+            include_catalog_metadata,
             shell_profile,
             self.provider_client.as_ref(),
             &self.get_selected_model(),
