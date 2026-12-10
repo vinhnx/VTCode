@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use chrono::Utc;
 use std::fs::File;
 use std::io::{self, BufWriter};
@@ -179,18 +179,77 @@ async fn checkpoint_exec_archive(
     Ok(())
 }
 
+/// `vtcode exec` against an external ACP preset: one plain prompt through
+/// the `ask` path. Resume, review, eval, dry-run and event files need VT
+/// Code-owned tool execution or planning, which a vendor agent owns instead,
+/// so they refuse with guidance rather than silently changing meaning.
+async fn handle_external_preset_exec(
+    preset: vtcode_commons::provider::ExternalAcpPresetId,
+    config: &CoreAgentConfig,
+    vt_cfg: &VTCodeConfig,
+    options: ExecCommandOptions,
+) -> Result<()> {
+    let prompt_arg = match &options.command {
+        ExecCommandKind::Run { prompt_arg } => prompt_arg.clone(),
+        ExecCommandKind::Resume { .. } => {
+            bail!(
+                "`vtcode exec resume` does not support the external ACP agent `{preset}` yet; \
+                 use the interactive session with `--resume` or `vtcode ask --provider {preset}`."
+            );
+        }
+        ExecCommandKind::Review { .. } => {
+            bail!(
+                "`vtcode exec review` does not support the external ACP agent `{preset}` yet; \
+                 use the interactive session or `vtcode ask --provider {preset}` with a review prompt."
+            );
+        }
+        ExecCommandKind::Eval { .. } => {
+            bail!(
+                "`vtcode exec eval` does not support the external ACP agent `{preset}` yet; \
+                 VT Code eval suites drive native providers."
+            );
+        }
+    };
+    if options.dry_run {
+        bail!(
+            "`vtcode exec --dry-run` does not support the external ACP agent `{preset}`; \
+             the vendor agent owns planning and tool execution."
+        );
+    }
+    if options.events_path.is_some() {
+        bail!(
+            "`vtcode exec --events` does not support the external ACP agent `{preset}` yet; \
+             run the interactive session to record events in the session event log."
+        );
+    }
+    let prompt_from_stdin = prompt_arg.is_none() || prompt_arg.as_deref() == Some("-");
+    let prompt = prep::resolve_prompt(prompt_arg, config.quiet)?;
+    crate::external_acp::handle_external_acp_exec_command(
+        preset,
+        config.clone(),
+        Some(vt_cfg),
+        prompt,
+        crate::external_acp::ExternalAcpExecOptions {
+            json: options.json,
+            last_message_file: options.last_message_file.clone(),
+            prompt_from_stdin,
+        },
+    )
+    .await
+}
+
 pub(super) async fn handle_exec_command_impl(
     config: &CoreAgentConfig,
     vt_cfg: &VTCodeConfig,
     options: ExecCommandOptions,
 ) -> Result<()> {
+    if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
+        return handle_external_preset_exec(preset, config, vt_cfg, options).await;
+    }
+
     // Handle eval command separately — it runs multiple tasks, not a single one.
     if let ExecCommandKind::Eval { suite_path, output_path, format } = &options.command {
         return super::eval::handle_eval_command(config, vt_cfg, suite_path, output_path.as_deref(), *format).await;
-    }
-
-    if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
-        return Err(crate::external_acp::unsupported_command_error(preset, "vtcode exec"));
     }
     if config.provider.eq_ignore_ascii_case(CODEX_PROVIDER) {
         return handle_codex_exec_command_impl(config, vt_cfg, options).await;

@@ -17,11 +17,12 @@ mod session;
 mod turn;
 
 use std::io::{IsTerminal, Write as _};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::StopReason;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -388,25 +389,29 @@ fn session_is_finished(error: &anyhow::Error) -> bool {
     })
 }
 
-/// `vtcode ask --provider <preset>`: one turn in a fresh session.
-pub(crate) async fn handle_external_acp_ask_command(
-    preset: ExternalAcpPresetId,
-    config: CoreAgentConfig,
-    prompt: Vec<String>,
+/// The outcome of one turn in a fresh session (the `ask` and `exec` paths).
+struct OneShotTurn {
+    text: String,
+    stop_reason: StopReason,
+    model: String,
+}
+
+/// Run one turn in a fresh agent session. Permission prompts are offered on
+/// the terminal only when the prompt did not consume stdin, so a piped
+/// prompt can never be mistaken for a permission answer.
+async fn run_one_shot_turn(
+    preset: &'static PresetSpec,
+    config: &CoreAgentConfig,
     vt_cfg: Option<&vtcode_config::VTCodeConfig>,
-    options: AskCommandOptions,
-) -> Result<()> {
-    let prompt_text = prompt.join(" ").trim().to_string();
-    if prompt_text.is_empty() {
-        bail!("Prompt is empty. Provide text after `vtcode ask`.");
-    }
-    let preset = PresetSpec::for_id(preset);
+    prompt_text: String,
+    prompt_from_stdin: bool,
+) -> Result<OneShotTurn> {
     let settings = external_acp_settings(vt_cfg);
-    let console = can_prompt().then(|| Arc::new(ConsoleInput::from_stdin()));
+    let console = (!prompt_from_stdin && can_prompt()).then(|| Arc::new(ConsoleInput::from_stdin()));
     let (mut interrupts, interrupt_task) = spawn_interrupt_listener();
     let output = async {
         let prompter = console_prompter(console, &settings);
-        let mut session = start_session(preset, &config, &settings, prompter, None, &mut interrupts).await?;
+        let mut session = start_session(preset, config, &settings, prompter, None, &mut interrupts).await?;
         print_launch_notices(&mut session);
         let output = run_turn(&mut session, prompt_text, &mut LineObserver { renderer: None }, &mut interrupts).await;
         session.close().await;
@@ -422,35 +427,102 @@ pub(crate) async fn handle_external_acp_ask_command(
     if let Some(notice) = stop_reason_notice(preset.display_name, output.stop_reason) {
         eprintln!("{notice}");
     }
+    Ok(OneShotTurn {
+        text: output.text,
+        stop_reason: output.stop_reason,
+        model: archive_owner(preset, &settings).model.to_string(),
+    })
+}
+
+/// The JSON envelope both one-shot commands emit with `--json`.
+fn oneshot_json_payload(preset: &PresetSpec, turn: &OneShotTurn) -> serde_json::Value {
+    let response = LLMResponse {
+        content: Some(turn.text.clone()),
+        model: turn.model.clone(),
+        tool_calls: None,
+        usage: None,
+        finish_reason: finish_reason(turn.stop_reason),
+        reasoning: None,
+        reasoning_details: None,
+        organization_id: None,
+        request_id: None,
+        tool_references: Vec::new(),
+        compaction: None,
+    };
+    json!({
+        "response": response,
+        "provider": { "kind": preset.id.as_str(), "model": turn.model },
+    })
+}
+
+fn print_oneshot_text(text: &str) {
+    if std::io::stdout().is_terminal() {
+        println!("{}", sanitize_terminal_block(text));
+    } else {
+        println!("{text}");
+    }
+}
+
+/// `vtcode ask --provider <preset>`: one turn in a fresh session.
+pub(crate) async fn handle_external_acp_ask_command(
+    preset: ExternalAcpPresetId,
+    config: CoreAgentConfig,
+    prompt: Vec<String>,
+    vt_cfg: Option<&vtcode_config::VTCodeConfig>,
+    options: AskCommandOptions,
+) -> Result<()> {
+    let prompt_text = prompt.join(" ").trim().to_string();
+    if prompt_text.is_empty() {
+        bail!("Prompt is empty. Provide text after `vtcode ask`.");
+    }
+    let preset = PresetSpec::for_id(preset);
+    let turn = run_one_shot_turn(preset, &config, vt_cfg, prompt_text, false).await?;
+
     if let Some(AskOutputFormat::Json) = options.output_format {
-        let model = archive_owner(preset, &settings).model.to_string();
-        let response = LLMResponse {
-            content: Some(output.text),
-            model: model.clone(),
-            tool_calls: None,
-            usage: None,
-            finish_reason: finish_reason(output.stop_reason),
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
-        };
-        let payload = json!({
-            "response": response,
-            "provider": { "kind": preset.id.as_str(), "model": model },
-        });
         let mut stdout = std::io::stdout().lock();
-        serde_json::to_writer_pretty(&mut stdout, &payload)?;
+        serde_json::to_writer_pretty(&mut stdout, &oneshot_json_payload(preset, &turn))?;
         writeln!(stdout)?;
         return Ok(());
     }
-    if std::io::stdout().is_terminal() {
-        println!("{}", sanitize_terminal_block(&output.text));
-    } else {
-        println!("{}", output.text);
+    print_oneshot_text(&turn.text);
+    Ok(())
+}
+
+/// Output shaping for `vtcode exec --provider <preset>`.
+pub(crate) struct ExternalAcpExecOptions {
+    pub json: bool,
+    pub last_message_file: Option<PathBuf>,
+    pub prompt_from_stdin: bool,
+}
+
+/// `vtcode exec --provider <preset> "<prompt>"`: the `ask` path with exec
+/// output shaping. The vendor agent owns tool execution and permissions;
+/// without a terminal its permission requests are rejected, never approved.
+pub(crate) async fn handle_external_acp_exec_command(
+    preset: ExternalAcpPresetId,
+    config: CoreAgentConfig,
+    vt_cfg: Option<&vtcode_config::VTCodeConfig>,
+    prompt: String,
+    options: ExternalAcpExecOptions,
+) -> Result<()> {
+    let prompt_text = prompt.trim().to_string();
+    if prompt_text.is_empty() {
+        bail!("Prompt is empty. Provide a prompt argument or pipe stdin.");
     }
+    let preset = PresetSpec::for_id(preset);
+    let turn = run_one_shot_turn(preset, &config, vt_cfg, prompt_text, options.prompt_from_stdin).await?;
+
+    if let Some(path) = &options.last_message_file {
+        std::fs::write(path, &turn.text)
+            .with_context(|| format!("failed to write last-message file `{}`", path.display()))?;
+    }
+    if options.json {
+        let mut stdout = std::io::stdout().lock();
+        serde_json::to_writer_pretty(&mut stdout, &oneshot_json_payload(preset, &turn))?;
+        writeln!(stdout)?;
+        return Ok(());
+    }
+    print_oneshot_text(&turn.text);
     Ok(())
 }
 

@@ -27,7 +27,15 @@ pub async fn handle_auto_task_command(
         bail!("Automation prompt is empty. Provide instructions after --auto/--full-auto.");
     }
     if let Some(preset) = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider) {
-        return Err(crate::external_acp::unsupported_command_error(preset, "--auto/--full-auto"));
+        // Decision (plan §16): `--auto` skips confirmations, but a vendor
+        // agent owns its permission requests and VT Code never auto-approves
+        // them, so autonomous mode cannot drive a preset without changing
+        // its meaning.
+        bail!(
+            "--auto/--full-auto does not support the external ACP agent `{preset}`: \
+             VT Code never auto-approves a vendor agent's permission requests. \
+             Use the interactive session or `vtcode ask --provider {preset}`."
+        );
     }
 
     require_full_auto_workspace_trust(&config.workspace, "autonomous runs", "--auto/--full-auto").await?;

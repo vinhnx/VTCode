@@ -229,7 +229,7 @@ pub(super) fn validate_resume_prompt_requirement(command: &ExecCommandKind, stdi
     Ok(())
 }
 
-fn resolve_prompt(prompt_arg: Option<String>, quiet: bool) -> Result<String> {
+pub(super) fn resolve_prompt(prompt_arg: Option<String>, quiet: bool) -> Result<String> {
     let prompt = match prompt_arg {
         Some(prompt) if prompt != "-" => {
             if let Some(stdin_text) = read_prompt_from_stdin(StdinPromptBehavior::OptionalAppend, quiet)? {
