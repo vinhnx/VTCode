@@ -249,6 +249,34 @@ fn provider_enablement_handles_aliases_and_modes() {
 }
 
 #[test]
+fn prompt_shaping_defaults_on_for_providers_without_settings_block() {
+    let mut cfg = PromptCachingConfig { enabled: true, ..PromptCachingConfig::default() };
+    cfg.cache_friendly_prompt_shaping = true;
+
+    // Unlisted providers (xAI, OpenCode Go, custom endpoints) have no
+    // per-provider cache settings: cache enablement stays off for advisory
+    // surfaces, but wire-safe shaping defaults on so automatic upstream
+    // prefix caches are not busted by volatile-in-prefix layout.
+    for provider in ["xai", "opencode-go", "custom-endpoint"] {
+        assert!(!cfg.is_provider_enabled(provider), "{provider}");
+        assert!(cfg.is_prompt_shaping_enabled(provider), "{provider}");
+    }
+
+    // Listed providers still respect their own flag.
+    cfg.providers.openai.enabled = false;
+    assert!(!cfg.is_prompt_shaping_enabled("openai"));
+    cfg.providers.openai.enabled = true;
+    assert!(cfg.is_prompt_shaping_enabled("openai"));
+
+    // Global switches gate shaping for every provider.
+    cfg.enabled = false;
+    assert!(!cfg.is_prompt_shaping_enabled("xai"));
+    cfg.enabled = true;
+    cfg.cache_friendly_prompt_shaping = false;
+    assert!(!cfg.is_prompt_shaping_enabled("xai"));
+}
+
+#[test]
 fn gap_threshold_uses_provider_defaults() {
     let cfg = PromptCachingConfig::default();
     assert_eq!(cfg.gap_threshold_secs("anthropic"), Some(prompt_cache::ANTHROPIC_CACHE_GAP_WARNING_SECONDS));

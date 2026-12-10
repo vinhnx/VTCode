@@ -65,6 +65,31 @@ fn prompt_cache_shaping_mode_respects_gemini_mode_off() {
     assert_eq!(resolve_prompt_cache_shaping_mode("gemini", &cfg), PromptCacheShapingMode::Disabled);
 }
 #[test]
+fn prompt_cache_shaping_defaults_on_for_unlisted_providers() {
+    // Providers without a dedicated prompt_cache settings block (xAI,
+    // OpenCode Go, custom endpoints) still get trailing-runtime shaping so
+    // automatic upstream prefix caches survive; listed-but-disabled
+    // providers stay unshaped.
+    let mut cfg = PromptCachingConfig {
+        enabled: true,
+        cache_friendly_prompt_shaping: true,
+        ..PromptCachingConfig::default()
+    };
+
+    assert_eq!(resolve_prompt_cache_shaping_mode("xai", &cfg), PromptCacheShapingMode::TrailingRuntimeContext);
+    assert_eq!(
+        resolve_prompt_cache_shaping_mode("opencode-go", &cfg),
+        PromptCacheShapingMode::TrailingRuntimeContext
+    );
+    assert_eq!(
+        resolve_prompt_cache_shaping_mode("custom-endpoint", &cfg),
+        PromptCacheShapingMode::TrailingRuntimeContext
+    );
+    // A listed provider with its flag off stays unshaped (default is on).
+    cfg.providers.anthropic.enabled = false;
+    assert_eq!(resolve_prompt_cache_shaping_mode("anthropic", &cfg), PromptCacheShapingMode::Disabled);
+}
+#[test]
 fn openai_prompt_cache_key_uses_stable_session_identifier() {
     let lineage_id = "lineage-abc-123";
     let first = build_openai_prompt_cache_key(true, &OpenAIPromptCacheKeyMode::Session, Some(lineage_id));

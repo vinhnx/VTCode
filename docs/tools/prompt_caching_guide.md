@@ -139,9 +139,13 @@ turn boundaries so an active turn sees a stable tool catalog. VT Code enables
 `prompt_cache.cache_friendly_prompt_shaping = true` by default. When it is enabled, VT Code applies provider-aware
 shaping:
 
-- OpenAI, Gemini, DeepSeek, OpenRouter, Moonshot, Z.AI: move volatile counters to a trailing `[Runtime Context]` block.
 - Anthropic and MiniMax: same trailing runtime block, plus Anthropic-format system prompt splitting so runtime context
   is sent as an uncached block.
+- Every other provider — OpenAI, Gemini, DeepSeek, OpenRouter, Moonshot, Z.AI, and providers without a dedicated
+  settings block such as xAI, OpenCode Go, and custom OpenAI-compatible endpoints — moves volatile counters to a
+  trailing `[Runtime Context]` block. Providers with a settings block respect their enable flag (and Gemini's `off`
+  mode); unlisted providers default to shaped because the layout is wire-safe prompt ordering and their upstreams
+  commonly serve automatic prefix caches.
 
 ### Static first, dynamic last
 

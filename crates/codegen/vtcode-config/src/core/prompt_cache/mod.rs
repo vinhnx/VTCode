@@ -161,18 +161,37 @@ impl PromptCachingConfig {
             return false;
         }
 
+        self.known_provider_enabled(provider_name).unwrap_or(false)
+    }
+
+    /// Per-provider enablement for providers with a dedicated settings block;
+    /// `None` for providers without one (xAI, OpenCode Go, custom endpoints).
+    fn known_provider_enabled(&self, provider_name: &str) -> Option<bool> {
         match provider_name.to_ascii_lowercase().as_str() {
-            "openai" | "merge-gateway" => self.providers.openai.enabled,
-            "anthropic" | "minimax" => self.providers.anthropic.enabled,
+            "openai" | "merge-gateway" => Some(self.providers.openai.enabled),
+            "anthropic" | "minimax" => Some(self.providers.anthropic.enabled),
             "gemini" => {
-                self.providers.gemini.enabled && !matches!(self.providers.gemini.mode, GeminiPromptCacheMode::Off)
+                Some(self.providers.gemini.enabled && !matches!(self.providers.gemini.mode, GeminiPromptCacheMode::Off))
             }
-            "openrouter" => self.providers.openrouter.enabled,
-            "moonshot" => self.providers.moonshot.enabled,
-            "deepseek" => self.providers.deepseek.enabled,
-            "zai" => self.providers.zai.enabled,
-            _ => false,
+            "openrouter" => Some(self.providers.openrouter.enabled),
+            "moonshot" => Some(self.providers.moonshot.enabled),
+            "deepseek" => Some(self.providers.deepseek.enabled),
+            "zai" => Some(self.providers.zai.enabled),
+            _ => None,
         }
+    }
+
+    /// Whether cache-friendly prompt shaping applies for this provider.
+    ///
+    /// Providers with a dedicated settings block respect their flag (and
+    /// Gemini's `Off` mode). Providers without one default to shaped: the
+    /// trailing-runtime-context layout is wire-safe prompt ordering for any
+    /// chat API, and upstreams behind xAI, OpenCode Go, or custom
+    /// OpenAI-compatible endpoints commonly serve automatic prefix caches
+    /// that volatile-in-prefix layouts would bust on every request.
+    #[must_use]
+    pub fn is_prompt_shaping_enabled(&self, provider_name: &str) -> bool {
+        self.enabled && self.cache_friendly_prompt_shaping && self.known_provider_enabled(provider_name).unwrap_or(true)
     }
 
     /// Resolve the cache-gap warning threshold in seconds for a provider.

@@ -54,7 +54,7 @@ pub(super) fn resolve_prompt_cache_shaping_mode(
 ) -> PromptCacheShapingMode {
     debug_assert_eq!(provider_name, provider_name.to_ascii_lowercase());
 
-    if !prompt_cache.cache_friendly_prompt_shaping || !prompt_cache.is_provider_enabled(provider_name) {
+    if !prompt_cache.is_prompt_shaping_enabled(provider_name) {
         return PromptCacheShapingMode::Disabled;
     }
 
