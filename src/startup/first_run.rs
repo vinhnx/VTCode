@@ -12,9 +12,9 @@ use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::config::{ConfigService, ConfigWriteRequest, ConfigWriteStrategy, ConfigWriteTarget};
+use vtcode_core::initialize_dot_folder;
 use vtcode_core::utils::dot_config::{WorkspaceTrustLevel, update_workspace_trust};
 use vtcode_core::utils::file_utils::ensure_dir_exists_sync;
-use vtcode_core::{initialize_dot_folder, update_model_preference};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::first_run_prompts::{
@@ -45,13 +45,15 @@ pub(crate) async fn maybe_run_first_run_setup(args: &Cli, workspace: &Path, conf
         return Ok(false);
     }
 
-    // A user config file alone does not mean the user is configured: a theme
-    // preference or a partial repair can create it without any provider
-    // choice. The wizard is unreachable when we check effective fields
-    // (struct defaults fill them on every install), so check for an explicit
-    // provider choice in any enabled layer instead. This is also the signal
-    // the Desktop client receives as `setupCompleted`.
-    if provider_choice_recorded(workspace) {
+    // Setup completion is per-workspace state: the wizard writes an explicit
+    // workspace-layer `agent.provider` (the same signal the Desktop client
+    // receives as `setupCompleted`). A provider recorded only in the user
+    // layer is the suggestion the wizard preselects, never a suppressor —
+    // otherwise one early choice (or one picker experiment that reached the
+    // user layer) would silently route every later workspace and the wizard
+    // could never be offered again. Struct defaults fill the effective
+    // fields on every install, so only the explicit workspace key counts.
+    if workspace_setup_recorded(workspace) {
         return Ok(false);
     }
 
@@ -109,12 +111,36 @@ fn step_header(current: u8, title: &str) -> String {
     format!("Step {current} of {} — {title}", SETUP_STEP_TITLES.len())
 }
 
-/// Whether the user already made an explicit provider choice in any enabled
-/// config layer. Struct defaults always populate `agent.provider`, so only
-/// an explicit key counts; resolving failures fail closed (skip the wizard).
-fn provider_choice_recorded(workspace: &Path) -> bool {
+/// Whether any enabled layer explicitly records `agent.default_model`.
+/// The effective value always carries a struct-default model, so only the
+/// explicit key distinguishes a recorded route from the compiled default.
+fn explicit_model_recorded(workspace: &Path) -> bool {
+    ConfigManager::load_from_workspace(workspace)
+        .map(|manager| manager.has_explicit_dotted_key("agent.default_model"))
+        .unwrap_or(false)
+}
+
+/// The model the wizard suggests for `provider`. A route the user already
+/// recorded (explicit model key for the same provider, or a kept custom
+/// provider) is suggested verbatim so completing the wizard in a fresh
+/// workspace can never silently reset their global default to a flagship;
+/// anything else gets the provider's current flagship.
+fn suggested_model(workspace: &Path, config: &VTCodeConfig, provider: Provider, keep_custom: bool) -> String {
+    let recorded_provider = config.agent.provider.trim();
+    if keep_custom || (provider.as_ref().eq_ignore_ascii_case(recorded_provider) && explicit_model_recorded(workspace))
+    {
+        return config.agent.default_model.clone();
+    }
+    default_model_for_provider(provider).to_string()
+}
+
+/// Whether setup already completed for this workspace: an explicit
+/// `agent.provider` in the workspace layer. Struct defaults always populate
+/// the effective field, so only the explicit workspace key counts; resolving
+/// failures fail closed (skip the wizard).
+fn workspace_setup_recorded(workspace: &Path) -> bool {
     match ConfigManager::load_from_workspace(workspace) {
-        Ok(manager) => manager.has_explicit_dotted_key("agent.provider"),
+        Ok(manager) => manager.has_explicit_dotted_key_in_workspace("agent.provider"),
         Err(error) => {
             tracing::warn!(%error, "Could not load configuration; skipping first-run setup");
             true
@@ -221,8 +247,8 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 renderer.line(MessageStyle::Info, "")?;
 
                 renderer.line(MessageStyle::Status, &step_header(3, SETUP_STEP_TITLES[2]))?;
-                let default_model = default_model_for_provider(provider);
-                let model = prompt_model(&mut renderer, provider, default_model)?;
+                let default_model = suggested_model(workspace, config, provider, keep_custom_provider);
+                let model = prompt_model(&mut renderer, provider, &default_model)?;
                 renderer.line(MessageStyle::Info, "")?;
 
                 renderer.line(MessageStyle::Status, &step_header(4, SETUP_STEP_TITLES[3]))?;
@@ -292,8 +318,12 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 renderer.line(MessageStyle::Info, "")?;
 
                 let provider = resolve_initial_provider(config, &discovered);
-                let default_model = default_model_for_provider(provider);
-                let model = default_model.to_owned();
+                // Non-interactive completion must preserve a recorded route
+                // exactly like pressing Enter everywhere interactively would:
+                // a kept custom provider or an explicit model for the
+                // resolved provider is never reset to a flagship.
+                let keep_custom_provider = config.custom_provider(config.agent.provider.trim()).is_some();
+                let model = suggested_model(workspace, config, provider, keep_custom_provider);
                 let lightweight_model = String::new();
                 let reasoning = config.agent.reasoning_effort;
                 let persistent_memory = resolve_initial_persistent_memory_enabled(config);
@@ -340,7 +370,7 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                     permission_mode,
                     agent_name,
                     prior_consent,
-                    false,
+                    keep_custom_provider,
                 ))
             }
         }
@@ -401,19 +431,16 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
         config.agent.provider = original_provider;
     }
 
-    let save_result = if is_explicit_config {
-        ConfigManager::save_config_to_path(&config_path, config)
-    } else {
-        ConfigManager::save_repository_config_to_path(&config_path, config)
-    };
-    save_result.with_context(|| format!("Failed to write initial configuration to {}", config_path.display()))?;
-
-    update_model_preference(&provider_key, &model).await.ok();
-
+    // Commit order is load-bearing: home-scoped writes land BEFORE the
+    // workspace file. A failure in the workspace save then leaves the
+    // workspace un-setup, so the next launch re-offers this wizard and
+    // replays idempotently — instead of marking the workspace set up while
+    // the global route it depended on is only partially persisted.
+    //
     // Provider/model/permission choices are home-scoped: record them in the
-    // user layer so later workspaces inherit them (and later fresh workspaces
-    // skip this wizard). An explicit `vtcode setup` rerun intentionally
-    // refreshes them.
+    // user layer so later workspaces inherit them as their suggested default
+    // (a fresh workspace still offers this wizard, preselected with them).
+    // An explicit `vtcode setup` rerun intentionally refreshes them.
     let permission_value = toml::Value::try_from(permission_mode).context("Failed to serialize permission mode")?;
     for (path, value) in [
         ("agent.provider", toml::Value::String(provider_key.clone())),
@@ -431,6 +458,13 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
         })
         .with_context(|| format!("Failed to persist {path} to the user configuration"))?;
     }
+
+    let save_result = if is_explicit_config {
+        ConfigManager::save_config_to_path(&config_path, config)
+    } else {
+        ConfigManager::save_repository_config_to_path(&config_path, config)
+    };
+    save_result.with_context(|| format!("Failed to write initial configuration to {}", config_path.display()))?;
 
     // Consent is home-scoped, so a fresh answer goes to the user layer (not
     // the workspace file). Pre-existing answers are never rewritten here.

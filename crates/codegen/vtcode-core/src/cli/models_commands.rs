@@ -1,7 +1,9 @@
 //! Model management command handlers with concise, actionable output
 
 use super::args::{Cli, ModelCommands};
+use crate::config::constants::defaults;
 use crate::config::models::supported_models_for_provider;
+use crate::config::{ConfigReadRequest, ConfigService, ConfigWriteRequest, ConfigWriteStrategy, ConfigWriteTarget};
 use crate::llm::factory::{ProviderConfig, create_provider_with_config, get_factory};
 use crate::utils::colors::{bold, cyan, dimmed, green, red, underline, yellow};
 use crate::utils::dot_config::{DotConfig, get_dot_manager, load_user_config};
@@ -23,12 +25,13 @@ pub async fn handle_models_command(cli: &Cli, command: &ModelCommands) -> Result
 }
 
 /// Display available providers and models with status
-async fn handle_list_models(_cli: &Cli) -> Result<()> {
+async fn handle_list_models(cli: &Cli) -> Result<()> {
     println!("{}", underline(&bold("Available Providers & Models")));
     println!();
     println!("{}", dimmed("Loading available providers and models..."));
 
     let config = load_user_config().await.unwrap_or_default();
+    let (current_provider, current_model) = current_default_route(cli)?;
     let factory = {
         let guard = get_factory()
             .lock()
@@ -38,7 +41,7 @@ async fn handle_list_models(_cli: &Cli) -> Result<()> {
     let providers = factory;
 
     for provider_name in &providers {
-        let is_current = config.preferences.default_provider == *provider_name;
+        let is_current = current_provider == *provider_name;
         let status = if is_current { "✦" } else { "  " };
         let provider_display = format!("{}{}", status, provider_name.to_uppercase());
 
@@ -50,7 +53,7 @@ async fn handle_list_models(_cli: &Cli) -> Result<()> {
         println!("{colored_provider}");
 
         if let Some(models) = supported_models_for_provider(provider_name) {
-            let current_model = &config.preferences.default_model;
+            let current_model = &current_model;
 
             for model in models.iter().take(3) {
                 let is_current_model = current_model == model;
@@ -80,8 +83,8 @@ async fn handle_list_models(_cli: &Cli) -> Result<()> {
     }
 
     println!("{}", underline(&bold("・ Current Config")));
-    println!("Provider: {}", cyan(&config.preferences.default_provider));
-    println!("Model: {}", cyan(&config.preferences.default_model));
+    println!("Provider: {}", cyan(&current_provider));
+    println!("Model: {}", cyan(&current_model));
 
     Ok(())
 }
@@ -106,8 +109,78 @@ fn is_provider_configured(config: &DotConfig, provider: &str) -> bool {
     provider_config.map(|p| p.enabled).unwrap_or(default_enabled)
 }
 
+/// Anchor workspace for home-scoped `models` operations: the explicit CLI
+/// workspace when given, otherwise the canonical config directory. Anchoring
+/// to the current directory would make a home-layer write load (and repair)
+/// whatever repository the user happens to stand in.
+fn models_workspace_anchor(cli: &Cli) -> Result<std::path::PathBuf> {
+    if let Some(workspace) = cli.workspace_path.clone().or_else(|| cli.workspace.clone()) {
+        return Ok(workspace);
+    }
+    vtcode_commons::VtCodePaths::resolve()
+        .map(|paths| paths.config_dir().to_path_buf())
+        .context("Failed to resolve configuration directory for the default route")
+}
+
+/// The effective route a session in this workspace would use, read through
+/// the shared config service so every layer (legacy user, canonical user,
+/// project, workspace, explicit file) counts exactly as at launch. CLI
+/// `--provider`/`--model` overrides apply on top. A malformed layer is an
+/// error here, matching launch behavior, never a silent fallback.
+fn current_default_route(cli: &Cli) -> Result<(String, String)> {
+    let workspace = cli
+        .workspace_path
+        .clone()
+        .or_else(|| cli.workspace.clone())
+        .or_else(|| std::env::current_dir().ok())
+        .context("Failed to resolve workspace for reading the default route")?;
+    let response = ConfigService::read(ConfigReadRequest { workspace, runtime_overrides: Vec::new() })
+        .context("Failed to read the effective configuration")?;
+    let agent = response.effective_config.get("agent");
+    let pick = |key: &str, fallback: &str| {
+        agent
+            .and_then(|agent| agent.get(key))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(fallback)
+            .to_string()
+    };
+    let provider = cli
+        .provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| pick("provider", defaults::DEFAULT_PROVIDER));
+    let model = cli
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| pick("default_model", defaults::DEFAULT_MODEL));
+    Ok((provider, model))
+}
+
+/// Persist one remembered-default key to the canonical user layer. This is
+/// the only home-scoped default store; the auxiliary `config.toml`
+/// preferences no longer route sessions.
+async fn persist_default_route(cli: &Cli, key: &str, value: &str) -> Result<()> {
+    let workspace = models_workspace_anchor(cli)?;
+    ConfigService::write(ConfigWriteRequest {
+        workspace,
+        target: ConfigWriteTarget::User,
+        path: key.to_string(),
+        value: toml::Value::String(value.to_string()),
+        strategy: ConfigWriteStrategy::Replace,
+        expected_layer_version: None,
+    })?;
+    Ok(())
+}
+
 /// Set default provider
-async fn handle_set_provider(_cli: &Cli, provider: &str) -> Result<()> {
+async fn handle_set_provider(cli: &Cli, provider: &str) -> Result<()> {
     let available = {
         let factory = get_factory()
             .lock()
@@ -119,18 +192,13 @@ async fn handle_set_provider(_cli: &Cli, provider: &str) -> Result<()> {
         return Err(anyhow!("Unknown provider '{}'. Available: {}", provider, available.join(", ")));
     }
 
-    let manager = {
-        let guard = get_dot_manager()
-            .context("Failed to initialize dot manager while setting provider")?
-            .lock()
-            .map_err(|err| anyhow!("Dot manager lock poisoned while setting provider: {err}"))?;
-        guard.clone()
-    }; // Lock is released here when guard goes out of scope
-    manager
-        .update_config(|config| {
-            config.preferences.default_provider = provider.to_string();
-        })
-        .await?;
+    persist_default_route(cli, "agent.provider", provider).await?;
+    // Keep the remembered pair coherent: a provider switch adopts the new
+    // provider's default model instead of keeping the previous provider's
+    // model route (which would fail validation on the next launch).
+    if let Some(model) = crate::config::constants::model_helpers::default_for(provider) {
+        persist_default_route(cli, "agent.default_model", model).await?;
+    }
 
     println!("{} Provider set to: {}", green("✓"), green(&bold(provider)));
     println!(
@@ -143,19 +211,12 @@ async fn handle_set_provider(_cli: &Cli, provider: &str) -> Result<()> {
 }
 
 /// Set default model
-async fn handle_set_model(_cli: &Cli, model: &str) -> Result<()> {
-    let manager = {
-        let guard = get_dot_manager()
-            .context("Failed to initialize dot manager while setting model")?
-            .lock()
-            .map_err(|err| anyhow!("Dot manager lock poisoned while setting model: {err}"))?;
-        guard.clone()
-    }; // Lock is released here when guard goes out of scope
-    manager
-        .update_config(|config| {
-            config.preferences.default_model = model.to_string();
-        })
-        .await?;
+async fn handle_set_model(cli: &Cli, model: &str) -> Result<()> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(anyhow!("Model must not be empty"));
+    }
+    persist_default_route(cli, "agent.default_model", model).await?;
 
     println!("{} Model set to: {}", green("✓"), green(&bold(model)));
     Ok(())

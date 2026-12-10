@@ -95,7 +95,7 @@ pub(super) async fn login_openai_via_codex_sidecar(vt_cfg: Option<&VTCodeConfig>
     }
     println!("Signing in with your ChatGPT plan through the official Codex sidecar.");
     run_codex_sidecar_login(vt_cfg, false).await?;
-    if save_codex_provider(workspace).await? {
+    if save_codex_provider(workspace)? {
         println!("Saved `codex` as the VT Code provider for this workspace.");
     }
     if vtcode_auth::legacy_openai_chatgpt_session_present() {
@@ -127,14 +127,8 @@ pub(super) fn logout_openai_legacy_session() -> Result<()> {
 /// Edits the on-disk workspace config rather than the runtime config, so CLI
 /// overrides are not persisted and unrelated settings (such as the OpenAI
 /// service tier) survive a later switch back. Returns whether it changed.
-async fn save_codex_provider(workspace: &Path) -> Result<bool> {
-    let Some(model) = write_codex_provider(workspace)? else {
-        return Ok(false);
-    };
-    if let Err(err) = vtcode_core::update_model_preference(CODEX_PROVIDER, &model).await {
-        tracing::warn!(error = %err, "failed to record codex model preference");
-    }
-    Ok(true)
+fn save_codex_provider(workspace: &Path) -> Result<bool> {
+    Ok(write_codex_provider(workspace)?.is_some())
 }
 
 /// Persist `provider = "codex"` in the workspace config. Returns the saved

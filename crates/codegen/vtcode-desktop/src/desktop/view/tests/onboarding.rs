@@ -180,6 +180,39 @@ fn onboarding_panel_hidden_until_session_list_loads(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn onboarding_panel_follows_trust_wizard_for_untrusted_workspace(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        prepared_workspace(cx, &view);
+        // A newly opened folder starts restricted (no trust entry): the
+        // trust wizard owns the welcome slot and the setup panel waits.
+        view.update(cx, |view, _| {
+            let mut config = trusted_config();
+            config.workspace_trust.current = None;
+            view.configuration = Some(config);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("onboarding-panel").is_none(), "setup panel waits behind the trust wizard");
+        assert!(window.try_find("workspace-trust-wizard").is_some());
+
+        // Granting trust retires the wizard and surfaces the setup panel in
+        // the same welcome prelude, without another workspace selection.
+        view.update(cx, |view, _| {
+            let mut config = trusted_config();
+            config.workspace_trust.current = Some(vtcode_desktop_protocol::WorkspaceTrustLevelWire::FullAuto);
+            view.configuration = Some(config);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-wizard").is_none());
+        assert!(
+            window.try_find("onboarding-panel").is_some(),
+            "the setup panel must appear once the trust decision is made"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn onboarding_panel_stays_hidden_for_completed_workspace_but_shows_for_another(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {

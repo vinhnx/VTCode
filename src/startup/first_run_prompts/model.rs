@@ -11,11 +11,7 @@ use vtcode_ui::tui::ui::interactive_list::SelectionEntry;
 
 use super::common::{prompt_with_placeholder, run_selection, select_numbered_option};
 
-pub(crate) fn prompt_model(
-    renderer: &mut AnsiRenderer,
-    provider: Provider,
-    default_model: &'static str,
-) -> Result<String> {
+pub(crate) fn prompt_model(renderer: &mut AnsiRenderer, provider: Provider, default_model: &str) -> Result<String> {
     renderer.line(
         MessageStyle::Status,
         &format!("Enter the default model for {} (Enter to accept {}).", provider.label(), default_model),
@@ -107,7 +103,7 @@ pub(crate) fn prompt_lightweight_model(
     }
 }
 
-fn model_options(provider: Provider, default_model: &'static str) -> Vec<String> {
+fn model_options(provider: Provider, default_model: &str) -> Vec<String> {
     let mut options: Vec<String> = model_helpers::supported_for(provider.as_ref())
         .map(|list| list.iter().map(|model| (*model).to_owned()).collect())
         .unwrap_or_default();
@@ -174,7 +170,7 @@ fn lightweight_model_options(provider: Provider, main_model: &str) -> Vec<Lightw
     options
 }
 
-fn select_model_with_ratatui(options: &[String], default_model: &'static str) -> Result<String> {
+fn select_model_with_ratatui(options: &[String], default_model: &str) -> Result<String> {
     let entries = model_entries(options);
 
     let default_index = options.iter().position(|model| model == default_model).unwrap_or(0);
@@ -201,7 +197,7 @@ fn select_lightweight_model_with_ratatui(options: &[LightweightModelOption]) -> 
 fn prompt_model_text(
     renderer: &mut AnsiRenderer,
     provider: Provider,
-    default_model: &'static str,
+    default_model: &str,
     options: &[String],
 ) -> Result<String> {
     if !options.is_empty() {

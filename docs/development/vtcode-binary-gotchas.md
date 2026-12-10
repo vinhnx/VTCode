@@ -273,8 +273,12 @@ yield no repairs); file repairs skip symlinks and explicit-override sessions.
 
 ## First-run wizard commits last and flags stay session-only
 
-`maybe_run_first_run_setup` gates on an explicit provider choice in any enabled config layer, not on the mere
-existence of a user config file (a theme-only file must not suppress setup). `run_first_run_setup` creates the
+`maybe_run_first_run_setup` gates on an explicit provider choice in the *workspace* layer only (the same
+signal Desktop receives as `setupCompleted`), not on choices in the user layer or the mere existence of a user
+config file: a user-layer provider is the wizard's preselected suggestion for a fresh workspace, never a
+suppressor. The auxiliary `config.toml` `[preferences]` provider/model is not a default layer either — startup
+migrates a legacy non-default choice into the canonical user layer once and clears it, and the `/model` picker
+persists workspace-scoped only so experiments cannot poison later workspaces. `run_first_run_setup` creates the
 workspace `.vtcode` directory only after every answer is collected, and maps Ctrl+C to a paused outcome, so a
 cancelled run leaves the workspace fresh and retryable. `--full-auto`/`--skip-confirmations` select a
 non-interactive wizard run but never persist `AutoApprove` or `FullAuto` trust: those flags affect only that

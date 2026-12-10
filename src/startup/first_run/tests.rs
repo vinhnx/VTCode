@@ -209,15 +209,56 @@ fn setup_interruption_is_recognised_for_prompt_aborts() {
 
 #[test]
 #[serial_test::serial]
-fn auto_setup_gate_ignores_unrelated_user_config() {
+fn auto_setup_gate_ignores_user_layer_provider_choice() {
     with_hermetic_workspace(Some("agent.theme = 'catppuccin-latte'\n"), None, |workspace| {
-        assert!(!provider_choice_recorded(workspace), "a theme-only config must not disable first-run setup");
+        assert!(!workspace_setup_recorded(workspace), "a theme-only config must not disable first-run setup");
     });
     with_hermetic_workspace(Some("agent.provider = 'openai'\n"), None, |workspace| {
-        assert!(provider_choice_recorded(workspace), "an explicit user choice disables auto setup");
+        assert!(
+            !workspace_setup_recorded(workspace),
+            "a user-layer choice is the fresh-workspace suggestion, not a suppressor"
+        );
     });
     with_hermetic_workspace(None, Some("agent.provider = 'anthropic'\n"), |workspace| {
-        assert!(provider_choice_recorded(workspace), "an explicit workspace choice disables auto setup");
+        assert!(workspace_setup_recorded(workspace), "an explicit workspace choice disables auto setup");
+    });
+}
+
+#[test]
+#[serial_test::serial]
+fn suggested_model_preserves_a_recorded_route() {
+    let user = "[agent]\nprovider = 'anthropic'\ndefault_model = 'custom-route/model'\n";
+    with_hermetic_workspace(Some(user), None, |workspace| {
+        let mut config = base_config();
+        config.agent.provider = "anthropic".to_string();
+        config.agent.default_model = "custom-route/model".to_string();
+        assert_eq!(
+            suggested_model(workspace, &config, Provider::Anthropic, false),
+            "custom-route/model",
+            "completing the wizard must not reset a recorded model to the flagship"
+        );
+        assert_eq!(
+            suggested_model(workspace, &config, Provider::OpenAI, false),
+            "gpt-6.2-astra",
+            "a different provider still gets its own flagship suggestion"
+        );
+    });
+    // No explicit model anywhere: the flagship is suggested even when the
+    // effective struct-default model happens to name another route.
+    with_hermetic_workspace(Some("[agent]\nprovider = 'anthropic'\n"), None, |workspace| {
+        let mut config = base_config();
+        config.agent.provider = "anthropic".to_string();
+        config.agent.default_model = "custom-route/model".to_string();
+        assert_eq!(
+            suggested_model(workspace, &config, Provider::Anthropic, false),
+            "claude-opus-5-5",
+            "without an explicit recorded model, the current Opus flagship is suggested"
+        );
+        assert_eq!(
+            suggested_model(workspace, &config, Provider::Anthropic, true),
+            "custom-route/model",
+            "keeping a custom provider always keeps its configured model"
+        );
     });
 }
 

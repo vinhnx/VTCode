@@ -28,6 +28,15 @@ merging. Normal layer precedence still applies — an explicit `[agent]` value i
 top-level alias, and higher-precedence layers win over lower ones. Without the promotion these keys would be silently
 dropped and the runtime would fall back to the compiled-in default provider.
 
+### Auxiliary `config.toml` preferences (legacy)
+
+The auxiliary global `config.toml` (`[preferences] default_provider` / `default_model`) is **not** a layer and
+no longer routes sessions. Older releases wrote every model-picker selection there, which silently became the
+default in all later workspaces. At startup a non-default auxiliary choice migrates once into the canonical
+user `vtcode.toml` (only for keys no canonical layer sets) and the auxiliary keys clear; after that the layer
+stack above is the single source of truth for the remembered default. The `/model` picker saves to the current
+workspace only; `vtcode setup` and `vtcode models set` write the canonical user layer.
+
 ### Explicit config file (session override)
 
 When an explicit config file is present (`--config path` or `VTCODE_CONFIG_PATH`), the resolved path is captured once at

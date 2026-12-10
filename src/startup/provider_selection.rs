@@ -106,7 +106,6 @@ pub(super) async fn persist_runtime_selection(
 
     let mut manager = crate::main_helpers::load_workspace_config(workspace)?;
     manager.save_config(config)?;
-    update_model_preference(&selection.provider, &selection.model).await.ok();
     Ok(())
 }
 

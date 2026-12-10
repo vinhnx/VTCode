@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use vtcode_commons::config_keys::ConfigKey;
 use vtcode_core::cli::args::Cli;
 use vtcode_core::config::loader::{ConfigBuilder, VTCodeConfig, set_explicit_config_path};
+use vtcode_core::config::{ConfigService, ConfigWriteRequest, ConfigWriteStrategy, ConfigWriteTarget};
 use vtcode_core::utils::validation::validate_path_exists;
 
 use super::first_run::maybe_run_first_run_setup;
@@ -107,7 +108,7 @@ pub(super) async fn load_startup_config(args: &Cli) -> Result<LoadedStartupConfi
     let primary_agent_explicitly_configured = manager.has_explicit_top_level_key("default_primary_agent");
     let mut config = manager.config().clone();
     apply_cli_provider_selection(&mut config, args);
-    apply_aux_dotconfig_provider_defaults(&mut config, &manager, args.provider.is_some()).await;
+    migrate_aux_provider_preferences(&mut config, &manager, &workspace, args.provider.is_some()).await;
 
     // Install the configured HTTP timeout defaults before any outbound client
     // is built (provider probes, update check, marketplace). Live reload
@@ -164,19 +165,20 @@ fn apply_cli_provider_selection(config: &mut VTCodeConfig, args: &Cli) {
     config.agent.provider = requested.to_owned();
 }
 
-/// Honor the auxiliary global `config.toml` (`[preferences] default_provider` /
-/// `default_model`, including legacy bare top-level keys) when the canonical
-/// `vtcode.toml` layers do not explicitly configure `agent.provider` /
-/// `agent.default_model`.
-///
-/// `vtcode review` / `exec` (and every other command) resolve the runtime
-/// provider from `VTCodeConfig.agent.provider`. Users editing the global
-/// `config.toml` expect those preferences to apply; previously they were
-/// silently ignored and the runtime kept the compiled-in default,
-/// failing with that provider's auth error even after configuring e.g. ollama.
-async fn apply_aux_dotconfig_provider_defaults(
+/// Migrate a legacy auxiliary provider choice into the canonical user layer,
+/// once. The auxiliary global `config.toml` (`[preferences] default_provider`
+/// / `default_model`, including legacy bare top-level keys) used to act as a
+/// shadow default layer: any picker selection landed there and silently
+/// routed every later workspace, even to a local provider the user had only
+/// been experimenting with. The canonical `vtcode.toml` layers are now the
+/// only remembered default, so a non-default auxiliary choice migrates into
+/// the user layer (visible in one inspectable file) and the auxiliary keys
+/// clear. Migration failures leave the auxiliary file untouched for the next
+/// launch and never block startup.
+async fn migrate_aux_provider_preferences(
     config: &mut VTCodeConfig,
     manager: &ConfigManager,
+    workspace: &Path,
     cli_provider_override: bool,
 ) {
     let provider_explicit = explicit_agent_key(manager, "provider") || cli_provider_override;
@@ -185,69 +187,146 @@ async fn apply_aux_dotconfig_provider_defaults(
         return;
     }
 
+    // The write path refuses symlinked canonical files. Detect that once per
+    // launch instead of paying a full failed write (and log line) on every
+    // startup for dotfiles-managed configs; the auxiliary choice stays put.
+    if let Some(user_path) = manager.preferred_user_config_path()
+        && let Ok(metadata) = std::fs::symlink_metadata(&user_path)
+        && metadata.file_type().is_symlink()
+    {
+        tracing::warn!(
+            "Skipping auxiliary provider migration; canonical user config is a symlink ({})",
+            user_path.display()
+        );
+        return;
+    }
+
     let dot = match vtcode_core::utils::dot_config::load_user_config().await {
         Ok(dot) => dot,
         Err(_) => return,
     };
 
-    apply_dot_preferences(config, &dot.preferences, provider_explicit, model_explicit);
-}
-
-pub(super) fn apply_dot_preferences(
-    config: &mut VTCodeConfig,
-    preferences: &vtcode_core::utils::dot_config::UserPreferences,
-    provider_explicit: bool,
-    model_explicit: bool,
-) {
-    let compiled_default_provider = vtcode_core::config::constants::defaults::DEFAULT_PROVIDER;
-    let compiled_default_model = vtcode_core::config::constants::defaults::DEFAULT_MODEL;
-
-    // Resolve the provider first so a provider switch can drive the model
-    // fallback below.
-    let mut provider_changed = false;
-    if !provider_explicit {
-        let preferred = preferences.default_provider.trim();
-        // A pristine auxiliary file carries the compiled-in default, which is
-        // a no-op. Only an explicit, non-default auxiliary provider overrides
-        // the canonical default.
-        if !preferred.is_empty()
-            && !preferred.eq_ignore_ascii_case(compiled_default_provider)
-            && !preferred.eq_ignore_ascii_case(&config.agent.provider)
-        {
-            config.agent.provider = preferred.to_owned();
-            provider_changed = true;
-            // The placeholder default resolves per-provider via
-            // `resolve_api_key_env`; reset it so diagnostics and downstream
-            // resolution use the new provider's default env key.
-            let current_env = config.agent.api_key_env.trim().to_owned();
-            if current_env.is_empty()
-                || current_env.eq_ignore_ascii_case(vtcode_core::config::constants::defaults::DEFAULT_API_KEY_ENV)
-            {
-                config.agent.api_key_env = vtcode_core::config::api_keys::api_key_env_var(&config.agent.provider);
+    let effective_provider = config.agent.provider.clone();
+    let Some(migration) =
+        aux_provider_migration(&dot.preferences, provider_explicit, model_explicit, &effective_provider)
+    else {
+        return;
+    };
+    let mut writes: Vec<(&str, String)> = Vec::new();
+    if let Some(provider) = &migration.provider {
+        writes.push(("agent.provider", provider.clone()));
+    }
+    if let Some(model) = &migration.model {
+        writes.push(("agent.default_model", model.clone()));
+    }
+    // Apply each successful write to this launch immediately. A partial
+    // failure keeps the auxiliary file for the next launch (whose coherent
+    // model-only leg retries the missing half) instead of discarding state.
+    let mut all_written = true;
+    let mut provider_written = false;
+    let mut model_written = false;
+    for (path, value) in &writes {
+        let request = ConfigWriteRequest {
+            workspace: workspace.to_path_buf(),
+            target: ConfigWriteTarget::User,
+            path: (*path).to_string(),
+            value: toml::Value::String(value.clone()),
+            strategy: ConfigWriteStrategy::Replace,
+            expected_layer_version: None,
+        };
+        match ConfigService::write(request) {
+            Ok(_) => {
+                if *path == "agent.provider" {
+                    provider_written = true;
+                } else {
+                    model_written = true;
+                }
+            }
+            Err(error) => {
+                all_written = false;
+                tracing::warn!(%error, %path, "Failed to migrate auxiliary provider preference into user configuration");
             }
         }
     }
 
-    if model_explicit {
-        return;
-    }
-
-    let preferred_model = preferences.default_model.trim().to_owned();
-    let dot_model_customized = !preferred_model.is_empty() && preferred_model != compiled_default_model;
-    if dot_model_customized && preferred_model != config.agent.default_model {
-        config.agent.default_model = preferred_model;
-    } else if provider_changed && config.agent.default_model == compiled_default_model {
-        // Provider switched via the auxiliary file but the auxiliary model was
-        // left at the compiled-in default: adopt the new provider's default
-        // model instead of keeping the old provider's default (which would
-        // fail model validation, e.g. a Claude route with ollama).
-        if let Some(provider_default) =
-            vtcode_core::config::constants::model_helpers::default_for(&config.agent.provider)
-            && provider_default != config.agent.default_model
+    if provider_written && let Some(provider) = &migration.provider {
+        config.agent.provider = provider.clone();
+        let current_env = config.agent.api_key_env.trim().to_owned();
+        if current_env.is_empty()
+            || current_env.eq_ignore_ascii_case(vtcode_core::config::constants::defaults::DEFAULT_API_KEY_ENV)
         {
-            config.agent.default_model = provider_default.to_owned();
+            config.agent.api_key_env = vtcode_core::config::api_keys::api_key_env_var(provider);
         }
     }
+    if model_written && let Some(model) = &migration.model {
+        config.agent.default_model = model.clone();
+    } else if provider_written && migration.model.is_some() {
+        // The provider migrated but its model write failed: keep this launch
+        // coherent with the provider's own default model.
+        if let Some(provider_default) =
+            vtcode_core::config::constants::model_helpers::default_for(&config.agent.provider)
+        {
+            config.agent.default_model = provider_default.to_string();
+        }
+    }
+    if all_written {
+        vtcode_core::utils::dot_config::update_model_preference("", "").await.ok();
+    }
+}
+
+/// The auxiliary values worth migrating into the canonical user layer.
+/// Either field is `None` when the canonical layers already decide that key
+/// or the auxiliary value carries nothing beyond the compiled-in default.
+struct AuxProviderMigration {
+    provider: Option<String>,
+    model: Option<String>,
+}
+
+/// Decide the one-time auxiliary migration. A pristine auxiliary file
+/// carries the compiled-in defaults, which migrate nothing. When the
+/// auxiliary provider migrates but its model was left at the compiled-in
+/// default, the new provider's own default model migrates with it so the
+/// canonical pair stays coherent (a Claude route with an Ollama model would
+/// fail validation).
+///
+/// A model never migrates alone across providers: the model-only leg applies
+/// only when the auxiliary provider matches the effective provider and is
+/// not the compiled default. That rescues a coherent recorded pair whose
+/// provider reached the canonical layer first (partial earlier migration),
+/// while blocking both cross-provider experiments and pristine auxiliary
+/// files written by older releases (whose then-default model would
+/// otherwise freeze as a permanent explicit choice).
+fn aux_provider_migration(
+    preferences: &vtcode_core::utils::dot_config::UserPreferences,
+    provider_explicit: bool,
+    model_explicit: bool,
+    effective_provider: &str,
+) -> Option<AuxProviderMigration> {
+    let compiled_default_provider = vtcode_core::config::constants::defaults::DEFAULT_PROVIDER;
+    let compiled_default_model = vtcode_core::config::constants::defaults::DEFAULT_MODEL;
+
+    let preferred_provider = preferences.default_provider.trim();
+    let provider = (!provider_explicit
+        && !preferred_provider.is_empty()
+        && !preferred_provider.eq_ignore_ascii_case(compiled_default_provider))
+    .then(|| preferred_provider.to_string());
+
+    let preferred_model = preferences.default_model.trim();
+    let customized_model = !model_explicit && !preferred_model.is_empty() && preferred_model != compiled_default_model;
+    let mut model = customized_model.then(|| preferred_model.to_string());
+    if let Some(provider) = &provider {
+        if model.is_none() && !model_explicit {
+            model = vtcode_core::config::constants::model_helpers::default_for(provider).map(str::to_string);
+        }
+    } else if !customized_model
+        || preferred_provider.is_empty()
+        || !preferred_provider.eq_ignore_ascii_case(effective_provider)
+        || preferred_provider.eq_ignore_ascii_case(compiled_default_provider)
+    {
+        model = None;
+    }
+
+    (provider.is_some() || model.is_some()).then_some(AuxProviderMigration { provider, model })
 }
 
 fn explicit_agent_key(manager: &ConfigManager, key: &str) -> bool {
@@ -403,30 +482,38 @@ enable_tracing = true
     }
 
     #[test]
-    fn aux_dotconfig_ollama_provider_applies_when_canonical_is_default() {
-        let mut config = VTCodeConfig::default();
-        assert_eq!(config.agent.provider, vtcode_core::config::constants::defaults::DEFAULT_PROVIDER);
+    fn aux_migration_carries_non_default_provider_with_its_default_model() {
         let preferences = vtcode_core::utils::dot_config::UserPreferences {
             default_provider: "ollama".to_string(),
             ..Default::default()
         };
         // Auxiliary model left at the compiled-in default: the ollama default
-        // model must be adopted instead of keeping the compiled default route.
-        apply_dot_preferences(&mut config, &preferences, false, false);
-        assert_eq!(config.agent.provider, "ollama");
-        assert_eq!(config.agent.default_model, vtcode_core::config::constants::models::ollama::DEFAULT_MODEL);
+        // model migrates with the provider so the canonical pair stays coherent.
+        let migration =
+            aux_provider_migration(&preferences, false, false, "anthropic").expect("ollama aux choice migrates");
+        assert_eq!(migration.provider.as_deref(), Some("ollama"));
+        assert_eq!(migration.model.as_deref(), Some(vtcode_core::config::constants::models::ollama::DEFAULT_MODEL));
     }
 
     #[test]
-    fn aux_dotconfig_does_not_clobber_explicit_canonical_provider() {
-        let mut config = VTCodeConfig::default();
-        config.agent.provider = "openai".to_string();
+    fn aux_migration_skips_explicit_canonical_provider() {
         let preferences = vtcode_core::utils::dot_config::UserPreferences {
             default_provider: "ollama".to_string(),
             ..Default::default()
         };
-        apply_dot_preferences(&mut config, &preferences, true, false);
-        assert_eq!(config.agent.provider, "openai");
+        assert!(
+            aux_provider_migration(&preferences, true, false, "openai").is_none(),
+            "an explicit canonical provider (and a pristine aux model) migrates nothing"
+        );
+    }
+
+    #[test]
+    fn aux_migration_skips_pristine_auxiliary_defaults() {
+        let preferences = vtcode_core::utils::dot_config::UserPreferences::default();
+        assert!(
+            aux_provider_migration(&preferences, false, false, "anthropic").is_none(),
+            "compiled-in aux defaults are not a recorded choice"
+        );
     }
 
     #[test]
@@ -476,14 +563,45 @@ enable_tracing = true
     }
 
     #[test]
-    fn aux_dotconfig_custom_model_applies_when_canonical_model_is_default() {
-        let mut config = VTCodeConfig::default();
+    fn aux_migration_rescues_model_for_matching_explicit_provider() {
+        // A coherent recorded pair whose provider reached the canonical
+        // layer first (partial earlier migration): the model leg completes it.
         let preferences = vtcode_core::utils::dot_config::UserPreferences {
             default_provider: "ollama".to_string(),
-            default_model: "custom-route/model".to_string(),
+            default_model: "gemma4:e4b".to_string(),
             ..Default::default()
         };
-        apply_dot_preferences(&mut config, &preferences, true, false);
-        assert_eq!(config.agent.default_model, "custom-route/model");
+        let migration = aux_provider_migration(&preferences, true, false, "ollama").expect("matching pair completes");
+        assert_eq!(migration.provider, None);
+        assert_eq!(migration.model.as_deref(), Some("gemma4:e4b"));
+    }
+
+    #[test]
+    fn aux_migration_never_moves_a_model_across_providers() {
+        let preferences = vtcode_core::utils::dot_config::UserPreferences {
+            default_provider: "ollama".to_string(),
+            default_model: "gemma4:e4b".to_string(),
+            ..Default::default()
+        };
+        assert!(
+            aux_provider_migration(&preferences, true, false, "openai").is_none(),
+            "an ollama experiment model must not become the openai route's model"
+        );
+    }
+
+    #[test]
+    fn aux_migration_ignores_model_recorded_against_the_compiled_default_provider() {
+        // A pristine auxiliary file from an older release carries that
+        // release's compiled default model against the default provider;
+        // it is not a recorded choice and must not freeze as explicit.
+        let preferences = vtcode_core::utils::dot_config::UserPreferences {
+            default_provider: vtcode_core::config::constants::defaults::DEFAULT_PROVIDER.to_string(),
+            default_model: "claude-sonnet-5".to_string(),
+            ..Default::default()
+        };
+        assert!(
+            aux_provider_migration(&preferences, false, false, "anthropic").is_none(),
+            "a model recorded only against the compiled default provider migrates nothing"
+        );
     }
 }

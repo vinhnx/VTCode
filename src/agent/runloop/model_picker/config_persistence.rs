@@ -3,7 +3,6 @@ use anyhow::Result;
 use vtcode_config::api_keys::{clear_credential_with_mode, credential_metadata_key, store_credential_with_mode};
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::models::Provider;
-use vtcode_core::utils::dot_config::update_model_preference;
 
 use super::ModelSelectionResult;
 
@@ -26,6 +25,10 @@ pub(crate) fn ensure_provider_whitelisted(config: &VTCodeConfig, provider: &str)
     Ok(())
 }
 
+/// Persist a picker selection to this workspace's config only. The picker is
+/// an experiment surface (try a model here); it must not rewrite the
+/// remembered default for every other workspace. Changing the home-scoped
+/// default is the setup wizard's (`vtcode setup`) and `vtcode models set`'s job.
 pub(super) async fn persist_selection(
     workspace: &std::path::Path,
     selection: &ModelSelectionResult,
@@ -51,7 +54,6 @@ pub(super) async fn persist_selection(
     }
 
     manager.save_config(&config)?;
-    update_model_preference(&selection.provider, &selection.model).await.ok();
     Ok(config)
 }
 
