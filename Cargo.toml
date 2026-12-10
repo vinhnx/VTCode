@@ -455,7 +455,7 @@ thiserror = { workspace = true }
 axum = { workspace = true, optional = true }
 serde-saphyr = { workspace = true }
 mimalloc = { workspace = true }
-tikv-jemallocator = { version = "0.6", optional = true, features = ["background_threads"] }
+tikv-jemallocator = { version = "0.7", optional = true, features = ["background_threads"] }
 hotpath = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]

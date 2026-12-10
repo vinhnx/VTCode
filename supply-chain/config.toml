@@ -3656,11 +3656,11 @@ version = "1.0.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.tikv-jemalloc-sys]]
-version = "0.6.1+5.3.0-1-ge13ca993e8ccb9ba9847cc330696e02839f328f7"
+version = "0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8"
 criteria = "safe-to-deploy"
 
 [[exemptions.tikv-jemallocator]]
-version = "0.6.1"
+version = "0.7.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.time]]
