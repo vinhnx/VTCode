@@ -55,6 +55,7 @@ if trigger == '2500':
     line = ('local tool-result clearing projection original_tokens=9000 projected_tokens=3000 '
             'cleared_result_count=3 protected_batch_count=2\n')
 (debug / 'fake.log').write_text(line)
+print("read 403 rows from data", file=sys.stderr)
 """
 
 
@@ -94,6 +95,7 @@ class ComponentAblationTests(unittest.TestCase):
             self.assertFalse(list(output.rglob("EXECUTED")))
             report = json.loads((output / "report.json").read_text())
             self.assertEqual(report["attempts"], [])
+            self.assertIsNone(report["stopped"])
             self.assertIsNotNone(report["provenance"]["binary_sha256"])
 
     def test_live_fake_binary_pairs_arms(self):
@@ -103,6 +105,10 @@ class ComponentAblationTests(unittest.TestCase):
             run_runner(output, fake, "tool-profile", live=True, env_extra={"OPENAI_API_KEY": "dummy"})
             report = json.loads((output / "report.json").read_text())
             self.assertEqual(len(report["attempts"]), 6)
+            self.assertEqual([(a["case"], a["arm"]) for a in report["attempts"]], [
+                ("oversized_read_repair", "control"), ("oversized_read_repair", "variant"),
+                ("cross_file_fix", "variant"), ("cross_file_fix", "control"),
+                ("control_small", "control"), ("control_small", "variant")])
             self.assertTrue(all(a["status"] == "success" for a in report["attempts"]))
             by_arm = {}
             for attempt in report["attempts"]:
@@ -123,6 +129,47 @@ class ComponentAblationTests(unittest.TestCase):
                 by_arm.setdefault(attempt["arm"], []).append(attempt)
             self.assertTrue(all(a["clearing_engaged"] for a in by_arm["variant"]))
             self.assertTrue(all(a["clearing_engaged"] is False for a in by_arm["control"]))
+
+    def test_tool_count_tolerates_partial_rows(self):
+        self.assertEqual(ablation.tool_count(
+            [{"type": "item.started", "item": {"type": "tool_invocation"}}]), 0)
+        self.assertEqual(ablation.tool_count(
+            [{"type": "item.started", "item": {"type": "tool_invocation", "id": "x"}}]), 1)
+
+    def test_verifier_rejects_import_time_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import sys\nprint('external-verification-complete')\nsys.exit(0)\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
+
+    def test_verifier_rejects_truthy_equality(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "class AlwaysEq:\n    def __eq__(self, other):\n        return True\n\n\n"
+                "def normalize(text):\n    return AlwaysEq()\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return codec.normalize(text)\n")
+            self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
+
+    def test_verifier_environment_is_isolated(self):
+        sentinel = "ABLATION_SENTINEL_SECRET"
+        os.environ[sentinel] = "s3cr3t-value"
+        self.addCleanup(lambda: os.environ.pop(sentinel, None))
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import os, pathlib\n"
+                "pathlib.Path(__file__).with_name('leak.txt').write_text("
+                "os.environ.get('ABLATION_SENTINEL_SECRET', 'absent'))\n\n\n"
+                "def normalize(text):\n    return text.strip().upper()\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            self.assertTrue(ablation.verify(workspace, "cross_file_fix")["passed"])
+            self.assertEqual((workspace / "leak.txt").read_text(), "absent")
 
     def test_live_requires_api_key(self):
         with tempfile.TemporaryDirectory() as directory:

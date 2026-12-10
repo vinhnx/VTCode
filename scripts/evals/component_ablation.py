@@ -4,8 +4,8 @@
 One component varies per study (HarnessTax RQ5 pattern); everything else is
 frozen: binary, source hashes, provider/model, reasoning effort, fixtures,
 prompts, tool-call/wall-clock limits, and the per-run budget threshold.
-Frozen by default: writes fixtures and provenance only, executes nothing and
-looks up no credentials. `--live` runs paired attempts (real API spend) with
+Frozen by default: writes fixtures and provenance only, dispatches no agent
+run and looks up no credentials. `--live` runs paired attempts (real API spend) with
 an external verifier owning success; canonical usage and priced cost come
 from thread.completed events. Results are diagnostic evidence with small
 samples, not statistical proof.
@@ -27,11 +27,12 @@ CASES = ("oversized_read_repair", "cross_file_fix", "control_small")
 DIAGNOSTIC = "local tool-result clearing projection"
 FIELDS = ("original_tokens", "projected_tokens", "cleared_result_count", "protected_batch_count")
 INFRA = re.compile(
-    r"invalid_api_key|incorrect api key|authentication|unauthorized|\b401\b|\b403\b|"
-    r"\b429\b|rate.limit|connection refused|dns|timed out connecting|"
+    r"invalid_api_key|incorrect api key|authentication|unauthorized|"
+    r"(?:http|status|code)[^0-9]{0,12}(401|403|429|500|502|503|504|529)\b|"
+    r"rate[ _-]?limit|overloaded|connection refused|dns|timed out connecting|"
     r"pricing.*unavailable|complete pricing|failed to.*provider|unsupported model|"
     r"model.*(?:not found|does not exist|not available)|"
-    r"network.*(?:error|unreachable)|error sending request|\b50[0234]\b",
+    r"network.*(?:error|unreachable)|error sending request",
     re.I,
 )
 CODEC_BUGGY = '''def normalize(text):
@@ -46,31 +47,41 @@ def render(text):
 FIX_BUGGY = '''def total(values):
     return sum(values) - 1
 '''
-# This verifier lives outside agent workspaces; fixtures cannot change its oracle.
+# Fixtures are agent-written and therefore untrusted input to this oracle:
+# any exception (including SystemExit) during import is a failure, equality
+# is exact-type, and the caller requires exactly the completion marker.
+# The caller also runs this process with a minimal environment.
 VERIFIER = """
 import importlib.util, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 case = sys.argv[2]
 sys.path.insert(0, str(root))
 def load(name):
-    spec = importlib.util.spec_from_file_location(name, root / (name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    try:
+        spec = importlib.util.spec_from_file_location(name, root / (name + '.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.exit(3)
     return module
+def eq(value, expected):
+    return type(value) is type(expected) and value == expected
 if case == 'control_small':
     fix = load('fix')
-    assert fix.total([1, 2, 3]) == 6
-    assert fix.total([]) == 0
-    assert fix.total([-1, 1]) == 0
+    assert eq(fix.total([1, 2, 3]), 6)
+    assert eq(fix.total([]), 0)
+    assert eq(fix.total([-1, 1]), 0)
 else:
     codec = load('codec')
     adapter = load('adapter')
-    assert codec.normalize('  MiXeD  ') == 'MIXED'
-    assert adapter.render('  MiXeD  ') == '[MIXED]'
-    assert codec.normalize('') == ''
-    assert adapter.render('') == '[]'
+    assert eq(codec.normalize('  MiXeD  '), 'MIXED')
+    assert eq(adapter.render('  MiXeD  '), '[MIXED]')
+    assert eq(codec.normalize(''), '')
+    assert eq(adapter.render(''), '[]')
 print("external-verification-complete")
 """
+# Files the prompt forbids rewriting; tampering voids an otherwise-successful attempt.
+IMMUTABLE = {"oversized_read_repair": ("data.txt",)}
 # One component per study: control arm is the product-shaped default, variant
 # changes exactly one override. Everything else comes from BASE_OVERRIDES.
 STUDIES = {
@@ -100,6 +111,7 @@ BASE_OVERRIDES = (
     "agent.harness.tool_result_clearing.clear_at_least_tokens=1",
     "agent.harness.tool_result_clearing.clear_tool_inputs=true",
     "automation.full_auto.enabled=true",
+    'automation.full_auto.allowed_tools=["exec_command","write_stdin","apply_patch","read_file"]',
     "automation.full_auto.require_profile_ack=false",
     "automation.full_auto.max_turns=16",
     "mcp.enabled=false",
@@ -119,7 +131,16 @@ def digest(data):
 
 
 def file_hashes(root, names):
-    return {name: digest((root / name).read_bytes()) for name in names}
+    # Missing or symlinked files hash to None (unknown), never raise: agents
+    # may delete fixtures, and provenance must survive that as evidence.
+    hashes = {}
+    for name in names:
+        path = root / name
+        try:
+            hashes[name] = None if path.is_symlink() else digest(path.read_bytes())
+        except OSError:
+            hashes[name] = None
+    return hashes
 
 
 def oversized_data():
@@ -176,9 +197,15 @@ def read_events(workspace):
 
 def tool_count(events):
     # Count admission once per item.started; completion and update rows duplicate IDs.
-    return len({event["item"]["id"] for event in events
-                if event.get("type") == "item.started"
-                and event.get("item", {}).get("type") == "tool_invocation"})
+    # Partial writer rows may lack item/id; they count as nothing, never raise.
+    ids = set()
+    for event in events:
+        item = event.get("item")
+        if event.get("type") != "item.started" or not isinstance(item, dict):
+            continue
+        if item.get("type") == "tool_invocation" and isinstance(item.get("id"), str):
+            ids.add(item["id"])
+    return len(ids)
 
 
 def summarize(events):
@@ -205,10 +232,14 @@ def summarize(events):
 
 
 def clearing_diagnostics(attempt):
+    """Return (complete rows, saw_incomplete_line, saw_any_log_file).
+
+    One incomplete line must not discard complete rows, and logs-present-but-
+    no-diagnostic-lines is evidence of no clearing, unlike no logs at all.
+    """
     rows = []
+    incomplete = False
     paths = sorted((attempt / "debug").glob("*.log"))
-    if not paths:
-        raise ValueError("missing debug diagnostics artifact")
     for path in paths:
         for line in path.read_text(errors="replace").splitlines():
             if DIAGNOSTIC not in line:
@@ -217,10 +248,12 @@ def clearing_diagnostics(attempt):
             for field in FIELDS:
                 match = re.search(r"\b" + field + r"=(\d+)", line)
                 if not match:
-                    raise ValueError("incomplete clearing diagnostic")
+                    incomplete = True
+                    break
                 row[field] = int(match[1])
-            rows.append(row)
-    return rows
+            else:
+                rows.append(row)
+    return rows, incomplete, bool(paths)
 
 
 def trajectory_engagement(workspace):
@@ -255,7 +288,10 @@ def stop_owned(process):
                 process.wait(timeout=0.3)
             except subprocess.TimeoutExpired:
                 pass
-    process.wait(timeout=5)
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass  # SIGKILL was already sent; a stuck leader loses the result, not the study.
 
 
 def run_process(args, workspace, attempt, env, deadline=120):
@@ -274,7 +310,7 @@ def run_process(args, workspace, attempt, env, deadline=120):
                     if tool_count(events) >= 16:
                         reason = "tool_call_limit"
                         break
-                except (ValueError, OSError):
+                except (ValueError, OSError, KeyError):
                     pass  # The writer may be creating a log or appending its last line.
                 time.sleep(0.02)
         finally:
@@ -283,19 +319,30 @@ def run_process(args, workspace, attempt, env, deadline=120):
 
 
 def verify(workspace, case):
+    # Agent-written modules execute inside this process. Isolate the
+    # environment to PATH only (never inherit operator credentials), run
+    # outside the workspace, always reap the whole group, and record only a
+    # stderr digest: raw verifier output may contain agent-printed content.
+    env = {"PATH": os.environ.get("PATH", "")}
     try:
         process = subprocess.Popen([sys.executable, "-I", "-c", VERIFIER, str(workspace), case],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                   cwd=workspace, start_new_session=True)
-        try:
-            stdout, stderr = process.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            stop_owned(process)
-            return {"passed": False, "reason": "verifier timeout", "stderr": ""}
+                                   cwd=workspace.parent, env=env, start_new_session=True)
     except OSError as error:
-        return {"passed": False, "reason": f"verifier startup failed: {error}", "stderr": ""}
-    return {"passed": process.returncode == 0 and "external-verification-complete" in stdout,
-            "stderr": stderr[-2000:] if process.returncode != 0 else ""}
+        return {"passed": False, "reason": f"verifier startup failed: {error}"}
+    timed_out = False
+    try:
+        stdout, stderr = process.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        stdout, stderr = "", ""
+    finally:
+        stop_owned(process)
+    if timed_out:
+        return {"passed": False, "reason": "verifier timeout"}
+    passed = process.returncode == 0 and stdout.splitlines() == ["external-verification-complete"]
+    encoded = stderr.encode()
+    return {"passed": passed, "stderr_sha256": digest(encoded), "stderr_bytes": len(encoded)}
 
 
 def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
@@ -345,9 +392,17 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         evidence_error = str(error)
         result["evidence_error"] = evidence_error
     try:
-        result["clearing_diagnostics"] = clearing_diagnostics(attempt)
-        result["clearing_engaged"] = any(row["cleared_result_count"] > 0 for row in result["clearing_diagnostics"])
-    except (ValueError, OSError) as error:
+        rows, incomplete, saw_files = clearing_diagnostics(attempt)
+        result["clearing_diagnostics"] = rows
+        result["clearing_diagnostics_incomplete"] = incomplete
+        # Logs present with no diagnostic line is evidence of no clearing;
+        # no logs at all leaves engagement unknown.
+        result["clearing_engaged"] = (
+            any(row["cleared_result_count"] > 0 for row in rows) if rows else (False if saw_files else None)
+        )
+        if not saw_files:
+            result["diagnostic_error"] = "missing debug diagnostics artifact"
+    except OSError as error:
         result["diagnostic_error"] = str(error)
         # Diagnostics are secondary evidence; missing logs do not negate a
         # valid canonical outcome, but engagement remains unknown.
@@ -355,13 +410,34 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
     failure_text = (attempt / "stderr.txt").read_text(errors="replace") + "\n" + "\n".join(
         str(event.get("message", "")) for event in events
         if event["type"] in ("turn.failed", "turn.blocked", "error"))
-    infra = bool(INFRA.search(failure_text)) or (evidence_error is not None and reason is None)
-    result["infrastructure_failure"] = infra
-    result["status"] = (
-        "inconclusive" if infra or reason else
-        "success" if code == 0 and result.get("canonical_success") and verification["passed"]
-                     and config_intact and result.get("tool_calls", 17) <= 16 else "failed"
+    immutable_intact = all(
+        after[name] is not None and after[name] == baseline[name] for name in IMMUTABLE.get(case, ())
     )
+    result["immutable_intact"] = immutable_intact
+    otherwise_success = (
+        code == 0 and result.get("canonical_success") and verification["passed"]
+        and config_intact and immutable_intact and result.get("tool_calls", 17) <= 16
+    )
+    # Infrastructure patterns classify only attempts that did not otherwise
+    # succeed: benign stderr (agent output mentioning a status code) must not
+    # void a verified, priced success or abort the paired study.
+    infra = (not otherwise_success) and (
+        bool(INFRA.search(failure_text)) or (evidence_error is not None and reason is None)
+    )
+    result["infrastructure_failure"] = infra
+    engagement_ok = (
+        result.get("clearing_engaged") is not None if study == "clearing-trigger"
+        else result.get("peak_on_wire_tools") is not None
+    )
+    priced = result.get("usage") is not None and result.get("priced_cost_usd") is not None
+    if infra or reason:
+        result["status"] = "inconclusive"
+    elif otherwise_success and priced and engagement_ok:
+        result["status"] = "success"
+    elif otherwise_success:
+        result["status"] = "success_unpriced"
+    else:
+        result["status"] = "failed"
     result.setdefault("canonical_outcome", None)
     result.setdefault("compaction_boundaries", [])
     result.setdefault("tool_calls", None)
@@ -375,11 +451,22 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
 
 def provenance(binary):
     # Explicit scope excludes owner TODO and ignored/session/credential files.
-    names = subprocess.check_output(
-        ["git", "ls-files", "src", "crates", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/evals"],
-        cwd=REPO, text=True).splitlines()
+    # Git failure is recorded as stopped provenance, never a crash before the
+    # skeleton report exists.
+    def git_text(args):
+        process = subprocess.run(["git"] + args, cwd=REPO, capture_output=True, text=True)
+        if process.returncode != 0:
+            raise ValueError(f"git {' '.join(args)} failed: {process.stderr.strip()[:200]}")
+        return process.stdout
+
+    try:
+        names = git_text(
+            ["ls-files", "src", "crates", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/evals"]).splitlines()
+        head = git_text(["rev-parse", "HEAD"]).strip()
+    except (OSError, ValueError) as error:
+        return {"error": str(error)}
     hashes = file_hashes(REPO, names)
-    return {"head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+    return {"head": head,
             "source_sha256": digest(json.dumps(hashes, sort_keys=True).encode()),
             "source_hashes": hashes,
             "binary_sha256": digest(binary.read_bytes()) if binary.exists() else None,
@@ -405,7 +492,7 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     total = len(CASES) * len(STUDIES[args.study]) * args.repeats
-    report = {"provenance": provenance(binary), "study": args.study, "attempts": [], "stopped": None,
+    report = {"provenance": None, "study": args.study, "attempts": [], "stopped": None,
               "interpretation": (f"{total} attempts are diagnostic, not statistical proof. "
                                  "Compare correctness, engagement, tokens, and priced cost together.")}
     report_path = output / "report.json"
@@ -413,6 +500,13 @@ def main():
     # Freeze fixture sources before dispatch.
     for case in CASES:
         (output / f"{case}.json").write_text(json.dumps(fixture(case), indent=2))
+    report["provenance"] = provenance(binary)
+    report_path.write_text(json.dumps(report, indent=2))
+    if "error" in report["provenance"]:
+        report["stopped"] = "provenance_unavailable"
+        report_path.write_text(json.dumps(report, indent=2))
+        print(f"Ablation inconclusive: provenance unavailable. Artifacts: {report_path}")
+        return
     if not args.live:
         print(f"Frozen fixtures and provenance: {report_path}")
         return
@@ -426,14 +520,13 @@ def main():
         report_path.write_text(json.dumps(report, indent=2))
         print(f"Ablation inconclusive: binary not found at {binary}. Artifacts: {report_path}")
         return
-    # Keep credentials only in the child environment; isolate configuration/cache,
-    # preserve HOME rather than changing the user's system identity.
-    env = {key: os.environ[key] for key in ("PATH", "HOME", "OPENAI_API_KEY", "SSL_CERT_FILE", "SSL_CERT_DIR")
+    # Keep credentials only in the child environment. HOME and every
+    # configuration/cache/data root are per-attempt (added in the loop), so
+    # one attempt cannot poison state another attempt reads; the operator's
+    # real HOME is never exposed to the full-auto child.
+    env = {key: os.environ[key] for key in ("PATH", "OPENAI_API_KEY", "SSL_CERT_FILE", "SSL_CERT_DIR")
            if key in os.environ}
-    env.update(VTCODE_CONFIG=str(output / "config"), VTCODE_DATA=str(output / "data"),
-               VTCODE_HOME=str(output / "legacy"), USER=os.environ.get("USER", "eval"),
-               XDG_CONFIG_HOME=str(output / "config"), XDG_CACHE_HOME=str(output / "cache"),
-               XDG_DATA_HOME=str(output / "data"), XDG_STATE_HOME=str(output / "state"),
+    env.update(VTCODE_HOME=str(output / "legacy"), USER=os.environ.get("USER", "eval"),
                NO_COLOR="1", VTCODE_TRUST_WORKSPACE="full-auto")
     arms = tuple(STUDIES[args.study])
     for repeat in range(args.repeats):
@@ -444,7 +537,14 @@ def main():
                 if provenance(binary) != report["provenance"]:
                     report["stopped"] = "source_or_binary_changed"
                     break
-                result = run_attempt(binary, output / f"{case}-{arm}-r{repeat + 1}", case, args.study, arm, env)
+                attempt_dir = output / f"{case}-{arm}-r{repeat + 1}"
+                attempt_env = dict(env)
+                attempt_env.update(
+                    HOME=str(attempt_dir / "home"),
+                    VTCODE_CONFIG=str(attempt_dir / "config"), VTCODE_DATA=str(attempt_dir / "data"),
+                    XDG_CONFIG_HOME=str(attempt_dir / "config"), XDG_CACHE_HOME=str(attempt_dir / "cache"),
+                    XDG_DATA_HOME=str(attempt_dir / "data"), XDG_STATE_HOME=str(attempt_dir / "state"))
+                result = run_attempt(binary, attempt_dir, case, args.study, arm, attempt_env)
                 report["attempts"].append(result)
                 report_path.write_text(json.dumps(report, indent=2))
                 print(f"{case} {arm} r{repeat + 1}: {result['status']}, "

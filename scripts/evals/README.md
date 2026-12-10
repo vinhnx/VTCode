@@ -137,7 +137,9 @@ binary, source hashes, provider/model, reasoning effort, fixtures, prompts, and 
   vs `2500` (variant, aggressive old-result masking).
 
 Cases are an oversized-read repair, a cross-file fix, and a small control that stays below both clearing triggers.
-Success is owned by an external verifier held outside the workspace; canonical `thread.completed` events supply
+Success is owned by an external verifier held outside the workspace; it runs agent-written modules with a minimal
+PATH-only environment, requires exact-type equality and exactly its completion marker, and records only a stderr
+digest. Canonical `thread.completed` events supply
 usage and priced cost, trajectory budget rows supply peak on-wire tools, and clearing diagnostics supply clearing
 engagement for the clearing study. Frozen by default (fixtures and provenance only, no execution, no credential
 lookup); `--live` spends real API budget (default 2 paired repeats × 3 cases × 2 arms = 12 attempts, each with
