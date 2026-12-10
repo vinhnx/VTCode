@@ -173,14 +173,28 @@ impl TerminalScreen {
         self.bump_revision();
     }
 
-    /// Select the whole visible viewport (not older scrollback).
+    /// Select the whole scrollback plus the visible viewport. Rio absolute
+    /// rows put history at negative `Line`s, so the anchor is the oldest
+    /// history row; alternate-screen grids report no history and the
+    /// selection naturally stays on screen. Scroll position never shrinks it.
     pub(super) fn select_all(&mut self) {
         let (rows, columns) = (self.terminal.grid.screen_lines(), self.terminal.grid.columns());
         if rows == 0 || columns == 0 {
             return;
         }
-        self.start_selection(0, 0, Side::Left, SelectionType::Simple);
-        self.update_selection(rows - 1, columns - 1, Side::Right);
+        let (Some(last_row), Some(history)) =
+            (i32::try_from(rows - 1).ok(), i32::try_from(self.terminal.history_size()).ok())
+        else {
+            return;
+        };
+        let last_col = columns - 1;
+        let first_row = if self.in_alternate_screen() { 0 } else { -history };
+        self.terminal.selection =
+            Some(Selection::new(SelectionType::Simple, Pos::new(Line(first_row), Column(0)), Side::Left));
+        if let Some(selection) = self.terminal.selection.as_mut() {
+            selection.update(Pos::new(Line(last_row), Column(last_col)), Side::Right);
+        }
+        self.bump_revision();
     }
 
     /// Scroll the viewport by a Rio target (page, top, bottom).

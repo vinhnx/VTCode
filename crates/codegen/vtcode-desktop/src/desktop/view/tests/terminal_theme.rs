@@ -142,3 +142,46 @@ fn terminal_ciapre_setting_repalettes_live_session(cx: &mut TestAppContext) {
         assert!((dark_red - ciapre_red).abs() > 0.05, "dark red must flip away from {ciapre_red}, got {dark_red}");
     });
 }
+
+/// Theme changes re-palette the attached monitor too, not just the shell:
+/// white flips near-white (dark table) to dark gray (light table).
+#[gpui_kit::test]
+fn terminal_monitor_palette_syncs_with_ansi_setting(cx: &mut TestAppContext) {
+    let (window, view, _dir) = open_workspace_terminal(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_terminal_monitor("live".into(), window, cx);
+        });
+    })
+    .unwrap();
+    let probe = view.update(cx, |view, _| {
+        let monitor = view.terminal_panel.terminal_monitor.as_mut().unwrap();
+        let cell = monitor.visible_cursor_cell().expect("the monitor must show a cursor");
+        let _events = monitor.screen.process(b"\x1b[37mX");
+        ProbeCell { row: cell.0, column: cell.1 }
+    });
+    let monitor_red = |cx: &gpui_kit::App| {
+        view.read(cx)
+            .terminal_panel
+            .terminal_monitor
+            .as_ref()
+            .unwrap()
+            .visible_cell_fg(probe.row, probe.column)
+            .map(|fg| fg.r)
+            .expect("the probe cell must stay visible")
+    };
+    view.update(cx, |view, cx| {
+        view.set_terminal_ansi_theme(TerminalAnsiTheme::Dark, cx);
+    });
+    cx.update(|cx| {
+        let red = monitor_red(cx);
+        assert!(red > 0.8, "the dark table paints monitor white near-white, got {red}");
+    });
+    view.update(cx, |view, cx| {
+        view.set_terminal_ansi_theme(TerminalAnsiTheme::Light, cx);
+    });
+    cx.update(|cx| {
+        let red = monitor_red(cx);
+        assert!(red < 0.5, "the light table paints monitor white dark gray, got {red}");
+    });
+}

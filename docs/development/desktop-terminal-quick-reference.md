@@ -9,7 +9,7 @@ One login shell per workspace, bottom panel. See the [full guide](desktop-termin
 | Toggle panel | `Cmd-J`, View menu, rail Terminal button, or Utilities → Terminal |
 | Hide panel | Tab `×` or header chevron (session keeps running) |
 | Paste (bracketed) | `Cmd-V` |
-| Select viewport | `Cmd-A` |
+| Select all (scrollback + viewport) | `Cmd-A` |
 | Copy selection | `Cmd-C` |
 | Clear selection | `Escape` (shell still receives it) |
 | Drag-select / clear | Left-drag a span; plain click clears |
@@ -18,6 +18,7 @@ One login shell per workspace, bottom panel. See the [full guide](desktop-termin
 | History page up/down | `Shift-PageUp` / `Shift-PageDown` |
 | History top/live | `Shift-Home` / `Shift-End` |
 | Wheel | Scroll history (arrows in full-screen apps) |
+| Command monitor | Select, copy, and scroll as above; typing never reaches the shell |
 | Resize | Drag the panel edge; arrows when edge focused |
 
 | Setting | Location | Values |

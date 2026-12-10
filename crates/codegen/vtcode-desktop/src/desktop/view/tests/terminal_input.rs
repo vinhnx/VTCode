@@ -131,6 +131,157 @@ fn terminal_select_all_and_copy_round_trips_viewport_text(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn terminal_monitor_select_all_copies_monitor_not_shell(cx: &mut TestAppContext) {
+    let (window, view, _dir) = open_workspace_terminal(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_terminal_monitor("live".into(), window, cx);
+            let _ = view.terminal_panel.terminal_monitor.as_mut().unwrap().feed_output("monitext\n");
+        });
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.press("cmd-a", cx);
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.press("cmd-c", cx);
+    })
+    .unwrap();
+    cx.update(|cx| {
+        let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap();
+        assert!(copied.contains("monitext"), "copy comes from the displayed monitor: {copied:?}");
+    });
+    view.update(cx, |view, _| {
+        let monitor_text = view.terminal_panel.terminal_monitor.as_ref().unwrap().selected_text().unwrap();
+        assert!(monitor_text.contains("monitext"), "{monitor_text:?}");
+        assert!(
+            view.terminal_panel.terminal.as_ref().unwrap().selected_text().is_none(),
+            "selection must not land on the hidden shell tab"
+        );
+    });
+    // Typed input while the monitor is shown must never reach the shell:
+    // the shell grid's marker count is unchanged by the keystrokes.
+    let markers_before = view.update(cx, |view, _| grid_text(view).matches("zqxw").count());
+    press_keys(window, &["z", "q", "x", "w"], cx);
+    view.update(cx, |view, cx| {
+        assert!(view.pump_terminal_once(view.terminal_panel.terminal_pump_generation, cx));
+        assert_eq!(grid_text(view).matches("zqxw").count(), markers_before, "monitor must swallow typed input");
+    });
+}
+
+#[gpui_kit::test]
+fn terminal_monitor_mouse_and_wheel_target_the_displayed_grid(cx: &mut TestAppContext) {
+    let (window, view, _dir) = open_workspace_terminal(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_terminal_monitor("live".into(), window, cx);
+            let fed: String = (0..40).map(|index| format!("m{index:02}\n")).collect();
+            let _ = view.terminal_panel.terminal_monitor.as_mut().unwrap().feed_output(&fed);
+        });
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .unwrap();
+    let position = view.update(cx, |view, _| {
+        let bounds = view.terminal_panel.terminal_grid_bounds.get().unwrap();
+        gpui_kit::Point::new(bounds.origin.x + px(1.), bounds.origin.y + px(1.))
+    });
+    cx.update_window(window, |_, window, cx| {
+        use gpui_kit::InputEvent as _;
+        let _ = window.dispatch_event(
+            gpui_kit::MouseDownEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers: gpui_kit::Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }
+            .to_platform_input(),
+            cx,
+        );
+        // Rio reports no range for a down-only selection; the drag end
+        // gives the span its second corner, as in a real drag.
+        let drag_end = gpui_kit::Point::new(position.x + px(30.), position.y + px(5.));
+        let _ = window.dispatch_event(
+            gpui_kit::MouseMoveEvent {
+                position: drag_end,
+                modifiers: gpui_kit::Modifiers::default(),
+                pressed_button: Some(MouseButton::Left),
+            }
+            .to_platform_input(),
+            cx,
+        );
+    })
+    .unwrap();
+    view.update(cx, |view, _| {
+        let monitor_text = view.terminal_panel.terminal_monitor.as_ref().unwrap().selected_text().unwrap();
+        assert!(
+            monitor_text.starts_with('m') && monitor_text.trim().len() >= 3,
+            "drag selects displayed monitor text: {monitor_text:?}"
+        );
+        assert!(
+            view.terminal_panel.terminal.as_ref().unwrap().selected_text().is_none(),
+            "hidden shell must not take the mouse selection"
+        );
+    });
+    cx.update_window(window, |_, window, cx| {
+        use gpui_kit::InputEvent as _;
+        let _ = window.dispatch_event(
+            gpui_kit::ScrollEvent {
+                position,
+                delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::Point::new(px(0.), px(120.))),
+                modifiers: gpui_kit::Modifiers::default(),
+                touch_phase: gpui_kit::TouchPhase::Moved,
+                source: gpui_kit::ScrollSource::Pointer,
+            }
+            .to_platform_input(),
+            cx,
+        );
+    })
+    .unwrap();
+    view.update(cx, |view, _| {
+        let offset = view
+            .terminal_panel
+            .terminal_monitor
+            .as_ref()
+            .unwrap()
+            .screen
+            .grid()
+            .display_offset();
+        assert!(offset > 0, "wheel must scroll the displayed monitor, offset {offset}");
+    });
+}
+
+#[gpui_kit::test]
+fn terminal_run_command_detaches_monitor_and_runs_in_shell(cx: &mut TestAppContext) {
+    let (window, view, _dir) = open_workspace_terminal(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_terminal_monitor("live".into(), window, cx);
+        });
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_command_in_terminal("echo moncmd9", window, cx);
+        });
+    })
+    .unwrap();
+    // The command runs in the shell, so the shell must become the display:
+    // sending it behind the monitor would run it invisibly.
+    view.update(cx, |view, _| {
+        assert!(
+            view.terminal_panel.terminal_monitor_row.is_none() && view.terminal_panel.terminal_monitor.is_none(),
+            "run must detach the monitor"
+        );
+    });
+    pump_until_grid_count(window, &view, "moncmd9", 2, cx);
+}
+
+#[gpui_kit::test]
 fn terminal_escape_clears_selection(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_workspace_terminal(cx);
     press_keys(window, &["e", "c", "h", "o", "space", "s", "e", "l", "x", "enter"], cx);

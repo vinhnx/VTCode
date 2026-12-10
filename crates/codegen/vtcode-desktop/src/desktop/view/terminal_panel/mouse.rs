@@ -10,7 +10,7 @@ impl DesktopView {
     /// paints or outside its rows, matching the pure mapping helper.
     fn terminal_cell_at(&self, pointer_in_window: gpui_kit::Point<Pixels>, char_width: f32) -> Option<(usize, usize)> {
         let grid = self.terminal_panel.terminal_grid_bounds.get()?;
-        let tab = self.terminal_panel.terminal.as_ref()?;
+        let tab = self.displayed_terminal_tab()?;
         let size = tab.grid_size();
         terminal_cell_for_point(
             pointer_in_window,
@@ -38,7 +38,11 @@ impl DesktopView {
         let Some(anchor) = self.terminal_cell_at(event.position, char_width) else {
             return;
         };
-        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
+        let Some(tab) = displayed_terminal_tab_mut(
+            &self.terminal_panel.terminal_monitor_row,
+            &mut self.terminal_panel.terminal_monitor,
+            &mut self.terminal_panel.terminal,
+        ) else {
             return;
         };
         use rio_vt::{crosswords::pos::Side, selection::SelectionType};
@@ -86,7 +90,11 @@ impl DesktopView {
         let Some(endpoint) = self.terminal_cell_at(event.position, drag.char_width) else {
             return;
         };
-        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
+        let Some(tab) = displayed_terminal_tab_mut(
+            &self.terminal_panel.terminal_monitor_row,
+            &mut self.terminal_panel.terminal_monitor,
+            &mut self.terminal_panel.terminal,
+        ) else {
             return;
         };
         // Rebuild from scratch each move: the anchor side must flip with the
@@ -109,7 +117,11 @@ impl DesktopView {
         };
         if self.terminal_cell_at(event.position, drag.char_width) == Some(drag.anchor) {
             // Plain click: collapse the single-cell selection.
-            let Some(tab) = self.terminal_panel.terminal.as_mut() else {
+            let Some(tab) = displayed_terminal_tab_mut(
+                &self.terminal_panel.terminal_monitor_row,
+                &mut self.terminal_panel.terminal_monitor,
+                &mut self.terminal_panel.terminal,
+            ) else {
                 return;
             };
             let _collapsed = tab.clear_selection();
@@ -124,7 +136,11 @@ impl DesktopView {
         let (lines, remainder) =
             wheel_line_delta(&event.delta, row_height, self.terminal_panel.terminal_wheel_remainder);
         self.terminal_panel.terminal_wheel_remainder = remainder;
-        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
+        let Some(tab) = displayed_terminal_tab_mut(
+            &self.terminal_panel.terminal_monitor_row,
+            &mut self.terminal_panel.terminal_monitor,
+            &mut self.terminal_panel.terminal,
+        ) else {
             return;
         };
         if lines == 0 {

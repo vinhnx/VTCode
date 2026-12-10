@@ -2,7 +2,8 @@
 //!
 //! One session per workspace (no tabs): opening spawns lazily in the workspace
 //! directory, hiding keeps it alive, switching workspaces closes it. Invariant:
-//! `terminal_visible` implies a live `terminal` session. A generation-guarded
+//! `terminal_visible` implies a live `terminal` session or an attached
+//! command monitor. A generation-guarded
 //! task drains PTY output and redraws on change; floods pace out over frames.
 
 use super::*;
@@ -33,6 +34,21 @@ pub(super) fn terminal_pump_interval(idle_ticks: u8) -> Duration {
         TERMINAL_PUMP_INTERVAL_ACTIVE
     }
 }
+/// Mutable counterpart of `DesktopView::displayed_terminal_tab` as a free
+/// function over disjoint fields: a `&mut self` method would borrow the
+/// whole view and block handlers from touching sibling panel state (the
+/// selection anchor and drag) while the tab is borrowed.
+fn displayed_terminal_tab_mut<'a>(
+    monitor_row: &Option<String>,
+    monitor: &'a mut Option<super::super::terminal_tab::TerminalTab>,
+    terminal: &'a mut Option<super::super::terminal_tab::TerminalTab>,
+) -> Option<&'a mut super::super::terminal_tab::TerminalTab> {
+    if monitor_row.is_some() && monitor.is_some() {
+        return monitor.as_mut();
+    }
+    terminal.as_mut()
+}
+
 /// Fallback grid rows when unmeasurable (xterm standard).
 const DEFAULT_TERMINAL_ROWS: u16 = 24;
 /// Header strip height in px. Fixed pixels, not rem: grid math must match
@@ -138,11 +154,26 @@ impl DesktopView {
         cx.notify();
     }
 
+    /// The tab the panel displays: the read-only monitor while one is
+    /// attached, otherwise the live shell. Render and every pointer/keyboard
+    /// handler resolve through here so interaction always acts on the
+    /// visible grid, never on the hidden shell behind a monitor.
+    pub(super) fn displayed_terminal_tab(&self) -> Option<&super::super::terminal_tab::TerminalTab> {
+        if self.terminal_panel.terminal_monitor_row.is_some()
+            && let Some(monitor) = self.terminal_panel.terminal_monitor.as_ref()
+        {
+            return Some(monitor);
+        }
+        self.terminal_panel.terminal.as_ref()
+    }
+
     /// Show the panel (spawning if needed), focus it, and run one command
     /// line in the live shell. Powers the "continue in the built-in
     /// terminal" CTA; callers pass generated commands, never raw user text.
     pub(super) fn run_command_in_terminal(&mut self, command: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.terminal_panel.terminal_visible {
+        // The command runs in the shell, so the shell must be the display:
+        // detach an attached monitor instead of running it invisibly behind it.
+        if !self.terminal_panel.terminal_visible || self.terminal_panel.terminal_monitor_row.is_some() {
             self.show_terminal(window, cx);
             if !self.terminal_panel.terminal_visible {
                 return;
@@ -275,6 +306,9 @@ impl DesktopView {
         if let Some(tab) = &mut self.terminal_panel.terminal {
             tab.set_palette(palette);
         }
+        if let Some(tab) = &mut self.terminal_panel.terminal_monitor {
+            tab.set_palette(palette);
+        }
     }
 
     /// Whether control-key chords belong to the shell rather than desktop
@@ -291,7 +325,11 @@ impl DesktopView {
         // A keystroke means the user is on this pane: wake a sleeping pump so
         // the shell's echo is not delayed by an idle backoff.
         self.note_terminal_activity();
-        let Some(tab) = self.terminal_panel.terminal.as_mut() else {
+        let Some(tab) = displayed_terminal_tab_mut(
+            &self.terminal_panel.terminal_monitor_row,
+            &mut self.terminal_panel.terminal_monitor,
+            &mut self.terminal_panel.terminal,
+        ) else {
             return;
         };
         let keystroke = &event.keystroke;
@@ -310,7 +348,8 @@ impl DesktopView {
             cx.stop_propagation();
             return;
         }
-        // Clearing never swallows the key: the shell still receives Escape below.
+        // Clearing never swallows the key: the shell still receives Escape
+        // below (a displayed monitor swallows it via its input guard).
         if is_bare_escape(keystroke) && tab.clear_selection() {
             self.terminal_panel.terminal_select_anchor = None;
             cx.notify();
@@ -345,13 +384,7 @@ impl DesktopView {
         rows = rows.child(TerminalOriginProbe {
             sink: self.terminal_panel.terminal_grid_bounds.clone(),
         });
-        let display_rows = self
-            .terminal_panel
-            .terminal_monitor
-            .as_ref()
-            .filter(|_| self.terminal_panel.terminal_monitor_row.is_some())
-            .or(self.terminal_panel.terminal.as_ref())
-            .map(|tab| tab.display_rows());
+        let display_rows = self.displayed_terminal_tab().map(|tab| tab.display_rows());
         if let Some(display_rows) = display_rows {
             for (index, runs) in display_rows.iter().enumerate() {
                 let mut row = div().id(("terminal-row", index)).test_support().flex().w_full();

@@ -355,6 +355,57 @@ fn terminal_screen_select_all_covers_viewport_text() {
 }
 
 #[test]
+fn terminal_screen_select_all_includes_scrollback_in_order() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"l1\r\nl2\r\nl3\r\nl4");
+    assert!(screen.history_size() >= 2, "fixture needs scrollback, got {}", screen.history_size());
+    screen.select_all();
+    let text = screen.selected_text().unwrap();
+    let positions: Vec<usize> = ["l1", "l2", "l3", "l4"]
+        .iter()
+        .map(|line| text.find(line).unwrap_or(usize::MAX))
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "selection spans scrollback and viewport in order: {text:?}"
+    );
+}
+
+#[test]
+fn terminal_screen_select_all_while_scrolled_up_still_covers_everything() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"l1\r\nl2\r\nl3\r\nl4");
+    let _events = screen.scroll(10);
+    screen.select_all();
+    let text = screen.selected_text().unwrap();
+    assert!(text.contains("l1") && text.contains("l4"), "scroll position must not shrink select-all: {text:?}");
+}
+
+#[test]
+fn terminal_screen_select_all_after_scrollback_eviction_starts_at_oldest_kept_line() {
+    let mut screen = TerminalScreen::new(8, 2, 3);
+    let _events = screen.process(b"l1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6");
+    assert_eq!(screen.history_size(), 3, "ring keeps only the newest three history lines");
+    screen.select_all();
+    let text = screen.selected_text().unwrap();
+    assert!(!text.contains("l1"), "evicted line is gone: {text:?}");
+    assert!(
+        text.contains("l2") && text.contains("l3") && text.contains("l4") && text.contains("l5") && text.contains("l6"),
+        "kept scrollback plus viewport selected: {text:?}"
+    );
+}
+
+#[test]
+fn terminal_screen_select_all_in_alternate_screen_stays_on_screen() {
+    let mut screen = TerminalScreen::new(8, 2, 10);
+    let _events = screen.process(b"mainline\r\n\x1b[?1049hALTTEXT");
+    screen.select_all();
+    let text = screen.selected_text().unwrap();
+    assert!(text.contains("ALTTEXT"), "alternate screen text selected: {text:?}");
+    assert!(!text.contains("mainline"), "alternate screen has no scrollback to select: {text:?}");
+}
+
+#[test]
 fn terminal_screen_display_rows_highlight_scrolled_selection() {
     let mut screen = TerminalScreen::new(8, 3, 10);
     let palette = List::from(&Colors::default());

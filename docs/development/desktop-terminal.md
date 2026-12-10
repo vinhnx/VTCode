@@ -40,8 +40,11 @@ runloop, the harness event stream, or `ThreadEvent`.
 
 ## Selection and copy
 
-- `Cmd-A` selects the visible viewport; `Cmd-C` copies the selection; bare `Escape` clears the selection
-  (the shell still receives the key).
+- `Cmd-A` selects all scrollback plus the visible viewport (in full-screen apps, just the screen);
+  `Cmd-C` copies the selection; bare `Escape` clears the selection (the shell still receives the key).
+- The read-only command monitor (opened from a running command's terminal action) selects, copies,
+  and scrolls exactly the same way. Typing or pasting while it is shown never reaches the shell
+  behind it.
 - Drag with the left button to select an arbitrary span, in either direction; a plain click clears the
   selection. Releasing outside the panel ends the drag without clearing. Double-click selects the
   word under the cursor (or the bracketed span on a bracket); triple-click selects the whole line.
