@@ -12271,7 +12271,7 @@ dependencies = [
  "tokio",
  "vtcode-commons",
  "vtcode-exec-events",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -12464,7 +12464,7 @@ dependencies = [
  "vtcode-utility-tool-specs",
  "webbrowser",
  "which",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "wiremock",
  "xattr",
 ]
@@ -13966,6 +13966,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]
