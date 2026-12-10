@@ -9,6 +9,14 @@ run and looks up no credentials. `--live` runs paired attempts (real API spend) 
 an external verifier owning success; canonical usage and priced cost come
 from thread.completed events. Results are diagnostic evidence with small
 samples, not statistical proof.
+
+Trust boundary: verification loads agent-written modules in a child process
+that only returns JSON results; the parent owns every comparison. That is
+hygiene, not containment — verified code still runs unsandboxed as the
+operator uid and a setsid daemon can escape process-group reaping. Canonical
+events are binary-written workspace files a shell-capable agent could in
+principle tamper with. Treat this harness as measuring cooperative models,
+not as a sandbox for adversarial code.
 """
 import argparse
 import hashlib
@@ -19,6 +27,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -28,8 +37,9 @@ DIAGNOSTIC = "local tool-result clearing projection"
 FIELDS = ("original_tokens", "projected_tokens", "cleared_result_count", "protected_batch_count")
 INFRA = re.compile(
     r"invalid_api_key|incorrect api key|authentication|unauthorized|"
-    r"(?:http|status|code)[^0-9]{0,12}(401|403|429|500|502|503|504|529)\b|"
-    r"rate[ _-]?limit|overloaded|connection refused|dns|timed out connecting|"
+    r"(?:http|status|code|error|got|returned|received)[^0-9]{0,16}(401|403|429|500|502|503|504|529)\b|"
+    r"rate[ _-]?limit|too many requests|overloaded|service unavailable|bad gateway|gateway timeout|"
+    r"connection (?:refused|reset)|dns|timed out|"
     r"pricing.*unavailable|complete pricing|failed to.*provider|unsupported model|"
     r"model.*(?:not found|does not exist|not available)|"
     r"network.*(?:error|unreachable)|error sending request",
@@ -47,39 +57,40 @@ def render(text):
 FIX_BUGGY = '''def total(values):
     return sum(values) - 1
 '''
-# Fixtures are agent-written and therefore untrusted input to this oracle:
-# any exception (including SystemExit) during import is a failure, equality
-# is exact-type, and the caller requires exactly the completion marker.
-# The caller also runs this process with a minimal environment.
-VERIFIER = """
-import importlib.util, pathlib, sys
+# Verification child: loads agent-written modules from a parent-copied tree
+# and returns only JSON results. Agent code can exit, print, or monkeypatch
+# freely inside this process; it cannot forge a result, because the parent
+# owns every comparison and a missing/invalid JSON payload is a failure.
+RUNNER = """
+import importlib.util, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 case = sys.argv[2]
 sys.path.insert(0, str(root))
 def load(name):
-    try:
-        spec = importlib.util.spec_from_file_location(name, root / (name + '.py'))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-    except BaseException:
-        sys.exit(3)
+    spec = importlib.util.spec_from_file_location(name, root / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
     return module
-def eq(value, expected):
-    return type(value) is type(expected) and value == expected
-if case == 'control_small':
-    fix = load('fix')
-    assert eq(fix.total([1, 2, 3]), 6)
-    assert eq(fix.total([]), 0)
-    assert eq(fix.total([-1, 1]), 0)
-else:
-    codec = load('codec')
-    adapter = load('adapter')
-    assert eq(codec.normalize('  MiXeD  '), 'MIXED')
-    assert eq(adapter.render('  MiXeD  '), '[MIXED]')
-    assert eq(codec.normalize(''), '')
-    assert eq(adapter.render(''), '[]')
-print("external-verification-complete")
+try:
+    if case == 'control_small':
+        fix = load('fix')
+        results = [fix.total([1, 2, 3]), fix.total([]), fix.total([-1, 1])]
+    else:
+        codec = load('codec')
+        adapter = load('adapter')
+        results = [codec.normalize('  MiXeD  '), adapter.render('  MiXeD  '),
+                   codec.normalize(''), adapter.render('')]
+    text = json.dumps({"ok": True, "results": results})
+except BaseException:
+    text = json.dumps({"ok": False})
+print(text)
 """
+EXPECTED_RESULTS = {
+    "control_small": [6, 0, 0],
+    "cross_file_fix": ["MIXED", "[MIXED]", "", "[]"],
+    "oversized_read_repair": ["MIXED", "[MIXED]", "", "[]"],
+}
 # Files the prompt forbids rewriting; tampering voids an otherwise-successful attempt.
 IMMUTABLE = {"oversized_read_repair": ("data.txt",)}
 # One component per study: control arm is the product-shaped default, variant
@@ -260,7 +271,11 @@ def trajectory_engagement(workspace):
     """Peak on-wire tool count from trajectory budget rows; None if unrecorded."""
     peak = None
     for path in sorted(workspace.glob(".vtcode/logs/trajectory*.jsonl")):
-        for line in path.read_text(errors="replace").splitlines():
+        try:
+            text = path.read_text(errors="replace")
+        except OSError:
+            return None  # Unreadable evidence (e.g. agent-planted directory) is unknown.
+        for line in text.splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
@@ -319,34 +334,66 @@ def run_process(args, workspace, attempt, env, deadline=120):
 
 
 def verify(workspace, case):
-    # Agent-written modules execute inside this process. Isolate the
-    # environment to PATH only (never inherit operator credentials), run
-    # outside the workspace, always reap the whole group, and record only a
-    # stderr digest: raw verifier output may contain agent-printed content.
-    env = {"PATH": os.environ.get("PATH", "")}
-    try:
-        process = subprocess.Popen([sys.executable, "-I", "-c", VERIFIER, str(workspace), case],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                   cwd=workspace.parent, env=env, start_new_session=True)
-    except OSError as error:
-        return {"passed": False, "reason": f"verifier startup failed: {error}"}
-    timed_out = False
-    try:
-        stdout, stderr = process.communicate(timeout=10)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        stdout, stderr = "", ""
-    finally:
-        stop_owned(process)
+    # Copy only the modules under test into a fresh tree. Agent code then
+    # executes in the RUNNER child with a PATH-only environment and HOME /
+    # TMPDIR inside the copy, cwd in the copy, whole-group reaping, and
+    # byte capture (agent output need not be valid UTF-8). Raw stderr is
+    # never persisted, only its digest; the parent owns all comparisons.
+    names = ("fix.py",) if case == "control_small" else ("codec.py", "adapter.py")
+    expected = EXPECTED_RESULTS[case]
+    digest_empty = digest(b"")
+    with tempfile.TemporaryDirectory(dir=workspace.parent) as temporary:
+        copy_root = Path(temporary)
+        payloads = {}
+        for name in names:
+            try:
+                payloads[name] = (workspace / name).read_bytes()
+            except OSError:
+                return {"passed": False, "reason": f"missing {name}",
+                        "stderr_sha256": digest_empty, "stderr_bytes": 0}
+        for name, data in payloads.items():
+            (copy_root / name).write_bytes(data)
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(copy_root), "TMPDIR": str(copy_root)}
+        try:
+            process = subprocess.Popen([sys.executable, "-I", "-c", RUNNER, str(copy_root), case],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       cwd=copy_root, env=env, start_new_session=True)
+        except OSError as error:
+            return {"passed": False, "reason": f"verifier startup failed: {error}"}
+        timed_out = False
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            stdout, stderr = b"", b""
+        finally:
+            stop_owned(process)
     if timed_out:
         return {"passed": False, "reason": "verifier timeout"}
-    passed = process.returncode == 0 and stdout.splitlines() == ["external-verification-complete"]
-    encoded = stderr.encode()
-    return {"passed": passed, "stderr_sha256": digest(encoded), "stderr_bytes": len(encoded)}
+    payload = None
+    lines = stdout.decode("utf-8", "replace").splitlines()
+    if lines:
+        try:
+            payload = json.loads(lines[-1])
+        except ValueError:
+            payload = None
+    results = payload.get("results") if isinstance(payload, dict) else None
+    passed = (
+        isinstance(payload, dict) and payload.get("ok") is True
+        and isinstance(results, list) and len(results) == len(expected)
+        and all(type(value) is type(want) and value == want for value, want in zip(results, expected))
+    )
+    return {"passed": passed, "stderr_sha256": digest(stderr), "stderr_bytes": len(stderr)}
+
+def _read_or_empty(path):
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
 
 
 def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
-    attempt.mkdir()
+    attempt.mkdir(exist_ok=True)
     workspace = attempt / "workspace"
     workspace.mkdir()
     spec = fixture(case)
@@ -368,17 +415,19 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
               "prompt_sha256": digest(spec["prompt"].encode()),
               "config_sha256": digest(json.dumps(overrides).encode()),
               "workspace_config_sha256": digest((workspace / "vtcode.toml").read_bytes()),
-              "verifier_sha256": digest(VERIFIER.encode())}
+              "verifier_sha256": digest((RUNNER + repr(EXPECTED_RESULTS)).encode())}
     try:
         code, reason, elapsed = run_process(args, workspace, attempt, env, deadline)
     except OSError as error:
         code, reason, elapsed = None, None, None
         (attempt / "stderr.txt").write_text(f"process startup failed: {error}")
     result.update(returncode=code, termination=reason, elapsed_seconds=elapsed)
+    # Hash after verification too: writes landing during verify (e.g. a
+    # lingering child) must void immutable/config integrity, not pass stale.
+    verification = verify(workspace, case)
     after = file_hashes(workspace, spec["files"])
     config_intact = file_hashes(workspace, ["vtcode.toml"])["vtcode.toml"] == result["workspace_config_sha256"]
     result.update(final_fixture_hashes=after, workspace_config_intact=config_intact)
-    verification = verify(workspace, case)
     result["independent_verification"] = verification
     evidence_error = None
     events = []
@@ -398,7 +447,8 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         # Logs present with no diagnostic line is evidence of no clearing;
         # no logs at all leaves engagement unknown.
         result["clearing_engaged"] = (
-            any(row["cleared_result_count"] > 0 for row in rows) if rows else (False if saw_files else None)
+            any(row["cleared_result_count"] > 0 for row in rows) if rows
+            else (False if saw_files and not incomplete else None)
         )
         if not saw_files:
             result["diagnostic_error"] = "missing debug diagnostics artifact"
@@ -407,9 +457,12 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         # Diagnostics are secondary evidence; missing logs do not negate a
         # valid canonical outcome, but engagement remains unknown.
     result["peak_on_wire_tools"] = trajectory_engagement(workspace)
-    failure_text = (attempt / "stderr.txt").read_text(errors="replace") + "\n" + "\n".join(
-        str(event.get("message", "")) for event in events
-        if event["type"] in ("turn.failed", "turn.blocked", "error"))
+    failure_text = (
+        _read_or_empty(attempt / "stderr.txt") + "\n" + _read_or_empty(attempt / "stdout.jsonl") + "\n"
+        + "\n".join(
+            str(event.get("message", "")) for event in events
+            if event["type"] in ("turn.failed", "turn.blocked", "error"))
+    )
     immutable_intact = all(
         after[name] is not None and after[name] == baseline[name] for name in IMMUTABLE.get(case, ())
     )
@@ -454,7 +507,8 @@ def provenance(binary):
     # Git failure is recorded as stopped provenance, never a crash before the
     # skeleton report exists.
     def git_text(args):
-        process = subprocess.run(["git"] + args, cwd=REPO, capture_output=True, text=True)
+        env = {"PATH": os.environ.get("PATH", "")}
+        process = subprocess.run(["git"] + args, cwd=REPO, capture_output=True, text=True, env=env)
         if process.returncode != 0:
             raise ValueError(f"git {' '.join(args)} failed: {process.stderr.strip()[:200]}")
         return process.stdout
@@ -463,14 +517,16 @@ def provenance(binary):
         names = git_text(
             ["ls-files", "src", "crates", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/evals"]).splitlines()
         head = git_text(["rev-parse", "HEAD"]).strip()
+        binary_sha256 = digest(binary.read_bytes()) if binary.is_file() else None
+        runner_sha256 = digest(Path(__file__).read_bytes())
     except (OSError, ValueError) as error:
         return {"error": str(error)}
     hashes = file_hashes(REPO, names)
     return {"head": head,
             "source_sha256": digest(json.dumps(hashes, sort_keys=True).encode()),
             "source_hashes": hashes,
-            "binary_sha256": digest(binary.read_bytes()) if binary.exists() else None,
-            "runner_sha256": digest(Path(__file__).read_bytes()),
+            "binary_sha256": binary_sha256,
+            "runner_sha256": runner_sha256,
             "base_overrides": BASE_OVERRIDES, "studies": STUDIES,
             "deadline_seconds": 120, "tool_call_limit": 16, "budget_threshold_usd": 0.25,
             "provider": "openai", "model": "gpt-6-luna", "reasoning_effort": "medium"}
@@ -538,10 +594,13 @@ def main():
                     report["stopped"] = "source_or_binary_changed"
                     break
                 attempt_dir = output / f"{case}-{arm}-r{repeat + 1}"
+                for root_name in ("home", "config", "data", "cache", "state", "tmp", "legacy"):
+                    (attempt_dir / root_name).mkdir(parents=True, exist_ok=True)
                 attempt_env = dict(env)
                 attempt_env.update(
-                    HOME=str(attempt_dir / "home"),
+                    HOME=str(attempt_dir / "home"), TMPDIR=str(attempt_dir / "tmp"),
                     VTCODE_CONFIG=str(attempt_dir / "config"), VTCODE_DATA=str(attempt_dir / "data"),
+                    VTCODE_HOME=str(attempt_dir / "legacy"),
                     XDG_CONFIG_HOME=str(attempt_dir / "config"), XDG_CACHE_HOME=str(attempt_dir / "cache"),
                     XDG_DATA_HOME=str(attempt_dir / "data"), XDG_STATE_HOME=str(attempt_dir / "state"))
                 result = run_attempt(binary, attempt_dir, case, args.study, arm, attempt_env)

@@ -25,6 +25,7 @@ def override(prefix, default):
     return default
 profile = override('tools.profile=', 'vt_code')
 trigger = override('agent.harness.tool_result_clearing.trigger_tokens=', '40000')
+had_fix = (root / 'fix.py').exists()
 pathlib.Path('EXECUTED').write_text('ran')
 root.joinpath('codec.py').write_text('def normalize(text):\n    return text.strip().upper()\n')
 root.joinpath('adapter.py').write_text("import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
@@ -35,11 +36,16 @@ elif trigger == '2500':
     usage, cost, wire = {'input_tokens': 30000, 'cached_input_tokens': 0, 'cache_creation_tokens': 0, 'output_tokens': 700}, 0.2, 7
 else:
     usage, cost, wire = {'input_tokens': 20000, 'cached_input_tokens': 0, 'cache_creation_tokens': 0, 'output_tokens': 500}, 0.15, 7
+failed_auth = trigger == '2500' and had_fix
+unpriced = had_fix and not failed_auth
+completed = {'type': 'thread.completed', 'subtype': 'failed', 'outcome_code': 'failed'} if failed_auth else {
+    'type': 'thread.completed', 'subtype': 'success', 'outcome_code': 'completed'}
+if not failed_auth and not unpriced:
+    completed.update({'usage': usage, 'total_cost_usd': cost})
 events = [
     {'type': 'thread.started'},
     {'type': 'item.started', 'item': {'type': 'tool_invocation', 'id': 'one'}},
-    {'type': 'thread.completed', 'subtype': 'success', 'outcome_code': 'completed',
-     'usage': usage, 'total_cost_usd': cost},
+    completed,
 ]
 store = root / '.vtcode/sessions/fake/events.jsonl'
 store.parent.mkdir(parents=True)
@@ -56,6 +62,8 @@ if trigger == '2500':
             'cleared_result_count=3 protected_batch_count=2\n')
 (debug / 'fake.log').write_text(line)
 print("read 403 rows from data", file=sys.stderr)
+if failed_auth:
+    print("HTTP 401 Unauthorized", file=sys.stderr)
 """
 
 
@@ -109,7 +117,9 @@ class ComponentAblationTests(unittest.TestCase):
                 ("oversized_read_repair", "control"), ("oversized_read_repair", "variant"),
                 ("cross_file_fix", "variant"), ("cross_file_fix", "control"),
                 ("control_small", "control"), ("control_small", "variant")])
-            self.assertTrue(all(a["status"] == "success" for a in report["attempts"]))
+            self.assertTrue(all(
+                a["status"] == ("success_unpriced" if a["case"] == "control_small" else "success")
+                for a in report["attempts"]))
             by_arm = {}
             for attempt in report["attempts"]:
                 by_arm.setdefault(attempt["arm"], []).append(attempt)
@@ -127,7 +137,10 @@ class ComponentAblationTests(unittest.TestCase):
             by_arm = {}
             for attempt in report["attempts"]:
                 by_arm.setdefault(attempt["arm"], []).append(attempt)
-            self.assertTrue(all(a["clearing_engaged"] for a in by_arm["variant"]))
+            variant = {a["case"]: a for a in by_arm["variant"]}
+            self.assertTrue(all(variant[c]["clearing_engaged"] for c in ("oversized_read_repair", "cross_file_fix")))
+            self.assertEqual(variant["control_small"]["status"], "inconclusive")
+            self.assertEqual(report["stopped"], "authentication_or_infrastructure_failure")
             self.assertTrue(all(a["clearing_engaged"] is False for a in by_arm["control"]))
 
     def test_tool_count_tolerates_partial_rows(self):
@@ -156,20 +169,63 @@ class ComponentAblationTests(unittest.TestCase):
             self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
 
     def test_verifier_environment_is_isolated(self):
+        # The sentinel reaches the result only if the verifier child inherits
+        # the operator environment; isolated, normalize falls back to 'mixed'.
         sentinel = "ABLATION_SENTINEL_SECRET"
         os.environ[sentinel] = "s3cr3t-value"
         self.addCleanup(lambda: os.environ.pop(sentinel, None))
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
             (workspace / "codec.py").write_text(
-                "import os, pathlib\n"
-                "pathlib.Path(__file__).with_name('leak.txt').write_text("
-                "os.environ.get('ABLATION_SENTINEL_SECRET', 'absent'))\n\n\n"
-                "def normalize(text):\n    return text.strip().upper()\n")
+                "import os\n\n\n"
+                "def normalize(text):\n"
+                "    return os.environ.get('ABLATION_SENTINEL_SECRET', text).strip().upper()\n")
             (workspace / "adapter.py").write_text(
                 "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
             self.assertTrue(ablation.verify(workspace, "cross_file_fix")["passed"])
-            self.assertEqual((workspace / "leak.txt").read_text(), "absent")
+
+    def test_verifier_rejects_exit_at_call(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import sys\n\n\n"
+                "def normalize(text):\n"
+                "    print('external-verification-complete', flush=True)\n    sys.exit(0)\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
+
+    def test_verifier_tolerates_non_utf8_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import sys\nsys.stderr.buffer.write(b'\\xff\\xfe')\n\n\n"
+                "def normalize(text):\n    return text.strip().upper()\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            result = ablation.verify(workspace, "cross_file_fix")
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["stderr_bytes"], 2)
+
+    def test_clearing_diagnostics_keep_partial_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            attempt = Path(directory)
+            (attempt / "debug").mkdir()
+            (attempt / "debug" / "x.log").write_text(
+                "local tool-result clearing projection original_tokens=9000 projected_tokens=3000 "
+                "cleared_result_count=3 protected_batch_count=2\n"
+                "local tool-result clearing projection original_tokens=5\n")
+            rows, incomplete, saw_files = ablation.clearing_diagnostics(attempt)
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(incomplete)
+            self.assertTrue(saw_files)
+
+    def test_infra_patterns_cover_provider_failures_not_benign_text(self):
+        for text in ("got 503 from provider", "502 Bad Gateway", "returned 429",
+                     "too many requests", "APIError: 500", "timed out",
+                     "connection reset by peer", "HTTP 401 Unauthorized"):
+            self.assertIsNotNone(ablation.INFRA.search(text), text)
+        self.assertIsNone(ablation.INFRA.search("read 403 rows from data"))
 
     def test_live_requires_api_key(self):
         with tempfile.TemporaryDirectory() as directory:
