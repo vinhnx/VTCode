@@ -37,7 +37,7 @@ Kepano (MIT-licensed network allowlist)
 
 Zed GPUI macOS backend
   Source: https://github.com/zed-industries/zed
-  Snapshot: gpui-pre-macos 0.3.14, zed@f126950f9d3b62666f97437ae5d4ccac2272c4db
+  Snapshot: gpui-pre-macos 0.3.15, zed@a36d4850f3c087bfef8a3552e2e15d72d97efdf4
   License: Apache License, Version 2.0
   Vendored path: patches/gpui-pre-macos
   VT Code modifications: immediate native cursor refresh, state-lock release
