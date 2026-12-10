@@ -218,7 +218,7 @@ fn is_code_expression_value(value: &str) -> bool {
 /// The assignment regex captures `[^\s"']{8,}`, so `Option<HashMap<String,
 /// u8>>` truncates at the inner space and the code-shape check sees
 /// unbalanced angles for a value that is code. When the capture ends inside
-/// an open `<`, peek ahead in the haystack (bounded, same line) for the
+/// an open `<`, peek ahead in the haystack (bounded to 512 chars) for the
 /// balancing `>` and return the extended slice for the shape decision only;
 /// sparing the match leaves the rest of the line untouched by the regex
 /// anyway. Accepted recall trade-off mirrors [`is_code_expression_value`]:
