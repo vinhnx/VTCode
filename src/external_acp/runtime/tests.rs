@@ -27,7 +27,7 @@ use super::handler::{PermissionPrompter, parse_permission_choice, render_permiss
 use super::render::TranscriptRenderer;
 use super::session::{AgentSession, LaunchPlan, SessionOrigin, explain_agent_error};
 use super::turn::{TurnAbandoned, run_turn, stop_reason_notice};
-use super::{InputAction, classify_input, restorable_session_id, session_is_finished};
+use super::{InputAction, classify_input, restorable_session_id, session_is_finished, until_interrupted};
 use crate::external_acp::client::SessionRoots;
 use crate::external_acp::connection::RpcError;
 use crate::external_acp::preset::PresetSpec;
@@ -552,4 +552,104 @@ fn external_acp_handler_replays_updates_sent_before_the_session_id_was_known() {
     handler.session_update("s-other", message("late"));
     handler.finish_turn(true);
     assert!(events.try_recv().is_err());
+}
+
+#[test]
+fn external_acp_handler_starts_clean_after_a_failed_restore() {
+    use super::handler::RuntimeHandler;
+    use crate::external_acp::router::ClientHandler;
+
+    let (sink, _events) = mpsc::unbounded_channel();
+    let handler = RuntimeHandler::new("Antigravity", sink, None);
+    let commands = |name: &str| {
+        serde_json::json!({
+            "sessionUpdate": "available_commands_update",
+            "availableCommands": [{"name": name, "description": "d"}],
+        })
+    };
+    // A load replay for the old session maps its commands, then fails.
+    handler.set_active_session("gone");
+    handler.session_update("gone", commands("stale"));
+    handler.clear_active_session();
+    assert!(handler.metadata().available_commands.is_empty(), "replay metadata is dropped");
+
+    // The replacement session's first update arrives before its id is known.
+    handler.session_update("s-new", commands("review"));
+    handler.set_active_session("s-new");
+    let names: Vec<String> = handler
+        .metadata()
+        .available_commands
+        .iter()
+        .map(|command| command.name.clone())
+        .collect();
+    assert_eq!(names, ["review"]);
+}
+
+#[tokio::test]
+async fn external_acp_runtime_ctrl_c_ends_a_startup_stuck_in_session_load() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP runtime test");
+        return;
+    }
+    let mut session = launch_fake(&[("FAKE_ACP_CAPS", "load"), ("FAKE_ACP_LOAD_HANG", "1")], None).await;
+    let (interrupt_tx, mut interrupts) = mpsc::unbounded_channel();
+    let press = async {
+        // Let `session/load` reach the agent before the user gives up.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        interrupt_tx.send(()).expect("interrupt");
+    };
+    let roots = roots();
+    let (result, ()) = tokio::time::timeout(DEADLINE, async {
+        tokio::join!(
+            until_interrupted("Antigravity", &mut interrupts, session.open(&roots, Some("fake-session-1"))),
+            press
+        )
+    })
+    .await
+    .expect("Ctrl+C ends the stuck startup");
+    let message = format!("{:#}", result.expect_err("startup is interrupted"));
+    assert_eq!(message, "Antigravity startup interrupted");
+}
+
+#[tokio::test]
+async fn external_acp_runtime_abandoned_turn_still_closes_every_started_item() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP runtime test");
+        return;
+    }
+    let (console, _line_tx) = ConsoleInput::scripted(&[]);
+    let console = Arc::new(console);
+    let prompter = PermissionPrompter::new(Arc::clone(&console), DEADLINE);
+    let mut session = launch_fake(&[("FAKE_ACP_IGNORE_CANCEL", "1")], Some(prompter)).await;
+    session.open(&roots(), None).await.expect("open");
+    let (interrupt_tx, mut interrupts) = mpsc::unbounded_channel();
+    let press_twice = async {
+        console.question_asked().await;
+        interrupt_tx.send(()).expect("first interrupt");
+        interrupt_tx.send(()).expect("second interrupt");
+    };
+    let ((output, events), ()) = tokio::time::timeout(DEADLINE, async {
+        tokio::join!(recorded_turn(&mut session, &mut interrupts), press_twice)
+    })
+    .await
+    .expect("the second interrupt abandons the turn");
+    let error = output.expect_err("abandoned");
+    assert!(error.downcast_ref::<TurnAbandoned>().is_some(), "{error:#}");
+
+    let started: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ItemStarted(started) => Some(started.item.id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(!started.is_empty(), "the turn opened items before it was abandoned");
+    for id in started {
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, ThreadEvent::ItemCompleted(completed) if completed.item.id == id)),
+            "item {id} was started but never completed"
+        );
+    }
 }

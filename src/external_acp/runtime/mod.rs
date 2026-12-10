@@ -136,16 +136,40 @@ fn can_prompt() -> bool {
     std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
 }
 
-async fn launch(
+/// Launch the agent and open (or restore) its session. Ctrl+C ends startup:
+/// the handshake and a `session/load` replay wait on the agent, and once the
+/// interrupt listener runs nothing else would stop a stuck agent. Dropping a
+/// half-started session kills the agent process.
+async fn start_session(
     preset: &'static PresetSpec,
     config: &CoreAgentConfig,
     settings: &AgentExternalAcpConfig,
     console: Option<Arc<ConsoleInput>>,
+    restore_id: Option<&str>,
+    interrupts: &mut mpsc::UnboundedReceiver<()>,
 ) -> Result<AgentSession> {
     let plan = LaunchPlan::resolve(preset, settings, std::env::vars_os())?;
     let prompter = console
         .map(|console| PermissionPrompter::new(console, Duration::from_secs(settings.permission_timeout_secs.max(1))));
-    AgentSession::launch(preset, plan, &config.workspace, prompter).await
+    let startup = async {
+        let mut session = AgentSession::launch(preset, plan, &config.workspace, prompter).await?;
+        session.open(&session_roots(config), restore_id).await?;
+        Ok(session)
+    };
+    until_interrupted(preset.display_name, interrupts, startup).await
+}
+
+/// Run `step`, ending it with an error on the first Ctrl+C.
+async fn until_interrupted<T>(
+    agent: &str,
+    interrupts: &mut mpsc::UnboundedReceiver<()>,
+    step: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    tokio::select! {
+        biased;
+        Some(()) = interrupts.recv() => bail!("{agent} startup interrupted"),
+        result = step => result,
+    }
 }
 
 /// Restore target for an archived session: only this preset's own sessions
@@ -192,10 +216,9 @@ async fn interactive_loop(
 ) -> Result<()> {
     let label = preset.display_name;
     let owner = archive_owner(preset, settings);
-    let mut session = launch(preset, config, settings, can_prompt().then(|| Arc::clone(console))).await?;
-    session
-        .open(&session_roots(config), restore_id(preset, resume.as_ref()))
-        .await?;
+    let prompt_console = can_prompt().then(|| Arc::clone(console));
+    let restore = restore_id(preset, resume.as_ref());
+    let mut session = start_session(preset, config, settings, prompt_console, restore, interrupts).await?;
     if let SessionOrigin::Replaced { reason } = &session.origin {
         eprintln!(
             "Could not restore the {label} session ({}); started a new one. Earlier turns stay in VT Code's archive, but {label} will not see them.",
@@ -386,8 +409,7 @@ pub(crate) async fn handle_external_acp_ask_command(
     let console = can_prompt().then(|| Arc::new(ConsoleInput::from_stdin()));
     let (mut interrupts, interrupt_task) = spawn_interrupt_listener();
     let output = async {
-        let mut session = launch(preset, &config, &settings, console).await?;
-        session.open(&session_roots(&config), None).await?;
+        let mut session = start_session(preset, &config, &settings, console, None, &mut interrupts).await?;
         let output = run_turn(&mut session, prompt_text, &mut |_: &ThreadEvent| {}, &mut interrupts).await;
         session.close().await;
         output

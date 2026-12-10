@@ -189,7 +189,10 @@ impl AgentSession {
                     self.origin = origin;
                     return Ok(());
                 }
-                Err(error) => restore_failure = Some(format!("{error:#}")),
+                Err(error) => {
+                    self.handler.clear_active_session();
+                    restore_failure = Some(format!("{error:#}"));
+                }
             }
         }
         let response = self

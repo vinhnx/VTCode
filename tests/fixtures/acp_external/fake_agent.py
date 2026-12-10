@@ -13,6 +13,9 @@ Environment switches (all optional):
 - FAKE_ACP_REQUIRE_AUTH=1: `session/new` fails with -32000 (auth required).
 - FAKE_ACP_TAIL_CHUNKS=N: end the turn with N one-character chunks written in
   the same stdout write as the prompt reply, racing the reply past them.
+- FAKE_ACP_IGNORE_CANCEL=1: after the permission answer, never finish the
+  turn, as an agent that does not stop on `session/cancel`.
+- FAKE_ACP_LOAD_HANG=1: never answer `session/load`.
 - FAKE_ACP_FS: JSON list of client filesystem calls the prompt makes instead
   of the tool/permission script, e.g. [{"method": "fs/read_text_file",
   "path": "notes.txt", "line": 2}]. Relative paths are joined to the session
@@ -104,6 +107,8 @@ def run_prompt(request_id, params):
         "kind": "edit", "status": "pending", "rawInput": {"path": "notes.txt"},
     })
     result = ask_permission(session_id) or {}
+    if os.environ.get("FAKE_ACP_IGNORE_CANCEL") == "1":
+        threading.Event().wait()
     outcome = result.get("outcome", {})
     allowed = outcome.get("outcome") == "selected" and outcome.get("optionId") == "allow"
     update(session_id, {
@@ -158,6 +163,8 @@ def handle(message):
         else:
             send({"id": request_id, "result": {"sessionId": "fake-session-1"}})
     elif method in ("session/resume", "session/load"):
+        if method == "session/load" and os.environ.get("FAKE_ACP_LOAD_HANG") == "1":
+            return
         if params.get("sessionId") != "fake-session-1":
             send({"id": request_id, "error": {"code": -32002, "message": "session not found"}})
             return

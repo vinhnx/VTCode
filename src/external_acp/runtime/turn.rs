@@ -45,6 +45,12 @@ pub(super) async fn run_turn(
                 Some(event) = events.recv() => observe(&event, on_event, &mut collected),
                 Some(()) = interrupts.recv() => {
                     if cancel_sent {
+                        // Close what the turn opened so every started item
+                        // and permission request is paired for observers.
+                        handler.finish_turn(false);
+                        while let Ok(event) = events.try_recv() {
+                            observe(&event, on_event, &mut collected);
+                        }
                         return Err(TurnAbandoned { agent: client.preset().display_name }.into());
                     }
                     cancel_sent = true;

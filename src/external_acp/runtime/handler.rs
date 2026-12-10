@@ -112,6 +112,16 @@ impl RuntimeHandler {
         }
     }
 
+    /// Forget the active session and everything mapped for it, so a session
+    /// that replaces a failed restore starts clean: its early updates are
+    /// buffered again instead of being dropped as belonging to another
+    /// session, and metadata from a partial load replay does not leak in.
+    pub(super) fn clear_active_session(&self) {
+        let mut state = self.state();
+        state.active_session = None;
+        state.mapper = SessionUpdateMapper::default();
+    }
+
     pub(super) fn set_suppress_transcript(&self, suppress: bool) {
         self.state().mapper.set_suppress_transcript(suppress);
     }
