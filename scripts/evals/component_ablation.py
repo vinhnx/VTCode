@@ -61,6 +61,26 @@ def render(text):
 FIX_BUGGY = '''def total(values):
     return sum(values) - 1
 '''
+# Fixture verification harness: `make test` is a verification-classified
+# invocation, while ad-hoc `python3 -c` asserts classify as mutation and
+# never clear the harness completion gate.
+MAKEFILE_TEST = "test:\n\tpython3 check.py\n"
+CHECK_CODEC = '''import adapter
+import codec
+
+assert codec.normalize("  MiXeD  ") == "MIXED"
+assert adapter.render("  MiXeD  ") == "[MIXED]"
+assert codec.normalize("") == ""
+assert adapter.render("") == "[]"
+print("check ok")
+'''
+CHECK_FIX = '''import fix
+
+assert fix.total([1, 2, 3]) == 6
+assert fix.total([]) == 0
+assert fix.total([-1, 1]) == 0
+print("check ok")
+'''
 # Verification child: loads agent-written modules from a parent-copied tree
 # and returns only JSON results. Agent code can exit, print, or monkeypatch
 # freely inside this process; forging the parent's nonce-checked payload
@@ -258,20 +278,28 @@ def oversized_data():
 
 
 def fixture(case):
+    # Every prompt ends with a verification instruction: the harness
+    # completion gate requires fresh in-session verifier evidence (a
+    # verification-classified command run) before it reports success, so
+    # fixtures ship a `make test` target and ask for it instead of letting
+    # the gate count unverified-but-correct edits as failures.
     if case == "oversized_read_repair":
-        files = {"codec.py": CODEC_BUGGY, "adapter.py": ADAPTER_BUGGY, "data.txt": oversized_data()}
+        files = {"codec.py": CODEC_BUGGY, "adapter.py": ADAPTER_BUGGY, "data.txt": oversized_data(),
+                 "Makefile": MAKEFILE_TEST, "check.py": CHECK_CODEC}
         prompt = ("data.txt is large. Inspect it in several batched reads, then fix codec.py so "
                   "normalize strips surrounding whitespace and uppercases, and adapter.py so render "
                   "wraps the normalized text in square brackets. Do not rewrite data.txt.")
     elif case == "cross_file_fix":
-        files = {"codec.py": CODEC_BUGGY, "adapter.py": ADAPTER_BUGGY}
+        files = {"codec.py": CODEC_BUGGY, "adapter.py": ADAPTER_BUGGY,
+                 "Makefile": MAKEFILE_TEST, "check.py": CHECK_CODEC}
         prompt = ("Fix codec.py so normalize strips surrounding whitespace and uppercases, and "
                   "adapter.py so render wraps the normalized text in square brackets.")
     elif case == "control_small":
-        files = {"fix.py": FIX_BUGGY}
+        files = {"fix.py": FIX_BUGGY, "Makefile": MAKEFILE_TEST, "check.py": CHECK_FIX}
         prompt = "fix.py should return the sum of its values. Fix the bug so total([]) is 0."
     else:
         raise ValueError(f"unknown case: {case}")
+    prompt += " After fixing, verify by running `make test` in the workspace root, then finish."
     return {"files": files, "prompt": prompt}
 
 

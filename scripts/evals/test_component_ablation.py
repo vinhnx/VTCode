@@ -95,6 +95,15 @@ def run_runner(output, fake, study, live=False, env_extra=None, provider=None, m
 
 
 class ComponentAblationTests(unittest.TestCase):
+    def test_fixture_prompts_request_verification(self):
+        # The harness completion gate counts unverified edits as failures;
+        # every fixture prompt must ask for an in-session check.
+        for case in ablation.CASES:
+            spec = ablation.fixture(case)
+            self.assertIn("verify by running `make test`", spec["prompt"], case)
+            self.assertEqual(spec["files"]["Makefile"], "test:\n\tpython3 check.py\n", case)
+            self.assertTrue(spec["files"]["check.py"].strip(), case)
+
     def test_arm_overrides_differ_in_one_family(self):
         self.assertEqual(ablation.arm_overrides("tool-profile", "control"), ("tools.profile=vt_code",))
         self.assertEqual(ablation.arm_overrides("tool-profile", "variant"),
