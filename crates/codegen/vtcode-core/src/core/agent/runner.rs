@@ -136,6 +136,10 @@ pub struct AgentRunner {
     system_prompt_report: crate::prompts::system::SystemPromptReport,
     /// Session information
     session_id: String,
+    /// Trajectory logger for per-request token-budget records. The headless
+    /// runner emits the same `token_budget_breakdown` rows as the
+    /// interactive loop so exec runs stay measurable.
+    traj: crate::core::trajectory::TrajectoryLogger,
     /// Initial archived history used to seed the first task on this runner.
     bootstrap_messages: Vec<crate::llm::provider::Message>,
     /// Workspace path
@@ -446,6 +450,23 @@ impl AgentRunner {
             }
         }
 
+        let traj = {
+            let cfg = session_config.effective();
+            if cfg.telemetry.trajectory_enabled && cfg.history.persistence == crate::config::HistoryPersistence::File {
+                crate::core::trajectory::TrajectoryLogger::with_retention_async(
+                    &workspace,
+                    crate::core::trajectory::TrajectoryRetention {
+                        max_files: cfg.telemetry.trajectory_max_files,
+                        max_age_days: cfg.telemetry.trajectory_max_age_days,
+                        max_total_size_bytes: cfg.telemetry.trajectory_max_size_mb.saturating_mul(1024 * 1024),
+                    },
+                )
+                .await
+            } else {
+                crate::core::trajectory::TrajectoryLogger::disabled()
+            }
+        };
+
         Ok(Self {
             agent_type,
             client,
@@ -454,6 +475,7 @@ impl AgentRunner {
             system_prompt,
             system_prompt_report,
             session_id,
+            traj,
             bootstrap_messages,
             _workspace: workspace,
             session_config,

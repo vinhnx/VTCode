@@ -143,3 +143,52 @@ async fn runner_uses_configured_provider_for_huggingface_repo_models() {
 
     assert_eq!(runner.provider_client.name(), "huggingface");
 }
+
+#[tokio::test]
+async fn runner_creates_trajectory_log_eagerly_when_enabled() {
+    let temp = TempDir::new().expect("tempdir");
+    let mut vt_cfg = VTCodeConfig::default();
+    vt_cfg.agent.provider = "openai".to_string();
+
+    let _runner = Box::pin(AgentRunner::new_with_bootstrap(
+        AgentType::Single,
+        ModelId::default(),
+        "test-key".to_string(),
+        temp.path().to_path_buf(),
+        "thread-trajectory".to_string(),
+        RunnerSettings { reasoning_effort: None, verbosity: None },
+        None,
+        ThreadBootstrap::new(None),
+        Some(vt_cfg),
+    ))
+    .await
+    .expect("runner");
+
+    let trajectory = temp.path().join(".vtcode/logs/trajectory.jsonl");
+    assert!(trajectory.is_file(), "trajectory log created eagerly: {trajectory:?}");
+}
+
+#[tokio::test]
+async fn runner_skips_trajectory_log_when_disabled() {
+    let temp = TempDir::new().expect("tempdir");
+    let mut vt_cfg = VTCodeConfig::default();
+    vt_cfg.agent.provider = "openai".to_string();
+    vt_cfg.telemetry.trajectory_enabled = false;
+
+    let _runner = Box::pin(AgentRunner::new_with_bootstrap(
+        AgentType::Single,
+        ModelId::default(),
+        "test-key".to_string(),
+        temp.path().to_path_buf(),
+        "thread-trajectory-off".to_string(),
+        RunnerSettings { reasoning_effort: None, verbosity: None },
+        None,
+        ThreadBootstrap::new(None),
+        Some(vt_cfg),
+    ))
+    .await
+    .expect("runner");
+
+    let trajectory = temp.path().join(".vtcode/logs/trajectory.jsonl");
+    assert!(!trajectory.exists(), "disabled trajectory logger creates no file");
+}

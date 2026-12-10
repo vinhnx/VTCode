@@ -25,6 +25,27 @@ use vtcode_commons::diagnostics::{Diagnostic, DiagnosticSeverity};
 
 pub(super) use super::runtime_prompt::RuntimePromptBundle;
 
+/// Per-request token-budget record, schema-identical to the interactive
+/// loop's `token_budget_breakdown` trajectory rows.
+#[derive(serde::Serialize)]
+struct TokenBudgetBreakdownRecord<'a> {
+    kind: &'static str,
+    turn: usize,
+    run_id: &'a str,
+    turn_id: &'a str,
+    provider: &'a str,
+    model: &'a str,
+    system_prompt_tokens: usize,
+    tool_schema_tokens: usize,
+    message_history_tokens: usize,
+    on_wire_tools: usize,
+    client_local_deferral: bool,
+    tool_free_recovery: bool,
+    first_call: bool,
+    fixed_overhead_tokens: usize,
+    ts: i64,
+}
+
 /// An aborted headless parent cannot leave scheduler-owned commands running.
 struct MatrixExecutionCleanup(Option<Arc<crate::subagents::SubagentController>>);
 impl Drop for MatrixExecutionCleanup {
@@ -478,6 +499,27 @@ impl AgentRunner {
                 // prompt, no messages, duplicate tool names, missing required
                 // properties) before paying for an API round-trip.
                 self.validate_llm_request(&request)?;
+                self.traj.log(&TokenBudgetBreakdownRecord {
+                    kind: "token_budget_breakdown",
+                    turn,
+                    run_id: &self.session_id,
+                    turn_id: &self.session_id,
+                    provider: &provider_name,
+                    model: &turn_model,
+                    system_prompt_tokens: prompt_bundle.system_prompt_report.token_estimate as usize,
+                    tool_schema_tokens: prompt_bundle.tool_def_tokens as usize,
+                    message_history_tokens: estimated.saturating_sub(prompt_overhead_tokens),
+                    on_wire_tools: if turn_inputs.tool_free_turn {
+                        0
+                    } else {
+                        prompt_bundle.request_envelope.ordered_tools().len()
+                    },
+                    client_local_deferral: false,
+                    tool_free_recovery: turn_inputs.tool_free_turn,
+                    first_call: turn == 0,
+                    fixed_overhead_tokens: prompt_overhead_tokens,
+                    ts: chrono::Utc::now().timestamp(),
+                });
                 let previous_response_chain_present = request.previous_response_id.is_some();
                 // O(1) Arc bump: keeps the sent history available for
                 // set_previous_response_chain while the request still holds it
