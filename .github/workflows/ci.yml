@@ -278,13 +278,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # taiki-e/install-action's cargo-binstall fallback (used for ripgrep)
-      # needs `unzip` on PATH; current windows-latest images no longer expose
-      # Git's unzip.exe there, which fails the Install nextest/ripgrep steps.
+      # needs `unzip` on PATH for its Node process; Git Bash's own PATH may
+      # already contain unzip while the inherited Windows PATH does not, so
+      # probe the filesystem instead of `command -v` and always prepend.
       - name: Ensure unzip on PATH (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          if ! command -v unzip >/dev/null 2>&1 && [ -f "/c/Program Files/Git/usr/bin/unzip.exe" ]; then
+          if [ -f "/c/Program Files/Git/usr/bin/unzip.exe" ]; then
             echo 'C:\Program Files\Git\usr\bin' >> "$GITHUB_PATH"
           fi
 
