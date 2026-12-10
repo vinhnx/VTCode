@@ -28,10 +28,15 @@ fn model_catalog_preserves_cli_recommended_model_order() {
 fn model_catalog_orders_generations_newest_first_within_each_provider() {
     let mut expected_models = ModelId::all_models();
     expected_models.sort_by_key(|model| model.generation_sort_key());
-    let expected: Vec<(String, String)> = expected_models
+    let mut expected: Vec<(String, String)> = expected_models
         .into_iter()
         .map(|model| (model.provider().as_ref().to_string(), model.as_str().to_string()))
         .collect();
+    expected.extend(
+        vtcode_commons::provider::ExternalAcpPresetId::ALL
+            .into_iter()
+            .map(|preset| (preset.as_str().to_string(), preset.as_str().to_string())),
+    );
 
     let actual: Vec<(String, String)> = catalog_models("", "")
         .into_iter()
@@ -39,6 +44,40 @@ fn model_catalog_orders_generations_newest_first_within_each_provider() {
         .collect();
 
     assert_eq!(actual, expected, "catalog mirrors the newest-first model order");
+}
+
+#[test]
+fn model_catalog_lists_external_presets_with_availability() {
+    let catalog = catalog_models("antigravity", "");
+
+    let antigravity = catalog
+        .iter()
+        .find(|model| model.provider == "antigravity" && model.id == "antigravity")
+        .expect("antigravity preset row");
+    assert!(antigravity.display_name.contains("external agent"), "{}", antigravity.display_name);
+    assert!(antigravity.current, "the active preset is current");
+    assert_eq!(antigravity.capabilities, None);
+    assert_eq!(antigravity.context_window, None);
+
+    let codex_acp = catalog
+        .iter()
+        .find(|model| model.provider == "codex-acp" && model.id == "codex-acp")
+        .expect("codex-acp preset row");
+    assert!(
+        codex_acp.display_name.contains("not available yet"),
+        "deferred presets say so: {}",
+        codex_acp.display_name
+    );
+    assert!(!codex_acp.current);
+}
+
+#[test]
+fn deferred_preset_selection_is_refused_before_persistence() {
+    let refusal = deferred_external_preset_error("codex-acp").expect("codex-acp is deferred");
+    assert!(refusal.contains("`codex-acp` external agent is not available yet"), "{refusal}");
+    assert!(refusal.contains("session/prompt"), "{refusal}");
+    assert_eq!(deferred_external_preset_error("antigravity"), None);
+    assert_eq!(deferred_external_preset_error("openai"), None);
 }
 
 #[test]

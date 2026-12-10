@@ -12,7 +12,87 @@ use vtcode_core::config::models::{ModelId, Provider, ProviderModelSupport};
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::llm::{DynamicModelMeta, ModelAvailability, ModelResolver, ResolvedModel};
 
+use vtcode_commons::provider::ExternalAcpPresetId;
+
 use super::options::{ModelOption, find_option_index};
+use crate::external_acp::{PresetSpec, PresetStatus};
+
+/// Selection detail for one external ACP preset row. The vendor agent owns
+/// its model, reasoning and credentials, so every native-only capability is
+/// off and no model id exists.
+pub(super) fn selection_from_external_preset(preset: ExternalAcpPresetId) -> SelectionDetail {
+    let spec = PresetSpec::for_id(preset);
+    SelectionDetail {
+        provider_key: preset.as_str().to_string(),
+        provider_label: spec.display_name.to_string(),
+        provider_enum: None,
+        model_id: String::new(),
+        model_display: spec.display_name.to_string(),
+        known_model: false,
+        context_window: None,
+        reasoning_supported: false,
+        reasoning_effort_supported: false,
+        reasoning_optional: false,
+        reasoning_off_model: None,
+        service_tier_supported: false,
+        requires_api_key: false,
+        env_key: String::new(),
+        mimo_auth_method: None,
+    }
+}
+
+/// Every external ACP preset as a picker selection, filtered by the
+/// providers whitelist the same way custom providers are.
+pub(super) fn external_preset_selections(whitelist: &[String]) -> Vec<SelectionDetail> {
+    ExternalAcpPresetId::ALL
+        .into_iter()
+        .filter(|preset| {
+            whitelist.is_empty() || whitelist.iter().any(|allowed| allowed.eq_ignore_ascii_case(preset.as_str()))
+        })
+        .map(selection_from_external_preset)
+        .collect()
+}
+
+/// Persistable result for a preset pick. Only the provider identity is
+/// written; the vendor agent owns model, reasoning and credentials.
+pub(super) fn external_preset_result(
+    preset: ExternalAcpPresetId,
+    current_reasoning: ReasoningEffortLevel,
+) -> ModelSelectionResult {
+    let spec = PresetSpec::for_id(preset);
+    ModelSelectionResult {
+        provider: preset.as_str().to_string(),
+        provider_label: spec.display_name.to_string(),
+        provider_enum: None,
+        model: String::new(),
+        model_display: spec.display_name.to_string(),
+        known_model: false,
+        context_window: None,
+        reasoning_supported: false,
+        reasoning: current_reasoning,
+        reasoning_changed: false,
+        service_tier_supported: false,
+        service_tier: None,
+        service_tier_changed: false,
+        anthropic_speed: None,
+        decisions_probe: None,
+        decisions_probe_changed: false,
+        api_key: None,
+        credential_source: None,
+        env_key: String::new(),
+        requires_api_key: false,
+        mimo_auth_method: None,
+    }
+}
+
+/// Whether a preset can start a session today, with the user-facing reason
+/// when it cannot.
+pub(super) fn external_preset_availability(preset: ExternalAcpPresetId) -> Result<(), String> {
+    match PresetSpec::for_id(preset).status {
+        PresetStatus::Supported => Ok(()),
+        PresetStatus::Deferred { reason } => Err(reason.to_string()),
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct SelectionDetail {

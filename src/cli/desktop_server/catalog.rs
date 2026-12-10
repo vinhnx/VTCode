@@ -1,4 +1,7 @@
+use vtcode_commons::provider::ExternalAcpPresetId;
+
 use super::*;
+use crate::external_acp::{PresetSpec, PresetStatus};
 use vtcode_core::config::consent::{ConsentAnswer, bundled_skills_answer};
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_core::skills::system::bundled_skills_grandfathered;
@@ -349,7 +352,7 @@ pub(super) fn catalog_models(active_provider: &str, active_model: &str) -> Vec<M
     // here gives both pickers the same within-group ordering. Stable sort
     // preserves catalog order for equal versions.
     models.sort_by_key(|model| model.generation_sort_key());
-    models
+    let mut catalog: Vec<ModelInfo> = models
         .into_iter()
         .map(|model| {
             let provider = model.provider().as_ref().to_string();
@@ -376,7 +379,41 @@ pub(super) fn catalog_models(active_provider: &str, active_model: &str) -> Vec<M
                 id,
             }
         })
-        .collect()
+        .collect();
+    // External ACP presets ride the same catalog: the provider and model
+    // fields both carry the preset id, and selecting a row restarts the
+    // session on that preset. Deferred presets stay listed so their
+    // unavailability is visible; starting one fails with its reason.
+    for preset in ExternalAcpPresetId::ALL {
+        let spec = PresetSpec::for_id(preset);
+        let availability = match spec.status {
+            PresetStatus::Supported => "external agent",
+            PresetStatus::Deferred { .. } => "external agent, not available yet",
+        };
+        catalog.push(ModelInfo {
+            provider: preset.as_str().to_string(),
+            id: preset.as_str().to_string(),
+            display_name: format!("{} ({availability})", spec.display_name),
+            context_window: None,
+            current: preset.as_str() == active_provider,
+            recommended_rank: None,
+            capabilities: None,
+        });
+    }
+    catalog
+}
+
+/// `config/select` guard: a deferred external preset must not persist as
+/// the provider, or every later start fails the same way. Supported presets
+/// and native providers return `None`.
+pub(super) fn deferred_external_preset_error(provider: &str) -> Option<String> {
+    let preset = ExternalAcpPresetId::from_provider_id(provider)?;
+    match PresetSpec::for_id(preset).status {
+        PresetStatus::Supported => None,
+        PresetStatus::Deferred { reason } => {
+            Some(format!("The `{}` external agent is not available yet: {reason}.", preset.as_str()))
+        }
+    }
 }
 
 pub(super) fn sanitize_public_error(message: &str) -> String {

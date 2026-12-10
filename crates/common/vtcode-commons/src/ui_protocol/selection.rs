@@ -30,6 +30,7 @@ pub enum InlineListSelection {
     Model(usize),
     DynamicModel(usize),
     CustomProvider(usize),
+    ExternalProvider(usize),
     RefreshDynamicModels,
     Reasoning(String),
     DisableReasoning,

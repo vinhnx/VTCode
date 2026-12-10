@@ -3,6 +3,7 @@ use std::fmt::Write;
 use std::str::FromStr;
 
 use vtcode_commons::modal_hints::MODEL_PICKER_NAVIGATE_FILTER;
+use vtcode_commons::provider::ExternalAcpPresetId;
 use vtcode_core::config::constants::ui;
 use vtcode_core::config::models::{ModelId, Provider};
 use vtcode_core::config::types::ReasoningEffortLevel;
@@ -13,6 +14,7 @@ use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use super::dynamic_models::DynamicModelRegistry;
 use super::options::{ModelOption, option_indexes_for_provider};
 use super::selection::SelectionDetail;
+use crate::external_acp::{PresetSpec, PresetStatus};
 
 mod prompts;
 pub(super) use prompts::{
@@ -255,6 +257,31 @@ pub(super) fn custom_provider_picker_subtitle(
     join_with_label(&selection.provider_label, custom_provider_subtitle(selection, current_provider, current_model))
 }
 
+pub(super) fn external_preset_picker_title(selection: &SelectionDetail) -> String {
+    format!("{} (external agent)", selection.provider_label)
+}
+
+pub(super) fn external_preset_picker_subtitle(selection: &SelectionDetail) -> String {
+    let Some(preset) = ExternalAcpPresetId::from_provider_id(&selection.provider_key) else {
+        return "External agent".to_string();
+    };
+    let spec = PresetSpec::for_id(preset);
+    match spec.status {
+        PresetStatus::Supported => {
+            format!("External agent • starts on your next session • sign in inside the agent ({})", spec.login_hint)
+        }
+        PresetStatus::Deferred { reason } => format!("Not available yet: {reason}"),
+    }
+}
+
+fn external_preset_search_value(selection: &SelectionDetail) -> String {
+    format!(
+        "{} external {}",
+        selection.provider_label.to_ascii_lowercase(),
+        selection.provider_key.to_ascii_lowercase()
+    )
+}
+
 fn custom_provider_search_value(selection: &SelectionDetail) -> String {
     let mut value = format!(
         "{} {} {} {} custom provider openai compatible",
@@ -298,18 +325,31 @@ pub(super) fn step_one_header_lines(current_provider: &str, current_model: &str)
     lines
 }
 
+/// The list inputs shared by both step-one renderers.
+pub(super) struct StepOneLists<'a> {
+    pub(super) options: &'a [ModelOption],
+    pub(super) dynamic_models: &'a DynamicModelRegistry,
+    pub(super) custom_providers: &'a [SelectionDetail],
+    pub(super) external_presets: &'a [SelectionDetail],
+    pub(super) provider_order: &'a [Provider],
+}
+
 pub(super) fn render_step_one_inline(
     renderer: &mut AnsiRenderer,
-    options: &[ModelOption],
+    lists: StepOneLists<'_>,
     _current_reasoning: ReasoningEffortLevel,
-    dynamic_models: &DynamicModelRegistry,
     selected: Option<InlineListSelection>,
     current_provider: &str,
     current_model: &str,
-    custom_providers: &[SelectionDetail],
-    provider_order: &[Provider],
 ) -> Result<()> {
-    let estimated = options.len() + dynamic_models.entries.len() + custom_providers.len() + 2;
+    let StepOneLists {
+        options,
+        dynamic_models,
+        custom_providers,
+        external_presets,
+        provider_order,
+    } = lists;
+    let estimated = options.len() + dynamic_models.entries.len() + custom_providers.len() + external_presets.len() + 2;
     let mut items = Vec::with_capacity(estimated);
     for &provider in provider_order {
         let provider_model_indexes = option_indexes_for_provider(provider);
@@ -433,6 +473,17 @@ pub(super) fn render_step_one_inline(
         }
     }
 
+    for (index, selection) in external_presets.iter().enumerate() {
+        let mut row = vtcode_ui::design::list::setting(
+            external_preset_picker_title(selection),
+            Some(external_preset_picker_subtitle(selection)),
+            None,
+            Some(InlineListSelection::ExternalProvider(index)),
+        );
+        row.search_value = Some(external_preset_search_value(selection));
+        items.push(row);
+    }
+
     items.push(divider_item());
 
     items.push(
@@ -479,12 +530,16 @@ pub(super) fn render_step_one_inline(
 
 pub(super) fn render_step_one_plain(
     renderer: &mut AnsiRenderer,
-    options: &[ModelOption],
-    dynamic_models: &DynamicModelRegistry,
-    custom_providers: &[SelectionDetail],
+    lists: StepOneLists<'_>,
     current_provider: &str,
-    provider_order: &[Provider],
 ) -> Result<()> {
+    let StepOneLists {
+        options,
+        dynamic_models,
+        custom_providers,
+        external_presets,
+        provider_order,
+    } = lists;
     renderer.line(MessageStyle::Info, "Model picker: select the model you want to use.")?;
     renderer.line(MessageStyle::Info, "Type '<provider> <model-id>' to select a model.")?;
     renderer.line(MessageStyle::Info, "Type 'cancel' to exit the picker at any time.")?;
@@ -589,6 +644,16 @@ pub(super) fn render_step_one_plain(
         for selection in custom_providers {
             renderer.line(MessageStyle::Info, &format!("  {}", custom_provider_picker_title(selection)))?;
             let subtitle = custom_provider_picker_subtitle(selection, "", "");
+            renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
+        }
+    }
+
+    if !external_presets.is_empty() {
+        renderer.line(MessageStyle::Info, "")?;
+        renderer.line(MessageStyle::Info, "[External agents]")?;
+        for selection in external_presets {
+            renderer.line(MessageStyle::Info, &format!("  {}", external_preset_picker_title(selection)))?;
+            let subtitle = external_preset_picker_subtitle(selection);
             renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
         }
     }

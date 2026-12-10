@@ -699,6 +699,16 @@ impl<'a> ModelPickerCoordinator<'a> {
                     renderer.line(MessageStyle::Info, "Model picker cancelled.")?;
                 }
             }
+            ModelPickerProgress::ExternalPreset(preset) => {
+                let Some(picker_state) = self.state.take() else {
+                    warn!("Model picker selected an external agent but no state was available");
+                    return Ok(ModelPickerOutcome::Continue);
+                };
+                if let Err(err) = picker_state.persist_external_preset(preset).await {
+                    renderer
+                        .line(MessageStyle::Error, &format!("Could not save the external agent selection: {err}"))?;
+                }
+            }
             ModelPickerProgress::Completed(selection) => {
                 let Some(picker_state) = self.state.take() else {
                     warn!("Model picker completed but no state was available");

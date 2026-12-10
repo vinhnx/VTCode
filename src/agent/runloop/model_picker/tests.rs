@@ -374,6 +374,7 @@ fn base_picker_state(current_provider: &str, current_model: &str) -> ModelPicker
         step: PickerStep::AwaitModel,
         selection: None,
         custom_providers: Vec::new(),
+        external_presets: external_preset_selections(&[]),
         dynamic_models: DynamicModelRegistry::default(),
         selected_reasoning: None,
         selected_service_tier: None,
@@ -922,6 +923,8 @@ fn handle_decisions_probe_applies_yes_no_skip() {
     assert!(matches!(progress, ModelPickerProgress::Completed(_)));
     assert_eq!(picker.selected_decisions_probe, None);
 }
+
+mod external_presets;
 
 mod anthropic_speed;
 

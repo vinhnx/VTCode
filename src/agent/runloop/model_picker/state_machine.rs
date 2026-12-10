@@ -477,6 +477,24 @@ impl ModelPickerState {
         renderer: &mut AnsiRenderer,
         selection: SelectionDetail,
     ) -> Result<ModelPickerProgress> {
+        if let Some(preset) = ExternalAcpPresetId::from_provider_id(&selection.provider_key) {
+            let display = selection.provider_label.clone();
+            return match selection::external_preset_availability(preset) {
+                Err(reason) => {
+                    renderer.line(MessageStyle::Error, &format!("{display} is not available yet: {reason}"))?;
+                    Ok(ModelPickerProgress::Cancelled)
+                }
+                Ok(()) => {
+                    renderer.line(
+                        MessageStyle::Info,
+                        &format!(
+                            "Selected external agent {display}. It applies from your next session; this session is unchanged."
+                        ),
+                    )?;
+                    Ok(ModelPickerProgress::ExternalPreset(preset))
+                }
+            };
+        }
         let message =
             format!("Selected {} ({}) from {}.", selection.model_display, selection.model_id, selection.provider_label);
         renderer.line(MessageStyle::Info, &message)?;

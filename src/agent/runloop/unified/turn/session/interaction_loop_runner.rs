@@ -591,6 +591,20 @@ pub(super) async fn run_interaction_loop_impl(
                     finish_planning_model_selection(ctx, false).await?;
                     continue;
                 }
+                ModelPickerProgress::ExternalPreset(preset) => {
+                    let Some(picker_state) = state.model_picker_state.take() else {
+                        tracing::warn!("Model picker selected an external agent but state was missing");
+                        continue;
+                    };
+                    if let Err(err) = picker_state.persist_external_preset(preset).await {
+                        ctx.renderer.line(
+                            MessageStyle::Error,
+                            &format!("Could not save the external agent selection: {err}"),
+                        )?;
+                    }
+                    finish_planning_model_selection(ctx, false).await?;
+                    continue;
+                }
                 ModelPickerProgress::Completed(selection) => {
                     let Some(picker_state) = state.model_picker_state.take() else {
                         tracing::warn!("Model picker completed but state was missing; skipping completion flow");

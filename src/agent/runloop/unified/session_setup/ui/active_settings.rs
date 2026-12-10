@@ -109,6 +109,14 @@ pub(super) async fn run(
                             let _ = settings.send(SessionSettingsControl::Model { picker: state, selection });
                             let _ = renderer.line(MessageStyle::Info, "Model selected; pending the next request.");
                         }
+                        Ok(ModelPickerProgress::ExternalPreset(preset)) => {
+                            if let Err(error) = state.persist_external_preset(preset).await {
+                                let _ = renderer.line(
+                                    MessageStyle::Error,
+                                    &format!("Could not save the external agent selection: {error:#}"),
+                                );
+                            }
+                        }
                         Ok(ModelPickerProgress::NeedsRefresh) => {
                             if let Err(error) = state.refresh_dynamic_models(&mut renderer).await {
                                 let _ = renderer

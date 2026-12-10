@@ -40,6 +40,7 @@ use anyhow::{Context, Result, anyhow};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use vtcode_commons::provider::ExternalAcpPresetId;
 use vtcode_config::{MiMoAuthMethod, OpenAIServiceTier, VTCodeConfig};
 use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::ReasoningEffortLevel;
@@ -56,7 +57,7 @@ use options::{
     ModelOption, build_filtered_options, find_option_index, picker_provider_order, picker_provider_order_with_whitelist,
 };
 use rendering::{
-    CLOSE_THEME_MESSAGE, is_openai_login_request, prompt_api_key_plain, prompt_custom_model_entry,
+    CLOSE_THEME_MESSAGE, StepOneLists, is_openai_login_request, prompt_api_key_plain, prompt_custom_model_entry,
     prompt_decisions_probe_plain, prompt_mimo_auth_method_plain, prompt_reasoning_plain, prompt_service_tier_plain,
     render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_login_hint, render_reasoning_inline,
     render_service_tier_inline, render_step_one_inline, render_step_one_plain, show_secure_api_modal,
@@ -66,8 +67,8 @@ use rendering::{dynamic_model_subtitle, model_search_value, static_model_subtitl
 #[cfg(test)]
 use selection::selection_from_option;
 use selection::{
-    ReasoningChoice, SelectionDetail, ServiceTierChoice, is_cancel_command, parse_model_selection,
-    selections_from_custom_provider,
+    ReasoningChoice, SelectionDetail, ServiceTierChoice, external_preset_result, external_preset_selections,
+    is_cancel_command, parse_model_selection, selection_from_external_preset, selections_from_custom_provider,
 };
 #[cfg(test)]
 use selection::{supports_gpt5_none_reasoning, supports_max_reasoning, supports_xhigh_reasoning};
@@ -90,6 +91,7 @@ mod subagent;
 
 enum RatatuiOutcome {
     Completed(ModelSelectionResult),
+    ExternalPreset(ExternalAcpPresetId),
     InProgress,
     Exit,
     FallbackToPlain,
@@ -100,6 +102,7 @@ impl RatatuiOutcome {
     fn from_progress(renderer: &mut AnsiRenderer, progress: ModelPickerProgress) -> Result<Self> {
         match progress {
             ModelPickerProgress::Completed(result) => Ok(Self::Completed(result)),
+            ModelPickerProgress::ExternalPreset(preset) => Ok(Self::ExternalPreset(preset)),
             ModelPickerProgress::InProgress => Ok(Self::InProgress),
             ModelPickerProgress::Cancelled => {
                 renderer.line(MessageStyle::Info, "Model picker cancelled.")?;
@@ -134,6 +137,10 @@ pub(crate) enum ModelPickerProgress {
     InProgress,
     NeedsRefresh,
     Completed(ModelSelectionResult),
+    /// A supported external ACP preset was picked. Callers persist it and
+    /// report that it applies from the next session; the live session keeps
+    /// its current runtime, which is fixed at session start.
+    ExternalPreset(ExternalAcpPresetId),
     Cancelled,
 }
 
@@ -155,6 +162,7 @@ pub(crate) struct ModelPickerState {
     step: PickerStep,
     selection: Option<SelectionDetail>,
     custom_providers: Vec<SelectionDetail>,
+    external_presets: Vec<SelectionDetail>,
     dynamic_models: DynamicModelRegistry,
     selected_reasoning: Option<ReasoningEffortLevel>,
     selected_service_tier: Option<Option<OpenAIServiceTier>>,
@@ -210,6 +218,8 @@ impl ModelPickerState {
                     .collect()
             })
             .unwrap_or_default();
+        let external_presets =
+            external_preset_selections(vt_cfg.as_ref().map_or(&[][..], |cfg| cfg.providers_whitelist.as_slice()));
 
         let current_decisions_probe = vt_cfg
             .as_ref()
@@ -233,6 +243,7 @@ impl ModelPickerState {
             step: PickerStep::AwaitModel,
             selection: None,
             custom_providers,
+            external_presets,
             selected_reasoning: None,
             selected_service_tier: None,
             selected_anthropic_speed: None,
@@ -248,14 +259,17 @@ impl ModelPickerState {
         if inline_enabled {
             render_step_one_inline(
                 renderer,
-                &state.settings.options,
+                StepOneLists {
+                    options: &state.settings.options,
+                    dynamic_models: &state.dynamic_models,
+                    custom_providers: &state.custom_providers,
+                    external_presets: &state.external_presets,
+                    provider_order: &state.settings.provider_order,
+                },
                 current_reasoning,
-                &state.dynamic_models,
                 state.preferred_model_selection(),
                 &state.settings.current_provider,
                 &state.settings.current_model,
-                &state.custom_providers,
-                &state.settings.provider_order,
             )?;
         }
 
@@ -264,6 +278,15 @@ impl ModelPickerState {
                 match state.run_ratatui_selection(renderer, current_reasoning).await? {
                     RatatuiOutcome::Completed(result) => {
                         return Ok(ModelPickerStart::Completed { state, selection: result });
+                    }
+                    RatatuiOutcome::ExternalPreset(preset) => {
+                        if let Err(error) = state.persist_external_preset(preset).await {
+                            renderer.line(
+                                MessageStyle::Error,
+                                &format!("Could not save the external agent selection: {error:#}"),
+                            )?;
+                        }
+                        return Ok(ModelPickerStart::Exit);
                     }
                     RatatuiOutcome::InProgress => return Ok(ModelPickerStart::InProgress(state)),
                     RatatuiOutcome::Exit => return Ok(ModelPickerStart::Exit),
@@ -295,6 +318,12 @@ impl ModelPickerState {
             .as_ref()
             .map(|cfg| cfg.custom_providers.iter().flat_map(selections_from_custom_provider).collect())
             .unwrap_or_default();
+        self.external_presets = external_preset_selections(
+            self.settings
+                .vt_cfg
+                .as_ref()
+                .map_or(&[][..], |cfg| cfg.providers_whitelist.as_slice()),
+        );
         self.selection = None;
         self.selected_reasoning = None;
         self.selected_service_tier = None;
@@ -308,23 +337,29 @@ impl ModelPickerState {
         if self.settings.inline_enabled {
             render_step_one_inline(
                 renderer,
-                &self.settings.options,
+                StepOneLists {
+                    options: &self.settings.options,
+                    dynamic_models: &self.dynamic_models,
+                    custom_providers: &self.custom_providers,
+                    external_presets: &self.external_presets,
+                    provider_order: &self.settings.provider_order,
+                },
                 self.settings.current_reasoning,
-                &self.dynamic_models,
                 self.preferred_model_selection(),
                 &self.settings.current_provider,
                 &self.settings.current_model,
-                &self.custom_providers,
-                &self.settings.provider_order,
             )?;
         } else if self.plain_mode_active {
             render_step_one_plain(
                 renderer,
-                &self.settings.options,
-                &self.dynamic_models,
-                &self.custom_providers,
+                StepOneLists {
+                    options: &self.settings.options,
+                    dynamic_models: &self.dynamic_models,
+                    custom_providers: &self.custom_providers,
+                    external_presets: &self.external_presets,
+                    provider_order: &self.settings.provider_order,
+                },
                 &self.settings.current_provider,
-                &self.settings.provider_order,
             )?;
             prompt_custom_model_entry(renderer)?;
         }
@@ -346,14 +381,17 @@ impl ModelPickerState {
         if self.settings.inline_enabled {
             render_step_one_inline(
                 renderer,
-                &self.settings.options,
+                StepOneLists {
+                    options: &self.settings.options,
+                    dynamic_models: &self.dynamic_models,
+                    custom_providers: &self.custom_providers,
+                    external_presets: &self.external_presets,
+                    provider_order: &self.settings.provider_order,
+                },
                 self.settings.current_reasoning,
-                &self.dynamic_models,
                 self.preferred_model_selection(),
                 &self.settings.current_provider,
                 &self.settings.current_model,
-                &self.custom_providers,
-                &self.settings.provider_order,
             )?;
         }
         Ok(ModelPickerProgress::InProgress)
@@ -392,6 +430,19 @@ impl ModelPickerState {
         config_persistence::persist_selection(workspace, selection).await
     }
 
+    /// Persist a picked external ACP preset as the provider. The selection
+    /// applies from the next session; the live session keeps its runtime.
+    pub(crate) async fn persist_external_preset(&self, preset: ExternalAcpPresetId) -> Result<()> {
+        let workspace = self
+            .settings
+            .workspace
+            .as_deref()
+            .ok_or_else(|| anyhow!("Model picker has no workspace to save the external agent selection in"))?;
+        let selection = external_preset_result(preset, self.settings.current_reasoning);
+        self.persist_selection(workspace, &selection).await?;
+        Ok(())
+    }
+
     async fn run_ratatui_selection(
         &mut self,
         renderer: &mut AnsiRenderer,
@@ -402,6 +453,7 @@ impl ModelPickerState {
             current_reasoning,
             &self.dynamic_models,
             &self.custom_providers,
+            &self.external_presets,
             &self.settings.provider_order,
             self.storage_mode(),
         ) {
@@ -413,11 +465,14 @@ impl ModelPickerState {
                 self.plain_mode_active = true;
                 render_step_one_plain(
                     renderer,
-                    &self.settings.options,
-                    &self.dynamic_models,
-                    &self.custom_providers,
+                    StepOneLists {
+                        options: &self.settings.options,
+                        dynamic_models: &self.dynamic_models,
+                        custom_providers: &self.custom_providers,
+                        external_presets: &self.external_presets,
+                        provider_order: &self.settings.provider_order,
+                    },
                     &self.settings.current_provider,
-                    &self.settings.provider_order,
                 )?;
                 prompt_custom_model_entry(renderer)?;
                 Ok(RatatuiOutcome::FallbackToPlain)
@@ -434,11 +489,14 @@ impl ModelPickerState {
                 self.plain_mode_active = true;
                 render_step_one_plain(
                     renderer,
-                    &self.settings.options,
-                    &self.dynamic_models,
-                    &self.custom_providers,
+                    StepOneLists {
+                        options: &self.settings.options,
+                        dynamic_models: &self.dynamic_models,
+                        custom_providers: &self.custom_providers,
+                        external_presets: &self.external_presets,
+                        provider_order: &self.settings.provider_order,
+                    },
                     &self.settings.current_provider,
-                    &self.settings.provider_order,
                 )?;
                 prompt_custom_model_entry(renderer)?;
                 Ok(RatatuiOutcome::FallbackToPlain)
@@ -471,6 +529,13 @@ impl ModelPickerState {
                 InlineListSelection::CustomProvider(entry_index) => {
                     let Some(detail) = self.custom_providers.get(entry_index).cloned() else {
                         renderer.line(MessageStyle::Error, "Unable to locate the selected custom provider.")?;
+                        return Ok(ModelPickerProgress::InProgress);
+                    };
+                    self.process_model_selection(renderer, detail)
+                }
+                InlineListSelection::ExternalProvider(entry_index) => {
+                    let Some(detail) = self.external_presets.get(entry_index).cloned() else {
+                        renderer.line(MessageStyle::Error, "Unable to locate the selected external agent.")?;
                         return Ok(ModelPickerProgress::InProgress);
                     };
                     self.process_model_selection(renderer, detail)
@@ -608,6 +673,7 @@ impl ModelPickerState {
                 | InlineListSelection::RefreshDynamicModels
                 | InlineListSelection::DynamicModel(_)
                 | InlineListSelection::CustomProvider(_)
+                | InlineListSelection::ExternalProvider(_)
                 | InlineListSelection::Reasoning(_)
                 | InlineListSelection::DisableReasoning
                 | InlineListSelection::ToolApproval(_)
@@ -677,6 +743,10 @@ impl ModelPickerState {
     }
 
     fn handle_model_selection(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
+        if let Some(preset) = ExternalAcpPresetId::from_provider_id(input) {
+            let detail = selection_from_external_preset(preset);
+            return self.process_model_selection(renderer, detail);
+        }
         let selection = match parse_model_selection(&self.settings.options, input, self.settings.vt_cfg.as_ref()) {
             Ok(detail) => detail,
             Err(err) => {
@@ -721,6 +791,12 @@ impl ModelPickerState {
             if detail.provider_key.eq_ignore_ascii_case(provider_key) && detail.model_id.eq_ignore_ascii_case(model_key)
             {
                 return Some(InlineListSelection::CustomProvider(entry_index));
+            }
+        }
+
+        for (entry_index, detail) in self.external_presets.iter().enumerate() {
+            if detail.provider_key.eq_ignore_ascii_case(provider_key) {
+                return Some(InlineListSelection::ExternalProvider(entry_index));
             }
         }
 

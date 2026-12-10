@@ -9,8 +9,8 @@ use vtcode_ui::tui::ui::interactive_list::{SelectionEntry, run_interactive_selec
 use super::dynamic_models::DynamicModelRegistry;
 use super::options::{ModelOption, option_indexes_for_provider};
 use super::rendering::{
-    CUSTOM_PROVIDER_SUBTITLE, CUSTOM_PROVIDER_TITLE, KEEP_CURRENT_DESCRIPTION, dynamic_model_subtitle, join_with_label,
-    static_model_subtitle,
+    CUSTOM_PROVIDER_SUBTITLE, CUSTOM_PROVIDER_TITLE, KEEP_CURRENT_DESCRIPTION, dynamic_model_subtitle,
+    external_preset_picker_subtitle, external_preset_picker_title, join_with_label, static_model_subtitle,
 };
 use super::selection::{
     ReasoningChoice, SelectionDetail, ServiceTierChoice, available_service_tiers, reasoning_level_description,
@@ -52,6 +52,7 @@ pub(super) fn select_model_with_ratatui_list(
     _current_reasoning: ReasoningEffortLevel,
     dynamic_models: &DynamicModelRegistry,
     custom_providers: &[SelectionDetail],
+    external_presets: &[SelectionDetail],
     provider_order: &[Provider],
     storage_mode: AuthCredentialsStoreMode,
 ) -> Result<ModelSelectionListOutcome> {
@@ -144,6 +145,24 @@ pub(super) fn select_model_with_ratatui_list(
                 super::rendering::custom_provider_picker_title(selection),
                 Some(format!("{description}\nConfigured custom OpenAI-compatible endpoint")),
             ),
+            outcome: ModelSelectionChoiceOutcome::Predefined(selection.clone()),
+        });
+    }
+
+    for selection in external_presets {
+        choices.push(ModelSelectionChoice {
+            entry: SelectionEntry::new(
+                external_preset_picker_title(selection),
+                Some(format!(
+                    "{}\nExternal agent runs its own loop, tools and sign-in.",
+                    external_preset_picker_subtitle(selection)
+                )),
+            )
+            .with_keywords([
+                selection.provider_label.clone(),
+                selection.provider_key.clone(),
+                "external".to_string(),
+            ]),
             outcome: ModelSelectionChoiceOutcome::Predefined(selection.clone()),
         });
     }

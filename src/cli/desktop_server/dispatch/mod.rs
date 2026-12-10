@@ -204,6 +204,9 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
             {
                 bail!("unknown provider/model selection");
             }
+            if let Some(error) = deferred_external_preset_error(&params.provider) {
+                bail!("{error}");
+            }
             // Re-resolve credentials for the newly selected provider so later
             // turns authenticate as that provider. A failed resolution keeps
             // the selection but reports `authenticated: false`; the desktop

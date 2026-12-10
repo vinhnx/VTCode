@@ -84,8 +84,8 @@ mod secret_store;
 mod storage;
 mod subagents;
 use catalog::{
-    active_agent_config, catalog_models, configuration_snapshot, effective_speed_config, listing_matches_workspace,
-    sanitize_public_error, update_status_snapshot, workspace_label,
+    active_agent_config, catalog_models, configuration_snapshot, deferred_external_preset_error,
+    effective_speed_config, listing_matches_workspace, sanitize_public_error, update_status_snapshot, workspace_label,
 };
 use restore::{RestoredInspectorHistory, read_restored_spool_page, restored_history_page, restored_inspector_history};
 #[cfg(test)]
