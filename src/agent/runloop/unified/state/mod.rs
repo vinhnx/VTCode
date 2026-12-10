@@ -277,7 +277,9 @@ impl SessionStats {
     ) -> Option<String> {
         let usage = usage?;
         let normalized = usage_cost::normalized_turn_usage(provider, usage);
-        self.prompt_cache_health.record_turn(&normalized).map(|alert| alert.message())
+        self.prompt_cache_health
+            .record_turn_with_cache_metrics(&normalized, usage_cost::provider_reported_cache_metrics(usage))
+            .map(|alert| alert.message())
     }
 
     pub(crate) fn total_usage(&self) -> HarnessUsage {

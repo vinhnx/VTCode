@@ -13,6 +13,10 @@
 //! `normalized_turn_usage`), where `input_tokens` is always the total prompt
 //! volume and `cached_input_tokens`/`cache_creation_tokens` carry the cache
 //! signal, so provider reporting differences are already normalized away.
+//! Normalization collapses absent metrics and explicit zeros to the same
+//! counters, so feeders pass the provider's presence bit
+//! (`provider_reported_cache_metrics`) explicitly: an explicitly reported
+//! zero is a measurable miss, an absent metric is not.
 
 use crate::exec::events::Usage;
 
@@ -98,8 +102,23 @@ impl PromptCacheHealthMonitor {
 
     /// Record one turn's normalized usage. Returns an alert the first time a
     /// degraded pattern is confirmed, `None` otherwise.
+    ///
+    /// Without an explicit presence bit, only nonzero cache counters count
+    /// as measured (see [`Self::record_turn_with_cache_metrics`]).
     pub fn record_turn(&mut self, usage: &Usage) -> Option<CacheHealthAlert> {
-        if !Self::is_measured(usage) {
+        let cache_metrics_reported = usage.cached_input_tokens > 0 || usage.cache_creation_tokens > 0;
+        self.record_turn_with_cache_metrics(usage, cache_metrics_reported)
+    }
+
+    /// Record one turn's normalized usage with the provider's cache-metric
+    /// presence bit. A provider that reported explicit zeros is measured
+    /// (and degraded); a provider that reported nothing stays unmeasured.
+    pub fn record_turn_with_cache_metrics(
+        &mut self,
+        usage: &Usage,
+        cache_metrics_reported: bool,
+    ) -> Option<CacheHealthAlert> {
+        if !Self::is_measured(usage, cache_metrics_reported) {
             return None;
         }
         self.measured_turns = self.measured_turns.saturating_add(1);
@@ -146,9 +165,9 @@ impl PromptCacheHealthMonitor {
         (self.window_read_tokens as f64 / self.window_input_tokens as f64) * 100.0
     }
 
-    fn is_measured(usage: &Usage) -> bool {
+    fn is_measured(usage: &Usage, cache_metrics_reported: bool) -> bool {
         usage.input_tokens >= MIN_INPUT_TOKENS_FOR_SIGNAL
-            && (usage.cached_input_tokens > 0 || usage.cache_creation_tokens > 0)
+            && (cache_metrics_reported || usage.cached_input_tokens > 0 || usage.cache_creation_tokens > 0)
     }
 
     fn turn_hit_rate(usage: &Usage) -> f64 {
@@ -240,6 +259,28 @@ mod tests {
             assert_eq!(monitor.record_turn(&usage(50_000, 0, 0)), None);
         }
         assert_eq!(monitor.measured_turns, 0);
+    }
+
+    #[test]
+    fn reported_zero_cache_turns_count_as_measured_misses() {
+        // Session 20261202T131652Z reported cached=0 on 11.2M input tokens:
+        // normalization collapses an explicitly reported zero and an absent
+        // metric to the same counters, so only the presence bit separates a
+        // measurable miss (alert) from a silent provider (ignored above).
+        let mut monitor = PromptCacheHealthMonitor::new();
+        for _ in 0..2 {
+            assert_eq!(monitor.record_turn_with_cache_metrics(&usage(50_000, 0, 0), true), None);
+        }
+        assert!(matches!(
+            monitor.record_turn_with_cache_metrics(&usage(50_000, 0, 0), true),
+            Some(CacheHealthAlert::SustainedMisses { consecutive: 3, measured_turns: 3, .. })
+        ));
+        // Same counters without the presence bit stay unmeasured.
+        let mut silent = PromptCacheHealthMonitor::new();
+        for _ in 0..3 {
+            assert_eq!(silent.record_turn_with_cache_metrics(&usage(50_000, 0, 0), false), None);
+        }
+        assert_eq!(silent.measured_turns, 0);
     }
 
     #[test]

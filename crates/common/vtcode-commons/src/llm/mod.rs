@@ -127,8 +127,13 @@ impl Usage {
         self.cache_read_tokens.is_some() || self.cached_prompt_tokens.is_some()
     }
 
+    /// Whether the provider reported any cache metric on this sample,
+    /// including an explicit zero. Presence distinguishes a measurable
+    /// cache miss (`Some(0)`) from a provider that does not report cache
+    /// metrics at all (`None`), which the zero-collapsing totals cannot.
     #[inline]
-    fn has_any_cache_metrics(&self) -> bool {
+    #[must_use]
+    pub fn has_any_cache_metrics(&self) -> bool {
         self.has_cache_read_metric() || self.cache_creation_tokens.is_some()
     }
 
@@ -283,6 +288,27 @@ mod usage_tests {
         assert_eq!(usage.is_cache_miss(), None);
         assert_eq!(usage.cache_savings_ratio(), None);
         assert_eq!(usage.cache_hit_rate(), None);
+    }
+
+    #[test]
+    fn has_any_cache_metrics_distinguishes_reported_zero_from_absent() {
+        // Presence is the signal cache-health monitoring needs: Some(0) is a
+        // measurable miss, None is a provider that does not report metrics.
+        for reported in [
+            Usage { cache_read_tokens: Some(0), ..Default::default() },
+            Usage {
+                cached_prompt_tokens: Some(0),
+                ..Default::default()
+            },
+            Usage {
+                cache_creation_tokens: Some(0),
+                ..Default::default()
+            },
+            Usage { cache_read_tokens: Some(9), ..Default::default() },
+        ] {
+            assert!(reported.has_any_cache_metrics(), "{reported:?}");
+        }
+        assert!(!Usage::default().has_any_cache_metrics());
     }
 
     #[test]

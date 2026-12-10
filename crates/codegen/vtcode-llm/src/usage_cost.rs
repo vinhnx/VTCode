@@ -38,6 +38,15 @@ pub fn normalized_turn_usage(provider: &str, usage: &ProviderUsage) -> vtcode_ex
     }
 }
 
+/// Whether the provider reported any cache metric on this sample (see
+/// [`normalized_turn_usage`]). Normalization collapses absent metrics and
+/// explicit zeros to the same counters, so cache-health monitoring needs
+/// this presence bit to tell a measurable miss from a silent provider.
+#[must_use]
+pub fn provider_reported_cache_metrics(usage: &ProviderUsage) -> bool {
+    usage.has_any_cache_metrics()
+}
+
 /// Cache-aware and conservative session cost estimates in USD.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SessionCostEstimate {

@@ -154,7 +154,8 @@ impl SessionStats {
     ) -> Option<super::cache_health::CacheHealthAlert> {
         let normalized = crate::llm::usage_cost::normalized_turn_usage(&self.provider_name, usage);
         self.total_usage.add(&normalized);
-        self.prompt_cache_health.record_turn(&normalized)
+        self.prompt_cache_health
+            .record_turn_with_cache_metrics(&normalized, crate::llm::usage_cost::provider_reported_cache_metrics(usage))
     }
 }
 

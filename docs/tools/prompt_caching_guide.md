@@ -211,7 +211,9 @@ boundary). Fingerprint telemetry records `tools_omitted` and `recovery_reason` a
 
 Beyond per-event advisories (reasoning-effort changes, idle-gap expiry, planning transitions), both runloops feed every
 turn's normalized usage into a shared session health monitor (`core::agent::cache_health::PromptCacheHealthMonitor`).
-Turns without provider cache metrics or below 1,024 input tokens are ignored as noise. Two session-scoped alerts fire at
+Turns without provider cache metrics or below 1,024 input tokens are ignored as noise; an explicitly reported
+zero counts as a measured miss, because feeders pass the provider's presence bit alongside the normalized counters.
+Two session-scoped alerts fire at
 most once each, via `tracing::warn` plus the runloop's user-warning channel:
 
 - **Sustained low reuse** — 3 consecutive measured requests each reusing under 50% of their input. Partial hits
