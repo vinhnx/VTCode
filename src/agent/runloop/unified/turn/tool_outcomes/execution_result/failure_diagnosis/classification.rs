@@ -228,6 +228,24 @@ pub(crate) fn strip_preflight_prefixes<'a>(error: &'a str, tool_name: &str) -> &
     inner
 }
 
+/// Specific likely cause for a policy denial. The generic
+/// "rejected by policy" line restates the summary and leaves the user
+/// guessing what to change; name the mechanism the rejection itself
+/// reported (session 20261202T043557Z: a backtick fence inside double
+/// quotes, where the shell still substitutes).
+fn policy_denial_likely_cause(error: &str) -> &'static str {
+    let lowered = error.to_ascii_lowercase();
+    if vtcode_core::tools::error_messages::agent_execution::is_planning_active_denial(error) {
+        "Planning policy permits only recognized read-only command shapes, so this call was denied before execution."
+    } else if lowered.contains("backtick") {
+        "Backticks run as command substitution everywhere except inside single quotes (or a quoted heredoc body), including inside double quotes, so the pattern was read as dynamic expansion instead of literal text."
+    } else if lowered.contains("$(") {
+        "The command contains a `$()` command substitution, which the static-command policy rejects because it would run a nested command during expansion."
+    } else {
+        "The call was rejected before execution by the active planning or command security policy."
+    }
+}
+
 pub(crate) fn deterministic_preflight_diagnosis(
     tool_name: &str,
     error: &str,
@@ -235,6 +253,9 @@ pub(crate) fn deterministic_preflight_diagnosis(
     planning_active: bool,
 ) -> ToolFailureDiagnosis {
     let policy_correction = vtcode_core::tools::error_messages::agent_execution::preflight_policy_correction(error);
+    // Derive the cause from the unbounded error so the marker that earned
+    // the correction cannot be truncated away before it is classified.
+    let policy_likely_cause = policy_correction.map(|_| policy_denial_likely_cause(error));
     let tool_name = bounded_field(tool_name);
     let error = bounded_field(error);
     let next_action = if let Some(correction) = policy_correction {
@@ -256,11 +277,9 @@ pub(crate) fn deterministic_preflight_diagnosis(
             "Tool preflight validation failed for '{tool_name}': {}",
             strip_preflight_prefixes(&error, &tool_name)
         ),
-        if policy_correction.is_some() {
-            "The call was rejected before execution by the active planning or command security policy."
-        } else {
-            "The call was rejected before execution because its arguments or safety preflight were invalid."
-        },
+        policy_likely_cause.unwrap_or(
+            "The call was rejected before execution because its arguments or safety preflight were invalid.",
+        ),
         next_action,
     )
     .with_failure_class(failure_class)
@@ -415,11 +434,7 @@ pub(crate) fn deterministic_error_diagnosis(error: &ToolExecutionError, failure_
     if let Some(correction) =
         vtcode_core::tools::error_messages::agent_execution::preflight_policy_correction(&error_message)
     {
-        return ToolFailureDiagnosis::new(
-            observed,
-            "The requested action was rejected by planning or command security policy.",
-            correction,
-        );
+        return ToolFailureDiagnosis::new(observed, policy_denial_likely_cause(&error_message), correction);
     }
     if error_message.contains("all requested code_search result categories are unavailable") {
         return ToolFailureDiagnosis::new(

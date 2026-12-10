@@ -665,7 +665,8 @@ pub fn parse_bash_lc_commands(command: &[String]) -> Option<Vec<Vec<String>>> {
 
 mod segments;
 pub(crate) use segments::{
-    SubstitutionKind, heredoc_body_skip_len, quoted_heredoc_delim, split_shell_segments, substitution_error,
+    SubstitutionKind, dollar_paren_is_substitution, heredoc_body_skip_len, quoted_heredoc_delim, split_shell_segments,
+    substitution_error,
 };
 
 /// Check for additional dangerous patterns not covered by the central dangerous-command detector.

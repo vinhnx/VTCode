@@ -128,6 +128,16 @@ pub(crate) fn substitution_error(kind: SubstitutionKind, byte_idx: usize) -> any
     )
 }
 
+/// Whether the `$` just consumed opens a `$(...)` command substitution.
+/// `$((...))` is arithmetic expansion: not substitution, and scanning must
+/// continue inside it so a nested `$(...)` or backtick still rejects at its
+/// own offset. Shared by both preflight scanners so the verdict for the
+/// same script cannot depend on which entry path validated it.
+pub(crate) fn dollar_paren_is_substitution(chars: &std::iter::Peekable<std::str::CharIndices<'_>>) -> bool {
+    let mut lookahead = chars.clone();
+    matches!(lookahead.next(), Some((_, '('))) && !matches!(lookahead.next(), Some((_, '(')))
+}
+
 /// Split a shell command into segments on unquoted `|` and `&` boundaries,
 /// while detecting injection patterns (`;`, backticks, `$()`, newlines).
 pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>> {
@@ -158,7 +168,7 @@ pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>>
                     '\\' => escaped = true,
                     '"' => state = QuoteState::None,
                     '`' => return Err(substitution_error(SubstitutionKind::Backtick, idx)),
-                    '$' if matches!(chars.peek(), Some((_, '('))) => {
+                    '$' if dollar_paren_is_substitution(&chars) => {
                         return Err(substitution_error(SubstitutionKind::DollarParen, idx));
                     }
                     _ => {}
@@ -195,7 +205,7 @@ pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>>
                         }
                     }
                     '`' => return Err(substitution_error(SubstitutionKind::Backtick, idx)),
-                    '$' if matches!(chars.peek(), Some((_, '('))) => {
+                    '$' if dollar_paren_is_substitution(&chars) => {
                         return Err(substitution_error(SubstitutionKind::DollarParen, idx));
                     }
                     ';' => bail!("Unquoted command chaining detected"),

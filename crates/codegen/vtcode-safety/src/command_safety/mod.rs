@@ -241,11 +241,8 @@ fn find_command_substitution(script: &str) -> Option<(shell_parser::Substitution
             if character == '`' {
                 return Some((shell_parser::SubstitutionKind::Backtick, byte_idx));
             }
-            if character == '$' {
-                let mut lookahead = characters.clone();
-                if matches!(lookahead.next(), Some((_, '('))) && !matches!(lookahead.next(), Some((_, '('))) {
-                    return Some((shell_parser::SubstitutionKind::DollarParen, byte_idx));
-                }
+            if character == '$' && shell_parser::dollar_paren_is_substitution(&characters) {
+                return Some((shell_parser::SubstitutionKind::DollarParen, byte_idx));
             }
         }
         if character == '\n'
@@ -556,6 +553,41 @@ mod tests {
         ] {
             assert_eq!(find_command_substitution(clean), None, "must stay clean: {clean:?}");
             assert!(!contains_command_substitution(clean), "predicate must agree: {clean:?}");
+        }
+    }
+
+    /// Both hand scanners must agree on arithmetic expansion: `$((...))` is
+    /// not command substitution (the walker keeps scanning inside it, so a
+    /// nested `$(...)` or backtick still rejects at its own offset), while
+    /// the segment splitter previously rejected the outer `$(` outright —
+    /// the same script got opposite verdicts by entry path (raw
+    /// `exec_command` string vs explicit `bash -c` script).
+    #[test]
+    fn substitution_scanners_agree_on_arithmetic_expansion() {
+        for clean in [
+            "echo $((1 + 2))",
+            "echo $((x * 2)) && echo done",
+            "echo $((a[1 + 2]))",
+            "grep -n '```mermaid' README.md",
+        ] {
+            assert_eq!(find_command_substitution(clean), None, "finder must stay clean: {clean:?}");
+            assert!(shell_parser::split_shell_segments(clean).is_ok(), "segment splitter must stay clean: {clean:?}");
+        }
+        // Nested substitution inside arithmetic expansion rejects, naming
+        // the inner construct's byte offset, never the outer `$(`.
+        for (script, construct, byte_idx) in [
+            ("echo $((a[$(echo x)]))", "'$('", 10),
+            ("echo $(( `id` ))", "backtick", 9),
+            ("grep -n \"mermaid\\|```mermaid\\|graph \\|flowchart\" README.md", "backtick", 18),
+        ] {
+            assert!(find_command_substitution(script).is_some(), "finder must reject: {script:?}");
+            let err = shell_parser::split_shell_segments(script).expect_err("segment splitter must reject");
+            let message = format!("{err:#}");
+            assert!(message.contains(construct), "must name the inner construct ({script:?}): {message}");
+            assert!(
+                message.contains(&format!("byte {byte_idx}")),
+                "must name the inner byte offset ({script:?}): {message}"
+            );
         }
     }
 

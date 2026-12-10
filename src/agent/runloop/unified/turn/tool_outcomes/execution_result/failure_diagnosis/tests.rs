@@ -826,6 +826,33 @@ fn original_error_detail_reaches_diagnosis_evidence_and_observation() {
     assert!(diagnosis.observed.contains("12 characters or fewer"), "{}", diagnosis.observed);
 }
 
+/// Session 20261202T043557Z: the backtick preflight rejection is a genuine
+/// rejection whose cause is specific — backticks substitute even inside
+/// double quotes — but the diagnosis repeated the generic policy line as
+/// its likely cause, telling the user/model nothing the summary did not.
+/// The cause must name the quoting mechanism, asymmetrically per construct.
+#[test]
+fn policy_preflight_diagnosis_names_substitution_cause_per_construct() {
+    let backtick = deterministic_preflight_diagnosis(
+        "exec_command",
+        "Tool preflight validation failed for 'exec_command': Command security check failed: Command injection pattern detected: backtick command substitution at byte 18; rewrite without dynamic expansion (use single quotes for literal backticks)",
+        false,
+        false,
+    );
+    assert!(backtick.likely_cause.contains("double quotes"), "{}", backtick.likely_cause);
+    assert!(backtick.likely_cause.contains("single quotes"), "{}", backtick.likely_cause);
+    assert!(backtick.next_action.contains("single quotes"), "{}", backtick.next_action);
+
+    let dollar = deterministic_preflight_diagnosis(
+        "exec_command",
+        "Tool preflight validation failed for 'exec_command': Command security check failed: Command injection pattern detected: '$(' command substitution at byte 5; rewrite without dynamic expansion (use a literal value instead of $('...)",
+        false,
+        false,
+    );
+    assert!(dollar.likely_cause.contains("$()"), "{}", dollar.likely_cause);
+    assert!(!dollar.likely_cause.contains("backtick"), "{}", dollar.likely_cause);
+}
+
 /// Boundaries: absent, blank, or message-duplicating `original_error` must
 /// leave the observation unchanged (no empty "Detail:" suffix, no duplication).
 #[test]
