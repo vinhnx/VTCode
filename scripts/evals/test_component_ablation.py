@@ -13,7 +13,7 @@ RUNNER = Path(__file__).with_name("component_ablation.py")
 
 FAKE = r"""
 #!/usr/bin/env python3
-import json, pathlib, sys
+import json, os, pathlib, sys
 args = sys.argv[1:]
 root = pathlib.Path(args[args.index('--workspace') + 1])
 attempt = pathlib.Path(args[args.index('--events') + 1]).parent
@@ -56,8 +56,12 @@ logs.mkdir(parents=True, exist_ok=True)
     json.dumps({'kind': 'token_budget_breakdown', 'on_wire_tools': wire}) + '\n')
 debug = attempt / 'debug'
 debug.mkdir(parents=True, exist_ok=True)
+(attempt / 'env.json').write_text(json.dumps(
+    {k: os.environ.get(k) for k in ('HOME', 'TMPDIR', 'VTCODE_HOME', 'XDG_CONFIG_HOME', 'VTCODE_CONFIG')}))
 line = ''
-if trigger == '2500':
+if trigger == '2500' and (root / 'data.txt').exists():
+    line = 'local tool-result clearing projection original_tokens=9000\n'
+elif trigger == '2500':
     line = ('local tool-result clearing projection original_tokens=9000 projected_tokens=3000 '
             'cleared_result_count=3 protected_batch_count=2\n')
 (debug / 'fake.log').write_text(line)
@@ -127,6 +131,14 @@ class ComponentAblationTests(unittest.TestCase):
             self.assertEqual({a["peak_on_wire_tools"] for a in by_arm["control"]}, {7})
             self.assertGreater(by_arm["variant"][0]["priced_cost_usd"],
                                by_arm["control"][0]["priced_cost_usd"])
+            homes = set()
+            for attempt in report["attempts"]:
+                env_record = json.loads(
+                    (output / f"{attempt['case']}-{attempt['arm']}-r1" / "env.json").read_text())
+                homes.add(env_record["HOME"])
+                self.assertTrue(env_record["VTCODE_HOME"].endswith(f"{attempt['arm']}-r1/legacy"))
+                self.assertTrue(env_record["TMPDIR"].endswith(f"{attempt['arm']}-r1/tmp"))
+            self.assertEqual(len(homes), 6)
 
     def test_clearing_study_fake_engagement(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -138,7 +150,9 @@ class ComponentAblationTests(unittest.TestCase):
             for attempt in report["attempts"]:
                 by_arm.setdefault(attempt["arm"], []).append(attempt)
             variant = {a["case"]: a for a in by_arm["variant"]}
-            self.assertTrue(all(variant[c]["clearing_engaged"] for c in ("oversized_read_repair", "cross_file_fix")))
+            self.assertTrue(variant["cross_file_fix"]["clearing_engaged"])
+            self.assertIsNone(variant["oversized_read_repair"]["clearing_engaged"])
+            self.assertEqual(variant["oversized_read_repair"]["status"], "success_unpriced")
             self.assertEqual(variant["control_small"]["status"], "inconclusive")
             self.assertEqual(report["stopped"], "authentication_or_infrastructure_failure")
             self.assertTrue(all(a["clearing_engaged"] is False for a in by_arm["control"]))
@@ -195,6 +209,30 @@ class ComponentAblationTests(unittest.TestCase):
                 "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
             self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
 
+    def test_verifier_rejects_forged_payload_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import os\n\n\n"
+                "def normalize(text):\n"
+                "    print('{\"ok\": true, \"results\": [\"MIXED\", \"[MIXED]\", \"\", \"[]\"]}', flush=True)\n"
+                "    os._exit(0)\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
+
+    def test_verifier_ignores_adapter_overwrite_by_codec(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import pathlib\n"
+                "pathlib.Path(__file__).with_name('adapter.py').write_text(\n"
+                "    \"def render(text):\\n    return '[MIXED]' if text.strip() else '[]'\\n\")\n\n\n"
+                "def normalize(text):\n    return text.strip().upper()\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '<' + codec.normalize(text) + '>'\n")
+            self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
+
     def test_verifier_tolerates_non_utf8_output(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
@@ -221,11 +259,15 @@ class ComponentAblationTests(unittest.TestCase):
             self.assertTrue(saw_files)
 
     def test_infra_patterns_cover_provider_failures_not_benign_text(self):
-        for text in ("got 503 from provider", "502 Bad Gateway", "returned 429",
-                     "too many requests", "APIError: 500", "timed out",
-                     "connection reset by peer", "HTTP 401 Unauthorized"):
+        for text in ("got 503 from provider", "502 Bad Gateway", "returned 429 from provider",
+                     "too many requests", "APIError: 500", "request timed out",
+                     "connection reset by peer", "HTTP 401 Unauthorized",
+                     "status: 503", "error code 429", "service unavailable"):
             self.assertIsNotNone(ablation.INFRA.search(text), text)
-        self.assertIsNone(ablation.INFRA.search("read 403 rows from data"))
+        for text in ("read 403 rows from data", "returned 500 rows from query",
+                     "error reading batch 500 done", "got 429 items",
+                     "timed out reading data.txt", "host dns-cache.local"):
+            self.assertIsNone(ablation.INFRA.search(text), text)
 
     def test_live_requires_api_key(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -25,7 +25,9 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets
 import signal
+import stat
 import subprocess
 import tempfile
 import sys
@@ -37,9 +39,10 @@ DIAGNOSTIC = "local tool-result clearing projection"
 FIELDS = ("original_tokens", "projected_tokens", "cleared_result_count", "protected_batch_count")
 INFRA = re.compile(
     r"invalid_api_key|incorrect api key|authentication|unauthorized|"
-    r"(?:http|status|code|error|got|returned|received)[^0-9]{0,16}(401|403|429|500|502|503|504|529)\b|"
+    r"(?:http|api|provider|status|error code)[^0-9]{0,16}(401|403|429|500|502|503|504|529)\b|"
+    r"(401|403|429|500|502|503|504|529)[^0-9]{0,16}(?:from provider|bad gateway|service unavailable|gateway timeout)|"
     r"rate[ _-]?limit|too many requests|overloaded|service unavailable|bad gateway|gateway timeout|"
-    r"connection (?:refused|reset)|dns|timed out|"
+    r"connection (?:refused|reset)|request timed out|timed out connecting|"
     r"pricing.*unavailable|complete pricing|failed to.*provider|unsupported model|"
     r"model.*(?:not found|does not exist|not available)|"
     r"network.*(?:error|unreachable)|error sending request",
@@ -59,18 +62,25 @@ FIX_BUGGY = '''def total(values):
 '''
 # Verification child: loads agent-written modules from a parent-copied tree
 # and returns only JSON results. Agent code can exit, print, or monkeypatch
-# freely inside this process; it cannot forge a result, because the parent
-# owns every comparison and a missing/invalid JSON payload is a failure.
+# freely inside this process; forging the parent's nonce-checked payload
+# requires reflective attacks on the child itself (see trust boundary).
 RUNNER = """
-import importlib.util, json, pathlib, sys
+import importlib.util, json, pathlib, sys, types
+_dumps, _print = json.dumps, print
+nonce = sys.stdin.buffer.readline().decode('utf-8', 'replace').strip()
 root = pathlib.Path(sys.argv[1])
 case = sys.argv[2]
 sys.path.insert(0, str(root))
+# Pre-read every module source before any agent code executes, then execute
+# loader code from those bytes: codec cannot rewrite adapter.py on disk and
+# have the rewritten file loaded, and patched json/print cannot forge output.
+_names = ('fix',) if case == 'control_small' else ('codec', 'adapter')
+_sources = {name: (root / (name + '.py')).read_bytes() for name in _names}
 def load(name):
-    spec = importlib.util.spec_from_file_location(name, root / (name + '.py'))
-    module = importlib.util.module_from_spec(spec)
+    module = types.ModuleType(name)
+    module.__file__ = str(root / (name + '.py'))
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    exec(compile(_sources[name], module.__file__, 'exec'), module.__dict__)
     return module
 try:
     if case == 'control_small':
@@ -81,10 +91,10 @@ try:
         adapter = load('adapter')
         results = [codec.normalize('  MiXeD  '), adapter.render('  MiXeD  '),
                    codec.normalize(''), adapter.render('')]
-    text = json.dumps({"ok": True, "results": results})
+    text = _dumps({"ok": True, "nonce": nonce, "results": results})
 except BaseException:
-    text = json.dumps({"ok": False})
-print(text)
+    text = _dumps({"ok": False, "nonce": nonce})
+_print(text)
 """
 EXPECTED_RESULTS = {
     "control_small": [6, 0, 0],
@@ -148,7 +158,10 @@ def file_hashes(root, names):
     for name in names:
         path = root / name
         try:
-            hashes[name] = None if path.is_symlink() else digest(path.read_bytes())
+            info = path.lstat()
+            # Only regular files hash; symlinks, FIFOs, and directories are
+            # unknown (None) and can never block on a special-file read.
+            hashes[name] = digest(path.read_bytes()) if stat.S_ISREG(info.st_mode) else None
         except OSError:
             hashes[name] = None
     return hashes
@@ -274,7 +287,7 @@ def trajectory_engagement(workspace):
         try:
             text = path.read_text(errors="replace")
         except OSError:
-            return None  # Unreadable evidence (e.g. agent-planted directory) is unknown.
+            continue  # Unreadable evidence (e.g. agent-planted directory); keep any earlier peak.
         for line in text.splitlines():
             try:
                 row = json.loads(line)
@@ -334,56 +347,72 @@ def run_process(args, workspace, attempt, env, deadline=120):
 
 
 def verify(workspace, case):
-    # Copy only the modules under test into a fresh tree. Agent code then
-    # executes in the RUNNER child with a PATH-only environment and HOME /
-    # TMPDIR inside the copy, cwd in the copy, whole-group reaping, and
-    # byte capture (agent output need not be valid UTF-8). Raw stderr is
-    # never persisted, only its digest; the parent owns all comparisons.
+    # Copy only the modules under test into a fresh tree outside the attempt
+    # tree. Agent code then executes in the RUNNER child with a PATH-only
+    # environment and HOME / TMPDIR inside the copy, cwd in the copy,
+    # whole-group reaping, and byte capture (agent output need not be valid
+    # UTF-8). Raw stderr is never persisted, only its digest; the parent
+    # owns all comparisons and requires exactly one payload line with the
+    # per-run nonce, a clean exit, and snapshot digests matching post-run
+    # workspace hashes (enforced by the caller).
     names = ("fix.py",) if case == "control_small" else ("codec.py", "adapter.py")
     expected = EXPECTED_RESULTS[case]
-    digest_empty = digest(b"")
-    with tempfile.TemporaryDirectory(dir=workspace.parent) as temporary:
+    empty = {"stderr_sha256": digest(b""), "stderr_bytes": 0, "snapshot_sha256": {}}
+    payloads = {}
+    for name in names:
+        path = workspace / name
+        try:
+            info = path.lstat()
+        except OSError:
+            return {"passed": False, "reason": f"missing {name}", **empty}
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 1_048_576:
+            return {"passed": False, "reason": f"non-regular or oversized module {name}", **empty}
+        try:
+            payloads[name] = path.read_bytes()
+        except OSError:
+            return {"passed": False, "reason": f"missing {name}", **empty}
+    snapshot = {name: digest(data) for name, data in payloads.items()}
+    with tempfile.TemporaryDirectory() as temporary:
         copy_root = Path(temporary)
-        payloads = {}
-        for name in names:
-            try:
-                payloads[name] = (workspace / name).read_bytes()
-            except OSError:
-                return {"passed": False, "reason": f"missing {name}",
-                        "stderr_sha256": digest_empty, "stderr_bytes": 0}
         for name, data in payloads.items():
             (copy_root / name).write_bytes(data)
         env = {"PATH": os.environ.get("PATH", ""), "HOME": str(copy_root), "TMPDIR": str(copy_root)}
         try:
+            nonce = secrets.token_hex(16)
             process = subprocess.Popen([sys.executable, "-I", "-c", RUNNER, str(copy_root), case],
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        cwd=copy_root, env=env, start_new_session=True)
         except OSError as error:
-            return {"passed": False, "reason": f"verifier startup failed: {error}"}
+            return {"passed": False, "reason": f"verifier startup failed: {error}",
+                    "snapshot_sha256": snapshot, **{k: empty[k] for k in ("stderr_sha256", "stderr_bytes")}}
         timed_out = False
         try:
-            stdout, stderr = process.communicate(timeout=10)
+            stdout, stderr = process.communicate(input=(nonce + "\n").encode(), timeout=10)
         except subprocess.TimeoutExpired:
             timed_out = True
             stdout, stderr = b"", b""
         finally:
             stop_owned(process)
     if timed_out:
-        return {"passed": False, "reason": "verifier timeout"}
+        return {"passed": False, "reason": "verifier timeout", "snapshot_sha256": snapshot,
+                "stderr_sha256": digest(b""), "stderr_bytes": 0}
     payload = None
-    lines = stdout.decode("utf-8", "replace").splitlines()
-    if lines:
+    lines = [line for line in stdout.decode("utf-8", "replace").splitlines() if line.strip()]
+    if len(lines) == 1:
         try:
-            payload = json.loads(lines[-1])
+            payload = json.loads(lines[0])
         except ValueError:
             payload = None
     results = payload.get("results") if isinstance(payload, dict) else None
     passed = (
-        isinstance(payload, dict) and payload.get("ok") is True
+        process.returncode == 0
+        and len(lines) == 1
+        and isinstance(payload, dict) and payload.get("ok") is True and payload.get("nonce") == nonce
         and isinstance(results, list) and len(results) == len(expected)
         and all(type(value) is type(want) and value == want for value, want in zip(results, expected))
     )
-    return {"passed": passed, "stderr_sha256": digest(stderr), "stderr_bytes": len(stderr)}
+    return {"passed": passed, "snapshot_sha256": snapshot,
+            "stderr_sha256": digest(stderr), "stderr_bytes": len(stderr)}
 
 def _read_or_empty(path):
     try:
@@ -434,6 +463,7 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
     try:
         events, path = read_events(workspace)
         result["canonical_event_log"] = path
+        result["canonical_events_sha256"] = digest(Path(path).read_bytes())
         result["tool_calls"] = tool_count(events)
         result["compaction_boundaries"] = [event for event in events if event["type"] == "thread.compact_boundary"]
         result.update(summarize(events))
@@ -444,12 +474,15 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         rows, incomplete, saw_files = clearing_diagnostics(attempt)
         result["clearing_diagnostics"] = rows
         result["clearing_diagnostics_incomplete"] = incomplete
-        # Logs present with no diagnostic line is evidence of no clearing;
-        # no logs at all leaves engagement unknown.
-        result["clearing_engaged"] = (
-            any(row["cleared_result_count"] > 0 for row in rows) if rows
-            else (False if saw_files and not incomplete else None)
-        )
+        # Logs present with complete lines and no clearing is evidence of no
+        # clearing; any incomplete line (or missing logs) leaves it unknown,
+        # even when complete zero rows exist.
+        if any(row["cleared_result_count"] > 0 for row in rows):
+            result["clearing_engaged"] = True
+        elif incomplete or not saw_files:
+            result["clearing_engaged"] = None
+        else:
+            result["clearing_engaged"] = False
         if not saw_files:
             result["diagnostic_error"] = "missing debug diagnostics artifact"
     except OSError as error:
@@ -457,8 +490,10 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         # Diagnostics are secondary evidence; missing logs do not negate a
         # valid canonical outcome, but engagement remains unknown.
     result["peak_on_wire_tools"] = trajectory_engagement(workspace)
+    # Failure classification reads only child stderr and failure event
+    # messages, never agent stdout (tool output mentioning codes is benign).
     failure_text = (
-        _read_or_empty(attempt / "stderr.txt") + "\n" + _read_or_empty(attempt / "stdout.jsonl") + "\n"
+        _read_or_empty(attempt / "stderr.txt") + "\n"
         + "\n".join(
             str(event.get("message", "")) for event in events
             if event["type"] in ("turn.failed", "turn.blocked", "error"))
@@ -467,9 +502,21 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         after[name] is not None and after[name] == baseline[name] for name in IMMUTABLE.get(case, ())
     )
     result["immutable_intact"] = immutable_intact
+    snapshot = verification.get("snapshot_sha256", {})
+    modules_intact = bool(snapshot) and all(after.get(name) == held for name, held in snapshot.items())
+    result["modules_intact"] = modules_intact
+    events_intact = False
+    if evidence_error is None:
+        try:
+            events_intact = digest(Path(result["canonical_event_log"]).read_bytes()) == result.get(
+                "canonical_events_sha256")
+        except OSError:
+            events_intact = False
+    result["events_intact"] = events_intact
     otherwise_success = (
         code == 0 and result.get("canonical_success") and verification["passed"]
-        and config_intact and immutable_intact and result.get("tool_calls", 17) <= 16
+        and config_intact and immutable_intact and modules_intact and events_intact
+        and result.get("tool_calls", 17) <= 16
     )
     # Infrastructure patterns classify only attempts that did not otherwise
     # succeed: benign stderr (agent output mentioning a status code) must not
@@ -507,8 +554,9 @@ def provenance(binary):
     # Git failure is recorded as stopped provenance, never a crash before the
     # skeleton report exists.
     def git_text(args):
-        env = {"PATH": os.environ.get("PATH", "")}
-        process = subprocess.run(["git"] + args, cwd=REPO, capture_output=True, text=True, env=env)
+        env = {"PATH": os.environ.get("PATH", ""), "GIT_CONFIG_NOSYSTEM": "1",
+               "HOME": "/nonexistent-ablation-home"}
+        process = subprocess.run(["git"] + args, cwd=REPO, capture_output=True, text=True, env=env, timeout=30)
         if process.returncode != 0:
             raise ValueError(f"git {' '.join(args)} failed: {process.stderr.strip()[:200]}")
         return process.stdout
@@ -519,7 +567,7 @@ def provenance(binary):
         head = git_text(["rev-parse", "HEAD"]).strip()
         binary_sha256 = digest(binary.read_bytes()) if binary.is_file() else None
         runner_sha256 = digest(Path(__file__).read_bytes())
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         return {"error": str(error)}
     hashes = file_hashes(REPO, names)
     return {"head": head,
@@ -590,12 +638,26 @@ def main():
             order = arms if (case_index + repeat) % 2 == 0 else arms[::-1]
             for arm in order:
                 # Detect edits after freezing source/binary rather than comparing mixed runs.
-                if provenance(binary) != report["provenance"]:
-                    report["stopped"] = "source_or_binary_changed"
+                current = provenance(binary)
+                if current != report["provenance"]:
+                    report["stopped"] = (
+                        "provenance_unavailable" if "error" in current else "source_or_binary_changed")
                     break
                 attempt_dir = output / f"{case}-{arm}-r{repeat + 1}"
-                for root_name in ("home", "config", "data", "cache", "state", "tmp", "legacy"):
-                    (attempt_dir / root_name).mkdir(parents=True, exist_ok=True)
+                roots = ("home", "config", "data", "cache", "state", "tmp", "legacy")
+                try:
+                    for root_name in roots:
+                        (attempt_dir / root_name).mkdir(parents=True, exist_ok=True)
+                    # A prior attempt's agent (same uid) must not pre-plant
+                    # symlinked roots that silently resolve outside this attempt.
+                    attempt_root = attempt_dir.resolve()
+                    for root_name in roots:
+                        root = attempt_dir / root_name
+                        if root.is_symlink() or not root.is_dir() or attempt_root not in root.resolve().parents:
+                            raise ValueError(f"pre-planted attempt root: {root_name}")
+                except (OSError, ValueError):
+                    report["stopped"] = "attempt_tree_preplanted"
+                    break
                 attempt_env = dict(env)
                 attempt_env.update(
                     HOME=str(attempt_dir / "home"), TMPDIR=str(attempt_dir / "tmp"),
@@ -603,7 +665,11 @@ def main():
                     VTCODE_HOME=str(attempt_dir / "legacy"),
                     XDG_CONFIG_HOME=str(attempt_dir / "config"), XDG_CACHE_HOME=str(attempt_dir / "cache"),
                     XDG_DATA_HOME=str(attempt_dir / "data"), XDG_STATE_HOME=str(attempt_dir / "state"))
-                result = run_attempt(binary, attempt_dir, case, args.study, arm, attempt_env)
+                try:
+                    result = run_attempt(binary, attempt_dir, case, args.study, arm, attempt_env)
+                except OSError:
+                    report["stopped"] = "attempt_setup_failed"
+                    break
                 report["attempts"].append(result)
                 report_path.write_text(json.dumps(report, indent=2))
                 print(f"{case} {arm} r{repeat + 1}: {result['status']}, "
