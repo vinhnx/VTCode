@@ -3,12 +3,14 @@ use std::path::Path;
 
 use tokio::fs;
 
+use super::super::PatchLine;
 use super::super::matcher::{PatchContextMatcher, redacted_context_matches, seek_segment};
 use super::super::semantic::{resolve_semantic_match, semantic_anchor_terms};
 use super::io::AtomicWriter;
 use super::{PatchChunk, PatchError};
 
 use vtcode_commons::preview::condense_error_echo;
+use vtcode_commons::sanitizer::REDACTED_SECRET_MARKER;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineEnding {
@@ -109,6 +111,95 @@ impl ReplacementPlan {
     }
 }
 
+/// Whether a line carries a bare redaction marker outside any string
+/// literal or trailing comment.
+///
+/// Tool outputs are secret-redacted before the model sees them, and a model
+/// that copies the marker into an added line writes `[REDACTED_SECRET]` into
+/// the file as if it were source (session
+/// `session-vtcode-20261202T131652Z_409402-22559`: the marker reached
+/// `tests.rs` on disk and broke compilation). Quoted occurrences are
+/// intentional literal text (assertions, fixtures) and comment lines are
+/// prose; only a bare token in code position is rejected. The scan is
+/// deliberately small: per-line quote tracking with `//` (and ` #`)
+/// comment termination. Multi-line strings/comments can still misjudge a
+/// marker, and Rust lifetimes are not distinguished from char quotes; in
+/// either direction the error is recoverable by quoting the marker or
+/// editing around the hidden line.
+fn line_has_bare_redaction_marker(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with('*')
+        || trimmed.starts_with("<!--")
+    {
+        return false;
+    }
+    let bytes = line.as_bytes();
+    let marker = REDACTED_SECRET_MARKER.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(quote_byte) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == quote_byte {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        match byte {
+            b'"' | b'\'' => quote = Some(byte),
+            b'/' if bytes.get(index + 1) == Some(&b'/') => break,
+            b'#' if index > 0 && matches!(bytes[index - 1], b' ' | b'\t') => break,
+            _ => {}
+        }
+        if bytes[index..].starts_with(marker) {
+            return true;
+        }
+        index += 1;
+    }
+    false
+}
+
+/// Reject added lines carrying a bare redaction marker before any mutation.
+///
+/// Prose-document paths (markdown/text/rst) are exempt: discussing the
+/// marker in documentation is legitimate. Both the planner (fail before
+/// any operation in a multi-op patch mutates) and the compute/render path
+/// (previews and direct renders) call this, so the check is pure and cheap
+/// enough to run twice.
+pub(super) fn validate_added_lines<'lines>(
+    path: &str,
+    lines: impl Iterator<Item = &'lines str>,
+) -> Result<(), PatchError> {
+    let extension = Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if matches!(extension.as_str(), "md" | "markdown" | "mdx" | "txt" | "rst" | "adoc") {
+        return Ok(());
+    }
+    for line in lines {
+        if line_has_bare_redaction_marker(line) {
+            return Err(PatchError::InvalidOperation {
+                path: path.to_string(),
+                reason: format!(
+                    "an added line contains a bare {REDACTED_SECRET_MARKER} marker, which looks copied from redacted tool output; writing it would corrupt the file. Write the real value instead, quote the marker if it is intentional literal text, or split the edit around the hidden line"
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
 async fn compute_replacements_with_inspection(
     source_path: &Path,
     original_lines: &[String],
@@ -121,6 +212,13 @@ async fn compute_replacements_with_inspection(
     let mut line_index = 0usize;
 
     for chunk in chunks {
+        validate_added_lines(
+            path,
+            chunk.lines().iter().filter_map(|line| match line {
+                PatchLine::Addition(text) => Some(text.as_str()),
+                PatchLine::Context(_) | PatchLine::Removal(_) => None,
+            }),
+        )?;
         let mut context_found = true;
         let mut redacted_anchor = false;
         if let Some(hint_line) = chunk.parse_line_number() {

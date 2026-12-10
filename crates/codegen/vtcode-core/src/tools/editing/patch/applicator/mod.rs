@@ -2,7 +2,7 @@ use std::future::Future;
 use std::path::Path;
 
 pub(super) use super::error::PatchError;
-pub(super) use super::{PatchChunk, PatchOperation};
+pub(super) use super::{PatchChunk, PatchLine, PatchOperation};
 
 mod executor;
 mod io;

@@ -306,6 +306,95 @@ mod tests {
         assert!(error.to_string().contains("overlapping"), "{error}");
     }
 
+    #[tokio::test]
+    async fn apply_update_rejects_bare_redaction_marker_and_leaves_file_unchanged() {
+        // Session session-vtcode-20261202T131652Z_409402-22559: a marker copied
+        // from redacted tool output reached tests.rs on disk and broke the
+        // build. Added lines must never write the marker as source.
+        let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("f.rs"), "a\nb\n").unwrap();
+        let patch = Patch::parse(
+            "*** Begin Patch\n*** Update File: f.rs\n@@ a\n+token_budget: [REDACTED_SECRET]\n*** End Patch\n",
+        )
+        .expect("patch parses");
+        let error = patch.apply(temp_dir.path()).await.expect_err("bare marker must be rejected");
+        assert!(error.to_string().contains("bare [REDACTED_SECRET] marker"), "{error}");
+        let written = tokio::fs::read_to_string(temp_dir.path().join("f.rs")).await.unwrap();
+        assert_eq!(written, "a\nb\n", "rejected patch must not mutate the file");
+    }
+
+    #[tokio::test]
+    async fn apply_update_allows_quoted_and_comment_marker_lines() {
+        let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("f.rs"), "a\nb\n").unwrap();
+        let patch = Patch::parse(
+            "*** Begin Patch\n*** Update File: f.rs\n@@ a\n+let s = \"[REDACTED_SECRET]\";\n+// [REDACTED_SECRET] discussed in a comment\n*** End Patch\n",
+        )
+        .expect("patch parses");
+        patch
+            .apply(temp_dir.path())
+            .await
+            .expect("quoted/comment markers are intentional text");
+        let written = tokio::fs::read_to_string(temp_dir.path().join("f.rs")).await.unwrap();
+        assert!(written.contains("let s = \"[REDACTED_SECRET]\";"), "{written}");
+    }
+
+    #[tokio::test]
+    async fn apply_update_allows_deleting_a_marker_line() {
+        // Cleanup edits remove corrupted marker lines; deletion lines are not
+        // additions and must stay allowed.
+        let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("f.rs"), "bad [REDACTED_SECRET] line\na\n").unwrap();
+        let patch = Patch::parse(
+            "*** Begin Patch\n*** Update File: f.rs\n@@\n-bad [REDACTED_SECRET] line\n+clean line\n*** End Patch\n",
+        )
+        .expect("patch parses");
+        patch
+            .apply(temp_dir.path())
+            .await
+            .expect("deleting a marker line is the cleanup path");
+        let written = tokio::fs::read_to_string(temp_dir.path().join("f.rs")).await.unwrap();
+        assert_eq!(written, "clean line\na\n");
+    }
+
+    #[tokio::test]
+    async fn apply_add_file_rejects_bare_marker_but_markdown_is_exempt() {
+        let temp_dir = TempDir::new().unwrap();
+        let patch =
+            Patch::parse("*** Begin Patch\n*** Add File: new.rs\n+token_budget: [REDACTED_SECRET]\n*** End Patch\n")
+                .expect("patch parses");
+        let error = patch
+            .apply(temp_dir.path())
+            .await
+            .expect_err("bare marker in added file must be rejected");
+        assert!(error.to_string().contains("bare [REDACTED_SECRET] marker"), "{error}");
+        assert!(!temp_dir.path().join("new.rs").exists(), "rejected add must not create the file");
+
+        let patch = Patch::parse(
+            "*** Begin Patch\n*** Add File: notes.md\n+token_budget: [REDACTED_SECRET] explained\n*** End Patch\n",
+        )
+        .expect("patch parses");
+        patch.apply(temp_dir.path()).await.expect("prose paths may discuss the marker");
+        assert!(temp_dir.path().join("notes.md").exists());
+    }
+
+    #[tokio::test]
+    async fn render_path_rejects_bare_redaction_marker() {
+        // The compute/render path (previews, ledger) must refuse the marker
+        // even when the planner never ran.
+        let patch =
+            Patch::parse("*** Begin Patch\n*** Update File: f.rs\n@@ a\n+x: [REDACTED_SECRET]\n*** End Patch\n")
+                .expect("patch parses");
+        let chunks = match &patch.operations()[0] {
+            PatchOperation::UpdateFile { chunks, .. } => chunks.clone(),
+            other => panic!("expected update, got {other:?}"),
+        };
+        let error = render_patch_update_content(Path::new("f.rs"), "a\nb\n", &chunks, "f.rs")
+            .await
+            .expect_err("render path must reject bare markers");
+        assert!(error.to_string().contains("bare [REDACTED_SECRET] marker"), "{error}");
+    }
+
     // -----------------------------------------------------------------------
     // Shape-detection primitives
     // -----------------------------------------------------------------------

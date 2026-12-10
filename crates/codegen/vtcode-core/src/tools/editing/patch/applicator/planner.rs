@@ -4,7 +4,7 @@ use std::path::Path;
 
 use tokio::fs;
 
-use super::{PatchChunk, PatchError, PatchOperation};
+use super::{PatchChunk, PatchError, PatchLine, PatchOperation};
 
 pub(crate) enum PreparedOperation<'a> {
     Add {
@@ -35,6 +35,7 @@ pub(crate) async fn plan_operations<'a>(
     for operation in operations {
         match operation {
             PatchOperation::AddFile { path, content } => {
+                super::text::validate_added_lines(path, content.lines())?;
                 let full_path = root.join(path);
                 match fs::metadata(&full_path).await {
                     Ok(_) => {
@@ -52,6 +53,13 @@ pub(crate) async fn plan_operations<'a>(
                 prepared.push(PreparedOperation::Delete { path });
             }
             PatchOperation::UpdateFile { path, new_path, chunks } => {
+                super::text::validate_added_lines(
+                    path,
+                    chunks.iter().flat_map(|chunk| chunk.lines()).filter_map(|line| match line {
+                        PatchLine::Addition(text) => Some(text.as_str()),
+                        PatchLine::Context(_) | PatchLine::Removal(_) => None,
+                    }),
+                )?;
                 let source_path = root.join(path);
                 let metadata = fs::metadata(&source_path).await.map_err(|err| {
                     if err.kind() == ErrorKind::NotFound {

@@ -259,6 +259,7 @@ impl ToolExecutionError {
                 | PatchError::NoOperations
                 | PatchError::InvalidFormat(_)
                 | PatchError::InvalidHunk { .. }
+                | PatchError::InvalidOperation { .. }
                 | PatchError::OverlappingChunks { .. }
                 | PatchError::TargetAlreadyExists { .. }
                 | PatchError::NotAFile { .. }
