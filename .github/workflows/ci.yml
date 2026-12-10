@@ -277,6 +277,17 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # taiki-e/install-action's cargo-binstall fallback (used for ripgrep)
+      # needs `unzip` on PATH; current windows-latest images no longer expose
+      # Git's unzip.exe there, which fails the Install nextest/ripgrep steps.
+      - name: Ensure unzip on PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1 && [ -f "/c/Program Files/Git/usr/bin/unzip.exe" ]; then
+            echo 'C:\Program Files\Git\usr\bin' >> "$GITHUB_PATH"
+          fi
+
       - name: Install nextest
         uses: taiki-e/install-action@v2.90.8
         with:
