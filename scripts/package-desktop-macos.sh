@@ -265,6 +265,40 @@ trap 'rm -rf -- "${TEMP_ROOT:-}"' EXIT
 STAGED_APP="${TEMP_ROOT}/VT Code.app"
 CONTENTS="${STAGED_APP}/Contents"
 
+# -Wl,-dead_strip removes unreachable functions that survive LTO, shrinking
+# __TEXT and cold-start page-faults. scripts/release.sh applies the same flag
+# to CLI release builds; set it here too so packaging never depends on a
+# gitignored .cargo/config.toml (CI runners do not have one). Caller-provided
+# flags are preserved; the flag is appended only when absent.
+append_dead_strip_flag() {
+	local current="$1"
+	case "${current}" in
+	*"-Wl,-dead_strip"*)
+		printf '%s' "${current}"
+		;;
+	*)
+		if [[ -n "${current}" ]]; then
+			printf '%s -C link-arg=-Wl,-dead_strip' "${current}"
+		else
+			printf '%s' "-C link-arg=-Wl,-dead_strip"
+		fi
+		;;
+	esac
+}
+
+if (( ! SKIP_BUILD )); then
+	# Fold a caller-provided RUSTFLAGS into the target variables: Cargo gives
+	# target-specific rustflags precedence, so leaving both set would
+	# silently drop the caller's flags.
+	if [[ -n "${RUSTFLAGS:-}" ]]; then
+		export CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS="${CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS:-} ${RUSTFLAGS}"
+		export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="${CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS:-} ${RUSTFLAGS}"
+		unset RUSTFLAGS
+	fi
+	export CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS="$(append_dead_strip_flag "${CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS:-}")"
+	export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="$(append_dead_strip_flag "${CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS:-}")"
+fi
+
 if ((SKIP_BUILD)); then
 	printf '%b%s%b\n' "${DIM}" "Skipping cargo build; reusing ${RELEASE_DIR}." "${NC}"
 elif [[ "${PROFILE}" == "release" ]]; then

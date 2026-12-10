@@ -422,7 +422,8 @@ impl SimpleIndexer {
     /// [`Self::index_directory`] walker loop — equal counts plus every walked path
     /// present in the cache then means the sets match.
     /// Uniqueness precondition shared by [`Self::cached_subdirectory_differs`].
-    #[cfg(debug_assertions)]
+    // Not cfg-gated: `debug_assert!` still type-checks its arguments when
+    // assertions are off, and dead-code elimination removes the call there.
     fn walked_paths_are_unique(entries: &[FileIndex]) -> bool {
         let mut seen = std::collections::HashSet::new();
         entries.iter().all(|entry| seen.insert(entry.path.as_str()))

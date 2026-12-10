@@ -102,6 +102,82 @@ re-tune profiles without re-measuring; this audit targets the dependency graph i
   the `workspace = true` migration (the crates are real dependencies; the lints flagged
   workspace-entry entries that nothing inherited from).
 
+## Re-audit (2026-12-10): all-binaries size pass
+
+Trigger: reported 40 MB macOS x86_64 CLI binary. Scope widened to every shipped
+binary (CLI on macOS/Linux/Windows paths, desktop app + bundle helper).
+`xtask` and fuzz targets are dev-only (`publish = false` / excluded workspace)
+and stay non-targets.
+
+### Measured baseline (this machine, arm64 host unless noted)
+
+| Artifact | Profile | Bytes |
+| --- | --- | --- |
+| CLI arm64, ship (`release`, fat LTO, auditable) | `release` | 31,160,832 (Nov: 30,124,576; +3.4%) |
+| CLI arm64, stripped copy of unstripped build | `release-fast` | ~56 MB |
+| CLI x86_64 unstripped (cross) | `release-fast` | 117,611,056 |
+| CLI x86_64 stripped copy | `release-fast` | ~67 MB (x86 code +36% `__text` vs arm64) |
+| Desktop arm64 unstripped / stripped copy | `release-fast` | 49,499,376 / ~25 MB |
+
+Reading: arm64 ship size is essentially flat since November. The reported
+~40 MB x86_64 figure is the arch effect (larger x86 code) on fat LTO; thin-LTO
+stripped ratio 67/56 applied to the fat arm64 byte count estimates ~37 MB.
+Growth since November is organic (closure 2172 → 2218 nodes, external ACP
+client, cache features) plus the deliberate post-quantum provider change.
+`aws-lc-sys` static library measures 3.3 MB before dead-strip (linked subset
+smaller); `ring` core library is 470 KB but both stay: `ring` is a direct
+auth-encryption dependency, `aws-lc-rs` is the documented PQ choice
+(`prefer-post-quantum`, commits `c8b2b02bd`/`b7fe0a188`). Do not revert
+either for size without a security decision.
+
+### Cleared suspects (probed, with false-warning guards)
+
+Every candidate below was checked for real call sites, cfg-gated callers,
+test/example-only use, optional-feature enablement, and CI feature legs
+(`clippy --all-features`, desktop gate, `docs.rs all-features`) before its
+verdict. Apparent-but-false leads found and rejected this round include
+`tokio/test-util` (dev-dependency only) and format-trimming `image`
+(clipboard `image::open` accepts user files in any format).
+
+| Dependency | Verdict |
+| --- | --- |
+| `syntect` (`default-fancy`) | KEEP. Embedded newlines packdump is 360 KB; themes 5 KB. Not a size driver. |
+| `tiktoken` (cl100k only) | KEEP. Compressed vocab is 364 KB. |
+| `rig` / `rig-core` | KEEP. Request/response types used in `vtcode-llm` builders. |
+| `jsonschema` | KEEP. Tool-argument validation in `vtcode-core` + MCP. |
+| `rmcp` (client+server) | KEEP. MCP product surface; unification means per-crate feature trims save nothing in the CLI graph. |
+| `image` jpeg/png/gif/webp | KEEP all formats (see false-warning note above). |
+| `better-panic` + `human-panic` + `color-eyre` | KEEP all three; each has call sites in `vtcode-ui` panic hook. |
+| `rusqlite` (`bundled`, optional) | KEEP. Behind `vtcode-core/sqlite`, enabled by no shipped edge; zero linked cost today. |
+| `walkdir` (vtcode-memory) | KEEP. Two real call sites; swapping to `ignore` would heavyen the published crate for ~0 linked saving. |
+| `notify` 9, `dirs` 7, `nix` 0.32, `lru` 0.19 pins | Already unified on our side; lock duplicates (140 groups) are transitive/deferred, not direct pins. |
+| Test-only crates in `[dependencies]` | None (section-aware manifest scan). |
+
+### Fixes landed with this re-audit
+
+1. **Desktop `-dead_strip` parity** (`scripts/package-desktop-macos.sh`):
+   packaging now sets `CARGO_TARGET_{X86_64,AARCH64}_APPLE_DARWIN_RUSTFLAGS`
+   with `-Wl,-dead_strip` (append-preserving, plus folds caller `RUSTFLAGS`
+   into the target variables so Cargo precedence cannot drop it), mirroring
+   `release.sh`. Previously CI bundles and clean checkouts relied on the
+   gitignored `.cargo/config.toml`. Regression tests in
+   `scripts/tests/test_package_desktop_macos.sh` (19 PASS).
+2. **Indexer debug-helper cfg bug** (`vtcode-indexer/src/lib.rs`): a
+   `#[cfg(debug_assertions)]` helper was called from `debug_assert!`, which
+   still type-checks its arguments with assertions off, so any
+   assertions-off build failed with E0599. Helper is now ungated (dead-code
+   elimination removes it where unused). Sibling sites audited: callers in
+   runloop are cfg-gated correctly; the checkpoint helper is test-only.
+   Consequence: release `debug-assertions`/`overflow-checks` are load-bearing
+   policy, not mere preference — code currently assumes them.
+
+### Deferred (unchanged, upstream-bound)
+
+Dual `reqwest` 0.12/0.13 (harmony pins 0.12), `ratatui-cheese` feature
+re-unification, gpui-fork desktop duplicates, transitive duplicate groups.
+The agent-client-protocol 5.x migration listed as deferred in November has
+since landed (5.5.1 in lock); remaining smol/`blocking` slice unchanged.
+
 ## Ongoing policy
 
 - Cargo's built-in `unused_dependencies` manifest lint is the sole unused-dependency check. It is

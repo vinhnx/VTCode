@@ -23,6 +23,9 @@ cat >"${STUB_BIN}/cargo" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${VTCODE_PACKAGE_TEST_CARGO_LOG}"
 printf 'VTCODE_DESKTOP_BUILD_VERSION=%s\n' "${VTCODE_DESKTOP_BUILD_VERSION:-}" >>"${VTCODE_PACKAGE_TEST_CARGO_LOG}"
+printf 'CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=%s\n' "${CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS:-}" >>"${VTCODE_PACKAGE_TEST_CARGO_LOG}"
+printf 'CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS=%s\n' "${CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS:-}" >>"${VTCODE_PACKAGE_TEST_CARGO_LOG}"
+printf 'RUSTFLAGS=%s\n' "${RUSTFLAGS:-}" >>"${VTCODE_PACKAGE_TEST_CARGO_LOG}"
 STUB
 
 cat >"${STUB_BIN}/codesign" <<'STUB'
@@ -93,6 +96,9 @@ printf 'PASS: About panel reports the build commit and ships GitHub/acknowledgme
 grep -Fq -- "build --locked --release --manifest-path ${ROOT_DIR}/Cargo.toml -p vtcode -p vtcode-desktop" "${CARGO_LOG}"
 grep -Fq -- "--verify --deep --strict ${SUCCESS_APP}" "${CODESIGN_LOG}"
 printf 'PASS: custom Cargo target artifacts are packaged and the copied app is verified.\n'
+grep -Fq -- "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=-Wl,-dead_strip" "${CARGO_LOG}"
+grep -Fq -- "CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=-Wl,-dead_strip" "${CARGO_LOG}"
+printf 'PASS: packaging builds with -dead_strip without relying on local cargo config.\n'
 
 FAILED_APP="${TEST_ROOT}/failed/VT Code.app"
 if VTCODE_PACKAGE_TEST_FAIL_VERIFY_PATH="${FAILED_APP}" \
@@ -188,6 +194,16 @@ fi
 PROFILE_CARGO_AFTER="$(wc -l <"${CARGO_LOG}" | tr -d ' ')"
 [[ "${PROFILE_CARGO_BEFORE}" == "${PROFILE_CARGO_AFTER}" ]]
 printf 'PASS: invalid VTCODE_PACKAGE_PROFILE fails before invoking cargo.\n'
+
+# A caller-provided RUSTFLAGS is folded into the target variables so Cargo
+# precedence cannot silently drop it once target flags are set.
+RUSTFLAGS_APP="${TEST_ROOT}/rustflags/VT Code.app"
+RUSTFLAGS="-C target-cpu=native" \
+	"${ROOT_DIR}/scripts/package-desktop-macos.sh" "${RUSTFLAGS_APP}" >/dev/null
+grep -Fq -- "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS= -C target-cpu=native -C link-arg=-Wl,-dead_strip" "${CARGO_LOG}"
+grep -Fq -- "CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS= -C target-cpu=native -C link-arg=-Wl,-dead_strip" "${CARGO_LOG}"
+[[ "$(grep '^RUSTFLAGS=' "${CARGO_LOG}" | tail -n 1)" == "RUSTFLAGS=" ]]
+printf 'PASS: caller RUSTFLAGS is folded into target rustflags, not dropped.\n'
 
 "${ROOT_DIR}/scripts/package-desktop-macos.sh" --help >"${TEST_ROOT}/help.txt"
 grep -Fq -- "Usage:" "${TEST_ROOT}/help.txt"
