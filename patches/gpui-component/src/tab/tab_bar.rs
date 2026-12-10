@@ -1,9 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, Background, Bounds, ClickEvent, Edges, ElementId, Entity, EntityId,
-    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point,
+    Anchor, AnyElement, App, Background, Bounds, ClickEvent, Context, Edges, ElementId, Entity,
+    EntityId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point,
     prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, spring};
@@ -15,7 +15,7 @@ use super::{
     tab::{FOLDER_TAB_GAP, FolderTabMetrics},
 };
 use crate::button::{Button, ButtonVariants as _};
-use crate::menu::{DropdownMenu as _, PopupMenuItem};
+use crate::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use crate::scroll::ScrollableMask;
 use crate::{
     ActiveTheme, ElementExt, Icon, InteractiveElementExt as _, Selectable, Sizable, Size,
@@ -44,6 +44,9 @@ impl TabIndicatorBounds {
     }
 }
 
+/// Builds a tab's context menu, given the tab's index.
+type TabContextMenu = dyn Fn(usize, PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu;
+
 /// A TabBar element that contains multiple [`Tab`] items.
 #[derive(IntoElement)]
 pub struct TabBar {
@@ -61,6 +64,7 @@ pub struct TabBar {
     menu: bool,
     max_width: Option<Pixels>,
     on_click: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
+    context_menu: Option<Rc<TabContextMenu>>,
     /// VT Code: render the tabs inside Kit's roving-focus list (default) or
     /// a plain container that leaves them pointer-only.
     keyboard_navigation: bool,
@@ -84,6 +88,7 @@ impl TabBar {
             last_empty_space: div().w_3().into_any_element(),
             selected_index: None,
             on_click: None,
+            context_menu: None,
             menu: false,
             max_width: None,
             keyboard_navigation: true,
@@ -212,6 +217,21 @@ impl TabBar {
         F: Fn(&usize, &mut Window, &mut App) + 'static,
     {
         self.on_click = Some(Rc::new(on_click));
+        self
+    }
+
+    /// Set a context menu for the tabs, shown when one is right-clicked (or
+    /// long-pressed); the builder receives the index of that tab, so its
+    /// items (Close, Close Others, Close to the Right, ...) act on it.
+    ///
+    /// A [`Tab`] handed to the bar cannot carry a menu of its own, as the bar
+    /// takes each child as a `Tab`; this is the per-tab menu editors and
+    /// browsers put on their tabs.
+    pub fn context_menu<F>(mut self, f: F) -> Self
+    where
+        F: Fn(usize, PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    {
+        self.context_menu = Some(Rc::new(f));
         self
     }
 
@@ -620,6 +640,17 @@ impl RenderOnce for TabBar {
             // to zero once the tabs overflow, so they still scroll from the
             // origin rather than past the left edge of the viewport.
             let push_end = rtl && !has_suffix_or_menu && ix + 1 == num_tabs;
+            // A plain tab is the flex item itself, so it takes the push.
+            let tab = tab.when(
+                push_end && bounds_rc.is_none() && hovered_tab.is_none(),
+                |this| this.ml_auto(),
+            );
+            let tab = match self.context_menu.clone() {
+                Some(build) => tab
+                    .context_menu(move |menu, window, cx| build(ix, menu, window, cx))
+                    .into_any_element(),
+                None => tab.into_any_element(),
+            };
 
             rendered_tabs.push(if let Some(ref rc) = bounds_rc {
                 let rc = rc.clone();
@@ -693,7 +724,7 @@ impl RenderOnce for TabBar {
                     .child(tab)
                     .into_any_element()
             } else {
-                tab.when(push_end, |this| this.ml_auto()).into_any_element()
+                tab
             });
         }
         // `ScrollHandle` indexes the strip's children in layout order, which
@@ -701,11 +732,23 @@ impl RenderOnce for TabBar {
         if rtl {
             rendered_tabs.reverse();
         }
+        // Left to right the empty space is a direct item of the strip, so one
+        // that grows (the dock's drop target past the last tab) fills the rest
+        // of the bar at full height. Right to left it needs a wrapper for the
+        // auto margin that pushes the tabs to the end; the wrapper stretches so
+        // the space keeps the bar's height.
         let last_empty_space = has_suffix_or_menu.then(|| {
-            div()
-                .flex_shrink_0()
-                .when(rtl, |this| this.ml_auto())
-                .child(self.last_empty_space)
+            if rtl {
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .self_stretch()
+                    .ml_auto()
+                    .child(self.last_empty_space)
+                    .into_any_element()
+            } else {
+                self.last_empty_space
+            }
         });
 
         // VT Code: bars that own their keyboard contract (single-stop
@@ -828,115 +871,115 @@ impl RenderOnce for TabBar {
             div()
                 .id(bar_id)
                 .role(Role::TabList)
-                .group("tab-bar")
-                .relative()
-                // Prefix, tabs, overflow menu and suffix read from the start edge.
-                .flex_row_dir(cx)
-                .items_center()
-                .bg(bg)
-                .text_color(cx.theme().tab_foreground)
-                .when(
-                    self.variant == TabVariant::Underline || self.variant == TabVariant::Tab,
-                    |this| {
-                        this.child(
-                            div()
-                                .id("border-b")
-                                .absolute()
-                                .left_0()
-                                .bottom_0()
-                                .size_full()
-                                .border_b_1()
-                                .border_color(cx.theme().border),
-                        )
-                    },
-                )
-                .rounded(
-                    if self.segmented_capsule && self.variant == TabVariant::Segmented {
-                        cx.theme().radius_full()
-                    } else {
-                        self.variant.tab_bar_radius(self.size, cx)
-                    },
-                )
-                .paddings(paddings)
-                .refine_style(&self.style)
-                .when_some(self.prefix, |this, prefix| this.child(prefix))
-                .child(
-                    h_flex()
-                        .id("tabs")
-                        .flex_1()
-                        .min_w_0()
-                        .mx(-padding_x)
-                        .px(padding_x)
-                        .overflow_x_hidden()
-                        // `on_prepaint` adds a canvas child. Keep that helper on
-                        // the non-scrolling wrapper so it cannot shift tab indices.
-                        .when_some(bounds_rc.clone(), |this, rc| {
-                            this.on_prepaint(move |bounds, _, _| {
-                                rc.borrow_mut().container = bounds;
-                            })
-                        })
-                        .child(
-                            h_flex()
-                                .id("tabs-inner")
-                                // Fill the bar so tabs can grow into the free space;
-                                // as a scroll container it still shrinks below its content.
-                                .flex_1()
-                                // Keep the scroll viewport inside the wrapper padding so
-                                // explicit reveals leave space at both ends of the bar.
-                                .relative()
-                                // Room for the end tabs' curves inside the viewport.
-                                .px(overhang)
-                                .pt(tabs_top_padding)
-                                .gap(gap)
-                                .overflow_x_scroll()
-                                .lock_scroll_axis()
-                                .track_scroll(&scroll_handle)
-                                .map(|this| {
-                                    if rtl {
-                                        this.children(last_empty_space).children(rendered_tabs)
-                                    } else {
-                                        this.children(rendered_tabs).children(last_empty_space)
-                                    }
-                                }),
-                        )
-                        // Outside the tracked children so tab indices stay unchanged.
-                        .child(ScrollableMask::vertical_wheel(&scroll_handle)),
-                )
-                .when(self.menu, |this| {
-                    this.child(
-                        Button::new("more")
-                            .xsmall()
-                            .ghost()
-                            .dropdown_caret(true)
-                            .dropdown_menu(move |mut this, _, _| {
-                                this = this.scrollable(true);
-                                for (ix, (label, icon, disabled, on_click)) in
-                                    item_metas.iter().enumerate()
-                                {
-                                    let base = if let Some(label) = label.clone() {
-                                        PopupMenuItem::new(label)
-                                    } else if let Some(icon) = icon.clone() {
-                                        PopupMenuItem::element(move |_, _| icon.clone())
-                                    } else {
-                                        PopupMenuItem::new(t!("Dock.Unnamed"))
-                                    };
-                                    this = this.item(
-                                        base.checked(selected_index == Some(ix))
-                                            .disabled(*disabled)
-                                            .when_some(on_click.clone(), |this, on_click| {
-                                                this.on_click(move |event, window, cx| {
-                                                    on_click(event, window, cx)
-                                                })
-                                            }),
-                                    );
-                                }
-
-                                this
-                            })
-                            .anchor(Anchor::TopRight),
+        .group("tab-bar")
+                    .relative()
+                    // Prefix, tabs, overflow menu and suffix read from the start edge.
+                    .flex_row_dir(cx)
+                    .items_center()
+                    .bg(bg)
+                    .text_color(cx.theme().tab_foreground)
+                    .when(
+                        self.variant == TabVariant::Underline || self.variant == TabVariant::Tab,
+                        |this| {
+                            this.child(
+                                div()
+                                    .id("border-b")
+                                    .absolute()
+                                    .left_0()
+                                    .bottom_0()
+                                    .size_full()
+                                    .border_b_1()
+                                    .border_color(cx.theme().border),
+                            )
+                        },
                     )
-                })
-                .when_some(self.suffix, |this, suffix| this.child(suffix))
+                    .rounded(
+                        if self.segmented_capsule && self.variant == TabVariant::Segmented {
+                            cx.theme().radius_full()
+                        } else {
+                            self.variant.tab_bar_radius(self.size, cx)
+                        },
+                    )
+                    .paddings(paddings)
+                    .refine_style(&self.style)
+                    .when_some(self.prefix, |this, prefix| this.child(prefix))
+                    .child(
+                        h_flex()
+                            .id("tabs")
+                            .flex_1()
+                            .min_w_0()
+                            .mx(-padding_x)
+                            .px(padding_x)
+                            .overflow_x_hidden()
+                            // `on_prepaint` adds a canvas child. Keep that helper on
+                            // the non-scrolling wrapper so it cannot shift tab indices.
+                            .when_some(bounds_rc.clone(), |this, rc| {
+                                this.on_prepaint(move |bounds, _, _| {
+                                    rc.borrow_mut().container = bounds;
+                                })
+                            })
+                            .child(
+                                h_flex()
+                                    .id("tabs-inner")
+                                    // Fill the bar so tabs can grow into the free space;
+                                    // as a scroll container it still shrinks below its content.
+                                    .flex_1()
+                                    // Keep the scroll viewport inside the wrapper padding so
+                                    // explicit reveals leave space at both ends of the bar.
+                                    .relative()
+                                    // Room for the end tabs' curves inside the viewport.
+                                    .px(overhang)
+                                    .pt(tabs_top_padding)
+                                    .gap(gap)
+                                    .overflow_x_scroll()
+                                    .lock_scroll_axis()
+                                    .track_scroll(&scroll_handle)
+                                    .map(|this| {
+                                        if rtl {
+                                            this.children(last_empty_space).children(rendered_tabs)
+                                        } else {
+                                            this.children(rendered_tabs).children(last_empty_space)
+                                        }
+                                    }),
+                            )
+                            // Outside the tracked children so tab indices stay unchanged.
+                            .child(ScrollableMask::vertical_wheel(&scroll_handle)),
+                    )
+                    .when(self.menu, |this| {
+                        this.child(
+                            Button::new("more")
+                                .xsmall()
+                                .ghost()
+                                .dropdown_caret(true)
+                                .dropdown_menu(move |mut this, _, _| {
+                                    this = this.scrollable(true);
+                                    for (ix, (label, icon, disabled, on_click)) in
+                                        item_metas.iter().enumerate()
+                                    {
+                                        let base = if let Some(label) = label.clone() {
+                                            PopupMenuItem::new(label)
+                                        } else if let Some(icon) = icon.clone() {
+                                            PopupMenuItem::element(move |_, _| icon.clone())
+                                        } else {
+                                            PopupMenuItem::new(t!("Dock.Unnamed"))
+                                        };
+                                        this = this.item(
+                                            base.checked(selected_index == Some(ix))
+                                                .disabled(*disabled)
+                                                .when_some(on_click.clone(), |this, on_click| {
+                                                    this.on_click(move |event, window, cx| {
+                                                        on_click(event, window, cx)
+                                                    })
+                                                }),
+                                        );
+                                    }
+
+                                    this
+                                })
+                                .anchor(Anchor::TopRight),
+                        )
+                    })
+                    .when_some(self.suffix, |this, suffix| this.child(suffix))
             .into_any_element()
         }
     }
@@ -2400,5 +2443,53 @@ mod tests {
         let cx = show_late_bar(cx, px(0.));
         next_frame(cx);
         assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
+    }
+
+    struct ContextMenuHarness {
+        closed: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for ContextMenuHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let closed = self.closed.clone();
+            div().size_full().child(
+                TabBar::new("context-tabs")
+                    .children(["First", "Second", "Third"].map(|label| {
+                        Tab::new()
+                            .debug_selector(move || format!("{label}-tab"))
+                            .label(label)
+                    }))
+                    .context_menu(move |ix, menu, _, _| {
+                        let closed = closed.clone();
+                        menu.item(
+                            PopupMenuItem::new("Close")
+                                .on_click(move |_, _, _| closed.borrow_mut().push(ix)),
+                        )
+                    }),
+            )
+        }
+    }
+
+    /// Right-clicking a tab opens the bar's menu built for that tab, and
+    /// its item acts on that tab alone.
+    #[gpui::test]
+    fn a_right_clicked_tab_opens_the_menu_built_for_it(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(cx));
+        let closed = Rc::new(RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let closed = closed.clone();
+            move |_, _| ContextMenuHarness { closed }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let press = cx.debug_bounds("Second-tab").unwrap().center();
+        cx.simulate_mouse_down(press, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(press, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let item = point(press.x + px(30.), press.y + px(17.));
+        cx.simulate_mouse_move(item, None, Default::default());
+        cx.simulate_click(item, Default::default());
+        cx.run_until_parked();
+        assert_eq!(*closed.borrow(), [1]);
     }
 }

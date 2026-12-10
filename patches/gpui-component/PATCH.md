@@ -1,11 +1,11 @@
 # GPUI-Kit vendored component patch
 
-Vendored `gpui-component` 0.11.0 (Apache-2.0), re-exported through
-`gpui-kit` 0.11.0 (`gpui_kit::component`). Original copyright notices and
-`LICENSE-APACHE` are retained. The 0.11.0 re-vendor carries forward all
-0.10.0 deltas; `Editor::into_input` now also forwards `gutter_style`
-(new in 0.11.0), and the `button_element.rs` / `group/tests.rs`
-formatting-only deltas were dropped (upstream 0.11.0 baseline kept).
+Vendored `gpui-component` 0.12.0 (Apache-2.0), re-exported through
+`gpui-kit` 0.12.0 (`gpui_kit::component`). Original copyright notices and
+`LICENSE-APACHE` are retained. The 0.12.0 re-vendor carries forward all
+0.11.0 deltas; `tab_bar.rs` was hand-ported (upstream 0.12 restructured
+the render path, so two hunks rejected under fuzz and were applied
+manually). `Editor::into_input` forwards `gutter_style` (since 0.11.0).
 
 Changes are in `src/message_scroller.rs`:
 
@@ -114,7 +114,7 @@ And in `src/highlighter/language_name.rs` / `src/highlighter/mod.rs`
   the highlighter uses, so the tag and the highlighted grammar cannot
   disagree. Re-exported through `highlighter::language_name`.
 
-Re-vendor procedure (per `=0.11.0` bump): copy the new registry source
+Re-vendor procedure (per `=0.12.0` bump): copy the new registry source
 over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
 and `.cargo_vcs_info.json`, remove the `[package.metadata.cargo-machete]`
