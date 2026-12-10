@@ -99,6 +99,16 @@ Codex backend endpoint. The terms do prohibit circumventing "rate limits or rest
 third-party apps that this path bypasses. The pattern is therefore **unsupported and
 unauthorized**, even if not expressly banned.
 
+**Re-audit 2026-12-10** (native provider path, same legal rule): the current shape keeps the
+subscription path compliant and needs no further removal. `vtcode login openai` delegates to the
+official `codex app-server` (`src/cli/auth/openai_route.rs`); Codex owns login and tokens. No code
+under `src/` or `crates/` calls `chatgpt.com/backend-api/codex`, reuses Codex's OAuth client identity,
+or reads Codex `auth.json` (status comes from the sidecar's `account_read`). A session stored by an
+older release is only detected and deleted on `vtcode logout openai`, never used
+(`crates/codegen/vtcode-auth/src/openai_legacy_session.rs`). Basis: the Codex app-server docs permit
+local/open-source app-server integrations and never permit commercial or hosted ones; VT Code is a
+local open-source client. Invariant recorded in `docs/harness/architectural_invariants.md`.
+
 The asymmetry is the point: OpenAI wrote no prohibition; Google wrote one, published an FAQ naming
 this exact pattern, and attached a suspension remedy. The OpenAI-style direct-token provider **must
 not** be replicated for Gemini or Antigravity. There is no `vtcode login gemini` and no
