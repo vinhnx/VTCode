@@ -128,10 +128,15 @@ impl ReplacementPlan {
 /// editing around the hidden line.
 fn line_has_bare_redaction_marker(line: &str) -> bool {
     let trimmed = line.trim_start();
+    // Block-comment continuations only: `* text`, ` */`, or a bare `*`.
+    // A dereference assignment (`*value = ...`) starts with `*` too and
+    // must stay scannable.
+    let is_comment_continuation =
+        trimmed == "*" || trimmed.starts_with("* ") || trimmed.starts_with("*\t") || trimmed.starts_with("*/");
     if trimmed.starts_with("//")
         || trimmed.starts_with('#')
         || trimmed.starts_with("/*")
-        || trimmed.starts_with('*')
+        || is_comment_continuation
         || trimmed.starts_with("<!--")
     {
         return false;

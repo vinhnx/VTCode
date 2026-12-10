@@ -321,6 +321,17 @@ mod tests {
         assert!(error.to_string().contains("bare [REDACTED_SECRET] marker"), "{error}");
         let written = tokio::fs::read_to_string(temp_dir.path().join("f.rs")).await.unwrap();
         assert_eq!(written, "a\nb\n", "rejected patch must not mutate the file");
+
+        // A dereference assignment starts with `*` like a block-comment
+        // continuation, but it is code position and must still be scanned.
+        let patch =
+            Patch::parse("*** Begin Patch\n*** Update File: f.rs\n@@ a\n+*value = [REDACTED_SECRET];\n*** End Patch\n")
+                .expect("patch parses");
+        let error = patch
+            .apply(temp_dir.path())
+            .await
+            .expect_err("deref-line marker must be rejected");
+        assert!(error.to_string().contains("bare [REDACTED_SECRET] marker"), "{error}");
     }
 
     #[tokio::test]
@@ -328,7 +339,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         std::fs::write(temp_dir.path().join("f.rs"), "a\nb\n").unwrap();
         let patch = Patch::parse(
-            "*** Begin Patch\n*** Update File: f.rs\n@@ a\n+let s = \"[REDACTED_SECRET]\";\n+// [REDACTED_SECRET] discussed in a comment\n*** End Patch\n",
+            "*** Begin Patch\n*** Update File: f.rs\n@@ a\n+let s = \"[REDACTED_SECRET]\";\n+// [REDACTED_SECRET] discussed in a comment\n+/* [REDACTED_SECRET] block */\n+ * [REDACTED_SECRET] continuation\n*** End Patch\n",
         )
         .expect("patch parses");
         patch
