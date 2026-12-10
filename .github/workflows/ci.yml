@@ -278,16 +278,19 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # taiki-e/install-action's cargo-binstall fallback (used for ripgrep)
-      # needs `unzip` on PATH for its Node process; Git Bash's own PATH may
-      # already contain unzip while the inherited Windows PATH does not, so
-      # probe the filesystem instead of `command -v` and always prepend.
+      # needs `unzip` on PATH for its Node process; windows-latest images no
+      # longer expose it there, and Git for Windows keeps unzip.exe under
+      # usr\bin on some images and mingw64\bin on others. Probe both.
       - name: Ensure unzip on PATH (Windows)
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          if [ -f "/c/Program Files/Git/usr/bin/unzip.exe" ]; then
-            echo 'C:\Program Files\Git\usr\bin' >> "$GITHUB_PATH"
-          fi
+          foreach ($dir in @("C:\Program Files\Git\usr\bin", "C:\Program Files\Git\mingw64\bin")) {
+            if (Test-Path (Join-Path $dir "unzip.exe")) {
+              $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8NoBOM
+              break
+            }
+          }
 
       - name: Install nextest
         uses: taiki-e/install-action@v2.90.8
