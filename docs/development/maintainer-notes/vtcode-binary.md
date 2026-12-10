@@ -72,6 +72,9 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 - Picker preset rows ride the custom-provider selection shape with a dedicated `ExternalPreset` outcome: picking
   persists the provider for the next session only, and Desktop `config/select` refuses deferred presets before
   persisting. Preset availability lives in `preset.rs` status; the picker must not invent its own copy.
+- The external ACP feature is frozen (plan §16 item 8): maintenance only. No new presets, entry points, or
+  client-rendered surfaces without an explicit user decision, a real-binary pass, and the §2.7 legal re-check.
+  If scope grows anyway, cut hosted rendering first and keep `ask`/`exec`/line mode.
 - `runtime/host/` is the TUI and desktop surface; line mode (`runtime/mod.rs`) is the no-terminal fallback. The runtime
   never writes to the terminal itself: turns report through `TurnObserver`, launch notices ride on
   `AgentSession::launch_notices`, and permission questions go through `PermissionPrompter` (console or host). Inline

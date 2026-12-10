@@ -637,3 +637,10 @@ in the vendor CLI instead.
    completion outcome: picking a supported preset persists the provider for the next session and leaves the live
    runtime untouched; picking a deferred preset shows its reason and changes nothing. `--provider` help lists
    the preset ids.
+8. **Freeze (2026-12-10).** The feature is in maintenance mode: keep it, do not grow it. Permitted changes are
+   ACP schema upgrades, preset reason/status updates after a real-binary pass, and bug fixes. Not permitted
+   without a new explicit user decision: new presets or entry points, elicitation/`fs/*`/`terminal/*` rendering,
+   mid-turn steering, or multi-agent orchestration. Enabling a deferred preset additionally requires the §2.7
+   legal re-check and the gated-presets test update. If scope grows anyway, the minimalist cut is to drop the
+   hosted TUI/Desktop rendering and keep `ask`, `exec`, and line mode. VT Code stays a driver, not a herder:
+   the vendor owns the loop, tools, permissions, and sign-in; VT Code relays one prompt at a time.

@@ -12,6 +12,12 @@ use agent_client_protocol::v1::schema::ClientCapabilities;
 use vtcode_commons::provider::ExternalAcpPresetId;
 
 /// Whether a preset may be selected yet.
+///
+/// Frozen set (2026-12-10, plan §16 item 8): this feature is in maintenance
+/// mode. Do not add presets, entry points, or client-rendered surfaces
+/// (elicitation, `fs/*`, `terminal/*`). Flipping a preset to `Supported`
+/// requires a real-binary turn pass, a per-preset legal audit (plan §2.7),
+/// the gated-presets test update, and an explicit user decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PresetStatus {
     /// The preset passed its spike/smoke gate and can run.
