@@ -21,22 +21,26 @@ is the Copilot CLI agent, while `copilot` stays VT Code's native Copilot provide
 Selecting a preset that is not yet available fails with the reason before anything is launched. There is no
 `claude-code` preset: Anthropic bars Claude subscription OAuth use through third-party tools, including the
 Agent SDK. Use the native Anthropic API provider instead. There is no `pi` preset either: scope is AI
-providers' own harnesses only. In the TUI,
-`/model` lists external agents after the native providers; in VT Code Desktop they appear in the model palette.
-Picking one saves it as the provider for your next session; the current session keeps its runtime.
+providers' own harnesses only.
 
 ## Setup
 
 1. Install the vendor CLI and sign in with the vendor's own command (`agy acp --login`, `copilot login`). VT Code never
    reads, stores or forwards vendor credentials, and never runs a login command the agent advertises.
-2. Select the preset:
+2. Select the preset, either in config:
 
    ```toml
    [agent]
    provider = "antigravity"
    ```
 
-3. Run `vtcode` for an interactive session, or `vtcode ask --provider antigravity "..."` for one prompt.
+   or in the picker: in the TUI, `/model` lists external agents after the native providers; in VT Code Desktop
+   they appear in the model palette as `(external agent)` rows. Picking one saves it as the provider for your
+   next session. The current session keeps its runtime, because VT Code fixes the runtime when a session starts.
+   A preset that is not yet available shows its reason and changes nothing when picked.
+
+3. Run `vtcode` for an interactive session, `vtcode ask --provider antigravity "..."` for one prompt, or
+   `vtcode exec --provider antigravity "..."` headlessly (`--json` for machine output).
 
 When the agent reports that you are not signed in, VT Code shows the vendor's login command and stops.
 

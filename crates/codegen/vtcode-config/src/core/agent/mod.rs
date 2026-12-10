@@ -42,7 +42,7 @@ pub use vibe_coding::AgentVibeCodingConfig;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AgentConfig {
-    /// Active provider for single-agent runs.
+    /// Active provider for single-agent runs. External ACP preset ids (`antigravity`, `copilot-cli`, `codex-acp`) select a vendor agent VT Code drives over ACP instead of a native provider.
     #[serde(default = "default_provider")]
     pub provider: String,
 

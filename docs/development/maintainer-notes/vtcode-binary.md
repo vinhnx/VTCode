@@ -48,7 +48,9 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 
 ## External ACP agents
 
-- `src/external_acp/` is the stdio ACP client for vendor agents (`antigravity`, `copilot-cli`, ...); user guide:
+- `src/external_acp/` is the stdio ACP client for vendor agents (`antigravity`, `copilot-cli` supported;
+  `codex-acp` deferred on adapter failure). `claude-code` and `pi` presets were removed (legal and scope,
+  plan §2.7); user guide:
   [External ACP agents](../../acp/external-agents.md). `src/harness_session.rs` holds the line-mode REPL and archive
   helpers it shares with `codex_app_server/`.
 - Permission requests fail closed: only an explicit choice of an offered option is sent; timeout, no terminal, EOF and
@@ -67,6 +69,9 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
   refuse. Codex differs: it is also an OpenAI backend, so the unified runloop serves it.
 - Hosted sessions record every published `ThreadEvent` in the canonical session event log (`HarnessEventEmitter`,
   re-exported from `agent::runloop::unified`) through the host painter; line mode, `ask` and `exec` do not.
+- Picker preset rows ride the custom-provider selection shape with a dedicated `ExternalPreset` outcome: picking
+  persists the provider for the next session only, and Desktop `config/select` refuses deferred presets before
+  persisting. Preset availability lives in `preset.rs` status; the picker must not invent its own copy.
 - `runtime/host/` is the TUI and desktop surface; line mode (`runtime/mod.rs`) is the no-terminal fallback. The runtime
   never writes to the terminal itself: turns report through `TurnObserver`, launch notices ride on
   `AgentSession::launch_notices`, and permission questions go through `PermissionPrompter` (console or host). Inline

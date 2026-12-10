@@ -154,7 +154,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.prompt_suggestions.model` | `string` | no | `""` | Lightweight model to use for suggestions. Leave empty to auto-select an efficient sibling of the main model. |
 | `agent.prompt_suggestions.show_cost_notice` | `boolean` | no | `true` | Whether VT Code should remind users that LLM-backed suggestions consume tokens. |
 | `agent.prompt_suggestions.temperature` | `number` | no | `0.3` | Temperature for inline prompt suggestion generation (0.0-1.0). |
-| `agent.provider` | `string` | no | `"anthropic"` | Active provider for single-agent runs. |
+| `agent.provider` | `string` | no | `"anthropic"` | Active provider for single-agent runs. External ACP preset ids (`antigravity`, `copilot-cli`, `codex-acp`) select a vendor agent VT Code drives over ACP instead of a native provider. |
 | `agent.reasoning_effort` | `string` | no | `"none"` | Reasoning depth for capable models (none to max). |
 | `agent.refine_prompts_enabled` | `boolean` | no | `false` | Enable prompt refinement pass before sending to LLM |
 | `agent.refine_prompts_max_passes` | `integer` | no | `1` | Max refinement passes for prompt writing |
