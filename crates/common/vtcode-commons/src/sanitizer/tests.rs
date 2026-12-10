@@ -158,6 +158,27 @@ fn preserves_rust_option_constructor_values() {
 }
 
 #[test]
+fn preserves_generic_type_annotation_values() {
+    // Session session-vtcode-20261202T131652Z_409402-22559: field declarations
+    // like `context_tokens: Option<u64>,` redacted as secret assignments,
+    // breaking apply_patch context matching on status_line.rs.
+    for input in [
+        "context_tokens: Option<u64>,",
+        "context_limit_tokens: Option<u32>,",
+        "token_budget: Option<u64>,",
+        "pub(crate) context_remaining_tokens: Option<u64>,",
+        "token: Option<HashMap<String, u8>>,",
+        "secret: Option<Vec<String>>;",
+        "token: Option<u64>",
+    ] {
+        assert_eq!(redact_secrets(input.to_string()), input, "{input}");
+    }
+    // Asymmetric pairs: unbalanced angles still redact (fail closed).
+    assert_eq!(redact_secrets("token: Option<notreallyatype".to_string()), "token: [REDACTED_SECRET]");
+    assert_eq!(redact_secrets("token: abc<def(ghi)".to_string()), "token: [REDACTED_SECRET]");
+}
+
+#[test]
 fn preserves_call_and_macro_shaped_values() {
     for input in [
         "secret: generate_key(),",
@@ -302,6 +323,9 @@ fn code_expression_value_shapes() {
         "a.b.c;",
         "a::B::C",
         "xxx.yyy.zzz",
+        "Option<u64>,",
+        "Option<u64>",
+        "Option<Vec<String>>;",
     ] {
         assert!(is_code_expression_value(value), "{value}");
     }
@@ -316,6 +340,7 @@ fn code_expression_value_shapes() {
         "mut f(",
         "a::<T(x",
         "a<T",
+        "Option<u64",
         "a::",
         "singleident,",
         "hunter2?,",

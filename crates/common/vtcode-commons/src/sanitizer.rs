@@ -22,6 +22,11 @@ use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
 
+/// Replacement text for a redacted secret. Patch tooling rejects bare
+/// occurrences of this marker in added lines, so a marker copied from
+/// redacted output can never be written to disk as if it were source.
+pub const REDACTED_SECRET_MARKER: &str = "[REDACTED_SECRET]";
+
 /// OpenAI API key pattern: sk- followed by alphanumeric characters
 static OPENAI_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| compile_regex(r"sk-[A-Za-z0-9_-]{16,}"));
 
@@ -90,11 +95,17 @@ fn strip_balanced_angles(rest: &str) -> Option<&str> {
 /// Strip one path segment — `Ident` plus optional balanced generic args
 /// (`Vec<u8>`, `f<T>`) — returning the rest.
 fn strip_path_segment(rest: &str) -> Option<&str> {
+    strip_path_segment_with_generics(rest).map(|(rest, _had_generics)| rest)
+}
+
+/// [`strip_path_segment`] that also reports whether the segment carried
+/// balanced generic args (`Option<u64>` vs a bare ident).
+fn strip_path_segment_with_generics(rest: &str) -> Option<(&str, bool)> {
     let rest = strip_ident_prefix(rest)?.trim_start();
     if rest.starts_with('<') {
-        return strip_balanced_angles(rest).map(str::trim_start);
+        return strip_balanced_angles(rest).map(|rest| (rest.trim_start(), true));
     }
-    Some(rest)
+    Some((rest, false))
 }
 
 /// Whether a dotted value positively validates as a JWT/JWE: the first
@@ -130,8 +141,10 @@ fn looks_like_jwt(value: &str) -> bool {
 /// struct/statement punctuation (one trailing `,`/`;`, then `?`* for the
 /// try-operator) also proves code — except dotted paths must positively fail
 /// JWT validation first, since bare JWTs share the `Ident(.Ident)*` shape.
-/// Single-segment values without a call (`mysecretvalue`, `hunter2?,`)
-/// always fail closed and still redact, as do quoted values.
+/// A single segment carrying balanced generic args (`Option<u64>,` in a
+/// field declaration) likewise proves a type expression. Single-segment,
+/// generic-free values without a call (`mysecretvalue`, `hunter2?,`) always
+/// fail closed and still redact, as do quoted values.
 ///
 /// Accepted recall trade-off: non-JWT dotted secrets (an unquoted dotted
 /// lowercase passphrase like `correct.horse.battery`) now pass through.
@@ -139,7 +152,9 @@ fn looks_like_jwt(value: &str) -> bool {
 /// positive check above, GitHub stateless tokens and Bearer tokens via the
 /// earlier dedicated patterns — and quoted values always redact.
 fn is_code_expression_value(value: &str) -> bool {
-    let Some(mut rest) = strip_path_segment(value.trim_start_matches(['&', '*'])) else {
+    let Some((mut rest, first_segment_had_generics)) =
+        strip_path_segment_with_generics(value.trim_start_matches(['&', '*']))
+    else {
         return false;
     };
     let mut had_join = false;
@@ -177,12 +192,16 @@ fn is_code_expression_value(value: &str) -> bool {
     if after_bang.starts_with('(') || after_bang.starts_with('[') {
         return true;
     }
-    if !had_join {
-        return false;
-    }
-    // Bare path tail: tolerate struct/statement punctuation and try-operators,
+    // Bare tail: tolerate struct/statement punctuation and try-operators,
     // then require end of value. Anything else fails closed.
     let bare = rest.strip_suffix([',', ';']).unwrap_or(rest).trim_end_matches('?');
+    if !had_join {
+        // Single-segment generic type (`Option<u64>,`): the balanced `<...>`
+        // proves a type expression even with nothing after it. Accepted
+        // recall trade-off mirrors the dotted-path one below: an opaque
+        // secret shaped exactly like `Ident<...>` now passes through.
+        return first_segment_had_generics && bare.is_empty();
+    }
     if !bare.is_empty() {
         return false;
     }
@@ -192,6 +211,56 @@ fn is_code_expression_value(value: &str) -> bool {
         return true;
     }
     !looks_like_jwt(value)
+}
+
+/// Extend a captured assignment value across spaces inside balanced `<...>`.
+///
+/// The assignment regex captures `[^\s"']{8,}`, so `Option<HashMap<String,
+/// u8>>` truncates at the inner space and the code-shape check sees
+/// unbalanced angles for a value that is code. When the capture ends inside
+/// an open `<`, peek ahead in the haystack (bounded, same line) for the
+/// balancing `>` and return the extended slice for the shape decision only;
+/// sparing the match leaves the rest of the line untouched by the regex
+/// anyway. Accepted recall trade-off mirrors [`is_code_expression_value`]:
+/// an opaque value shaped exactly like a balanced generic type passes.
+fn spaced_generic_value<'haystack>(
+    haystack: &'haystack str,
+    value: &regex::Match<'haystack>,
+) -> Option<&'haystack str> {
+    if !value.as_str().contains('<') {
+        return None;
+    }
+    let tail = haystack.get(value.start()..)?;
+    let mut depth = 0i32;
+    let mut close_end = None;
+    for (index, character) in tail.char_indices().take(512) {
+        match character {
+            '<' => depth += 1,
+            '>' => {
+                depth -= 1;
+                if depth == 0 {
+                    close_end = Some(index + character.len_utf8());
+                    break;
+                }
+                if depth < 0 {
+                    break;
+                }
+            }
+            '\n' if depth == 0 => break,
+            _ => {}
+        }
+    }
+    let close_end = close_end?;
+    let mut end = close_end;
+    for character in tail.get(close_end..)?.chars() {
+        if matches!(character, ',' | ';' | '?') {
+            end += character.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let extended = tail.get(..end)?;
+    (extended.len() > value.as_str().len()).then_some(extended)
 }
 
 /// Maximum serialized size of a provider diagnostic after redaction.
@@ -289,17 +358,25 @@ pub fn join_sanitized_truncated(items: &[String], max_items: usize, max_item_cha
 /// assert_eq!(output, "Found key: [REDACTED_SECRET]");
 /// ```
 pub fn redact_secrets(input: String) -> String {
-    let r1 = OPENAI_KEY_REGEX.replace_all(&input, "[REDACTED_SECRET]");
-    let r2 = AWS_ACCESS_KEY_ID_REGEX.replace_all(&r1, "[REDACTED_SECRET]");
-    let r2 = GOOGLE_API_KEY_REGEX.replace_all(&r2, "[REDACTED_SECRET]");
-    let r3 = GITHUB_APP_TOKEN_REGEX.replace_all(&r2, "[REDACTED_SECRET]");
-    let r4 = GITHUB_TOKEN_REGEX.replace_all(&r3, "[REDACTED_SECRET]");
-    let r5 = BEARER_TOKEN_REGEX.replace_all(&r4, "Bearer [REDACTED_SECRET]");
-    let r6 = SECRET_ASSIGNMENT_REGEX.replace_all(&r5, |caps: &regex::Captures| {
-        if !caps[3].is_empty() || !is_code_expression_value(&caps[4]) {
-            format!("{}{}{}[REDACTED_SECRET]", &caps[1], &caps[2], &caps[3])
-        } else {
+    let r1 = OPENAI_KEY_REGEX.replace_all(&input, REDACTED_SECRET_MARKER);
+    let r2 = AWS_ACCESS_KEY_ID_REGEX.replace_all(&r1, REDACTED_SECRET_MARKER);
+    let r2 = GOOGLE_API_KEY_REGEX.replace_all(&r2, REDACTED_SECRET_MARKER);
+    let r3 = GITHUB_APP_TOKEN_REGEX.replace_all(&r2, REDACTED_SECRET_MARKER);
+    let r4 = GITHUB_TOKEN_REGEX.replace_all(&r3, REDACTED_SECRET_MARKER);
+    let bearer_replacement = format!("Bearer {REDACTED_SECRET_MARKER}");
+    let r5 = BEARER_TOKEN_REGEX.replace_all(&r4, bearer_replacement.as_str());
+    let haystack: &str = &r5;
+    let r6 = SECRET_ASSIGNMENT_REGEX.replace_all(haystack, |caps: &regex::Captures| {
+        let spared = caps[3].is_empty()
+            && (is_code_expression_value(&caps[4])
+                || caps
+                    .get(4)
+                    .and_then(|value| spaced_generic_value(haystack, &value))
+                    .is_some_and(is_code_expression_value));
+        if spared {
             caps[0].to_string()
+        } else {
+            format!("{}{}{}{}", &caps[1], &caps[2], &caps[3], REDACTED_SECRET_MARKER)
         }
     });
     // `into_owned` clones only when the final result is `Borrowed` (no regex
