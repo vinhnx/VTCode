@@ -547,3 +547,20 @@ MCP forwarding is declined, not pending. A forwarded stdio server would be launc
 Code's per-server sandbox overrides, tool policy and workspace-trust gate. A forwarded HTTP server would need VT Code
 to pass OAuth or `api_key_env` credentials to the agent, which the no-token-handling rule forbids. Users configure MCP
 in the vendor CLI instead.
+
+## 16. Follow-ups (2026-12-10)
+
+In priority order:
+
+1. **`gemini-cli` real smoke test.** The preset and fs proxy are built; run ask, REPL, a permission prompt, fs
+   read/write and resume against `gemini` 0.73.0 once the user has signed in, then mark it Done in §15.
+2. **Session event log.** Host events reach the TUI and Desktop but not the session event log. Add a public wrapper
+   over the persistent `HarnessEventEmitter` path and route the host painter through it.
+3. **`vtcode exec` / `--auto`.** `exec` maps onto the `ask` path plus JSON output. `--auto` needs a decision first:
+   permissions belong to the vendor agent and VT Code never auto-approves them.
+4. **TUI Ctrl+C regression.** Add a PTY test that presses Ctrl+C during a turn and checks that one press cancels
+   rather than abandons the turn.
+5. **Remaining presets.** `claude-code`, `pi`, `codex-acp`: each needs its adapter installed (ask first); Pi is below
+   the 0.99 floor.
+6. **Native steering and elicitation.** Steering only for presets whose wire shape the spike proved; elicitation is
+   declined until it is rendered.
