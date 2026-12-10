@@ -91,6 +91,31 @@ class AuditSessionTests(unittest.TestCase):
         wait_lines = [f["line"] for f in data["failures"] if f["tool"] == "write_stdin"]
         self.assertEqual(pairs, [[data["failures"][0]["line"], wait_lines[0]]])
 
+    def test_tool_outcome_rates_join_outputs_by_call_id(self):
+        # A small tool failing every call must not hide inside the
+        # session-wide average: rates are per tool, joined by call_id.
+        data = self.analyze(
+            [
+                line("item.started", invocation("e1", "exec_command", {"cmd": "false"})),
+                line("item.completed", output("e1", "failed", "boom")),
+                line("item.started", invocation("e2", "exec_command", {"cmd": "true"})),
+                line("item.completed", output("e2", "completed", "ok")),
+                line("item.started", invocation("t1", "task_tracker", {"action": "create"})),
+                line("item.completed", output("t1", "failed", "missing items")),
+                line("item.started", invocation("t2", "task_tracker", {"action": "create"})),
+                line("item.completed", output("t2", "failed", "missing items again")),
+            ]
+        )
+        self.assertEqual(
+            data["tool_outcomes"],
+            {"exec_command": {"failed": 1, "completed": 1}, "task_tracker": {"failed": 2}},
+        )
+        report = module.format_report(data)
+        self.assertIn("task_tracker: completed=2 failed=2 rate=100.0%", report)
+        self.assertIn("exec_command: completed=2 failed=1 rate=50.0%", report)
+        # Most failures sorts first (anchor on the indented outcome lines).
+        self.assertLess(report.index("\n  task_tracker:"), report.index("\n  exec_command:"))
+
     def test_redacted_invocation_arguments_are_flagged_not_empty(self):
         data = self.analyze(
             [

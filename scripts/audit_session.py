@@ -18,6 +18,9 @@ Event-shape knowledge encoded here (do not re-derive per audit):
   exec_command row and a write_stdin wait row with byte-identical output.
   Byte-identical {exec_command, write_stdin} groups are flagged so they are
   counted once; same-error repeats (e.g. two cap trips) are not merged.
+- Per-tool outcome rates join every completed output to its invocation by
+  call_id, so a 33% failure rate on one small tool is not hidden inside a
+  benign session-wide average (raw rows; the logical total merges waits).
 - Invocations with missing arguments are harness-redacted retries, not
   empty calls; their outputs carry the real error.
 
@@ -119,6 +122,7 @@ def analyze_session(session: Path) -> dict:
     diag_codes = Counter()
     diag_sev = Counter()
     output_statuses: Counter[str] = Counter()
+    tool_outcomes: dict[str, Counter] = defaultdict(Counter)
     failures: list[dict] = []
     turn_rows: list[dict] = []
     prompts: list[dict] = []
@@ -165,6 +169,7 @@ def analyze_session(session: Path) -> dict:
                     call_id = item.get("call_id", "?")
                     status = item.get("status", "?")
                     output_statuses[status] += 1
+                    tool_outcomes[invocations.get(call_id, {}).get("tool", "?")][status] += 1
                     if status == "failed":
                         invocation = invocations.get(call_id, {})
                         failures.append(
@@ -247,6 +252,7 @@ def analyze_session(session: Path) -> dict:
         "diag_codes": diag_codes.most_common(),
         "diag_sev": diag_sev.most_common(),
         "output_statuses": dict(output_statuses),
+        "tool_outcomes": {tool: dict(counts) for tool, counts in tool_outcomes.items()},
         "failures": failures,
         "double_reports": double_reports,
         "turn_rows": turn_rows,
@@ -318,6 +324,14 @@ def format_report(data: dict) -> str:
     lines.append(f"double-report (exec+wait) groups, count once: {len(data['double_reports'])} {data['double_reports']}")
     logical = len(failures) - sum(len(group) - 1 for group in data["double_reports"])
     lines.append(f"logical failures (rows minus duplicates): {logical}")
+    outcomes = data.get("tool_outcomes", {})
+    if outcomes:
+        lines.append("tool outcomes (raw completed rows; logical total above merges exec+wait double-reports):")
+        for tool, counts in sorted(outcomes.items(), key=lambda item: (-item[1].get("failed", 0), item[0])):
+            completed = sum(counts.values())
+            failed = counts.get("failed", 0)
+            rate = f"{failed / completed:.1%}" if completed else "?"
+            lines.append(f"  {tool}: completed={completed} failed={failed} rate={rate}")
     for failure in failures:
         lines.append(f"L{failure['line']} tool={failure['tool']} inv=L{failure['inv_line']}")
         lines.append(f"  args: {failure['args']}")
