@@ -371,9 +371,11 @@ for package_name in sorted(changed_packages):
 	# false` in the dev profile) is active: sccache rejects `-C incremental`,
 	# so forcing `CARGO_INCREMENTAL=1` makes `check-dev.sh --test` fail for
 	# sccache users. The helper checks both supported wrapper env vars.
-	local nextest_env=()
+	# Snapshot baselines are committed fixtures: test modes fail on drift
+	# and never bless, even if the dev shell exports INSTA_UPDATE=always.
+	local nextest_env=(INSTA_UPDATE=no)
 	if ! uses_sccache_wrapper; then
-		nextest_env=(CARGO_INCREMENTAL=1)
+		nextest_env+=(CARGO_INCREMENTAL=1)
 	fi
 	local nextest_verbosity=()
 	if [ "$QUIET" = true ]; then

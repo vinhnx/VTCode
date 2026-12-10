@@ -47,6 +47,63 @@ fn settle_fade_animations(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_millis(250));
 }
 
+/// Snapshot observed elements (path, role, label, value, rounded bounds,
+/// visibility, and state flags) against a named, committed `.snap` file in
+/// `view/tests/snapshots/`. Labels are accessibility names, not rendered
+/// text, so pair this layout oracle with interaction assertions. Adapted
+/// from openai/codex `assert_chatwidget_snapshot!`
+/// (`codex-rs/tui/src/chatwidget/tests.rs` @ 817abdd01dd3, Apache-2.0):
+/// explicit names in a fixed snapshot directory.
+pub(super) fn assert_element_snapshot(name: &str, elements: &[gpui_kit::test::ElementSnapshot]) {
+    let dump = elements
+        .iter()
+        .map(|element| {
+            let bounds = element.bounds();
+            // Leaf readable id only: full Debug paths carry entity counters
+            // and code locations that churn on unrelated edits.
+            let leaf_id = element
+                .path()
+                .iter()
+                .rev()
+                .find_map(|segment| {
+                    let rendered = format!("{segment:?}");
+                    let rest = rendered
+                        .strip_prefix("Name(\"")
+                        .or_else(|| rendered.strip_prefix("NamedInteger(\""))?;
+                    let mut parts = rest.split('"');
+                    let name = parts.next()?;
+                    let _closing_quote = parts.next()?;
+                    Some(name.to_string())
+                })
+                .unwrap_or_else(|| "element".to_string());
+            format!(
+                "{leaf_id} role={:?} label={:?} value={:?} bounds=({:.0},{:.0},{:.0},{:.0}) visible={} \
+                 checked={:?} selected={:?} expanded={:?} focused={:?} disabled={:?}",
+                element.role(),
+                element.label(),
+                element.value(),
+                f32::from(bounds.origin.x),
+                f32::from(bounds.origin.y),
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+                element.visible(),
+                element.checked(),
+                element.selected(),
+                element.expanded(),
+                element.focused(),
+                element.disabled(),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut settings = insta::Settings::clone_current();
+    settings.set_prepend_module_to_snapshot(false);
+    settings.set_snapshot_path(concat!(env!("CARGO_MANIFEST_DIR"), "/src/desktop/view/tests/snapshots"));
+    settings.bind(|| {
+        insta::assert_snapshot!(name, dump);
+    });
+}
+
 /// A real 1x1 PNG so the renderer can decode image fixtures and thumbnails.
 const TINY_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,

@@ -14,6 +14,10 @@ set -e
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
+# Snapshot baselines are committed fixtures: verification gates fail on
+# drift and never bless (same rule as check-dev.sh test modes and CI).
+export INSTA_UPDATE=no
+
 # Configuration
 SCRIPT_START=$(date +%s)
 

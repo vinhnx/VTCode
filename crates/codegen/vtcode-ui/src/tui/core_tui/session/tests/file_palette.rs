@@ -72,6 +72,8 @@ fn file_palette_renders_search_field_above_results() {
         .expect("file group should render");
 
     assert!(search_index < item_index);
+    // Layout oracle: the exact frame text, not just field-above-result order.
+    assert_frame_snapshot!("file_palette_frame", lines.join("\n"));
 }
 
 #[test]

@@ -1,0 +1,10 @@
+---
+source: crates/codegen/vtcode-desktop/src/desktop/view/tests/mod.rs
+expression: dump
+---
+command role=None label=None value=None bounds=(360,90,560,138) visible=false checked=None selected=None expanded=None focused=Some(true) disabled=None
+input role=None label=None value=None bounds=(373,91,534,32) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+input-state role=Some(TextInput) label=Some("Search changed files…") value=Some("b.rs") bounds=(393,91,514,32) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+index-path(0,1,0) role=Some(ListBoxOption) label=Some("b.rs") value=None bounds=(365,160,550,64) visible=true checked=None selected=Some(true) expanded=None focused=None disabled=None
+palette-label-18799a0ca63fb60d role=Some(Label) label=Some("b.rs · +1 · −1 lines") value=None bounds=(373,166,534,52) visible=true checked=None selected=None expanded=None focused=None disabled=None
+gpui_component::label::Label role=Some(Label) label=None value=Some("b.rs") bounds=(373,170,534,20) visible=true checked=None selected=None expanded=None focused=None disabled=None

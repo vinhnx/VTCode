@@ -273,6 +273,10 @@ pub(crate) fn generate_tool_guidelines_for_profile(
         // command that failed to start, does not count. Applies to Sonnet
         // 5.5 at `low` effort and any route where verification is skipped.
         lines.push("- Run a real check that exercises the change; a syntax-only or failed-to-start check does not count. Install missing deps via the project's package manager, never sudo; if no check can run, say which and why.".to_string());
+        // Layout regressions are invisible to targeted contains assertions:
+        // a committed buffer-text snapshot makes the frame diff reviewable.
+        // Debug dumps and blank frames are not oracles.
+        lines.push("- When you change terminal UI layout, add or update a named, committed `insta` snapshot of the rendered buffer text beside the render test; never snapshot `Debug` output or a blank terminal.".to_string());
         // Tool-latency tail is dominated by full builds (observed p90 ~18s):
         // verify incrementally first. Kept tool-agnostic: fast checks exist
         // in every stack (`cargo check`, `tsc --noEmit`, `pytest --collect-only`).

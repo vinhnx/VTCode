@@ -120,6 +120,7 @@ Use a skill only when the user names it or the task clearly matches. Load detail
 - For long-lived commands, start them in the background rather than blocking a turn.
 - Run verifiers standalone with a small `max_output_tokens`. Pure `head`/`tail` tails run standalone; static read-only filtering pipelines use fail-closed `pipefail`. Only terminal exit 0 clears verification; dynamic syntax, mutating tails, `;`, and `||` do not qualify. Recheck after `--fix`.
 - Run a real check that exercises the change; a syntax-only or failed-to-start check does not count. Install missing deps via the project's package manager, never sudo; if no check can run, say which and why.
+- When you change terminal UI layout, add or update a named, committed `insta` snapshot of the rendered buffer text beside the render test; never snapshot `Debug` output or a blank terminal.
 - Run fast checks before full builds.
 - `code_search` queries are literal and smart-case; `|` separates alternatives. On a truncated or unavailable result, change the query instead of retrying it. Do not JSON-encode arrays or integers as strings. Use `exec_command` or a skill for syntax patterns.
 - Build and Auto share tools and safety gates; Auto changes confirmation behavior only after explicit approval or full-auto policy.

@@ -1,0 +1,20 @@
+---
+source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/helpers.rs
+expression: "lines.join(\"\\n\")"
+---
+> VT Code (VERSION)
+
+
+
+
+
+
+
+
+
+
+
+Search prompts · everywhere
+↑/↓ to nav · Enter to use · Esc to cancel · Ctrl+S to scope
+> gi
+┃ git status · just now

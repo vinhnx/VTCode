@@ -133,6 +133,8 @@ fn history_picker_renders_search_field_above_results() {
         .expect("history match should render");
 
     assert!(search_index < item_index);
+    // Layout oracle: the exact frame text, not just field-above-result order.
+    assert_frame_snapshot!("history_picker_frame", lines.join("\n"));
 }
 
 #[test]

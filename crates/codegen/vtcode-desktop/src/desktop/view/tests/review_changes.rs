@@ -682,6 +682,7 @@ fn working_tree_review_searches_changed_files_without_closing_the_review(cx: &mu
         window.render_frame(cx);
         let target_action = super::super::PaletteAction::SelectWorkspaceReviewFile("b.rs".into());
         assert!(window.try_find(palette_action_id(&target_action)).is_some());
+        assert_element_snapshot("command_palette_review_files", &window.within("command-palette").elements());
 
         window.within("command-palette").press("escape", cx);
         window.render_frame(cx);

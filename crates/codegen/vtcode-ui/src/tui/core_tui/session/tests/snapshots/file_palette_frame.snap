@@ -1,0 +1,22 @@
+---
+source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/helpers.rs
+expression: "lines.join(\"\\n\")"
+---
+> VT Code (VERSION)
+
+
+
+
+
+
+
+
+ @src
+
+
+Files
+↑↓ Navigate · Enter select · ← up · Type to refine · Esc close
+> src
+────────────────────────────────────────────────────────────────────────────────────────────────────
+┃    src/lib.rs
+     src/main.rs

@@ -565,6 +565,34 @@ assert!(result.is_ok());
 assert!(error_msg.contains("expected text"));
 ```
 
+### Snapshot Tests (insta)
+
+Use a named, committed snapshot when a change can shift rendered layout — spacing, borders, ordering,
+overflow — in ways targeted `contains` assertions cannot see: terminal palettes, modals, headers, and
+transcript frames. Snapshot the rendered buffer text from the test backend (in `vtcode-ui` session tests,
+the `assert_frame_snapshot!` macro in `session/tests/helpers.rs` — named form commits a `.snap` file,
+inline form `assert_frame_snapshot!(text, @"...")` suits small frames; both redact the header version).
+Keep targeted assertions as the oracle for state, interaction, and colors. Adapted from openai/codex
+`assert_chatwidget_snapshot!` (`codex-rs/tui/src/chatwidget/tests.rs` @ 817abdd01dd3, Apache-2.0):
+explicit names, a fixed snapshot directory, committed `.snap` files, and `INSTA_UPDATE=no` in CI.
+
+Never snapshot `Debug` output, a blank terminal, or whole frames for logic-only changes. Redact unstable
+values (timestamps, temp paths) with insta filters instead of accepting churn.
+
+Bless explicitly, then review the diff like code:
+
+```bash
+INSTA_UPDATE=always cargo nextest run --locked -p vtcode-ui -E 'test(renders_search_field_above_results)'
+git diff -- '*.snap'
+```
+
+Commit the `.snap` files with the test change. `check-dev.sh` test modes, `check.sh`, and CI run with
+`INSTA_UPDATE=no`, so drift fails verification and never rewrites a baseline. Tool-schema baselines use
+their own bless mode (`VTCODE_BLESS_TOOL_SNAPSHOTS=1`; see `tests/README.md`). Desktop (GPUI) tests
+snapshot Kit-registered element queries instead of pixels (`assert_element_snapshot` in
+`desktop/view/tests/mod.rs`); GPUI has no text-buffer snapshot target, and renderer pixel goldens stay
+out of scope until a capture spike proves cross-machine determinism.
+
 ### Test Isolation
 
 ```rust

@@ -455,6 +455,37 @@ pub(crate) fn rendered_app_session_lines(session: &mut AppSession, rows: u16) ->
         .collect()
 }
 
+/// Settings shared by `assert_frame_snapshot!`: fixed snapshot directory,
+/// no module-path prefix in file names, header version redacted so a
+/// release bump does not churn every frame.
+pub(crate) fn frame_snapshot_settings() -> insta::Settings {
+    let mut settings = insta::Settings::clone_current();
+    settings.set_prepend_module_to_snapshot(false);
+    settings.set_snapshot_path(concat!(env!("CARGO_MANIFEST_DIR"), "/src/tui/core_tui/session/tests/snapshots"));
+    settings.add_filter(r"VT Code \([^)]*\)", "VT Code (VERSION)");
+    settings
+}
+
+/// Assert rendered frame text against a snapshot. Named arm commits a
+/// reviewable `.snap` file in `session/tests/snapshots/`; inline arm suits
+/// small frames. Adapted from openai/codex `assert_chatwidget_snapshot!`
+/// (`codex-rs/tui/src/chatwidget/tests.rs` @ 817abdd01dd3, Apache-2.0);
+/// the inline arm follows insta's `(value, @literal)` form, which takes no
+/// explicit snapshot name.
+macro_rules! assert_frame_snapshot {
+    ($name:expr, $value:expr $(,)?) => {{
+        $crate::tui::core_tui::session::tests::helpers::frame_snapshot_settings().bind(|| {
+            ::insta::assert_snapshot!($name, $value);
+        });
+    }};
+    ($value:expr, @$snapshot:literal $(,)?) => {{
+        $crate::tui::core_tui::session::tests::helpers::frame_snapshot_settings().bind(|| {
+            ::insta::assert_snapshot!($value, @$snapshot);
+        });
+    }};
+}
+pub(crate) use assert_frame_snapshot;
+
 pub(crate) fn is_horizontal_rule(line: &str) -> bool {
     let glyph = ui::INLINE_BLOCK_HORIZONTAL.chars().next().expect("horizontal rule glyph");
     !line.is_empty() && line.chars().all(|ch| ch == glyph)

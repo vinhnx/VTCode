@@ -1,0 +1,19 @@
+---
+source: crates/codegen/vtcode-desktop/src/desktop/view/tests/mod.rs
+expression: dump
+---
+message-composer role=Some(Group) label=Some("Message composer") value=None bounds=(40,682,392,182) visible=true checked=None selected=None expanded=None focused=None disabled=None
+input-state role=Some(MultilineTextInput) label=Some("Message to VT Code") value=Some("") bounds=(30,690,402,100) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+input role=None label=None value=None bounds=(30,690,402,100) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+composer-actions role=None label=None value=None bounds=(40,790,392,70) visible=true checked=None selected=None expanded=None focused=None disabled=None
+attach-files role=Some(Button) label=Some("Attach files") value=None bounds=(40,796,24,24) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+composer-secondary-options role=None label=None value=None bounds=(40,796,261,24) visible=false checked=None selected=None expanded=None focused=None disabled=None
+composer-policy role=Some(Button) label=Some("Execution policy: Permissions unavailable") value=None bounds=(68,796,103,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-mode role=Some(Button) label=Some("Agent mode: Loading…") value=None bounds=(175,796,102,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-expand role=Some(Button) label=Some("Expand composer") value=None bounds=(281,798,20,20) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+composer-policy-label role=None label=None value=None bounds=(94,799,51,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+composer-mode-label role=None label=None value=None bounds=(183,799,68,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+send-prompt role=Some(Button) label=Some("Send message") value=None bounds=(310,828,32,32) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+pick-model role=Some(Button) label=Some("Choose a model") value=None bounds=(40,832,152,24) visible=false checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-effort role=Some(Button) label=Some("Reasoning effort: Loading…") value=None bounds=(200,832,102,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-effort-label role=None label=None value=None bounds=(208,835,68,18) visible=true checked=None selected=None expanded=None focused=None disabled=None

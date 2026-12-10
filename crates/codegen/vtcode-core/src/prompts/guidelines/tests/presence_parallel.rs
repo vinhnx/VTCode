@@ -87,6 +87,8 @@ fn test_tool_preference_guidance() {
     assert!(guidelines.contains("Prefer `code_search` over `rg`/`grep` for code"));
     // Latency steering: fast checks before full builds (tool-agnostic).
     assert!(guidelines.contains("Run fast checks before full builds"));
+    // Layout steering: terminal UI changes need a committed buffer-text snapshot.
+    assert!(guidelines.contains("snapshot of the rendered buffer text"));
     // Completion-as-checkpoint guidance lives in the operating profiles;
     // the guidelines section no longer repeats it.
     assert!(!guidelines.contains("Completion is a checkpoint"));

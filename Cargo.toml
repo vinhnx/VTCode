@@ -102,6 +102,7 @@ uuid = "1.23.2"
 ignore = "0.4"
 ring = "0.17"
 pretty_assertions = "1.4"
+insta = "1.46.3"
 proc-macro2 = "1"
 quote = "1"
 syn = "3"
@@ -691,7 +692,7 @@ rand = { workspace = true }
 regex = { workspace = true }
 assert_cmd = "2.1"
 predicates = "3.1"
-insta = "1.39"
+insta = { workspace = true }
 serial_test = { workspace = true }
 fs2 = { workspace = true }
 

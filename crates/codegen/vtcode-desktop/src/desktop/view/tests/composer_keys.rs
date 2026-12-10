@@ -520,6 +520,7 @@ fn composer_stays_true_borderless_in_both_focus_states(cx: &mut TestAppContext) 
                 .is_focused(window)
         );
         assert_composer_geometry(window);
+        assert_element_snapshot("composer_frame_unfocused", &window.within("message-composer-frame").elements());
         // Focused side: geometry must not move.
         view.update(cx, |view, cx| view.activate_composer(window, cx));
         window.render_frame(cx);
@@ -532,6 +533,7 @@ fn composer_stays_true_borderless_in_both_focus_states(cx: &mut TestAppContext) 
                 .is_focused(window)
         );
         assert_composer_geometry(window);
+        assert_element_snapshot("composer_frame_focused", &window.within("message-composer-frame").elements());
     })
     .unwrap();
 }

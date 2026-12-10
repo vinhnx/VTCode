@@ -33,6 +33,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Snapshot baselines are committed fixtures: CI fails on drift, never rewrites them.
+  INSTA_UPDATE: "no"
 
 jobs:
   fast-gates:
