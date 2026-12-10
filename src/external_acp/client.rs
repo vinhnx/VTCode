@@ -14,6 +14,7 @@ use agent_client_protocol::v1::schema::{
     AGENT_METHOD_NAMES, AgentCapabilities, AuthMethod, CancelNotification, CloseSessionRequest, ContentBlock,
     Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest, LoadSessionResponse, McpServer,
     NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse, ResumeSessionRequest, ResumeSessionResponse,
+    SessionConfigId, SessionConfigOptionValue, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
@@ -136,6 +137,21 @@ impl ExternalAcpClient {
         let response = self.call(AGENT_METHOD_NAMES.session_load, &request, None).await;
         self.connection.barrier().await;
         response
+    }
+
+    /// Set one session config option (for example the model selector).
+    /// The caller gates on the agent advertising the option in the
+    /// session's `configOptions`; there is no separate capability flag.
+    pub(crate) async fn set_config_option(
+        &self,
+        session_id: &str,
+        config_id: SessionConfigId,
+        value: SessionConfigOptionValue,
+        deadline: Duration,
+    ) -> Result<SetSessionConfigOptionResponse> {
+        let request = SetSessionConfigOptionRequest::new(session_id.to_string(), config_id, value);
+        self.call(AGENT_METHOD_NAMES.session_set_config_option, &request, Some(deadline))
+            .await
     }
 
     pub(crate) async fn close_session(&self, session_id: &str, deadline: Duration) -> Result<()> {

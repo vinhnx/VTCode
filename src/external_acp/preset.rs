@@ -17,12 +17,20 @@ use vtcode_commons::provider::ExternalAcpPresetId;
 /// mode. Do not add presets, entry points, or client-rendered surfaces
 /// (elicitation, `fs/*`, `terminal/*`). Flipping a preset to `Supported`
 /// requires a real-binary turn pass, a per-preset legal audit (plan §2.7),
-/// the gated-presets test update, and an explicit user decision.
+/// the gated-presets test update, and an explicit user decision. Flipping
+/// one back to `Deferred` reactivates every refusal path (launch, picker,
+/// Desktop) from this one field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PresetStatus {
     /// The preset passed its spike/smoke gate and can run.
     Supported,
     /// The preset is known but blocked; the reason is shown to the user.
+    /// No preset is deferred today (all three passed their gates on
+    /// 2026-12-10); the variant stays so re-gating needs no new machinery.
+    #[allow(
+        dead_code,
+        reason = "gate variant retained so re-gating a preset reactivates every refusal path"
+    )]
     Deferred { reason: &'static str },
 }
 
@@ -140,6 +148,11 @@ const COPILOT_CLI: PresetSpec = PresetSpec {
     status: PresetStatus::Supported,
 };
 
+// The supported adapter is `@agentclientprotocol/codex-acp` (binary
+// `codex-acp`, Apache-2.0); the older `@zed-industries/codex-acp` 0.16.0
+// fails `session/prompt` (rpc -32603) against current Codex. The model is
+// chosen through the agent's `model` session config option, applied by
+// the runtime after session creation, so there is no spawn-time model flag.
 const CODEX_ACP: PresetSpec = PresetSpec {
     id: ExternalAcpPresetId::CodexAcp,
     display_name: "Codex (ACP adapter)",
@@ -152,9 +165,7 @@ const CODEX_ACP: PresetSpec = PresetSpec {
     env_passthrough: &["CODEX_PATH", "CODEX_HOME"],
     env_passthrough_prefixes: &[],
     login_hint: "run `codex login`",
-    status: PresetStatus::Deferred {
-        reason: "the codex-acp preset's adapter (`codex-acp` 0.16.0) fails `session/prompt` with rpc -32603 against `codex` 0.174.0",
-    },
+    status: PresetStatus::Supported,
 };
 
 impl PresetSpec {

@@ -11,6 +11,10 @@ Environment switches (all optional):
 - FAKE_ACP_PROTOCOL_VERSION: protocol version to answer `initialize` with.
 - FAKE_ACP_CAPS: comma list of `resume` and/or `load` to advertise.
 - FAKE_ACP_REQUIRE_AUTH=1: `session/new` fails with -32000 (auth required).
+- FAKE_ACP_MODEL_OPTION=1: `session/new` advertises a `model` select config
+  option (current `fake-default`); `session/set_config_option` records
+  `<configId>=<value>` to FAKE_ACP_APPLIED_MODEL_FILE and echoes the option
+  with the new current value.
 - FAKE_ACP_TAIL_CHUNKS=N: end the turn with N one-character chunks written in
   the same stdout write as the prompt reply, racing the reply past them.
 - FAKE_ACP_IGNORE_CANCEL=1: after the permission answer, never finish the
@@ -42,6 +46,20 @@ def send(message):
     with lock:
         sys.stdout.write(json.dumps(message) + "\n")
         sys.stdout.flush()
+
+
+def model_option(current):
+    return {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": current,
+        "options": [
+            {"value": "fake-default", "name": "Default"},
+            {"value": "fake-model", "name": "Fake Model"},
+        ],
+    }
 
 
 def update(session_id, body):
@@ -165,7 +183,19 @@ def handle(message):
         if os.environ.get("FAKE_ACP_REQUIRE_AUTH") == "1":
             send({"id": request_id, "error": {"code": -32000, "message": "Authentication required"}})
         else:
-            send({"id": request_id, "result": {"sessionId": "fake-session-1"}})
+            result = {"sessionId": "fake-session-1"}
+            if os.environ.get("FAKE_ACP_MODEL_OPTION") == "1":
+                result["configOptions"] = [model_option("fake-default")]
+            send({"id": request_id, "result": result})
+    elif method == "session/set_config_option":
+        value = params.get("value")
+        if isinstance(value, dict):
+            value = value.get("value")
+        config_id = params.get("configId", "")
+        if os.environ.get("FAKE_ACP_APPLIED_MODEL_FILE"):
+            with open(os.environ["FAKE_ACP_APPLIED_MODEL_FILE"], "w") as applied:
+                applied.write(f"{config_id}={value}")
+        send({"id": request_id, "result": {"configOptions": [model_option(str(value))]}})
     elif method in ("session/resume", "session/load"):
         if method == "session/load" and os.environ.get("FAKE_ACP_LOAD_HANG") == "1":
             return

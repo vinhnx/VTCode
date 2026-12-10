@@ -160,8 +160,8 @@ print(json.dumps({'steps': steps, 'exited': exited, 'code': os.waitstatus_to_exi
 "#;
 
 /// Drives a native (Ollama) TUI in a PTY: open `/model`, search-filter the
-/// deferred Codex preset and confirm the picker refuses it, then filter
-/// Antigravity and confirm the "applies from your next session" selection.
+/// Codex preset and confirm the "applies from your next session" selection,
+/// then filter Antigravity and confirm the same.
 /// Prints a JSON summary; writes the escape-stripped screen stream to the
 /// output path. The picker is a native-session surface: external hosts
 /// treat `/model` as an unknown command by design.
@@ -216,8 +216,9 @@ steps['picker1'] = open_picker()
 os.write(fd, b'codex-acp')
 pump(1)
 steps['filtered-codex'] = pump_until(b'Codex (ACP adapter)', 15)
+mark = len(data)
 os.write(fd, b'\r')
-steps['deferred'] = pump_until(b'is not available yet', 20)
+steps['selected-codex'] = pump_until(b'applies from your next session', 20, mark)
 pump(1)
 steps['picker2'] = open_picker()
 mark = len(data)
@@ -377,12 +378,12 @@ fn external_acp_tui_ctrl_c_cancels_the_turn_without_ending_the_session() {
 }
 
 /// The `/model` picker lists external agents in a real terminal: selecting
-/// the deferred Codex preset refuses with its reason, and selecting
-/// Antigravity confirms it applies from the next session. Driven from a
-/// native Ollama session, which boots with no server and no API key; the
-/// picker is a native-session surface (external hosts reject `/model`).
+/// Codex (ACP adapter) and Antigravity each confirm the preset applies
+/// from the next session. Driven from a native Ollama session, which boots
+/// with no server and no API key; the picker is a native-session surface
+/// (external hosts reject `/model`).
 #[test]
-fn external_acp_model_picker_lists_presets_and_gates_the_deferred_one() {
+fn external_acp_model_picker_lists_presets_and_selects_external_agents() {
     if !python_available() {
         eprintln!("python3 not available, skipping the external ACP picker test");
         return;
@@ -414,7 +415,7 @@ fn external_acp_model_picker_lists_presets_and_gates_the_deferred_one() {
         "boot",
         "picker1",
         "filtered-codex",
-        "deferred",
+        "selected-codex",
         "picker2",
         "filtered-agy",
         "selected",
@@ -424,11 +425,10 @@ fn external_acp_model_picker_lists_presets_and_gates_the_deferred_one() {
     assert_eq!(summary["exited"], true, "/exit ends the session:\n{screen}");
     assert_eq!(summary["code"], 0, "{screen}");
 
-    // The deferred refusal precedes the supported-preset confirmation, and
-    // the refusal carries the gate reason.
+    // Both preset confirmations appear, Codex first (it was filtered and
+    // selected first), each with the next-session wording.
     let position = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("missing {needle:?}:\n{screen}"));
-    let refusal = position("Codex (ACP adapter) is not available yet");
-    let confirmation = position("Selected external agent Antigravity. It applies from your next session");
-    assert!(refusal < confirmation, "refusal before next-session confirmation:\n{screen}");
-    assert!(screen.contains("session/prompt"), "refusal names the failing gate:\n{screen}");
+    let codex_confirmation = position("Selected external agent Codex (ACP adapter). It applies from your next session");
+    let antigravity_confirmation = position("Selected external agent Antigravity. It applies from your next session");
+    assert!(codex_confirmation < antigravity_confirmation, "Codex confirmation first:\n{screen}");
 }

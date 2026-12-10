@@ -20,8 +20,10 @@ pub struct AgentExternalAcpConfig {
     /// present. Repository-controlled configuration cannot set this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<Vec<String>>,
-    /// Model passed at launch to agents that select models by flag (Copilot
-    /// CLI). Unset leaves the agent's own default.
+    /// Model for the agent: passed at launch to agents that select models
+    /// by flag (Copilot CLI), or applied as the session model config option
+    /// to agents that advertise one (Codex ACP). Unset leaves the agent's
+    /// own default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Reasoning effort passed at launch to agents that accept it (Copilot

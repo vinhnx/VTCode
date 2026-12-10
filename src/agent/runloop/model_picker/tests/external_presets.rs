@@ -22,24 +22,23 @@ fn external_preset_selections_respect_the_provider_whitelist() {
     let all = external_preset_selections(&[]);
     assert_eq!(all.len(), ExternalAcpPresetId::ALL.len());
     assert!(selection::external_preset_availability(ExternalAcpPresetId::Antigravity).is_ok());
-    let codex_reason =
-        selection::external_preset_availability(ExternalAcpPresetId::CodexAcp).expect_err("codex-acp is deferred");
-    assert!(codex_reason.contains("session/prompt"), "{codex_reason}");
+    assert!(selection::external_preset_availability(ExternalAcpPresetId::CopilotCli).is_ok());
+    assert!(selection::external_preset_availability(ExternalAcpPresetId::CodexAcp).is_ok());
 }
 
 #[test]
-fn external_preset_pick_branches_on_availability() {
+fn external_preset_picks_return_preset_progress() {
     let (handle, _session) = session_with_channels();
     let mut renderer = AnsiRenderer::with_inline_ui(handle, Default::default());
     let mut picker = base_picker_state("openai", "gpt-5.6-sol");
 
-    let deferred =
+    let codex =
         picker.process_model_selection(&mut renderer, selection_from_external_preset(ExternalAcpPresetId::CodexAcp));
-    assert!(matches!(deferred, Ok(ModelPickerProgress::Cancelled)));
+    assert!(matches!(codex, Ok(ModelPickerProgress::ExternalPreset(ExternalAcpPresetId::CodexAcp))));
 
-    let supported =
+    let antigravity =
         picker.process_model_selection(&mut renderer, selection_from_external_preset(ExternalAcpPresetId::Antigravity));
-    assert!(matches!(supported, Ok(ModelPickerProgress::ExternalPreset(ExternalAcpPresetId::Antigravity))));
+    assert!(matches!(antigravity, Ok(ModelPickerProgress::ExternalPreset(ExternalAcpPresetId::Antigravity))));
 }
 
 #[tokio::test]
@@ -114,7 +113,8 @@ fn step_one_inline_lists_external_presets_after_native_models() {
             .to_string()
     };
     assert!(detail_of(external[0]).contains("next session"), "{}", detail_of(external[0]));
-    assert!(detail_of(external[2]).contains("Not available yet"), "{}", detail_of(external[2]));
+    assert!(detail_of(external[2]).contains("next session"), "{}", detail_of(external[2]));
+    assert!(!detail_of(external[2]).contains("Not available yet"), "{}", detail_of(external[2]));
 
     let last_native = items
         .iter()

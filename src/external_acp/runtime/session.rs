@@ -5,8 +5,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_client_protocol::v1::schema::{AuthMethod, SessionConfigOption, SessionModeState};
-use anyhow::{Result, anyhow, bail};
+use agent_client_protocol::v1::schema::{
+    AuthMethod, SessionConfigId, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigOptionValue, SessionModeState,
+};
+use anyhow::{Context, Result, anyhow, bail};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use vtcode_commons::sanitizer::sanitize_terminal_text;
@@ -52,6 +55,9 @@ pub(super) struct AgentSession {
     /// Notes for the user about how the agent was launched (for example an
     /// unavailable sandbox). The caller shows them on its own surface.
     pub(super) launch_notices: Vec<String>,
+    /// Configured model (`agent.external_acp.model`), applied through the
+    /// agent's model session config option when it advertises one.
+    configured_model: Option<String>,
     _router: RouterTask,
 }
 
@@ -75,6 +81,8 @@ pub(super) struct LaunchPlan {
     pub(super) deadline: Duration,
     /// Shown before launch when the requested sandbox cannot be applied.
     pub(super) sandbox_notice: Option<String>,
+    /// Trimmed configured model, when the user set one.
+    pub(super) configured_model: Option<String>,
 }
 
 impl LaunchPlan {
@@ -120,6 +128,12 @@ impl LaunchPlan {
             env,
             deadline: Duration::from_secs(settings.startup_timeout_secs.max(1)),
             sandbox_notice: preset.sandbox_notice(settings.sandbox),
+            configured_model: settings
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .map(ToString::to_string),
         })
     }
 }
@@ -133,6 +147,25 @@ fn validate_env_entry(name: &str, value: &str) -> Result<()> {
         bail!("`agent.external_acp.env.{name}` contains a NUL byte");
     }
     Ok(())
+}
+
+/// The model selector that must change to reach `configured`, if any: a
+/// select option categorized as model (or with id `model`) whose current
+/// value differs from the configured model.
+pub(super) fn model_option_to_apply(options: &[SessionConfigOption], configured: &str) -> Option<SessionConfigId> {
+    options.iter().find_map(|option| {
+        let is_model_selector =
+            matches!(option.category, Some(SessionConfigOptionCategory::Model)) || option.id.0.as_ref() == "model";
+        if !is_model_selector {
+            return None;
+        }
+        match &option.kind {
+            SessionConfigKind::Select(select) if select.current_value.0.as_ref() != configured => {
+                Some(option.id.clone())
+            }
+            _ => None,
+        }
+    })
 }
 
 impl AgentSession {
@@ -168,6 +201,7 @@ impl AgentSession {
             origin: SessionOrigin::New,
             deadline: plan.deadline,
             launch_notices: plan.sandbox_notice.into_iter().collect(),
+            configured_model: plan.configured_model,
             _router: router,
         })
     }
@@ -197,6 +231,8 @@ impl AgentSession {
             .map_err(|error| explain_agent_error(preset, &self.client.agent().auth_methods, error))?;
         self.session_id = response.session_id.to_string();
         self.handler.set_active_session(&self.session_id);
+        self.apply_configured_model(&self.session_id.clone(), response.config_options.as_deref())
+            .await?;
         self.seed(response.modes, response.config_options);
         self.origin = match restore_failure {
             Some(reason) => SessionOrigin::Replaced { reason },
@@ -209,6 +245,8 @@ impl AgentSession {
         self.handler.set_active_session(session_id);
         let resume_error = match self.client.resume_session(session_id, roots, self.deadline).await {
             Ok(response) => {
+                self.apply_configured_model(session_id, response.config_options.as_deref())
+                    .await?;
                 self.seed(response.modes, response.config_options);
                 return Ok(SessionOrigin::Resumed);
             }
@@ -223,6 +261,8 @@ impl AgentSession {
         self.handler.set_suppress_transcript(false);
         match loaded {
             Ok(response) => {
+                self.apply_configured_model(session_id, response.config_options.as_deref())
+                    .await?;
                 self.seed(response.modes, response.config_options);
                 Ok(SessionOrigin::Loaded)
             }
@@ -244,6 +284,31 @@ impl AgentSession {
     fn seed(&self, modes: Option<SessionModeState>, config_options: Option<Vec<SessionConfigOption>>) {
         let current_mode = modes.map(|modes| modes.current_mode_id.to_string());
         self.handler.seed_session_state(current_mode, config_options);
+    }
+
+    /// Apply the configured model through the agent's model session config
+    /// option, when the agent advertises one whose value differs. A
+    /// rejected configured model fails session opening instead of silently
+    /// running a different model than the user configured.
+    async fn apply_configured_model(&self, session_id: &str, options: Option<&[SessionConfigOption]>) -> Result<()> {
+        let (Some(model), Some(options)) = (self.configured_model.as_deref(), options) else {
+            return Ok(());
+        };
+        let Some(config_id) = model_option_to_apply(options, model) else {
+            return Ok(());
+        };
+        let response = self
+            .client
+            .set_config_option(
+                session_id,
+                config_id,
+                SessionConfigOptionValue::value_id(model.to_string()),
+                self.deadline,
+            )
+            .await
+            .with_context(|| format!("{} rejected configured model `{model}`", self.client.preset().display_name))?;
+        self.seed(None, Some(response.config_options));
+        Ok(())
     }
 
     /// Close the session when the agent supports it. Dropping the session

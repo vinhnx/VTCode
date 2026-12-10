@@ -64,19 +64,20 @@ fn model_catalog_lists_external_presets_with_availability() {
         .find(|model| model.provider == "codex-acp" && model.id == "codex-acp")
         .expect("codex-acp preset row");
     assert!(
-        codex_acp.display_name.contains("not available yet"),
-        "deferred presets say so: {}",
+        codex_acp.display_name.contains("external agent"),
+        "supported presets carry the external-agent label: {}",
         codex_acp.display_name
     );
+    assert!(!codex_acp.display_name.contains("not available yet"), "{}", codex_acp.display_name);
     assert!(!codex_acp.current);
 }
 
 #[test]
-fn deferred_preset_selection_is_refused_before_persistence() {
-    let refusal = deferred_external_preset_error("codex-acp").expect("codex-acp is deferred");
-    assert!(refusal.contains("`codex-acp` external agent is not available yet"), "{refusal}");
-    assert!(refusal.contains("session/prompt"), "{refusal}");
+fn supported_and_native_providers_have_no_deferred_refusal() {
+    // No preset is deferred today; the guard reactivates if one is gated.
+    assert_eq!(deferred_external_preset_error("codex-acp"), None);
     assert_eq!(deferred_external_preset_error("antigravity"), None);
+    assert_eq!(deferred_external_preset_error("copilot-cli"), None);
     assert_eq!(deferred_external_preset_error("openai"), None);
 }
 

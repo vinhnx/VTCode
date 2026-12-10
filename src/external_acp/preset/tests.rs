@@ -16,22 +16,25 @@ fn external_acp_every_preset_id_has_a_matching_table_entry() {
 }
 
 #[test]
-fn external_acp_gated_presets_are_supported_and_codex_stays_deferred() {
+fn external_acp_all_presets_are_supported() {
     let supported: Vec<_> = ExternalAcpPresetId::ALL
         .into_iter()
         .filter(|id| PresetSpec::for_id(*id).status == PresetStatus::Supported)
         .collect();
-    assert_eq!(supported, [ExternalAcpPresetId::Antigravity, ExternalAcpPresetId::CopilotCli]);
-    // The Codex adapter fails before the first turn ends (rpc -32603 on
-    // this machine). Claude Code and Pi have no presets: Anthropic bars
-    // subscription OAuth in third-party tools, and scope is AI providers'
-    // own harnesses only (plan §2.7).
     assert_eq!(
-        PresetSpec::for_id(ExternalAcpPresetId::CodexAcp).status,
-        PresetStatus::Deferred {
-            reason: "the codex-acp preset's adapter (`codex-acp` 0.16.0) fails `session/prompt` with rpc -32603 against `codex` 0.174.0"
-        }
+        supported,
+        [
+            ExternalAcpPresetId::Antigravity,
+            ExternalAcpPresetId::CopilotCli,
+            ExternalAcpPresetId::CodexAcp
+        ]
     );
+    // Codex ACP enabled 2026-12-10: `@agentclientprotocol/codex-acp` passes
+    // a real turn with the model chosen via its session config option; the
+    // older `@zed-industries/codex-acp` 0.16.0 fails `session/prompt`.
+    // Claude Code and Pi have no presets: Anthropic bars subscription OAuth
+    // in third-party tools, and scope is AI providers' own harnesses only
+    // (plan §2.7).
 }
 
 #[test]

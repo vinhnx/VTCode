@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{
-    AvailableCommand, PermissionOption, PermissionOptionId, PermissionOptionKind, RequestPermissionRequest, StopReason,
-    ToolCallLocation, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
+    AvailableCommand, PermissionOption, PermissionOptionId, PermissionOptionKind, RequestPermissionRequest,
+    SessionConfigOption, StopReason, ToolCallLocation, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
 };
 use tokio::sync::mpsc;
 use vtcode_commons::provider::ExternalAcpPresetId;
@@ -25,12 +25,12 @@ use vtcode_core::exec::events::{
 use super::console::ConsoleInput;
 use super::handler::{PermissionPrompter, parse_permission_choice, render_permission_prompt};
 use super::render::TranscriptRenderer;
-use super::session::{AgentSession, LaunchPlan, SessionOrigin, explain_agent_error};
+use super::session::{AgentSession, LaunchPlan, SessionOrigin, explain_agent_error, model_option_to_apply};
 use super::turn::{TurnAbandoned, TurnObserver, run_turn, stop_reason_notice};
 use super::{InputAction, classify_input, restorable_session_id, session_is_finished, until_interrupted};
 use crate::external_acp::client::SessionRoots;
 use crate::external_acp::connection::RpcError;
-use crate::external_acp::preset::PresetSpec;
+use crate::external_acp::preset::{PresetSpec, PresetStatus};
 use crate::external_acp::test_support::fixture_path;
 
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -188,14 +188,31 @@ fn env_value<'a>(plan: &'a LaunchPlan, name: &str) -> Option<&'a str> {
 
 #[test]
 fn external_acp_launch_plan_rejects_deferred_presets() {
-    let error = LaunchPlan::resolve(
-        PresetSpec::for_id(ExternalAcpPresetId::CodexAcp),
-        &AgentExternalAcpConfig::default(),
-        Vec::new(),
-    )
-    .err()
-    .expect("deferred preset");
-    assert!(error.to_string().contains("`codex-acp` external agent is not available yet"), "{error}");
+    // No shipped preset is deferred today; a synthetic spec keeps the
+    // refusal path covered if one is gated again.
+    let deferred = PresetSpec {
+        id: ExternalAcpPresetId::CodexAcp,
+        display_name: "Codex (ACP adapter)",
+        default_command: "codex-acp",
+        default_args: &[],
+        sandbox_flag: None,
+        reasoning_effort_flag: None,
+        model_flag: None,
+        http_mcp_isolation_flag: None,
+        env_passthrough: &[],
+        env_passthrough_prefixes: &[],
+        login_hint: "run `codex login`",
+        status: PresetStatus::Deferred { reason: "test gate" },
+    };
+    let error = LaunchPlan::resolve(&deferred, &AgentExternalAcpConfig::default(), Vec::new())
+        .err()
+        .expect("deferred preset");
+    assert!(
+        error
+            .to_string()
+            .contains("`codex-acp` external agent is not available yet: test gate"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -703,4 +720,106 @@ async fn external_acp_runtime_dropping_a_stalled_launch_kills_the_agent() {
         assert!(tokio::time::Instant::now() < deadline, "agent {pid} outlived its dropped launch");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+fn config_option(json: serde_json::Value) -> SessionConfigOption {
+    serde_json::from_value(json).expect("config option")
+}
+
+#[test]
+fn model_option_to_apply_matches_model_select_with_different_value() {
+    let options = vec![config_option(serde_json::json!({
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "gpt-6.2-sol",
+        "options": [
+            {"value": "gpt-6.2-sol", "name": "6.2 Sol"},
+            {"value": "gpt-5.6-luna", "name": "5.6 Luna"}
+        ]
+    }))];
+    let applied = model_option_to_apply(&options, "gpt-5.6-luna").expect("model differs");
+    assert_eq!(applied.0.to_string(), "model");
+}
+
+#[test]
+fn model_option_to_apply_skips_equal_boolean_and_non_model_options() {
+    let already = vec![config_option(serde_json::json!({
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "gpt-5.6-luna",
+        "options": [{"value": "gpt-5.6-luna", "name": "5.6 Luna"}]
+    }))];
+    assert!(model_option_to_apply(&already, "gpt-5.6-luna").is_none(), "already configured");
+
+    let boolean = vec![config_option(serde_json::json!({
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "boolean",
+        "currentValue": true
+    }))];
+    assert!(model_option_to_apply(&boolean, "gpt-5.6-luna").is_none(), "boolean is not a model selector");
+
+    let mode_only = vec![config_option(serde_json::json!({
+        "id": "mode",
+        "name": "Mode",
+        "category": "mode",
+        "type": "select",
+        "currentValue": "agent",
+        "options": [{"value": "agent", "name": "Auto review"}]
+    }))];
+    assert!(model_option_to_apply(&mode_only, "gpt-5.6-luna").is_none(), "no model selector advertised");
+
+    let uncategorized = vec![config_option(serde_json::json!({
+        "id": "model",
+        "name": "Model",
+        "type": "select",
+        "currentValue": "fake-default",
+        "options": [{"value": "fake-model", "name": "Fake Model"}]
+    }))];
+    let applied = model_option_to_apply(&uncategorized, "fake-model").expect("id fallback matches");
+    assert_eq!(applied.0.to_string(), "model");
+}
+
+#[tokio::test]
+async fn configured_model_is_applied_via_session_config_option() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping the model-option test");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let applied_path = scratch.path().join("applied.txt");
+    let applied_value = applied_path.to_string_lossy().into_owned();
+    let env = [
+        ("FAKE_ACP_MODEL_OPTION", "1"),
+        ("FAKE_ACP_APPLIED_MODEL_FILE", applied_value.as_str()),
+    ];
+
+    let mut settings = fake_agent_settings(&env);
+    settings.model = Some("fake-model".into());
+    let parent = std::env::vars_os().filter(|(name, _)| name == "PATH");
+    let plan = LaunchPlan::resolve(antigravity(), &settings, parent).expect("plan");
+    let mut session = AgentSession::launch(antigravity(), plan, workspace(), None)
+        .await
+        .expect("launch");
+    session.open(&roots(), None).await.expect("open applies the configured model");
+    assert_eq!(
+        std::fs::read_to_string(&applied_path).expect("agent recorded the applied option"),
+        "model=fake-model"
+    );
+    drop(session);
+
+    // Without a configured model the agent default stands and nothing is sent.
+    std::fs::remove_file(&applied_path).expect("clear applied record");
+    let parent = std::env::vars_os().filter(|(name, _)| name == "PATH");
+    let plan = LaunchPlan::resolve(antigravity(), &fake_agent_settings(&env), parent).expect("plan");
+    let mut session = AgentSession::launch(antigravity(), plan, workspace(), None)
+        .await
+        .expect("launch");
+    session.open(&roots(), None).await.expect("open without a configured model");
+    assert!(!applied_path.exists(), "no model option is sent without configuration");
 }

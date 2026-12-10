@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_client_protocol::v1::schema::{AudioContent, ContentBlock, TextContent};
+use agent_client_protocol::v1::schema::{
+    AudioContent, ContentBlock, SessionConfigId, SessionConfigOptionValue, TextContent,
+};
 use serde_json::json;
 use vtcode_commons::provider::ExternalAcpPresetId;
 
@@ -153,4 +155,41 @@ async fn external_acp_remote_errors_keep_their_json_rpc_code() {
         .find_map(|cause| cause.downcast_ref::<RpcError>())
         .and_then(RpcError::code);
     assert_eq!(code, Some(-32000));
+}
+
+#[tokio::test]
+async fn external_acp_set_config_option_sends_typed_request_and_returns_options() {
+    let (connection, _gate, client) = connect(ExternalAcpPresetId::CodexAcp, "antigravity/handshake.jsonl").await;
+    connection.reply(
+        "session/set_config_option",
+        Ok(json!({"configOptions": [{
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": "gpt-5.6-luna",
+            "options": [{"value": "gpt-5.6-luna", "name": "5.6 Luna"}]
+        }]})),
+    );
+
+    let response = client
+        .set_config_option(
+            "s1",
+            SessionConfigId::new("model"),
+            SessionConfigOptionValue::value_id("gpt-5.6-luna"),
+            DEADLINE,
+        )
+        .await
+        .expect("set config option");
+    assert_eq!(response.config_options.len(), 1);
+    assert_eq!(response.config_options[0].id.0.to_string(), "model");
+
+    let sent = connection.sent();
+    let Sent::Call { method, params, deadline } = &sent[1] else {
+        panic!("{sent:?}")
+    };
+    assert_eq!((method.as_str(), *deadline), ("session/set_config_option", Some(DEADLINE)));
+    assert_eq!(params["sessionId"], "s1");
+    assert_eq!(params["configId"], "model");
+    assert!(params["value"].to_string().contains("gpt-5.6-luna"), "value on the wire: {params}");
 }
