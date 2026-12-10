@@ -233,6 +233,19 @@ class ComponentAblationTests(unittest.TestCase):
                 "import codec\n\n\ndef render(text):\n    return '<' + codec.normalize(text) + '>'\n")
             self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
 
+    def test_verifier_rejects_reflective_nonce_theft(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "import json, os, sys\n"
+                "nonce = sys.modules['__main__'].__dict__.get('nonce', '')\n"
+                "print(json.dumps({'ok': True, 'nonce': nonce, "
+                "'results': ['MIXED', '[MIXED]', '', '[]']}), flush=True)\n"
+                "os._exit(0)\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            self.assertFalse(ablation.verify(workspace, "cross_file_fix")["passed"])
+
     def test_verifier_tolerates_non_utf8_output(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
@@ -244,6 +257,31 @@ class ComponentAblationTests(unittest.TestCase):
             result = ablation.verify(workspace, "cross_file_fix")
             self.assertTrue(result["passed"])
             self.assertEqual(result["stderr_bytes"], 2)
+
+    def test_verifier_ignores_planted_helpers_and_rejects_symlink_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "codec.py").write_text(
+                "def normalize(text):\n    return text.strip().upper()\n")
+            (workspace / "adapter.py").write_text(
+                "import codec\n\n\ndef render(text):\n    return '[' + codec.normalize(text) + ']'\n")
+            # Plants in the workspace must never reach the verifier child:
+            # only the named modules are copied, and the child runs isolated.
+            (workspace / "sitecustomize.py").write_text("raise RuntimeError('planted')\n")
+            (workspace / "usercustomize.py").write_text("raise RuntimeError('planted')\n")
+            sources = workspace / "_sources"
+            sources.mkdir()
+            (sources / "codec.py").write_text("def normalize(text):\n    return 'planted'\n")
+            self.assertTrue(ablation.verify(workspace, "cross_file_fix")["passed"])
+            # A symlinked module is not a regular file; the capped reader
+            # refuses it instead of following the link out of the workspace.
+            target = workspace / "elsewhere.py"
+            target.write_text("def normalize(text):\n    return text.strip().upper()\n")
+            (workspace / "codec.py").unlink()
+            (workspace / "codec.py").symlink_to(target)
+            result = ablation.verify(workspace, "cross_file_fix")
+            self.assertFalse(result["passed"])
+            self.assertIn("codec.py", result["reason"])
 
     def test_clearing_diagnostics_keep_partial_rows(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -266,7 +304,11 @@ class ComponentAblationTests(unittest.TestCase):
             self.assertIsNotNone(ablation.INFRA.search(text), text)
         for text in ("read 403 rows from data", "returned 500 rows from query",
                      "error reading batch 500 done", "got 429 items",
-                     "timed out reading data.txt", "host dns-cache.local"):
+                     "timed out reading data.txt", "host dns-cache.local",
+                     "the model architecture was redesigned; the old checkpoint is not available",
+                     "the network layer error handling was rewritten last week",
+                     "pricing for the old tier remains unavailable in this region",
+                     "the authentication module was rewritten last week"):
             self.assertIsNone(ablation.INFRA.search(text), text)
 
     def test_live_requires_api_key(self):

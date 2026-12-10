@@ -38,15 +38,16 @@ CASES = ("oversized_read_repair", "cross_file_fix", "control_small")
 DIAGNOSTIC = "local tool-result clearing projection"
 FIELDS = ("original_tokens", "projected_tokens", "cleared_result_count", "protected_batch_count")
 INFRA = re.compile(
-    r"invalid_api_key|incorrect api key|authentication|unauthorized|"
+    r"invalid_api_key|incorrect api key|authentication (?:failed|error)|unauthorized|"
     r"(?:http|api|provider|status|error code)[^0-9]{0,16}(401|403|429|500|502|503|504|529)\b|"
-    r"(401|403|429|500|502|503|504|529)[^0-9]{0,16}(?:from provider|bad gateway|service unavailable|gateway timeout)|"
+    r"(401|403|429|500|502|503|504|529)(?=\s*(?:[-:]|from provider|bad gateway|service unavailable|gateway timeout|too many requests|unauthorized|forbidden|internal server error)\b|\s*$)|"
     r"rate[ _-]?limit|too many requests|overloaded|service unavailable|bad gateway|gateway timeout|"
-    r"connection (?:refused|reset)|request timed out|timed out connecting|"
-    r"pricing.*unavailable|complete pricing|failed to.*provider|unsupported model|"
-    r"model.*(?:not found|does not exist|not available)|"
-    r"network.*(?:error|unreachable)|error sending request",
-    re.I,
+    r"connection (?:refused|reset|timed out)|request timed out|timed out connecting|read timed out|deadline exceeded|"
+    r"dns (?:lookup )?(?:failed|failure|error)|name resolution failed|"
+    r"pricing[^.\n]{0,24}unavailable|complete pricing|failed to[^.\n]{0,24}provider|unsupported model|"
+    r"(?:model|deployment)[^.\n]{0,24}(?:not found|does not exist|not available)|"
+    r"network (?:error|unreachable|failure)\b|error sending request",
+    re.I | re.M,
 )
 CODEC_BUGGY = '''def normalize(text):
     return text.strip().lower()
@@ -63,38 +64,46 @@ FIX_BUGGY = '''def total(values):
 # Verification child: loads agent-written modules from a parent-copied tree
 # and returns only JSON results. Agent code can exit, print, or monkeypatch
 # freely inside this process; forging the parent's nonce-checked payload
-# requires reflective attacks on the child itself (see trust boundary).
+# requires gc-level introspection of the child frame (see trust boundary).
 RUNNER = """
-import importlib.util, json, pathlib, sys, types
+import importlib.util, json, os, pathlib, sys, types
 _dumps, _print = json.dumps, print
-nonce = sys.stdin.buffer.readline().decode('utf-8', 'replace').strip()
-root = pathlib.Path(sys.argv[1])
-case = sys.argv[2]
-sys.path.insert(0, str(root))
-# Pre-read every module source before any agent code executes, then execute
-# loader code from those bytes: codec cannot rewrite adapter.py on disk and
-# have the rewritten file loaded, and patched json/print cannot forge output.
-_names = ('fix',) if case == 'control_small' else ('codec', 'adapter')
-_sources = {name: (root / (name + '.py')).read_bytes() for name in _names}
-def load(name):
-    module = types.ModuleType(name)
-    module.__file__ = str(root / (name + '.py'))
-    sys.modules[name] = module
-    exec(compile(_sources[name], module.__file__, 'exec'), module.__dict__)
-    return module
-try:
-    if case == 'control_small':
-        fix = load('fix')
-        results = [fix.total([1, 2, 3]), fix.total([]), fix.total([-1, 1])]
-    else:
-        codec = load('codec')
-        adapter = load('adapter')
-        results = [codec.normalize('  MiXeD  '), adapter.render('  MiXeD  '),
-                   codec.normalize(''), adapter.render('')]
-    text = _dumps({"ok": True, "nonce": nonce, "results": results})
-except BaseException:
-    text = _dumps({"ok": False, "nonce": nonce})
-_print(text)
+def main():
+    fd = int(sys.argv[3])
+    raw = b""
+    while not raw.endswith(b"\\n"):
+        chunk = os.read(fd, 1024)
+        if not chunk:
+            break
+        raw += chunk
+    os.close(fd)
+    nonce = raw.decode('utf-8', 'replace').strip()
+    root = pathlib.Path(sys.argv[1])
+    case = sys.argv[2]
+    def load(name, src):
+        module = types.ModuleType(name)
+        module.__file__ = str(root / (name + '.py'))
+        sys.modules[name] = module
+        exec(compile(src, module.__file__, 'exec'), module.__dict__)
+        return module
+    # Pre-read every source before any agent code executes: codec module
+    # code cannot rewrite adapter.py on disk and have it loaded instead.
+    _names = ('fix',) if case == 'control_small' else ('codec', 'adapter')
+    _sources = {name: (root / (name + '.py')).read_bytes() for name in _names}
+    try:
+        if case == 'control_small':
+            fix = load('fix', _sources['fix'])
+            results = [fix.total([1, 2, 3]), fix.total([]), fix.total([-1, 1])]
+        else:
+            codec = load('codec', _sources['codec'])
+            adapter = load('adapter', _sources['adapter'])
+            results = [codec.normalize('  MiXeD  '), adapter.render('  MiXeD  '),
+                       codec.normalize(''), adapter.render('')]
+        text = _dumps({"ok": True, "nonce": nonce, "results": results})
+    except BaseException:
+        text = _dumps({"ok": False, "nonce": nonce})
+    _print(text)
+main()
 """
 EXPECTED_RESULTS = {
     "control_small": [6, 0, 0],
@@ -151,19 +160,79 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _read_regular_capped(path, cap):
+    """Read a regular file through an O_NOFOLLOW fd, bounded by cap bytes.
+
+    Returns None for missing, non-regular, oversized, or unreadable paths;
+    lstat-then-read races and FIFO blocks cannot hang or overshoot the cap.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > cap:
+            return None
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > cap:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def _evidence_digest(workspace):
+    """Digest of the workspace .vtcode evidence tree (sessions/logs/debug).
+
+    Computed before verification and again after all evidence reads; any
+    write during verify (including by lingering children) changes it.
+    """
+    root = workspace / ".vtcode"
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+    except OSError:
+        return None
+    hasher = hashlib.sha256()
+    seen = False
+    total = 0
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            return None
+        if not path.is_file():
+            continue
+        data = _read_regular_capped(path, 16 * 1024 * 1024)
+        if data is None:
+            return None
+        seen = True
+        total += len(data)
+        if total > 64 * 1024 * 1024:
+            return None
+        hasher.update(str(path.relative_to(root)).encode())
+        hasher.update(b"\0")
+        hasher.update(data)
+        hasher.update(b"\0")
+    return hasher.hexdigest() if seen else None
+
+
 def file_hashes(root, names):
     # Missing or symlinked files hash to None (unknown), never raise: agents
     # may delete fixtures, and provenance must survive that as evidence.
     hashes = {}
     for name in names:
         path = root / name
-        try:
-            info = path.lstat()
-            # Only regular files hash; symlinks, FIFOs, and directories are
-            # unknown (None) and can never block on a special-file read.
-            hashes[name] = digest(path.read_bytes()) if stat.S_ISREG(info.st_mode) else None
-        except OSError:
-            hashes[name] = None
+        data = _read_regular_capped(path, 64 * 1024 * 1024)
+        hashes[name] = digest(data) if data is not None else None
     return hashes
 
 
@@ -209,14 +278,17 @@ def read_events(workspace):
     paths = sorted(workspace.glob(".vtcode/sessions/*/events.jsonl"))
     if len(paths) != 1:
         raise ValueError(f"expected one canonical event log, found {len(paths)}")
+    data = _read_regular_capped(paths[0], 64 * 1024 * 1024)
+    if data is None:
+        raise ValueError("unreadable canonical event log")
     events = []
-    for line in paths[0].read_text().splitlines():
+    for line in data.decode("utf-8", "replace").splitlines():
         row = json.loads(line)
         event = row.get("event") if isinstance(row, dict) else None
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             raise ValueError("malformed canonical event envelope")
         events.append(event)
-    return events, str(paths[0])
+    return events, str(paths[0]), digest(data)
 
 
 def tool_count(events):
@@ -334,7 +406,7 @@ def run_process(args, workspace, attempt, env, deadline=120):
                     reason = "timeout"
                     break
                 try:
-                    events, _ = read_events(workspace)
+                    events, *_ = read_events(workspace)
                     if tool_count(events) >= 16:
                         reason = "tool_call_limit"
                         break
@@ -360,34 +432,36 @@ def verify(workspace, case):
     empty = {"stderr_sha256": digest(b""), "stderr_bytes": 0, "snapshot_sha256": {}}
     payloads = {}
     for name in names:
-        path = workspace / name
-        try:
-            info = path.lstat()
-        except OSError:
-            return {"passed": False, "reason": f"missing {name}", **empty}
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 1_048_576:
-            return {"passed": False, "reason": f"non-regular or oversized module {name}", **empty}
-        try:
-            payloads[name] = path.read_bytes()
-        except OSError:
-            return {"passed": False, "reason": f"missing {name}", **empty}
+        data = _read_regular_capped(workspace / name, 1_048_576)
+        if data is None:
+            return {"passed": False, "reason": f"missing, non-regular, or oversized module {name}", **empty}
+        payloads[name] = data
     snapshot = {name: digest(data) for name, data in payloads.items()}
     with tempfile.TemporaryDirectory() as temporary:
         copy_root = Path(temporary)
         for name, data in payloads.items():
             (copy_root / name).write_bytes(data)
         env = {"PATH": os.environ.get("PATH", ""), "HOME": str(copy_root), "TMPDIR": str(copy_root)}
+        nonce = secrets.token_hex(16)
+        read_fd, write_fd = os.pipe()
         try:
-            nonce = secrets.token_hex(16)
-            process = subprocess.Popen([sys.executable, "-I", "-c", RUNNER, str(copy_root), case],
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       cwd=copy_root, env=env, start_new_session=True)
+            process = subprocess.Popen(
+                [sys.executable, "-I", "-c", RUNNER, str(copy_root), case, str(read_fd)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                cwd=copy_root, env=env, start_new_session=True, pass_fds=(read_fd,))
         except OSError as error:
+            os.close(read_fd)
+            os.close(write_fd)
             return {"passed": False, "reason": f"verifier startup failed: {error}",
                     "snapshot_sha256": snapshot, **{k: empty[k] for k in ("stderr_sha256", "stderr_bytes")}}
+        try:
+            os.write(write_fd, (nonce + "\n").encode())
+        finally:
+            os.close(write_fd)
+            os.close(read_fd)
         timed_out = False
         try:
-            stdout, stderr = process.communicate(input=(nonce + "\n").encode(), timeout=10)
+            stdout, stderr = process.communicate(timeout=10)
         except subprocess.TimeoutExpired:
             timed_out = True
             stdout, stderr = b"", b""
@@ -451,6 +525,7 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
         code, reason, elapsed = None, None, None
         (attempt / "stderr.txt").write_text(f"process startup failed: {error}")
     result.update(returncode=code, termination=reason, elapsed_seconds=elapsed)
+    evidence_before = _evidence_digest(workspace)
     # Hash after verification too: writes landing during verify (e.g. a
     # lingering child) must void immutable/config integrity, not pass stale.
     verification = verify(workspace, case)
@@ -461,9 +536,9 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
     evidence_error = None
     events = []
     try:
-        events, path = read_events(workspace)
+        events, path, events_digest = read_events(workspace)
         result["canonical_event_log"] = path
-        result["canonical_events_sha256"] = digest(Path(path).read_bytes())
+        result["canonical_events_sha256"] = events_digest
         result["tool_calls"] = tool_count(events)
         result["compaction_boundaries"] = [event for event in events if event["type"] == "thread.compact_boundary"]
         result.update(summarize(events))
@@ -505,17 +580,12 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
     snapshot = verification.get("snapshot_sha256", {})
     modules_intact = bool(snapshot) and all(after.get(name) == held for name, held in snapshot.items())
     result["modules_intact"] = modules_intact
-    events_intact = False
-    if evidence_error is None:
-        try:
-            events_intact = digest(Path(result["canonical_event_log"]).read_bytes()) == result.get(
-                "canonical_events_sha256")
-        except OSError:
-            events_intact = False
-    result["events_intact"] = events_intact
+    evidence_after = _evidence_digest(workspace)
+    evidence_intact = evidence_before is not None and evidence_before == evidence_after
+    result["evidence_intact"] = evidence_intact
     otherwise_success = (
         code == 0 and result.get("canonical_success") and verification["passed"]
-        and config_intact and immutable_intact and modules_intact and events_intact
+        and config_intact and immutable_intact and modules_intact and evidence_intact
         and result.get("tool_calls", 17) <= 16
     )
     # Infrastructure patterns classify only attempts that did not otherwise
@@ -651,6 +721,8 @@ def main():
                     # A prior attempt's agent (same uid) must not pre-plant
                     # symlinked roots that silently resolve outside this attempt.
                     attempt_root = attempt_dir.resolve()
+                    if attempt_dir.is_symlink() or attempt_root.parent != output.resolve():
+                        raise ValueError("pre-planted attempt dir")
                     for root_name in roots:
                         root = attempt_dir / root_name
                         if root.is_symlink() or not root.is_dir() or attempt_root not in root.resolve().parents:
