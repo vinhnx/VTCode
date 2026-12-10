@@ -1,8 +1,10 @@
 # GPUI macOS cursor refresh
 
-Vendored `gpui-pre-macos` 0.3.14 (Apache-2.0), based on Zed commit
+Vendored `gpui-pre-macos` 0.3.15 (Apache-2.0), based on Zed commit
 `d2a4fb6`. Original copyright notices and `LICENSE-APACHE` are retained.
-Changes are in `src/window.rs`. The 0.3.14 re-vendor re-applies the cursor
+Changes are in `src/window.rs`. The 0.3.15 re-vendor re-applies the
+0.3.14 delta unchanged (upstream drift is `display_link.rs` plus
+window-method adjustments). The 0.3.14 re-vendor re-applies the cursor
 refresh fix and the two-finger swipe removal (the swipe feature was dropped
 in favor of mouse back/forward navigation actions). Upstream 0.3.14 already
 carries the `native_cursor` helper refactor, so only the refresh logic,

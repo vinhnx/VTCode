@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre-macos"
-version = "0.3.14"
+version = "0.3.15"
 build = false
 publish = true
 autolib = false
@@ -20,7 +20,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Zed's `gpui_macos` crate (gpui-pre snapshot of zed@f126950)"
+description = "Zed's `gpui_macos` crate (gpui-pre snapshot of zed@a36d485)"
 readme = false
 license = "Apache-2.0"
 repository = "https://github.com/zed-industries/zed"
@@ -29,7 +29,7 @@ resolver = "2"
 [package.metadata.gpui-pre]
 zed-crate = "gpui_macos"
 zed-version = "0.1.0"
-zed-rev = "f126950f9d3b62666f97437ae5d4ccac2272c4db"
+zed-rev = "a36d4850f3c087bfef8a3552e2e15d72d97efdf4"
 
 [features]
 bench-support = [
@@ -55,16 +55,18 @@ path = "src/gpui_macos.rs"
 doctest = false
 
 [dependencies.gpui]
-version = "=0.3.14"
+version = "=0.3.15"
 default-features = false
 package = "gpui-pre"
 
 [target.'cfg(target_os = "macos")'.dependencies.accesskit]
-version = "0.24.0"
+version = "0.25.2"
 features = ["enumn"]
+package = "accesskit"
 
 [target.'cfg(target_os = "macos")'.dependencies.accesskit_macos]
-version = "0.26.0"
+version = "0.27.2"
+package = "accesskit_macos"
 
 [target.'cfg(target_os = "macos")'.dependencies.anyhow]
 version = "1.0.86"
@@ -73,7 +75,7 @@ version = "1.0.86"
 version = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies.collections]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-collections"
 
 [target.'cfg(target_os = "macos")'.dependencies.core-foundation]
@@ -104,11 +106,11 @@ version = "0.5"
 version = "0.3.34"
 
 [target.'cfg(target_os = "macos")'.dependencies.gpui_apple]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-apple"
 
 [target.'cfg(target_os = "macos")'.dependencies.gpui_util]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-util"
 
 [target.'cfg(target_os = "macos")'.dependencies.image]
@@ -177,6 +179,7 @@ features = [
     "NSWorkspace",
     "block2",
     "objc2-core-foundation",
+    "objc2-quartz-core",
     "objc2-uniform-type-identifiers",
 ]
 default-features = false
@@ -236,17 +239,6 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(target_os = "macos")'.dependencies.objc2-quartz-core]
-version = "0.3.2"
-features = [
-    "std",
-    "CALayer",
-    "CAMetalDisplayLink",
-    "CAMetalLayer",
-    "objc2-metal",
-]
-default-features = false
-
 [target.'cfg(target_os = "macos")'.dependencies.objc2-screen-capture-kit]
 version = "0.3.2"
 features = [
@@ -293,7 +285,7 @@ version = "0.12.1"
 version = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies.scheduler]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-scheduler"
 
 [target.'cfg(target_os = "macos")'.dependencies.semver]
@@ -321,6 +313,9 @@ features = ["derive"]
 [target.'cfg(target_os = "macos")'.dependencies.uuid]
 version = "1.1"
 features = ["serde"]
+
+[lints.cargo]
+unused_dependencies = "allow"
 
 [lints.clippy]
 dbg_macro = "deny"
