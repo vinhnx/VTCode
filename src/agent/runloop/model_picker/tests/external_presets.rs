@@ -73,7 +73,7 @@ fn step_one_inline_lists_external_presets_after_native_models() {
             dynamic_models: &dynamic_models,
             custom_providers: &[],
             external_presets: &external_presets,
-            provider_order: &provider_order,
+            provider_order,
         },
         ReasoningEffortLevel::Medium,
         None,
