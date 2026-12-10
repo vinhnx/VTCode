@@ -204,7 +204,7 @@ pub fn list_sessions_parameters() -> Value {
 }
 
 pub fn request_user_input_description() -> &'static str {
-    "Request user input for one to three short questions. Blocks the agent loop until the user responds. Returns the user's answers mapped by question id. Use it (not prose) whenever a user decision blocks progress, then fold the answers into your next actions. Canonical HITL tool for the Planning workflow."
+    "Request user input for one to three short questions. Blocks the agent loop until the user responds. Returns the user's answers mapped by question id. Use it (not prose) whenever a user decision blocks progress, then fold the answers into your next actions. Keep each question header to 12 characters or fewer (e.g. \"Scope\", \"Diagram\"); longer headers are rejected. Canonical HITL tool for the Planning workflow."
 }
 
 #[must_use]
@@ -431,6 +431,10 @@ mod tests {
             "whenever a user decision blocks progress",
             "not prose",
             "fold the answers into your next actions",
+            // Corpus sessions failed validation 3/3 times on 13-14 char
+            // headers despite the nested schema stating maxLength 12; the
+            // bound must live in the always-visible description too.
+            "12 characters or fewer",
         ] {
             assert!(description.contains(needle), "description must state {needle}");
         }
