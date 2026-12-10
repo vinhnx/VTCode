@@ -816,6 +816,25 @@ fn both_tracker_descriptions_state_the_shared_create_contract() {
     }
 }
 
+#[test]
+fn tracker_descriptions_and_correction_show_the_create_shape() {
+    // Session session-vtcode-20261202T131652Z_409402-22559: `{action:create,
+    // title}` without items failed preflight three times because neither the
+    // descriptions nor the shape correction showed a create example.
+    for planning_active in [false, true] {
+        let description = task_tracker_description_for_workflow(planning_active);
+        assert!(
+            description.contains(r#"{"action":"create","title":"Ship","items":["[ ] First step"]}"#),
+            "planning_active={planning_active} missing create example: {description}"
+        );
+    }
+    assert!(
+        TASK_TRACKER_ARGUMENT_CORRECTION.contains(r#"{"action":"create","title":"Ship","items":["[ ] First step"]}"#),
+        "{}",
+        TASK_TRACKER_ARGUMENT_CORRECTION
+    );
+}
+
 #[tokio::test]
 async fn flat_repeat_create_with_new_notes_keeps_progress_and_writes_notes() {
     let temp = TempDir::new().unwrap();
