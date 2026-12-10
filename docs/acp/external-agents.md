@@ -16,7 +16,7 @@ is the Copilot CLI agent, while `copilot` stays VT Code's native Copilot provide
 | ------------- | ---------------------------- | ------------------------ | ------------------------------------------- |
 | `antigravity` | Google Antigravity CLI       | `agy acp`                | Supported                                        |
 | `copilot-cli` | GitHub Copilot CLI           | `copilot --acp --stdio`  | Supported                                        |
-| `codex-acp`   | Codex via adapter            | `codex-acp`              | Not yet: adapter fails `session/prompt` (rpc -32603); use the native `codex` provider |
+| `codex-acp`   | Codex via adapter            | `codex-acp`              | Supported                                             |
 
 Selecting a preset that is not yet available fails with the reason before anything is launched. There is no
 `claude-code` preset: Anthropic bars Claude subscription OAuth use through third-party tools, including the
@@ -25,8 +25,11 @@ providers' own harnesses only.
 
 ## Setup
 
-1. Install the vendor CLI and sign in with the vendor's own command (`agy acp --login`, `copilot login`). VT Code never
-   reads, stores or forwards vendor credentials, and never runs a login command the agent advertises.
+1. Install the vendor CLI and sign in with the vendor's own command (`agy acp --login`, `copilot login`,
+   `codex login`). For `codex-acp`, install the `@agentclientprotocol/codex-acp` adapter (its binary is
+   `codex-acp`); the older `@zed-industries/codex-acp` adapter fails against current Codex and is not
+   supported. VT Code never reads, stores or forwards vendor credentials, and never runs a login command
+   the agent advertises.
 2. Select the preset, either in config:
 
    ```toml
@@ -53,7 +56,7 @@ When the agent reports that you are not signed in, VT Code shows the vendor's lo
 [agent.external_acp]
 # command = "/opt/homebrew/bin/agy"   # binary to launch; default is the preset's
 # args = ["acp"]                      # replaces the preset's default arguments
-model = "gpt-5.5"                     # launch flag, for agents that take one (Copilot CLI)
+model = "gpt-5.5"                     # Copilot CLI: launch flag. Codex ACP: applied as the session model option
 reasoning_effort = "high"             # launch flag, for agents that take one (Copilot CLI)
 sandbox = true                        # ask the agent to sandbox its tools (default; see below)
 startup_timeout_secs = 30
@@ -66,7 +69,9 @@ permission_timeout_secs = 300
 - `sandbox` passes the agent's own sandbox flag (`agy acp --sandbox`, `copilot --sandbox`). Agents without one
   that works over ACP run their tools with your user permissions; VT Code says so at launch.
 - `model` and `reasoning_effort` come from this section, not from `agent.default_model`: the vendor owns its model
-  catalog. Changing them takes effect on the next launch.
+  catalog. Changing them takes effect on the next launch. For Codex ACP the model must be one your ChatGPT
+  plan can use; set it here when your Codex config default is not in your plan's catalog. Unset uses the
+  agent's own default.
 - Repository configuration (a checked-in `vtcode.toml`) cannot set `command`, `args` or `env`, and cannot turn
   `sandbox` off. It may pick `model` and `reasoning_effort`.
 - The agent process does not inherit your environment. It receives `PATH`, `HOME`, locale, proxy and certificate

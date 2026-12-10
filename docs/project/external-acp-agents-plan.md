@@ -21,9 +21,10 @@ model selection, tools, sandbox, and quota accounting.
 
 **2026-12-10 amendment:** the `gemini-cli` preset was removed by user decision (no smoke-test path;
 the Google focus is `antigravity` only). Its Gemini-only filesystem proxy went with it. `copilot-cli`
-remains supported. The `codex-acp` adapter was installed and probed on 2026-12-10: it fails before
-the first turn completes (rpc -32603), so that preset stays deferred with a dated reason in
-`preset.rs`. The `claude-code` preset was removed the same day on legal grounds (§2.7). `pi` stays
+remains supported. The `codex-acp` adapter was installed and probed on 2026-12-10: the old
+`@zed-industries/codex-acp` 0.16.0 fails before the first turn completes (rpc -32603). Later the
+same day a re-audit enabled the preset on the new `@agentclientprotocol/codex-acp` adapter, which
+passes a real turn through VT Code (§2.7). The `claude-code` preset was removed the same day on legal grounds (§2.7). `pi` stays
 deferred below its 0.99 floor; the `pi` preset was removed the same day by scope decision: only AI
 providers' own harnesses are wrapped (§2.7).
 
@@ -171,7 +172,7 @@ removed, not deferred.
 | `copilot-cli` | Keep, supported | GitHub documents Copilot CLI over ACP for use in any third-party tool. |
 | `claude-code` | Removed 2026-12-10 | Anthropic bars using Free/Pro/Max subscription OAuth in any other product or tool, including the Agent SDK, and bars third-party apps from offering Claude.ai login or routing through plan credentials. The adapter drives the Agent SDK, so subscription use does not comply. An API-key-only variant would need a fresh legal design; it is not shipped. |
 | `pi` | Removed 2026-12-10 (scope) | Legally fine (Pi is MIT-licensed), but Pi is a third-party harness, not an AI provider's own harness. Scope decision: only providers' harnesses are wrapped. |
-| `codex-acp` | Keep, deferred | OpenAI permits local/open-source applications on Codex app-server authentication to continue; commercial or hosted services were never permitted. VT Code is local and open-source with the user's own credentials and no intermediation. Re-audit is required before enabling, and before any hosted or commercial offering. |
+| `codex-acp` | Keep, supported (enabled 2026-12-10) | Re-audit 2026-12-10 on primaries: the Codex app-server docs state "If you've built a local or open-source application using Codex app-server authentication, you can continue using it" and "App-server authentication has never been permitted for commercial or hosted services." VT Code is local and open-source; the adapter wraps the official `codex app-server` and Codex keeps ownership of sign-in and tokens (no token handling by VT Code or the adapter, no pooling). Sign in with ChatGPT is OpenAI's recommended migration for new integrations; adopting its own-registration login would be a new design and is not done. Adapter: `@agentclientprotocol/codex-acp` (Apache-2.0; takes a real turn through VT Code with the model set via `session/set_config_option`). The older `@zed-industries/codex-acp` 0.16.0 fails `session/prompt` rpc -32603 and is unsupported. Conditions stand: local use only, never a hosted or commercial offering. |
 
 Sources: [Antigravity CLI ACP](https://antigravity.google/docs/cli/acp/),
 [Antigravity FAQ](https://antigravity.google/docs/faq/),
@@ -583,7 +584,7 @@ Installed with `npm install -g @google/gemini-cli@0.73.0`; its optional native i
 | 3 `copilot-cli` | Done | Real Copilot CLI 1.0.124: ask and REPL |
 | 3 `gemini-cli` | Removed 2026-12-10 | User decision; preset and Gemini-only fs proxy deleted |
 | 3 `claude-code` | Removed 2026-12-10 | Legal: Anthropic bars subscription OAuth in third-party tools including the Agent SDK (§2.7) |
-| 3 `codex-acp` | Deferred | Adapter installed 2026-12-10 (`@agentclientprotocol/*` rename) and probed: fails rpc -32603 at `session/prompt`; legal basis is the local/open-source app-server carve-out (§2.7) |
+| 3 `codex-acp` | Done (enabled 2026-12-10) | `@agentclientprotocol/codex-acp` 2.13.0 passes a real VT Code `exec` turn with the model set via `session/set_config_option`; the older `@zed-industries/codex-acp` 0.16.0 fails rpc -32603. Legal: local/open-source app-server carve-out, re-audited 2026-12-10 (§2.7) |
 | 3 `pi` | Removed 2026-12-10 | Scope: only AI providers' own harnesses (it was also below its 0.99 floor with no adapter installed) |
 | 4 TUI / desktop | Done | `runtime/host/`: inline TUI on a terminal, desktop host session; see §15.1 |
 | 5 docs | Done | `docs/acp/external-agents.md` |
@@ -632,8 +633,12 @@ in the vendor CLI instead.
 4. **TUI Ctrl+C regression — done.** PTY e2e presses Ctrl+C during a permission wait, checks the turn cancels
    (agent sees the rejection) and a second turn then completes in the same session.
 5. **Remaining presets — probed; Claude removed on legal grounds.** `codex-acp` 0.16.0 installed 2026-12-10
-   (now published under `@agentclientprotocol/*`) fails `session/prompt` rpc -32603 on this machine (Codex is
-   signed in, so this is adapter drift, not auth) and stays deferred. `claude-code` was removed after the §2.7
+   (the old `@zed-industries/*` line) fails `session/prompt` rpc -32603 on this machine (Codex is
+   signed in, so this is adapter drift, not auth). Later on 2026-12-10 the preset was enabled after
+   re-audit: the new `@agentclientprotocol/codex-acp` adapter completes a real turn through VT Code
+   once a catalog-valid model is selected via `session/set_config_option` (the old adapter's failure
+   root cause was model gating against a stale local Codex catalog, not protocol drift in VT Code);
+   legal basis re-confirmed on the app-server docs carve-out (§2.7). `claude-code` was removed after the §2.7
    legal audit: Anthropic bars subscription OAuth use in third-party tools including the Agent SDK, which the
    Claude adapter drives. `pi` was removed by scope decision (AI providers' harnesses only); it was also
    below its 0.99 floor with `pi-acp` not installed, though Pi itself is MIT-licensed.
@@ -651,6 +656,7 @@ in the vendor CLI instead.
    ACP schema upgrades, preset reason/status updates after a real-binary pass, and bug fixes. Not permitted
    without a new explicit user decision: new presets or entry points, elicitation/`fs/*`/`terminal/*` rendering,
    mid-turn steering, or multi-agent orchestration. Enabling a deferred preset additionally requires the §2.7
-   legal re-check and the gated-presets test update. If scope grows anyway, the minimalist cut is to drop the
+   legal re-check and the gated-presets test update. `codex-acp` was enabled under this gate on 2026-12-10
+   (real VT Code turn + re-audit + user decision); it is the only exception, and no preset is deferred today. If scope grows anyway, the minimalist cut is to drop the
    hosted TUI/Desktop rendering and keep `ask`, `exec`, and line mode. VT Code stays a driver, not a herder:
    the vendor owns the loop, tools, permissions, and sign-in; VT Code relays one prompt at a time.

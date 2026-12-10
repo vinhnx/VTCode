@@ -48,8 +48,9 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 
 ## External ACP agents
 
-- `src/external_acp/` is the stdio ACP client for vendor agents (`antigravity`, `copilot-cli` supported;
-  `codex-acp` deferred on adapter failure). `claude-code` and `pi` presets were removed (legal and scope,
+- `src/external_acp/` is the stdio ACP client for vendor agents (`antigravity`, `copilot-cli`, and
+  `codex-acp` supported; Codex uses the `@agentclientprotocol/codex-acp` adapter — the old
+  `@zed-industries/codex-acp` fails — with the model applied via `session/set_config_option`). `claude-code` and `pi` presets were removed (legal and scope,
   plan §2.7); user guide:
   [External ACP agents](../../acp/external-agents.md). `src/harness_session.rs` holds the line-mode REPL and archive
   helpers it shares with `codex_app_server/`.

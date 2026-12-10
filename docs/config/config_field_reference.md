@@ -48,7 +48,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.external_acp.command` | `null \| string` | no | `-` | Executable to launch. Unset uses the preset default (`agy`, `copilot`, ...). Repository-controlled configuration cannot set this. |
 | `agent.external_acp.env` | `object` | no | `-` | Extra environment variables for the agent process. The parent environment is otherwise filtered to a per-agent allowlist. Values are never logged. Repository-controlled configuration cannot set this. |
 | `agent.external_acp.env.*` | `string` | no | `-` | - |
-| `agent.external_acp.model` | `null \| string` | no | `-` | Model passed at launch to agents that select models by flag (Copilot CLI). Unset leaves the agent's own default. |
+| `agent.external_acp.model` | `null \| string` | no | `-` | Model for the agent: passed at launch to agents that select models by flag (Copilot CLI), or applied as the session model config option to agents that advertise one (Codex ACP). Unset leaves the agent's own default. |
 | `agent.external_acp.permission_timeout_secs` | `integer` | no | `300` | How long a permission prompt waits before it is answered as a denial. |
 | `agent.external_acp.reasoning_effort` | `null \| string` | no | `-` | Reasoning effort passed at launch to agents that accept it (Copilot CLI). Changing it takes effect on the next launch. |
 | `agent.external_acp.sandbox` | `boolean` | no | `true` | Ask the agent to run its tools in its own sandbox, for agents that support one. Repository-controlled configuration cannot disable it. |
