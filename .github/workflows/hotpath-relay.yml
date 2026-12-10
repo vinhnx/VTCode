@@ -19,7 +19,7 @@ on:
 
 jobs:
   relay:
-    uses: hotpath-rs/hotpath/.github/workflows/hotpath-relay.yml@367358b96bcbc28af2e1a4a800d967b76db9a3b7 # v0.33.0
+    uses: hotpath-rs/hotpath/.github/workflows/hotpath-relay.yml@e4a50c3722cb475b6d925e3aa249ce826a90fbbf # v0.33.2
     permissions:
       actions: read # download the artifact of the benchmark run
       id-token: write # authenticate the upload
