@@ -3,7 +3,11 @@
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 use anyhow::Result;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::sync::mpsc;
+use vtcode_commons::paths::WorkspacePaths;
+use vtcode_core::config::defaults::{self, ConfigDefaultsProvider};
 use vtcode_core::config::models::ModelId;
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::core::agent::runner::{AgentRunner, RunnerSettings};
@@ -11,8 +15,54 @@ use vtcode_core::core::agent::steering::SteeringMessage;
 use vtcode_core::core::agent::task::{Task, TaskOutcome};
 use vtcode_core::core::agent::types::AgentType;
 
+/// Hermetic defaults provider with no home/system config layers, so a
+/// developer's global config cannot leak into runner construction.
+struct NoHomeDefaults {
+    inner: Arc<dyn ConfigDefaultsProvider>,
+}
+
+impl std::fmt::Debug for NoHomeDefaults {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NoHomeDefaults").finish_non_exhaustive()
+    }
+}
+
+impl ConfigDefaultsProvider for NoHomeDefaults {
+    fn config_file_name(&self) -> &str {
+        self.inner.config_file_name()
+    }
+
+    fn workspace_paths_for(&self, workspace_root: &Path) -> Box<dyn WorkspacePaths> {
+        self.inner.workspace_paths_for(workspace_root)
+    }
+
+    fn home_config_paths(&self, _config_file_name: &str) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn syntax_theme(&self) -> String {
+        self.inner.syntax_theme()
+    }
+
+    fn syntax_languages(&self) -> Vec<String> {
+        self.inner.syntax_languages()
+    }
+}
+
 #[tokio::test]
 async fn test_agent_steering_stop() -> Result<()> {
+    // Hermetic config: AgentRunner loads layered config and would otherwise
+    // inherit the developer's global provider (e.g. antigravity), failing
+    // client creation before steering is exercised.
+    let previous = defaults::provider::install_config_defaults_provider(Arc::new(NoHomeDefaults {
+        inner: defaults::current_config_defaults(),
+    }));
+    let result = test_agent_steering_stop_inner().await;
+    let _ = defaults::provider::install_config_defaults_provider(previous);
+    result
+}
+
+async fn test_agent_steering_stop_inner() -> Result<()> {
     // Setup
     let (steering_tx, steering_rx) = mpsc::unbounded_channel();
 

@@ -21,7 +21,7 @@ expression: rendered
 
 
  ↳ [1/1] the chart are too complex
- ⌥ + ↑ edit
+ <edit-key-hint>
 Diagram
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 Question 1/1 (1 unanswered)
