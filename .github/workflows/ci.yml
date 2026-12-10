@@ -288,19 +288,22 @@ jobs:
       # Windows: install-action's cargo-binstall fallback needs `unzip`, which
       # current windows-latest images do not reliably expose (neither on PATH
       # nor in Git's usr\bin/mingw64\bin), so fetch the pinned release zip
-      # directly and expand it with Expand-Archive instead.
+      # directly. Git Bash (the `bash` shell here) bundles curl/unzip on every
+      # image, unlike pwsh, whose version varies (5.1 lacks utf8NoBOM).
       - name: Install ripgrep (Windows)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: bash
         run: |
-          $version = "15.2.0"
-          $asset = "ripgrep-$version-x86_64-pc-windows-msvc.zip"
-          $url = "https://github.com/BurntSushi/ripgrep/releases/download/$version/$asset"
-          $zipPath = Join-Path $env:RUNNER_TEMP $asset
-          Invoke-WebRequest $url -OutFile $zipPath
-          $dest = Join-Path $env:RUNNER_TEMP "ripgrep-$version"
-          Expand-Archive $zipPath -DestinationPath $dest
-          (Join-Path $dest "ripgrep-$version-x86_64-pc-windows-msvc") | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8NoBOM
+          version="15.2.0"
+          asset="ripgrep-${version}-x86_64-pc-windows-msvc.zip"
+          tmp="$(cygpath -u "$RUNNER_TEMP")"
+          dest="$tmp/ripgrep-${version}"
+          mkdir -p "$dest"
+          curl --fail --location --silent --show-error \
+            "https://github.com/BurntSushi/ripgrep/releases/download/${version}/${asset}" \
+            -o "$tmp/${asset}"
+          unzip -q "$tmp/${asset}" -d "$dest"
+          cygpath -w "$dest/ripgrep-${version}-x86_64-pc-windows-msvc" >> "$GITHUB_PATH"
 
       - name: Install ripgrep
         if: runner.os != 'Windows'
