@@ -39,6 +39,14 @@ Two pins were orphaned when their upstream moving refs advanced and had to be mo
 during onboarding: `dtolnay/rust-toolchain@stable` and `taiki-e/install-action@v2.90.5`. Every other
 action resolves to the exact commit it was previously pinned to. Full semver tags are preferred
 for actions with moving major tags; see the
+
+`dtolnay/rust-toolchain` is the exception: workflows pin it by full commit SHA (`# v1`), like
+`Swatinem/rust-cache# v2`. Its `@stable` ref is a single-commit branch dtolnay rewrites on every
+Rust release, which orphans the locked commit (force-pushed out of history) and breaks every job
+at setup until relocked. The installer ref is inert anyway — every step passes the pinned version
+via the `toolchain:` input — so an immutable SHA removes the recurring outage. Bump the SHA only
+deliberately (re-running `gh actions-lock` in fix mode normalizes SHA pins back to symbolic refs;
+restore the SHA form afterwards and confirm with `gh actions-lock --verify`).
 [install-action security guidance](https://github.com/taiki-e/install-action#security). Dependabot
 updates refs and the lockfile together with a 7-day `cooldown` so fresh releases settle first.
 
