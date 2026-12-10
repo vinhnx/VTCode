@@ -145,8 +145,8 @@ enum ClientState {
 }
 
 enum PendingTransport {
-    ChildProcess(TokioChildProcess),
-    StreamableHttp(StreamableHttpClientTransport<rmcp_reqwest::Client>),
+    ChildProcess(Box<TokioChildProcess>),
+    StreamableHttp(Box<StreamableHttpClientTransport<rmcp_reqwest::Client>>),
 }
 
 struct ListChangedState {
@@ -382,7 +382,7 @@ impl RmcpClient {
         Ok(Self {
             provider_name,
             state: Mutex::new(ClientState::Connecting {
-                transport: Some(PendingTransport::ChildProcess(transport)),
+                transport: Some(PendingTransport::ChildProcess(Box::new(transport))),
             }),
             elicitation_handler,
             list_changed_state: Arc::new(ListChangedState::default()),
@@ -449,7 +449,7 @@ impl RmcpClient {
         Ok(Self {
             provider_name,
             state: Mutex::new(ClientState::Connecting {
-                transport: Some(PendingTransport::StreamableHttp(transport)),
+                transport: Some(PendingTransport::StreamableHttp(Box::new(transport))),
             }),
             elicitation_handler,
             list_changed_state: Arc::new(ListChangedState::default()),
@@ -478,11 +478,11 @@ impl RmcpClient {
             match &mut *guard {
                 ClientState::Connecting { transport } => match transport.take() {
                     Some(PendingTransport::ChildProcess(transport)) => (
-                        service::serve_client_with_lifecycle(service_handler.clone(), transport, lifecycle).boxed(),
+                        service::serve_client_with_lifecycle(service_handler.clone(), *transport, lifecycle).boxed(),
                         "stdio",
                     ),
                     Some(PendingTransport::StreamableHttp(transport)) => (
-                        service::serve_client_with_lifecycle(service_handler.clone(), transport, lifecycle).boxed(),
+                        service::serve_client_with_lifecycle(service_handler.clone(), *transport, lifecycle).boxed(),
                         "http",
                     ),
                     None => {
