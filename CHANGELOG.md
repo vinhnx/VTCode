@@ -5,6 +5,124 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.189.1 - 2026-12-10
+
+### Highlights
+
+#### Bug Fixes
+
+- Harden post-0.189.0 audit leftovers (9ddd0f56)
+- Route settings links to the matching workspace window (5df20cc5)
+- Stabilize Gemini cache prefix and report usage (f5ce70ba)
+- Scan windows quietly when matching settings links (6eb6b017)
+- Keep canonical model ids parseable in the model table (50dad223)
+- Make delegation usable under full-auto without widening it (9b61f0ec)
+- Keep agent in planning-inclusive catalogs (66a32fb8)
+- Require a repeat for stall pauses and document every charged follow-up (15058d5d)
+- Keep major action bumps out of the grouped Dependabot PR (4d1e908d)
+- Demote perpetual badges and replace welcome greeting (cf4a1e7f)
+- Drop Ultrafast promotion from status pills (d42e7703)
+- Settle prompt and load replies inside the client (b8a0662d)
+- Refuse external ACP presets before starting a session (69fdc5b7)
+- Never pass --sandbox to Gemini CLI over ACP (5387b2f5)
+- Keep startup interruptible and session state consistent (22e4a83c)
+- Abort the router whenever a session is dropped (0ca76650)
+- Use field shorthand in external presets test (8116c0fd)
+- Surface queued input in wizards, block deferred submits (bab17baf)
+- Align arithmetic-expansion scanners, name substitution causes (6c44b6da)
+- Preserve generic type annotations in secret redaction (fcb25c80)
+- Reject bare redaction marker in added lines (a2265bfa)
+- Show task_tracker create shape in descriptions and correction (7bdb0923)
+- Count explicitly reported zero cache metrics as measured (c77505e8)
+- State request_user_input header limit in tool description (d2855591)
+- Scan dereference lines for bare redaction markers (77516dd1)
+- Default prompt shaping on for providers without a settings block (82fb7eb4)
+- Surface usage and cache metrics on OpenResponses routes (a81f240a)
+- Apply prompt shaping to the headless runtime prompt bundle (8ca2fc9f)
+- Dead-strip desktop builds, fix indexer debug helper (7e6fbb6f)
+- Scope wizard and provider defaults per workspace (cc4be462)
+- Report billable output and log every attempted tool call (2490a142)
+- Mirror billable recognition in output presence (2b767d5f)
+- Isolate ablation verifier and gate success evidence (ffeea850)
+- Verify ablation results from a JSON-returning child (cd437c82)
+- Nonce-guard ablation verifier against payload forgery (fd1f2c1c)
+- Harden ablation verifier and evidence integrity (052c60fe)
+- Emit token-budget trajectory rows in headless runner (c15b8510)
+- Ship verification-classified make-test checks in fixtures (960d3b4d)
+
+#### Documentation
+
+- Add a final diff review to the self-verification loop (dd53e204)
+- Document external ACP agents (8ad1dede)
+- Record implementation status per phase (ab46d3b0)
+- Document presets, picker entry, and legal audit (aea717a3)
+- Document picker selection and remaining presets (5b739720)
+- Freeze the preset set in maintenance mode (b853fc7e)
+- Record native Codex OAuth re-audit (0499f54c)
+- Record codex-acp legal re-audit and enablement (9c95c2ca)
+- Correct spaced-generic peek-ahead bound description (f76fd318)
+- Document OpenResponses metrics, headless shaping, evidence-gated tuning (6108a8c2)
+
+#### Features
+
+- Link agent tool rows to the children they name (e058637c)
+- Carry the agent color in subagent summaries (3211743f)
+- Open subagent transcripts at once in an in-TUI viewer (e54a17c9)
+- Show subagents as colored tabs with collapsible details (f5cd6793)
+- Bound the /goal loop and add a live CLI tracker row (ea03d969)
+- Show the automatic-turn count in /goal status (244265cd)
+- Paired-round statistics for executable comparisons (4cd7ab08)
+- Add restrained-UI rules to runtime guidance (f9d0b4d2)
+- Extend UI decoration and copy guidance (80a5b2da)
+- Expire remembered approvals after 30 days (9328eec3)
+- Add /approvals list and clear command (56bac867)
+- Add stdio ACP client core (e13e270f)
+- Add agent.external_acp section (c5462afa)
+- Add session runtime and provider selection (0ce2a548)
+- Serve the ACP filesystem proxy for fs-routing agents (33402922)
+- Pass the model flag to Gemini CLI and record its probe (0ab5b4b1)
+- Render external agents in the inline TUI and VT Code Desktop (0f3870e5)
+- Select all terminal scrollback and target displayed tab (1e27eb74)
+- Run one exec turn for external ACP presets (a1e3af92)
+- Record hosted sessions in the session event log (89f45ab6)
+- List external agents in model and Desktop pickers (1e0dc7b8)
+- Enable codex-acp preset with session model selection (f301d131)
+- Carry freeform presentation on interaction steps (1a8e7e84)
+- Report per-tool outcome rates in session audit (accfb37b)
+- Report cached tokens and hit rate in session audit (ee0bb92b)
+- Default to the latest Anthropic Opus flagship (938e5235)
+- Attribute prefix, output, and unused-tool costs (1446dff1)
+- Join harness-tax rows by run and turn (e13fe0f6)
+- Add paired component ablation runner (d8264c5d)
+- Run ablation live study on Meta Muse Ember (624d2981)
+
+### Other Changes
+
+#### CI
+
+- Group minor/patch updates and isolate majors (45f08be1)
+
+#### Performance
+
+- Parallelize tree walks and windowed content scans (ba7e7bca)
+
+#### Refactors
+
+- Derive thiserror and accumulate validation errors (a77b3eb4)
+- Erase concrete tool type at CGP wrap boundary (a9b7298a)
+- Remove gemini-cli, claude-code, and pi presets (ba932d50)
+- Match ElementId variants in snapshot helper (c3d6c324)
+
+#### Tests
+
+- Charge every harness follow-up kind end to end (fe7422ff)
+- Keep activation and default-allowance assertions (40bf950a)
+- Add spike transcripts and capability matrix (07513362)
+- Keep get_errors registry test out of the source tree (8d8d6450)
+- Add PTY Ctrl+C and exec end-to-end coverage (12d7874a)
+- Drive the model picker in a real terminal (91920ff4)
+- Add insta frame and element snapshot harness (aa982ab2)
+
 ## 0.189.0 - 2026-12-08
 
 ### Highlights
