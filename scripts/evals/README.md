@@ -138,7 +138,7 @@ binary, source hashes, provider/model, reasoning effort, fixtures, prompts, and 
 
 Cases are an oversized-read repair, a cross-file fix, and a small control that stays below both clearing triggers.
 Success is owned by an external verifier held outside the workspace; it runs agent-written modules with a minimal
-PATH-only environment, requires exact-type equality and exactly its completion marker, and records only a stderr
+PATH-only environment, requires exact-type equality and a per-run nonce-checked payload, and records only a stderr
 digest. Canonical `thread.completed` events supply
 usage and priced cost, trajectory budget rows supply peak on-wire tools, and clearing diagnostics supply clearing
 engagement for the clearing study. Frozen by default (fixtures and provenance only, no execution, no credential
@@ -151,6 +151,8 @@ cargo build --locked -p vtcode --bin vtcode
 python3 scripts/evals/component_ablation.py --binary target/debug/vtcode --output /tmp/ablation-frozen --study tool-profile
 # Run at most twelve billable attempts with an existing OPENAI_API_KEY:
 python3 scripts/evals/component_ablation.py --binary target/debug/vtcode --output /tmp/ablation-live --study tool-profile --live
+# Same study on Meta Muse Ember 1.1 (free on the Model API through 2026-12-15) with META_API_KEY or MODEL_API_KEY:
+python3 scripts/evals/component_ablation.py --binary target/debug/vtcode --output /tmp/ablation-meta --study tool-profile --live --provider meta
 python3 -m unittest discover -s scripts/evals -p test_component_ablation.py
 ```
 

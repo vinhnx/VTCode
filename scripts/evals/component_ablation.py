@@ -124,6 +124,12 @@ STUDIES = {
         "variant": ("agent.harness.tool_result_clearing.trigger_tokens=2500",),
     },
 }
+# Live-run providers: credential env vars in priority order (the first is
+# the canonical api_key_env override), default model, pinned endpoint.
+PROVIDERS = {
+    "openai": (("OPENAI_API_KEY",), "gpt-6-luna", "https://api.openai.com/v1"),
+    "meta": (("META_API_KEY", "MODEL_API_KEY"), "muse-ember-1.1", "https://api.meta.ai/v1"),
+}
 BASE_OVERRIDES = (
     "agent.reasoning_effort=medium",
     "agent.api_key_env=OPENAI_API_KEY",
@@ -154,6 +160,17 @@ BASE_OVERRIDES = (
     "debug.trace_level=debug",
     'debug.trace_targets=["vtcode_core::core::agent::state"]',
 )
+
+
+def resolve_model(provider, model):
+    return model or PROVIDERS[provider][1]
+
+
+def base_overrides(provider):
+    key_env = PROVIDERS[provider][0][0]
+    return tuple(
+        f"agent.api_key_env={key_env}" if item.startswith("agent.api_key_env=") else item
+        for item in BASE_OVERRIDES)
 
 
 def digest(data):
@@ -262,11 +279,12 @@ def arm_overrides(study, arm):
     return STUDIES[study][arm]
 
 
-def command(binary, workspace, attempt, overrides, prompt):
-    merged = BASE_OVERRIDES + tuple(overrides) + (
+def command(binary, workspace, attempt, overrides, prompt, provider="openai", model=None):
+    merged = base_overrides(provider) + tuple(overrides) + (
         "debug.debug_log_dir=" + json.dumps(str(attempt / "debug")),
     )
-    args = [str(binary), "--provider", "openai", "--model", "gpt-6-luna", "--workspace", str(workspace)]
+    args = [str(binary), "--provider", provider, "--model", resolve_model(provider, model),
+            "--workspace", str(workspace)]
     for value in merged:
         args.extend(("-c", value))
     args.extend(("exec", "--json", "--events", str(attempt / "export.jsonl"),
@@ -495,7 +513,7 @@ def _read_or_empty(path):
         return ""
 
 
-def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
+def run_attempt(binary, attempt, case, study, arm, env, deadline=120, provider="openai", model=None):
     attempt.mkdir(exist_ok=True)
     workspace = attempt / "workspace"
     workspace.mkdir()
@@ -508,10 +526,11 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
     # A local config fixes the API endpoint and prevents account routes/auxiliary
     # probes from being inherited. No credentials are written into artifacts.
     (workspace / "vtcode.toml").write_text(
-        '[agent]\nprovider = "openai"\nmodel = "gpt-6-luna"\n'
-        '[providers.openai]\nbase_url = "https://api.openai.com/v1"\n'
+        f'[agent]\nprovider = "{provider}"\nmodel = "{resolve_model(provider, model)}"\n'
+        f'[providers.{provider}]\nbase_url = "{PROVIDERS[provider][2]}"\n'
     )
-    args, overrides = command(binary, workspace, attempt, arm_overrides(study, arm), spec["prompt"])
+    args, overrides = command(binary, workspace, attempt, arm_overrides(study, arm), spec["prompt"],
+                              provider=provider, model=model)
     (attempt / "command.json").write_text(json.dumps(args, indent=2))
     (attempt / "overrides.json").write_text(json.dumps(overrides, indent=2))
     result = {"case": case, "study": study, "arm": arm, "fixture_hashes": baseline,
@@ -619,7 +638,7 @@ def run_attempt(binary, attempt, case, study, arm, env, deadline=120):
     return result
 
 
-def provenance(binary):
+def provenance(binary, provider="openai", model=None):
     # Explicit scope excludes owner TODO and ignored/session/credential files.
     # Git failure is recorded as stopped provenance, never a crash before the
     # skeleton report exists.
@@ -645,9 +664,9 @@ def provenance(binary):
             "source_hashes": hashes,
             "binary_sha256": binary_sha256,
             "runner_sha256": runner_sha256,
-            "base_overrides": BASE_OVERRIDES, "studies": STUDIES,
+            "base_overrides": base_overrides(provider), "studies": STUDIES,
             "deadline_seconds": 120, "tool_call_limit": 16, "budget_threshold_usd": 0.25,
-            "provider": "openai", "model": "gpt-6-luna", "reasoning_effort": "medium"}
+            "provider": provider, "model": resolve_model(provider, model), "reasoning_effort": "medium"}
 
 
 def main():
@@ -659,6 +678,10 @@ def main():
     parser.add_argument("--repeats", type=int, default=2, help="Paired repeats per case and arm (default 2)")
     parser.add_argument("--live", action="store_true",
                         help="Run paired billable attempts; otherwise freeze fixtures only")
+    parser.add_argument("--provider", choices=sorted(PROVIDERS), default="openai",
+                        help="Live credential/model provider (default openai)")
+    parser.add_argument("--model", default=None,
+                        help="Override the provider default model (live runs)")
     args = parser.parse_args()
     if args.repeats < 1 or args.repeats > 7:
         parser.error("--repeats must be between 1 and 7")
@@ -674,7 +697,7 @@ def main():
     # Freeze fixture sources before dispatch.
     for case in CASES:
         (output / f"{case}.json").write_text(json.dumps(fixture(case), indent=2))
-    report["provenance"] = provenance(binary)
+    report["provenance"] = provenance(binary, args.provider, args.model)
     report_path.write_text(json.dumps(report, indent=2))
     if "error" in report["provenance"]:
         report["stopped"] = "provenance_unavailable"
@@ -684,10 +707,11 @@ def main():
     if not args.live:
         print(f"Frozen fixtures and provenance: {report_path}")
         return
-    if not os.environ.get("OPENAI_API_KEY"):
-        report["stopped"] = "missing_openai_api_key"
+    key_envs = PROVIDERS[args.provider][0]
+    if not any(os.environ.get(name) for name in key_envs):
+        report["stopped"] = f"missing_{key_envs[0].lower()}"
         report_path.write_text(json.dumps(report, indent=2))
-        print(f"Ablation inconclusive: OPENAI_API_KEY is unavailable. Artifacts: {report_path}")
+        print(f"Ablation inconclusive: {' or '.join(key_envs)} is unavailable. Artifacts: {report_path}")
         return
     if not binary.exists():
         report["stopped"] = "binary_missing"
@@ -698,7 +722,8 @@ def main():
     # configuration/cache/data root are per-attempt (added in the loop), so
     # one attempt cannot poison state another attempt reads; the operator's
     # real HOME is never exposed to the full-auto child.
-    env = {key: os.environ[key] for key in ("PATH", "OPENAI_API_KEY", "SSL_CERT_FILE", "SSL_CERT_DIR")
+    env = {key: os.environ[key]
+           for key in ("PATH", "SSL_CERT_FILE", "SSL_CERT_DIR") + key_envs
            if key in os.environ}
     env.update(VTCODE_HOME=str(output / "legacy"), USER=os.environ.get("USER", "eval"),
                NO_COLOR="1", VTCODE_TRUST_WORKSPACE="full-auto")
@@ -708,7 +733,7 @@ def main():
             order = arms if (case_index + repeat) % 2 == 0 else arms[::-1]
             for arm in order:
                 # Detect edits after freezing source/binary rather than comparing mixed runs.
-                current = provenance(binary)
+                current = provenance(binary, args.provider, args.model)
                 if current != report["provenance"]:
                     report["stopped"] = (
                         "provenance_unavailable" if "error" in current else "source_or_binary_changed")
@@ -738,7 +763,8 @@ def main():
                     XDG_CONFIG_HOME=str(attempt_dir / "config"), XDG_CACHE_HOME=str(attempt_dir / "cache"),
                     XDG_DATA_HOME=str(attempt_dir / "data"), XDG_STATE_HOME=str(attempt_dir / "state"))
                 try:
-                    result = run_attempt(binary, attempt_dir, case, args.study, arm, attempt_env)
+                    result = run_attempt(binary, attempt_dir, case, args.study, arm, attempt_env,
+                                         provider=args.provider, model=args.model)
                 except OSError:
                     report["stopped"] = "attempt_setup_failed"
                     break

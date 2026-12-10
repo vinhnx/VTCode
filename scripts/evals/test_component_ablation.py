@@ -78,14 +78,19 @@ def write_fake(directory):
     return fake
 
 
-def run_runner(output, fake, study, live=False, env_extra=None):
-    env = {key: value for key, value in os.environ.items() if key != "OPENAI_API_KEY"}
+def run_runner(output, fake, study, live=False, env_extra=None, provider=None, model=None):
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("OPENAI_API_KEY", "META_API_KEY", "MODEL_API_KEY")}
     if env_extra:
         env.update(env_extra)
     args = [sys.executable, str(RUNNER), "--binary", str(fake), "--output", str(output),
             "--study", study, "--repeats", "1"]
     if live:
         args.append("--live")
+    if provider:
+        args.extend(("--provider", provider))
+    if model:
+        args.extend(("--model", model))
     return subprocess.run(args, capture_output=True, text=True, env=env, check=True)
 
 
@@ -319,6 +324,32 @@ class ComponentAblationTests(unittest.TestCase):
             report = json.loads((output / "report.json").read_text())
             self.assertEqual(report["stopped"], "missing_openai_api_key")
             self.assertEqual(report["attempts"], [])
+
+    def test_live_meta_requires_key_and_pairs_arms(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = write_fake(directory)
+            nokey = Path(directory) / "meta-nokey"
+            run_runner(nokey, fake, "tool-profile", live=True, provider="meta")
+            report = json.loads((nokey / "report.json").read_text())
+            self.assertEqual(report["stopped"], "missing_meta_api_key")
+            self.assertEqual(report["attempts"], [])
+            output = Path(directory) / "meta-live"
+            run_runner(output, fake, "tool-profile", live=True, provider="meta",
+                       env_extra={"META_API_KEY": "dummy"})
+            report = json.loads((output / "report.json").read_text())
+            self.assertIsNone(report["stopped"])
+            self.assertEqual(len(report["attempts"]), 6)
+            self.assertEqual(report["provenance"]["provider"], "meta")
+            self.assertEqual(report["provenance"]["model"], "muse-ember-1.1")
+            first = output / "oversized_read_repair-control-r1"
+            argv = json.loads((first / "command.json").read_text())
+            self.assertEqual(argv[argv.index("--provider") + 1], "meta")
+            self.assertEqual(argv[argv.index("--model") + 1], "muse-ember-1.1")
+            overrides = json.loads((first / "overrides.json").read_text())
+            self.assertIn("agent.api_key_env=META_API_KEY", overrides)
+            config = (first / "workspace" / "vtcode.toml").read_text()
+            self.assertIn('provider = "meta"', config)
+            self.assertIn("https://api.meta.ai/v1", config)
 
 
 if __name__ == "__main__":
