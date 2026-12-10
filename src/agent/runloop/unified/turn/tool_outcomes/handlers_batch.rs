@@ -490,6 +490,17 @@ pub(crate) async fn handle_tool_call_batch_prepared<'a, 'b>(
     for (index, tool_call) in tool_calls.iter().enumerate() {
         let Some(args) = tool_call.args() else {
             if let Some(err) = tool_call.args_error() {
+                // Malformed calls are rejected here, before the execution
+                // pipeline; log the attempt so attribution sees the call.
+                t_ctx.ctx.traj.log_tool_call(
+                    t_ctx.ctx.harness_state.tool_calls,
+                    tool_call.tool_name(),
+                    &serde_json::json!({"args_error": err}),
+                    false,
+                    None,
+                    vtcode_core::subagents::is_subagent_tool(tool_call.tool_name()),
+                    &t_ctx.ctx.harness_state.run_id.0,
+                );
                 if let Some(outcome) = super::handle_preflight_failure(
                     t_ctx.ctx,
                     tool_call.call_id(),

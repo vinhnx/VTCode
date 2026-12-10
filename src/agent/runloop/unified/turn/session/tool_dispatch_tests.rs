@@ -24,7 +24,7 @@ async fn direct_tool_turn_keeps_repeated_previews_visible() {
     let previews_per_turn = 40;
 
     let mut next_file = 0;
-    let _first_turn = begin_direct_tool_turn(&harness_config);
+    let _first_turn = begin_direct_tool_turn(&harness_config, "test-session-run");
     for _ in 0..previews_per_turn {
         let file_path = temp_dir.path().join(format!("preview-{next_file}.txt"));
         next_file += 1;
@@ -46,7 +46,10 @@ async fn direct_tool_turn_keeps_repeated_previews_visible() {
     assert!(exhausted.get("preview_budget_exhausted").is_none());
     assert_eq!(exhausted["content"].as_str(), Some(body.as_str()));
 
-    let _second_turn = begin_direct_tool_turn(&harness_config);
+    let _second_turn = begin_direct_tool_turn(&harness_config, "test-session-run");
+    assert_eq!(_first_turn.run_id.0, "test-session-run");
+    assert_eq!(_second_turn.run_id.0, "test-session-run");
+    assert_ne!(_first_turn.turn_id.0, _second_turn.turn_id.0);
     let fresh_path = temp_dir.path().join(format!("preview-{next_file}.txt"));
     fs::write(&fresh_path, &body).expect("write fresh preview file");
     let fresh = registry

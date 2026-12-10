@@ -47,12 +47,14 @@ enum DirectToolInput {
     },
 }
 
-fn begin_direct_tool_turn(harness_config: &vtcode_config::core::agent::AgentHarnessConfig) -> HarnessTurnState {
+fn begin_direct_tool_turn(
+    harness_config: &vtcode_config::core::agent::AgentHarnessConfig,
+    session_run_id: &str,
+) -> HarnessTurnState {
     let direct_turn_id = SessionId::generate();
-    let direct_turn_id_str = direct_turn_id.as_str().to_string();
     HarnessTurnState::new(
-        TurnRunId(direct_turn_id_str.clone()),
-        TurnId(direct_turn_id_str),
+        TurnRunId(session_run_id.to_string()),
+        TurnId(direct_turn_id.as_str().to_string()),
         harness_config.max_tool_wall_clock_secs,
         harness_config.max_tool_retries,
     )
@@ -105,7 +107,7 @@ pub(crate) async fn execute_direct_tool_call(
     ctx: &mut DirectToolContext<'_, '_>,
 ) -> Result<Option<InteractionOutcome>> {
     // Construct HarnessTurnState (simplified for direct execution)
-    let mut harness_state = begin_direct_tool_turn(&ctx.interaction_ctx.harness_config);
+    let mut harness_state = begin_direct_tool_turn(&ctx.interaction_ctx.harness_config, ctx.interaction_ctx.thread_id);
     let direct_turn_id = harness_state.turn_id.0.clone();
 
     // A directly executed tool is still a turn. Publish the canonical

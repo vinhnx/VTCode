@@ -99,6 +99,9 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                 if kind == "tool_catalog_cache_metrics":
                     if model is not None and record.get("model") != model:
                         continue
+                    if "run_id" in record and not isinstance(record["run_id"], str):
+                        malformed_rows += 1
+                        continue
                     entry = file_entry(path, run_key(record))
                     if provider is None and scope != "auxiliary":
                         entry["matched"] = True
@@ -114,6 +117,9 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
                 if kind == "tool":
                     name = record.get("name")
                     if not isinstance(name, str) or not name:
+                        malformed_rows += 1
+                        continue
+                    if "run_id" in record and not isinstance(record["run_id"], str):
                         malformed_rows += 1
                         continue
                     is_subagent = record.get("is_subagent", False)
@@ -222,12 +228,15 @@ def summarize(paths, provider=None, model=None, rates=None, scope=None, output_r
     joined_pairs = 0
     for key, breakdowns in join_breakdown.items():
         usages = join_usage.get(key, [])
-        for index in range(min(len(breakdowns), len(usages))):
-            (budget_route, budget_name), overhead = breakdowns[index]
+        # Pair from the end: under a duplicated key the last breakdown is the
+        # completed attempt and earlier entries are failed dispatches.
+        pairs = min(len(breakdowns), len(usages))
+        for index in range(pairs):
+            (budget_route, budget_name), overhead = breakdowns[len(breakdowns) - pairs + index]
             joined = joined_by_budget[budget_route, budget_name]
             joined["requests"] += 1
             joined["prefix"] += overhead
-            joined["input"] += usages[index]
+            joined["input"] += usages[len(usages) - pairs + index]
             joined_pairs += 1
     budget_result = []
     for (route, name), budget in sorted(budget_groups.items()):

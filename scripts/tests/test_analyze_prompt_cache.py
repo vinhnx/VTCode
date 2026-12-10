@@ -315,6 +315,28 @@ class PromptCacheReportTests(unittest.TestCase):
         self.assertEqual(result["malformed_rows"], 1)
         self.assertEqual(result["tool_usage_by_file"], [])
 
+    def test_duplicate_join_keys_pair_from_the_end(self):
+        rows = [
+            self.breakdown(provider="openai", model="req", run_id="r1", turn_id="t1", turn=3,
+                           system_prompt_tokens=100, tool_schema_tokens=11),
+            self.breakdown(provider="openai", model="req", run_id="r1", turn_id="t1", turn=3,
+                           system_prompt_tokens=200, tool_schema_tokens=22),
+            self.usage(model="returned", requested_model="req", run_id="r1", turn_id="t1", turn=3,
+                       input_tokens=999),
+        ]
+        entry, = self.summarize(rows)["token_budget_by_model"]
+        self.assertEqual(entry["joined_requests"], 1)
+        self.assertEqual(entry["joined_prefix_tokens_est"], 222)
+        self.assertEqual(entry["joined_reported_input_tokens"], 999)
+
+    def test_non_string_run_id_is_malformed(self):
+        self.assertEqual(self.summarize([
+            {"kind": "tool", "name": "exec_command", "is_subagent": False, "run_id": 42},
+        ])["malformed_rows"], 1)
+        self.assertEqual(self.summarize([
+            {"kind": "tool_catalog_cache_metrics", "model": "m", "run_id": 42},
+        ])["malformed_rows"], 1)
+
     def test_output_rate_requires_rates(self):
         with self.assertRaises(ValueError):
             module.summarize([], output_rate=30)

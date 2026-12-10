@@ -105,15 +105,6 @@ pub(crate) async fn run_tool_call(
             &call.id,
         );
         let outcome = ToolPipelineOutcome::from_status(status);
-        ctx.traj.log_tool_call(
-            turn_index,
-            requested_name,
-            &serde_json::json!({}),
-            false,
-            ctx.agent_name.as_deref(),
-            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(requested_name),
-            &ctx.harness_state.run_id.0,
-        );
         emit_tool_outcome_observation(ctx.harness_emitter, requested_name, &outcome);
         return Ok(outcome);
     }
@@ -126,15 +117,6 @@ pub(crate) async fn run_tool_call(
                 &call.id,
             );
             let outcome = ToolPipelineOutcome::from_status(status);
-            ctx.traj.log_tool_call(
-                turn_index,
-                requested_name,
-                &serde_json::json!({}),
-                false,
-                ctx.agent_name.as_deref(),
-                ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(requested_name),
-                &ctx.harness_state.run_id.0,
-            );
             emit_tool_outcome_observation(ctx.harness_emitter, requested_name, &outcome);
             return Ok(outcome);
         }
@@ -347,7 +329,7 @@ async fn run_tool_call_with_args_inner(
                             ),
                         },
                         false,
-                        effective_args.as_ref(),
+                        &rewritten,
                     ));
                 }
                 effective_args = std::borrow::Cow::Owned(rewritten);

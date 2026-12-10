@@ -136,10 +136,21 @@ impl Usage {
         if totals.completion_tokens > 0 {
             return Some(totals.completion_tokens);
         }
-        let iteration_output_seen = self
-            .iterations
-            .as_ref()
-            .is_some_and(|iterations| iterations.iter().any(|iteration| iteration.get("output_tokens").is_some()));
+        // Mirror billable_totals recognition: only an object iteration of a
+        // recognized sampling-pass type carrying a numeric output count
+        // establishes presence (including an explicit zero).
+        let iteration_output_seen = self.iterations.as_ref().is_some_and(|iterations| {
+            iterations.iter().any(|iteration| {
+                let Some(object) = iteration.as_object() else {
+                    return false;
+                };
+                let Some(kind) = object.get("type").and_then(serde_json::Value::as_str) else {
+                    return false;
+                };
+                matches!(kind, "message" | "fallback_message" | "advisor_message" | "compaction")
+                    && object.get("output_tokens").and_then(serde_json::Value::as_u64).is_some()
+            })
+        });
         if iteration_output_seen {
             return Some(totals.completion_tokens);
         }

@@ -97,11 +97,14 @@ success rates; prefix, accumulated context, output, and subagent calls are where
   identifiers), the union of on-wire tool names from catalog-change rows, the tools with logged
   calls, the on-wire-but-never-logged difference (`wire_tools_without_logged_calls`, with
   `wire_tools_known` false when no catalog snapshot was recorded), and subagent tool-call counts.
-  Only runs with usage, budget, or catalog rows matching the active provider/model/scope filters
-  appear; tool rows alone carry no model identity and cannot establish a match. Tool arguments are
-  never printed. The producer logs every attempted unified-loop call exactly once, including
-  malformed calls, HITL, planning, safety-denied, conflict-failed, and rolled-back executions
-  (calls that fail admission before name resolution log the requested, possibly aliased, name);
+  Only runs with usage or budget rows matching the active provider/model/scope filters appear,
+  plus catalog-matched runs when no provider filter is set (catalog rows carry no provider); tool
+  rows alone carry no model identity and cannot establish a match. Tool arguments are never
+  printed. The producer logs every attempted unified-loop call exactly once, including
+  malformed-args calls rejected by handlers, HITL, planning, pipeline safety-denied,
+  conflict-failed, and rolled-back executions, while calls rejected by handler-side validation
+  before the pipeline are not logged (calls that fail admission before name resolution log the
+  requested, possibly aliased, name);
   child-agent internal executions are not recorded in this file, and
   `subagent_tool_calls` counts rows the producer flags as subagent-related (delegation calls such as
   spawn/send/wait, plus any child-context calls). Without logged calls is not automatically waste:

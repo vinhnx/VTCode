@@ -387,4 +387,21 @@ fn reported_output_tokens_distinguishes_reported_from_absent() {
         ..Usage::default()
     };
     assert_eq!(summed.reported_output_tokens(), Some(7));
+    // Unrecognized iteration types and null counts establish no presence,
+    // matching billable_totals recognition.
+    let future_type = Usage {
+        iterations: Some(vec![json!({"type": "future_iteration", "output_tokens": 5})]),
+        ..Usage::default()
+    };
+    assert_eq!(future_type.reported_output_tokens(), None);
+    let null_output = Usage {
+        iterations: Some(vec![json!({"type": "message", "input_tokens": 3, "output_tokens": null})]),
+        ..Usage::default()
+    };
+    assert_eq!(null_output.reported_output_tokens(), None);
+    let untyped = Usage {
+        iterations: Some(vec![json!({"output_tokens": 0})]),
+        ..Usage::default()
+    };
+    assert_eq!(untyped.reported_output_tokens(), None);
 }
