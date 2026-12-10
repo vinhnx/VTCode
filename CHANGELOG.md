@@ -5,6 +5,29 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.189.2 - 2026-12-10
+
+### Highlights
+
+#### Bug Fixes
+
+- Pin rust-toolchain installer by SHA (68595f93) (@vinhnx)
+- Update yanked serde family to 1.0.230 (5d13b651) (@vinhnx)
+- Audit serde 1.0.230 family, strip-ansi-escapes, vte (714c113e) (@vinhnx)
+- Make config-loading tests hermetic from global config (528e8175) (@vinhnx)
+- Normalize platform edit-key glyph in wizard snapshot (ae93f517) (@vinhnx)
+- Put Git unzip on PATH for windows smoke installs (dcdf6cd6) (@vinhnx)
+- Always prepend Git usr/bin for windows installs (d95df9b8) (@vinhnx)
+- Locate unzip.exe in usr or mingw64 Git bin (a45c5dbe) (@vinhnx)
+- Fetch pinned ripgrep zip directly on windows smoke (64f72c4d) (@vinhnx)
+- Install windows ripgrep via Git Bash curl/unzip (917529e6) (@vinhnx)
+- Expand windows ripgrep zip with Expand-Archive (7b9562a6) (@vinhnx)
+- Re-vendor gpui patches onto 0.12 graphs (0c5fe6e1) (@vinhnx)
+- Update third-party notices for gpui-pre-macos 0.3.15 (b62dcf00) (@vinhnx)
+- Keep radio content inside card under gpui 0.12 flex (09c10e1d) (@vinhnx)
+
+### Other Changes
+
 ## 0.189.1 - 2026-12-10
 
 ### Highlights
