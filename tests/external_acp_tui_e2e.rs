@@ -159,6 +159,93 @@ open(out, 'w').write(plain())
 print(json.dumps({'steps': steps, 'exited': exited, 'code': os.waitstatus_to_exitcode(status)}))
 "#;
 
+/// Drives a native (Ollama) TUI in a PTY: open `/model`, search-filter the
+/// deferred Codex preset and confirm the picker refuses it, then filter
+/// Antigravity and confirm the "applies from your next session" selection.
+/// Prints a JSON summary; writes the escape-stripped screen stream to the
+/// output path. The picker is a native-session surface: external hosts
+/// treat `/model` as an unknown command by design.
+const PICKER_DRIVER: &str = r#"
+import json, os, pty, fcntl, termios, struct, select, sys, time, signal, re
+binary, config, workspace, home, out = sys.argv[1:6]
+pid, fd = pty.fork()
+if pid == 0:
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 110, 0, 0))
+    env = {'PATH': os.environ['PATH'], 'TERM': 'xterm-256color', 'HOME': home, 'VTCODE_CONFIG': home, 'USER': 'test', 'OLLAMA_HOST': 'http://127.0.0.1:9'}
+    os.chdir(workspace)
+    os.execve(binary, [binary, '--config', config, '--provider', 'ollama', '--workspace', workspace], env)
+data = bytearray()
+def read_chunk():
+    if select.select([fd], [], [], 0.05)[0]:
+        try:
+            chunk = os.read(fd, 65536)
+        except OSError:
+            return False
+        if not chunk:
+            return False
+        data.extend(chunk)
+        if b'\x1b[6n' in chunk:
+            os.write(fd, b'\x1b[1;1R')
+    return True
+def pump(seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not read_chunk():
+            return False
+    return True
+def pump_until(needle, seconds, start=0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if needle in data[start:]:
+            return True
+        if not read_chunk():
+            return False
+    return needle in data[start:]
+def open_picker():
+    mark = len(data)
+    os.write(fd, b'/model')
+    pump(1)
+    os.write(fd, b'\r')
+    return pump_until(b'Type to filter', 25, mark)
+def plain():
+    text = re.sub(rb'\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\x1b[=>78]', b'\n', bytes(data))
+    return text.decode('utf-8', 'replace')
+steps = {}
+steps['boot'] = pump_until(b'Type a request', 40)
+steps['picker1'] = open_picker()
+os.write(fd, b'codex-acp')
+pump(1)
+steps['filtered-codex'] = pump_until(b'Codex (ACP adapter)', 15)
+os.write(fd, b'\r')
+steps['deferred'] = pump_until(b'is not available yet', 20)
+pump(1)
+steps['picker2'] = open_picker()
+mark = len(data)
+os.write(fd, b'antigravity')
+pump(1)
+steps['filtered-agy'] = pump_until(b'Antigravity', 15, mark)
+os.write(fd, b'\r')
+steps['selected'] = pump_until(b'applies from your next session', 20, mark)
+pump(1)
+os.write(fd, b'/exit')
+pump(0.5)
+os.write(fd, b'\r')
+exited = False
+end = time.monotonic() + 15
+while time.monotonic() < end:
+    pump(0.2)
+    finished, status = os.waitpid(pid, os.WNOHANG)
+    if finished:
+        exited = True
+        break
+if not exited:
+    os.kill(pid, signal.SIGKILL)
+    _, status = os.waitpid(pid, 0)
+os.close(fd)
+open(out, 'w').write(plain())
+print(json.dumps({'steps': steps, 'exited': exited, 'code': os.waitstatus_to_exitcode(status)}))
+"#;
+
 fn python_available() -> bool {
     Command::new("python3")
         .arg("--version")
@@ -287,4 +374,61 @@ fn external_acp_tui_ctrl_c_cancels_the_turn_without_ending_the_session() {
     );
     let reply = screen.get(created..).and_then(|rest| rest.find("done"));
     assert!(reply.is_some(), "the second turn completed after the cancel:\n{screen}");
+}
+
+/// The `/model` picker lists external agents in a real terminal: selecting
+/// the deferred Codex preset refuses with its reason, and selecting
+/// Antigravity confirms it applies from the next session. Driven from a
+/// native Ollama session, which boots with no server and no API key; the
+/// picker is a native-session surface (external hosts reject `/model`).
+#[test]
+fn external_acp_model_picker_lists_presets_and_gates_the_deferred_one() {
+    if !python_available() {
+        eprintln!("python3 not available, skipping the external ACP picker test");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let home = scratch.path().join("home");
+    let workspace = scratch.path().join("workspace");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(workspace.join(".vtcode")).expect("workspace");
+    std::fs::write(workspace.join(".vtcode/.keep"), "").expect("workspace marker");
+    let config = scratch.path().join("vtcode.toml");
+    std::fs::write(&config, "[agent]\nprovider = \"ollama\"\n").expect("config");
+    let screen_path = scratch.path().join("screen.txt");
+
+    let output = Command::new("python3")
+        .args(["-I", "-c", PICKER_DRIVER])
+        .arg(env!("CARGO_BIN_EXE_vtcode"))
+        .arg(&config)
+        .arg(&workspace)
+        .arg(&home)
+        .arg(&screen_path)
+        .output()
+        .expect("run the PTY driver");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "driver failed: {stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    let summary: serde_json::Value = serde_json::from_str(stdout.trim()).expect("driver summary");
+    let screen = std::fs::read_to_string(&screen_path).expect("screen capture");
+    for step in [
+        "boot",
+        "picker1",
+        "filtered-codex",
+        "deferred",
+        "picker2",
+        "filtered-agy",
+        "selected",
+    ] {
+        assert_eq!(summary["steps"][step], true, "step {step} did not happen:\n{screen}");
+    }
+    assert_eq!(summary["exited"], true, "/exit ends the session:\n{screen}");
+    assert_eq!(summary["code"], 0, "{screen}");
+
+    // The deferred refusal precedes the supported-preset confirmation, and
+    // the refusal carries the gate reason.
+    let position = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("missing {needle:?}:\n{screen}"));
+    let refusal = position("Codex (ACP adapter) is not available yet");
+    let confirmation = position("Selected external agent Antigravity. It applies from your next session");
+    assert!(refusal < confirmation, "refusal before next-session confirmation:\n{screen}");
+    assert!(screen.contains("session/prompt"), "refusal names the failing gate:\n{screen}");
 }
