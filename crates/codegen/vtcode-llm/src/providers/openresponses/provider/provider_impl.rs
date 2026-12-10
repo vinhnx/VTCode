@@ -286,7 +286,10 @@ impl LLMProvider for OpenResponsesProvider {
                 provider_name: "OpenResponses",
                 model: model.clone(),
                 emit_reasoning,
-                include_cached_prompt_metrics: false,
+                // OpenResponses endpoints are Responses-shaped; surface their
+                // cache counters like the native OpenAI route (the shared
+                // parser tolerates absent/malformed fields as None).
+                include_cached_prompt_metrics: true,
                 require_completion_event: false,
                 prefer_completed_text: false,
             },

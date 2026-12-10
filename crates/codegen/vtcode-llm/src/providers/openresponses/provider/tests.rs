@@ -401,6 +401,49 @@ async fn compact_history_request_forwards_supported_options() {
 }
 
 #[test]
+fn native_response_parses_usage_and_cache_metrics() {
+    // Non-streaming native completions previously discarded usage entirely
+    // (usage: None), zeroing session accounting and every cache signal.
+    let response = json!({
+        "id": "resp_1",
+        "status": "completed",
+        "output": [{
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "hi"}]
+        }],
+        "usage": {
+            "input_tokens": 100,
+            "output_tokens": 10,
+            "total_tokens": 110,
+            "input_tokens_details": {"cached_tokens": 42, "cache_write_tokens": 7}
+        }
+    });
+
+    let parsed = OpenResponsesProvider::parse_native_response_payload(response, "gpt-5".to_string())
+        .expect("native response should parse");
+    let usage = parsed.usage.expect("usage block should be parsed, not dropped");
+    assert_eq!(usage.prompt_tokens, 100);
+    assert_eq!(usage.completion_tokens, 10);
+    assert_eq!(usage.cached_prompt_tokens, Some(42));
+    assert_eq!(usage.cache_creation_tokens, Some(7));
+
+    // Absent usage stays None (unmeasured), never a fabricated zero.
+    let bare = json!({
+        "id": "resp_2",
+        "status": "completed",
+        "output": [{
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "hi"}]
+        }]
+    });
+    let parsed = OpenResponsesProvider::parse_native_response_payload(bare, "gpt-5".to_string())
+        .expect("native response should parse");
+    assert!(parsed.usage.is_none());
+}
+
+#[test]
 fn native_response_preserves_opaque_compaction_item_for_replay() {
     let provider = test_provider("https://api.openresponses.com/v1");
     let compaction_item = json!({

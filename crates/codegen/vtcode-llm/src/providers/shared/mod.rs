@@ -21,7 +21,7 @@ pub(crate) use prompt_cache::{session_lineage_from_prompt_cache_key, split_dynam
 pub(crate) use responses_adapter::{ResponsesStreamAdapter, ResponsesStreamEvent, reject_unbound_computer_item};
 pub(crate) use responses_stream::{
     RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, ResponsesStreamEventPolicy, merge_responses_text,
-    response_stream_event_policy,
+    parse_responses_usage, response_stream_event_policy,
 };
 pub(crate) use responses_stream::{
     ResponsesNormalizedStreamOptions, ResponsesNormalizedStreamProcessor, create_responses_normalized_stream,

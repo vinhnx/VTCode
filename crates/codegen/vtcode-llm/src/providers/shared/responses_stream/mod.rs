@@ -495,7 +495,11 @@ fn merge_final_response_metadata(
     }
 }
 
-fn parse_responses_usage(
+/// Parse a Responses-shaped payload's `usage` block, including cache
+/// counters when `include_cached_prompt_metrics` is set. Shared by the
+/// normalized stream completion path and non-streaming native parsers
+/// (OpenResponses) so every Responses-shaped route accounts usage alike.
+pub(crate) fn parse_responses_usage(
     final_response: &Value,
     include_cached_prompt_metrics: bool,
 ) -> Option<crate::provider::Usage> {

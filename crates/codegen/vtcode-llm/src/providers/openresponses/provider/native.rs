@@ -87,11 +87,16 @@ impl OpenResponsesProvider {
             _ => FinishReason::Stop,
         };
 
+        // Same shared Responses usage accounting as the streaming path:
+        // dropping it here zeroed session usage (and every cache signal)
+        // for non-streaming native completions.
+        let usage = crate::providers::shared::parse_responses_usage(&json, true);
+
         Ok(LLMResponse {
             content: final_content.filter(|c| !c.is_empty()),
             tool_calls: if tool_calls.is_empty() { None } else { Some(tool_calls) },
             model,
-            usage: None,
+            usage,
             finish_reason,
             reasoning: final_reasoning,
             reasoning_details,
