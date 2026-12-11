@@ -1,12 +1,15 @@
 version: 2
-# Dependabot strategy (see docs/development/ci-cd.md): monthly checks, a
-# 7-day cooldown for ordinary releases and 30 days for semver majors
-# (zizmor's dependabot-cooldown audit enforces cooldown in CI; the key is
-# `default-days` — `default` is silently ignored by Dependabot). Minor and
-# patch updates are grouped into one PR per ecosystem/directory so review
-# focuses on what matters; major updates are excluded from every group and
-# always arrive as individual PRs for closer scrutiny. Cooldown never
-# applies to security updates.
+# Dependabot strategy (see docs/development/ci-cd.md): version updates are
+# disabled for cargo and bun (`open-pull-requests-limit: 0` — the documented
+# switch that leaves security updates running), because every cargo bump
+# needs a cargo-vet exemption regeneration Dependabot cannot do, and bun
+# has no Dependabot security updates to lose. Routine bumps land in
+# deliberate manual batches instead of a monthly PR flood. github-actions
+# keeps monthly grouped version updates (one verify-lockfile run validates
+# the batch, including actions.lock). Cooldowns (7-day default, 30-day
+# majors; zizmor's dependabot-cooldown audit requires them) are retained
+# for the day version updates are re-enabled; they never apply to security
+# updates.
 updates:
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
@@ -32,24 +35,20 @@ updates:
           - "minor"
           - "patch"
 
-  # Maintain dependencies for Rust/Cargo
+  # Security updates only for Rust/Cargo: routine version bumps are manual
+  # batches (each needs cargo-vet exemptions regenerated in the same PR).
+  # `open-pull-requests-limit: 0` disables version updates per GitHub docs
+  # while security updates keep flowing. To re-enable version updates, set
+  # the limit back above 0 and restore a minor/patch version group.
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
       semver-major-days: 30
     groups:
-      # Minor/patch version bumps ship together; majors get individual PRs.
-      minor-and-patch:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
       # Security fixes below major severity also ship together (one review,
       # one CI run); a security fix that needs a major bump stays individual.
       security-minor-and-patch:
@@ -60,16 +59,14 @@ updates:
           - "minor"
           - "patch"
 
-  # Maintain JS dependencies with the bun ecosystem. The repo toolchain is
-  # bun: CI installs with --frozen-lockfile, so PRs must refresh bun.lock —
-  # the npm ecosystem never writes bun.lock and left every bump needing a
-  # manual `bun install`. Tradeoff (GitHub supported-ecosystems table): bun
-  # has version updates but no Dependabot security updates, and the monthly
-  # cadence is the mitigation — security fixes land as ordinary grouped
-  # minor/patch bumps within the month. `group-by: dependency-name` is
-  # deliberately unused: it creates one PR per dependency name, which would
-  # defeat the family/catch-all grouping below, and no dependency name is
-  # currently shared across these directories.
+  # JS dependencies (bun): version updates disabled — bun has no Dependabot
+  # security updates to preserve (GitHub supported-ecosystems table), so
+  # this entry is inert until re-enabled. JS bumps land in the same manual
+  # batches as cargo; the bun lockfile advisories CI job still signals
+  # vulnerable locks. The repo toolchain is bun: CI installs with
+  # --frozen-lockfile, so manual batches must refresh bun.lock in every
+  # directory below (the npm ecosystem never writes bun.lock). Keep the
+  # entry and its directory coverage so re-enabling is a limit flip.
   - package-ecosystem: "bun"
     directories:
       - "/"
@@ -77,27 +74,7 @@ updates:
       - "/crates/codegen/vtcode-computer-use/browser"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
       semver-major-days: 30
-    groups:
-      # CodeMirror packages release as a family and must move together.
-      # Listed first: a dependency joins the first group it matches.
-      codemirror:
-        applies-to: version-updates
-        patterns:
-          - "codemirror"
-          - "@codemirror/*"
-          - "@lezer/*"
-        update-types:
-          - "minor"
-          - "patch"
-      # Everything else minor/patch, one PR per directory; majors individual.
-      minor-and-patch:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"

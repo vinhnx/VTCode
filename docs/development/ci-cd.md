@@ -98,31 +98,34 @@ the same commit, and re-running `./scripts/check.sh workflow-audit` to confirm a
 
 ### Dependabot grouping and cooldowns
 
-`.github/dependabot.yml` follows GitHub's guidance for optimizing version-update PRs
-([grouping related dependencies](https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/optimizing-pr-creation-version-updates#grouping-related-dependencies-together)):
-monthly checks for every ecosystem, minor/patch updates grouped into one PR, and major updates
-always as individual PRs so a breaking bump is never buried in a batch. Cooldowns are tiered where
-the ecosystem supports semver tiers: 7 days by default, 30 days for majors (cooldown never applies
-to security updates). The contracts are pinned by `scripts/tests/test_dependabot_config.py`, which
-runs in the governance gates; do not relax a group without updating that test and this section.
+`.github/dependabot.yml` is **security-only for cargo and bun**: version updates are disabled with
+`open-pull-requests-limit: 0` — the documented switch that stops version PRs while security
+updates keep flowing. Routine bumps land in deliberate manual batches instead, because every
+cargo bump needs a `cargo vet` exemption regeneration Dependabot cannot do, so monthly Dependabot
+PRs cost a maintainer touch each anyway while landing as a same-morning flood. Cooldowns (7-day
+default, 30-day majors; zizmor's dependabot-cooldown audit requires the keys) are retained for
+the day version updates are re-enabled. The contracts are pinned by
+`scripts/tests/test_dependabot_config.py`, which runs in the governance gates; do not relax a
+limit without updating that test and this section.
 
-- **github-actions**: minor/patch action bumps group into a single monthly PR (one
-  `verify-lockfile` run validates the batch, including `actions.lock`); major bumps arrive as
-  individual PRs like every other ecosystem. Security updates stay individual so a compromised
-  action is reviewed alone.
-- **cargo**: `minor-and-patch` (version) and `security-minor-and-patch` (security) catch-all groups
-  carry only minor/patch bumps; a security fix that requires a major arrives on its own. Cargo has
-  no `dependency-type` grouping, so there is no production/development split.
-- **bun**: the JS entry uses the `bun` ecosystem over every tracked `package.json` directory (`/`,
-  `/apps/webmcp`, `/crates/codegen/vtcode-computer-use/browser`) so PRs refresh `bun.lock` and pass
-  `--frozen-lockfile` CI without a manual `bun install` — the `npm` ecosystem never writes
-  `bun.lock`. The CodeMirror family (`codemirror`, `@codemirror/*`, `@lezer/*`) groups separately
-  and first (first match wins); everything else minor/patch groups per directory. Tradeoff: per
-  GitHub's supported-ecosystems table, `bun` has version updates but no Dependabot security
-  updates — the monthly grouped cadence is the mitigation, and security fixes land within the
-  month as ordinary minor/patch bumps. `group-by: dependency-name` is deliberately unused: it
-  creates one PR per dependency name, which would defeat the family/catch-all grouping, and no
-  dependency name is currently shared across the directories.
+- **github-actions**: version updates stay enabled — minor/patch action bumps group into a single
+  monthly PR (one `verify-lockfile` run validates the batch, including `actions.lock`); major
+  bumps arrive as individual PRs. Security updates stay individual so a compromised action is
+  reviewed alone.
+- **cargo**: security updates only. The `security-minor-and-patch` catch-all carries below-major
+  security fixes together (one review, one CI run); a security fix that requires a major arrives
+  on its own. No version-updates group is configured — re-adding one alongside a non-zero limit
+  re-enables routine bumps. Cargo has no `dependency-type` grouping, so there is no
+  production/development split.
+- **bun**: version updates disabled and inert — per GitHub's supported-ecosystems table, `bun`
+  has no Dependabot security updates to preserve. The entry (and its coverage of every tracked
+  `package.json` directory: `/`, `/apps/webmcp`, `/crates/codegen/vtcode-computer-use/browser`)
+  is kept so re-enabling is a limit flip. JS bumps ride the same manual batches as cargo and must
+  refresh `bun.lock` in every directory (CI installs `--frozen-lockfile`; the `npm` ecosystem
+  never writes `bun.lock`). The CodeMirror family (`codemirror`, `@codemirror/*`, `@lezer/*`)
+  must still move together inside those batches — no Dependabot group enforces it anymore.
+  Tradeoff accepted: JS security fixes arrive with the next manual batch, signalled by the bun
+  lockfile advisories job.
 
 ### 1. Build Linux & Windows (`build-linux-windows.yml`)
 

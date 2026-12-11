@@ -3,14 +3,17 @@
 
 Pins the strategy in docs/development/ci-cd.md so it cannot silently drift:
 
-- minor/patch updates are grouped; no catch-all group may swallow a major
-  bump (majors must arrive as individual PRs) in any ecosystem, including
-  github-actions;
-- cargo security updates below major are grouped the same way;
-- github-actions version updates are grouped into one monthly PR;
-- every tracked package.json directory is covered by the bun entry
+- cargo and bun version updates are disabled (`open-pull-requests-limit: 0`,
+  the documented switch that leaves security updates running) because every
+  cargo bump needs a cargo-vet exemption regeneration Dependabot cannot do;
+- cargo security updates below major are grouped (minor/patch together,
+  majors individual);
+- github-actions version updates stay enabled and grouped into one monthly
+  PR, with no catch-all group swallowing a major bump;
+- every tracked package.json directory remains covered by the bun entry
   (apps/webmcp and the computer-use browser package were previously
-  uncovered because the entry pointed at "/" with the npm ecosystem);
+  uncovered because the entry pointed at "/" with the npm ecosystem), so
+  re-enabling bun is a limit flip, not a coverage rediscovery;
 - cooldowns: at least 7 days by default, majors soak at least as long.
 
 The parser is deliberately tiny: it reads only the indentation shape this
@@ -18,8 +21,6 @@ file uses (verified by the syntax check below), not general YAML. Real YAML
 validity is additionally enforced by zizmor in verify-lockfile.yml.
 """
 
-import fnmatch
-import json
 import re
 import subprocess
 import unittest
@@ -71,6 +72,7 @@ def parse_updates(text):
                 "cooldown": {},
                 "groups": {},
                 "group_order": [],
+                "open_pull_requests_limit": None,
             }
             updates.append(current)
             group = None
@@ -94,6 +96,11 @@ def parse_updates(text):
                 else:
                     list_key = "directories"
             elif key == "groups":
+                list_key = None
+            elif key == "open-pull-requests-limit":
+                current["open_pull_requests_limit"] = int(
+                    stripped.split(":", 1)[1].strip()
+                )
                 list_key = None
             else:
                 list_key = None
@@ -182,7 +189,7 @@ class DependabotConfigTests(unittest.TestCase):
                         "major bumps arrive as individual PRs",
                     )
 
-    def test_cargo_groups_minor_patch_and_security_below_major(self):
+    def test_cargo_security_grouped_below_major_without_version_group(self):
         cargo = by_ecosystem(self.updates, "cargo")
         version_groups = [
             g
@@ -194,7 +201,9 @@ class DependabotConfigTests(unittest.TestCase):
             for g in cargo["groups"].values()
             if g["applies-to"] == "security-updates" and "*" in g["patterns"]
         ]
-        self.assertEqual(len(version_groups), 1)
+        # Version updates are disabled (limit 0 below); a leftover catch-all
+        # version group would silently revive them if the limit is flipped.
+        self.assertEqual(len(version_groups), 0)
         self.assertEqual(len(security_groups), 1)
         self.assertEqual(security_groups[0]["update-types"], ["minor", "patch"])
 
@@ -207,30 +216,22 @@ class DependabotConfigTests(unittest.TestCase):
         ]
         self.assertEqual(len(grouped), 1)
 
-    def test_codemirror_family_grouped_first(self):
-        bun = by_ecosystem(self.updates, "bun")
-        manifest = json.loads((ROOT / "apps/webmcp/package.json").read_text())
-        deps = list(manifest.get("dependencies", {})) + list(
-            manifest.get("devDependencies", {})
-        )
-        family = [
-            d
-            for d in deps
-            if d == "codemirror"
-            or d.startswith("@codemirror/")
-            or d.startswith("@lezer/")
-        ]
-        self.assertTrue(family, "webmcp manifest should declare the CodeMirror family")
-        self.assertEqual(bun["group_order"][0], "codemirror")
-        patterns = bun["groups"]["codemirror"]["patterns"]
-        self.assertEqual(
-            bun["groups"]["codemirror"]["update-types"], ["minor", "patch"]
-        )
-        for dep in family:
-            self.assertTrue(
-                any(fnmatch.fnmatchcase(dep, p) for p in patterns),
-                f"{dep} is not matched by the codemirror group patterns {patterns}",
+    def test_version_updates_disabled_for_cargo_and_bun_only(self):
+        # open-pull-requests-limit: 0 is the documented switch that disables
+        # version updates while security updates continue (cargo). bun has
+        # no Dependabot security updates, so its entry goes fully inert;
+        # github-actions keeps monthly grouped version updates.
+        for ecosystem in ("cargo", "bun"):
+            entry = by_ecosystem(self.updates, ecosystem)
+            self.assertEqual(
+                entry["open_pull_requests_limit"],
+                0,
+                f"{ecosystem} version updates must stay disabled (limit 0); "
+                "re-enable deliberately with a vet-regen plan, not a flip",
             )
+        actions = by_ecosystem(self.updates, "github-actions")
+        self.assertIsNotNone(actions["open_pull_requests_limit"])
+        self.assertGreater(actions["open_pull_requests_limit"], 0)
 
     def test_cooldown_floors(self):
         for update in self.updates:
