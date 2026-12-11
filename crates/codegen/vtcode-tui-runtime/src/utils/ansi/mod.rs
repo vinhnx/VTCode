@@ -11,10 +11,12 @@ pub use crate::utils::message_style::MessageStyle;
 
 mod compact;
 mod core;
+mod json_payload;
 mod links;
 mod markdown;
 mod output;
 mod sink;
+mod styles;
 
 use sink::InlineSink;
 

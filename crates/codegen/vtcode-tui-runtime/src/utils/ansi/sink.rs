@@ -1,4 +1,4 @@
-//! Inline-sink markdown writer and payload helpers.
+//! Inline-sink markdown writer.
 
 use super::*;
 
@@ -13,10 +13,9 @@ use crate::ui::tui::{
     InlineTextStyle, InlineTranscriptLine, SecurePromptConfig, convert_style as convert_to_inline_style,
 };
 use ansi_to_tui::IntoText;
-use anstyle::{Ansi256Color, AnsiColor, Color as AnsiColorEnum, RgbColor};
 use anstyle::{Effects, Style};
 use anyhow::Result;
-use ratatui::style::{Color as RatColor, Modifier as RatModifier, Style as RatatuiStyle};
+use ratatui::style::Style as RatatuiStyle;
 use std::sync::Arc;
 use unicode_width::UnicodeWidthStr;
 use vtcode_commons::diff_paths::looks_like_diff_content;
@@ -29,14 +28,6 @@ pub(super) fn contains_markdown_fence(text: &str) -> bool {
 
 pub(super) fn looks_like_diff(text: &str) -> bool {
     looks_like_diff_content(text)
-}
-
-pub(super) const INLINE_JSON_COLLAPSE_BYTES: usize = 50_000;
-pub(super) const INLINE_JSON_COLLAPSE_LINES: usize = 200;
-
-pub(super) struct LargeJsonPayload<'a> {
-    text: &'a str,
-    line_count: usize,
 }
 
 pub(super) struct InlineSink {
@@ -84,35 +75,6 @@ impl InlineSink {
         Some(&trimmed[first_newline + 1..last_fence])
     }
 
-    pub(super) fn detect_large_json_payload<'a>(
-        kind: InlineMessageKind,
-        text: &'a str,
-    ) -> Option<LargeJsonPayload<'a>> {
-        if !matches!(kind, InlineMessageKind::Tool | InlineMessageKind::Pty) {
-            return None;
-        }
-
-        let candidate = Self::unwrap_single_fenced_block(text).unwrap_or(text);
-        let trimmed = candidate.trim();
-        if trimmed.is_empty() {
-            return None;
-        }
-
-        if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
-            return None;
-        }
-        if !(trimmed.ends_with('}') || trimmed.ends_with(']')) {
-            return None;
-        }
-
-        let line_count = Self::count_lines(candidate);
-        if candidate.len() < INLINE_JSON_COLLAPSE_BYTES && line_count < INLINE_JSON_COLLAPSE_LINES {
-            return None;
-        }
-
-        Some(LargeJsonPayload { text: candidate, line_count })
-    }
-
     pub(super) fn indent_multiline(text: &str, indent: &str) -> String {
         if indent.is_empty() {
             return text.to_string();
@@ -127,87 +89,6 @@ impl InlineSink {
             out.push_str(line);
         }
         out
-    }
-
-    pub(super) fn emit_large_json_payload(
-        &mut self,
-        payload: LargeJsonPayload<'_>,
-        indent: &str,
-        kind: InlineMessageKind,
-        record_transcript: bool,
-    ) -> Result<()> {
-        let full_text = if !indent.is_empty() {
-            Self::indent_multiline(payload.text, indent)
-        } else {
-            payload.text.to_string()
-        };
-        if record_transcript {
-            transcript::append(&full_text);
-        }
-        self.handle.append_pasted_message(kind, full_text, payload.line_count);
-        Ok(())
-    }
-    pub(super) fn ansi_from_ratatui_color(color: RatColor) -> Option<AnsiColorEnum> {
-        match color {
-            RatColor::Reset => None,
-            RatColor::Black => Some(AnsiColorEnum::Ansi(AnsiColor::Black)),
-            RatColor::Red => Some(AnsiColorEnum::Ansi(AnsiColor::Red)),
-            RatColor::Green => Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
-            RatColor::Yellow => Some(AnsiColorEnum::Ansi(AnsiColor::Yellow)),
-            RatColor::Blue => Some(AnsiColorEnum::Ansi(AnsiColor::Blue)),
-            RatColor::Magenta => Some(AnsiColorEnum::Ansi(AnsiColor::Magenta)),
-            RatColor::Cyan => Some(AnsiColorEnum::Ansi(AnsiColor::Cyan)),
-            RatColor::Gray => Some(AnsiColorEnum::Rgb(RgbColor(0x88, 0x88, 0x88))),
-            RatColor::DarkGray => Some(AnsiColorEnum::Rgb(RgbColor(0x66, 0x66, 0x66))),
-            RatColor::LightRed => Some(AnsiColorEnum::Ansi(AnsiColor::Red)),
-            RatColor::LightGreen => Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
-            RatColor::LightYellow => Some(AnsiColorEnum::Ansi(AnsiColor::Yellow)),
-            RatColor::LightBlue => Some(AnsiColorEnum::Ansi(AnsiColor::Blue)),
-            RatColor::LightMagenta => Some(AnsiColorEnum::Ansi(AnsiColor::Magenta)),
-            RatColor::LightCyan => Some(AnsiColorEnum::Ansi(AnsiColor::Cyan)),
-            RatColor::White => Some(AnsiColorEnum::Ansi(AnsiColor::White)),
-            RatColor::Rgb(r, g, b) => Some(AnsiColorEnum::Rgb(RgbColor(r, g, b))),
-            RatColor::Indexed(value) => Some(AnsiColorEnum::Ansi256(Ansi256Color(value))),
-        }
-    }
-
-    pub(super) fn inline_style_from_ratatui(&self, style: RatatuiStyle, fallback: &InlineTextStyle) -> InlineTextStyle {
-        let mut resolved = fallback.clone();
-        // Keep transcript segments theme-dynamic by default. Only persist a
-        // foreground color when ANSI parsing produced a color different from the
-        // logical fallback for this message kind.
-        resolved.color = None;
-        if let Some(color) = style.fg.and_then(Self::ansi_from_ratatui_color)
-            && Some(color) != fallback.color
-        {
-            resolved.color = Some(color);
-        }
-        // Explicit backgrounds (e.g. diff add/del/hunk tints, already chosen
-        // for the detected theme at render time) must survive: without them
-        // ANSI-rendered diff rows lose their tint and render half-painted.
-        if let Some(bg) = style.bg.and_then(Self::ansi_from_ratatui_color) {
-            resolved.bg_color = Some(bg);
-        }
-
-        let added = style.add_modifier;
-
-        if added.contains(RatModifier::BOLD) {
-            resolved.effects |= Effects::BOLD;
-        }
-
-        if added.contains(RatModifier::ITALIC) {
-            resolved.effects |= Effects::ITALIC;
-        }
-
-        if added.contains(RatModifier::UNDERLINED) {
-            resolved.effects |= Effects::UNDERLINE;
-        }
-
-        if added.contains(RatModifier::DIM) {
-            resolved.effects |= Effects::DIMMED;
-        }
-
-        resolved
     }
 
     #[cfg(test)]

@@ -73,7 +73,6 @@ crates/codegen/vtcode-skills/src/types.rs=865
 crates/codegen/vtcode-tui-runtime/src/terminal_setup/features/theme_sync.rs=848
 crates/codegen/vtcode-tui-runtime/src/terminal_setup/terminal_app.rs=846
 crates/codegen/vtcode-tui-runtime/src/ui/diff_renderer/mod.rs=883
-crates/codegen/vtcode-tui-runtime/src/utils/ansi/sink.rs=837
 crates/codegen/vtcode-ui/src/theme/registry/mod.rs=954
 crates/codegen/vtcode-ui/src/tui/core_tui/app/session/diff_preview/mod.rs=842
 crates/codegen/vtcode-ui/src/tui/core_tui/app/session/events/mod.rs=964

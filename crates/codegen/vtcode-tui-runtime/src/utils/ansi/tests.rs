@@ -1,5 +1,5 @@
+use super::json_payload::INLINE_JSON_COLLAPSE_LINES;
 use super::links::current_file_opener;
-use super::sink::INLINE_JSON_COLLAPSE_LINES;
 use super::*;
 use crate::ui::tui::{InlineHandle, InlineMessageKind, InlineSegment, InlineTextStyle};
 use anstyle::{AnsiColor, Color as AnsiColorEnum, Effects, RgbColor};
