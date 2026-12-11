@@ -65,7 +65,6 @@ crates/codegen/vtcode-desktop/src/desktop/view/components.rs=996
 crates/codegen/vtcode-desktop/src/desktop/view/configuration_render.rs=981
 crates/codegen/vtcode-desktop/src/desktop/view/inspector_changes.rs=881
 crates/codegen/vtcode-desktop/src/desktop/view/palette.rs=953
-crates/codegen/vtcode-desktop/src/desktop/view/runtime_items.rs=935
 crates/codegen/vtcode-desktop/src/desktop/view/sessions.rs=995
 crates/codegen/vtcode-desktop/src/desktop/view/terminal_panel.rs=977
 crates/codegen/vtcode-eval/src/trace_analyzer.rs=856
