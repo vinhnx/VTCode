@@ -252,6 +252,35 @@ mod tests {
     }
 
     #[test]
+    fn compact_header_is_one_line_and_keeps_both_ends() {
+        // Field-report shape: a long `python3 -c` piped through `head`.
+        // Compact completion collapses to a count row, so the running
+        // header must never wrap the full command first.
+        let command = "python3 -c \"import subprocess,collections; files=subprocess.check_output(['git','ls-files'],text=True).splitlines()\" 2>&1 | head -c 12000";
+        let mut state = PtyStreamState::new(Some(command.to_string()), test_pty_config(), None);
+        state.set_compact_command_header(true);
+        state.apply_chunk("prod files 2872\n", 5);
+        let rendered = state.render_lines(5);
+        let header: Vec<_> = rendered.iter().filter(|line| line.starts_with("• Ran")).collect();
+        assert_eq!(header.len(), 1, "got: {rendered:?}");
+        assert!(header[0].starts_with("• Ran python3 -c"), "got: {}", header[0]);
+        assert!(header[0].contains("import subprocess"), "head lost: {}", header[0]);
+        assert!(header[0].ends_with("head -c 12000"), "tail lost: {}", header[0]);
+        assert!(header[0].contains('…'), "middle must be elided: {}", header[0]);
+        assert!(!rendered.iter().any(|line| line.contains('│')), "got: {rendered:?}");
+        assert!(rendered.len() <= 1 + 5, "live block exceeds header + tail budget: {rendered:?}");
+    }
+
+    #[test]
+    fn compact_header_keeps_short_commands_intact() {
+        let mut state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), None);
+        state.set_compact_command_header(true);
+        assert_eq!(state.render_lines(5), vec!["• Ran cargo check".to_string()]);
+        state.set_compact_command_header(false);
+        assert_eq!(state.render_lines(5), vec!["• Ran cargo check".to_string()]);
+    }
+
+    #[test]
     fn pty_stream_state_uses_terminal_snapshot_for_screen_rewrites() {
         let mut state = PtyStreamState::new(None, test_pty_config(), None);
         state.apply_chunk("before\n\x1b[2J\x1b[Hmenu\nitem\n", 6);
@@ -362,6 +391,7 @@ mod tests {
             Default::default(),
             8,
             Some("cargo check --locked".to_string()),
+            false,
             test_pty_config(),
             None,
             None,
@@ -401,6 +431,7 @@ mod tests {
             progress.clone(),
             8,
             Some("cargo test".to_string()),
+            false,
             test_pty_config(),
             None,
             None,
@@ -426,7 +457,7 @@ mod tests {
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(sender);
         let (runtime, callback) =
-            PtyStreamRuntime::start(handle, Default::default(), 50, None, test_pty_config(), None, None);
+            PtyStreamRuntime::start(handle, Default::default(), 50, None, false, test_pty_config(), None, None);
 
         let chunk = (1..=15).map(|n| format!("line-{n:02}")).collect::<Vec<_>>().join("\n") + "\n";
         callback("run_pty_cmd", &chunk);
@@ -459,6 +490,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn compact_runtime_header_never_wraps_the_full_command() {
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        let handle = InlineHandle::new_for_tests(sender);
+        let command = "python3 -c \"import subprocess,collections; files=subprocess.check_output(['git','ls-files'],text=True).splitlines()\" 2>&1 | head -c 12000";
+        let (runtime, callback) = PtyStreamRuntime::start(
+            handle,
+            Default::default(),
+            50,
+            Some(command.to_string()),
+            true,
+            test_pty_config(),
+            None,
+            None,
+        );
+        callback("exec_command", "first output\nsecond output\n");
+        runtime.shutdown(anstyle::Color::Ansi(AnsiColor::Green)).await;
+
+        let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+        let previews: Vec<_> = commands
+            .iter()
+            .filter_map(|command| match command {
+                InlineCommand::ReplaceTrailingPty { lines, .. } | InlineCommand::ReplaceLast { lines, .. } => {
+                    Some(lines)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!previews.is_empty(), "compact execution must emit a live preview");
+        for lines in &previews {
+            let text = lines
+                .iter()
+                .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
+                .collect::<Vec<_>>();
+            assert!(
+                !text.iter().any(|line| line.contains('│')),
+                "no emitted frame may wrap the full command: {text:?}"
+            );
+            assert!(lines.len() <= 11, "header + 10-row tail budget exceeded: {text:?}");
+        }
+        let first = &previews[0];
+        let header = first
+            .iter()
+            .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
+            .find(|line| line.starts_with("• Ran"))
+            .expect("first preview carries the header");
+        assert!(header.ends_with("head -c 12000"), "tail lost: {header}");
+    }
+
+    #[tokio::test]
     async fn sequential_pty_runtimes_replace_the_same_live_block() {
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(sender);
@@ -468,6 +548,7 @@ mod tests {
                 Default::default(),
                 6,
                 None,
+                false,
                 test_pty_config(),
                 None,
                 Some("run-1".to_string()),

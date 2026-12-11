@@ -381,6 +381,12 @@ below based on the topic area.
   - **Content**: Model Profiles and Provider APIs
   - **User Questions**: "What can you tell me about Model Profiles and Provider APIs?"
 
+- **File**: `docs/development/modularity-audit-refactoring-plan.md`
+  - **Content**: Modularity Audit and Phased Refactoring Plan
+  - **Topics**: Method and baseline measurements, Findings, prioritized, Phased plan, Sequencing and dependencies, Risks
+  - **User Questions**: "What can you tell me about Modularity Audit and Phased Refactoring Plan?", "How does Method and
+    baseline measurements work?", "How does Findings, prioritized work?"
+
 - **File**: `docs/development/performance-hasher-policy.md`
   - **Content**: Performance Hasher Policy
   - **Topics**: Default, When `rustc_hash` Is Allowed, When It Is Not Allowed, Migration Gate

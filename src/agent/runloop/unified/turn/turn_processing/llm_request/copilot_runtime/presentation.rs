@@ -32,11 +32,14 @@ impl CopilotPtyStream {
             Some(&progress_reporter),
         );
         spinner.set_defer_restore(true);
+        // Copilot blocks freeze as final evidence instead of collapsing to
+        // a compact activity row, so the header keeps the full wrapped form.
         let (runtime, callback) = PtyStreamRuntime::start(
             handle.clone(),
             progress_reporter.clone(),
             tail_limit,
             Some(command_display),
+            false,
             pty_config,
             None,
             None,

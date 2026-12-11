@@ -351,6 +351,7 @@ impl<'a> InlineEventContext<'a> {
             InlineEvent::ToggleToolDisplayMode => {
                 self.state.reset_interrupt_state();
                 let mode = self.state.renderer().toggle_tool_display_mode();
+                self.modal.sync_live_tool_display_mode(mode);
                 let label = match mode {
                     vtcode_core::config::ToolDisplayMode::Compact => "compact",
                     vtcode_core::config::ToolDisplayMode::Expanded | vtcode_core::config::ToolDisplayMode::Unknown => {

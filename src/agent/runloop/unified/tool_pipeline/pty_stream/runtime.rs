@@ -143,6 +143,7 @@ impl PtyStreamRuntime {
         progress_reporter: ProgressReporter,
         tail_limit: usize,
         command_prompt: Option<String>,
+        compact_command_header: bool,
         pty_config: PtyConfig,
         workspace_root: Option<&Path>,
         stream_owner: Option<String>,
@@ -158,6 +159,7 @@ impl PtyStreamRuntime {
 
         let task = tokio::spawn(async move {
             let mut state = PtyStreamState::new(command_prompt, pty_config, owned_root.as_deref());
+            state.set_compact_command_header(compact_command_header);
             let (replace_count, segments, link_ranges, _) = state.render_segments("", effective_tail_limit);
             if !segments.is_empty() && worker_active.load(Ordering::Relaxed) {
                 replace_preview(&handle, &stream_owner, replace_count, segments, link_ranges);

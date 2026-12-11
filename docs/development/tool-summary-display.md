@@ -20,7 +20,10 @@ Compact mode keeps one concise activity row for each contiguous run of successfu
 shows its executed command including arguments, for example `• Ran cargo check --locked · +12 lines`; consecutive
 calls collapse to `• Ran 2 commands`. The review suffix is the configured shortcut alone, underlined so it reads —
 and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. In both display modes, running PTY blocks show a bounded live tail that is replaced in place as
-output arrives; after completion, successful bodies collapse to the activity row. The spinner/status line is only a
+output arrives; after completion, successful bodies collapse to the activity row. In compact mode
+the running header is the one-line headline from birth, so completion only swaps in the count and
+line totals instead of first flashing the full wrapped command; expanded mode keeps the full
+shell-wrapped header while running and after. The spinner/status line is only a
 secondary signal, never the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr
 diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. A pure single `git diff`
 invocation is the successful-body exception: its bounded diff preview stays inline. The payload is annotated
@@ -93,7 +96,8 @@ findings, direction changes, or blockers, and ends with an outcome-first summary
 authoritative status signal. The model should summarize material findings instead of rerunning a command whose
 successful body is available through Transcript Review.
 
-The runtime mode can be changed for the current session with `Alt+T`. This action is rebindable through the existing
+The runtime mode can be changed for the current session with `Alt+T`; the toggle also updates the
+live config slot, so execution-time header derivation follows the toggled mode. This action is rebindable through the existing
 keybinding configuration. Use `/config` to cycle `ui.tool_display_mode` and persist the choice to `vtcode.toml`.
 
 Explicit `expanded` mode preserves the existing per-call summary and live-output layout.
@@ -187,8 +191,8 @@ shown below the row. Diagnostic labels (`error`, `stderr`, `stdout`, `stdio`) su
 lose its failure signal on the header.
 
 `• Ran` headers show the executed command with its arguments via the shared `command_headline_with_args` formatter.
-CLI headers wrap at shell-aware continuation points with no length cap; single-line desktop titles and compact activity
-rows use `command_headline_single_line`, which keeps both ends of an overly long command. The complete command stays in
+CLI expanded headers wrap at shell-aware continuation points with no length cap; single-line desktop titles, compact activity
+rows, and compact running PTY headers use `command_headline_single_line`, which keeps both ends of an overly long command. The complete command stays in
 the tool-output viewer header and Transcript Review.
 
 Command launches (`exec_command`, `unified_exec` action `run`, `run_pty_cmd`) are unaffected: they keep the `• Ran …`

@@ -8,13 +8,31 @@ use vtcode_core::tools::result_cache::ToolResultCache;
 use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
 
 use super::{
-    ProgressCallbackGuard, StreamingOutputCoalescer, TOOL_EXECUTION_METADATA_FIELD,
+    ProgressCallbackGuard, StreamingOutputCoalescer, TOOL_EXECUTION_METADATA_FIELD, compact_command_header,
     execute_prevalidated_read_only_with_cache, extract_pty_stream_command, pty_stream_owner, set_tool_execution_status,
     should_cache_success_output, should_show_loading_ui_for_tool_call,
 };
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::CtrlCState;
 use tempfile::TempDir;
+
+#[test]
+fn compact_command_header_follows_tool_display_mode() {
+    use vtcode_core::config::ToolDisplayMode;
+    use vtcode_core::config::loader::VTCodeConfig;
+
+    // No config matches the renderer default (compact).
+    assert!(compact_command_header(None));
+
+    let mut config = VTCodeConfig::default();
+    config.ui.tool_display_mode = ToolDisplayMode::Compact;
+    assert!(compact_command_header(Some(&config)));
+    config.ui.tool_display_mode = ToolDisplayMode::Expanded;
+    assert!(!compact_command_header(Some(&config)));
+    // Unknown modes normalize to expanded on the renderer.
+    config.ui.tool_display_mode = ToolDisplayMode::Unknown;
+    assert!(!compact_command_header(Some(&config)));
+}
 
 #[test]
 fn extracts_command_for_run_pty_cmd() {

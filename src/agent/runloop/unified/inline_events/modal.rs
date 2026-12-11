@@ -2,6 +2,7 @@ use anyhow::Result;
 
 use tracing::warn;
 
+use vtcode_core::config::ToolDisplayMode;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::llm::provider::{self as uni};
@@ -69,6 +70,14 @@ impl<'a> InlineModalProcessor<'a> {
 
     pub(crate) fn active_primary_agent_name(&self) -> Option<String> {
         self.model_picker.header_context.primary_agent.clone()
+    }
+
+    /// Keep the live config slot in step with a renderer-side tool display
+    /// mode toggle, so per-turn execution reads the toggled mode.
+    pub(crate) fn sync_live_tool_display_mode(&mut self, mode: ToolDisplayMode) {
+        if let Some(cfg) = self.model_picker.vt_cfg.as_mut() {
+            cfg.ui.tool_display_mode = mode;
+        }
     }
 
     pub(crate) fn restore_input_draft(&self, input: SubmittedInput) {

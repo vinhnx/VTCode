@@ -3,6 +3,7 @@ use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 use tracing::warn;
+use vtcode_core::config::ToolDisplayMode;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::tools::registry::{ExecSettlementMode, ToolProgressCallback, ToolRegistry};
 use vtcode_core::tools::result_cache::{ToolCacheKey, ToolResultCache};
@@ -230,6 +231,7 @@ pub(super) async fn execute_with_cache_and_streaming(
             progress_reporter,
             tail_limit,
             stream_command,
+            compact_command_header(vt_cfg),
             registry.pty_config().clone(),
             Some(registry.workspace_root()),
             pty_stream_owner(name, args_val),
@@ -405,6 +407,15 @@ fn should_cache_success_output(name: &str, output: &Value, command_success: bool
     }
 
     true
+}
+
+/// Whether the live PTY header renders in compact one-line form. Compact
+/// completion collapses the block to a count row, so the running header
+/// must not flash the full wrapped command first. No config matches the
+/// renderer default (compact); unknown modes normalize to expanded there.
+/// Alt+T syncs the live config slot, so the toggled mode is what this sees.
+fn compact_command_header(vt_cfg: Option<&VTCodeConfig>) -> bool {
+    vt_cfg.is_none_or(|config| matches!(config.ui.tool_display_mode, ToolDisplayMode::Compact))
 }
 
 /// Session id owning the live block. Only same-session polls may replace it;

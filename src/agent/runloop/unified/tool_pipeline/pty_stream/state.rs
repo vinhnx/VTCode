@@ -8,7 +8,7 @@ use vtcode_commons::preview::{
     format_hidden_lines_summary as shared_hidden_lines_summary, split_head_tail_preview_with_limit,
     summary_window as shared_summary_window,
 };
-use vtcode_commons::tool_headlines::command_headline_with_args;
+use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args};
 use vtcode_core::config::PtyConfig;
 use vtcode_core::tools::pty::PtyPreviewRenderer;
 
@@ -150,6 +150,7 @@ impl LegacyPtyStreamState {
 pub(super) struct PtyStreamState {
     pty_config: PtyConfig,
     workspace_root: Option<std::path::PathBuf>,
+    command_prompt: Option<String>,
     command_header: Vec<String>,
     line_styles: PtyLineStyles,
     legacy: LegacyPtyStreamState,
@@ -166,12 +167,15 @@ pub(super) struct PtyStreamState {
 impl PtyStreamState {
     pub(super) fn new(command_prompt: Option<String>, pty_config: PtyConfig, workspace_root: Option<&Path>) -> Self {
         let preview = PtyPreviewRenderer::from_config(&pty_config);
+        let command_prompt = normalize_command_prompt(command_prompt);
         Self {
             pty_config,
             workspace_root: workspace_root.map(Path::to_path_buf),
-            command_header: normalize_command_prompt(command_prompt)
-                .map(|command| format_command_header_lines(&command, workspace_root))
+            command_header: command_prompt
+                .as_deref()
+                .map(|command| format_command_header_lines(command, workspace_root, false))
                 .unwrap_or_default(),
+            command_prompt,
             line_styles: PtyLineStyles::new(),
             legacy: LegacyPtyStreamState::new(),
             preview,
@@ -237,6 +241,17 @@ impl PtyStreamState {
         self.displayed_count = segments.len();
         let last_line = self.last_display_line(tail_limit);
         (replace_count, segments, link_ranges, last_line)
+    }
+
+    /// Compact display collapses this block to a one-line activity row on
+    /// completion, so the running header stays one line from birth instead
+    /// of flashing the full wrapped command first.
+    pub(super) fn set_compact_command_header(&mut self, compact: bool) {
+        self.command_header = self
+            .command_prompt
+            .as_deref()
+            .map(|command| format_command_header_lines(command, self.workspace_root.as_deref(), compact))
+            .unwrap_or_default();
     }
 
     pub(super) fn set_header_color(&mut self, color: anstyle::Color) {
@@ -353,11 +368,20 @@ fn normalize_command_prompt(command_prompt: Option<String>) -> Option<String> {
     })
 }
 
-fn format_command_header_lines(command: &str, workspace_root: Option<&Path>) -> Vec<String> {
+fn format_command_header_lines(command: &str, workspace_root: Option<&Path>, compact_header: bool) -> Vec<String> {
     // Show the executed command with its arguments: a bare program name does
     // not tell the user what actually ran. Long commands keep their full text
     // across shell-aware continuation lines and in the output viewer.
     let relative = relativize_command_paths(command, workspace_root);
+    if compact_header {
+        // The completed compact row is a count form, so the running header
+        // is the single-line headline (both ends kept) and nothing more.
+        let preview = command_headline_single_line(&relative, RAN_COMMAND_FIRST_WIDTH);
+        if preview.is_empty() {
+            return vec!["• Ran command".to_string()];
+        }
+        return vec![format!("• Ran {preview}")];
+    }
     let preview = command_headline_with_args(&relative);
     let wrapped =
         wrap_shell_command_with_continuations(&preview, RAN_COMMAND_FIRST_WIDTH, RAN_COMMAND_CONTINUATION_WIDTH);
