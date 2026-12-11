@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::path::Path;
 
 use serde_json::Value;
 use vtcode_core::config::constants::tools;
@@ -103,10 +102,13 @@ pub(super) fn cache_target_path<'a>(tool_name: &str, args: &'a Value) -> Cow<'a,
 
 fn extract_git_diff_cache_target(tool_name: &str, args: &Value) -> Option<String> {
     let parts = command_parts_for_cache(tool_name, args)?;
-    if contains_shell_operator(&parts) {
-        return None;
-    }
-    if !is_git_diff_command(&parts) {
+    // A raw multi-line script loses its line-break separators when split
+    // into parts, so reject it from the original command text as well.
+    let script_has_line_break = ["command", "cmd", "raw_command"]
+        .iter()
+        .filter_map(|key| args.get(*key).and_then(Value::as_str))
+        .any(|text| text.contains('\n'));
+    if script_has_line_break || !tool_intent::is_pure_git_diff_command(&parts) {
         return None;
     }
     extract_git_diff_path_target(&parts)
@@ -173,22 +175,6 @@ fn append_args(parts: &mut Vec<String>, args_value: Option<&Value>) {
     }
 }
 
-fn is_git_diff_command(parts: &[String]) -> bool {
-    let Some(first) = parts.first() else {
-        return false;
-    };
-    let basename = Path::new(first)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(first.as_str())
-        .to_ascii_lowercase();
-    if basename != "git" && basename != "git.exe" {
-        return false;
-    }
-
-    parts.iter().skip(1).any(|part| part == "diff")
-}
-
 fn extract_git_diff_path_target(parts: &[String]) -> Option<String> {
     let diff_index = parts.iter().position(|part| part == "diff")?;
     if diff_index + 1 >= parts.len() {
@@ -225,16 +211,6 @@ fn extract_git_diff_path_target(parts: &[String]) -> Option<String> {
 
 fn is_path_like(candidate: &str) -> bool {
     candidate.contains('/') || candidate.contains('\\') || candidate.starts_with("./")
-}
-
-fn contains_shell_operator(parts: &[String]) -> bool {
-    parts.iter().any(|part| {
-        matches!(part.as_str(), "|" | "||" | "&" | "&&" | ";" | ">" | ">>" | "<")
-            || part.contains('|')
-            || part.contains(';')
-            || part.contains("&&")
-            || part.contains("||")
-    })
 }
 
 #[cfg(test)]
@@ -287,6 +263,24 @@ mod tests {
     fn does_not_cache_compound_shell_command_with_diff() {
         let args = json!({
             "command": "git diff src/main.rs && echo done"
+        });
+
+        assert!(!is_tool_cacheable(tools::RUN_PTY_CMD, &args));
+    }
+
+    #[test]
+    fn does_not_cache_compound_git_diff_stat_and_pipe() {
+        let args = json!({
+            "command": "git diff --stat; echo ---; git diff src/main.rs | head -c 8000"
+        });
+
+        assert!(!is_tool_cacheable(tools::RUN_PTY_CMD, &args));
+    }
+
+    #[test]
+    fn does_not_cache_multiline_git_diff_compound() {
+        let args = json!({
+            "command": "git diff src/main.rs\ngit status --short"
         });
 
         assert!(!is_tool_cacheable(tools::RUN_PTY_CMD, &args));

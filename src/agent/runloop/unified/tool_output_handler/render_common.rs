@@ -2,6 +2,78 @@
 
 use super::*;
 
+/// Status suffix carried by a finalized non-success compact row.
+fn non_success_row_suffix(output: &serde_json::Value, status: ToolDisplayStatus) -> String {
+    match status {
+        ToolDisplayStatus::Failure => match output.get("exit_code").and_then(serde_json::Value::as_i64) {
+            Some(code) if code != 0 => format!("✗ exit {code}"),
+            _ => "✗ failed".to_string(),
+        },
+        ToolDisplayStatus::Warning => "⚠ warnings".to_string(),
+        ToolDisplayStatus::Success => String::new(),
+    }
+}
+
+/// Evidence rows painted after a finalized non-success compact row: the
+/// warning line, the critical note, and (Balanced command tools) up to three
+/// extracted error lines. Hidden extras trail in plain text instead of
+/// painting, so Review and exports stay complete.
+fn render_finalize_evidence(
+    renderer: &mut AnsiRenderer,
+    output: &serde_json::Value,
+    status: ToolDisplayStatus,
+    complete_capture: Option<&str>,
+    workspace_root: Option<&Path>,
+    extras_visible: bool,
+    evidence_rows_visible: bool,
+) -> Result<()> {
+    if let Some(message) = warning_message(output)
+        && message != "completed with warnings"
+    {
+        if extras_visible {
+            renderer.line(MessageStyle::Warning, &format!("⚠ {message}"))?;
+        } else {
+            transcript::append(&format!("⚠ {message}"));
+        }
+    }
+    renderer.end_session_poll_run();
+    if let Some(note) = output_text(output, "critical_note") {
+        if evidence_rows_visible {
+            renderer.line(MessageStyle::ToolError, note)?;
+        } else {
+            transcript::append(note);
+        }
+    }
+    if extras_visible {
+        let mut excerpt_text = complete_capture.map_or_else(|| ordered_stream_texts(output).join("\n"), str::to_owned);
+        if let Some(stderr) = stderr_for_inline_display(output) {
+            // Ordered streams and spool captures already carry stderr; only
+            // append it when the excerpt text does not prove it is present,
+            // so a distinct stderr line never paints (or displaces) twice.
+            let stderr = stderr.trim();
+            if !stderr.is_empty() && !excerpt_text.contains(stderr) {
+                excerpt_text.push('\n');
+                excerpt_text.push_str(stderr);
+            }
+        }
+        for line in vtcode_commons::preview::error_excerpt_lines(&excerpt_text, 3) {
+            let line = relativize_workspace_paths(line, workspace_root);
+            renderer.line(completion_line_style(status), &format!("    {line}"))?;
+        }
+    } else if let Some(stderr) = stderr_for_inline_display(output) {
+        // Quiet paints no excerpt; keep the full stderr in the trail.
+        let stderr_lines = normalize_terminal_output_lines(stderr);
+        if !stderr_lines.is_empty() {
+            if evidence_rows_visible {
+                renderer.line(MessageStyle::ToolError, &format!("stderr: {}", stderr_lines.join("\n")))?;
+            } else {
+                transcript::append(&format!("stderr: {}", stderr_lines.join("\n")));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn render_tool_output_common(
     renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
@@ -100,6 +172,46 @@ pub(super) async fn render_tool_output_common(
             return Ok(());
         }
 
+        // A successful result with attention-worthy metadata (distinct
+        // stderr, a critical note, recovery guidance) still collapses the
+        // live block: one compact row, flushed as its own group, plus the
+        // bounded evidence lines below. The complete capture stays in the
+        // viewer. Degraded captures keep the frozen block further down so
+        // no evidence is silently dropped.
+        if renderer.is_compact_display()
+            && matches!(status, ToolDisplayStatus::Success)
+            && has_compact_command_artifact(output, complete_capture.as_deref())
+            && !complete_capture_unavailable(output, complete_capture.as_deref())
+            && !(has_spool_path && complete_capture.is_none())
+        {
+            renderer.flush_compact_command_group();
+            renderer.collapse_pty_block_to_compact_activity(
+                compact_command_text(name, args_val, workspace_root),
+                compact_hidden_line_count(output, complete_capture.as_deref()),
+                None,
+                viewer_id,
+            )?;
+            renderer.flush_compact_command_group();
+            if let Some(message) = warning_message(output) {
+                render_extras_line(renderer, MessageStyle::Warning, &format!("⚠ {message}"))?;
+            }
+            renderer.end_session_poll_run();
+            if let Some(note) = output_text(output, "critical_note") {
+                render_evidence_line(renderer, MessageStyle::ToolError, note)?;
+            }
+            if let Some(stderr) = stderr_for_inline_display(output) {
+                let stderr_lines = normalize_terminal_output_lines(stderr);
+                if !stderr_lines.is_empty() {
+                    render_evidence_line(
+                        renderer,
+                        MessageStyle::ToolError,
+                        &format!("stderr: {}", stderr_lines.join("\n")),
+                    )?;
+                }
+            }
+            return Ok(());
+        }
+
         // Completion finalizes the transient live block to the same shape
         // the pipe path paints: one compact row carrying the failure suffix,
         // plus (Balanced) a short error excerpt. Quiet keeps only the row;
@@ -119,57 +231,26 @@ pub(super) async fn render_tool_output_common(
             && !(has_spool_path && complete_capture.is_none())
         {
             renderer.flush_compact_command_group();
-            let suffix = match status {
-                ToolDisplayStatus::Failure => match output.get("exit_code").and_then(serde_json::Value::as_i64) {
-                    Some(code) if code != 0 => format!("✗ exit {code}"),
-                    _ => "✗ failed".to_string(),
-                },
-                ToolDisplayStatus::Warning => "⚠ warnings".to_string(),
-                ToolDisplayStatus::Success => String::new(),
-            };
             renderer.collapse_pty_block_to_compact_activity(
                 compact_command_text(name, args_val, workspace_root),
                 compact_hidden_line_count(output, complete_capture.as_deref()),
-                Some(suffix),
+                Some(non_success_row_suffix(output, status)),
                 viewer_id,
             )?;
             // A failure row is a hard boundary: a later success must not
-            // coalesce into it and erase the suffix.
+            // coalesce into it and erase the suffix. The compact row already
+            // trails the `• Ran …` line; recording a second summary headline
+            // would duplicate it in the plain trail.
             renderer.flush_compact_command_group();
-            if let Some(message) = warning_message(output)
-                && message != "completed with warnings"
-            {
-                render_extras_line(renderer, MessageStyle::Warning, &format!("⚠ {message}"))?;
-            }
-            renderer.end_session_poll_run();
-            // The compact row already trails the `• Ran …` line; recording a
-            // second summary headline would duplicate it in the plain trail.
-            if let Some(note) = output_text(output, "critical_note") {
-                render_evidence_line(renderer, MessageStyle::ToolError, note)?;
-            }
-            if extras_visible {
-                let mut excerpt_text = complete_capture
-                    .as_deref()
-                    .map_or_else(|| ordered_stream_texts(output).join("\n"), str::to_owned);
-                if let Some(stderr) = stderr_for_inline_display(output) {
-                    excerpt_text.push('\n');
-                    excerpt_text.push_str(stderr);
-                }
-                for line in vtcode_commons::preview::error_excerpt_lines(&excerpt_text, 3) {
-                    let line = relativize_workspace_paths(line, workspace_root);
-                    renderer.line(completion_line_style(status), &format!("    {line}"))?;
-                }
-            } else if let Some(stderr) = stderr_for_inline_display(output) {
-                // Quiet paints no excerpt; keep the full stderr in the trail.
-                let stderr_lines = normalize_terminal_output_lines(stderr);
-                if !stderr_lines.is_empty() {
-                    render_evidence_line(
-                        renderer,
-                        MessageStyle::ToolError,
-                        &format!("stderr: {}", stderr_lines.join("\n")),
-                    )?;
-                }
-            }
+            render_finalize_evidence(
+                renderer,
+                output,
+                status,
+                complete_capture.as_deref(),
+                workspace_root,
+                extras_visible,
+                evidence_rows_visible,
+            )?;
             return Ok(());
         }
 
@@ -288,6 +369,46 @@ pub(super) async fn render_tool_output_common(
         renderer.flush_compact_command_group();
         // The file heading renders outside the summary path: end the run here.
         renderer.end_session_poll_run();
+    }
+    // Failures and warnings on the pipe path (non-streamed aliases such as
+    // `bash`) finalize to the same suffix-row shape as the PTY branch above:
+    // one compact row carrying the status suffix, plus (Balanced) a short
+    // error excerpt. Verbose/headless and degraded captures keep the
+    // expanded evidence shape below so no evidence is silently dropped.
+    // Pure git-diff failures land here too — error output is not a
+    // glanceable diff — while a streamed git-diff keeps its live header
+    // (`inline_run_tool` keeps those on the diff-body path below instead of
+    // appending a row under the live block).
+    let pipe_terminal = output.get("exit_code").is_some_and(|code| !code.is_null())
+        || output.get("is_exited").and_then(serde_json::Value::as_bool) == Some(true);
+    if renderer.is_compact_display()
+        && is_command_output_call(name, args_val)
+        && !inline_run_tool
+        && pipe_terminal
+        && !matches!(status, ToolDisplayStatus::Success)
+        && !renderer.failure_evidence_visible()
+        && !complete_capture_unavailable(output, complete_capture.as_deref())
+        && !(has_spool_path && complete_capture.is_none())
+    {
+        renderer.render_compact_command_activity(
+            compact_command_text(name, args_val, workspace_root),
+            compact_hidden_line_count(output, complete_capture.as_deref()),
+            Some(non_success_row_suffix(output, status)),
+            viewer_id,
+        )?;
+        // A failure/warning row is a hard boundary: a later success must not
+        // coalesce into it and erase the suffix.
+        renderer.flush_compact_command_group();
+        render_finalize_evidence(
+            renderer,
+            output,
+            status,
+            complete_capture.as_deref(),
+            workspace_root,
+            extras_visible,
+            evidence_rows_visible,
+        )?;
+        return Ok(());
     }
     if compact_command {
         renderer.render_compact_command_activity(

@@ -5,8 +5,10 @@
 //! transcript needs to route display — session-action routing for the
 //! exec-session labels ([`crate::tool_headlines`]) — so the desktop app,
 //! which must not depend on `vtcode-core`, shares them instead of mirroring
-//! them. Core re-exports both probes, so every existing import path keeps
+//! them. Core re-exports the probes, so every existing import path keeps
 //! working and dispatch call sites are untouched.
+
+use std::path::Path;
 
 use serde_json::Value;
 
@@ -56,6 +58,77 @@ pub fn command_session_action(args: &Value) -> Option<&str> {
             None
         }
     })
+}
+
+/// Global `git` options that consume the following token as their value when
+/// scanning for the subcommand.
+const GIT_GLOBAL_OPTS_WITH_VALUE: &[&str] = &[
+    "-c",
+    "-C",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--super-prefix",
+    "--config-env",
+    "--exec-path",
+    "--attr-source",
+];
+
+/// Whether command parts are a single pure `git diff` invocation.
+///
+/// Compound shell commands are not pure diffs even when one fragment runs
+/// `git diff` (for example `git diff --stat; echo ---; git diff … | head`):
+/// the parts retain shell operators — standalone or glued to a neighbouring
+/// token after `shell_words` splitting — and those make the whole command an
+/// ordinary command for display and caching purposes. `diff` must also be
+/// the subcommand (after any global options), not a later argument such as
+/// a branch or path named `diff` under `git log`. A line break inside an
+/// array-form token is likewise compound; line breaks in a raw command
+/// string are lost by splitting, so callers that still hold the script text
+/// must reject those separately.
+#[must_use]
+pub fn is_pure_git_diff_command(parts: &[String]) -> bool {
+    let Some(first) = parts.first() else {
+        return false;
+    };
+    let basename = Path::new(first)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(first.as_str())
+        .to_ascii_lowercase();
+    if basename != "git" && basename != "git.exe" {
+        return false;
+    }
+    if parts.iter().any(|part| part_is_shell_operator(part)) {
+        return false;
+    }
+
+    let mut iter = parts.iter().skip(1);
+    while let Some(part) = iter.next() {
+        if GIT_GLOBAL_OPTS_WITH_VALUE.contains(&part.as_str()) {
+            // Consume the option value; a missing value ends the scan.
+            let _ = iter.next();
+            continue;
+        }
+        if part.starts_with('-') {
+            continue;
+        }
+        return part == "diff";
+    }
+    false
+}
+
+fn part_is_shell_operator(part: &str) -> bool {
+    // Substring checks cover operators glued to a neighbouring token after
+    // `shell_words` splitting (`--stat;`, `>out.txt`, `2>&1`); a quoted path
+    // containing one is conservatively treated as compound.
+    matches!(part, "|" | "||" | "&" | "&&" | ";" | ">" | ">>" | "<")
+        || part.contains('|')
+        || part.contains(';')
+        || part.contains('>')
+        || part.contains('<')
+        || part.contains('&')
+        || part.contains('\n')
 }
 
 #[cfg(test)]

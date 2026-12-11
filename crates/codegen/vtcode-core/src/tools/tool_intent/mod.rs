@@ -12,7 +12,8 @@ pub mod types;
 
 pub use actions::{
     action_qualified_policy_name, command_session_action, command_session_action_in, command_session_action_is,
-    file_operation_action, file_operation_action_in, file_operation_action_is, mcp_action, mcp_action_is,
+    file_operation_action, file_operation_action_in, file_operation_action_is, is_pure_git_diff_command, mcp_action,
+    mcp_action_is,
 };
 pub use activity::{
     GENERIC_VERIFIER_DESCRIPTION, ShellActivity, VERIFIER_SHELL_FORM_NOTE, classify_shell_activity,

@@ -22,7 +22,11 @@ calls collapse to `• Ran 2 commands`. The review suffix is the configured shor
 and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. In both display modes, running PTY blocks show a bounded live tail that is replaced in place as
 output arrives; after completion, successful bodies collapse to the activity row. The spinner/status line is only a
 secondary signal, never the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr
-diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. Complete output is available in the
+diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. A pure single `git diff`
+invocation is the successful-body exception: its bounded diff preview stays inline. The payload is annotated
+`git_diff` only when `diff` is the subcommand and the command carries no shell operators, so compound commands
+such as `git diff --stat; echo ---; git diff <file> | head` are ordinary commands and collapse and group like
+any other. Complete output is available in the
 session-local Transcript Review opened with the configured review shortcut, including outside fullscreen, where it is
 ordered with user messages, assistant responses, reasoning, and other status entries. Rich review rendering is the
 default; `r` switches to ANSI-free raw text. Plan updates, non-command tools, and explicit result bodies end a command
@@ -53,11 +57,14 @@ the only surface). Interactive styles keep the compact failed shape: the ✗ sta
 the plain-text trail, the canonical tool-output event, and Transcript Review, and it always reaches the agent;
 successful results keep their stderr and warning streams, which are ordinary output rather than failure evidence.
 
-PTY completion uses the same final shape. The live PTY block is transient: on a terminal failure or warning it is
+Completion uses the same final shape on the streamed PTY path and the pipe path (including non-streamed
+command aliases such as `bash`). The live PTY block is transient: on a terminal failure or warning it is
 rewritten in place — `quiet` collapses it to the single suffix row (`✗ exit N`), `balanced` adds up to three
 extracted error lines (never build-progress lines), and `verbose`/headless keep the frozen block. Degraded
 captures and still-running sessions are never finalized, so no evidence is silently dropped; the complete capture
-stays in the viewer regardless. Workspace-absolute paths in displayed PTY output are relativized (the recorded
+stays in the viewer regardless. A successful result with attention-worthy metadata (distinct stderr, a critical
+note, structured artifacts) likewise collapses to its own compact row plus those bounded evidence lines instead
+of freezing the whole block. Workspace-absolute paths in displayed PTY output are relativized (the recorded
 capture keeps raw paths) so tool output does not wrap mid-path at terminal width.
 
 When the UI collapses or bounds a tool result, every provider/model receives this exact disclosure after the tool-result
@@ -77,8 +84,9 @@ preserve the disclosure and every request stays append-only. This tells the mode
 for the user; it does not expose raw provider reasoning or replace the complete output retained by Transcript Review.
 
 Both display modes render a bounded live PTY block that is replaced in place, not appended per chunk. Compact mode still
-collapses a successful command to its grouped completion row; warnings, failures, diffs, stderr, and meaningful artifacts
-stay inline. The complete capture remains in the viewer and Transcript Review.
+collapses a successful command to its grouped completion row; warnings and failures collapse to a singleton suffix row
+plus the bounded excerpt above, pure diffs stay inline, and artifact successes collapse to a row plus their evidence
+lines. The complete capture remains in the viewer and Transcript Review.
 
 Model-facing progress guidance complements these UI summaries: for non-trivial tool work, the model updates only on
 findings, direction changes, or blockers, and ends with an outcome-first summary. Structured tool-call events are the
@@ -103,7 +111,8 @@ Running commands start compact rather than automatically opening their command a
 group heads from birth — a lone command already renders its collapsed activity-group header, so a later tool row
 joining the run only updates the shared header instead of flipping the first row's presentation and shifting
 layout. Other tool actions group once a second consecutive row arrives in the same known turn; expand the group
-and a command to view its live output.
+and a command to view its live output. The desktop has no pure-`git diff` inline exception (the TUI-only shape
+above): a lone `git diff` command row is a collapsed group head here like any other command.
 Different known turns start separate groups; rows without turn identity retain contiguous grouping without joining
 conflicting known turns. If a
 single command was already opened, it remains visible when the group forms, and streaming updates do not

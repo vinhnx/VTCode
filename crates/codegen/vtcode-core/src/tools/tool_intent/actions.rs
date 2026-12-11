@@ -29,7 +29,7 @@ pub fn file_operation_action(args: &Value) -> Option<&str> {
 
 // Canonical probe lives in `vtcode-commons::tool_intent` so transcript
 // surfaces share it; re-exported here so dispatch import paths are untouched.
-pub use vtcode_commons::tool_intent::command_session_action;
+pub use vtcode_commons::tool_intent::{command_session_action, is_pure_git_diff_command};
 
 fn action_matches(action: Option<&str>, expected: &str) -> bool {
     action.is_some_and(|candidate| candidate.eq_ignore_ascii_case(expected))

@@ -318,3 +318,242 @@ async fn compact_command_output_emits_group_metadata_and_complete_capture() {
             .all(|command| { !matches!(command, InlineCommand::AppendLine { .. } | InlineCommand::Inline { .. }) })
     );
 }
+
+fn compact_activities(commands: &[InlineCommand]) -> Vec<vtcode_commons::ui_protocol::CompactActivityMetadata> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            InlineCommand::AppendCompactActivity(activity) | InlineCommand::ReplaceCompactActivity(activity) => {
+                Some(activity.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Screenshot replay (2026-12-11): a pipe-backed `exec_command` whose shell
+/// fragment fails on an unquoted `===…===` marker must finalize to one
+/// suffix row instead of freezing the whole live block.
+#[tokio::test]
+async fn compact_exec_command_pipe_failure_finalizes_to_suffix_row() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let mut output = (0..50).map(|i| format!("src/file_{i}.rs:1")).collect::<Vec<_>>().join("\n");
+    output.push_str("\nzsh:1: ===TOTAL_TOKIO_FILES=== not found");
+    let command = "rg -c \"tokio::sync::Mutex\" --type rust | head -n 100; echo ===TOTAL_TOKIO_FILES===; rg -l \"Mutex<\" --type rust | wc -l";
+
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        tools::EXEC_COMMAND,
+        &serde_json::json!({"cmd": command, "command": command, "action": "run"}),
+        &serde_json::json!({"output": output, "exit_code": 1}),
+        false,
+        None,
+        None,
+    )
+    .await
+    .expect("failed pipe exec result should render");
+
+    let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    let metadata = commands.iter().find_map(|command| match command {
+        InlineCommand::CollapsePtyBlock(metadata) => Some(metadata),
+        _ => None,
+    });
+    let metadata = metadata.expect("terminal pipe failure must finalize to a suffix row");
+    assert_eq!(metadata.suffix.as_deref(), Some("✗ exit 1"));
+    assert_eq!(metadata.command_count, 1);
+
+    let painted = painted_text_excluding_captures(&commands);
+    assert!(painted.contains("===TOTAL_TOKIO_FILES=== not found"), "excerpt keeps the shell error: {painted}");
+    assert!(!painted.contains("src/file_0.rs:1"), "body head must not repaint: {painted}");
+    assert!(!painted.contains("run error"), "no duplicate completion line: {painted}");
+}
+
+/// Non-PTTY command aliases (for example `bash`) reach the pipe branch, which
+/// must finalize failures to the same suffix-row shape instead of painting
+/// an expanded summary plus body.
+#[tokio::test]
+async fn compact_pipe_alias_failure_finalizes_to_suffix_row_and_flushes_group() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        "bash",
+        &serde_json::json!({"command": "rg -c pattern --type rust | head -n 5; echo ===TOTAL===; exit 3"}),
+        &serde_json::json!({
+            "stdout": "first line\nerror: boom\nlast line",
+            "stderr": "zsh:1: ===TOTAL=== not found",
+            "exit_code": 3,
+        }),
+        false,
+        None,
+        None,
+    )
+    .await
+    .expect("failed alias result should render");
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        "bash",
+        &serde_json::json!({"command": "printf second"}),
+        &serde_json::json!({"stdout": "second output", "exit_code": 0}),
+        true,
+        None,
+        None,
+    )
+    .await
+    .expect("following alias result should render");
+
+    let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    let activities = compact_activities(&commands);
+    assert_eq!(activities.len(), 2, "failure row and following success stay separate: {activities:?}");
+    assert_eq!(activities[0].suffix.as_deref(), Some("✗ exit 3"));
+    assert_eq!(activities[0].command_count, 1);
+    assert_eq!(activities[1].suffix, None);
+    assert_eq!(activities[1].command_count, 1, "success must not coalesce into the failure row");
+
+    let painted = painted_text_excluding_captures(&commands);
+    assert!(painted.contains("error: boom"), "excerpt keeps the diagnostic: {painted}");
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, InlineCommand::AppendToolOutputLine { segments, .. }
+            if segments.iter().map(|segment| segment.text.as_str()).collect::<String>().contains("• Ran rg"))),
+        "finalized failure must not also paint an expanded summary: {painted}"
+    );
+}
+
+/// Regression: with separate stdout/stderr streams and no spool capture, the
+/// excerpt must not append stderr a second time (painting it twice and
+/// displacing a third distinct diagnostic).
+#[tokio::test]
+async fn compact_pipe_alias_failure_excerpt_does_not_duplicate_stderr() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        "bash",
+        &serde_json::json!({"command": "printf diag"}),
+        &serde_json::json!({
+            "stdout": "error: first",
+            "stderr": "error: second",
+            "exit_code": 1,
+        }),
+        false,
+        None,
+        None,
+    )
+    .await
+    .expect("failed alias result should render");
+
+    let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    let stderr_diagnostics = commands
+        .iter()
+        .filter(|command| {
+            matches!(command, InlineCommand::Diagnostic(diagnostic)
+                if diagnostic.summary.contains("error: second"))
+        })
+        .count();
+    assert_eq!(stderr_diagnostics, 1, "stderr excerpt line must paint exactly once");
+}
+
+#[tokio::test]
+async fn compact_pipe_alias_warning_finalizes_to_suffix_row() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        "bash",
+        &serde_json::json!({"command": "printf warn"}),
+        &serde_json::json!({"stdout": "ok output", "warning": "stale cache", "exit_code": 0}),
+        true,
+        None,
+        None,
+    )
+    .await
+    .expect("warning alias result should render");
+
+    let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    let activities = compact_activities(&commands);
+    assert_eq!(activities.len(), 1, "warning must collapse to its own row: {activities:?}");
+    assert_eq!(activities[0].suffix.as_deref(), Some("⚠ warnings"));
+
+    let painted = painted_text_excluding_captures(&commands);
+    assert!(painted.contains("stale cache"), "warning evidence stays visible: {painted}");
+}
+
+#[tokio::test]
+async fn compact_pipe_alias_failure_under_verbose_keeps_expanded_summary() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    renderer.set_communication_style(vtcode_commons::ui_protocol::CommunicationStyle::Verbose);
+
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        "bash",
+        &serde_json::json!({"command": "printf boom"}),
+        &serde_json::json!({"stdout": "error: boom", "exit_code": 3}),
+        false,
+        None,
+        None,
+    )
+    .await
+    .expect("verbose failed alias result should render");
+
+    let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    let activities = compact_activities(&commands);
+    assert!(
+        activities.iter().all(|activity| activity.suffix.is_none()),
+        "Verbose keeps the expanded evidence shape, no suffix row: {activities:?}"
+    );
+    let painted = painted_text_excluding_captures(&commands);
+    assert!(painted.contains("• Ran"), "Verbose keeps the expanded summary: {painted}");
+    assert!(painted.contains("error: boom"), "Verbose keeps the failure body: {painted}");
+}
+
+/// A successful PTY result with distinct stderr is attention-worthy, but the
+/// body still collapses: one compact row plus the stderr evidence line.
+#[tokio::test]
+async fn compact_pty_success_with_stderr_collapses_to_row_and_keeps_evidence() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+
+    render_tool_output_common(
+        &mut renderer,
+        &handle,
+        tools::RUN_PTY_CMD,
+        &serde_json::json!({"command": "printf diagnostic"}),
+        &serde_json::json!({"stdout": "normal output", "stderr": "diagnostic output"}),
+        true,
+        None,
+        None,
+    )
+    .await
+    .expect("successful PTY result with stderr should render");
+
+    let commands = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    assert!(
+        commands
+            .iter()
+            .any(|command| matches!(command, InlineCommand::CollapsePtyBlock(metadata)
+            if metadata.suffix.is_none())),
+        "successful artifact result must collapse the live block to a compact row"
+    );
+    let painted = painted_text_excluding_captures(&commands);
+    assert!(painted.contains("stderr: diagnostic output"), "stderr evidence stays visible: {painted}");
+    assert!(!painted.contains("normal output"), "collapsed body must not repaint: {painted}");
+}

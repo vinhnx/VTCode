@@ -372,7 +372,10 @@ impl ToolRegistry {
 
         let mut prepared_command =
             prepare_exec_command(payload, &shell_program, login_shell, command, auto_raw_command);
-        let is_git_diff = is_git_diff_command(&prepared_command.requested_command);
+        // A raw multi-line script loses its line-break separators when split
+        // into parts, so the script text itself must also be single-line.
+        let is_git_diff = tool_intent::is_pure_git_diff_command(&prepared_command.requested_command)
+            && !prepared_command.shell_script.contains('\n');
 
         // Evaluate the concrete invocation so raw shell fragments retain their
         // original quoting. An explicitly supplied shell argv is already a
@@ -696,8 +699,6 @@ mod session_messaging_tests;
 
 #[cfg(test)]
 mod execute_code_tests;
-#[cfg(test)]
-mod git_diff_tests;
 #[cfg(test)]
 mod mcp_action_dispatch_tests;
 #[cfg(test)]

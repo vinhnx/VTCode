@@ -13,7 +13,7 @@ use crate::tools::shell::resolve_fallback_shell;
 use anyhow::{Context, Result, anyhow};
 use hashbrown::HashMap;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(super) struct PreparedExecCommand {
     pub(super) command: Vec<String>,
@@ -124,21 +124,6 @@ pub(super) fn parse_exec_env_overrides(payload: &serde_json::Map<String, Value>)
         }
         _ => Err(anyhow!("env must be an object or array of {{name, value}} entries")),
     }
-}
-
-pub(super) fn is_git_diff_command(parts: &[String]) -> bool {
-    let Some(first) = parts.first() else {
-        return false;
-    };
-    let basename = Path::new(first)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(first.as_str())
-        .to_ascii_lowercase();
-    if basename != "git" && basename != "git.exe" {
-        return false;
-    }
-    parts.iter().skip(1).any(|part| part == "diff")
 }
 
 pub(super) fn resolve_shell_preference(pref: Option<&str>, config: &PtyConfig) -> String {
