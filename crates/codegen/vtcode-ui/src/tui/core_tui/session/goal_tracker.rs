@@ -141,7 +141,7 @@ mod tests {
         GoalTrackerRow {
             tone: GoalTrackerTone::Active,
             status: "Pursuing".into(),
-            progress: vec!["turn 3/12".into(), "1.2M tok".into(), "17m 11s".into()],
+            progress: vec!["17m 11s".into()],
             detail: detail.into(),
         }
     }
@@ -162,14 +162,14 @@ mod tests {
     #[test]
     fn wide_row_shows_every_segment_and_the_objective() {
         let line = goal_tracker_line(&row("Ship the release"), 120, &plain_styles());
-        assert_eq!(text(&line), "Goal Pursuing · turn 3/12 · 1.2M tok · 17m 11s · Ship the release");
+        assert_eq!(text(&line), "Goal Pursuing · 17m 11s · Ship the release");
     }
 
     #[test]
     fn objective_shrinks_first_and_collapses_whitespace() {
         let line = goal_tracker_line(&row("Fix the approval\n  dialog code block overlap"), 60, &plain_styles());
         let rendered = text(&line);
-        assert!(rendered.starts_with("Goal Pursuing · turn 3/12 · 1.2M tok · 17m 11s · Fix"), "{rendered}");
+        assert!(rendered.starts_with("Goal Pursuing · 17m 11s · Fix"), "{rendered}");
         assert!(rendered.ends_with('…'), "{rendered}");
         assert!(rendered.width() <= 60, "{rendered}");
         assert!(!rendered.contains('\n'));
@@ -179,7 +179,7 @@ mod tests {
     fn narrow_row_drops_trailing_progress_then_the_objective() {
         let rendered = text(&goal_tracker_line(&row("Ship it"), 30, &plain_styles()));
         assert!(rendered.width() <= 30, "{rendered}");
-        assert!(rendered.starts_with("Goal Pursuing · turn 3/12"), "turn count has priority: {rendered}");
+        assert!(rendered.starts_with("Goal Pursuing · 17m 11s"), "elapsed has priority: {rendered}");
         let tiny = text(&goal_tracker_line(&row("Ship it"), 14, &plain_styles()));
         assert_eq!(tiny, "Goal Pursuing");
     }
@@ -216,7 +216,7 @@ mod tests {
         let rows = rendered_rows(&mut session, 100, 20);
         let tracker_y = rows
             .iter()
-            .position(|line| line.starts_with("Goal Pursuing · turn 3/12"))
+            .position(|line| line.starts_with("Goal Pursuing · 17m 11s"))
             .unwrap_or_else(|| panic!("tracker row missing: {rows:#?}"));
         let input = session.input_area().expect("input still renders");
         assert!(input.y > u16::try_from(tracker_y).unwrap(), "tracker sits above the input");

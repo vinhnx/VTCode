@@ -16,7 +16,7 @@ fn no_goal_hides_the_row() {
 }
 
 #[test]
-fn active_goal_shows_turn_progress_tokens_and_objective() {
+fn active_goal_shows_elapsed_and_objective_only() {
     let dir = tempfile::tempdir().unwrap();
     let mut tracker = tracker_with_goal(&dir, Some(5_000_000));
     assert!(tracker.claim_auto_continue_turn(12).is_some());
@@ -25,9 +25,8 @@ fn active_goal_shows_turn_progress_tokens_and_objective() {
     let row = goal_tracker_row(&tracker).expect("row for an active goal");
     assert_eq!(row.tone, GoalTrackerTone::Active);
     assert_eq!(row.status, "Pursuing");
-    assert_eq!(row.progress[0], "turn 2/12");
-    assert_eq!(row.progress[1], "1.2M/5.0M tok");
-    assert_eq!(row.progress.len(), 3, "elapsed label follows: {:?}", row.progress);
+    assert_eq!(row.progress.len(), 1, "turn and token counters stay off the row: {:?}", row.progress);
+    assert!(row.progress[0].ends_with('s'), "elapsed label: {:?}", row.progress);
     assert_eq!(row.detail, "Ship the release");
 }
 
@@ -39,7 +38,7 @@ fn paused_goals_explain_why_and_how_to_resume() {
     let row = goal_tracker_row(&tracker).unwrap();
     assert_eq!((row.tone, row.status.as_str()), (GoalTrackerTone::Paused, "Stalled"));
     assert_eq!(row.detail, "No progress: same remaining work. (/goal resume)");
-    assert_eq!(row.progress[1], "0 tok");
+    assert_eq!(row.progress.len(), 1, "elapsed only: {:?}", row.progress);
 
     let mut blocked = tracker_with_goal(&dir, None);
     assert!(blocked.pause_with_message(GoalPauseReason::ModelBlocked, "Needs a visual pass.".into()));
@@ -58,17 +57,6 @@ fn finished_goal_reads_achieved_without_a_resume_hint() {
     assert_eq!(row.detail, "Ship the release");
 }
 
-#[test]
-fn format_tokens_compact_matches_codex_buckets() {
-    assert_eq!(format_tokens_compact(-5), "0");
-    assert_eq!(format_tokens_compact(999), "999");
-    assert_eq!(format_tokens_compact(1000), "1.0K");
-    assert_eq!(format_tokens_compact(12_500), "12.5K");
-    assert_eq!(format_tokens_compact(250_000), "250K");
-    assert_eq!(format_tokens_compact(1_000_000), "1.0M");
-    assert_eq!(format_tokens_compact(2_000_000_000), "2.0B");
-}
-
 fn pushed_row(command: Option<InlineCommand>) -> Option<GoalTrackerRow> {
     match command {
         Some(InlineCommand::SetGoalTracker(row)) => row,
@@ -81,24 +69,14 @@ async fn view_task_pushes_changes_only_and_stops_when_the_tracker_drops() {
     const TICK: Duration = Duration::from_millis(20);
     let dir = tempfile::tempdir().unwrap();
     let tracker = Arc::new(Mutex::new(tracker_with_goal(&dir, None)));
-    let token_total = Arc::new(AtomicI64::new(0));
     let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
-    let task = tokio::spawn(run_goal_tracker_view(
-        Arc::downgrade(&tracker),
-        token_total.clone(),
-        InlineHandle::new_for_tests(sender),
-        TICK,
-    ));
+    let task = tokio::spawn(run_goal_tracker_view(Arc::downgrade(&tracker), InlineHandle::new_for_tests(sender), TICK));
 
     let first = pushed_row(commands.recv().await).expect("initial row");
     assert_eq!(first.status, "Pursuing");
     tokio::time::sleep(TICK * 3).await;
     // Sub-second ticks leave the 1s-granular row unchanged: nothing re-sent.
     assert!(commands.try_recv().is_err(), "an unchanged row is not re-sent");
-
-    token_total.store(12_500, Ordering::Relaxed);
-    let live = pushed_row(commands.recv().await).expect("row with live tokens");
-    assert_eq!(live.progress[1], "12.5K tok", "mid-turn usage reaches the row");
 
     assert!(
         tracker
@@ -123,12 +101,10 @@ async fn view_task_pushes_changes_only_and_stops_when_the_tracker_drops() {
 async fn view_task_stops_when_the_ui_closes() {
     let dir = tempfile::tempdir().unwrap();
     let tracker = Arc::new(Mutex::new(tracker_with_goal(&dir, None)));
-    let token_total = Arc::new(AtomicI64::new(0));
     let (sender, commands) = tokio::sync::mpsc::unbounded_channel();
     drop(commands);
     let task = tokio::spawn(run_goal_tracker_view(
         Arc::downgrade(&tracker),
-        token_total.clone(),
         InlineHandle::new_for_tests(sender),
         Duration::from_millis(20),
     ));

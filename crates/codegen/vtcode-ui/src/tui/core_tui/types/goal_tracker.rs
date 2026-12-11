@@ -22,7 +22,7 @@ pub struct GoalTrackerRow {
     pub tone: GoalTrackerTone,
     /// Status word, e.g. `Pursuing`, `Paused`, `Blocked`, `Achieved`.
     pub status: String,
-    /// Progress segments in priority order, e.g. `turn 3/12`, `1.2M tok`, `17m 11s`.
+    /// Progress segments in priority order, e.g. `17m 11s`.
     pub progress: Vec<String>,
     /// Objective, or the pause note while paused. Truncated to fit first.
     pub detail: String,

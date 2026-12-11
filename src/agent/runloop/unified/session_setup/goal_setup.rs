@@ -238,7 +238,7 @@ pub(crate) async fn prepare_goal_runtime(
     let token_total = session_stats.share_goal_token_total();
     register_goal_tools(tool_registry, tracker.clone(), token_total.clone(), emitter.clone()).await?;
     if let Some(view) = view {
-        spawn_goal_tracker_view(&tracker, token_total.clone(), view);
+        spawn_goal_tracker_view(&tracker, view);
     }
     if let Some(slot) = stop_slot {
         publish_goal_handles(slot, HostGoalHandles { tracker: tracker.clone(), token_total, emitter });
