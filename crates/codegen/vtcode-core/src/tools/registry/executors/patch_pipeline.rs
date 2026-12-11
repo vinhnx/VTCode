@@ -5,6 +5,15 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use tokio::fs;
 
+/// Outcome of one operation's pre-write conflict check. A disk-anchored
+/// acceptance is only *recorded* here; the caller applies it after every
+/// operation clears, so a later operation's conflict cannot leave an
+/// earlier file's baseline silently advanced by a patch that never ran.
+struct PatchConflictCheck {
+    conflict: Option<crate::tools::edited_file_monitor::FileConflict>,
+    accepted_disk_snapshot: Option<(PathBuf, crate::tools::edited_file_monitor::FileSnapshot)>,
+}
+
 enum PlannedPatchWrite {
     Text {
         path: PathBuf,
@@ -26,13 +35,28 @@ impl ToolRegistry {
         let patch = crate::tools::editing::Patch::parse(&patch_input.text)?;
         let mutation_paths = self.patch_mutation_paths(&patch).await?;
         let _mutation_leases = self.acquire_patch_mutations(&mutation_paths).await;
+        let mut accepted_disk_snapshots = Vec::new();
         for operation in patch.operations() {
-            if let Some(conflict) = self
+            let check = self
                 .detect_patch_operation_conflict(operation, override_snapshot.clone())
-                .await?
-            {
+                .await?;
+            if let Some(conflict) = check.conflict {
                 return Ok(conflict.to_tool_output(self.workspace_root()));
             }
+            if let Some(accepted) = check.accepted_disk_snapshot {
+                accepted_disk_snapshots.push(accepted);
+            }
+        }
+        // Deferred until every operation cleared its conflict check: a
+        // multi-operation patch that conflicts on a later operation must
+        // not silently advance an earlier file's baseline (the patch is
+        // atomic — its bookkeeping should be too).
+        for (path, snapshot) in accepted_disk_snapshots {
+            self.edited_file_monitor_ref().record_read_snapshot(&path, snapshot)?;
+            tracing::info!(
+                path = %path.display(),
+                "Patch anchors match current disk content; accepted external change and applying without file-conflict prompt"
+            );
         }
 
         let inspection = self.edited_file_monitor_ref().source_inspection();
@@ -137,20 +161,22 @@ impl ToolRegistry {
         &self,
         operation: &crate::tools::editing::PatchOperation,
         override_snapshot: Option<crate::tools::edited_file_monitor::FileSnapshot>,
-    ) -> Result<Option<crate::tools::edited_file_monitor::FileConflict>> {
+    ) -> Result<PatchConflictCheck> {
         let monitor = self.edited_file_monitor_ref();
         match operation {
             crate::tools::editing::PatchOperation::AddFile { path, content } => {
                 let canonical_path = self.file_ops_tool().normalize_user_path(path).await?;
-                monitor
+                let conflict = monitor
                     .detect_conflict(&canonical_path, Some(content.clone()), override_snapshot)
-                    .await
+                    .await?;
+                Ok(PatchConflictCheck { conflict, accepted_disk_snapshot: None })
             }
             crate::tools::editing::PatchOperation::DeleteFile { path } => {
                 let canonical_path = self.file_ops_tool().normalize_user_path(path).await?;
-                monitor
+                let conflict = monitor
                     .detect_conflict(&canonical_path, Some(String::new()), override_snapshot)
-                    .await
+                    .await?;
+                Ok(PatchConflictCheck { conflict, accepted_disk_snapshot: None })
             }
             crate::tools::editing::PatchOperation::UpdateFile { path, chunks, .. } => {
                 let canonical_path = self.file_ops_tool().normalize_user_path(path).await?;
@@ -177,9 +203,57 @@ impl ToolRegistry {
                     None
                 };
 
-                monitor
-                    .detect_conflict(&canonical_path, intended_content, override_snapshot)
-                    .await
+                let conflict = monitor
+                    .detect_conflict(&canonical_path, intended_content, override_snapshot.clone())
+                    .await?;
+
+                // Disk-anchored apply: a stale tracked snapshot usually means
+                // a *concurrent writer* (another session, a formatter) touched
+                // the file, not that this patch is unsafe. When every chunk
+                // still renders against the current disk bytes, the patch
+                // context is unambiguous — accept the disk version as the new
+                // baseline (exactly what the Reload resolution does) and
+                // apply without parking the turn on a HITL prompt. When the
+                // anchors no longer match disk, keep the conflict for the
+                // prompt; a race after this check still fails safely in the
+                // applicator's matcher before any write.
+                // Enforce-mode inspection keeps the older ordering: the
+                // external conflict surfaces first (and its Reload path
+                // re-baselines), so the inspection gate then judges a fresh
+                // revision the agent actually read.
+                let disk_apply_allowed =
+                    monitor.source_inspection().mode() != vtcode_config::core::agent::InspectionMode::Enforce;
+                match conflict {
+                    Some(conflict) if override_snapshot.is_none() && disk_apply_allowed => {
+                        let disk_anchored = match conflict
+                            .disk_snapshot
+                            .as_ref()
+                            .and_then(|snapshot| snapshot.text_content.as_deref())
+                        {
+                            Some(disk_content) => crate::tools::editing::patch::render_patch_update_content(
+                                &canonical_path,
+                                disk_content,
+                                chunks,
+                                path,
+                            )
+                            .await
+                            .is_ok(),
+                            None => false,
+                        };
+                        if disk_anchored && let Some(disk_snapshot) = conflict.disk_snapshot.clone() {
+                            Ok(PatchConflictCheck {
+                                conflict: None,
+                                accepted_disk_snapshot: Some((canonical_path, disk_snapshot)),
+                            })
+                        } else {
+                            Ok(PatchConflictCheck {
+                                conflict: Some(conflict),
+                                accepted_disk_snapshot: None,
+                            })
+                        }
+                    }
+                    other => Ok(PatchConflictCheck { conflict: other, accepted_disk_snapshot: None }),
+                }
             }
         }
     }

@@ -31,7 +31,7 @@ use super::execution_events::{
     emit_tool_start_if_needed,
 };
 use super::execution_runtime::execute_with_cache_and_streaming;
-use super::file_conflict_prompt::resolve_file_conflict_status;
+use super::file_conflict_prompt::{FILE_CONFLICT_PROMPT_TIMEOUT, resolve_file_conflict_status};
 use super::status::{ToolExecutionStatus, ToolPipelineOutcome};
 use super::validation::{SafetyValidationFailure, validate_tool_call_safety};
 use crate::agent::runloop::unified::planning_workflow::handle_start_planning;
@@ -537,6 +537,7 @@ async fn run_tool_call_with_args_inner(
         vt_cfg,
         max_tool_retries,
         safety_prevalidated,
+        FILE_CONFLICT_PROMPT_TIMEOUT,
     )
     .await
     {

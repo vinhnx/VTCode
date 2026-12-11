@@ -2,6 +2,7 @@ use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
@@ -46,6 +47,16 @@ enum ConflictResolution {
 /// between re-executions (e.g., from a file watcher or formatter).
 const MAX_CONFLICT_RESOLUTION_ATTEMPTS: u32 = 10;
 
+/// How long the file-changed-on-disk prompt may park the turn before the
+/// write is aborted back to the agent. The prompt is a transient overlay at
+/// the tail of the transcript — easy to miss while scrolled up reading
+/// history — so an unbounded wait presented as a stuck "Applying patch…"
+/// spinner (observed 3–70 minutes; only Esc made progress). On timeout the
+/// agent receives the conflict payload, re-reads the file, and retries; a
+/// patch whose anchors still match the new disk content then applies
+/// without prompting at all.
+pub(super) const FILE_CONFLICT_PROMPT_TIMEOUT: Duration = Duration::from_secs(60);
+
 #[allow(
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
@@ -66,6 +77,7 @@ pub(super) async fn resolve_file_conflict_status<S>(
     vt_cfg: Option<&VTCodeConfig>,
     max_tool_retries: usize,
     safety_prevalidated: bool,
+    prompt_timeout: Duration,
 ) -> Result<ToolExecutionStatus>
 where
     S: UiSession + ?Sized,
@@ -77,7 +89,29 @@ where
             RuntimeToolExecution::PendingFileConflict(conflict) => hydrate_pending_conflict(registry, conflict).await?,
         };
 
-        match prompt_for_conflict_resolution(session, handle, ctrl_c_state, ctrl_c_notify, &conflict).await? {
+        let prompt_outcome = match tokio::time::timeout(
+            prompt_timeout,
+            prompt_for_conflict_resolution(session, handle, ctrl_c_state, ctrl_c_notify, &conflict),
+        )
+        .await
+        {
+            Ok(outcome) => outcome?,
+            Err(_elapsed) => {
+                // Dropping the prompt future does not close the transient
+                // overlay; close it here so no stale prompt survives the
+                // abort, then hand the conflict back to the agent.
+                handle.close_transient();
+                handle.force_redraw();
+                tracing::warn!(
+                    path = %conflict.display_path,
+                    timeout_secs = prompt_timeout.as_secs(),
+                    "File conflict prompt timed out; aborting write back to agent"
+                );
+                return Ok(timed_out_conflict_status(&conflict));
+            }
+        };
+
+        match prompt_outcome {
             OverlayWaitOutcome::Submitted(ConflictResolution::Reload) => {
                 let snapshot = registry
                     .edited_file_monitor_ref()
@@ -317,6 +351,18 @@ fn conflict_resolution_status(output: Value, command_success: bool) -> ToolExecu
     }
 }
 
+fn timed_out_conflict_status(conflict: &PendingFileConflict) -> ToolExecutionStatus {
+    conflict_resolution_status(
+        conflict.finalized_output(
+            "timed_out",
+            "Timed out waiting for a response to the file-changed-on-disk prompt; the write \
+             was aborted so the turn does not hang. Re-read the file and retry.",
+            None,
+        ),
+        false,
+    )
+}
+
 fn aborted_conflict_status(conflict: &PendingFileConflict) -> ToolExecutionStatus {
     conflict_resolution_status(
         conflict.finalized_output("aborted", "Aborted the agent write because the file changed on disk.", None),
@@ -420,6 +466,7 @@ mod tests {
             None,
             0,
             false,
+            FILE_CONFLICT_PROMPT_TIMEOUT,
         )
         .await?;
 
@@ -469,6 +516,7 @@ mod tests {
             None,
             0,
             false,
+            FILE_CONFLICT_PROMPT_TIMEOUT,
         )
         .await?;
 
@@ -519,6 +567,7 @@ mod tests {
             None,
             0,
             false,
+            FILE_CONFLICT_PROMPT_TIMEOUT,
         )
         .await?;
 
@@ -572,6 +621,7 @@ mod tests {
             None,
             0,
             false,
+            FILE_CONFLICT_PROMPT_TIMEOUT,
         )
         .await?;
 
@@ -583,6 +633,65 @@ mod tests {
             other => panic!("unexpected status: {other:?}"),
         }
         assert_eq!(std::fs::read_to_string(path)?, "external two\n");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unanswered_conflict_prompt_times_out_instead_of_hanging() -> Result<()> {
+        let workspace = TempDir::new()?;
+        let mut registry = create_registry(&workspace).await;
+        let path = workspace.path().join("sample.txt");
+        std::fs::write(&path, "before\n")?;
+        registry.read_file(json!({ "path": "sample.txt" })).await?;
+        std::fs::write(&path, "external\n")?;
+        let mut conflict_output = registry
+            .write_file(json!({"path": "sample.txt", "content": "agent\n", "mode": "overwrite"}))
+            .await?;
+        disable_hitl_notification(&mut conflict_output);
+
+        // The event sender stays alive but never answers: the prompt future
+        // parks in wait_for_overlay_submission exactly like the observed
+        // multi-minute "Applying patch…" stalls.
+        let (mut session, _event_tx, _commands) = test_session();
+        let handle = session.inline_handle().clone();
+
+        let status = tokio::time::timeout(
+            Duration::from_secs(5),
+            resolve_file_conflict_status(
+                &mut registry,
+                &Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(8))),
+                &mut session,
+                &handle,
+                tools::WRITE_FILE,
+                "tool_1",
+                "tool_call_0",
+                &json!({"path": "sample.txt", "content": "agent\n", "mode": "overwrite"}),
+                pending_conflict(conflict_output),
+                &Arc::new(CtrlCState::new()),
+                &Arc::new(Notify::new()),
+                None,
+                None,
+                0,
+                false,
+                Duration::from_millis(50),
+            ),
+        )
+        .await
+        .expect("conflict resolution must finish on prompt timeout, not hang")?;
+
+        match status {
+            ToolExecutionStatus::Success { output, command_success, .. } => {
+                assert!(!command_success);
+                assert_eq!(output["resolution"], json!("timed_out"));
+                assert!(
+                    output["message"].as_str().is_some_and(|message| message.contains("Timed out")),
+                    "timeout must explain itself to the agent: {output}"
+                );
+                assert_eq!(output["disk_content"], Value::Null);
+            }
+            other => panic!("unexpected status: {other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(path)?, "external\n");
         Ok(())
     }
 }
