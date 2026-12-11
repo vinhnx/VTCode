@@ -68,7 +68,6 @@ crates/codegen/vtcode-llm/src/providers/anthropic/provider.rs=842
 crates/codegen/vtcode-llm/src/providers/anthropic_types.rs=844
 crates/codegen/vtcode-llm/src/providers/huggingface/mod.rs=899
 crates/codegen/vtcode-llm/src/providers/local_server.rs=901
-crates/codegen/vtcode-memory/src/event_log/mod.rs=989
 crates/codegen/vtcode-memory/src/explanation/projection.rs=833
 crates/codegen/vtcode-skills/src/types.rs=865
 crates/codegen/vtcode-tui-runtime/src/terminal_setup/features/theme_sync.rs=848
