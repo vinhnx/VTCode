@@ -26,10 +26,20 @@
 # gained one moved up by exactly that many lines on 2026-11-15 — the
 # whole raise is annotation, and the split plan each annotation names is
 # now the only way those caps come back down.
+#
+# Documented exception (2026-12-11, modularity-audit review):
+# crates/codegen/vtcode-config/src/models/model_id/table/mod.rs rose 915 -> 977.
+# It is a single `model_id_table!` invocation of catalog rows; the macro emits
+# an exhaustive `match` per accessor, which is what makes a missing row a
+# compile error. Splitting it needs a macro redesign, and each alternative
+# gives up that completeness check or only reflows lines. Follow-up: generate
+# the table from model data the way the OpenRouter variants are generated,
+# which lands it in the gate-exempt `*.generated.rs`. About five more models
+# bring it to the hard 1,000-line ceiling, so land that follow-up first.
 
 crates/codegen/vtcode-a2a/src/server.rs=924
 crates/codegen/vtcode-config/src/core/provider/mod.rs=830
-crates/codegen/vtcode-config/src/models/model_id/table/mod.rs=915
+crates/codegen/vtcode-config/src/models/model_id/table/mod.rs=977
 crates/codegen/vtcode-config/src/root/mod.rs=991
 crates/codegen/vtcode-core/src/commands/init/mod.rs=822
 crates/codegen/vtcode-core/src/core/agent/events/mod.rs=887
