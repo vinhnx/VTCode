@@ -13,50 +13,18 @@ use std::time::Instant;
 use tokio::time::{Duration, timeout};
 use tracing;
 
-/// Configuration for the streaming processor
-#[derive(Debug, Clone)]
-pub struct StreamingConfig {
-    /// Timeout for reading each chunk
-    chunk_timeout: Duration,
-    /// Maximum time to wait for the first chunk
-    first_chunk_timeout: Duration,
-    /// Maximum total time for entire streaming request (0 means no limit)
-    total_timeout: Duration,
-    /// Buffer size for chunk processing
-    buffer_size: usize,
-}
+mod config;
+mod progress;
 
-impl Default for StreamingConfig {
-    fn default() -> Self {
-        Self {
-            chunk_timeout: Duration::from_secs(30),
-            first_chunk_timeout: Duration::from_secs(60),
-            total_timeout: Duration::from_secs(600),
-            buffer_size: 1024,
-        }
-    }
-}
-
-impl StreamingConfig {
-    /// Create config with custom total timeout (in seconds)
-    pub(crate) fn with_total_timeout(total_timeout_secs: u64) -> Self {
-        Self {
-            total_timeout: Duration::from_secs(total_timeout_secs),
-            ..Default::default()
-        }
-    }
-}
-
-/// Callback for streaming timeout progress updates
-pub type ProgressCallback = Box<dyn Fn(f32) + Send + Sync>;
+pub use config::{ProgressCallback, StreamingConfig};
 
 /// Streaming processor for handling real-time responses from the Gemini API
 pub struct StreamingProcessor {
-    config: StreamingConfig,
+    pub(super) config: StreamingConfig,
     metrics: StreamingMetrics,
     current_event_data: String,
-    progress_callback: Option<ProgressCallback>,
-    warning_threshold: f32,
+    pub(super) progress_callback: Option<ProgressCallback>,
+    pub(super) warning_threshold: f32,
 }
 
 impl StreamingProcessor {
@@ -759,44 +727,6 @@ impl StreamingProcessor {
             }
         }
         if collected.is_empty() { None } else { Some(collected) }
-    }
-
-    /// Report progress towards the timeout threshold
-    fn report_progress_with_timeout(&self, elapsed: Duration) {
-        if self.config.total_timeout.is_zero() {
-            return;
-        }
-
-        let progress = elapsed.as_secs_f32() / self.config.total_timeout.as_secs_f32();
-        let progress_clamped = progress.min(0.99); // Cap at 99% to avoid premature completion
-
-        if let Some(ref callback) = self.progress_callback {
-            callback(progress_clamped);
-        }
-
-        // Warn if approaching warning threshold
-        if progress >= self.warning_threshold {
-            tracing::warn!(
-                "Streaming operation at {:.0}% of timeout limit ({}/{:?} elapsed). Approaching timeout.",
-                progress_clamped * 100.0,
-                elapsed.as_secs(),
-                self.config.total_timeout
-            );
-        }
-    }
-
-    /// Report progress when timeout/error occurs
-    fn report_progress_at_timeout(&self, _elapsed: Duration) {
-        if let Some(ref callback) = self.progress_callback {
-            callback(1.0); // Report as complete/failed
-        }
-    }
-
-    /// Report immediate progress (e.g., after first chunk)
-    fn report_progress(&self, _event_time: Instant, _start_time: Instant) {
-        if let Some(ref callback) = self.progress_callback {
-            callback(0.1); // Report early progress
-        }
     }
 
     /// Get current streaming metrics

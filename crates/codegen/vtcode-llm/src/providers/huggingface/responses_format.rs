@@ -163,4 +163,165 @@ impl HuggingFaceProvider {
 
         Ok(payload)
     }
+
+    pub(super) fn parse_responses_api_format(json: &Value, model: String) -> Result<LLMResponse, LLMError> {
+        let convenience_text = json.get("output_text").and_then(|t| t.as_str());
+
+        let json_obj = json.get("response").unwrap_or(json);
+
+        let output = json_obj.get("output").and_then(|v| v.as_array());
+
+        let output_arr = match output {
+            Some(arr) => arr,
+            None => {
+                if let Some(text) = convenience_text {
+                    return Ok(LLMResponse {
+                        content: Some(text.to_string()),
+                        tool_calls: None,
+                        model,
+                        usage: None,
+                        finish_reason: crate::provider::FinishReason::Stop,
+                        reasoning: None,
+                        reasoning_details: None,
+                        tool_references: Vec::new(),
+                        request_id: None,
+                        organization_id: None,
+                        compaction: None,
+                    });
+                }
+
+                return Err(LLMError::Provider {
+                    message: format_llm_error(PROVIDER_NAME, "Not a Responses API format"),
+                    metadata: None,
+                });
+            }
+        };
+
+        let mut content_fragments: Vec<String> = Vec::new();
+        let mut reasoning_fragments: Vec<String> = Vec::new();
+        let mut tool_calls: Vec<crate::provider::ToolCall> = Vec::new();
+
+        for item in output_arr {
+            let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
+
+            match item_type {
+                "message" => {
+                    if let Some(content_arr) = item.get("content").and_then(|c| c.as_array()) {
+                        for entry in content_arr {
+                            let entry_type = entry.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                            match entry_type {
+                                "text" | "output_text" => {
+                                    if let Some(text) = entry.get("text").and_then(|t| t.as_str()) {
+                                        if !text.is_empty() {
+                                            content_fragments.push(text.to_string());
+                                        }
+                                    }
+                                }
+                                "reasoning" => {
+                                    if let Some(text) = entry.get("text").and_then(|t| t.as_str()) {
+                                        if !text.is_empty() {
+                                            reasoning_fragments.push(text.to_string());
+                                        }
+                                    }
+                                }
+                                "function_call" | "tool_call" => {
+                                    if let Some(call) = Self::parse_responses_tool_call(entry) {
+                                        tool_calls.push(call);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                "function_call" | "tool_call" => {
+                    if let Some(call) = Self::parse_responses_tool_call(item) {
+                        tool_calls.push(call);
+                    }
+                }
+                "reasoning" => {
+                    if let Some(summary_arr) = item.get("summary").and_then(|s| s.as_array()) {
+                        for summary in summary_arr {
+                            if let Some(text) = summary.get("text").and_then(|t| t.as_str()) {
+                                if !text.is_empty() {
+                                    reasoning_fragments.push(text.to_string());
+                                }
+                            }
+                        }
+                    } else if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
+                        reasoning_fragments.push(text.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let content = if content_fragments.is_empty() {
+            convenience_text.map(|t| t.to_string())
+        } else {
+            Some(content_fragments.join(""))
+        };
+
+        let reasoning = if reasoning_fragments.is_empty() {
+            None
+        } else {
+            Some(reasoning_fragments.join("\n\n"))
+        };
+
+        let finish_reason = if !tool_calls.is_empty() {
+            crate::provider::FinishReason::ToolCalls
+        } else {
+            crate::provider::FinishReason::Stop
+        };
+
+        let usage_value = json.get("usage").or_else(|| json_obj.get("usage"));
+        let usage = usage_value.map(|usage_value| crate::provider::Usage {
+            prompt_tokens: usage_value
+                .get("input_tokens")
+                .or_else(|| usage_value.get("prompt_tokens"))
+                .and_then(|pt| pt.as_u64())
+                .unwrap_or(0) as u32,
+            completion_tokens: usage_value
+                .get("output_tokens")
+                .or_else(|| usage_value.get("completion_tokens"))
+                .and_then(|ct| ct.as_u64())
+                .unwrap_or(0) as u32,
+            total_tokens: usage_value.get("total_tokens").and_then(|tt| tt.as_u64()).unwrap_or(0) as u32,
+            cached_prompt_tokens: None,
+            cache_creation_tokens: None,
+            cache_read_tokens: None,
+            iterations: None,
+        });
+
+        Ok(LLMResponse {
+            content,
+            tool_calls: if tool_calls.is_empty() { None } else { Some(tool_calls) },
+            model,
+            usage,
+            finish_reason,
+            reasoning,
+            reasoning_details: None,
+            tool_references: Vec::new(),
+            request_id: None,
+            organization_id: None,
+            compaction: None,
+        })
+    }
+
+    fn parse_responses_tool_call(item: &Value) -> Option<crate::provider::ToolCall> {
+        let call_id = item.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        let function_obj = item.get("function").and_then(|v| v.as_object());
+        let name = function_obj.and_then(|f| f.get("name").and_then(|n| n.as_str()))?;
+        let arguments = function_obj.and_then(|f| f.get("arguments"));
+
+        let serialized = arguments.map_or("{}".to_owned(), |args| {
+            if args.is_string() {
+                args.as_str().unwrap_or("{}").to_string()
+            } else {
+                args.to_string()
+            }
+        });
+
+        Some(crate::provider::ToolCall::function(call_id.to_string(), name.to_string(), serialized))
+    }
 }
