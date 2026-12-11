@@ -117,7 +117,9 @@ impl DesktopView {
             .flex_wrap()
             .items_center()
             .gap_1()
-            .p_0p5()
+            // p_1 is the concentric inset for Medium option buttons inside
+            // rounded_xl: 0.75rem − 0.25rem = 0.5rem = theme.radius.
+            .p_1()
             .rounded_xl()
             .bg(colors.background);
         for option in options {

@@ -106,11 +106,33 @@ container retains a full line box; the selected indicator must match that contai
 - Rounded parents do not clip children in GPUI. Give nested surfaces their own radius or clip only when the design
   needs it.
 
+## Corner radius
+
+Nested surfaces are concentric: `outer r = inner r + padding`, with both corner arcs on one center. The rule
+binds only when a filled inner surface's corner sits inside the outer surface's corner band. Compute the gap
+from the outer edge to the inner fill edge, including any padding the inner control owns. If the gap is at least
+the outer radius, the inner corner is past the arc and any tier reads correctly.
+
+Two scales coexist and are offset by one tier at the same name. App named helpers at a 16px rem resolve to sm
+4px, md 6px, lg 8px, xl 12px, and 2xl 16px. Kit theme tokens resolve to sm 4px, md 8px, lg 12px, and xl 16px,
+and `ButtonRounded` Small, Medium, and Large resolve to 4px, 8px, and 16px. Never pair surfaces by tier name;
+pair by pixel value through `themes/layout.rs` `radius` derivations, which are const-asserted in rem so zoom
+cannot de-center the arcs. Change-summary card rows derive `CHANGE_CARD_ROW` from the card tier minus
+`CARD_INSET`; the settings diff group instead sits `p_1` inside `rounded_xl` so Medium buttons land exactly on
+tier.
+
+Exemptions: intentional pills and dots (`rounded_full`), flush zen surfaces (`rounded_none`), containers that
+clip with `overflow_hidden`, flush pairs at gap zero where inner equals outer, square middle segments of a
+segmented control, and same-fill insets that merge into the outer silhouette. GPUI parents do not clip children,
+so an unclipped inner fill always needs its own concentric radius.
+
 ## Automated guards
 
 These checks are part of the design system, not optional polish:
 
 - `themes/layout.rs` const-asserts the title-spine and change-card-spine arithmetic at compile time.
+- `themes/layout.rs` const-asserts the concentric radius pairs, and `themes/tests.rs`
+  `concentric_radii_hold_at_every_font_size` pins the same derivations at 14px, 16px, and 24px font sizes.
 - `view/tests/diff_card_alignment.rs` pins the inline card's leading/trailing spines, type scale, action sizes, hover
   stability, 24px font zoom, and the fixed icon slot around xsmall glyphs.
 - `view/tests/change_card_alignment.rs` pins the turn-files card's shared spine and 14px partial-status label.

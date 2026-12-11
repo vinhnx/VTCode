@@ -198,12 +198,43 @@ fn desktop_radius_tiers_follow_the_ui_font_size(cx: &mut gpui_kit::TestAppContex
             assert_eq!(theme.font_size, font_size);
             assert_eq!(theme.radius, rems(0.5).to_pixels(font_size), "base radius at {font_size:?}");
             assert_eq!(theme.radius_lg, rems(0.75).to_pixels(font_size), "large radius at {font_size:?}");
-            // Kit token tiers line up with the app's named rem helpers, so a
-            // Kit popover and the app surface behind it stay concentric.
+            // Kit token tiers sit one tier above the app's named helpers of
+            // the same name (app rounded_md is 0.375rem, Kit md is 0.5rem);
+            // they line up with ButtonRounded tiers and the shifted helpers
+            // (sm↔sm, md↔rounded_lg, lg↔rounded_xl, xl↔rounded_2xl), so pair
+            // surfaces by pixel value via layout::radius, never by name.
             assert_eq!(tokens.sm, rems(0.25).to_pixels(font_size), "sm tier at {font_size:?}");
             assert_eq!(tokens.md, theme.radius, "md tier at {font_size:?}");
             assert_eq!(tokens.lg, theme.radius_lg, "lg tier at {font_size:?}");
             assert_eq!(tokens.xl, rems(1.).to_pixels(font_size), "xl tier at {font_size:?}");
+        }
+    });
+}
+
+/// Concentric derivations must hold at every UI font size: the change-card
+/// row radius plus its CARD_INSET rebuilds the card tier, Small buttons
+/// resolve to 0.25rem, and the settings diff group's Medium buttons sit
+/// p_1 inside its rounded_xl group.
+#[gpui_kit::test]
+fn concentric_radii_hold_at_every_font_size(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        for font_size in [px(14.), px(16.), px(24.)] {
+            Theme::update(cx, |theme| {
+                theme.font_size = font_size;
+                apply_desktop_radii(theme);
+            });
+            let theme = cx.theme();
+            let row = layout::radius::CHANGE_CARD_ROW.to_pixels(font_size);
+            let inset = layout::padding::CARD_INSET.to_pixels(font_size);
+            let card = layout::radius::CARD.to_pixels(font_size);
+            assert_eq!(row + inset, card, "change-card row concentric at {font_size:?}");
+            assert_eq!(theme.radius * 0.5, rems(0.25).to_pixels(font_size), "small button tier at {font_size:?}");
+            assert_eq!(
+                rems(0.75).to_pixels(font_size) - rems(0.25).to_pixels(font_size),
+                theme.radius,
+                "diff group concentric at {font_size:?}"
+            );
         }
     });
 }

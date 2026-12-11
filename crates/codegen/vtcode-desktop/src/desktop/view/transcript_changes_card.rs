@@ -142,6 +142,12 @@ pub(super) fn render_turn_files_card(
                     desktop_ghost_button(format!("turn-file-{}-{path}", item.id))
                         .accessibility_label(path.clone())
                         .tooltip(path.clone())
+                        // Concentric with the card: rows sit CARD_INSET inside
+                        // the rounded_md card, so they carry the derived inner
+                        // radius instead of the shared capsule baseline.
+                        .rounded(ButtonRounded::Size(
+                            themes::layout::radius::CHANGE_CARD_ROW.to_pixels(cx.theme().font_size),
+                        ))
                         .small()
                         .w_full()
                         .justify_start()

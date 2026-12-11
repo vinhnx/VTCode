@@ -9,11 +9,12 @@
 //! each file carried its own copy of the same arithmetic. The tokens here name
 //! the relationship instead, and are `Rems` so they zoom with the base font.
 //!
-//! Corner radius is deliberately absent: it is a theme token owned by
-//! [`super::apply_desktop_radii`] and read via
-//! `cx.theme().radius` / `cx.theme().radius_lg`. Those tiers are derived from
-//! the UI font size (the window rem), so Kit surfaces and named `.rounded_*()`
-//! helpers zoom together. Margins are not used between
+//! Base corner tiers stay theme-owned ([`super::apply_desktop_radii`] sets
+//! `cx.theme().radius` / `radius_lg` from the UI font size, so Kit surfaces
+//! and named `.rounded_*()` helpers zoom together), but the concentric
+//! derivation for nested pairs lives in [`radius`] below: one owner computes
+//! `inner = max(0, outer − gap)` in rem so the band stays even at every zoom.
+//! Margins are not used between
 //! transcript rows — the scroller owns row spacing and padding owns insets —
 //! so there is no margin token to scatter. Font weights come from the Kit
 //! helpers (`font_semibold` for a title, plain for a body); only the size steps
@@ -78,6 +79,39 @@ pub(in crate::desktop) mod typography {
     pub(in crate::desktop) const ACTION: Rems = rems(0.75);
 }
 
+/// Concentric corner derivation for nested surfaces.
+///
+/// When a filled inner surface sits inside a rounded outer surface, the
+/// corners share one center exactly when `outer = inner + gap`, where the
+/// gap is the distance from the outer edge to the inner fill edge. The
+/// helpers here name the app `.rounded_*()` tiers (GPUI's rem corner scale)
+/// once, so an inner derivation cannot drift from the helper its outer
+/// surface actually uses. Base tiers remain theme-owned; this module owns
+/// only paired derivations. At a 16px rem the app tiers resolve to sm 4px,
+/// md 6px, lg 8px, xl 12px, and 2xl 16px — note Kit's theme tokens sit one
+/// tier higher (md 8px, lg 12px, xl 16px), so never pair by tier name.
+pub(in crate::desktop) mod radius {
+    use super::*;
+
+    /// `max(0, outer − gap)`: the inner radius that keeps both corner arcs
+    /// on one center inside an outer radius inset by `gap`.
+    pub(in crate::desktop) const fn inner(outer: Rems, gap: Rems) -> Rems {
+        if outer.0 > gap.0 {
+            Rems(outer.0 - gap.0)
+        } else {
+            Rems(0.)
+        }
+    }
+
+    /// 6px at a 16px rem: the app `rounded_md` tier change-summary cards use.
+    pub(in crate::desktop) const CARD: Rems = rems(0.375);
+
+    /// 2px at a 16px rem: `CARD − CARD_INSET`, the radius full-width row
+    /// buttons inside a change-summary card must carry so their hover fill
+    /// stays concentric with the card corners.
+    pub(in crate::desktop) const CHANGE_CARD_ROW: Rems = inner(CARD, padding::CARD_INSET);
+}
+
 // The title spine is a derived value, not an independent constant. Pin both
 // relationships so changing one tier fails the build instead of silently
 // moving notice, tool, and assistant rows off the same line. The chosen rem
@@ -98,3 +132,15 @@ const _: () = assert!(padding::ROW_INSET.0 + padding::BODY_INSET.0 == padding::T
     reason = "these rem values are exact binary fractions, so exact equality is the invariant"
 )]
 const _: () = assert!(padding::CARD_INSET.0 + padding::ROW_INSET.0 == padding::CHANGE_CARD_SPINE.0);
+// Concentric pairs: inner + gap must rebuild the outer tier exactly, so a
+// tier or inset change fails the build instead of silently de-centering arcs.
+#[allow(
+    clippy::float_cmp_const,
+    reason = "these rem values are exact binary fractions, so exact equality is the invariant"
+)]
+const _: () = assert!(radius::CHANGE_CARD_ROW.0 + padding::CARD_INSET.0 == radius::CARD.0);
+#[allow(
+    clippy::float_cmp_const,
+    reason = "these rem values are exact binary fractions, so exact equality is the invariant"
+)]
+const _: () = assert!(radius::inner(radius::CARD, rems(1.)).0 == 0.);

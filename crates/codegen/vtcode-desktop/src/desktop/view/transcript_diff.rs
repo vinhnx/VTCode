@@ -149,6 +149,12 @@ impl DesktopView {
                         desktop_ghost_button(format!("diff-file-{}-{path}", item.id))
                             .accessibility_label(path.clone())
                             .tooltip(path.clone())
+                            // Concentric with the card, matching the turn-files
+                            // card rows: CARD_INSET inside rounded_md, derived
+                            // inner radius instead of the capsule baseline.
+                            .rounded(ButtonRounded::Size(
+                                themes::layout::radius::CHANGE_CARD_ROW.to_pixels(cx.theme().font_size),
+                            ))
                             .small()
                             .w_full()
                             .justify_start()
@@ -255,7 +261,9 @@ impl DesktopView {
                 .w_full()
                 .flex()
                 .flex_col()
-                .rounded_md()
+                // Concentric with the card: CARD_INSET inside rounded_md, so
+                // the derived inner tier (0.125rem) replaces rounded_md here.
+                .rounded_xs()
                 .overflow_hidden()
                 .overflow_x_scroll()
                 .bg(colors.background);

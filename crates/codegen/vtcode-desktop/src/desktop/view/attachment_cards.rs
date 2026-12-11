@@ -20,7 +20,9 @@ pub(super) fn base_attachment_card(
         .w(px(230.))
         .media(AttachmentMedia::new().child({
             match thumbnail {
-                Some(image) => img(image).size(px(40.)).rounded_sm().overflow_hidden().into_any_element(),
+                // Small Kit card (radius md token) insets media by 0.375rem:
+                // concentric inner tier is xs, not sm.
+                Some(image) => img(image).size(px(40.)).rounded_xs().overflow_hidden().into_any_element(),
                 None => Icon::new(if is_image {
                     IconName::FileImage
                 } else {

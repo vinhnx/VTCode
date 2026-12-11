@@ -249,9 +249,10 @@ impl DesktopView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .when_some(entry.accent(), |chip, accent| chip.child(div().h(px(6.)).rounded_sm().bg(accent)))
-                    .child(div().h(px(4.)).w_3_4().rounded_sm().bg(foreground))
-                    .child(div().h(px(4.)).w_1_2().rounded_sm().bg(foreground.opacity(0.6))),
+                    // Concentric mock bars: p_1 inside rounded_md → xs tier.
+                    .when_some(entry.accent(), |chip, accent| chip.child(div().h(px(6.)).rounded_xs().bg(accent)))
+                    .child(div().h(px(4.)).w_3_4().rounded_xs().bg(foreground))
+                    .child(div().h(px(4.)).w_1_2().rounded_xs().bg(foreground.opacity(0.6))),
             )
             .child(
                 div()

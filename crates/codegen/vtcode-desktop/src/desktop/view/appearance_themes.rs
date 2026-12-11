@@ -507,7 +507,8 @@ impl DesktopView {
                                     .bg(theme.background)
                                     .border_1()
                                     .border_color(themes::hairline(theme.background, theme.foreground))
-                                    .child(div().m_1().h(px(4.)).w_1_2().rounded_sm().bg(theme.accent)),
+                                    // m_1 inside rounded_md → concentric xs tier.
+                                    .child(div().m_1().h(px(4.)).w_1_2().rounded_xs().bg(theme.accent)),
                             )
                             .child(
                                 div()

@@ -1,9 +1,12 @@
 //! Shared stateless element builders reused by every desktop screen.
 //!
-//! Surface tiers from the shared theme baseline (`md` 8px, `lg` 12px): workspace
-//! shell and large overlays `rounded_xl`; sidebar/inspector `rounded_lg`;
-//! nested cards/dialogs `rounded_md`; tiny insets `rounded_sm`; pills only
-//! for intentional pill shapes. Panel toolbar rows
+//! Surface tiers use the app named helpers (at a 16px rem: `rounded_sm` 4px,
+//! `rounded_md` 6px, `rounded_lg` 8px, `rounded_xl` 12px, `rounded_2xl`
+//! 16px): workspace shell and large overlays `rounded_xl`; sidebar/inspector
+//! `rounded_lg`; nested cards/dialogs `rounded_md`; tiny insets
+//! `rounded_sm`; pills only for intentional pill shapes. Kit theme tokens sit
+//! one tier higher at the same name (`md` 8px, `lg` 12px), so nested pairs
+//! are derived by pixel value in `themes::layout::radius`, never by name. Panel toolbar rows
 //! share [`panel_header`]; short navigation labels share [`eyebrow_label`],
 //! settings section headings keep sentence case via [`section_label`] and
 //! [`group_box_title`] one size step above body text. Interactive controls
