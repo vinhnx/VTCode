@@ -597,6 +597,24 @@ traversals/s that is ~500M atomics/s — the lock bookkeeping, not the data, bec
   reads but doubles memory — only use it when the map fits twice in memory.
 - **Match the lock to the context.** `parking_lot` for short sync sections (no poisoning, no async
   yield); `tokio::sync` only in async code and never held across `.await` in a per-item loop.
+- **Prefer a sync lock when the guard never crosses `.await`.** A `parking_lot`/`std` guard is
+  `!Send`, so holding one across an `.await` in a `Send` future is a compile error; a
+  `tokio::sync::Mutex` guard is `Send`, so the same bug compiles and silently stalls contenders
+  (the `await_holding_lock` lint is only a heuristic backstop — it misses `await` inside helper
+  calls and macros). The compile-time check only fires where the future is actually required to be
+  `Send` (spawned tasks, `tokio::spawn`); a guard held across `.await` in a future that is never
+  spawned still compiles, so keep critical sections short regardless. Reach for `tokio::sync::Mutex`
+  only when the guard must cross `.await` (e.g. a stampede guard held during a capture) or when
+  contention is expected to be long enough that blocking a worker thread matters; for
+  single-map-operation critical sections use `parking_lot` and a sync API (see
+  `SafetyDecisionCache`, `SafetyAuditLogger`, telemetry pipeline, `IN_FLIGHT`). Fairness is a reason
+  to choose `tokio::sync`, not a default: its FIFO queue costs roughly 2-3x per acquisition, which
+  is wasted on uncontended fast paths. Conversely, never block a Tokio worker on a sync lock that may
+  be contended for long — scope sync critical sections to in-memory work only (no I/O, no
+  allocation-heavy clones) and keep them to a single operation. Note the sync APIs here are
+  crate-internal: `vtcode-safety`'s cache/audit types are `pub(crate)`, so external consumers of the
+  published crate cannot call them yet.
+  ([Tokio vs std mutex](https://pdiffley.dev/blog/rust_tokio_vs_std_mutex))
 - **Poison policy for `std::sync::Mutex`.** Poisoning is advisory: panicking on every later `lock()`
   turns one failure into a cascade. Use `vtcode_commons::sync::lock_or_recover` (single canonical
   home) instead of `.lock().unwrap()` outside tests and instead of hand-rolling

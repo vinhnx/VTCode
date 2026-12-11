@@ -11,7 +11,7 @@ use super::LifecycleHookEngine;
 impl LifecycleHookEngine {
     async fn base_payload(&self, hook_event_name: &str) -> Result<serde_json::Map<String, Value>> {
         let cwd = self.inner.workspace.to_string_lossy().into_owned();
-        let transcript_path = self.current_transcript_path().await;
+        let transcript_path = self.current_transcript_path();
         Ok(serde_json::Map::from_iter([
             ("session_id".to_string(), Value::String(self.inner.session_id.clone())),
             ("cwd".to_string(), Value::String(cwd)),

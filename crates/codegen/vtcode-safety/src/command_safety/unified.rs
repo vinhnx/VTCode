@@ -66,10 +66,9 @@ pub struct UnifiedCommandEvaluator {
 }
 
 impl UnifiedCommandEvaluator {
-    async fn log_audit_entry(&self, command: &[String], allowed: bool, reason: impl Into<String>, decision_type: &str) {
+    fn log_audit_entry(&self, command: &[String], allowed: bool, reason: impl Into<String>, decision_type: &str) {
         self.audit_logger
-            .log(AuditEntry::new(command.to_vec(), allowed, reason.into(), decision_type.to_string()))
-            .await;
+            .log(AuditEntry::new(command.to_vec(), allowed, reason.into(), decision_type.to_string()));
     }
 
     /// Create a new unified evaluator with default components
@@ -103,7 +102,7 @@ impl UnifiedCommandEvaluator {
         let command_text: String = command.iter().map(|arg| format!("{}:{arg}", arg.len())).collect();
 
         // 1. Check cache first
-        if let Some(cached_decision) = self.cache.get(&command_text).await {
+        if let Some(cached_decision) = self.cache.get(&command_text) {
             let reason = EvaluationReason::CacheHit(cached_decision.is_safe, cached_decision.reason.clone());
             // Note: Audit logging skipped for cached decisions (logged on original evaluation)
             return Ok(EvaluationResult {
@@ -120,11 +119,8 @@ impl UnifiedCommandEvaluator {
                 primary_reason: EvaluationReason::DangerousCommand("matches dangerous patterns".into()),
                 secondary_reasons: vec![],
             };
-            self.log_audit_entry(command, false, "matches dangerous patterns", "Dangerous")
-                .await;
-            self.cache
-                .put(command_text.clone(), false, "dangerous command pattern".into())
-                .await;
+            self.log_audit_entry(command, false, "matches dangerous patterns", "Dangerous");
+            self.cache.put(command_text.clone(), false, "dangerous command pattern".into());
             return Ok(result);
         }
 
@@ -137,8 +133,8 @@ impl UnifiedCommandEvaluator {
                     primary_reason: EvaluationReason::SafetyDeny(reason.clone()),
                     secondary_reasons: vec!["registry rule".into()],
                 };
-                self.log_audit_entry(command, false, reason.clone(), "Deny").await;
-                self.cache.put(command_text.clone(), false, reason.clone()).await;
+                self.log_audit_entry(command, false, reason.clone(), "Deny");
+                self.cache.put(command_text.clone(), false, reason.clone());
                 return Ok(result);
             }
             SafetyDecision::Allow => {
@@ -169,9 +165,7 @@ impl UnifiedCommandEvaluator {
                         )),
                         secondary_reasons: vec![],
                     };
-                    self.cache
-                        .put(command_text.clone(), false, result.primary_reason.to_string())
-                        .await;
+                    self.cache.put(command_text.clone(), false, result.primary_reason.to_string());
                     return Ok(result);
                 }
 
@@ -182,9 +176,7 @@ impl UnifiedCommandEvaluator {
                         primary_reason: EvaluationReason::SafetyDeny(format!("sub-command denied: {reason}")),
                         secondary_reasons: vec![],
                     };
-                    self.cache
-                        .put(command_text.clone(), false, result.primary_reason.to_string())
-                        .await;
+                    self.cache.put(command_text.clone(), false, result.primary_reason.to_string());
                     return Ok(result);
                 }
             }
@@ -196,8 +188,8 @@ impl UnifiedCommandEvaluator {
             primary_reason: EvaluationReason::SafetyAllow,
             secondary_reasons: vec!["passed all safety checks".into()],
         };
-        self.log_audit_entry(command, true, "passed all safety checks", "Allow").await;
-        self.cache.put(command_text, true, "passed all safety checks".into()).await;
+        self.log_audit_entry(command, true, "passed all safety checks", "Allow");
+        self.cache.put(command_text, true, "passed all safety checks".into());
         Ok(result)
     }
 
@@ -293,7 +285,7 @@ mod tests {
         let result2 = evaluator.evaluate(&cmd).await.unwrap();
         assert!(result2.allowed);
         matches!(result2.primary_reason, EvaluationReason::CacheHit(true, _));
-        assert_eq!(evaluator.audit_logger().count().await, 1);
+        assert_eq!(evaluator.audit_logger().count(), 1);
     }
 
     #[tokio::test]
@@ -322,7 +314,7 @@ mod tests {
                 .unwrap(),
         );
 
-        let entries = evaluator.audit_logger().entries().await;
+        let entries = evaluator.audit_logger().entries();
         assert_eq!(entries.len(), 1);
         assert!(!entries[0].allowed);
         assert_eq!(entries[0].decision_type, "Dangerous");
@@ -333,7 +325,7 @@ mod tests {
         let evaluator = UnifiedCommandEvaluator::new();
         drop(evaluator.evaluate(&["git".to_string(), "status".to_string()]).await.unwrap());
 
-        let entries = evaluator.audit_logger().entries().await;
+        let entries = evaluator.audit_logger().entries();
         assert_eq!(entries.len(), 1);
         assert!(entries[0].allowed);
         assert_eq!(entries[0].decision_type, "Allow");

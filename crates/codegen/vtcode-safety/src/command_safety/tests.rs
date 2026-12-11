@@ -21,9 +21,7 @@ mod integration_tests {
 
         // First check: cache miss
         let cmd_str = cmd.join(" ");
-        let cached = tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(cache.get(&cmd_str));
+        let cached = cache.get(&cmd_str);
         assert!(cached.is_none());
 
         // Check registry
@@ -31,106 +29,79 @@ mod integration_tests {
         assert_eq!(is_safe, SafetyDecision::Allow);
 
         // Store in cache
-        tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(cache.put(cmd_str.clone(), true, "git status allowed".to_string()));
+        cache.put(cmd_str.clone(), true, "git status allowed".to_string());
 
         // Second check: cache hit
-        let cached = tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(cache.get(&cmd_str));
+        let cached = cache.get(&cmd_str);
         assert!(cached.is_some());
         assert!(cached.unwrap().is_safe);
     }
 
     #[test]
     fn audit_logging_tracks_decisions() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
         let logger = SafetyAuditLogger::new(true);
         let registry = SafeCommandRegistry::new();
 
-        rt.block_on(async {
-            let cmd = vec!["git".to_string(), "status".to_string()];
-            let decision = registry.is_safe(&cmd);
+        let cmd = vec!["git".to_string(), "status".to_string()];
+        let decision = registry.is_safe(&cmd);
 
-            // Log the decision
-            let entry = AuditEntry::new(
-                cmd.clone(),
-                matches!(decision, SafetyDecision::Allow),
-                "testing".to_string(),
-                format!("{:?}", decision),
-            );
+        // Log the decision
+        let entry = AuditEntry::new(
+            cmd.clone(),
+            matches!(decision, SafetyDecision::Allow),
+            "testing".to_string(),
+            format!("{:?}", decision),
+        );
 
-            logger.log(entry).await;
+        logger.log(entry);
 
-            // Verify audit trail
-            let entries = logger.entries().await;
-            assert_eq!(entries.len(), 1);
-            assert_eq!(entries[0].command, cmd);
-        });
+        // Verify audit trail
+        let entries = logger.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].command, cmd);
     }
 
     #[test]
     fn dangerous_vs_safe_commands_audit_trail() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
         let logger = SafetyAuditLogger::new(true);
 
-        rt.block_on(async {
-            // Safe command
-            let safe_cmd = vec!["git".to_string(), "status".to_string()];
-            logger
-                .log(AuditEntry::new(
-                    safe_cmd,
-                    true,
-                    "allowed".to_string(),
-                    "Allow".to_string(),
-                ))
-                .await;
+        // Safe command
+        let safe_cmd = vec!["git".to_string(), "status".to_string()];
+        logger.log(AuditEntry::new(safe_cmd, true, "allowed".to_string(), "Allow".to_string()));
 
-            // Dangerous command
-            let dangerous_cmd = vec!["git".to_string(), "reset".to_string()];
-            logger
-                .log(AuditEntry::new(
-                    dangerous_cmd,
-                    false,
-                    "denied".to_string(),
-                    "Deny".to_string(),
-                ))
-                .await;
+        // Dangerous command
+        let dangerous_cmd = vec!["git".to_string(), "reset".to_string()];
+        logger.log(AuditEntry::new(dangerous_cmd, false, "denied".to_string(), "Deny".to_string()));
 
-            // Check audit trail
-            let all_entries = logger.entries().await;
-            assert_eq!(all_entries.len(), 2);
+        // Check audit trail
+        let all_entries = logger.entries();
+        assert_eq!(all_entries.len(), 2);
 
-            let denied = logger.denied_entries().await;
-            assert_eq!(denied.len(), 1);
-            assert!(!denied[0].allowed);
-        });
+        let denied = logger.denied_entries();
+        assert_eq!(denied.len(), 1);
+        assert!(!denied[0].allowed);
     }
 
     #[test]
     fn cache_performance_scenario() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
         let cache = SafetyDecisionCache::new(100);
         let registry = SafeCommandRegistry::new();
 
-        rt.block_on(async {
-            let cmd = vec!["cargo".to_string(), "check".to_string()];
-            let cmd_str = cmd.join(" ");
+        let cmd = vec!["cargo".to_string(), "check".to_string()];
+        let cmd_str = cmd.join(" ");
 
-            // Evaluate same command 100 times
-            for _ in 0..100 {
-                if cache.get(&cmd_str).await.is_none() {
-                    let is_safe = matches!(registry.is_safe(&cmd), SafetyDecision::Allow);
-                    cache.put(cmd_str.clone(), is_safe, "cached".to_string()).await;
-                }
+        // Evaluate same command 100 times
+        for _ in 0..100 {
+            if cache.get(&cmd_str).is_none() {
+                let is_safe = matches!(registry.is_safe(&cmd), SafetyDecision::Allow);
+                cache.put(cmd_str.clone(), is_safe, "cached".to_string());
             }
+        }
 
-            // Verify cache effectiveness
-            let stats = cache.stats().await;
-            assert!(stats.total_accesses > 1, "Cache should have multiple accesses");
-            assert_eq!(stats.entry_count, 1, "Should have 1 unique command");
-        });
+        // Verify cache effectiveness
+        let stats = cache.stats();
+        assert!(stats.total_accesses > 1, "Cache should have multiple accesses");
+        assert_eq!(stats.entry_count, 1, "Should have 1 unique command");
     }
 
     #[test]
@@ -169,46 +140,40 @@ mod performance_tests {
 
     #[test]
     fn cache_eviction_under_load() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
         let cache = SafetyDecisionCache::new(10); // Small cache
 
-        rt.block_on(async {
-            // Insert 20 commands into a cache of size 10
-            for i in 0..20 {
-                let cmd = format!("cmd{}", i);
-                cache.put(cmd, true, "allowed".to_string()).await;
-            }
+        // Insert 20 commands into a cache of size 10
+        for i in 0..20 {
+            let cmd = format!("cmd{}", i);
+            cache.put(cmd, true, "allowed".to_string());
+        }
 
-            // Cache should not exceed max size
-            let size = cache.size().await;
-            assert!(size <= 10, "Cache size {} should not exceed max 10", size);
-        });
+        // Cache should not exceed max size
+        let size = cache.size();
+        assert!(size <= 10, "Cache size {} should not exceed max 10", size);
     }
 
     #[test]
     fn cache_lru_strategy() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
         let cache = SafetyDecisionCache::new(2);
 
-        rt.block_on(async {
-            // Insert 3 items (should evict the least used)
-            cache.put("cmd1".to_string(), true, "allowed".to_string()).await;
-            cache.put("cmd2".to_string(), true, "allowed".to_string()).await;
+        // Insert 3 items (should evict the least used)
+        cache.put("cmd1".to_string(), true, "allowed".to_string());
+        cache.put("cmd2".to_string(), true, "allowed".to_string());
 
-            // Access cmd1 multiple times
-            let _d1 = cache.get("cmd1").await;
-            let _d2 = cache.get("cmd1").await;
-            let _d3 = cache.get("cmd1").await;
+        // Access cmd1 multiple times
+        let _d1 = cache.get("cmd1");
+        let _d2 = cache.get("cmd1");
+        let _d3 = cache.get("cmd1");
 
-            // Insert cmd3 (should evict cmd2, not cmd1)
-            cache.put("cmd3".to_string(), true, "allowed".to_string()).await;
+        // Insert cmd3 (should evict cmd2, not cmd1)
+        cache.put("cmd3".to_string(), true, "allowed".to_string());
 
-            // cmd1 should still be there
-            assert!(cache.get("cmd1").await.is_some());
+        // cmd1 should still be there
+        assert!(cache.get("cmd1").is_some());
 
-            // cmd2 should be evicted (least used)
-            assert!(cache.get("cmd2").await.is_none());
-        });
+        // cmd2 should be evicted (least used)
+        assert!(cache.get("cmd2").is_none());
     }
 }
 

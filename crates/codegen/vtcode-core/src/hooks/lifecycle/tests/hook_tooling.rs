@@ -672,7 +672,7 @@ async fn test_hook_env_exposes_claude_aliases() {
     )
     .expect("Failed to create hook engine")
     .unwrap();
-    engine.update_transcript_path(Some(transcript_path.clone())).await;
+    engine.update_transcript_path(Some(transcript_path.clone()));
 
     let outcome = engine.run_session_start().await.expect("session start hook");
 

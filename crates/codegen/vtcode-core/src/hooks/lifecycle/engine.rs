@@ -3,9 +3,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::process::Command;
-use tokio::sync::Mutex;
 
 use crate::config::{HookCommandConfig, HooksConfig};
 use crate::exec::events::{CompactionMode, CompactionTrigger};
@@ -553,14 +553,14 @@ impl LifecycleHookEngine {
     }
 
     /// Update the transcript path that hooks can access via the `VT_TRANSCRIPT_PATH` env var.
-    pub async fn update_transcript_path(&self, path: Option<PathBuf>) {
-        let mut state = self.inner.state.lock().await;
+    pub fn update_transcript_path(&self, path: Option<PathBuf>) {
+        let mut state = self.inner.state.lock();
         state.transcript_path = path;
     }
 
     /// Return the current transcript path, if set.
-    pub async fn transcript_path(&self) -> Option<PathBuf> {
-        let state = self.inner.state.lock().await;
+    pub fn transcript_path(&self) -> Option<PathBuf> {
+        let state = self.inner.state.lock();
         state.transcript_path.clone()
     }
 
@@ -592,30 +592,30 @@ impl LifecycleHookEngine {
 
     /// Mark this engine's exact command set as approved for the session.
     /// Only a digest equal to `command_digest()` satisfies the gate.
-    pub async fn approve_workspace_hooks(&self) {
-        let mut state = self.inner.state.lock().await;
+    pub fn approve_workspace_hooks(&self) {
+        let mut state = self.inner.state.lock();
         state.approved_workspace_digest = Some(self.inner.command_digest.clone());
     }
 
     /// Whether the gate is active and the current command set is not yet
     /// approved. The binary prompts the user before the first lifecycle run
     /// when this is true.
-    pub async fn workspace_hooks_need_approval(&self) -> bool {
+    pub fn workspace_hooks_need_approval(&self) -> bool {
         if !self.inner.workspace_gated {
             return false;
         }
-        let state = self.inner.state.lock().await;
+        let state = self.inner.state.lock();
         state.approved_workspace_digest.as_deref() != Some(self.inner.command_digest.as_str())
     }
 
     /// Fail-closed gate: when workspace-controlled hook content is present,
     /// the engine refuses to spawn any lifecycle command until its exact
     /// command set has been approved.
-    async fn workspace_approval_granted(&self) -> bool {
+    fn workspace_approval_granted(&self) -> bool {
         if !self.inner.workspace_gated {
             return true;
         }
-        let state = self.inner.state.lock().await;
+        let state = self.inner.state.lock();
         state.approved_workspace_digest.as_deref() == Some(self.inner.command_digest.as_str())
     }
 
@@ -625,7 +625,7 @@ impl LifecycleHookEngine {
         command: &HookCommandConfig,
         payload: &Value,
     ) -> Result<HookCommandResult> {
-        if !self.workspace_approval_granted().await {
+        if !self.workspace_approval_granted() {
             return Err(anyhow::anyhow!(
                 "skipped: the workspace configuration defines lifecycle hooks that are not approved for this workspace. \
                  Approve workspace lifecycle hooks at session start to enable `{}` (event: {event_name}).",
@@ -652,7 +652,7 @@ impl LifecycleHookEngine {
         process.env("CLAUDE_SESSION_ID", &self.inner.session_id);
         process.env("VT_HOOK_EVENT", event_name);
 
-        if let Some(transcript_path) = self.current_transcript_path().await {
+        if let Some(transcript_path) = self.current_transcript_path() {
             process.env("VT_TRANSCRIPT_PATH", &transcript_path);
             process.env("CLAUDE_TRANSCRIPT_PATH", &transcript_path);
         }
@@ -664,8 +664,8 @@ impl LifecycleHookEngine {
         process_io::capture_hook_output(child, payload, timeout_secs).await
     }
 
-    async fn current_transcript_path(&self) -> Option<String> {
-        let state = self.inner.state.lock().await;
+    fn current_transcript_path(&self) -> Option<String> {
+        let state = self.inner.state.lock();
         state.transcript_path.as_ref().and_then(|path| path_to_string(path))
     }
 }

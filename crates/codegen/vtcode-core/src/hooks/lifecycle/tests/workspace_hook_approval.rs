@@ -52,7 +52,7 @@ async fn ungated_engine_runs_hooks_without_approval() {
     let engine = build_engine(workspace, &session_start_config(&[&command]), false);
 
     assert!(!engine.workspace_gated());
-    assert!(!engine.workspace_hooks_need_approval().await);
+    assert!(!engine.workspace_hooks_need_approval());
 
     engine.run_session_start().await.expect("run session start");
     assert!(marker.exists(), "ungated hooks must run as before");
@@ -74,7 +74,7 @@ async fn gated_engine_skips_all_hooks_until_approved() {
     let engine = build_engine(workspace, &session_start_config(&[&user_command, &workspace_command]), true);
 
     assert!(engine.workspace_gated());
-    assert!(engine.workspace_hooks_need_approval().await);
+    assert!(engine.workspace_hooks_need_approval());
 
     let outcome = engine.run_session_start().await.expect("run session start");
     assert!(
@@ -87,8 +87,8 @@ async fn gated_engine_skips_all_hooks_until_approved() {
         outcome.messages
     );
 
-    engine.approve_workspace_hooks().await;
-    assert!(!engine.workspace_hooks_need_approval().await);
+    engine.approve_workspace_hooks();
+    assert!(!engine.workspace_hooks_need_approval());
     engine.run_session_start().await.expect("run session start");
     assert!(user_marker.exists() && workspace_marker.exists(), "approved engines run their exact command set");
 }
@@ -104,14 +104,14 @@ async fn changed_commands_invalidate_prior_approval() {
 
     // The user approved the original command set...
     let first_engine = build_engine(workspace, &session_start_config(&[&first_command]), true);
-    first_engine.approve_workspace_hooks().await;
+    first_engine.approve_workspace_hooks();
     first_engine.run_session_start().await.expect("run session start");
     assert!(first_marker.exists());
 
     // ...then a repository update replaced the command (new digest). The
     // rebuilt engine must not inherit the old approval.
     let second_engine = build_engine(workspace, &session_start_config(&[&second_command]), true);
-    assert!(second_engine.workspace_hooks_need_approval().await);
+    assert!(second_engine.workspace_hooks_need_approval());
     second_engine.run_session_start().await.expect("run session start");
     assert!(
         !second_marker.exists(),
@@ -206,7 +206,7 @@ async fn persisted_approval_restores_only_when_digest_matches() {
 
     let rebuilt = build_engine(workspace, &session_start_config(&[&command]), true);
     restore_workspace_hook_approval(&rebuilt, workspace).await;
-    assert!(!rebuilt.workspace_hooks_need_approval().await);
+    assert!(!rebuilt.workspace_hooks_need_approval());
     rebuilt.run_session_start().await.expect("run session start");
     assert!(marker.exists(), "matching persisted approval must restore the gate");
 
@@ -215,7 +215,7 @@ async fn persisted_approval_restores_only_when_digest_matches() {
     let changed_command = format!("touch {}", changed_marker.display());
     let changed = build_engine(workspace, &session_start_config(&[&changed_command]), true);
     restore_workspace_hook_approval(&changed, workspace).await;
-    assert!(changed.workspace_hooks_need_approval().await);
+    assert!(changed.workspace_hooks_need_approval());
     changed.run_session_start().await.expect("run session start");
     assert!(!changed_marker.exists(), "a changed command set must not inherit the persisted approval");
 
@@ -238,11 +238,11 @@ async fn carry_or_restore_keeps_session_only_approval_across_rebuild() {
     env_guard.set_var("VTCODE_CONFIG", temp_dir.path().join("dot").to_string_lossy().into_owned());
 
     let previous_engine = build_engine(workspace, &session_start_config(&[&command]), true);
-    previous_engine.approve_workspace_hooks().await; // in-memory only (nothing persisted)
+    previous_engine.approve_workspace_hooks(); // in-memory only (nothing persisted)
 
     let rebuilt = build_engine(workspace, &session_start_config(&[&command]), true);
     carry_or_restore_workspace_hook_approval(Some(&previous_engine), &rebuilt, workspace).await;
-    assert!(!rebuilt.workspace_hooks_need_approval().await, "unchanged set must carry the approval");
+    assert!(!rebuilt.workspace_hooks_need_approval(), "unchanged set must carry the approval");
     rebuilt.run_session_start().await.expect("run session start");
     assert!(marker.exists(), "carried approval must keep hooks running after a rebuild");
 
@@ -265,11 +265,11 @@ async fn carry_or_restore_fails_closed_on_changed_set_or_unapproved_previous() {
     // Previous engine approved, but the rebuild changed the command set: the
     // approval must NOT carry and nothing is persisted, so the rebuild gates.
     let previous_engine = build_engine(workspace, &session_start_config(&["echo old"]), true);
-    previous_engine.approve_workspace_hooks().await;
+    previous_engine.approve_workspace_hooks();
 
     let rebuilt = build_engine(workspace, &session_start_config(&[&command]), true);
     carry_or_restore_workspace_hook_approval(Some(&previous_engine), &rebuilt, workspace).await;
-    assert!(rebuilt.workspace_hooks_need_approval().await, "changed set must not carry the approval");
+    assert!(rebuilt.workspace_hooks_need_approval(), "changed set must not carry the approval");
     rebuilt.run_session_start().await.expect("run session start");
     assert!(!marker.exists(), "rebuild with a changed set must stay fail-closed");
 
@@ -277,13 +277,13 @@ async fn carry_or_restore_fails_closed_on_changed_set_or_unapproved_previous() {
     let unapproved_previous = build_engine(workspace, &session_start_config(&[&command]), true);
     let rebuilt_again = build_engine(workspace, &session_start_config(&[&command]), true);
     carry_or_restore_workspace_hook_approval(Some(&unapproved_previous), &rebuilt_again, workspace).await;
-    assert!(rebuilt_again.workspace_hooks_need_approval().await);
+    assert!(rebuilt_again.workspace_hooks_need_approval());
 
     // Previous engine was ungated: nothing carries into a gated rebuild.
     let ungated_previous = build_engine(workspace, &session_start_config(&[&command]), false);
     let gated_rebuild = build_engine(workspace, &session_start_config(&[&command]), true);
     carry_or_restore_workspace_hook_approval(Some(&ungated_previous), &gated_rebuild, workspace).await;
-    assert!(gated_rebuild.workspace_hooks_need_approval().await);
+    assert!(gated_rebuild.workspace_hooks_need_approval());
 
     env_guard.restore_var("VTCODE_CONFIG", previous);
 }

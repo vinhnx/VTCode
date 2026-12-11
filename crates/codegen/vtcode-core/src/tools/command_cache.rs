@@ -6,7 +6,7 @@ use hashbrown::HashMap;
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
-use tokio::sync::{Mutex as TokioMutex, oneshot};
+use tokio::sync::oneshot;
 use vtcode_config::CommandCacheConfig;
 
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
@@ -48,8 +48,11 @@ pub enum InFlightState {
     Wait(oneshot::Receiver<InFlightResult>),
 }
 
-static IN_FLIGHT: LazyLock<TokioMutex<HashMap<CommandCacheKey, Vec<oneshot::Sender<InFlightResult>>>>> =
-    LazyLock::new(|| TokioMutex::new(HashMap::new()));
+// A sync lock suffices: critical sections are single map operations, never
+// held across an `.await`. The `!Send` guard also turns a future
+// hold-across-`.await` in a `Send` caller into a compile error.
+static IN_FLIGHT: LazyLock<Mutex<HashMap<CommandCacheKey, Vec<oneshot::Sender<InFlightResult>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 impl PermissionCache {
     pub fn get(&mut self, key: &str) -> Option<bool> {
@@ -140,14 +143,14 @@ pub fn cache_output(command: &str, cwd: &Path, output: ShellOutput) {
     COMMAND_CACHE.put(command, cwd, output);
 }
 
-pub async fn enter_inflight(command: &str, cwd: &Path) -> Option<InFlightState> {
+pub fn enter_inflight(command: &str, cwd: &Path) -> Option<InFlightState> {
     if !COMMAND_CACHE.allowlisted(command) {
         return None;
     }
 
     let key = command_cache_key(command, cwd);
 
-    let mut inflight = IN_FLIGHT.lock().await;
+    let mut inflight = IN_FLIGHT.lock();
     if let Some(waiters) = inflight.get_mut(&key) {
         let (tx, rx) = oneshot::channel();
         waiters.push(tx);
@@ -158,15 +161,12 @@ pub async fn enter_inflight(command: &str, cwd: &Path) -> Option<InFlightState> 
     Some(InFlightState::Owner(InFlightToken(key)))
 }
 
-pub async fn finish_inflight(token: InFlightToken, result: InFlightResult) {
+pub fn finish_inflight(token: InFlightToken, result: InFlightResult) {
     let key = token.0;
     // Remove under the lock, then notify outside it: cloning the result per
     // waiter must not extend the critical section (fast-Tokio principle:
     // keep lock-held work to a single map operation).
-    let waiters = {
-        let mut inflight = IN_FLIGHT.lock().await;
-        inflight.remove(&key)
-    };
+    let waiters = IN_FLIGHT.lock().remove(&key);
     if let Some(waiters) = waiters {
         for waiter in waiters {
             let _ = waiter.send(result.clone());

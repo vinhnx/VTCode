@@ -43,7 +43,7 @@ pub async fn restore_workspace_hook_approval(engine: &LifecycleHookEngine, works
         return;
     };
     if record.config_digest == digest {
-        engine.approve_workspace_hooks().await;
+        engine.approve_workspace_hooks();
     }
 }
 
@@ -63,12 +63,12 @@ pub async fn carry_or_restore_workspace_hook_approval(
         Some(prev) => {
             prev.workspace_gated()
                 && prev.command_digest() == next.command_digest()
-                && !prev.workspace_hooks_need_approval().await
+                && !prev.workspace_hooks_need_approval()
         }
         None => false,
     };
     if previous_approved_same_set {
-        next.approve_workspace_hooks().await;
+        next.approve_workspace_hooks();
     } else {
         restore_workspace_hook_approval(next, workspace).await;
     }

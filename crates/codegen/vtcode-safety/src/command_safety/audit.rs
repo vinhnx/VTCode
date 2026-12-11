@@ -3,9 +3,9 @@
 //! Records all command safety checks for compliance and debugging.
 //! Can be used to generate security audit trails and identify patterns.
 
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio::sync::Mutex;
 
 /// A single command safety audit entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,43 +48,46 @@ impl SafetyAuditLogger {
     }
 
     /// Logs an audit entry
-    pub(crate) async fn log(&self, entry: AuditEntry) {
+    pub(crate) fn log(&self, entry: AuditEntry) {
         if self.enabled {
-            let mut entries = self.entries.lock().await;
+            let mut entries = self.entries.lock();
             entries.push(entry);
         }
     }
 
     /// Returns all logged entries
     #[cfg(test)]
-    pub(crate) async fn entries(&self) -> Vec<AuditEntry> {
-        let entries = self.entries.lock().await;
+    pub(crate) fn entries(&self) -> Vec<AuditEntry> {
+        let entries = self.entries.lock();
         entries.clone()
     }
 
     /// Returns entries for a specific command
-    pub async fn entries_for_command(&self, cmd: &str) -> Vec<AuditEntry> {
-        let entries = self.entries.lock().await;
-        entries.iter().filter(|e| e.command.join(" ").contains(cmd)).cloned().collect()
+    pub fn entries_for_command(&self, cmd: &str) -> Vec<AuditEntry> {
+        self.entries
+            .lock()
+            .iter()
+            .filter(|e| e.command.join(" ").contains(cmd))
+            .cloned()
+            .collect()
     }
 
     /// Returns denied entries only
     #[cfg(test)]
-    async fn denied_entries(&self) -> Vec<AuditEntry> {
-        let entries = self.entries.lock().await;
-        entries.iter().filter(|e| !e.allowed).cloned().collect()
+    fn denied_entries(&self) -> Vec<AuditEntry> {
+        self.entries.lock().iter().filter(|e| !e.allowed).cloned().collect()
     }
 
     /// Clears all entries
-    pub async fn clear(&self) {
-        let mut entries = self.entries.lock().await;
+    pub fn clear(&self) {
+        let mut entries = self.entries.lock();
         entries.clear();
     }
 
     /// Returns count of entries
     #[cfg(test)]
-    pub(crate) async fn count(&self) -> usize {
-        let entries = self.entries.lock().await;
+    pub(crate) fn count(&self) -> usize {
+        let entries = self.entries.lock();
         entries.len()
     }
 }
@@ -102,65 +105,61 @@ impl Clone for SafetyAuditLogger {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn creates_audit_entry() {
+    #[test]
+    fn creates_audit_entry() {
         let cmd = vec!["git".to_string(), "status".to_string()];
         let entry = AuditEntry::new(cmd, true, "git status allowed".to_string(), "Allow".to_string());
         assert!(entry.allowed);
         assert!(!entry.timestamp.is_empty());
     }
 
-    #[tokio::test]
-    async fn logs_entries() {
+    #[test]
+    fn logs_entries() {
         let logger = SafetyAuditLogger::new(true);
         let cmd = vec!["git".to_string(), "status".to_string()];
         let entry = AuditEntry::new(cmd, true, "git status allowed".to_string(), "Allow".to_string());
 
-        logger.log(entry).await;
-        assert_eq!(logger.count().await, 1);
+        logger.log(entry);
+        assert_eq!(logger.count(), 1);
     }
 
-    #[tokio::test]
-    async fn filters_denied_entries() {
+    #[test]
+    fn filters_denied_entries() {
         let logger = SafetyAuditLogger::new(true);
 
         let cmd1 = vec!["git".to_string(), "status".to_string()];
-        logger
-            .log(AuditEntry::new(cmd1, true, "allowed".to_string(), "Allow".to_string()))
-            .await;
+        logger.log(AuditEntry::new(cmd1, true, "allowed".to_string(), "Allow".to_string()));
 
         let cmd2 = vec!["git".to_string(), "reset".to_string()];
-        logger
-            .log(AuditEntry::new(cmd2, false, "denied".to_string(), "Deny".to_string()))
-            .await;
+        logger.log(AuditEntry::new(cmd2, false, "denied".to_string(), "Deny".to_string()));
 
-        let denied = logger.denied_entries().await;
+        let denied = logger.denied_entries();
         assert_eq!(denied.len(), 1);
         assert!(!denied[0].allowed);
     }
 
-    #[tokio::test]
-    async fn disabled_logger_ignores_entries() {
+    #[test]
+    fn disabled_logger_ignores_entries() {
         let logger = SafetyAuditLogger::new(false);
         let cmd = vec!["git".to_string(), "status".to_string()];
         let entry = AuditEntry::new(cmd, true, "allowed".to_string(), "Allow".to_string());
 
-        logger.log(entry).await;
-        assert_eq!(logger.count().await, 0);
+        logger.log(entry);
+        assert_eq!(logger.count(), 0);
     }
 
-    #[tokio::test]
-    async fn clones_share_same_entries() {
+    #[test]
+    fn clones_share_same_entries() {
         let logger1 = SafetyAuditLogger::new(true);
         let logger2 = logger1.clone();
 
         let cmd = vec!["git".to_string(), "status".to_string()];
         let entry = AuditEntry::new(cmd, true, "allowed".to_string(), "Allow".to_string());
 
-        logger1.log(entry).await;
+        logger1.log(entry);
 
         // Both loggers see the same entry
-        assert_eq!(logger1.count().await, 1);
-        assert_eq!(logger2.count().await, 1);
+        assert_eq!(logger1.count(), 1);
+        assert_eq!(logger2.count(), 1);
     }
 }

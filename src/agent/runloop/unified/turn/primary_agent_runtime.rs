@@ -80,7 +80,7 @@ pub(crate) async fn sync_primary_agent_runtime(ctx: &mut PrimaryAgentRuntimeSync
     };
 
     let transcript_path = match ctx.lifecycle_hooks.as_ref() {
-        Some(hooks) => hooks.transcript_path().await,
+        Some(hooks) => hooks.transcript_path(),
         None => None,
     };
     let hooks_config = build_primary_agent_hook_config(&cfg.hooks, ctx.active_primary_agent);
@@ -94,7 +94,7 @@ pub(crate) async fn sync_primary_agent_runtime(ctx: &mut PrimaryAgentRuntimeSync
         workspace_gated,
     )?;
     if let (Some(hooks), Some(path)) = (next.as_ref(), transcript_path) {
-        hooks.update_transcript_path(Some(path)).await;
+        hooks.update_transcript_path(Some(path));
     }
     if let Some(hooks) = next.as_ref() {
         // A config reload or primary-agent switch rebuilds the engine. Carry an

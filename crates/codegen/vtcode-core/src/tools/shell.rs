@@ -316,7 +316,7 @@ impl<E: CommandExecutor> ShellRunner<E> {
         }
 
         let mut inflight_token = None;
-        if let Some(inflight) = enter_inflight(command_str, &self.working_dir).await {
+        if let Some(inflight) = enter_inflight(command_str, &self.working_dir) {
             match inflight {
                 InFlightState::Wait(receiver) => {
                     if let Ok(result) = receiver.await {
@@ -333,7 +333,7 @@ impl<E: CommandExecutor> ShellRunner<E> {
 
         if let Some(token) = inflight_token {
             let result = output.as_ref().map(|out| out.clone()).map_err(|err| err.to_string());
-            finish_inflight(token, result).await;
+            finish_inflight(token, result);
         }
 
         let output = output?;

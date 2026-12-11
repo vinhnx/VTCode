@@ -405,7 +405,7 @@ pub(crate) async fn initialize_session_ui(
     };
 
     if let (Some(hooks), Some(archive)) = (&lifecycle_hooks, session_archive.as_ref()) {
-        ui_wait!(hooks.update_transcript_path(Some(archive.path().to_path_buf())));
+        hooks.update_transcript_path(Some(archive.path().to_path_buf()));
     }
 
     // Workspace-controlled lifecycle hooks never execute without explicit
@@ -417,14 +417,14 @@ pub(crate) async fn initialize_session_ui(
         // Approval / skip notices stay on the first-frame path. Executing
         // session-start hooks waits until after hydration so they observe the
         // fully initialized tool registry (`run_session_start_hooks`).
-        if ui_wait!(hooks.workspace_hooks_need_approval()) {
+        if hooks.workspace_hooks_need_approval() {
             let digest = hooks.command_digest().to_string();
             let pre_approved = matches!(
                 ui_wait!(vtcode_core::load_lifecycle_hook_approval(&config.workspace)),
                 Ok(Some(record)) if record.config_digest == digest
             );
             if pre_approved {
-                ui_wait!(hooks.approve_workspace_hooks());
+                hooks.approve_workspace_hooks();
             } else if full_auto || skip_confirmations {
                 renderer.line(
                     MessageStyle::Warning,
@@ -451,7 +451,7 @@ pub(crate) async fn initialize_session_ui(
                                 "Failed to persist workspace lifecycle hook approval; approval applies to this session only"
                             );
                         }
-                        ui_wait!(hooks.approve_workspace_hooks());
+                        hooks.approve_workspace_hooks();
                     }
                     Ok(hook_approval::HookApprovalDecision::Denied) => {
                         renderer.line(

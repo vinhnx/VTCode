@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
-use tokio::sync::Mutex;
 
 use super::audit::{AccessType, AuditEntry, AuditLog, AuditOutcome};
 use super::backup::BackupManager;
@@ -323,7 +323,7 @@ impl DotfileGuardian {
 
         // Track pending modification
         {
-            let mut state = self.state.lock().await;
+            let mut state = self.state.lock();
             state.pending_modifications.insert(context.file_path.clone());
         }
 
@@ -370,7 +370,7 @@ impl DotfileGuardian {
 
         // Update state
         {
-            let mut state = self.state.lock().await;
+            let mut state = self.state.lock();
             // Track modified file (for cascade detection)
             state.modified_files.insert(context.file_path.clone());
             // Remove from pending
@@ -389,7 +389,7 @@ impl DotfileGuardian {
 
         // Remove from pending
         {
-            let mut state = self.state.lock().await;
+            let mut state = self.state.lock();
             state.pending_modifications.remove(&context.file_path);
         }
 
@@ -397,12 +397,12 @@ impl DotfileGuardian {
     }
 
     /// Check if modifying a file would trigger a cascade.
-    pub async fn would_cascade(&self, file_path: &Path) -> bool {
+    pub fn would_cascade(&self, file_path: &Path) -> bool {
         if !self.config.prevent_cascading_modifications {
             return false;
         }
 
-        let state = self.state.lock().await;
+        let state = self.state.lock();
         !state.modified_files.is_empty() && self.is_protected(file_path)
     }
 
@@ -441,15 +441,15 @@ impl DotfileGuardian {
     }
 
     /// Reset session state (for new conversation).
-    pub async fn reset_session(&self) {
-        let mut state = self.state.lock().await;
+    pub fn reset_session(&self) {
+        let mut state = self.state.lock();
         state.modified_files.clear();
         state.pending_modifications.clear();
     }
 
     /// Get list of files modified in this session.
-    pub async fn get_modified_files(&self) -> Vec<PathBuf> {
-        let state = self.state.lock().await;
+    pub fn get_modified_files(&self) -> Vec<PathBuf> {
+        let state = self.state.lock();
         state.modified_files.iter().cloned().collect()
     }
 

@@ -152,7 +152,7 @@ pub(super) async fn finalize_session(
                     // maintenance exhaust the caller's teardown deadline.
                     *completed_output = Some(FinalizationOutput { archive_path: Some(path.clone()) });
                     if let Some(hooks) = lifecycle_hooks {
-                        hooks.update_transcript_path(Some(path.clone())).await;
+                        hooks.update_transcript_path(Some(path.clone()));
                     }
                     renderer.line(MessageStyle::Info, &format!("Session saved to {}", path.display()))?;
                     renderer.line_if_not_empty(MessageStyle::Output)?;

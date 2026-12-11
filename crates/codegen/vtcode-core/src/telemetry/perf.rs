@@ -4,8 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use std::sync::OnceLock;
-use tokio::runtime::Handle;
-use tracing::debug;
 
 use crate::config::TelemetryConfig;
 use crate::telemetry::{TelemetryEvent, TelemetryPipeline};
@@ -48,14 +46,10 @@ pub fn record_value(name: &'static str, value: f64, tags: HashMap<String, String
     let mut event = TelemetryEvent::new(name, value);
     event.tags = tags;
 
-    if let Ok(handle) = Handle::try_current() {
-        let pipeline = Arc::clone(&recorder.pipeline);
-        handle.spawn(async move {
-            let _ = pipeline.record(event).await;
-        });
-    } else {
-        debug!(name, "Skipping perf event (no runtime)");
-    }
+    // `record` is a single in-memory push under a sync lock, so it can run
+    // inline instead of spawning a task per event. Bounded work only: a
+    // contended lock parks the current worker thread, it does not yield.
+    let _ = recorder.pipeline.record(event);
 }
 
 pub struct PerfSpan {

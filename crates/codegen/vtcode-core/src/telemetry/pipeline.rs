@@ -2,7 +2,7 @@ use hashbrown::HashMap;
 use std::time::SystemTime;
 
 use anyhow::Result;
-use tokio::sync::Mutex;
+use parking_lot::Mutex;
 
 use crate::config::TelemetryConfig;
 
@@ -27,6 +27,11 @@ impl TelemetryEvent {
 }
 
 /// In-memory telemetry pipeline suitable for dashboards.
+///
+/// Uses a `parking_lot::Mutex` rather than `tokio::sync::Mutex`: the
+/// critical sections are a single `push` / `mem::take`, never held across
+/// an `.await`, so a sync lock is cheaper. The `!Send` guard additionally
+/// makes hold-across-`.await` a compile error in any `Send` future.
 #[derive(Debug)]
 pub struct TelemetryPipeline {
     config: TelemetryConfig,
@@ -38,19 +43,17 @@ impl TelemetryPipeline {
         Self { config, events: Mutex::new(Vec::new()) }
     }
 
-    pub async fn record(&self, event: TelemetryEvent) -> Result<()> {
+    pub fn record(&self, event: TelemetryEvent) -> Result<()> {
         if !self.config.dashboards_enabled {
             return Ok(());
         }
 
-        let mut events = self.events.lock().await;
-        events.push(event);
+        self.events.lock().push(event);
         Ok(())
     }
 
-    pub async fn snapshot(&self) -> Vec<TelemetryEvent> {
-        let mut events = self.events.lock().await;
-        // Use drain instead of clone to avoid allocation
-        std::mem::take(&mut *events)
+    pub fn snapshot(&self) -> Vec<TelemetryEvent> {
+        // Use take instead of clone to avoid allocation
+        std::mem::take(&mut *self.events.lock())
     }
 }
