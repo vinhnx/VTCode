@@ -74,6 +74,13 @@ fn truncate_to_byte_limit(text: &str, limit: usize) -> String {
     vtcode_commons::formatting::truncate_utf8_prefix(text, limit).to_string()
 }
 
+/// Character budget for a compact running header: the standard cap, reduced
+/// on narrow terminals so `• Ran ` plus the headline stays on one row.
+fn compact_headline_limit() -> usize {
+    let by_width = crossterm::terminal::size().map_or(usize::MAX, |(cols, _)| (cols as usize).saturating_sub(6));
+    by_width.clamp(1, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH)
+}
+
 pub(crate) struct PtyStreamRuntime {
     sender: Option<mpsc::Sender<PtyStreamMessage>>,
     finish_sender: Option<oneshot::Sender<Color>>,
@@ -159,7 +166,12 @@ impl PtyStreamRuntime {
 
         let task = tokio::spawn(async move {
             let mut state = PtyStreamState::new(command_prompt, pty_config, owned_root.as_deref());
-            state.set_compact_command_header(compact_command_header);
+            let header_max_len = if compact_command_header {
+                compact_headline_limit()
+            } else {
+                vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH
+            };
+            state.set_compact_command_header(compact_command_header, header_max_len);
             let (replace_count, segments, link_ranges, _) = state.render_segments("", effective_tail_limit);
             if !segments.is_empty() && worker_active.load(Ordering::Relaxed) {
                 replace_preview(&handle, &stream_owner, replace_count, segments, link_ranges);

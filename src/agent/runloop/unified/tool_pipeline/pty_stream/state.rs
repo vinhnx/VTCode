@@ -152,6 +152,9 @@ pub(super) struct PtyStreamState {
     workspace_root: Option<std::path::PathBuf>,
     command_prompt: Option<String>,
     command_header: Vec<String>,
+    /// Compact blocks stay one row high while running: output rows are
+    /// buffered for the status line but never painted.
+    suppress_output_rows: bool,
     line_styles: PtyLineStyles,
     legacy: LegacyPtyStreamState,
     preview: PtyPreviewRenderer,
@@ -173,9 +176,10 @@ impl PtyStreamState {
             workspace_root: workspace_root.map(Path::to_path_buf),
             command_header: command_prompt
                 .as_deref()
-                .map(|command| format_command_header_lines(command, workspace_root, false))
+                .map(|command| format_command_header_lines(command, workspace_root, false, RAN_COMMAND_FIRST_WIDTH))
                 .unwrap_or_default(),
             command_prompt,
+            suppress_output_rows: false,
             line_styles: PtyLineStyles::new(),
             legacy: LegacyPtyStreamState::new(),
             preview,
@@ -205,8 +209,9 @@ impl PtyStreamState {
     }
 
     pub(super) fn render_lines(&self, limit: usize) -> Vec<String> {
+        let output_limit = if self.suppress_output_rows { 0 } else { limit };
         let mut rendered = self.command_header.clone();
-        rendered.extend(self.select_render_output(limit).lines);
+        rendered.extend(self.select_render_output(output_limit).lines);
         // Display-only: workspace-absolute paths in tool output (cargo prints
         // them verbatim) wrap mid-path at terminal width; the recorded
         // capture keeps the raw absolute paths for review.
@@ -244,13 +249,17 @@ impl PtyStreamState {
     }
 
     /// Compact display collapses this block to a one-line activity row on
-    /// completion, so the running header stays one line from birth instead
-    /// of flashing the full wrapped command first.
-    pub(super) fn set_compact_command_header(&mut self, compact: bool) {
+    /// completion, so the running block stays one row high from birth: a
+    /// single-line header capped to the terminal width and no output rows.
+    /// Output is still buffered so the status line keeps updating.
+    pub(super) fn set_compact_command_header(&mut self, compact: bool, header_max_len: usize) {
+        self.suppress_output_rows = compact;
         self.command_header = self
             .command_prompt
             .as_deref()
-            .map(|command| format_command_header_lines(command, self.workspace_root.as_deref(), compact))
+            .map(|command| {
+                format_command_header_lines(command, self.workspace_root.as_deref(), compact, header_max_len)
+            })
             .unwrap_or_default();
     }
 
@@ -368,7 +377,12 @@ fn normalize_command_prompt(command_prompt: Option<String>) -> Option<String> {
     })
 }
 
-fn format_command_header_lines(command: &str, workspace_root: Option<&Path>, compact_header: bool) -> Vec<String> {
+fn format_command_header_lines(
+    command: &str,
+    workspace_root: Option<&Path>,
+    compact_header: bool,
+    header_max_len: usize,
+) -> Vec<String> {
     // Show the executed command with its arguments: a bare program name does
     // not tell the user what actually ran. Long commands keep their full text
     // across shell-aware continuation lines and in the output viewer.
@@ -376,7 +390,7 @@ fn format_command_header_lines(command: &str, workspace_root: Option<&Path>, com
     if compact_header {
         // The completed compact row is a count form, so the running header
         // is the single-line headline (both ends kept) and nothing more.
-        let preview = command_headline_single_line(&relative, RAN_COMMAND_FIRST_WIDTH);
+        let preview = command_headline_single_line(&relative, header_max_len);
         if preview.is_empty() {
             return vec!["• Ran command".to_string()];
         }

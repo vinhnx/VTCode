@@ -132,7 +132,8 @@ pub(super) async fn render_tool_output_common(
 
     // Every streamed inline PTY tool renders a bounded live block that is
     // replaced in place and collapsed on success. The complete capture lives
-    // in the viewer; there is no mode where the live row is suppressed.
+    // in the viewer. Compact mode paints only the one-line header while
+    // running (output rows suppressed), so the block never changes height.
     let inline_pty_command = inline_run_tool && is_command_output_call(name, args_val);
     if inline_pty_command && !git_diff_payload {
         // Prefer the complete PTY spool (or the complete inline result) for

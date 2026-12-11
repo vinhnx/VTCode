@@ -19,11 +19,12 @@ tool_display_mode = "compact"
 Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A single command
 shows its executed command including arguments, for example `• Ran cargo check --locked · +12 lines`; consecutive
 calls collapse to `• Ran 2 commands`. The review suffix is the configured shortcut alone, underlined so it reads —
-and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. In both display modes, running PTY blocks show a bounded live tail that is replaced in place as
-output arrives; after completion, successful bodies collapse to the activity row. In compact mode
-the running header is the one-line headline from birth, so completion only swaps in the count and
-line totals instead of first flashing the full wrapped command; expanded mode keeps the full
-shell-wrapped header while running and after. The spinner/status line is only a
+and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. Expanded running PTY blocks show a bounded live tail that is replaced in place as output arrives.
+Compact running blocks suppress output rows and show only the one-line headline (capped to the
+terminal width), so the block is one row high from birth to completion and never changes height;
+completion only swaps the headline for the count row. After completion, successful bodies collapse
+to the activity row in both modes. Expanded mode keeps the full shell-wrapped header while running
+and after. The spinner/status line is only a
 secondary signal, never the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr
 diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. A pure single `git diff`
 invocation is the successful-body exception: its bounded diff preview stays inline. The payload is annotated
@@ -86,7 +87,8 @@ in canonical session history and never moves or deletes a copy that was already 
 preserve the disclosure and every request stays append-only. This tells the model when it must quote or summarize output
 for the user; it does not expose raw provider reasoning or replace the complete output retained by Transcript Review.
 
-Both display modes render a bounded live PTY block that is replaced in place, not appended per chunk. Compact mode still
+Both display modes render a bounded live PTY block that is replaced in place, not appended per chunk. Compact mode
+paints only the one-line header while running (output rows suppressed, output still buffered for the status line) and
 collapses a successful command to its grouped completion row; warnings and failures collapse to a singleton suffix row
 plus the bounded excerpt above, pure diffs stay inline, and artifact successes collapse to a row plus their evidence
 lines. The complete capture remains in the viewer and Transcript Review.

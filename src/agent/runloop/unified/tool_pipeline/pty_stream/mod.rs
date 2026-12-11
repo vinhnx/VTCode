@@ -255,29 +255,56 @@ mod tests {
     fn compact_header_is_one_line_and_keeps_both_ends() {
         // Field-report shape: a long `python3 -c` piped through `head`.
         // Compact completion collapses to a count row, so the running
-        // header must never wrap the full command first.
+        // block stays one row high: header only, no output rows, no wrap.
         let command = "python3 -c \"import subprocess,collections; files=subprocess.check_output(['git','ls-files'],text=True).splitlines()\" 2>&1 | head -c 12000";
         let mut state = PtyStreamState::new(Some(command.to_string()), test_pty_config(), None);
-        state.set_compact_command_header(true);
+        state.set_compact_command_header(true, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
         state.apply_chunk("prod files 2872\n", 5);
         let rendered = state.render_lines(5);
-        let header: Vec<_> = rendered.iter().filter(|line| line.starts_with("• Ran")).collect();
-        assert_eq!(header.len(), 1, "got: {rendered:?}");
-        assert!(header[0].starts_with("• Ran python3 -c"), "got: {}", header[0]);
-        assert!(header[0].contains("import subprocess"), "head lost: {}", header[0]);
-        assert!(header[0].ends_with("head -c 12000"), "tail lost: {}", header[0]);
-        assert!(header[0].contains('…'), "middle must be elided: {}", header[0]);
+        assert_eq!(rendered.len(), 1, "compact live block is header-only: {rendered:?}");
+        let header = &rendered[0];
+        assert!(header.starts_with("• Ran python3 -c"), "got: {header}");
+        assert!(header.contains("import subprocess"), "head lost: {header}");
+        assert!(header.ends_with("head -c 12000"), "tail lost: {header}");
+        assert!(header.contains('…'), "middle must be elided: {header}");
         assert!(!rendered.iter().any(|line| line.contains('│')), "got: {rendered:?}");
-        assert!(rendered.len() <= 1 + 5, "live block exceeds header + tail budget: {rendered:?}");
+    }
+
+    #[test]
+    fn compact_header_cap_follows_terminal_width() {
+        // Narrow-terminal field report: a 62-char cap plus prefix still
+        // wrapped at ~56 columns. The caller passes the width-derived cap.
+        let command = "ls -1 crates/codegen/vtcode-ui/src crates/codegen/vtcode-desktop/src 2>/dev/null | head -n 40";
+        let mut state = PtyStreamState::new(Some(command.to_string()), test_pty_config(), None);
+        state.set_compact_command_header(true, 30);
+        let rendered = state.render_lines(5);
+        assert_eq!(rendered.len(), 1, "got: {rendered:?}");
+        assert!(rendered[0].chars().count() <= 6 + 30, "header must fit the width-derived budget: {}", rendered[0]);
+        assert!(rendered[0].ends_with("head -n 40"), "tail lost: {}", rendered[0]);
+    }
+
+    #[test]
+    fn compact_block_suppresses_output_rows_but_keeps_status_line() {
+        let mut state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), None);
+        state.set_compact_command_header(true, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
+        state.apply_chunk("Compiling vtcode-core\nChecking vtcode\n", 5);
+        assert_eq!(state.render_lines(5), vec!["• Ran cargo check".to_string()]);
+        assert_eq!(state.last_display_line(5), Some("Checking vtcode".to_string()));
     }
 
     #[test]
     fn compact_header_keeps_short_commands_intact() {
         let mut state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), None);
-        state.set_compact_command_header(true);
+        state.set_compact_command_header(true, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
         assert_eq!(state.render_lines(5), vec!["• Ran cargo check".to_string()]);
-        state.set_compact_command_header(false);
+        state.set_compact_command_header(false, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
         assert_eq!(state.render_lines(5), vec!["• Ran cargo check".to_string()]);
+        state.apply_chunk("done\n", 5);
+        assert_eq!(
+            state.render_lines(5),
+            vec!["• Ran cargo check".to_string(), "  └ done".to_string()],
+            "expanded blocks paint output rows again"
+        );
     }
 
     #[test]
@@ -527,7 +554,11 @@ mod tests {
                 !text.iter().any(|line| line.contains('│')),
                 "no emitted frame may wrap the full command: {text:?}"
             );
-            assert!(lines.len() <= 11, "header + 10-row tail budget exceeded: {text:?}");
+            assert_eq!(lines.len(), 1, "compact live block stays one row high: {text:?}");
+            assert!(
+                !text.iter().any(|line| line.contains("first output")),
+                "compact live block suppresses output rows: {text:?}"
+            );
         }
         let first = &previews[0];
         let header = first
@@ -535,7 +566,7 @@ mod tests {
             .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
             .find(|line| line.starts_with("• Ran"))
             .expect("first preview carries the header");
-        assert!(header.ends_with("head -c 12000"), "tail lost: {header}");
+        assert!(header.ends_with("12000"), "tail lost: {header}");
     }
 
     #[tokio::test]
