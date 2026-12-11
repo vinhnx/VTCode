@@ -147,9 +147,11 @@ pub(crate) async fn render_terminal_command_panel(
 
     // A failed command's stderr and critical note are failure evidence:
     // Quiet keeps them out of the transcript entirely (badge plus diagnosis
-    // headline carry the failure); Balanced paints a short error excerpt —
-    // the same shape PTY completion finalization uses — while the full
-    // evidence stays in the plain-text trail, canonical event, and Review.
+    // headline carry the failure) but trails the full stderr; Balanced paints
+    // a short error excerpt — the same shape PTY completion finalization
+    // uses — and the excerpt diagnostics themselves trail the excerpt, so
+    // appending the full stderr here too would duplicate it in the trail.
+    // The full text stays in the canonical event and Review either way.
     // Verbose/headless paint everything. Successful results keep both —
     // progress and warning streams are ordinary output.
     let command_failed = exit_code.is_some_and(|code| code != 0);
@@ -174,12 +176,13 @@ pub(crate) async fn render_terminal_command_panel(
             )
             .await?;
         } else {
-            vtcode_tui_runtime::utils::transcript::append(&vtcode_core::utils::ansi_parser::strip_ansi(&stderr));
+            let plain = vtcode_core::utils::ansi_parser::strip_ansi(&stderr);
             if matches!(renderer.communication_style(), vtcode_commons::ui_protocol::CommunicationStyle::Balanced) {
-                let plain = vtcode_core::utils::ansi_parser::strip_ansi(&stderr);
                 for line in vtcode_commons::preview::error_excerpt_lines(&plain, 3) {
                     renderer.line(MessageStyle::ToolError, line)?;
                 }
+            } else {
+                vtcode_tui_runtime::utils::transcript::append(&plain);
             }
         }
     }

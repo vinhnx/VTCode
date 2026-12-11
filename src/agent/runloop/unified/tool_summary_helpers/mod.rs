@@ -184,11 +184,38 @@ pub(super) fn relativize_workspace_paths<'a>(text: &'a str, workspace_root: Opti
     let Some(root) = workspace_root else {
         return Cow::Borrowed(text);
     };
+    // A root of `/` (or only slashes) prefixes every absolute path and the
+    // `//` in URLs; relativizing it would corrupt both, so leave it intact.
     let root_str = root.to_string_lossy();
-    if root_str.is_empty() || !text.contains(root_str.as_ref()) {
+    let root_trimmed = root_str.trim_end_matches('/');
+    if root_trimmed.is_empty() || !text.contains(root_trimmed) {
         return Cow::Borrowed(text);
     }
-    Cow::Owned(text.replace(&format!("{root_str}/"), ""))
+    let pattern = format!("{root_trimmed}/");
+    // Replace only at a path boundary so a root-shaped substring inside a
+    // longer path or URL is left intact.
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut replaced = false;
+    while let Some(idx) = rest.find(&pattern) {
+        result.push_str(&rest[..idx]);
+        let boundary = idx == 0
+            || !matches!(
+                rest.as_bytes()[idx - 1],
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.'
+            );
+        if boundary {
+            replaced = true;
+        } else {
+            result.push_str(&pattern);
+        }
+        rest = &rest[idx + pattern.len()..];
+    }
+    if !replaced {
+        return Cow::Borrowed(text);
+    }
+    result.push_str(rest);
+    Cow::Owned(result)
 }
 
 pub(super) fn should_render_command_line(highlights: &HashSet<String>) -> bool {

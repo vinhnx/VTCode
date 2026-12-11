@@ -280,7 +280,7 @@ pub fn error_excerpt_lines(text: &str, max: usize) -> Vec<&str> {
     if max == 0 {
         return Vec::new();
     }
-    let mut excerpt: Vec<&str> = Vec::with_capacity(max);
+    let mut excerpt: Vec<&str> = Vec::with_capacity(max.min(EXCERPT_PREALLOC_CAP));
     for line in text.lines() {
         let trimmed = line.trim();
         if is_error_excerpt_line(trimmed) {

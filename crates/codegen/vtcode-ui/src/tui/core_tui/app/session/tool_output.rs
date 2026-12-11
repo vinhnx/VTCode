@@ -234,7 +234,18 @@ impl AppSession {
             .take_while(|line| line.kind == InlineMessageKind::Pty)
             .count();
         if pty_count == 0 {
-            self.replace_compact_activity(metadata);
+            // No live block to replace: only a coalesced same-group row may
+            // replace the trailing activity row. A fresh group (e.g. a PTY
+            // failure finalized after a flush) must append its own row
+            // instead of clobbering the previous group's row.
+            let same_group_at_tail = self.compact_activity_entries.last().is_some_and(|entry| {
+                entry.metadata.group_id == metadata.group_id && entry.line_index + 1 == self.core.lines.len()
+            });
+            if same_group_at_tail {
+                self.replace_compact_activity(metadata);
+            } else {
+                self.append_compact_activity(metadata);
+            }
             return;
         }
 

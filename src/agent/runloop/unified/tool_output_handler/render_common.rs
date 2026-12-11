@@ -113,12 +113,16 @@ pub(super) async fn render_tool_output_common(
             && !matches!(status, ToolDisplayStatus::Success)
             && !renderer.failure_evidence_visible()
             && !complete_capture_unavailable(output, complete_capture.as_deref())
+            // `complete_capture_unavailable` only treats an exit-code result
+            // as degraded; an `is_exited`-only terminal result whose spool
+            // never loaded must also keep its live block.
+            && !(has_spool_path && complete_capture.is_none())
         {
             renderer.flush_compact_command_group();
             let suffix = match status {
                 ToolDisplayStatus::Failure => match output.get("exit_code").and_then(serde_json::Value::as_i64) {
-                    Some(code) => format!("✗ exit {code}"),
-                    None => "✗ failed".to_string(),
+                    Some(code) if code != 0 => format!("✗ exit {code}"),
+                    _ => "✗ failed".to_string(),
                 },
                 ToolDisplayStatus::Warning => "⚠ warnings".to_string(),
                 ToolDisplayStatus::Success => String::new(),
@@ -138,7 +142,11 @@ pub(super) async fn render_tool_output_common(
                 render_extras_line(renderer, MessageStyle::Warning, &format!("⚠ {message}"))?;
             }
             renderer.end_session_poll_run();
-            record_summary_line(name, args_val, output, command_success);
+            // The compact row already trails the `• Ran …` line; recording a
+            // second summary headline would duplicate it in the plain trail.
+            if let Some(note) = output_text(output, "critical_note") {
+                render_evidence_line(renderer, MessageStyle::ToolError, note)?;
+            }
             if extras_visible {
                 let mut excerpt_text = complete_capture
                     .as_deref()
@@ -149,7 +157,17 @@ pub(super) async fn render_tool_output_common(
                 }
                 for line in vtcode_commons::preview::error_excerpt_lines(&excerpt_text, 3) {
                     let line = relativize_workspace_paths(line, workspace_root);
-                    renderer.line(MessageStyle::ToolError, &format!("    {line}"))?;
+                    renderer.line(completion_line_style(status), &format!("    {line}"))?;
+                }
+            } else if let Some(stderr) = stderr_for_inline_display(output) {
+                // Quiet paints no excerpt; keep the full stderr in the trail.
+                let stderr_lines = normalize_terminal_output_lines(stderr);
+                if !stderr_lines.is_empty() {
+                    render_evidence_line(
+                        renderer,
+                        MessageStyle::ToolError,
+                        &format!("stderr: {}", stderr_lines.join("\n")),
+                    )?;
                 }
             }
             return Ok(());
