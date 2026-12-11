@@ -1,0 +1,16 @@
+---
+source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/transcript_rendering/scrolling.rs
+expression: "frame_lines.join(\"\\n\")"
+---
+> VT Code (VERSION)                                                                          Build
+ tail-25
+ tail-26
+ tail-27
+ tail-28
+ tail-29
+ tail-30
+
+
+
+
+ hello

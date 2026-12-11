@@ -173,3 +173,32 @@ fn user_messages_render_with_dividers() {
         "expected user message to remain visible in transcript"
     );
 }
+#[test]
+fn bottom_follow_leaves_three_blank_rows_below_last_transcript_line() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+
+    for index in 1..=30 {
+        let label = format!("tail-{index:02}");
+        session.push_line(InlineMessageKind::Agent, vec![make_segment(label.as_str())]);
+    }
+
+    let (_area, lines) = rendered_transcript_lines(&mut session, VIEW_ROWS);
+    let last_content = lines
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+        .expect("expected transcript content to render");
+    assert!(
+        lines[last_content].contains("tail-30"),
+        "expected the final pushed line at the tail, got {:?}",
+        lines[last_content]
+    );
+    // Independent oracle: exactly the three bottom-padding rows sit between
+    // the last content line and the bottom of the transcript area.
+    assert_eq!(lines.len() - last_content - 1, 3, "trailing blank rows in {lines:?}");
+
+    // Anchor the snapshot with composer text so it pins the full frame
+    // geometry (padding rows, input block, status line), not just the tail.
+    session.set_input("hello".to_string());
+    let frame_lines = rendered_session_lines(&mut session, VIEW_ROWS);
+    assert_frame_snapshot!("transcript_bottom_padding_frame", frame_lines.join("\n"));
+}

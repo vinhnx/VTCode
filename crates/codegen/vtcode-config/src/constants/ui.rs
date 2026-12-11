@@ -12,7 +12,7 @@ pub const INLINE_INPUT_MAX_LINES: usize = 10;
 /// Transcript bottom padding rows. Live value:
 /// `vtcode_ui::tui::config::constants::ui::INLINE_TRANSCRIPT_BOTTOM_PADDING`
 /// with `effective_transcript_bottom_padding`; keep in sync.
-pub const INLINE_TRANSCRIPT_BOTTOM_PADDING: u16 = 2;
+pub const INLINE_TRANSCRIPT_BOTTOM_PADDING: u16 = 3;
 pub const INLINE_PREVIEW_ELLIPSIS: &str = "…";
 pub const INLINE_PASTE_COLLAPSE_LINE_THRESHOLD: usize = 10;
 pub const HEADER_HIGHLIGHT_PREVIEW_MAX_CHARS: usize = 48;

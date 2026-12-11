@@ -7,7 +7,7 @@ pub const INLINE_INPUT_PADDING_HORIZONTAL: u16 = 1;
 pub const INLINE_INPUT_PADDING_VERTICAL: u16 = 1;
 pub const INLINE_INPUT_STATUS_HEIGHT: u16 = 1;
 pub const INLINE_INPUT_MAX_LINES: usize = 10;
-pub const INLINE_TRANSCRIPT_BOTTOM_PADDING: u16 = 2;
+pub const INLINE_TRANSCRIPT_BOTTOM_PADDING: u16 = 3;
 pub(crate) const INLINE_TRANSCRIPT_WIDE_GUTTER_MIN_WIDTH: u16 = 120;
 pub(crate) const INLINE_TRANSCRIPT_STANDARD_GUTTER_MIN_WIDTH: u16 = 60;
 pub(crate) const INLINE_TRANSCRIPT_WIDE_GUTTER_COLUMNS: u16 = 2;
@@ -192,6 +192,16 @@ mod tests {
         assert_eq!(effective_transcript_bottom_padding(1), 0);
         assert_eq!(effective_transcript_bottom_padding(2), 1);
         assert_eq!(effective_transcript_bottom_padding(100), usize::from(INLINE_TRANSCRIPT_BOTTOM_PADDING));
+    }
+
+    #[test]
+    fn transcript_bottom_padding_is_three_rows_and_matches_config_mirror() {
+        assert_eq!(INLINE_TRANSCRIPT_BOTTOM_PADDING, 3);
+        assert_eq!(
+            INLINE_TRANSCRIPT_BOTTOM_PADDING,
+            vtcode_config::constants::ui::INLINE_TRANSCRIPT_BOTTOM_PADDING,
+            "the vtcode-config mirror must not drift from the live TUI value"
+        );
     }
 
     /// Ratchet for the instant-launch placeholder: the header fallback and the

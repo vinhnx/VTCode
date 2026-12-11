@@ -1,7 +1,9 @@
-//! Goal tracker row: one line between the transcript and the input.
+//! Goal tracker row: one line between the transcript and the input, with a
+//! blank padding row above it so the container never touches the transcript
+//! content (including the pinned progress row) directly above.
 //!
-//! [`Session::measure_frame`] reserves the row inside the input region and
-//! both render paths carve it off the top before painting the input, so the
+//! [`Session::measure_frame`] reserves both rows inside the input region and
+//! both render paths carve them off the top before painting the input, so the
 //! input block, status line, and bottom panels keep their own geometry.
 
 use ratatui::style::{Modifier, Style};
@@ -13,6 +15,9 @@ use crate::tui::core_tui::types::{GoalTrackerRow, GoalTrackerTone};
 
 /// Rows the tracker occupies when shown.
 const GOAL_TRACKER_HEIGHT: u16 = 1;
+/// Blank rows above the tracker text, separating the goal container from the
+/// transcript content pinned directly above it.
+const GOAL_TRACKER_TOP_PADDING: u16 = 1;
 /// Smallest viewport that still shows the row; tiny terminals keep the input.
 const GOAL_TRACKER_MIN_VIEWPORT_ROWS: u16 = 12;
 const SEPARATOR: &str = " · ";
@@ -27,25 +32,31 @@ impl Session {
         }
     }
 
-    /// Rows reserved for the tracker in a viewport of `viewport_rows`.
+    /// Rows reserved for the tracker in a viewport of `viewport_rows`:
+    /// the top padding row plus the tracker text row.
     pub(crate) fn goal_tracker_height(&self, viewport_rows: u16) -> u16 {
         if self.goal_tracker.is_some() && viewport_rows >= GOAL_TRACKER_MIN_VIEWPORT_ROWS {
-            GOAL_TRACKER_HEIGHT
+            GOAL_TRACKER_HEIGHT + GOAL_TRACKER_TOP_PADDING
         } else {
             0
         }
     }
 
-    /// Paint the tracker in the top row of `input_area` and return the rest
-    /// for the input. A region without room for both leaves the input whole.
+    /// Paint the tracker below its top padding row at the top of
+    /// `input_area` and return the rest for the input. A region without room
+    /// for both leaves the input whole.
     pub(crate) fn render_goal_tracker(&self, frame: &mut Frame<'_>, input_area: Rect) -> Rect {
         let height = self.goal_tracker_height(frame.area().height);
         let Some(row) = self.goal_tracker.as_ref().filter(|_| height > 0 && input_area.height > height) else {
             return input_area;
         };
-        let row_area = Rect::new(input_area.x, input_area.y, input_area.width, height);
+        let padding_area = Rect::new(input_area.x, input_area.y, input_area.width, GOAL_TRACKER_TOP_PADDING);
+        let row_area =
+            Rect::new(input_area.x, input_area.y + GOAL_TRACKER_TOP_PADDING, input_area.width, GOAL_TRACKER_HEIGHT);
         let line = goal_tracker_line(row, row_area.width, &GoalTrackerStyles::from_session(self));
         let buf = frame.buffer_mut();
+        Clear.render(padding_area, buf);
+        buf.set_style(padding_area, self.styles.default_style());
         buf.set_style(row_area, self.styles.default_style());
         buf.set_line(row_area.x, row_area.y, &line, row_area.width);
         Rect::new(input_area.x, input_area.y + height, input_area.width, input_area.height - height)
@@ -228,12 +239,79 @@ mod tests {
     }
 
     #[test]
+    fn blank_row_separates_goal_tracker_from_transcript_content() {
+        let mut session = Session::new(InlineTheme::default(), None, 20);
+        for index in 1..=30 {
+            session.push_line(
+                InlineMessageKind::Agent,
+                vec![crate::tui::core_tui::types::InlineSegment {
+                    text: format!("tail-{index:02}"),
+                    style: Arc::new(InlineTextStyle::default()),
+                }],
+            );
+        }
+        let input_height_without = {
+            let _ = rendered_rows(&mut session, 100, 20);
+            session.input_area().map(|area| area.height)
+        };
+
+        session.handle_command(InlineCommand::SetGoalTracker(Some(row("Ship the release"))));
+        let rows = rendered_rows(&mut session, 100, 20);
+        let tracker_y = rows
+            .iter()
+            .position(|line| line.starts_with("Goal Pursuing · 17m 11s"))
+            .unwrap_or_else(|| panic!("tracker row missing: {rows:#?}"));
+        assert!(tracker_y > 0, "tracker needs a row above it for its top padding: {rows:#?}");
+        assert!(
+            rows[tracker_y - 1].trim().is_empty(),
+            "goal container top padding must separate it from transcript content, got {:?} above {:?}",
+            rows[tracker_y - 1],
+            rows[tracker_y]
+        );
+        assert!(
+            rows[..tracker_y - 1].iter().any(|line| line.contains("tail-")),
+            "transcript content still renders above the padding row: {rows:#?}"
+        );
+        let input = session.input_area().expect("input still renders");
+        assert_eq!(Some(input.height), input_height_without, "the input keeps its own rows");
+
+        // The pinned progress row is the transcript's last row; the goal
+        // container's top padding must still separate it from the goal text.
+        use vtcode_commons::ui_protocol::{ProgressOperation, ProgressPhase, ProgressUpdate};
+        session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
+            operation: ProgressOperation::start(),
+            phase: ProgressPhase::RunningTools,
+        }));
+        let rows = rendered_rows(&mut session, 100, 20);
+        let tracker_y = rows
+            .iter()
+            .position(|line| line.starts_with("Goal Pursuing · 17m 11s"))
+            .unwrap_or_else(|| panic!("tracker row missing with progress: {rows:#?}"));
+        assert!(tracker_y > 1, "tracker needs room for padding plus the progress row: {rows:#?}");
+        assert!(
+            rows[tracker_y - 1].trim().is_empty(),
+            "goal top padding must separate it from the pinned progress row, got {:?} above {:?}",
+            rows[tracker_y - 1],
+            rows[tracker_y]
+        );
+        assert!(
+            rows[tracker_y - 2].contains("Running tools"),
+            "progress row renders directly above the padding row, got {:?}",
+            rows[tracker_y - 2]
+        );
+    }
+
+    #[test]
     fn tiny_viewports_keep_the_input_instead_of_the_row() {
-        let mut session = Session::new(InlineTheme::default(), None, 8);
-        session.handle_command(InlineCommand::SetGoalTracker(Some(row("Ship it"))));
-        let rows = rendered_rows(&mut session, 80, 8);
-        assert!(!rows.iter().any(|line| line.contains("Goal Pursuing")), "{rows:#?}");
-        assert!(session.input_area().is_some());
+        // Both sides of the minimum-viewport boundary, including the top
+        // padding row in the tightest showing case.
+        for (rows_count, shown) in [(8, false), (11, false), (12, true)] {
+            let mut session = Session::new(InlineTheme::default(), None, rows_count);
+            session.handle_command(InlineCommand::SetGoalTracker(Some(row("Ship it"))));
+            let rows = rendered_rows(&mut session, 80, rows_count);
+            assert_eq!(rows.iter().any(|line| line.contains("Goal Pursuing")), shown, "height {rows_count}: {rows:#?}");
+            assert!(session.input_area().is_some(), "height {rows_count}: input must survive");
+        }
     }
 
     #[test]
