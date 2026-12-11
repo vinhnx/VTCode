@@ -1,15 +1,13 @@
 version: 2
-# Dependabot strategy (see docs/development/ci-cd.md): version updates are
-# disabled for cargo and bun (`open-pull-requests-limit: 0` — the documented
-# switch that leaves security updates running), because every cargo bump
-# needs a cargo-vet exemption regeneration Dependabot cannot do, and bun
-# has no Dependabot security updates to lose. Routine bumps land in
-# deliberate manual batches instead of a monthly PR flood. github-actions
-# keeps monthly grouped version updates (one verify-lockfile run validates
-# the batch, including actions.lock). Cooldowns (7-day default, 30-day
-# majors; zizmor's dependabot-cooldown audit requires them) are retained
-# for the day version updates are re-enabled; they never apply to security
-# updates.
+# Dependabot strategy (see docs/development/ci-cd.md): one grouped PR per
+# ecosystem per month (groups are per-ecosystem by design — GitHub docs:
+# "configure groups per individual package ecosystem"). Each catch-all
+# group has no update-types restriction, so majors ride along in the same
+# PR; the 30-day semver-major cooldown keeps fresh majors out until they
+# settle. Per-ecosystem cost is one cargo-vet exemption regeneration
+# (cargo) or one verify-lockfile run (github-actions) per monthly PR.
+# Cooldowns: 7-day default, 30-day majors (zizmor's dependabot-cooldown
+# audit requires them); they never apply to security updates.
 updates:
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
@@ -23,32 +21,32 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      # One monthly PR for minor/patch action bumps: a single verify-lockfile
-      # run validates the whole batch. Major action bumps and security updates
-      # stay ungrouped (individual PRs) so a breaking or compromised action is
-      # reviewed alone.
+      # One monthly PR for every action bump, majors included: a single
+      # verify-lockfile run validates the batch (including actions.lock).
+      # Security updates stay ungrouped (individual PRs) so a compromised
+      # action is reviewed alone.
       actions:
         applies-to: version-updates
         patterns:
           - "*"
-        update-types:
-          - "minor"
-          - "patch"
 
-  # Security updates only for Rust/Cargo: routine version bumps are manual
-  # batches (each needs cargo-vet exemptions regenerated in the same PR).
-  # `open-pull-requests-limit: 0` disables version updates per GitHub docs
-  # while security updates keep flowing. To re-enable version updates, set
-  # the limit back above 0 and restore a minor/patch version group.
+  # Maintain dependencies for Rust/Cargo
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 10
     cooldown:
       default-days: 7
       semver-major-days: 30
     groups:
+      # One monthly PR with every cargo bump, majors included (30-day major
+      # cooldown applies). Each such PR needs `cargo vet regenerate
+      # exemptions` committed alongside before CI can pass.
+      all-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
       # Security fixes below major severity also ship together (one review,
       # one CI run); a security fix that needs a major bump stays individual.
       security-minor-and-patch:
@@ -59,14 +57,15 @@ updates:
           - "minor"
           - "patch"
 
-  # JS dependencies (bun): version updates disabled — bun has no Dependabot
-  # security updates to preserve (GitHub supported-ecosystems table), so
-  # this entry is inert until re-enabled. JS bumps land in the same manual
-  # batches as cargo; the bun lockfile advisories CI job still signals
-  # vulnerable locks. The repo toolchain is bun: CI installs with
-  # --frozen-lockfile, so manual batches must refresh bun.lock in every
-  # directory below (the npm ecosystem never writes bun.lock). Keep the
-  # entry and its directory coverage so re-enabling is a limit flip.
+  # Maintain JS dependencies with the bun ecosystem. The repo toolchain is
+  # bun: CI installs with --frozen-lockfile, so PRs must refresh bun.lock —
+  # the npm ecosystem never writes bun.lock and left every bump needing a
+  # manual `bun install`. Tradeoff (GitHub supported-ecosystems table): bun
+  # has version updates but no Dependabot security updates, so this grouped
+  # monthly PR is also the security-fix vehicle for JS deps. The catch-all
+  # group spans every directory below in one PR; the CodeMirror family
+  # (codemirror, @codemirror/*, @lezer/*) rides along and must move
+  # together inside the batch.
   - package-ecosystem: "bun"
     directories:
       - "/"
@@ -74,7 +73,12 @@ updates:
       - "/crates/codegen/vtcode-computer-use/browser"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 10
     cooldown:
       default-days: 7
       semver-major-days: 30
+    groups:
+      all-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"

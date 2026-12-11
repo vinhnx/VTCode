@@ -3,17 +3,14 @@
 
 Pins the strategy in docs/development/ci-cd.md so it cannot silently drift:
 
-- cargo and bun version updates are disabled (`open-pull-requests-limit: 0`,
-  the documented switch that leaves security updates running) because every
-  cargo bump needs a cargo-vet exemption regeneration Dependabot cannot do;
+- one grouped PR per ecosystem per month: every ecosystem keeps version
+  updates enabled with exactly one unrestricted catch-all version group
+  (majors ride along; the 30-day major cooldown is the settling guard);
 - cargo security updates below major are grouped (minor/patch together,
   majors individual);
-- github-actions version updates stay enabled and grouped into one monthly
-  PR, with no catch-all group swallowing a major bump;
 - every tracked package.json directory remains covered by the bun entry
   (apps/webmcp and the computer-use browser package were previously
-  uncovered because the entry pointed at "/" with the npm ecosystem), so
-  re-enabling bun is a limit flip, not a coverage rediscovery;
+  uncovered because the entry pointed at "/" with the npm ecosystem);
 - cooldowns: at least 7 days by default, majors soak at least as long.
 
 The parser is deliberately tiny: it reads only the indentation shape this
@@ -177,19 +174,29 @@ class DependabotConfigTests(unittest.TestCase):
             "bun entry must cover every tracked package.json directory",
         )
 
-    def test_catch_all_groups_never_swallow_majors(self):
+    def test_catch_all_version_groups_include_majors(self):
+        # The grouped strategy is one PR per ecosystem with majors included;
+        # an update-types restriction on a catch-all version group would
+        # silently split majors back into individual PRs.
         for ecosystem in ("cargo", "bun", "github-actions"):
             entry = by_ecosystem(self.updates, ecosystem)
-            for name, group in entry["groups"].items():
-                if "*" in group["patterns"]:
-                    self.assertEqual(
-                        group["update-types"],
-                        ["minor", "patch"],
-                        f"{ecosystem} group {name!r} must exclude majors so "
-                        "major bumps arrive as individual PRs",
-                    )
+            version_groups = [
+                g
+                for g in entry["groups"].values()
+                if g["applies-to"] == "version-updates" and "*" in g["patterns"]
+            ]
+            self.assertEqual(
+                len(version_groups),
+                1,
+                f"{ecosystem} must have exactly one catch-all version group",
+            )
+            self.assertEqual(
+                version_groups[0]["update-types"],
+                [],
+                f"{ecosystem} catch-all version group must include majors",
+            )
 
-    def test_cargo_security_grouped_below_major_without_version_group(self):
+    def test_cargo_version_and_security_groups(self):
         cargo = by_ecosystem(self.updates, "cargo")
         version_groups = [
             g
@@ -201,9 +208,7 @@ class DependabotConfigTests(unittest.TestCase):
             for g in cargo["groups"].values()
             if g["applies-to"] == "security-updates" and "*" in g["patterns"]
         ]
-        # Version updates are disabled (limit 0 below); a leftover catch-all
-        # version group would silently revive them if the limit is flipped.
-        self.assertEqual(len(version_groups), 0)
+        self.assertEqual(len(version_groups), 1)
         self.assertEqual(len(security_groups), 1)
         self.assertEqual(security_groups[0]["update-types"], ["minor", "patch"])
 
@@ -216,22 +221,22 @@ class DependabotConfigTests(unittest.TestCase):
         ]
         self.assertEqual(len(grouped), 1)
 
-    def test_version_updates_disabled_for_cargo_and_bun_only(self):
-        # open-pull-requests-limit: 0 is the documented switch that disables
-        # version updates while security updates continue (cargo). bun has
-        # no Dependabot security updates, so its entry goes fully inert;
-        # github-actions keeps monthly grouped version updates.
-        for ecosystem in ("cargo", "bun"):
+    def test_version_updates_enabled_for_every_ecosystem(self):
+        # Grouped monthly mega-PRs: every ecosystem keeps a non-zero
+        # open-pull-requests-limit. Setting 0 on cargo/bun (security-only
+        # mode) is a deliberate strategy change that must update this test
+        # and ci-cd.md together, not a silent flip.
+        for ecosystem in ("cargo", "bun", "github-actions"):
             entry = by_ecosystem(self.updates, ecosystem)
-            self.assertEqual(
+            self.assertIsNotNone(
+                entry["open_pull_requests_limit"],
+                f"{ecosystem} must pin open-pull-requests-limit explicitly",
+            )
+            self.assertGreater(
                 entry["open_pull_requests_limit"],
                 0,
-                f"{ecosystem} version updates must stay disabled (limit 0); "
-                "re-enable deliberately with a vet-regen plan, not a flip",
+                f"{ecosystem} version updates must stay enabled (grouped)",
             )
-        actions = by_ecosystem(self.updates, "github-actions")
-        self.assertIsNotNone(actions["open_pull_requests_limit"])
-        self.assertGreater(actions["open_pull_requests_limit"], 0)
 
     def test_cooldown_floors(self):
         for update in self.updates:
