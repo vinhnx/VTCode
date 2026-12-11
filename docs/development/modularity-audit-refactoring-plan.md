@@ -1,0 +1,373 @@
+# Modularity Audit and Phased Refactoring Plan
+
+Audit date: 2026-12-11. Scope: all first-party Rust (`src/`, `crates/`, excluding vendored `patches/**`).
+The audit itself changed no code. A review on the same date re-checked every claim against checkout
+`b7497725c`; items marked **[review]** are corrections, and the phased plan below already includes them.
+The Execution log section at the end records what has been implemented.
+
+## Method and baseline measurements
+
+Measurements come from the repository's own gates plus independent counts:
+
+| Signal                                          | Value                                                                                                                         | Source                                                                   |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Tracked first-party `.rs` files / lines         | 4,023 files / 1,149,952 lines (audit estimate: 31% test lines)                                                                | `git ls-files '*.rs'` excluding `patches/`                               |
+| Rust file-length gate                           | total=4375, excluded=352, over_warn=612, src_over_budget=11, src_capped=71, past_cap=18, test_over_budget=0, stale_baseline=6 | `python3 scripts/check_rust_file_length.py --mode enforce` (**failing**) |
+| Universal 1,000-line ceiling                    | passing (`>1000_unallowed=0`, `stale_allowlist=0`)                                                                            | `python3 scripts/check_file_length.py --mode enforce`                    |
+| Production functions over 150 lines             | 251 of ~33,926 (brace-count approximation)                                                                                    | audit script, test files excluded                                        |
+| Exact duplicated blocks (≥8 normalized lines)   | 50 groups, largest 27 lines                                                                                                   | token-normalized duplicate scan                                          |
+| `#[expect(clippy::cognitive_complexity)]` sites | 19 (18 production items, 1 test function)                                                                                     | `grep -rn clippy::cognitive_complexity`                                  |
+
+Tier budgets (see [rust-style-guide](rust-style-guide.md#file-length-budgets)): src warn 500 / enforce 800,
+tests enforce 1000, caps in `scripts/rust_length_baseline.txt` ratchet down only.
+
+**[review] Root cause of the ledger drift.** `check-dev.sh` runs the tiered gate in quiet warn mode
+(`run_rust_length_report` in `scripts/common.sh`), so only the release gate and the opt-in pre-commit hook
+block on it. 31 of the 71 covered files sit exactly at their cap, so any added line trips the gate, and
+between the last green restore (2026-11-29) and the audit 29 files drifted unnoticed.
+
+## Findings, prioritized
+
+Priority key: **P0** = release gate already failing; **P1** = low-risk, high-clarity moves;
+**P2** = high impact but behavior-critical surface; **P3** = opportunistic / long-horizon.
+
+### F1 (P0) — Length-debt ledger is out of compliance
+
+The enforce gate fails today on three independent counts (35 failures in total):
+
+- 11 src-tier files over 800 with no baseline cover: `crates/common/vtcode-commons/src/content_search/mod.rs` (890),
+  `src/agent/runloop/unified/overlay_prompt.rs` (871), `crates/codegen/vtcode-core/src/notifications/mod.rs` (842),
+  `crates/codegen/vtcode-desktop/src/desktop/transcript/mod.rs` (832),
+  `crates/codegen/vtcode-core/src/tools/registry/execution_kernel/mod.rs` (829),
+  `crates/codegen/vtcode-llm/src/providers/gemini/wire/streaming/processor.rs` (821),
+  `crates/codegen/vtcode-config/src/core/prompt_cache/mod.rs` (812),
+  `crates/codegen/vtcode-ui/src/tui/core_tui/session/header.rs` (810),
+  `src/agent/runloop/model_picker/mod.rs` (810), `crates/codegen/vtcode-core/src/prompts/guidelines/mod.rs` (801),
+  `src/agent/runloop/unified/turn/session_loop_runner/orchestration/session_iteration/setup.rs` (801).
+- 18 baselined files have grown past their caps, 204 excess lines in total. Largest excess **[review]**:
+  `crates/codegen/vtcode-config/src/models/model_id/table/mod.rs` (977 vs cap 915, +62),
+  `crates/codegen/vtcode-core/src/core/agent/runner/execute/mod.rs` (990 vs 946, +44),
+  `crates/codegen/vtcode-core/src/tools/registry/execution_facade/mod.rs` (959 vs 934, +25);
+  the other 15 are +1 to +18.
+- 6 stale baseline entries **[review]**: three match no file (`crates/codegen/vtcode-auth/src/codex_auth_import.rs`,
+  `crates/codegen/vtcode-skills/src/templates.rs`, and `crates/common/vtcode-commons/src/content_search.rs`, which
+  became `content_search/mod.rs`), and three belong to files that shrank to 800 lines or fewer
+  (`crates/codegen/vtcode-llm/src/providers/merge_gateway_contract.rs`,
+  `src/agent/runloop/model_picker/state_machine.rs`, `src/cli/auth/mod.rs`).
+
+**[review] The remedy is not a test extraction.** None of the 18 past-cap files has an inline test module
+left (13 already declare `mod tests;` siblings), and 9 of the 11 uncovered files are in the same state.
+Hoisting inline tests fixes three files (`content_search/mod.rs`, `overlay_prompt.rs`,
+`widgets/transcript.rs`); the other 26 need production code moved.
+
+### F2 (P1) — Monolithic functions behind `#[expect]` suppressions
+
+The 19 `cognitive_complexity` suppressions each name the split already owed. Longest suppressed production
+functions (approximate span): `execute_tool_ref_internal` (902) at
+`crates/codegen/vtcode-core/src/tools/registry/execution_facade/mod.rs:57`;
+`process_key_with_clipboard_readers` (867) at
+`crates/codegen/vtcode-ui/src/tui/core_tui/app/session/events/mod.rs:81`;
+`handle_request_inner` (770) at `src/cli/desktop_server/dispatch/mod.rs:23`;
+`run_turn_loop` (748) at `src/agent/runloop/unified/turn/turn_loop.rs:148`.
+
+**[review]** `execute_task` (909 lines, `crates/codegen/vtcode-core/src/core/agent/runner/execute/mod.rs:68`)
+is long but not suppressed: it carries no `#[expect]`. Its prepare and collect phases are already extracted
+(`prepare_task_execution` in `runner/task_setup.rs`, `finalize_task_execution` in `execute/finalize.rs`);
+the monolith is the turn loop (lines 116–935).
+
+### F3 (P1) — Monolithic logical modules hidden by file splits
+
+Files obey the 1,000-line ceiling, but logical modules are far larger:
+
+| Logical module                                           | Prod lines | Files |
+| -------------------------------------------------------- | ---------: | ----: |
+| `crates/codegen/vtcode-desktop/src/desktop/view/`        | 46,018     | 340   |
+| `src/agent/runloop/unified/turn/session/slash_commands/` | 9,819      | —     |
+| `crates/codegen/vtcode-core/src/tools/registry/`         | 18,015     | —     |
+| `crates/codegen/vtcode-ui/src/tui/core_tui/session/`     | 14,137     | —     |
+| `crates/codegen/vtcode-llm/src/providers/anthropic/`     | 7,422      | —     |
+
+Extreme case: `crates/codegen/vtcode-indexer/src/lib.rs` (958 lines) still contains the whole
+`SimpleIndexer` impl (lines 207–891) plus config/filter types, despite having `storage.rs`,
+`snapshot.rs`, and `atomic_write.rs` siblings. **[review]** `FileIndex` and `SimpleIndexerConfig` have
+private fields that `storage.rs` and `snapshot.rs` read directly, and `storage.rs` imports the private
+`calculate_hash`; moving those types to sibling modules needs `pub(crate)` on exactly those items.
+
+### F4 (P1) — Exact and near duplication is small but pointed
+
+Exact duplication is low (50 groups ≥8 lines; largest is a 27-line test helper repeated 3×).
+The actionable duplication is near-identical pairs (similarity ≥0.92), e.g.:
+
+- `keyboard_protocol_to_flags_for_terminal` — prod copy at `crates/codegen/vtcode-ui/src/tui/config/mod.rs:23`,
+  re-implemented in `crates/codegen/vtcode-tui-runtime/tests/keyboard_protocol.rs:5` (similarity 1.0).
+  **[review]** `should_force_report_all_keys` (`config/mod.rs:73`, `keyboard_protocol.rs:55`) is a second
+  duplicated pair. Both prod fns are private and `tui::config` is a private module, so the dedup needs a
+  `pub use` in `tui/mod.rs`, not just `pub` on the fn.
+- `parts_from_message_content` — `crates/codegen/vtcode-core/src/core/agent/conversation.rs:126` and
+  `crates/codegen/vtcode-llm/src/providers/gemini/helpers/request.rs:214` (0.95). **[review]** `Part` is a
+  Gemini wire type owned by `vtcode-llm`, and `vtcode-core` depends on `vtcode-llm`, so the single copy
+  belongs next to the type in `providers/gemini/wire/`, not in the provider-neutral `provider/message/`.
+- `append_output_item_text` — `crates/codegen/vtcode-llm/src/providers/openai/responses_api/mod.rs:228` and
+  `crates/codegen/vtcode-llm/src/providers/shared/tool_output.rs:177` (0.96); a shared version already
+  exists **[review]** but is private and unexported.
+- Twin event modules in `vtcode-ui`: `tui/core_tui/session/events.rs` (856 lines) vs
+  `tui/core_tui/app/session/events/mod.rs` (950), with near-identical `process_key`,
+  `modal_visible_index_at`, and `handle_transcript_click`; same pattern for `impl_events.rs` (539 vs 972).
+  **[review]** neither twin is dead. `session/events.rs` routes keys for the core `Session` and
+  `app/session/events/mod.rs` for `AppSession`, which wraps it. `AppSession` is the production funnel
+  (`spawn_session_with_options`); the core router is reached in production only through
+  `spawn_core_session` (`tui/core.rs:68`), which has no callers in the workspace, and by the core
+  `session/tests/` suites. The real duplication is five paste/submit helpers (`enqueue_tab_draft`,
+  `take_submitted_input`, `clear_submitted_input`, `handle_paste`, `copy_selected_input_if_requested`)
+  that `vtcode-ui/AGENTS.md` says belong in a shared core helper.
+- Test helpers: **[review]** `debug_assert_nextest_profile` does not exist in the checkout (false positive).
+  `test_primary_agent_spec` has three copies, not two, and they are deliberately different fixtures
+  (different `tools` / `disallowed_tools`; one takes a prompt argument), so they stay as they are.
+
+### F5 (P2) — Runloop turn/session orchestration is the complexity center
+
+`src/agent/runloop/unified/` holds 15,305 prod lines in one directory, with the longest functions
+concentrated in `turn/` (see F2) plus `session_loop_runner/orchestration/session_iteration/`
+(4,133 lines), `tool_pipeline/` (5,195), and `tool_routing/mod.rs`
+(`resolve_tool_permission_flow`, 499 lines at `src/agent/runloop/unified/tool_routing/mod.rs:314`).
+This is also the sandbox/approval boundary surface, so it is sequenced after the mechanical-split
+patterns are proven elsewhere. **[review]** `resolve_tool_permission_flow` carries no `#[expect]`; it is
+long, not over the complexity threshold. The 2026-10-11 decision in `.vtcode/memory/decisions.md` keeps
+`src/agent/runloop/unified` off-limits without a forcing bug, so Phase 2 needs an explicit maintainer
+decision before it starts.
+
+### F6 (P3) — Wide public surfaces and god config structs
+
+- `vtcode_core::` is referenced from 651 files in root `src/`; `crates/codegen/vtcode-core/src/lib.rs`
+  re-exports 113 items in 498 lines. `vtcode-commons` (used by 22 crates) re-exports 112 items from a
+  158-line `lib.rs`. Flat barrels make every consumer depend on the whole surface.
+- God structs: `Cli` (146 fields, `crates/codegen/vtcode-core/src/cli/args/cli.rs:8`),
+  `AgentConfig` (102, `crates/codegen/vtcode-config/src/core/agent/mod.rs:44`),
+  `UiConfig` (94, `crates/codegen/vtcode-config/src/root/mod.rs`),
+  `Session` (93, `crates/codegen/vtcode-ui/src/tui/core_tui/session.rs:223`),
+  `VTCodeConfig` (86, `crates/codegen/vtcode-config/src/loader/config.rs`).
+  The config structs are serde/clap contracts — their fields must not be split; only surrounding
+  logic (validation, merge, defaults) should move.
+
+### F7 (P3) — Test-tier pressure at the ceiling
+
+47 test files exceed 900 lines and 12 sit at 990–1000, so the next added test line fails the gate.
+Largest: `src/agent/runloop/unified/turn/tool_outcomes/handlers/tests/runtime/read_reuse.rs` (1000),
+`crates/codegen/vtcode-desktop/src/desktop/view/tests/sessions_startup.rs` (999),
+`crates/codegen/vtcode-llm/src/open_responses/bridge/tests.rs` (999).
+
+## Phased plan
+
+Rules for every phase: behavior-preserving moves only (no logic changes bundled with a move);
+public APIs preserved by re-exporting from the original `mod.rs`/`lib.rs`; tests move with the code
+they cover; `ThreadEvent` and the harness config split (`agent.harness`, `automation.full_auto`,
+`context.dynamic`) are untouched; no new crates (extract within the owning crate first).
+
+### Phase 0 — Restore gate compliance (P0, days) — rewritten in review
+
+1. Delete the 6 stale baseline entries from `scripts/rust_length_baseline.txt`.
+2. `model_id/table/mod.rs` is one `model_id_table!` invocation holding 149 catalog rows; the macro emits
+   an exhaustive `match` per accessor, which is what makes a missing row a compile error. It cannot be
+   split without a macro redesign. It gets a documented one-off cap exception (915 → 977, rationale in
+   the ledger header) and a follow-up: generate the table from model data the way OpenRouter variants
+   already are, which lands it in the gate-exempt `*.generated.rs`. The exception buys about five models
+   before the hard 1,000-line ceiling.
+3. Harden the fast gate once the ledger is green: `check-dev.sh` enforces the tiered budgets instead of
+   reporting them, so drift fails in the contributor's own session while the needed split is small.
+4. Hoist inline tests, and move one cohesive unit out of every remaining file, in the order of the table
+   below (lowest risk first). "One cohesive unit" means the smallest responsibility-cohesive group that
+   clears the budget with real headroom; never a token line shift.
+
+| #   | File (crate-relative)                                | Lines / budget | Change                                                                        |
+| --- | ---------------------------------------------------- | -------------- | ----------------------------------------------------------------------------- |
+| 1   | commons `content_search/mod.rs`                      | 890 / 800      | Hoist inline tests to `content_search/tests.rs`                               |
+| 2   | indexer `lib.rs`                                     | 958 / 952      | `config.rs` and `types.rs`, re-exported from the root                         |
+| 3   | memory `event_log/mod.rs`                            | 990 / 989      | One cohesive unit with real headroom                                          |
+| 4   | tui-runtime `utils/ansi/sink.rs`                     | 846 / 837      | One cohesive unit                                                             |
+| 5   | config `core/prompt_cache/mod.rs`                    | 812 / 800      | One cohesive unit                                                             |
+| 6   | config `model_id/table/mod.rs`                       | 977 / 915      | No code change; documented cap exception to 977                               |
+| 7   | llm `gemini/wire/streaming/processor.rs`             | 821 / 800      | `StreamingConfig` and progress reporting into siblings                        |
+| 8   | llm `providers/local_server.rs`                      | 917 / 901      | Per-backend probe, start, stop, caps into `local_server/backends.rs`          |
+| 9   | llm `providers/huggingface/mod.rs`                   | 900 / 899      | One cohesive unit                                                             |
+| 10  | llm `provider/message/mod.rs`                        | 937 / 935      | One cohesive unit                                                             |
+| 11  | desktop `desktop/transcript/mod.rs`                  | 832 / 800      | Shared transcript types into `transcript/types.rs`                            |
+| 12  | desktop `view/runtime_items.rs`                      | 941 / 935      | One cohesive unit                                                             |
+| 13  | ui `widgets/transcript.rs`                           | 998 / 998      | Hoist inline tests to `widgets/transcript/tests.rs`                           |
+| 14  | ui `session/header.rs`                               | 810 / 800      | One cohesive unit                                                             |
+| 15  | ui `theme/registry/mod.rs`                           | 956 / 954      | One cohesive unit                                                             |
+| 16  | ui `session/state.rs`                                | 915 / 912      | One cohesive unit                                                             |
+| 17  | ui `session/transcript_links/mod.rs`                 | 886 / 885      | Link decoration and projection into `transcript_links/projection.rs`          |
+| 18  | core `notifications/mod.rs`                          | 842 / 800      | Global-manager statics and fns into `notifications/global.rs`                 |
+| 19  | core `tools/registry/execution_kernel/mod.rs`        | 829 / 800      | Schema alias and coercion helpers into `execution_kernel/schema_normalize.rs` |
+| 20  | core `prompts/guidelines/mod.rs`                     | 801 / 800      | Code-only unit; guidance bytes unchanged                                      |
+| 21  | core `tools/edited_file_monitor/mod.rs`              | 848 / 844      | One cohesive unit                                                             |
+| 22  | core `core/agent/runtime/mod.rs`                     | 894 / 893      | One cohesive unit                                                             |
+| 23  | core `tools/registry/executors/exec_sessions/mod.rs` | 941 / 940      | One cohesive unit                                                             |
+| 24  | core `tool_policy/manager.rs`                        | 933 / 915      | Approval-cache methods into `manager/approval_cache.rs`                       |
+| 25  | root `unified/overlay_prompt.rs`                     | 871 / 800      | Hoist inline tests to `overlay_prompt/tests.rs`                               |
+| 26  | root `model_picker/mod.rs`                           | 810 / 800      | One cohesive unit                                                             |
+| 27  | root `session_iteration/setup.rs`                    | 801 / 800      | One cohesive helper                                                           |
+| 28  | root `unified/turn/turn_loop.rs`                     | 928 / 926      | Minimal cohesive move; Phase 2.1 stays deferred                               |
+| 29  | core `tools/registry/execution_facade/mod.rs`        | 959 / 934      | Phase 1.2 stage decomposition                                                 |
+| 30  | core `core/agent/runner/execute/mod.rs`              | 990 / 946      | Phase 1.3 turn-loop decomposition                                             |
+
+Exit: `check_rust_file_length.py --mode enforce` and `check_file_length.py --mode enforce` both green;
+`./scripts/check-dev.sh --changed` green.
+
+### Phase 1 — Mechanical splits of monoliths (P1, 1–2 weeks)
+
+Each item: create sibling module(s), move code verbatim, re-export, move its tests, no signature change.
+
+1. `crates/codegen/vtcode-indexer/src/lib.rs` → `config.rs` (`SimpleIndexerConfig`, `ConfigTraversalFilter`),
+   `types.rs` (`FileIndex`, `SearchResult`); `lib.rs` keeps the `pub use` surface. Pilot item, done in
+   Phase 0.
+2. `crates/codegen/vtcode-core/src/tools/registry/execution_facade/mod.rs` — split
+   `execute_tool_ref_internal` per stage (preflight → authorize → route → execute → record), per its own
+   `#[expect]` reason; remove the suppression when under threshold. The RAII guards
+   (`_pool_guard`, `_reentrancy_guard`, `_span_guard`, `_pty_guard`) stay bound in the orchestrator, and
+   admission order plus the error/history contracts are unchanged. Adversarial order tests (deny paths
+   never reach the handler) land before the move.
+3. `crates/codegen/vtcode-core/src/core/agent/runner/execute/mod.rs` — **[review]** split the `execute_task`
+   turn loop per phase (admission, planning-await handling, context budgeting, request assembly, model call,
+   post-response gates, tool batches, loop tail) with parameter structs and a `TurnFlow` outcome enum,
+   following the existing `CompletionGate` / `PlanningResponse` / `TaskFinalization` pattern. Prepare and
+   collect are already extracted; there is no `#[expect]` to remove.
+4. Desktop render monoliths: `view/composer_render.rs` (`render_composer`, 663 lines),
+   `view/palette_render.rs` (`render_command_palette`, 611), `view/root_render.rs` (`render`, 481),
+   `view/backend_events/responses.rs` (`handle_response`, 514) — split per panel/kind into the
+   existing `view/` subdirectories; extract a helper only when two call sites are identical.
+   Characterization snapshots for root `render` and the composer popup path land first (only three
+   snapshots cover these today).
+5. `crates/codegen/vtcode-ui/src/tui/core_tui/widgets/transcript.rs` (998) — **[review]** 57% inline tests
+   over 425 lines of render-only code; hoist the tests (Phase 0), there is no model/links code to split.
+
+Exit: enforce gate green with a strictly smaller baseline; focused nextest per crate green;
+insta snapshots updated only where a render move legitimately re-flows output (review each diff).
+
+### Phase 2 — Runloop decomposition (P2, 2–4 weeks, highest risk)
+
+**[review]** Needs an explicit maintainer decision first: it overrides the standing 2026-10-11 decision
+that `src/agent/runloop/unified` is off-limits without a forcing bug. When it starts, one function per
+change:
+
+1. `turn_loop.rs:147` `run_turn_loop` — split per phase (setup → model turn → tool outcomes → persist).
+2. `session_loop_runner/orchestration/session_iteration/setup.rs` (`run_session_setup`, 715) and
+   `outcome.rs` (`run_outcome_gate`, 564) — split per stage/outcome. **[review]** neither function carries
+   an `#[expect]`; both are long but under the complexity threshold.
+3. `turn/turn_processing/llm_request/mod.rs:168`, `result_handler.rs:362`,
+   `context/response_handling/text_response.rs:6`, `session/interaction_loop_runner.rs:77` — same pattern.
+4. `turn/session/slash_commands/` (20,240 raw lines) — **[review]** a two-stage dispatch already exists:
+   `handle_slash_command` (`src/agent/runloop/slash_commands/dispatch.rs`) resolves names registry-driven,
+   and `route_outcome` (`slash_commands/outcome_router.rs`) groups variants into four family routers. The
+   remaining work is the inline planning-toggle logic in the router (about 50 lines), not a new table.
+5. `tool_routing/mod.rs:314` `resolve_tool_permission_flow` — split per decision stage, preserving the
+   check order exactly. **[review]** the real order is deny gates (hook deny, cached denial, policy deny,
+   resolved Deny, full-auto allowlist miss) → allow short-circuits → auto-review classifier → ask. Every
+   deny gate runs before any allow, and the classifier runs before the prompt. Add adversarial order tests
+   before moving code; today no test under `tool_routing/` constructs a denying `PreToolUse` hook result.
+
+Exit: PTY harness suites green (`-E 'binary(/pty_tests/)'`), tool-routing tests green, no
+`ThreadEvent` diff. Rollback unit is one function per commit.
+
+### Phase 3 — Deduplication (P1, can parallel Phase 1)
+
+1. Keyboard flags **[review]**: make `keyboard_protocol_to_flags_for_terminal` and
+   `should_force_report_all_keys` `pub` and add both to the `pub use config::{…}` in
+   `crates/codegen/vtcode-ui/src/tui/mod.rs`; delete both copies in
+   `vtcode-tui-runtime/tests/keyboard_protocol.rs` and import them. (`vtcode-tui-runtime` already depends
+   on `vtcode-ui`.) The six integration tests then exercise the production functions instead of copies.
+2. Keep one `append_output_item_text` in `providers/shared/tool_output.rs:177`; make it `pub(crate)` and
+   export it from `providers/shared/mod.rs`; delete the `openai/responses_api/mod.rs:228` copy.
+3. Unify `parts_from_message_content` **[review]**: one `pub fn` in `providers/gemini/wire/` next to the
+   `Part` type, exported from `wire/mod.rs`; `vtcode-core/src/core/agent/conversation.rs:126` calls it
+   through the existing `vtcode-core` → `vtcode-llm` dependency.
+4. Key routers **[review]**: keep both routers. Merge only the helper bodies that are identical after
+   substituting the receiver; a differing body stays separate with a comment.
+5. Repeated test helpers **[review]**: dropped. `debug_assert_nextest_profile` does not exist, and the
+   three `test_primary_agent_spec` fixtures differ on purpose.
+
+Exit: duplicate-scan groups ≥8 lines trending to zero outside fixtures; affected suites green.
+
+### Phase 4 — Coupling and API-surface reduction (P3, incremental)
+
+1. `vtcode-core` barrel: group the 113 `lib.rs` re-exports into domain facades
+   (`tools::`, `agent::`, `exec::` already exist as modules — re-export through them), keep flat
+   re-exports as deprecated aliases for one release, then remove. Migrate the 651 root `src/` call
+   sites domain-by-domain with codemod-style edits; never big-bang.
+2. `vtcode-commons` barrel: same treatment — domain submodules first, flat aliases second,
+   removal last. 22 consumer crates make this the slowest item; sequence it after `vtcode-core`.
+3. God config structs: do not touch fields. Extract validation/merge/default logic from
+   `core/agent/mod.rs` (102-field `AgentConfig`), `root/mod.rs` (`UiConfig`), and
+   `loader/config.rs` (`VTCodeConfig`) into sibling `validate.rs`/`merge.rs` modules.
+4. `Session` (93 fields): audit existing accessors first. Only if accessors cover most field access,
+   group fields into nested state structs behind them; otherwise defer — this is the highest-risk
+   item in the plan and the payoff is the lowest.
+5. `vtcode-llm` providers: extract shared request/stream plumbing into `providers/shared/` only
+   where logic is already identical (Phase 3.2 is the template). Do not abstract differing wire
+   formats (anthropic vs openai vs gemini) behind a common trait — that is the unnecessary
+   abstraction this plan avoids.
+
+Exit: `lib.rs` pub-item counts down per crate; workspace `cargo check --locked` green at each step.
+
+### Phase 5 — Test-tier relief (P3, opportunistic)
+
+Split the 12 files at 990–1000 lines by scenario family (desktop `view/tests/*` first), moving shared
+fixtures to `test_support`. Do this when touching the neighboring production code in Phases 1–2
+rather than as a standalone sweep, so tests move with their subjects.
+
+## Sequencing and dependencies
+
+```text
+Phase 0 (gate green) ──► Phase 1 (mechanical splits) ──► Phase 2 (runloop)
+        │                       │
+        └────► Phase 3 (dedup, parallel-safe)          Phase 4 (barrels, after 1)
+Phase 5 rides along with Phases 1–2.
+```
+
+**[review]** Phase 3.4 needs no liveness proof: both key routers are live, and the work is a helper merge
+that can follow Phase 1 at any time. Phase 4.1 should not start until Phase 1.2/1.3 settle the
+`vtcode-core` module shapes being re-exported.
+
+## Risks
+
+| Risk                                                                   | Where          | Mitigation                                                                                                       |
+| ---------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Permission-check reordering changes approval behavior                  | Phase 2.5, 1.2 | Characterization tests first; move code verbatim; adversarial order tests                                        |
+| Deleting the live twin instead of the dead one                         | Phase 3.4      | **[review]** moot: neither router is dead; keep both                                                             |
+| Serde/clap breakage from touching god structs                          | Phase 4.3      | Fields untouched; logic-only moves; config round-trip tests                                                      |
+| Render regressions from GPUI/TUI moves                                 | Phase 1.4      | Insta snapshots per move; review every snapshot diff                                                             |
+| Baseline ratchet abused to hide growth                                 | Phase 0        | Caps only go down, one documented exception (model catalog table); ledger diff reviewed                          |
+| Visibility breakage when tests move                                    | All phases     | Move tests with code; narrowest `pub(super)`; `cargo check --all-targets`                                        |
+| Barrel alias removal breaks downstream crates                          | Phase 4        | One-release deprecation window; migrate in-tree callers first                                                    |
+| A guard or closure drops earlier after extraction                      | Phase 1.2, 1.3 | Guards stay bound in the orchestrator; one stage per commit                                                      |
+| `path:line` allowlists and `hawk.toml` overrides go stale after a move | All phases     | Re-point `scripts/zen_allowlist.txt`, `scripts/structured_logging_allowlist.txt`, `hawk.toml` in the same commit |
+
+## Verification (every phase)
+
+```sh
+python3 scripts/check_rust_file_length.py --mode enforce
+python3 scripts/check_file_length.py --mode enforce
+cargo check --locked
+cargo nextest run -p <touched-crate>   # focused filters, nonzero matches required
+./scripts/check-dev.sh --changed
+```
+
+**[review]** `git ls-files` ignores untracked new files, so `git add -N` them before trusting either gate.
+Runloop phases additionally: `cargo nextest run -p vtcode-core -E 'binary(/pty_tests/)'` and the
+integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`). Docs-only phases: Markdown
+lint (or diff review if unavailable) plus `scripts/check_docs_links.py`.
+
+## Explicit non-goals
+
+- No new crates and no crate splits in this plan; extraction stays inside the owning crate until a
+  boundary has proven stable (revisit `vtcode-core` tools registry only after Phase 4).
+- No public API removals without a deprecation window; no `ThreadEvent` or harness-config changes.
+- No behavior changes bundled with moves — each move lands as its own reviewable change.
+- No abstraction of differing provider wire formats, and no splitting of serde/clap struct fields.
+- **[review]** No cap rises, with the single documented exception for the model catalog table (Phase 0.2).
+
+## Execution log
+
+| Date       | Branch                              | What landed                         | Gate                           |
+| ---------- | ----------------------------------- | ----------------------------------- | ------------------------------ |
+| 2026-12-11 | `refactor/modularity-phase0-phase1` | Review corrections to this document | enforce still red: 11 / 18 / 6 |
