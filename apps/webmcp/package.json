@@ -24,10 +24,10 @@
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.1",
-    "vite": "^8.3.7"
+    "vite": "^8.4.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
