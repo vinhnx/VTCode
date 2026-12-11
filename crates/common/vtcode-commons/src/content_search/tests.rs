@@ -1,0 +1,388 @@
+use super::glob::glob_matches_path;
+use super::{CaseSensitivity, MatchMode, SearchRequest, search};
+
+use std::fs;
+use std::path::Path;
+
+use tempfile::tempdir;
+
+fn fixture() -> tempfile::TempDir {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("a.rs"), "fn main() {}\nlet needle = 1;\n").expect("write a.rs");
+    fs::write(dir.path().join("b.txt"), "needle in a text file\n").expect("write b.txt");
+    dir
+}
+
+#[test]
+fn literal_mode_matches_metacharacters_verbatim() {
+    let dir = fixture();
+    let request = SearchRequest::literal("needle =", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1, "only the literal occurrence matches");
+    assert_eq!(matches[0].path.file_name().and_then(|name| name.to_str()), Some("a.rs"));
+    assert_eq!(matches[0].line, 2);
+    assert_eq!(matches[0].matched_text, "needle =");
+}
+
+#[test]
+fn regex_mode_treats_pattern_as_a_regular_expression() {
+    let dir = fixture();
+    let request = SearchRequest::regex(r"needle\s+in", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].path.file_name().and_then(|name| name.to_str()), Some("b.txt"));
+}
+
+#[test]
+fn smart_case_relaxes_lowercase_patterns_only() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("case.txt"), "Needle needle\n").expect("write");
+
+    let lower = SearchRequest::literal("needle", dir.path().to_path_buf()).with_case(CaseSensitivity::Smart);
+    assert_eq!(search(&lower).expect("search runs").len(), 2, "lower-case pattern matches both cases");
+
+    let upper = SearchRequest::literal("Needle", dir.path().to_path_buf()).with_case(CaseSensitivity::Smart);
+    assert_eq!(search(&upper).expect("search runs").len(), 1, "upper-case pattern stays case-sensitive");
+}
+
+#[test]
+fn explicit_case_sensitivity_overrides_smart_case() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("case.txt"), "Needle needle\n").expect("write");
+
+    let request = SearchRequest::literal("Needle", dir.path().to_path_buf()).with_case(CaseSensitivity::Insensitive);
+    assert_eq!(search(&request).expect("search runs").len(), 2);
+}
+
+#[test]
+fn language_globs_match_case_insensitively_in_both_directions() {
+    // Both sides of the comparison are lower-cased, so the case of the
+    // glob and the case of the file name must not decide the outcome.
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("main.rs"), "needle\n").expect("write lower-case file");
+    fs::write(dir.path().join("OTHER.RS"), "needle\n").expect("write upper-case file");
+
+    let upper_glob = SearchRequest::literal("needle", dir.path().to_path_buf()).with_language_glob("*.RS");
+    assert_eq!(search(&upper_glob).expect("search runs").len(), 2, "an upper-case glob matches both files");
+
+    let lower_glob = SearchRequest::literal("needle", dir.path().to_path_buf()).with_language_glob("*.rs");
+    assert_eq!(search(&lower_glob).expect("search runs").len(), 2, "a lower-case glob matches both files");
+}
+
+#[test]
+fn include_globs_restrict_the_scanned_files() {
+    let dir = fixture();
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_include_glob("*.rs");
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].path.file_name().and_then(|name| name.to_str()), Some("a.rs"));
+}
+
+#[test]
+fn max_results_stops_the_search_early() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("many.txt"), "needle\nneedle\nneedle\n").expect("write");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_results(2);
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 2);
+}
+
+#[test]
+fn capped_results_are_the_sorted_prefix_across_windows() {
+    // Enough files to cross several parallel scan windows on multi-core
+    // machines; the serial path (single-core) must produce the identical
+    // prefix, so this pins the semantics, not the execution strategy.
+    let dir = tempdir().expect("tempdir");
+    for index in 0..600 {
+        fs::write(dir.path().join(format!("f{index:03}.txt")), "needle\nneedle\n").expect("write fixture file");
+    }
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_results(7);
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 7);
+    let names: Vec<String> = matches
+        .iter()
+        .map(|found| found.path.file_name().expect("file name").to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "f000.txt", "f000.txt", "f001.txt", "f001.txt", "f002.txt", "f002.txt", "f003.txt"
+        ],
+        "the cap keeps the path-ordered prefix: {names:?}"
+    );
+}
+
+#[test]
+fn files_with_matches_cap_keeps_path_prefix_across_windows() {
+    // Window-scale twin of `files_with_matches_honours_the_result_cap`:
+    // the small fixture there stays on the serial path, so this one
+    // exercises the windowed cap with one record per file.
+    let dir = tempdir().expect("tempdir");
+    for index in 0..600 {
+        fs::write(dir.path().join(format!("f{index:03}.txt")), "needle\nneedle\n").expect("write fixture file");
+    }
+
+    let mut request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_results(3);
+    request.files_with_matches = true;
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 3, "one record per file, bounded by the cap");
+    let names: Vec<String> = matches
+        .iter()
+        .map(|found| found.path.file_name().expect("file name").to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["f000.txt", "f001.txt", "f002.txt"],
+        "the cap keeps the first files in path order: {names:?}"
+    );
+}
+
+#[test]
+fn max_per_file_caps_matches_within_one_file() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("many.txt"), "needle\nneedle\nneedle\n").expect("write");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_per_file(1);
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1);
+}
+
+#[test]
+fn files_with_matches_reports_each_file_once() {
+    let dir = fixture();
+    let mut request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    request.files_with_matches = true;
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 2, "one entry per matching file");
+}
+
+#[test]
+fn files_with_matches_honours_the_result_cap() {
+    let dir = tempdir().expect("tempdir");
+    for index in 0..4 {
+        fs::write(dir.path().join(format!("file{index}.txt")), "needle\n").expect("write");
+    }
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf())
+        .with_max_results(2)
+        .with_files_with_matches();
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 2, "the cap bounds the number of reported files");
+}
+
+#[test]
+fn files_with_matches_reports_a_real_position_rather_than_a_placeholder() {
+    let dir = tempdir().expect("tempdir");
+    // The hit is on the second line, so a fabricated `line: 1` record would
+    // disagree with the file the caller would open.
+    fs::write(dir.path().join("a.txt"), "first\nsecond needle\n").expect("write");
+
+    let mut request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    request.files_with_matches = true;
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1);
+    let hit = &matches[0];
+    assert_eq!(hit.line, 2, "the record points at the line that matched");
+    assert_eq!(hit.column, 8, "and at the byte column of the match");
+    assert_eq!(hit.line_text, "second needle");
+    assert_eq!(hit.matched_text, "needle");
+    assert_eq!(
+        "first\nsecond needle\n".get(hit.byte_start..hit.byte_end),
+        Some("needle"),
+        "the offsets still index into the file"
+    );
+}
+
+#[test]
+fn files_with_matches_reports_each_file_once_when_a_file_has_several_hits() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("many.txt"), "needle\nneedle\nneedle\n").expect("write");
+    fs::write(dir.path().join("one.txt"), "needle\n").expect("write");
+
+    let mut request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    request.files_with_matches = true;
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 2, "one entry per matching file, not per hit");
+}
+
+#[test]
+fn word_bounded_marks_exact_identifier_occurrences() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("words.txt"), "Widget WidgetExtra\n").expect("write");
+
+    let request = SearchRequest::literal("Widget", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 2);
+    assert!(matches[0].word_bounded, "the standalone occurrence is word-bounded");
+    assert!(!matches[1].word_bounded, "the occurrence inside a longer word is not");
+}
+
+#[test]
+fn byte_offsets_are_relative_to_the_file() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("offsets.txt"), "first\nsecond needle\n").expect("write");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].line, 2);
+    assert_eq!(
+        "first\nsecond needle\n"
+            .get(matches[0].byte_start..matches[0].byte_end)
+            .expect("the offsets index into the file"),
+        "needle",
+        "the offsets must index into the file, not the line"
+    );
+}
+
+#[test]
+fn column_is_counted_in_bytes() {
+    let dir = tempdir().expect("tempdir");
+    // "éé needle": the two `é` take four bytes and the space one more, so
+    // the match starts at byte offset 5 and ripgrep reports column 6.
+    fs::write(dir.path().join("unicode.txt"), "éé needle\n").expect("write");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches[0].column, 6, "column counts bytes, not characters");
+    assert_eq!(
+        matches[0].line_text.as_bytes().get(matches[0].column - 1..),
+        Some(b"needle".as_slice()),
+        "the column must index into the line text"
+    );
+}
+
+#[test]
+fn multibyte_column_matches_ripgrep() {
+    let dir = tempdir().expect("tempdir");
+    // "中文needle": the two CJK characters take six bytes, so the match
+    // starts at byte offset 6 and ripgrep reports column 7.
+    fs::write(dir.path().join("cjk.txt"), "中文needle\n").expect("write");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches[0].column, 7, "column counts bytes, matching `rg --column`");
+}
+
+#[test]
+fn line_start_marks_the_start_of_the_matching_line() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("offsets.txt"), "first\nsecond needle\n").expect("write");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches[0].line_start, 6, "the second line starts after \"first\\n\"");
+    assert_eq!(
+        matches[0].byte_start - matches[0].line_start,
+        matches[0].column - 1,
+        "the file offset and the line offset must agree"
+    );
+}
+
+#[test]
+fn invalid_regex_is_reported_as_an_error() {
+    let dir = fixture();
+    let request = SearchRequest::regex("(unclosed", dir.path().to_path_buf());
+
+    assert!(search(&request).is_err(), "an invalid regex must not silently match nothing");
+}
+
+#[test]
+fn glob_matching_handles_wildcards_and_prefixes() {
+    assert!(glob_matches_path(Path::new("main.rs"), "*.rs"));
+    assert!(!glob_matches_path(Path::new("main.txt"), "*.rs"));
+    assert!(glob_matches_path(Path::new("main.rs"), "**/*.rs"));
+    assert!(glob_matches_path(Path::new("main.rs"), "main.rs"));
+    assert!(glob_matches_path(Path::new("a/b/main.rs"), "**/*.rs"));
+    assert!(!glob_matches_path(Path::new("a/b/main.txt"), "**/*.rs"));
+    assert!(glob_matches_path(Path::new("target/x/y.rs"), "**/target/**"));
+}
+
+#[test]
+fn exclude_globs_remove_matching_files() {
+    let dir = fixture();
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_exclude_glob("*.txt");
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1, "the excluded text file must not be scanned");
+    assert_eq!(matches[0].path.file_name().and_then(|name| name.to_str()), Some("a.rs"));
+}
+
+#[test]
+fn exclude_globs_match_directory_patterns_at_any_depth() {
+    let dir = tempdir().expect("tempdir");
+    fs::create_dir_all(dir.path().join("target/nested")).expect("nested directory");
+    fs::write(dir.path().join("target/nested/build.rs"), "needle\n").expect("write nested");
+    fs::write(dir.path().join("kept.rs"), "needle\n").expect("write kept");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_exclude_glob("**/target/**");
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1, "the excluded directory must not be scanned");
+    assert_eq!(matches[0].path.file_name().and_then(|name| name.to_str()), Some("kept.rs"));
+}
+
+#[test]
+fn gitignored_files_are_skipped_by_default() {
+    let dir = tempdir().expect("tempdir");
+    // The `ignore` crate only applies git rules inside a git repository,
+    // so the fixture needs the same `.git` marker the workspace fixtures use.
+    fs::create_dir(dir.path().join(".git")).expect("git marker");
+    fs::write(dir.path().join(".gitignore"), "skipped.rs\n").expect("write ignore file");
+    fs::write(dir.path().join("skipped.rs"), "needle\n").expect("write skipped");
+    fs::write(dir.path().join("kept.rs"), "needle\n").expect("write kept");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf());
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1, "the ignored file must not be scanned");
+    assert_eq!(matches[0].path.file_name().and_then(|name| name.to_str()), Some("kept.rs"));
+}
+
+#[test]
+fn ignore_files_can_be_disabled() {
+    let dir = tempdir().expect("tempdir");
+    fs::create_dir(dir.path().join(".git")).expect("git marker");
+    fs::write(dir.path().join(".gitignore"), "skipped.rs\n").expect("write ignore file");
+    fs::write(dir.path().join("skipped.rs"), "needle\n").expect("write skipped");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).without_ignore_files();
+    let matches = search(&request).expect("search runs");
+
+    assert_eq!(matches.len(), 1, "disabling ignore files scans the ignored file");
+}
+
+#[test]
+fn max_file_size_skips_large_files() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("big.txt"), "needle\n".repeat(100)).expect("write big");
+
+    let request = SearchRequest::literal("needle", dir.path().to_path_buf()).with_max_file_size(16);
+    let matches = search(&request).expect("search runs");
+
+    assert!(matches.is_empty(), "a file over the size limit must not be scanned");
+}
+
+#[test]
+fn request_defaults_to_literal_mode() {
+    let request = SearchRequest::literal("x", "/tmp");
+    assert_eq!(request.mode, MatchMode::Literal);
+}
