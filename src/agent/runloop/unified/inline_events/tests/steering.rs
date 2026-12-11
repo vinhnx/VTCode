@@ -50,9 +50,10 @@ async fn steering_events_are_passive_in_idle_loop() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
+    let mut queue_paused = false;
 
     {
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
         for event in [
             InlineEvent::Pause,
             InlineEvent::Resume,
@@ -109,9 +110,10 @@ async fn steered_input_already_delivered_is_not_queued_twice() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
+    let mut queue_paused = false;
 
     {
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
         // Simulate the UI callback handing this steer to the live channel and
         // the runtime admitting it.
         accept_steer(&ctrl_c_state, "already steered");
@@ -172,9 +174,10 @@ async fn rapid_delivered_steers_are_not_double_queued() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
+    let mut queue_paused = false;
 
     {
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
         // Both steers are delivered to the live channel before the runloop
         // drains either event — the common rapid-influx ordering.
         accept_steer(&ctrl_c_state, "steer one");
@@ -232,9 +235,10 @@ async fn rejected_steer_falls_back_to_the_inline_queue_exactly_once() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
+    let mut queue_paused = false;
 
     {
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
         let (steer, receipt) = FollowUpSteer::channel("needs fallback".to_string());
         ctrl_c_state.register_steer_receipt("needs fallback".to_string(), receipt, "needs fallback".to_string().into());
         // The runtime rejected the live handoff.
@@ -291,7 +295,8 @@ async fn steer_with_attachments_restores_full_draft_and_continues() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
     let first_attachment = ContentPart::image("first-image", "image/png");
     let second_attachment = ContentPart::image("second-image", "image/png");
@@ -365,7 +370,8 @@ async fn process_latest_queued_event_primes_newest_queue_priority() {
         QueuedInput::new("latest".into(), Some("builder".to_string())),
     ]);
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
     let action = context
         .process_event(InlineEvent::ProcessLatestQueued, &mut queue)

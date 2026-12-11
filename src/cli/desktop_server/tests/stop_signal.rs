@@ -557,7 +557,7 @@ async fn plain_cancel_preserves_queued_turns_for_auto_dispatch() {
     handle_request(&harness.context, &request).await.expect("plain cancel accepted");
     {
         let mut state = harness.context.state.lock().await;
-        assert_eq!(state.queue.len(), 1, "a plain stop keeps the queue (TUI parity)");
+        assert_eq!(state.queue.len(), 1, "a plain stop keeps the queue (desktop stop; TUI Esc pauses instead)");
         assert!(state.pop_next_queued_turn().is_none(), "the live turn still owns the slot");
         state.active_turn_id = None;
         let drained = state.pop_next_queued_turn().expect("queued batch dispatches after release");

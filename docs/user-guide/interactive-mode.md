@@ -377,7 +377,10 @@ When a task is already running, VT Code keeps the active turn alive and queues f
 - Queued inputs appear in an overlay above the composer in FIFO order (oldest on top, newest directly above the input),
   numbered `[i/n]` so dispatch order is explicit. `Shift+Left` (tmux) or `Alt+Up` pops the newest queued message back
   into the composer for editing. Up to five messages are shown, plus a `+N more queued (M total)` line when more are
-  pending. Interrupts preserve queued inputs and report the preserved count instead of clearing the queue. The queue is
+  pending. Interrupts preserve queued inputs and report the preserved count instead of clearing the queue, but the
+preserved queue pauses: it stays visible in the overlay and does not auto-dispatch until you submit a new plain-text
+message (which queues behind it, in FIFO order) or press `Ctrl+Enter` on an empty composer to run the newest entry.
+Slash commands still execute immediately without resuming it. The queue is
   capped at 256 entries: when a burst overflows it, the oldest entries drop and VT Code surfaces one coalesced warning
   naming the counts (`Queue full (cap 256): dropped N older queued input(s); kept the newest M.`) rather than discarding
   silently. Overlay updates are batched so rapid submissions never flicker or disappear mid-drain.

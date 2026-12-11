@@ -86,6 +86,10 @@ pub(in crate::agent::runloop::unified::turn) struct Setup<'a> {
     pub input_status_state: InputStatusState,
     pub dismissed_memory_cleanup_fingerprint: Option<(usize, usize)>,
     pub prefer_latest_queued_input_once: bool,
+    /// Set when an interrupt consumed a running turn with inputs queued:
+    /// the preserved queue stays visible but must not auto-dispatch until
+    /// the next user submission resumes it (see `InlineQueueState`).
+    pub queue_paused_after_interrupt: bool,
     pub queued_inputs: VecDeque<QueuedInput>,
     pub background_completion_receiver: Option<broadcast::Receiver<BackgroundCompletionEvent>>,
     pub _matrix_interrupt_guard: Option<TaskGuard>,

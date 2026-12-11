@@ -42,7 +42,8 @@ async fn open_file_in_editor_event_emits_out_of_band_request_with_path() {
     context.set_editor_open_sink(editor_sender, Arc::new(EditorOpenDispatcher::new(true)));
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
     let path = "/tmp/demo.rs".to_string();
 
     let action = context
@@ -101,7 +102,8 @@ async fn open_file_drain_skips_event_instance_forwarded_by_callback() {
     context.set_editor_open_sink(editor_sender, dispatcher.clone());
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
     let path = "/tmp/demo.rs".to_string();
 
     // Simulate the TUI event callback firing first (immediate mid-turn
@@ -161,7 +163,8 @@ async fn open_url_event_shows_guard_modal_with_deny_selected_by_default() {
         );
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         let action = context
             .process_event(InlineEvent::OpenUrl(url.clone()), &mut queue)
@@ -231,7 +234,8 @@ async fn open_http_url_guard_modal_includes_insecure_transport_warning() {
         );
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         let action = context
             .process_event(InlineEvent::OpenUrl("http://example.com/docs".to_string()), &mut queue)
@@ -297,7 +301,8 @@ async fn cancelling_url_guard_restores_previous_palette() {
         );
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         let action = context
             .process_event(InlineEvent::OpenUrl("https://example.com/docs".to_string()), &mut queue)

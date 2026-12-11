@@ -192,6 +192,12 @@ pub(crate) struct InlineQueueState<'a> {
     handle: &'a InlineHandle,
     queued_inputs: &'a mut VecDeque<QueuedInput>,
     prefer_latest_once: &'a mut bool,
+    /// Preserved-but-paused after an interrupt consumed a running turn:
+    /// entries stay in the overlay but must not auto-dispatch until a fresh
+    /// user submission resumes the queue (`resume`). Session-owned so the
+    /// pause survives the per-poll rebuild of this state, like
+    /// `prefer_latest_once`.
+    paused: &'a mut bool,
     /// When true, the TUI overlay is stale relative to `queued_inputs` and
     /// needs `flush_sync`. Deferred so a drain of N QueueSubmit events does
     /// not publish N partial snapshots that make optimistic UI entries
@@ -207,11 +213,13 @@ impl<'a> InlineQueueState<'a> {
         handle: &'a InlineHandle,
         queued_inputs: &'a mut VecDeque<QueuedInput>,
         prefer_latest_once: &'a mut bool,
+        paused: &'a mut bool,
     ) -> Self {
         Self {
             handle,
             queued_inputs,
             prefer_latest_once,
+            paused,
             sync_dirty: false,
             dropped_since_notice: 0,
         }
@@ -239,17 +247,44 @@ impl<'a> InlineQueueState<'a> {
         let result = self.queued_inputs.pop_back().map(|queued| queued.input.text);
         if result.is_some() {
             *self.prefer_latest_once = false;
+            // Editing the last preserved entry back into the composer ends
+            // the pause: nothing remains to dispatch, and a stale pause
+            // would strand the next normally-queued message.
+            if self.queued_inputs.is_empty() {
+                *self.paused = false;
+            }
         }
         self.mark_sync_dirty();
         result
     }
 
-    /// Preserve queued inputs across an interrupt: reset any one-shot
-    /// latest-promotion without dropping user-queued work. Returns the
-    /// preserved count so the interrupt notice can report it instead of
-    /// silently clearing the queue.
+    /// Whether the preserved queue is paused after an interrupt. While
+    /// paused, entries stay visible in the overlay but the driver must not
+    /// auto-dispatch them; a fresh submission resumes via [`Self::resume`].
+    pub(crate) fn is_paused(&self) -> bool {
+        *self.paused
+    }
+
+    /// Resume auto-dispatch of an interrupt-preserved queue. Called when a
+    /// fresh user submission (direct plain text or Ctrl+Enter-on-empty)
+    /// takes ownership of the next turn boundary again.
+    pub(crate) fn resume(&mut self) {
+        *self.paused = false;
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.queued_inputs.is_empty()
+    }
+
+    /// Preserve queued inputs across an interrupt and pause auto-dispatch:
+    /// reset any one-shot latest-promotion without dropping user-queued
+    /// work, and keep the entries visible-but-idle until the next user
+    /// submission resumes them. Returns the preserved count so the
+    /// interrupt notice can report it instead of silently clearing (or
+    /// silently running) the queue.
     pub(crate) fn preserve_on_interrupt(&mut self) -> usize {
         *self.prefer_latest_once = false;
+        *self.paused = !self.queued_inputs.is_empty();
         self.mark_sync_dirty();
         self.queued_inputs.len()
     }
@@ -308,7 +343,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push("first".into(), Some("duck".to_string()));
         queue.push("second".into(), Some("build".to_string()));
@@ -330,7 +366,8 @@ mod tests {
             QueuedInput::new("third".into(), Some("review".to_string())),
         ]);
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.prefer_latest_next();
 
@@ -345,7 +382,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         for text in ["first", "second", "third"] {
             queue.push(SubmittedInput::new(text, Vec::new()).batchable(), None);
@@ -363,7 +401,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push("text one".into(), Some("planner".to_string()));
         queue.push(
@@ -393,7 +432,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push(SubmittedInput::new("batch me", Vec::new()).batchable(), None);
         queue.push("plain enter one".into(), None);
@@ -420,7 +460,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push(
             SubmittedInput::new("see image", vec![vtcode_ui::tui::app::ContentPart::image("img", "image/png")]),
@@ -446,7 +487,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push(SubmittedInput::new("first", Vec::new()).batchable(), None);
         queue.push(SubmittedInput::new("second", Vec::new()).batchable(), None);
@@ -470,7 +512,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push(SubmittedInput::new("first", Vec::new()).batchable(), None);
         queue.push(SubmittedInput::new("   ", Vec::new()).batchable(), None);
@@ -488,7 +531,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         // 100 batchable items must not become one unbounded prompt.
         for i in 0..100 {
@@ -507,7 +551,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push("first".into(), Some("planner".to_string()));
         queue.push("second".into(), Some("builder".to_string()));
@@ -559,7 +604,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         let first = vtcode_ui::tui::app::ContentPart::image("first", "image/png");
         let second = vtcode_ui::tui::app::ContentPart::image("second", "image/jpeg");
@@ -576,7 +622,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         queue.push("first".into(), None);
         queue.push("second".into(), None);
@@ -584,12 +631,33 @@ mod tests {
 
         let preserved = queue.preserve_on_interrupt();
         assert_eq!(preserved, 2);
+        assert!(queue.is_paused(), "interrupt preservation pauses auto-dispatch");
 
         // Promotion reset: oldest dispatches first, not the newest.
         // FIFO order intact after interrupt preservation.
         assert_eq!(queue.take_batched_submission().map(|q| q.input.text).as_deref(), Some("first"));
         assert_eq!(queue.take_batched_submission().map(|q| q.input.text).as_deref(), Some("second"));
         assert!(queue.take_batched_submission().is_none());
+
+        queue.resume();
+        assert!(!queue.is_paused());
+    }
+
+    #[test]
+    fn edit_latest_clears_pause_when_preserved_queue_empties() {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let handle = InlineHandle::new_for_tests(tx);
+        let mut queued_inputs = VecDeque::new();
+        let mut prefer_latest_once = false;
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+
+        queue.push("only".into(), None);
+        assert_eq!(queue.preserve_on_interrupt(), 1);
+        assert!(queue.is_paused());
+
+        assert_eq!(queue.edit_latest().as_deref(), Some("only"));
+        assert!(!queue.is_paused(), "editing out the last preserved entry ends the pause");
     }
 
     #[test]
@@ -600,7 +668,8 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+        let mut queue_paused = false;
+        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
         // Rapid influx: three pushes, no intermediate overlay publishes.
         queue.push("first".into(), None);
@@ -627,9 +696,11 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
+        let mut queue_paused = false;
 
         {
-            let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+            let mut queue =
+                InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
             for index in 0..(MAX_QUEUED_INPUTS + 10) {
                 queue.push(format!("msg {index}").into(), None);
             }
@@ -678,8 +749,10 @@ mod tests {
         let handle = InlineHandle::new_for_tests(tx);
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
+        let mut queue_paused = false;
         {
-            let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+            let mut queue =
+                InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
             queue.push("only".into(), None);
             queue.flush_sync();
         }

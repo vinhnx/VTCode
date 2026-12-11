@@ -42,7 +42,17 @@ impl<'a> InlineInterruptCoordinator<'a> {
                 *notice_displayed = true;
                 return Ok(true);
             }
-        } else {
+        } else if self.state.is_cancel_handled() && !*notice_displayed && !queue.is_empty() {
+            // The stop was already consumed by the turn it cancelled
+            // (phase `ExitArmed`), so the requested-case notice above can
+            // never fire for it. Speak now: this is the only signal that
+            // the preserved queue is paused rather than dismissed, and
+            // without it the queue used to vanish from the overlay and
+            // auto-run anyway.
+            self.display_notice(renderer, handle, queue)?;
+            *notice_displayed = true;
+            return Ok(true);
+        } else if !self.state.is_cancel_handled() {
             *notice_displayed = false;
         }
 
@@ -57,7 +67,7 @@ impl<'a> InlineInterruptCoordinator<'a> {
         }
     }
 
-    fn display_notice(
+    pub(crate) fn display_notice(
         self,
         renderer: &mut AnsiRenderer,
         handle: &InlineHandle,
@@ -68,7 +78,10 @@ impl<'a> InlineInterruptCoordinator<'a> {
         if preserved > 0 {
             renderer.line(
                 MessageStyle::Info,
-                &format!("Interrupt received. Stopping task... Preserved {preserved} queued message(s)."),
+                &format!(
+                    "Interrupt received. Stopping task... Preserved {preserved} queued message(s) — paused. \
+                     Submit a new message or press Ctrl+Enter to resume."
+                ),
             )?;
         } else {
             renderer.line(MessageStyle::Info, "Interrupt received. Stopping task...")?;

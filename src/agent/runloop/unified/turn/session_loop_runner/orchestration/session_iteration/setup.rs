@@ -509,6 +509,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     let input_status_state = InputStatusState::default();
     let dismissed_memory_cleanup_fingerprint: Option<(usize, usize)> = None;
     let prefer_latest_queued_input_once = false;
+    let queue_paused_after_interrupt = false;
     if resume_ref.is_some() && tool_registry.is_planning_active() {
         plan_session.mark_explicit_plan_request();
     }
@@ -774,6 +775,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         input_status_state,
         dismissed_memory_cleanup_fingerprint,
         prefer_latest_queued_input_once,
+        queue_paused_after_interrupt,
         queued_inputs,
         background_completion_receiver,
         _matrix_interrupt_guard,

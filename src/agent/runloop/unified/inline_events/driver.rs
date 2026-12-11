@@ -107,6 +107,7 @@ impl<'a> InlineEventLoop<'a> {
             ctrl_c_notice_displayed,
             queued_inputs,
             prefer_latest_queued_input_once,
+            queue_paused_after_interrupt,
             model_picker_state,
             palette_state,
             config,
@@ -139,7 +140,12 @@ impl<'a> InlineEventLoop<'a> {
             handle,
             interrupts,
             ctrl_c_notice_displayed,
-            queue: InlineQueueState::new(handle, queued_inputs, prefer_latest_queued_input_once),
+            queue: InlineQueueState::new(
+                handle,
+                queued_inputs,
+                prefer_latest_queued_input_once,
+                queue_paused_after_interrupt,
+            ),
             model_picker_state,
             palette_state,
             config,
@@ -169,6 +175,13 @@ impl<'a> InlineEventLoop<'a> {
     }
 
     async fn poll(mut self, session: &mut InlineSession, ctrl_c_notify: &Arc<Notify>) -> Result<InlineLoopAction> {
+        // Capture a consumed/pending stop before the drain: queued during
+        // the turn, `QueueSubmit` events only reach the authoritative
+        // queue in this drain (and their processing clears the stop
+        // phase), so a post-drain check of the phase alone would miss
+        // exactly the interrupt-preserved queue it must pause.
+        let stop_pending_at_start = self.ctrl_c_state.is_cancel_requested() || self.ctrl_c_state.is_cancel_handled();
+        let queue_paused_at_start = self.queue.is_paused();
         if let Some(action) = self.ensure_interrupt_notice()? {
             return Ok(action);
         }
@@ -217,8 +230,24 @@ impl<'a> InlineEventLoop<'a> {
         // intermediate partial lists cannot wipe optimistic UI entries that
         // are still sitting in the event channel.
         self.queue.flush_sync();
+        // A stop consumed by the turn that just ended preserves whatever
+        // the drain folded into the queue — paused, with the notice shown
+        // once — instead of letting it auto-dispatch below. Skipped when
+        // the queue was already paused at poll start: it either stays
+        // paused (notice already shown) or a resume trigger in this drain
+        // legitimately unpaused it.
+        let pause_preserved =
+            stop_pending_at_start && !queue_paused_at_start && !self.queue.is_empty() && !*self.ctrl_c_notice_displayed;
+        if pause_preserved {
+            self.interrupts.display_notice(self.renderer, self.handle, &mut self.queue)?;
+            *self.ctrl_c_notice_displayed = true;
+            self.queue.flush_sync();
+        }
         if let Some(err) = drain_error {
             return Err(err);
+        }
+        if pause_preserved {
+            return Ok(InlineLoopAction::Continue);
         }
 
         if let Some(action) = self.take_queued_submission() {
@@ -358,7 +387,11 @@ impl<'a> InlineEventLoop<'a> {
     }
 
     fn take_queued_submission(&mut self) -> Option<InlineLoopAction> {
-        if self.ctrl_c_state.is_cancel_requested()
+        // A queue preserved across an interrupt stays paused (visible in
+        // the overlay, never auto-dispatched) until a fresh submission
+        // resumes it in `process_event`.
+        if self.queue.is_paused()
+            || self.ctrl_c_state.is_cancel_requested()
             || self.ctrl_c_state.is_cancel_handled()
             || self.ctrl_c_state.is_exit_requested()
         {
@@ -408,6 +441,7 @@ pub(crate) struct InlineEventLoopResources<'a> {
     pub ctrl_c_notice_displayed: &'a mut bool,
     pub queued_inputs: &'a mut VecDeque<QueuedInput>,
     pub prefer_latest_queued_input_once: &'a mut bool,
+    pub queue_paused_after_interrupt: &'a mut bool,
     pub model_picker_state: &'a mut Option<ModelPickerState>,
     pub palette_state: &'a mut Option<ActivePalette>,
     pub config: &'a mut CoreAgentConfig,
@@ -624,6 +658,7 @@ mod tests {
         let mut ctrl_c_notice_displayed = false;
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_queued_input_once = false;
+        let mut queue_paused_after_interrupt = false;
         let mut model_picker_state = None;
         let mut palette_state = None;
         let mut config = runtime_config();
@@ -644,6 +679,7 @@ mod tests {
             ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
             queued_inputs: &mut queued_inputs,
             prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
+            queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
             model_picker_state: &mut model_picker_state,
             palette_state: &mut palette_state,
             config: &mut config,
@@ -700,6 +736,7 @@ mod tests {
         let mut ctrl_c_notice_displayed = false;
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_queued_input_once = false;
+        let mut queue_paused_after_interrupt = false;
         let mut model_picker_state = None;
         let mut palette_state = None;
         let mut config = runtime_config();
@@ -720,6 +757,7 @@ mod tests {
             ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
             queued_inputs: &mut queued_inputs,
             prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
+            queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
             model_picker_state: &mut model_picker_state,
             palette_state: &mut palette_state,
             config: &mut config,

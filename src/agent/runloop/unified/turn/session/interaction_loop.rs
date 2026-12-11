@@ -174,6 +174,7 @@ pub(crate) struct InteractionState<'a> {
     pub dismissed_memory_cleanup_fingerprint: &'a mut Option<(usize, usize)>,
     pub queued_inputs: &'a mut VecDeque<QueuedInput>,
     pub prefer_latest_queued_input_once: &'a mut bool,
+    pub queue_paused_after_interrupt: &'a mut bool,
     pub model_picker_state: &'a mut Option<ModelPickerState>,
     pub palette_state: &'a mut Option<ActivePalette>,
     pub last_known_mcp_tools: &'a mut Vec<String>,

@@ -40,7 +40,8 @@ async fn plan_confirmation_events_map_to_expected_actions() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
     let execute = context
         .process_event(
@@ -137,7 +138,8 @@ async fn single_ctrl_c_returns_continue_from_tui() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
     // Only the idle loop drains channel events, so an interrupt it sees has
     // no turn in flight: it is settled (handled), never left pending.
@@ -190,7 +192,8 @@ async fn repeated_tui_interrupts_only_cancel_the_current_turn() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
     let first_action = context
         .process_event(InlineEvent::Interrupt, &mut queue)
@@ -252,7 +255,8 @@ async fn stale_interrupt_echo_does_not_cancel_the_next_submission() {
     );
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once);
+    let mut queue_paused = false;
+    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
 
     // Send-time callback latches; the running turn consumes the stop.
     ctrl_c_state.request_local_cancel();

@@ -8,10 +8,17 @@ use crate::agent::runloop::unified::stop_requests::{await_with_stop, request_loc
 use std::time::Duration;
 use vtcode_ui::tui::app::{InlineHeaderContext, InlineSession};
 
-/// Queue `events` exactly as the TUI would (the send-time callback latches an
-/// `Interrupt` before the event is enqueued), then poll the idle loop once.
-async fn poll_buffered(events: Vec<InlineEvent>, ctrl_c_state: &Arc<CtrlCState>) -> InlineLoopAction {
-    let (command_tx, _command_rx) = tokio::sync::mpsc::unbounded_channel();
+/// Poll the idle loop once with the given buffered events, pre-seeded queue,
+/// notice latch, and pause flag. Returns the action plus the post-poll queue
+/// texts, pause flag, and last published overlay snapshot.
+async fn poll_buffered_ex(
+    events: Vec<InlineEvent>,
+    ctrl_c_state: &Arc<CtrlCState>,
+    initial_queue: &[&str],
+    notice_displayed: bool,
+    queue_paused: bool,
+) -> (InlineLoopAction, Vec<String>, bool, Option<Vec<String>>) {
+    let (command_tx, mut command_rx) = tokio::sync::mpsc::unbounded_channel();
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel::<InlineEvent>();
     let ctrl_c_notify = Arc::new(Notify::new());
     for event in events {
@@ -28,10 +35,13 @@ async fn poll_buffered(events: Vec<InlineEvent>, ctrl_c_state: &Arc<CtrlCState>)
     };
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
     let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    // The notice already showed for any pending stop, so this poll drains.
-    let mut ctrl_c_notice_displayed = true;
-    let mut queued_inputs = VecDeque::new();
+    let mut ctrl_c_notice_displayed = notice_displayed;
+    let mut queued_inputs: VecDeque<QueuedInput> = initial_queue
+        .iter()
+        .map(|text| QueuedInput::new((*text).into(), None))
+        .collect();
     let mut prefer_latest_queued_input_once = false;
+    let mut queue_paused_after_interrupt = queue_paused;
     let mut model_picker_state = None;
     let mut palette_state = None;
     let mut config = runtime_config();
@@ -49,6 +59,7 @@ async fn poll_buffered(events: Vec<InlineEvent>, ctrl_c_state: &Arc<CtrlCState>)
         ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
         queued_inputs: &mut queued_inputs,
         prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
+        queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
         model_picker_state: &mut model_picker_state,
         palette_state: &mut palette_state,
         config: &mut config,
@@ -79,7 +90,21 @@ async fn poll_buffered(events: Vec<InlineEvent>, ctrl_c_state: &Arc<CtrlCState>)
         .await
         .expect("poll should succeed");
     drop(event_tx);
-    action
+    let mut overlay = None;
+    while let Ok(command) = command_rx.try_recv() {
+        if let InlineCommand::SetQueuedInputs { entries } = command {
+            overlay = Some(entries);
+        }
+    }
+    let queued_texts = queued_inputs.iter().map(|queued| queued.input.text.clone()).collect();
+    (action, queued_texts, queue_paused_after_interrupt, overlay)
+}
+
+/// Queue `events` exactly as the TUI would (the send-time callback latches an
+/// `Interrupt` before the event is enqueued), then poll the idle loop once.
+/// The notice already showed for any pending stop, so this poll drains.
+async fn poll_buffered(events: Vec<InlineEvent>, ctrl_c_state: &Arc<CtrlCState>) -> InlineLoopAction {
+    poll_buffered_ex(events, ctrl_c_state, &[], true, false).await.0
 }
 
 async fn turn_prep_admits(ctrl_c_state: &CtrlCState) -> bool {
@@ -123,4 +148,109 @@ async fn idle_overlay_interrupt_is_settled_at_the_command_boundary() {
     ctrl_c_state.mark_cancel_handled();
     assert!(turn_prep_admits(&ctrl_c_state).await);
     assert!(!ctrl_c_state.is_exit_requested());
+}
+
+/// Regression for the Esc-during-turn queue vanish: the turn consumes the
+/// stop (`ExitArmed`) before the idle loop polls, so the requested-case
+/// notice could never fire and the preserved queue silently auto-ran.
+#[tokio::test]
+async fn handled_cancel_with_queued_input_pauses_and_publishes_overlay() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, overlay) =
+        poll_buffered_ex(vec![], &ctrl_c_state, &["queued prompt"], false, false).await;
+    assert!(matches!(action, InlineLoopAction::Continue));
+    assert_eq!(queued, ["queued prompt"], "preserved queue stays intact");
+    assert!(paused, "interrupt with a queue pauses auto-dispatch");
+    assert_eq!(
+        overlay,
+        Some(vec!["queued prompt".to_string()]),
+        "overlay must keep showing the preserved queue, not publish an empty dismissal"
+    );
+}
+
+/// The dominant reported path: the follow-up was queued *during* the
+/// running turn, so at poll start it still sits in the event channel and
+/// the authoritative queue is empty. The drain folds it in (clearing the
+/// stop phase); the pause must still engage instead of auto-dispatching.
+#[tokio::test]
+async fn queue_submit_drained_after_cancel_pauses_instead_of_dispatching() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, overlay) =
+        poll_buffered_ex(vec![InlineEvent::QueueSubmit("queued prompt".into())], &ctrl_c_state, &[], false, false)
+            .await;
+    assert!(matches!(action, InlineLoopAction::Continue));
+    assert_eq!(queued, ["queued prompt"], "drained queue submission is preserved");
+    assert!(paused, "interrupt-preserved queue pauses instead of auto-dispatching");
+    assert_eq!(overlay, Some(vec!["queued prompt".to_string()]));
+}
+
+#[tokio::test]
+async fn paused_queue_does_not_auto_dispatch() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, _overlay) =
+        poll_buffered_ex(vec![], &ctrl_c_state, &["queued prompt"], true, true).await;
+    assert!(matches!(action, InlineLoopAction::Continue));
+    assert_eq!(queued, ["queued prompt"]);
+    assert!(paused);
+}
+
+#[tokio::test]
+async fn process_latest_queued_resumes_paused_queue() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, _overlay) =
+        poll_buffered_ex(vec![InlineEvent::ProcessLatestQueued], &ctrl_c_state, &["first", "second"], true, true).await;
+    assert!(
+        matches!(action, InlineLoopAction::SubmitQueued(ref q) if q.input.text == "second"),
+        "Ctrl+Enter-on-empty promotes the newest preserved entry"
+    );
+    assert_eq!(queued, ["first"]);
+    assert!(!paused);
+}
+
+#[tokio::test]
+async fn plain_submit_resumes_paused_queue_behind_preserved_fifo() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, _overlay) =
+        poll_buffered_ex(vec![InlineEvent::Submit("later".into())], &ctrl_c_state, &["earlier"], true, true).await;
+    assert!(
+        matches!(action, InlineLoopAction::SubmitQueued(ref q) if q.input.text == "earlier"),
+        "preserved FIFO head dispatches before the resuming text"
+    );
+    assert_eq!(queued, ["later"], "resuming text queues behind the preserved entries");
+    assert!(!paused);
+}
+
+#[tokio::test]
+async fn slash_submit_does_not_resume_paused_queue() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, _overlay) =
+        poll_buffered_ex(vec![InlineEvent::Submit("/clear".into())], &ctrl_c_state, &["earlier"], true, true).await;
+    assert!(matches!(action, InlineLoopAction::Submit(input) if input.text == "/clear"));
+    assert_eq!(queued, ["earlier"]);
+    assert!(paused, "immediate slash commands leave the pause untouched");
+}
+
+#[tokio::test]
+async fn queue_submit_while_paused_stays_paused() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    ctrl_c_state.request_local_cancel();
+    ctrl_c_state.mark_cancel_handled();
+    let (action, queued, paused, _overlay) =
+        poll_buffered_ex(vec![InlineEvent::QueueSubmit("another".into())], &ctrl_c_state, &["earlier"], true, true)
+            .await;
+    assert!(matches!(action, InlineLoopAction::Continue));
+    assert_eq!(queued, ["earlier", "another"]);
+    assert!(paused);
 }

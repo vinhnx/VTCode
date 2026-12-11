@@ -131,15 +131,63 @@ impl<'a> InlineEventContext<'a> {
         queue: &mut InlineQueueState<'_>,
     ) -> Result<InlineLoopAction> {
         let action = match event {
-            InlineEvent::Submit(text) => self.submit_to_focused_exec_session(text).await?,
-            InlineEvent::WebmcpSubmit(text) => self.input_processor().submit_prompt(text),
+            InlineEvent::Submit(text) => {
+                let action = self.submit_to_focused_exec_session(text).await?;
+                // A fresh plain-text submission resumes a queue preserved
+                // across an interrupt: it joins the back of the FIFO, so
+                // the preserved messages dispatch first instead of the new
+                // text jumping (or silently replacing) them. Slash submits
+                // stay immediate commands and leave the pause untouched.
+                match action {
+                    InlineLoopAction::Submit(input) if queue.is_paused() => {
+                        if queue.is_empty() || input.is_empty() {
+                            queue.resume();
+                            InlineLoopAction::Submit(input)
+                        } else if input.text.trim_start().starts_with('/') {
+                            // Immediate commands (e.g. `/clear`, `/model`)
+                            // do not resume the preserved queue.
+                            InlineLoopAction::Submit(input)
+                        } else {
+                            queue.resume();
+                            let primary_agent = self.modal.active_primary_agent_name();
+                            queue.push(input, primary_agent);
+                            InlineLoopAction::Continue
+                        }
+                    }
+                    other => other,
+                }
+            }
+            InlineEvent::WebmcpSubmit(text) => {
+                // Like `Submit` above, except prompt semantics keep even
+                // slash-prefixed text as a conversational prompt, so it
+                // always queues behind a paused preserved queue.
+                let action = self.input_processor().submit_prompt(text);
+                match action {
+                    InlineLoopAction::SubmitPrompt(input) if queue.is_paused() && !input.is_empty() => {
+                        queue.resume();
+                        if queue.is_empty() {
+                            InlineLoopAction::SubmitPrompt(input)
+                        } else {
+                            let primary_agent = self.modal.active_primary_agent_name();
+                            queue.push(input, primary_agent);
+                            InlineLoopAction::Continue
+                        }
+                    }
+                    other => other,
+                }
+            }
             InlineEvent::QueueSubmit(text) => {
                 let primary_agent = self.modal.active_primary_agent_name();
                 self.input_processor().queue_submit(text, queue, primary_agent)
             }
             InlineEvent::ProcessLatestQueued => {
+                // Ctrl+Enter on an empty composer is an explicit resume:
+                // clear the handled stop and the interrupt pause so the
+                // latest-promotion below can actually dispatch.
+                self.ctrl_c_state.reset_handled_cancel();
                 self.state.reset_interrupt_state();
                 queue.prefer_latest_next();
+                queue.resume();
                 InlineLoopAction::Continue
             }
             InlineEvent::Steer(input) => {
