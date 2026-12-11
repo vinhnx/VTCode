@@ -155,10 +155,12 @@ async fn handle_session_language_command(
     };
     match command? {
         SessionLanguageCommand::CreateOneShotPrompt { prompt, run_at } => {
-            let summary = ctx
-                .tool_registry
-                .create_session_prompt_task(None, prompt, ScheduleSpec::one_shot(run_at), Utc::now())
-                .await?;
+            let summary = ctx.tool_registry.create_session_prompt_task(
+                None,
+                prompt,
+                ScheduleSpec::one_shot(run_at),
+                Utc::now(),
+            )?;
             ctx.renderer.line(
                 MessageStyle::Info,
                 &format!(
@@ -171,7 +173,7 @@ async fn handle_session_language_command(
             Ok(Some(CommandProcessingResult::ContinueLoop))
         }
         SessionLanguageCommand::ListTasks => {
-            let tasks = ctx.tool_registry.list_session_tasks().await;
+            let tasks = ctx.tool_registry.list_session_tasks();
             if tasks.is_empty() {
                 ctx.renderer.line(MessageStyle::Info, "No session scheduled tasks.")?;
                 return Ok(Some(CommandProcessingResult::ContinueLoop));
@@ -190,7 +192,7 @@ async fn handle_session_language_command(
             Ok(Some(CommandProcessingResult::ContinueLoop))
         }
         SessionLanguageCommand::CancelTask { query } => {
-            let Some(task) = ctx.tool_registry.delete_session_task(&query).await else {
+            let Some(task) = ctx.tool_registry.delete_session_task(&query) else {
                 return Ok(None);
             };
             ctx.renderer

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use async_stream::stream;
 use async_trait::async_trait;
-use tokio::sync::Mutex;
+use parking_lot::Mutex;
 use vtcode_config::auth::CopilotAuthConfig;
 use vtcode_config::constants::models::copilot as copilot_models;
 use vtcode_config::models::supported_models_for_provider;
@@ -86,7 +86,7 @@ impl CopilotProvider {
                 .map_err(map_copilot_error)?,
         );
 
-        let mut client = self.client.lock().await;
+        let mut client = self.client.lock();
         if let Some(existing) = client.as_ref()
             && existing.raw_model.as_deref() == model.raw_model.as_deref()
             && existing.tool_signature == tool_signature
@@ -102,7 +102,7 @@ impl CopilotProvider {
     }
 
     async fn cached_client(&self, model: &ResolvedCopilotModel, tool_signature: &str) -> Option<Arc<CopilotAcpClient>> {
-        let client = self.client.lock().await;
+        let client = self.client.lock();
         client
             .as_ref()
             .filter(|cached| {

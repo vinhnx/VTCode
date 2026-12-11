@@ -278,7 +278,7 @@ impl ToolRegistry {
             subagent_controller: Arc::new(RwLock::new(None)),
             matrix_worker: Arc::new(parking_lot::RwLock::new(None)),
             matrix_coordinator: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            session_scheduler: Arc::new(tokio::sync::Mutex::new(crate::scheduler::SessionScheduler::new())),
+            session_scheduler: Arc::new(Mutex::new(crate::scheduler::SessionScheduler::new())),
             session_model_tools: Arc::new(RwLock::new(None)),
             self_ref: Arc::new(RwLock::new(None)),
         };

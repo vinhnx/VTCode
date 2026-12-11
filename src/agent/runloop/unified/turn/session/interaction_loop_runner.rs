@@ -435,7 +435,7 @@ pub(super) async fn run_interaction_loop_impl(
             && state.queued_inputs.is_empty()
             && last_input_activity_at.elapsed() >= SCHEDULED_PROMPT_INACTIVITY_GRACE
         {
-            let due = ctx.tool_registry.collect_due_session_prompts(chrono::Utc::now()).await?;
+            let due = ctx.tool_registry.collect_due_session_prompts(chrono::Utc::now())?;
             for task in due {
                 state
                     .queued_inputs

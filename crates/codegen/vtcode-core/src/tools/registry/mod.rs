@@ -238,7 +238,7 @@ pub struct ToolRegistry {
     matrix_worker: Arc<parking_lot::RwLock<Option<crate::subagents::matrix::MatrixWorkerContext>>>,
     matrix_coordinator: Arc<std::sync::atomic::AtomicBool>,
     /// Session-scoped scheduled prompts for interactive loops and cron tools.
-    session_scheduler: Arc<tokio::sync::Mutex<crate::scheduler::SessionScheduler>>,
+    session_scheduler: Arc<Mutex<crate::scheduler::SessionScheduler>>,
     /// Live model-facing tool definitions attached by the runloop.
     session_model_tools: Arc<RwLock<Option<SessionModelTools>>>,
     /// Weak self-reference used by the code executor's built-in tool bridge.
