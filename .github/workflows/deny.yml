@@ -58,7 +58,7 @@ jobs:
       # --locked keeps cargo-deny from re-resolving Cargo.lock during graph
       # generation, so the audit always reflects the committed lockfile.
       - name: Run cargo-deny
-        uses: EmbarkStudios/cargo-deny-action@v2.1.3
+        uses: EmbarkStudios/cargo-deny-action@v2.1.5
         with:
           command: check
           arguments: --locked
@@ -79,14 +79,14 @@ jobs:
           toolchain: 1.100.1
 
       - name: Install cargo-vet
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.13
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
           tool: cargo-vet@0.10.3
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.13
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.

@@ -118,7 +118,7 @@ jobs:
       # artifacts stay scannable with `cargo audit bin`, trivy, grype, and
       # osv-scanner. Inert data section: no runtime overhead.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.13
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
@@ -297,7 +297,7 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Install Cross
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.13
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
@@ -458,7 +458,7 @@ jobs:
       # artifacts stay scannable with `cargo audit bin`, trivy, grype, and
       # osv-scanner. Inert data section: no runtime overhead.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.13
         with:
           # Pinned like the Linux job: unpinned tools resolve to latest at CI time.
           tool: cargo-auditable@0.7.7
