@@ -210,6 +210,10 @@ impl Session {
     /// mutation. Returns `None` data when following the bottom (anchor
     /// capture itself yields `None`), so followers keep tracking the tail.
     pub(super) fn pin_scroll_anchor(&mut self) -> PinnedScrollAnchor {
+        // `transcript_scroll_anchor` ensures metrics when it captures,
+        // but returns `None` without ensuring at width 0 / offset 0;
+        // ensure explicitly so `previous_max_offset` is never stale.
+        self.ensure_scroll_metrics();
         PinnedScrollAnchor {
             anchor: self.transcript_scroll_anchor(),
             evicted_before: self.evicted_message_count,
@@ -230,17 +234,14 @@ impl Session {
         };
         let evicted = self.evicted_message_count.saturating_sub(pinned.evicted_before);
         let shifted = anchor.shifted_after_eviction(evicted);
-        // `restore_transcript_scroll_anchor` is a no-op when the anchor's
-        // message no longer exists (its line was evicted/cleared during the
-        // mutation) or at width 0. Preserve the reader's scrolled state in
-        // that case instead of letting the `sync_follow_state` below flip
-        // `user_scrolled` to false at offset 0 and silently re-pin to the
-        // live tail on the next append.
-        let was_scrolled = self.user_scrolled;
-        let offset_before_restore = self.scroll_manager.offset();
+        // When the anchor cannot be restored (width 0 pre-layout, or its
+        // message was cleared during the mutation), leave the offset
+        // untouched: `user_scrolled` stays derived from it via
+        // `sync_follow_state`, so the reader is never silently re-pinned
+        // to the live tail. Still feed the "N new" hint below.
         self.restore_transcript_scroll_anchor(Some(shifted));
-        if self.scroll_manager.offset() == offset_before_restore && was_scrolled {
-            self.user_scrolled = true;
+        if self.scroll_manager.offset() == 0 {
+            self.pending_new_messages = 0;
             return;
         }
         let new_max_offset = self.scroll_manager.max_offset();

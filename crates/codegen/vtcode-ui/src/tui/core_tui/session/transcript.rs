@@ -228,10 +228,7 @@ impl Session {
     /// Returns `true` when the offset was actually re-pinned. `false`
     /// when there is nothing to restore against (no anchor, width 0
     /// pre-layout, or the anchored message no longer exists).
-    pub(super) fn restore_transcript_scroll_anchor(
-        &mut self,
-        anchor: Option<TranscriptScrollAnchor>,
-    ) -> bool {
+    pub(super) fn restore_transcript_scroll_anchor(&mut self, anchor: Option<TranscriptScrollAnchor>) -> bool {
         let Some(anchor) = anchor else {
             return false;
         };

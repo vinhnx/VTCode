@@ -162,3 +162,35 @@ fn scroll_anchor_eviction_preserves_exact_view_when_scrolled_up() {
     let after = visible_transcript(&mut session);
     assert_eq!(before, after, "front eviction must not move a scrolled-up reader's exact view");
 }
+
+/// When the anchored line itself is evicted, the view clamps to the first
+/// surviving line and follow state stays derived from the offset (no
+/// stale `user_scrolled` at offset 0, no silent re-pin to the tail).
+#[test]
+fn scroll_anchor_evicted_anchor_clamps_to_first_surviving_line() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    for index in 0..ui::TUI_TRANSCRIPT_MAX_MSGS {
+        session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line-{index}"))]);
+    }
+    let _ = visible_transcript(&mut session);
+    // Scroll all the way to the top: anchor sits on line-0, which the next
+    // eviction batch removes.
+    session.scroll_to_top();
+    let at_top = visible_transcript(&mut session);
+    assert!(at_top.iter().any(|row| row.trim() == "line-0"), "precondition: viewing line-0, got: {at_top:?}");
+
+    session.push_line(InlineMessageKind::Agent, vec![make_segment("triggers eviction")]);
+
+    assert!(session.evicted_message_count > 0, "precondition: eviction ran");
+    let after = visible_transcript(&mut session);
+    let first_surviving = format!("line-{}", session.evicted_message_count);
+    assert!(
+        after.iter().any(|row| row.trim() == first_surviving),
+        "evicted anchor must clamp to first surviving line {first_surviving}, got: {after:?}"
+    );
+    assert_eq!(
+        session.user_scrolled,
+        session.scroll_manager.offset() != 0,
+        "user_scrolled must stay derived from offset"
+    );
+}
