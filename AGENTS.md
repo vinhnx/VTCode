@@ -16,7 +16,7 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 - Conventional Commits (`type(scope): subject`; checked by `scripts/check_commit_msg.py` in CI).
 - 4-space indentation, `snake_case` fns, `PascalCase` types, `anyhow::Result<T>` + `.with_context()`. See [Rust style adoption matrix](docs/development/rust-style-guide.md) for borrows, `must_use`, API conventions.
 - CI sets `RUSTFLAGS: "-D warnings"` and uses `--locked`. Match locally with `cargo check --locked`.
-- Keep changes surgical: know which files the increment owns, preserve APIs/unrelated work, stage reviewed paths, check each scoped commit's staged diff.
+- Keep changes surgical: know which files the increment owns. Files dirty from another session are user-owned; do not edit or stage them unless named.
 - Hard ceiling: no tracked text file over 1000 lines (`python3 scripts/check_file_length.py --mode enforce`); generated/vendored outliers go in `scripts/file_length_allowlist.txt` (never first-party without a split plan). Rust: src warn 500/enforce 800, tests 1000; caps ratchet down only.
 - Prefer direct single-agent execution; no orchestrator/worker topologies (forced delegation burns usage limits). Delegate only for independent/parallel work or context isolation.
 - **Typed identity strings**: closed sets and two-way contracts (tool names, wire types, statuses, keystrokes, deeplink verbs, config keys) use the owning enum/const table; single-use grammars stay inline. See [string conventions](docs/development/string-conventions.md).
