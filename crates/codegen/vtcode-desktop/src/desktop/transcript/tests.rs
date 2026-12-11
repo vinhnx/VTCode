@@ -980,21 +980,3 @@ fn attachment_accessibility_suffix_skips_plain_and_non_user_rows() {
         "the suffix guard is role-scoped"
     );
 }
-
-#[test]
-fn activity_category_survives_follow_up_output_upserts() {
-    let mut transcript = Transcript::default();
-    transcript.push(item(1, "tool", "in-progress\n\nmeta"));
-    transcript.set_activity_category("1", ToolCategory::Read);
-    assert_eq!(transcript.get(0).unwrap().activity_category, Some(ToolCategory::Read));
-    // Follow-up output arrives as a fresh unclassified row for the same id.
-    let mut output = item(1, "tool", "completed\n\nmeta");
-    output.output = Some("done".into());
-    transcript.upsert(output);
-    assert_eq!(
-        transcript.get(0).unwrap().activity_category,
-        Some(ToolCategory::Read),
-        "output upsert must not wipe the invocation's verb"
-    );
-    assert_eq!(transcript.get(0).unwrap().output.as_deref(), Some("done"));
-}

@@ -5,8 +5,9 @@ use super::*;
 #[test]
 fn streaming_updates_keep_open_command_and_output_disclosures() {
     let mut transcript = Transcript::default();
-    transcript.push(item(1, "tool", "running"));
-    transcript.set_command("1", "echo one\necho two\necho three\necho four");
+    let mut first = item(1, "tool", "running");
+    first.command = Some("echo one\necho two\necho three\necho four".into());
+    transcript.push(first);
     transcript.toggle_tool("1");
     transcript.toggle_tool_command("1");
     transcript.toggle_tool_output("1");
@@ -29,16 +30,22 @@ fn delayed_command_remeasures_an_already_open_row() {
     transcript.toggle_tool("1");
     let _initial_layout = transcript.take_layout_changes();
 
-    transcript.set_command("1", "command");
+    let mut with_command = item(1, "tool", "running");
+    with_command.command = Some("command".into());
+    transcript.upsert(with_command);
 
     assert!(transcript.take_layout_changes().iter().any(|change| {
         matches!(change, super::super::TranscriptLayoutChange::RemeasureItems(range) if *range == (0..1))
     }));
-    transcript.set_command("1", "command");
+    let mut same_command = item(1, "tool", "running");
+    same_command.command = Some("command".into());
+    transcript.upsert(same_command);
     assert!(transcript.take_layout_changes().is_empty(), "unchanged commands do not remeasure");
     transcript.toggle_tool("1");
     let _collapse_layout = transcript.take_layout_changes();
-    transcript.set_command("1", "another command");
+    let mut another_command = item(1, "tool", "running");
+    another_command.command = Some("another command".into());
+    transcript.upsert(another_command);
     assert!(transcript.take_layout_changes().is_empty(), "collapsed rows need no remeasurement");
 }
 
@@ -225,4 +232,140 @@ fn removing_turn_anchor_repartitions_and_remeasures_the_whole_run() {
     assert!(transcript.take_layout_changes().iter().any(|change| {
         matches!(change, super::super::TranscriptLayoutChange::RemeasureItems(range) if *range == (0..3))
     }));
+}
+
+/// Command row stamped the way live/historical projection stamps it before push.
+fn run_item(id: usize, text: &str) -> TranscriptItem {
+    let mut row = item(id, "tool", text);
+    row.activity_category = Some(ToolCategory::Run);
+    row.command = Some("cargo check".into());
+    row
+}
+
+fn read_item(id: usize, text: &str) -> TranscriptItem {
+    let mut row = item(id, "tool", text);
+    row.activity_category = Some(ToolCategory::Read);
+    row
+}
+
+#[test]
+fn singleton_command_row_is_grouped_from_birth() {
+    let mut transcript = Transcript::default();
+    transcript.push(run_item(1, "running"));
+
+    let head = transcript.get(0).unwrap();
+    assert!(head.activity_grouped, "a lone command row starts in group form");
+    assert!(head.activity_group_head, "a lone command row owns its group header");
+    assert!(!head.activity_expanded, "grouped-from-birth starts collapsed");
+    assert_eq!(transcript.activity_group(0), Some(0..1));
+    assert_eq!(head.activity_group_summary, super::super::ActivityGroupSummary { total: 1, running: 1, failed: 0 });
+}
+
+#[test]
+fn singleton_non_command_row_stays_standalone() {
+    let mut transcript = Transcript::default();
+    transcript.push(read_item(1, "running"));
+
+    assert!(!transcript.get(0).unwrap().activity_grouped, "a lone read keeps its standalone row");
+    assert_eq!(transcript.activity_group(0), None);
+}
+
+#[test]
+fn command_group_grows_without_revealing_or_hiding_a_head_flip() {
+    let mut transcript = Transcript::default();
+    transcript.push(run_item(1, "completed"));
+    transcript.push(read_item(2, "running"));
+
+    assert_eq!(transcript.activity_group(0), Some(0..2));
+    assert_eq!(
+        transcript.get(0).unwrap().activity_group_summary,
+        super::super::ActivityGroupSummary { total: 2, running: 1, failed: 0 }
+    );
+    assert!(!transcript.get(0).unwrap().activity_expanded);
+    assert!(!transcript.get(1).unwrap().activity_expanded);
+}
+
+#[test]
+fn removal_to_singleton_keeps_command_grouped_but_releases_reads() {
+    let mut commands = Transcript::default();
+    commands.push(run_item(1, "completed"));
+    commands.push(read_item(2, "completed"));
+    commands.remove("2");
+    assert_eq!(commands.activity_group(0), Some(0..1), "the surviving command stays grouped");
+    assert!(commands.get(0).unwrap().activity_group_head);
+
+    let mut reads = Transcript::default();
+    reads.push(read_item(1, "completed"));
+    reads.push(run_item(2, "completed"));
+    reads.remove("2");
+    assert_eq!(reads.activity_group(0), None, "the surviving read returns to a standalone row");
+    assert!(!reads.get(0).unwrap().activity_grouped);
+}
+
+#[test]
+fn reader_opened_singleton_command_stays_visible_when_group_forms() {
+    let mut transcript = Transcript::default();
+    transcript.push(run_item(1, "running"));
+    transcript.toggle_tool("1");
+    let _layout = transcript.take_layout_changes();
+
+    transcript.push(read_item(2, "running"));
+    assert_eq!(transcript.activity_group(0), Some(0..2));
+    assert!(
+        transcript.get(0).unwrap().activity_expanded,
+        "a command the reader opened remains visible when its group forms"
+    );
+
+    // A rebuild (removal elsewhere) must not collapse it either.
+    transcript.remove("2");
+    assert_eq!(transcript.activity_group(0), Some(0..1));
+    assert!(transcript.get(0).unwrap().activity_expanded, "rebuild preserves the reader's disclosure");
+    assert!(transcript.get(0).unwrap().expanded, "the row's own disclosure also survives");
+}
+
+#[test]
+fn activity_category_survives_follow_up_output_upserts() {
+    let mut transcript = Transcript::default();
+    let mut first = item(1, "tool", "in-progress\n\nmeta");
+    first.activity_category = Some(ToolCategory::Read);
+    transcript.push(first);
+    assert_eq!(transcript.get(0).unwrap().activity_category, Some(ToolCategory::Read));
+    // Follow-up output arrives as a fresh unclassified row for the same id.
+    let mut output = item(1, "tool", "completed\n\nmeta");
+    output.output = Some("done".into());
+    transcript.upsert(output);
+    assert_eq!(
+        transcript.get(0).unwrap().activity_category,
+        Some(ToolCategory::Read),
+        "output upsert must not wipe the invocation's verb"
+    );
+    assert_eq!(transcript.get(0).unwrap().output.as_deref(), Some("done"));
+}
+
+#[test]
+fn late_command_identity_groups_a_previously_standalone_row() {
+    // First projection arrives without invocation details (an output delta
+    // ahead of its arguments); the stamped re-projection must re-decide
+    // birth grouping instead of carrying the standalone flags over.
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "tool", "running"));
+    assert_eq!(transcript.activity_group(0), None);
+
+    let mut update = item(1, "tool", "running\n\noutput");
+    update.activity_category = Some(ToolCategory::Run);
+    update.command = Some("cargo check".into());
+    transcript.upsert(update);
+
+    assert_eq!(transcript.activity_group(0), Some(0..1), "late-stamped command groups from its stamp on");
+    let head = transcript.get(0).unwrap();
+    assert!(head.activity_grouped && head.activity_group_head);
+
+    // Asymmetric control: a late non-command identity stays standalone.
+    let mut reads = Transcript::default();
+    reads.push(item(1, "tool", "running"));
+    let mut read_update = item(1, "tool", "running\n\noutput");
+    read_update.activity_category = Some(ToolCategory::Read);
+    reads.upsert(read_update);
+    assert_eq!(reads.activity_group(0), None);
+    assert!(!reads.get(0).unwrap().activity_grouped);
 }

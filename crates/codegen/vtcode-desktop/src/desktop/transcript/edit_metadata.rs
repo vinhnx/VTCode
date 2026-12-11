@@ -64,21 +64,6 @@ impl Transcript {
         }
     }
 
-    pub fn set_command(&mut self, id: &str, command: &str) {
-        if let Some(index) = self.position_by_id(id)
-            && let Some(item) = self.items.get_mut(index)
-            && item.command.as_deref() != Some(command)
-        {
-            item.command = Some(command.to_owned().into());
-            let expanded = item.expanded;
-            self.bump_revision();
-            if expanded {
-                self.layout_changes
-                    .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
-            }
-        }
-    }
-
     pub fn set_edit_path(&mut self, id: &str, path: Option<&str>) {
         if let Some(index) = self.position_by_id(id)
             && let Some(item) = self.items.get_mut(index)

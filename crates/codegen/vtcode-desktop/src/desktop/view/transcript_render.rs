@@ -40,6 +40,7 @@ impl DesktopView {
         title: &str,
         text: &str,
         command: Option<&str>,
+        category: Option<ToolCategory>,
         turn_id: Option<&str>,
         canonical_turn_id: Option<&str>,
     ) {
@@ -57,12 +58,13 @@ impl DesktopView {
             TranscriptItem::new(id.to_owned(), TranscriptRole::Tool.as_str().to_owned(), title.into(), text.to_owned());
         row.turn_id = turn_id.map(Into::into);
         row.canonical_turn_id = canonical_turn_id.map(Into::into);
+        // Stamp category and command before the row enters the transcript so
+        // push-time grouping sees a command row on its first paint.
+        row.activity_category = category;
+        row.command = command.map(Into::into);
         self.transcript.upsert(row);
         if let Some(EditTotals { additions, deletions }) = carried {
             self.transcript.set_edit_totals(id, additions, deletions);
-        }
-        if let Some(command) = command {
-            self.transcript.set_command(id, command);
         }
     }
 

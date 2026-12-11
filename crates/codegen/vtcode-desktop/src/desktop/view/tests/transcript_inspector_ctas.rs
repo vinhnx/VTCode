@@ -370,6 +370,41 @@ fn activity_group_header_summarizes_tool_verbs(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn singleton_command_renders_its_group_header_from_birth(cx: &mut TestAppContext) {
+    use vtcode_exec_events::{ThreadItem, ThreadItemDetails, ToolCallStatus, ToolInvocationItem};
+
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.update_runtime_item(&ThreadItem {
+                context: None,
+                id: "exec-single".into(),
+                details: ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
+                    tool_name: "exec_command".into(),
+                    arguments: Some(serde_json::json!({"command": "cargo check --locked"})),
+                    tool_call_id: None,
+                    status: ToolCallStatus::InProgress,
+                    outcome: None,
+                })),
+            });
+        });
+        window.render_frame(cx);
+
+        // Grouped from birth: the count header paints immediately and the
+        // command's own row stays folded until the group opens.
+        assert_eq!(window.find("activity-group-exec-single").label(), Some("Expand Ran 1 command · 1 running"));
+        let row = view.read(cx).transcript.get(0).expect("the command row exists");
+        assert!(row.activity_grouped && row.activity_group_head, "born grouped");
+        assert!(!row.activity_expanded && !row.expanded, "the folded row stays folded");
+
+        window.click("activity-group-exec-single", cx);
+        window.render_frame(cx);
+        assert!(window.find("tool-exec-single").label().is_some(), "opening the group reveals the command row");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn expanded_tool_rows_show_argument_gists_not_registry_names(cx: &mut TestAppContext) {
     use vtcode_exec_events::{ThreadItem, ThreadItemDetails, ToolCallStatus, ToolInvocationItem};
 
@@ -673,31 +708,31 @@ fn running_command_row_shows_live_tail_and_terminal_cta(cx: &mut TestAppContext)
             // the last 8 may show inline), while the settled sibling with
             // output shows no inline excerpt at all.
             let live_lines: Vec<String> = (0..12).map(|n| format!("live-line-{n}")).collect();
-            view.transcript.push(TranscriptItem::new(
+            let mut live_row = TranscriptItem::new(
                 "live".into(),
                 "tool".into(),
                 "Ran cargo".into(),
                 "in progress\ncargo check".into(),
-            ));
+            );
+            live_row.activity_category = Some(ToolCategory::Run);
+            view.transcript.push(live_row);
             view.transcript.set_output("live", Some(live_lines.join("\n").into()));
-            view.transcript.set_activity_category("live", ToolCategory::Run);
             view.transcript.push(TranscriptItem::new(
                 "gap".into(),
                 "assistant".into(),
                 "VT Code".into(),
                 "Working.".into(),
             ));
-            view.transcript.push(TranscriptItem::new(
-                "settled".into(),
-                "tool".into(),
-                "Ran cargo".into(),
-                "completed".into(),
-            ));
+            let mut settled_row =
+                TranscriptItem::new("settled".into(), "tool".into(), "Ran cargo".into(), "completed".into());
+            settled_row.activity_category = Some(ToolCategory::Run);
+            view.transcript.push(settled_row);
             view.transcript.set_output("settled", Some("settled-output-marker".into()));
-            view.transcript.set_activity_category("settled", ToolCategory::Run);
         });
         window.render_frame(cx);
 
+        window.click("activity-group-live", cx);
+        window.render_frame(cx);
         window.click("tool-live", cx);
         window.render_frame(cx);
         let excerpt = window.find("tool-output-live");
@@ -730,7 +765,9 @@ fn running_command_row_shows_live_tail_and_terminal_cta(cx: &mut TestAppContext)
 
         // Settled rows with captured output keep no inline excerpt and no
         // terminal CTA: the Output tab owns them.
-        window.click("tool-settled", cx);
+        window.click("activity-group-settled", cx);
+        window.render_frame(cx);
+        view.update(cx, |view, _| view.transcript.toggle_tool("settled"));
         window.render_frame(cx);
         assert!(window.try_find("tool-output-settled").is_none());
         assert!(window.try_find("tool-open-terminal-settled").is_none());

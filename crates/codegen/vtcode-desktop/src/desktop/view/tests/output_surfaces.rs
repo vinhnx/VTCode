@@ -183,6 +183,9 @@ fn keyboard_can_expand_tool_and_copy_command_without_row_selection(cx: &mut Test
             view.transcript.push(item);
         });
         window.render_frame(cx);
+        focus_element_by_tab(window, "activity-group-keyboard-command", cx);
+        window.press("enter", cx);
+        window.render_frame(cx);
         focus_element_by_tab(window, "tool-keyboard-command", cx);
         window.press("enter", cx);
         window.render_frame(cx);

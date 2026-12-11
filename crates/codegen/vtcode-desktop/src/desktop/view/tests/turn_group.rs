@@ -536,14 +536,11 @@ fn opened_running_command_remains_visible_after_turn_completion(cx: &mut TestApp
     let (window, view) = open_desktop_sized(cx, 1000., 1200.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            view.transcript.push(TranscriptItem::new(
-                "command".into(),
-                "tool".into(),
-                "Ran cargo check".into(),
-                "in progress".into(),
-            ));
+            let mut command_row =
+                TranscriptItem::new("command".into(), "tool".into(), "Ran cargo check".into(), "in progress".into());
+            command_row.command = Some("cargo check".into());
+            view.transcript.push(command_row);
             view.transcript.set_item_turn("command", "turn");
-            view.transcript.set_command("command", "cargo check");
             view.transcript.set_output("command", Some("building".into()));
             view.transcript.push(TranscriptItem::new(
                 "final".into(),
@@ -553,6 +550,8 @@ fn opened_running_command_remains_visible_after_turn_completion(cx: &mut TestApp
             ));
             view.transcript.set_item_turn("final", "turn");
         });
+        window.render_frame(cx);
+        window.click("activity-group-command", cx);
         window.render_frame(cx);
         window.click("tool-command", cx);
         window.render_frame(cx);

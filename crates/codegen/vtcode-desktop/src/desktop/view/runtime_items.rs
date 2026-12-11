@@ -426,10 +426,9 @@ impl DesktopView {
                 // Keep the human-projected output for the inspector's Output
                 // tab; it updates in place as streaming events arrive.
                 let output = activity_output_text(details).map(gpui_kit::SharedString::from);
+                let category = ToolCategory::from_details(details);
                 let command = match details {
-                    ThreadItemDetails::ToolInvocation(tool)
-                        if ToolCategory::from_details(details) == Some(ToolCategory::Run) =>
-                    {
+                    ThreadItemDetails::ToolInvocation(tool) if category == Some(ToolCategory::Run) => {
                         tool.arguments.as_ref().and_then(command_text)
                     }
                     ThreadItemDetails::CommandExecution(command) if !command.command.trim().is_empty() => {
@@ -449,7 +448,7 @@ impl DesktopView {
                     item.turn_id = turn_id;
                     item.output = output;
                     item.app_previews = app_previews;
-                    item.activity_category = ToolCategory::from_details(details);
+                    item.activity_category = category;
                     item.tool_name = invocation_tool_name(details).map(Into::into);
                     item.agent_targets = subagents::agent_call_targets(details);
                     item.command = command.map(Into::into);
@@ -492,21 +491,26 @@ impl DesktopView {
                         .as_deref()
                         .map(|context| context.turn_id.as_str())
                         .filter(|id| !id.is_empty());
-                    self.upsert_live_tool_row(&id, &title, &text, command.as_deref(), turn_id, canonical_turn);
+                    self.upsert_live_tool_row(
+                        &id,
+                        &title,
+                        &text,
+                        command.as_deref(),
+                        category,
+                        turn_id,
+                        canonical_turn,
+                    );
                     if output.is_some() {
                         self.transcript.set_output(&id, output);
                     }
                     if !app_previews.is_empty() {
                         self.transcript.set_app_previews(&id, app_previews);
                     }
-                    if let Some(category) = ToolCategory::from_details(details) {
-                        self.transcript.set_activity_category(&id, category);
-                    }
                     if let Some(tool_name) = invocation_tool_name(details) {
                         self.transcript.set_tool_name(&id, tool_name);
                         self.link_agent_call_targets(&id, details);
                     }
-                    if ToolCategory::from_details(details) == Some(ToolCategory::Edit) {
+                    if category == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);
                     }
                 }

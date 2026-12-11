@@ -162,6 +162,8 @@ fn merged_shell_row_opens_its_canonical_capture(cx: &mut TestAppContext) {
             );
         });
         window.render_frame(cx);
+        window.click("activity-group-call", cx);
+        window.render_frame(cx);
         window.click("tool-call", cx);
         window.render_frame(cx);
         window.click("tool-open-output-call", cx);

@@ -178,6 +178,15 @@ impl TranscriptItem {
         self.has_role(TranscriptRole::Tool)
     }
 
+    /// Whether this row is a command/run row. Such rows render in group form
+    /// from birth (even as a singleton run) so a later tool row joining the
+    /// run never flips the head's presentation and shifts layout. The
+    /// category is stamped at projection; `command` covers rows that carry
+    /// the shell text without a category.
+    pub(crate) fn is_command_run_row(&self) -> bool {
+        self.activity_category == Some(ToolCategory::Run) || self.command.is_some()
+    }
+
     pub(crate) fn is_diff(&self) -> bool {
         self.has_role(TranscriptRole::Diff)
     }

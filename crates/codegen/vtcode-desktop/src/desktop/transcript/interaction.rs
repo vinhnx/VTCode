@@ -174,19 +174,25 @@ impl Transcript {
                 identity.include(item);
                 end += 1;
             }
-            let expanded = self
-                .items
-                .get(start)
-                .is_some_and(|item| item.activity_expanded || (!item.activity_grouped && item.expanded));
+            // A reader-opened row carries into the group disclosure when it
+            // was standalone or is alone now; singleton command rows are
+            // grouped from birth, so their own `expanded` must count too.
+            let expanded = self.items.get(start).is_some_and(|item| {
+                item.activity_expanded || (item.expanded && (!item.activity_grouped || end - start == 1))
+            });
             let mut summary = ActivityGroupSummary::default();
             for item in self.items.range(start..end) {
                 summary.add_status(ToolActivityStatus::from_text(&item.text));
             }
+            // Command rows are grouped from birth, even alone, so joining
+            // rows never flip the head's presentation and shift layout.
+            let grouped = end - start > 1
+                || (end - start == 1 && self.items.get(start).is_some_and(TranscriptItem::is_command_run_row));
             for index in start..end {
                 if let Some(item) = self.items.get_mut(index) {
-                    item.activity_grouped = end - start > 1;
-                    item.activity_group_head = end - start > 1 && index == start;
-                    item.activity_expanded = end - start > 1 && expanded;
+                    item.activity_grouped = grouped;
+                    item.activity_group_head = grouped && index == start;
+                    item.activity_expanded = grouped && expanded;
                     item.activity_group_summary = if index == start {
                         summary
                     } else {
@@ -226,13 +232,28 @@ impl Transcript {
             .filter(|index| self.items.get(*index).is_some_and(|item| item.id == id && item.is_tool()))
             .or_else(|| self.items.iter().rposition(|item| item.id == id && item.is_tool()));
         if let Some(index) = index {
-            if let Some(item) = self.items.get_mut(index) {
+            let group = self.activity_group(index);
+            let opened = if let Some(item) = self.items.get_mut(index) {
                 item.expanded.toggle();
-            }
+                item.expanded
+            } else {
+                false
+            };
+            // Opening a grouped member reveals its group too; otherwise a
+            // grouped-from-birth singleton would toggle invisibly.
+            let remeasure = if opened && let Some(range) = group {
+                for group_index in range.clone() {
+                    if let Some(item) = self.items.get_mut(group_index) {
+                        item.activity_expanded = true;
+                    }
+                }
+                range
+            } else {
+                index..index + 1
+            };
             self.bump_revision();
             self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);
-            self.layout_changes
-                .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+            self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(remeasure));
         }
     }
 

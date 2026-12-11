@@ -41,6 +41,8 @@ fn large_command_output_uses_bounded_preview_and_accessible_output_action(cx: &m
             view.project_runtime_item(&command_item(&lines(100), CommandExecutionStatus::Completed), false);
         });
         window.render_frame(cx);
+        window.click("activity-group-live-command", cx);
+        window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
         let excerpt = window.find("tool-output-live-command");
@@ -103,6 +105,8 @@ fn output_viewer_pages_loaded_capture_and_escape_restores_focus(cx: &mut TestApp
                 .insert("live-command".into(), vec!["start \u{1b}[3".into(), "1m界 end".into()]);
         });
         window.render_frame(cx);
+        window.click("activity-group-live-command", cx);
+        window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
         focus_element_by_tab(window, "tool-open-output-viewer-live-command", cx);
@@ -162,6 +166,8 @@ fn output_viewer_reads_completed_live_spool_from_zero(cx: &mut TestAppContext) {
                 .live_output_spools
                 .insert("live-command".into(), "live-command".into());
         });
+        window.render_frame(cx);
+        window.click("activity-group-live-command", cx);
         window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
@@ -244,6 +250,8 @@ fn delayed_command_arguments_preserve_reader_disclosure(cx: &mut TestAppContext)
         });
         window.render_frame(cx);
         assert!(window.try_find("tool-command-card-delayed").is_none());
+        window.click("activity-group-delayed", cx);
+        window.render_frame(cx);
         window.click("tool-delayed", cx);
         window.render_frame(cx);
         assert!(window.try_find("tool-command-card-delayed").is_some());
@@ -361,6 +369,8 @@ fn command_output_supports_keyboard_scrolling_and_live_follow(cx: &mut TestAppCo
             view.project_runtime_item(&command_item(&lines(20), CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
+        window.click("activity-group-live-command", cx);
+        window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
         let state = &view.read(cx).transcript_view.command_output_scrolls["live-command"];
@@ -422,6 +432,8 @@ fn command_output_follows_eight_line_viewport_and_preserves_reader_position(cx: 
         window.render_frame(cx);
         assert!(window.try_find("tool-command-card-live-command").is_none(), "running command starts compact");
         assert!(window.try_find("tool-output-live-command").is_none(), "empty output has no viewport");
+        window.click("activity-group-live-command", cx);
+        window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
 
@@ -487,6 +499,8 @@ fn command_output_respects_zoom_and_user_disclosure(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             view.project_runtime_item(&command_item(&lines(10), CommandExecutionStatus::InProgress), false);
         });
+        window.render_frame(cx);
+        window.click("activity-group-live-command", cx);
         window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
@@ -601,6 +615,8 @@ fn opened_single_command_stays_visible_when_group_forms(cx: &mut TestAppContext)
             view.project_runtime_item(&command_item("first output", CommandExecutionStatus::InProgress), false);
         });
         window.render_frame(cx);
+        window.click("activity-group-live-command", cx);
+        window.render_frame(cx);
         window.click("tool-live-command", cx);
         window.render_frame(cx);
         view.update(cx, |view, _| {
@@ -678,6 +694,8 @@ fn command_output_renders_live_tool_output_deltas_and_completion(cx: &mut TestAp
                 item: output("stdout line\n", ToolCallStatus::InProgress, Some(true)),
             })));
         });
+        window.render_frame(cx);
+        window.click("activity-group-call", cx);
         window.render_frame(cx);
         window.click("tool-call", cx);
         window.render_frame(cx);

@@ -464,8 +464,12 @@ impl Transcript {
                     rebuild_after_eviction = !remaining_identity.covers(&removed);
                     let mut summary = removed.activity_group_summary;
                     summary.remove_status(ToolActivityStatus::from_text(&removed.text));
-                    if let Some(head) = self.items.front_mut().filter(|item| item.is_tool()) {
-                        let grouped = summary.total > 1;
+                    if summary.total == 0 {
+                        // The evicted head was a singleton group; a rebuild
+                        // recomputes the following run's flags and summary.
+                        rebuild_after_eviction = true;
+                    } else if let Some(head) = self.items.front_mut().filter(|item| item.is_tool()) {
+                        let grouped = summary.total > 1 || head.is_command_run_row();
                         head.activity_group_summary = summary;
                         head.activity_grouped = grouped;
                         head.activity_group_head = grouped;
@@ -501,8 +505,11 @@ impl Transcript {
         if let Some(head_index) = group_head
             && let Some(head) = self.items.get_mut(head_index)
         {
+            // A reader-opened singleton head stays visible as its group
+            // forms; longer groups keep their explicit disclosure state.
+            let head_was_singleton = head.activity_group_summary.total == 1;
             head.activity_group_summary.add_status(item_status);
-            if !head.activity_grouped && head.expanded {
+            if head_was_singleton && head.expanded {
                 head.activity_expanded = true;
             }
             head.activity_grouped = true;
@@ -510,6 +517,14 @@ impl Transcript {
             item.activity_grouped = true;
             item.activity_expanded = head.activity_expanded;
             item.activity_group_summary = ActivityGroupSummary::default();
+        } else if item_is_tool && item.is_command_run_row() {
+            // Command rows are grouped from birth, even alone, so the next
+            // tool row only updates the shared header instead of flipping
+            // this row's presentation and shifting layout. A row pushed
+            // already reader-expanded stays visible inside its group.
+            item.activity_grouped = true;
+            item.activity_group_head = true;
+            item.activity_expanded = item.expanded;
         }
         self.trailing_tool_group_start = if item_is_tool {
             Some(group_head.unwrap_or(index))
@@ -625,20 +640,67 @@ impl Transcript {
                 || severity_changed
                 || identity_changed;
             if !content_changed {
-                let Some(existing) = self.items.get_mut(index) else {
-                    return;
-                };
-                if item.output.is_some() && existing.output != item.output {
+                // Merge in a scoped borrow; revision bumps and any group
+                // repartition run after it ends.
+                #[derive(Clone, Copy, PartialEq, Eq)]
+                enum OutputMerge {
+                    None,
+                    BecamePresent,
+                    Changed,
+                }
+                let (output_merge, metadata_changed, became_command_run, was_expanded) = {
+                    let Some(existing) = self.items.get_mut(index) else {
+                        return;
+                    };
                     // Activity reads output *presence*, not its bytes. Mirroring
                     // `set_output`, only the none→some boundary invalidates the
                     // Activity projection; text deltas keep its cache warm.
-                    let activity_affecting = existing.output.is_none();
-                    existing.output = item.output;
-                    if activity_affecting {
-                        self.bump_revision();
+                    let output_merge = if item.output.is_some() && existing.output != item.output {
+                        let became_present = existing.output.is_none();
+                        existing.output.clone_from(&item.output);
+                        if became_present {
+                            OutputMerge::BecamePresent
+                        } else {
+                            OutputMerge::Changed
+                        }
                     } else {
-                        self.bump_output_revision();
+                        OutputMerge::None
+                    };
+                    // Category/command may first appear on a later re-projection
+                    // whose text is unchanged; merge them here so the stamp
+                    // survives even when no content change remeasures the row.
+                    let metadata_changed = (item.activity_category.is_some()
+                        && existing.activity_category != item.activity_category)
+                        || (item.command.is_some() && existing.command != item.command);
+                    let became_command_run = metadata_changed
+                        && !existing.is_command_run_row()
+                        && (item.activity_category == Some(ToolCategory::Run) || item.command.is_some());
+                    if item.activity_category.is_some() {
+                        existing.activity_category = item.activity_category;
                     }
+                    if item.command.is_some() {
+                        existing.command.clone_from(&item.command);
+                    }
+                    (output_merge, metadata_changed, became_command_run, existing.expanded)
+                };
+                match output_merge {
+                    OutputMerge::BecamePresent => self.bump_revision(),
+                    OutputMerge::Changed => self.bump_output_revision(),
+                    OutputMerge::None => {}
+                }
+                if metadata_changed {
+                    self.bump_revision();
+                    if was_expanded {
+                        self.layout_changes
+                            .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+                    }
+                }
+                if became_command_run {
+                    // Late-stamped command identity can change the row's
+                    // birth grouping; repartition once so flags agree.
+                    self.rebuild_activity_group_flags();
+                    self.refresh_trailing_tool_group_start();
+                    self.layout_changes.push(TranscriptLayoutChange::Remeasure);
                 }
                 return;
             }
@@ -648,6 +710,10 @@ impl Transcript {
                 return;
             };
             let group_head = group_status_changed.then(|| self.activity_group_start_for(index)).flatten();
+            // A first projection can arrive before invocation details (an
+            // output delta ahead of its arguments); when this re-projection
+            // first stamps command identity, birth grouping must re-decide.
+            let became_command_run = updated_is_tool && !existing.is_command_run_row() && item.is_command_run_row();
             if text_changed || role_changed {
                 item.prepare_render_content();
             } else if !role_changed {
@@ -733,7 +799,7 @@ impl Transcript {
             {
                 head.activity_group_summary.replace_status(previous_status, next_status);
             }
-            if role_changed || (identity_changed && updated_is_tool) {
+            if role_changed || (identity_changed && updated_is_tool) || became_command_run {
                 self.rebuild_activity_group_flags();
                 self.refresh_trailing_tool_group_start();
                 self.layout_changes.push(TranscriptLayoutChange::Remeasure);
@@ -758,21 +824,6 @@ impl Transcript {
             }
         } else {
             self.push(item);
-        }
-    }
-
-    /// Record the verb category projected from a live event, mirroring
-    /// [`Transcript::set_output`]: find by id, set on change, no layout
-    /// remeasure (the category lands in the same cycle as the row push or
-    /// upsert that already remeasures the affected rows).
-    pub fn set_activity_category(&mut self, id: &str, category: ToolCategory) {
-        if let Some(index) = self.position_by_id(id) {
-            if let Some(item) = self.items.get_mut(index) {
-                if item.activity_category != Some(category) {
-                    item.activity_category = Some(category);
-                    self.bump_revision();
-                }
-            }
         }
     }
 }
