@@ -162,8 +162,8 @@ fn loading_moves_background_off_bottom_line_onto_transcript_row() {
         .unwrap_or_default();
     assert!(idle.contains("Running 2 background tasks"), "{idle}");
     assert!(idle.contains("topic/stable*"), "{idle}");
-    assert_eq!(session.background_header_badge_text().as_deref(), Some("• 2 bg"));
-    assert!(session.header_meta_line().to_string().contains("• 2 bg"));
+    assert_eq!(session.background_header_badge_text().as_deref(), Some("• 2 backgrounds"));
+    assert!(session.header_meta_line().to_string().contains("• 2 backgrounds"));
 
     // Loading: transcript owns the row, bottom line keeps only configured context.
     let operation = ProgressOperation::start();
@@ -177,7 +177,7 @@ fn loading_moves_background_off_bottom_line_onto_transcript_row() {
     assert!(session.progress_row_visible());
     let row_text = rendered_text(&buf);
     assert!(row_text.contains("Waiting for model"), "{row_text}");
-    assert!(row_text.contains("2 bg"), "transcript row must carry the live count: {row_text}");
+    assert!(row_text.contains("2 backgrounds"), "transcript row must carry the live count: {row_text}");
 
     let loading: String = session
         .render_input_status_line(80)
@@ -364,7 +364,7 @@ fn loading_fallback_without_transcript_row_keeps_header_only_background() {
     assert!(fallback.contains("Waiting for model"), "{fallback}");
     assert!(fallback.contains("topic/stable*"), "{fallback}");
     assert!(!fallback.contains("background task"), "{fallback}");
-    assert!(session.header_meta_line().to_string().contains("• 3 bg"));
+    assert!(session.header_meta_line().to_string().contains("• 3 backgrounds"));
 }
 #[test]
 fn narrow_transcript_row_prioritizes_phase_with_header_as_guaranteed_home() {
@@ -379,10 +379,10 @@ fn narrow_transcript_row_prioritizes_phase_with_header_as_guaranteed_home() {
     let mut buf = Buffer::empty(area);
     session.render_progress(area, &mut buf);
     let row_text = rendered_text(&buf);
-    // Phase label is primary and must survive truncation; the `bg` suffix is
-    // best-effort and the header badge is the guaranteed home.
+    // Phase label is primary and must survive truncation; the background
+    // suffix is best-effort and the header badge is the guaranteed home.
     assert!(row_text.contains("Waiting"), "{row_text}");
-    assert!(session.header_meta_line().to_string().contains("• 2 bg"));
+    assert!(session.header_meta_line().to_string().contains("• 2 backgrounds"));
 }
 #[test]
 fn idle_background_survives_running_turn_status_without_blinking() {
@@ -393,6 +393,8 @@ fn idle_background_survives_running_turn_status_without_blinking() {
         right: None,
     });
     assert!(session.is_running_activity(), "fixture must look like an active turn");
+    // Singular form: no trailing "s" on the shared count label.
+    assert_eq!(session.background_header_badge_text().as_deref(), Some("• 1 background"));
 
     // No progress row owns loading here, so the bottom line keeps both the
     // turn status and the background count stably instead of hiding one.

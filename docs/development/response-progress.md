@@ -4,7 +4,7 @@ The inline and fullscreen interfaces show one temporary progress row as soon as 
 follows actual work: initialization, context preparation, checkpoint saving, model wait, processing, response reception,
 retry backoff, permission checks, approval waits, admitted tool execution, and context compaction with its estimated
 input-token count. Individual tool rows and queued prompts
-keep their existing presentation. Progress appears once: the footer uses the same phase label and elapsed seconds
+keep their existing presentation. Progress appears once: the footer uses the same phase label and two-tier elapsed time
 only when the current layout cannot show the transcript progress row. Git status stays static even when the branch
 name contains an activity word such as `blocked`. While that row is visible, the footer retains
 the configured status-line content: Git/worktree context in `auto` mode, custom command output in `command` mode,
@@ -12,13 +12,13 @@ and no configured text in `hidden` mode. The existing `ui.status_line` settings,
 interval/timeout, automatic fallback for a missing command, and live configuration reload remain effective.
 Configured output is retained by source, so text such as `Running custom dashboard` is not discarded as tool activity.
 The footer reserves persistent regions before fitting optional content: mode, configured right-side content, configured
-context, then hints. Each region is truncated independently by terminal columns. Loading phases and elapsed seconds
+context, then hints. Each region is truncated independently by terminal columns. Loading phases and elapsed time
 cannot push out the mode or move the right-side content. When the transcript row cannot fit, loading uses a bounded
 24-column optional footer slot after context. Copy notifications and shell hints retain
 their footer presentation when space permits. Background activity stays out of the bottom line while anything is
 busy (transcript loading row, foreground command, or in-flight turn): the transcript loading row carries a static
-`· N bg` suffix — plus a static `· Ctrl+B background` suffix (rebound-aware) while a foreground command runs, so the
-one-click entry point stays visible inline — and the header carries a short `• N bg` / `✓ N done` badge, so the
+`· N background(s)` suffix — plus a static `· Ctrl+B background` suffix (rebound-aware) while a foreground command runs, so the
+one-click entry point stays visible inline — and the header carries a short `• N background(s)` / `✓ N done` badge, so the
 composer line never hides/shows
 as turn status, the fallback budget, or the foreground-command counter toggles. The `Running N background tasks...`
 copy and drawer hint return to the bottom line (clickable, width-deterministic) only once everything is idle. The
@@ -52,7 +52,7 @@ Progress is presentation state. It does not grant permissions, set `ActivityStat
 conversation history, exports, canonical events, or provider requests. The transcript widget reserves one row outside
 the scroll, link, and selection body. Modals and other overlays clip it through the existing render order. When progress
 consumes the entire transcript allocation, transcript selection uses an empty area; overlay selections retain their
-own viewport. Elapsed seconds update on shared ticks; approval waits stay static. Animated phases reuse `ShimmerState`
+own viewport. Elapsed time renders through the canonical two-tier label (`42s`, `16m 38s`, `1h 5m`, `1d 1h` — never a raw second count) and updates on shared ticks; approval waits stay static. Animated phases reuse `ShimmerState`
 and `tui-shimmer`
 with the existing 33 ms frame interval and two-second sweep. Reduced motion and screen-reader policy retain static
 labels. Animation requests a redraw without invalidating transcript reflow.

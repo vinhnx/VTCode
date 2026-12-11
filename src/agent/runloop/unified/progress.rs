@@ -225,7 +225,7 @@ pub(crate) fn spawn_elapsed_time_updater(
             let duration_str = if elapsed.as_secs() < 60 {
                 format!("{:.1}s", elapsed.as_secs_f64())
             } else {
-                super::palettes::format_duration_label(elapsed)
+                vtcode_commons::message_timestamp::format_turn_elapsed(elapsed)
             };
 
             reporter

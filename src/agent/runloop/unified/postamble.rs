@@ -271,7 +271,7 @@ fn render_final_response(response: &str) {
 /// eight-parameter call.
 fn build_stats_line(data: &ExitData<'_>) -> String {
     let mut stats = Vec::new();
-    stats.push(format!("Session {}", format_duration(data.session_duration)));
+    stats.push(format!("Session {}", vtcode_commons::message_timestamp::format_turn_elapsed(data.session_duration)));
 
     if data.prompt_tokens > 0 || data.completion_tokens > 0 {
         stats
@@ -366,20 +366,6 @@ fn build_trust_label(trust_label: &str) -> Cow<'static, str> {
     }
 }
 
-fn format_duration(d: Duration) -> String {
-    let s = d.as_secs();
-    let h = s / 3600;
-    let m = (s % 3600) / 60;
-    let sec = s % 60;
-    if h > 0 {
-        format!("{h}h {m}m {sec}s")
-    } else if m > 0 {
-        format!("{m}m {sec}s")
-    } else {
-        format!("{sec}s")
-    }
-}
-
 fn format_number(n: u64) -> String {
     if n >= 1_000_000 {
         format!("{:.1}m", n as f64 / 1_000_000.0)
@@ -419,9 +405,12 @@ mod tests {
 
     #[test]
     fn formats_duration() {
-        assert_eq!(format_duration(Duration::from_secs(55)), "55s");
-        assert_eq!(format_duration(Duration::from_secs(95)), "1m 35s");
-        assert_eq!(format_duration(Duration::from_secs(3670)), "1h 1m 10s");
+        // Session stats render through the canonical two-tier label
+        // (`vtcode_commons::message_timestamp::format_turn_elapsed`).
+        let short = build_stats_line(&stats_test_data(Duration::from_secs(55), 0, 0, 0, 0, None, 0, 0));
+        assert_eq!(short, "Session 55s");
+        let long = build_stats_line(&stats_test_data(Duration::from_secs(3670), 0, 0, 0, 0, None, 0, 0));
+        assert_eq!(long, "Session 1h 1m");
     }
 
     #[test]

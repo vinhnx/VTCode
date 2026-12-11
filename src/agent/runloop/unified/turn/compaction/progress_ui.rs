@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use vtcode_commons::ui_protocol::{ProgressPhase, ProgressUpdate};
 use vtcode_ui::tui::app::{InlineHandle, ProgressGuard};
 
-use crate::agent::runloop::unified::palettes::format_duration_label;
 use vtcode_commons::format_token_count;
+use vtcode_commons::message_timestamp::format_turn_elapsed;
 
 /// RAII guard bracketing one compaction pass.
 ///
@@ -86,12 +86,12 @@ pub(crate) fn format_compacted_summary(
         (Some(before), Some(after)) => format!("↑ {} tokens", format_token_count(after - before)),
         _ => "token savings unavailable".to_string(),
     };
-    format!("Context compacted · {} · {mode} · {token_change}", format_duration_label(elapsed))
+    format!("Context compacted · {} · {mode} · {token_change}", format_turn_elapsed(elapsed))
 }
 
 /// Final line when history was already compact.
 pub(crate) fn format_already_compact(elapsed: Duration) -> String {
-    format!("Context already compact · {}.", format_duration_label(elapsed))
+    format!("Context already compact · {}.", format_turn_elapsed(elapsed))
 }
 
 /// Bounded, secret-redacted error chain for debug logs.
@@ -111,7 +111,7 @@ pub(crate) fn format_compaction_failed(elapsed: Duration, error: &anyhow::Error)
     }
     format!(
         "Context compaction failed · {}. History preserved. Reason: {summary}. Details are in the debug log.",
-        format_duration_label(elapsed)
+        format_turn_elapsed(elapsed)
     )
 }
 

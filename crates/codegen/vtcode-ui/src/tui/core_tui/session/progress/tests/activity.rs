@@ -152,18 +152,26 @@ fn compaction_progress_keeps_estimate_and_elapsed_visible_with_reduced_motion() 
     let wide_text = rendered_text(&wide);
     assert!(wide_text.contains("Compacting context"), "{wide_text}");
     assert!(wide_text.contains("~12.3k input tokens"), "{wide_text}");
-    assert!(wide_text.contains("74s"), "{wide_text}");
+    assert!(wide_text.contains("1m 14s"), "{wide_text}");
 
-    for elapsed_secs in [74, 99, 100, 1_000, 3_600] {
+    // Two-tier labels are longer than raw seconds, so the narrow fixture
+    // uses width 24 (where the middot compact form fits exactly).
+    for (elapsed_secs, expected_label) in [
+        (74, "1m 14s"),
+        (99, "1m 39s"),
+        (100, "1m 40s"),
+        (1_000, "16m 40s"),
+        (3_600, "1h 0m"),
+    ] {
         session.progress.elapsed_secs = elapsed_secs;
-        let narrow_area = Rect::new(0, 0, 20, 1);
+        let narrow_area = Rect::new(0, 0, 24, 1);
         let mut narrow = Buffer::empty(narrow_area);
         session.render_progress(narrow_area, &mut narrow);
         let narrow_text = rendered_text(&narrow);
-        assert_eq!(narrow_text.chars().count(), 20);
+        assert_eq!(narrow_text.chars().count(), 24);
         assert!(narrow_text.contains("Compact"), "{narrow_text}");
         assert!(narrow_text.contains("12.3k"), "{narrow_text}");
-        assert!(narrow_text.contains(&format!("{elapsed_secs}s")), "{narrow_text}");
+        assert!(narrow_text.contains(expected_label), "{narrow_text}");
     }
     assert_eq!(
         ProgressPhase::Compacting {

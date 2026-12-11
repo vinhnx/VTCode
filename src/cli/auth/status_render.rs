@@ -7,9 +7,15 @@ pub(super) fn render_openrouter_auth_status(status: AuthStatus, storage_mode: Au
             if let Some(label) = label {
                 println!("  Label: {label}");
             }
-            println!("  Token obtained: {}", format_auth_duration(age_seconds));
+            println!(
+                "  Token obtained: {}",
+                vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(age_seconds))
+            );
             if let Some(expires_in) = expires_in {
-                println!("  Expires in: {}", format_auth_duration(expires_in));
+                println!(
+                    "  Expires in: {}",
+                    vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(expires_in))
+                );
             }
         }
         AuthStatus::NotAuthenticated => {
@@ -89,18 +95,6 @@ pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) -> Result<()> {
     }
 
     Ok(())
-}
-
-fn format_auth_duration(seconds: u64) -> String {
-    if seconds < 60 {
-        format!("{seconds}s")
-    } else if seconds < 3600 {
-        format!("{}m {}s", seconds / 60, seconds % 60)
-    } else if seconds < 86_400 {
-        format!("{}h {}m", seconds / 3600, (seconds % 3600) / 60)
-    } else {
-        format!("{}d {}h", seconds / 86_400, (seconds % 86_400) / 3600)
-    }
 }
 
 pub(super) fn now_secs() -> u64 {

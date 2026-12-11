@@ -212,7 +212,7 @@ pub(crate) fn show_sessions_palette(
         let ended_local = listing.snapshot.ended_at.with_timezone(&Local).format("%Y-%m-%d %H:%M");
         let duration = listing.snapshot.ended_at.signed_duration_since(listing.snapshot.started_at);
         let duration_std = duration.to_std().unwrap_or_else(|_| Duration::from_secs(0));
-        let duration_label = format_duration_label(duration_std);
+        let duration_label = vtcode_commons::message_timestamp::format_turn_elapsed(duration_std);
         let tool_count = listing.snapshot.distinct_tools.len();
         let detail = format!(
             "{} • {} / {} • {} • {} msgs • {} tools",
@@ -612,23 +612,6 @@ pub(crate) fn handle_palette_cancel(
         ActivePalette::Mode => Ok(None),
         ActivePalette::UrlGuard { previous, .. } => Ok(previous.map(|palette| *palette)),
     }
-}
-
-pub(crate) fn format_duration_label(duration: Duration) -> String {
-    let total_seconds = duration.as_secs();
-    let hours = total_seconds / 3600;
-    let minutes = (total_seconds % 3600) / 60;
-    let seconds = total_seconds % 60;
-
-    let mut parts = Vec::new();
-    if hours > 0 {
-        parts.push(format!("{hours}h"));
-    }
-    if minutes > 0 || hours > 0 {
-        parts.push(format!("{minutes}m"));
-    }
-    parts.push(format!("{seconds}s"));
-    parts.join(" ")
 }
 
 pub(crate) fn apply_prompt_style(handle: &InlineHandle) {

@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 static NEXT_OPERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -80,20 +80,22 @@ impl ProgressPhase {
     }
 
     pub fn format(self, elapsed_secs: u64) -> String {
+        // Two-tier elapsed (`42s`, `16m 38s`, `1h 5m`) via the canonical
+        // commons label — never a raw second count (`998s`).
+        let elapsed = (elapsed_secs != 0)
+            .then(|| crate::message_timestamp::format_turn_elapsed(Duration::from_secs(elapsed_secs)));
         if let Self::Compacting { estimated_input_tokens, .. } = self {
             let estimate = estimated_input_tokens
                 .map(|tokens| format!(" · ~{} input tokens", crate::format_token_count(tokens)))
                 .unwrap_or_default();
-            return if elapsed_secs == 0 {
-                format!("{}{}", self.label(), estimate)
-            } else {
-                format!("{}{} · {elapsed_secs}s", self.label(), estimate)
+            return match elapsed {
+                None => format!("{}{}", self.label(), estimate),
+                Some(elapsed) => format!("{}{} · {elapsed}", self.label(), estimate),
             };
         }
-        if elapsed_secs == 0 {
-            self.label().to_string()
-        } else {
-            format!("{} · {elapsed_secs}s", self.label())
+        match elapsed {
+            None => self.label().to_string(),
+            Some(elapsed) => format!("{} · {elapsed}", self.label()),
         }
     }
 
@@ -108,9 +110,10 @@ impl ProgressPhase {
         let Self::Compacting { estimated_input_tokens, .. } = self else {
             return formatted;
         };
+        let elapsed = crate::message_timestamp::format_turn_elapsed(Duration::from_secs(elapsed_secs));
         let compact = match estimated_input_tokens {
-            Some(tokens) => format!("Compact ~{} · {elapsed_secs}s", crate::format_token_count(tokens)),
-            None => format!("Compact · {elapsed_secs}s"),
+            Some(tokens) => format!("Compact ~{} · {elapsed}", crate::format_token_count(tokens)),
+            None => format!("Compact · {elapsed}"),
         };
         if compact.chars().count() <= width {
             return compact;
@@ -118,7 +121,7 @@ impl ProgressPhase {
         // A longer timer must not switch back to the detailed label and hide
         // both metrics on the same narrow row.
         match estimated_input_tokens {
-            Some(tokens) => format!("Compact ~{} {elapsed_secs}s", crate::format_token_count(tokens)),
+            Some(tokens) => format!("Compact ~{} {elapsed}", crate::format_token_count(tokens)),
             None => compact,
         }
     }
@@ -153,6 +156,36 @@ mod tests {
 
         assert_eq!(phase.elapsed_secs(operation, now), 74);
         assert_eq!(ProgressPhase::WaitingForModel.elapsed_secs(operation, now), 84);
+    }
+
+    #[test]
+    fn format_renders_two_tier_elapsed_like_the_goal_counter() {
+        // Screenshot regression: 998 raw seconds must read as `16m 38s`.
+        for (secs, expected) in [
+            (0, "Running tools"),
+            (42, "Running tools · 42s"),
+            (59, "Running tools · 59s"),
+            (60, "Running tools · 1m 0s"),
+            (998, "Running tools · 16m 38s"),
+            (3_599, "Running tools · 59m 59s"),
+            (3_600, "Running tools · 1h 0m"),
+            (86_400, "Running tools · 1d 0h"),
+        ] {
+            assert_eq!(ProgressPhase::RunningTools.format(secs), expected, "{secs}s");
+        }
+        // Compaction keeps its estimate and uses the same elapsed shape.
+        let compacting = ProgressPhase::Compacting {
+            estimated_input_tokens: Some(12_000),
+            started_at: Instant::now(),
+        };
+        assert_eq!(compacting.format(0), "Compacting context · ~12k input tokens");
+        assert_eq!(compacting.format(74), "Compacting context · ~12k input tokens · 1m 14s");
+        assert_eq!(compacting.format(3_600), "Compacting context · ~12k input tokens · 1h 0m");
+        // Narrow-width fallback must carry the same label, never raw seconds:
+        // middot form when it fits, squeezed separator form as last resort.
+        assert_eq!(compacting.format_for_width(1_000, 24), "Compact ~12k · 16m 40s");
+        assert_eq!(compacting.format_for_width(1_000, 20), "Compact ~12k 16m 40s");
+        assert_eq!(compacting.format_for_width(3_600, 24), "Compact ~12k · 1h 0m");
     }
 }
 

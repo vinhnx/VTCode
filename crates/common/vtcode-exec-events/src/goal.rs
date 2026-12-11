@@ -5,7 +5,10 @@
 //! consumers (CLI status, desktop goal bar, session archives) replay typed
 //! goal state instead of re-parsing rendered output. `goal: None` signals a
 //! cleared goal; `Some` carries the user-facing surface only — identity,
-//! state, objective, and progress counters.
+//! state, objective, and progress counters. This module is also the canonical
+//! home of the shared two-tier elapsed label ([`format_elapsed_secs`]) every
+//! live counter renders through, so tier boundaries change in exactly one
+//! place.
 use serde::{Deserialize, Serialize};
 
 /// Coarse goal lifecycle state for timeline consumers.
@@ -41,6 +44,80 @@ impl GoalState {
             Self::Unknown => "unknown",
         }
     }
+}
+
+/// Display unit of one elapsed-time tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElapsedUnit {
+    /// Seconds, used below the one-minute boundary.
+    Seconds,
+    /// Minutes, used below the one-hour boundary.
+    Minutes,
+    /// Hours, used below the one-day boundary.
+    Hours,
+    /// Days, used at and above the one-day boundary.
+    Days,
+}
+
+impl ElapsedUnit {
+    /// Locale-neutral symbol used by surfaces without an i18n layer.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Seconds => "s",
+            Self::Minutes => "m",
+            Self::Hours => "h",
+            Self::Days => "d",
+        }
+    }
+}
+
+/// Decompose an elapsed second count into at most two display tiers
+/// (`(primary, unit, optional remainder)`).
+///
+/// The remainder is always present at and above one minute — including when
+/// it is zero (`3600 → (1, Hours, Some((0, Minutes)))`) — so every live
+/// counter shows the same two-tier shape (`42s`, `16m 38s`, `1h 5m`,
+/// `1d 1h`) and a tier change is made here once instead of being mirrored in
+/// every renderer.
+#[must_use]
+pub fn elapsed_tiers(seconds: u64) -> (u64, ElapsedUnit, Option<(u64, ElapsedUnit)>) {
+    const MINUTE: u64 = 60;
+    const HOUR: u64 = 3600;
+    const DAY: u64 = 86_400;
+    if seconds < MINUTE {
+        return (seconds, ElapsedUnit::Seconds, None);
+    }
+    if seconds < HOUR {
+        return (seconds / MINUTE, ElapsedUnit::Minutes, Some((seconds % MINUTE, ElapsedUnit::Seconds)));
+    }
+    if seconds < DAY {
+        let minutes = seconds / MINUTE;
+        return (minutes / 60, ElapsedUnit::Hours, Some((minutes % 60, ElapsedUnit::Minutes)));
+    }
+    let hours = seconds / HOUR;
+    (hours / 24, ElapsedUnit::Days, Some((hours % 24, ElapsedUnit::Hours)))
+}
+
+/// Compact two-tier elapsed label for a whole-second count (`42s`,
+/// `16m 38s`, `1h 5m`, `1d 1h`). This is the single plain-symbol shape every
+/// live counter (progress row, goal bar, turn footer, session stats) renders
+/// through; localized surfaces map [`elapsed_tiers`] units to their own
+/// catalogs instead of re-deriving the boundaries.
+#[must_use]
+pub fn format_elapsed_secs(seconds: u64) -> String {
+    let (value, unit, remainder) = elapsed_tiers(seconds);
+    match remainder {
+        None => format!("{value}{}", unit.as_str()),
+        Some((value2, unit2)) => format!("{value}{} {value2}{}", unit.as_str(), unit2.as_str()),
+    }
+}
+
+/// Compact two-tier elapsed label for a millisecond count; sub-second
+/// remainders truncate toward zero, matching [`GoalSnapshot::elapsed_label`].
+#[must_use]
+pub fn format_elapsed_ms(elapsed_ms: u64) -> String {
+    format_elapsed_secs(elapsed_ms / 1000)
 }
 
 /// User-facing goal snapshot: identity, state, objective, and progress.
@@ -92,19 +169,7 @@ impl GoalSnapshot {
     /// render wall-clock time past the last snapshot without cloning one.
     #[must_use]
     pub fn elapsed_label_for(elapsed_ms: u64) -> String {
-        let secs = elapsed_ms / 1000;
-        if secs < 60 {
-            return format!("{secs}s");
-        }
-        let mins = secs / 60;
-        if mins < 60 {
-            return format!("{mins}m {}s", secs % 60);
-        }
-        let hours = mins / 60;
-        if hours < 24 {
-            return format!("{hours}h {}m", mins % 60);
-        }
-        format!("{}d {}h", hours / 24, hours % 24)
+        format_elapsed_ms(elapsed_ms)
     }
 
     /// Objective truncated to `max_chars` on a char boundary with a `…`
@@ -234,6 +299,48 @@ mod tests {
         ] {
             let snapshot = GoalSnapshot { elapsed_ms: ms, ..snapshot() };
             assert_eq!(snapshot.elapsed_label(), expected, "{ms}ms");
+        }
+    }
+
+    #[test]
+    fn format_elapsed_secs_matches_both_sides_of_each_boundary() {
+        for (secs, expected) in [
+            (0, "0s"),
+            (42, "42s"),
+            (59, "59s"),
+            (60, "1m 0s"),
+            (61, "1m 1s"),
+            (998, "16m 38s"),
+            (3_599, "59m 59s"),
+            (3_600, "1h 0m"),
+            (3_723, "1h 2m"),
+            (86_399, "23h 59m"),
+            (86_400, "1d 0h"),
+            (90_061, "1d 1h"),
+        ] {
+            assert_eq!(format_elapsed_secs(secs), expected, "{secs}s");
+            assert_eq!(format_elapsed_ms(secs * 1000), expected, "{secs}s via ms");
+        }
+        // Sub-second ms truncate toward zero rather than rounding up a tier.
+        assert_eq!(format_elapsed_ms(59_999), "59s");
+        assert_eq!(format_elapsed_ms(60_999), "1m 0s");
+    }
+
+    #[test]
+    fn elapsed_tiers_always_carry_a_remainder_above_one_minute() {
+        use ElapsedUnit as U;
+
+        for (seconds, expected) in [
+            (0, (0, U::Seconds, None)),
+            (59, (59, U::Seconds, None)),
+            (60, (1, U::Minutes, Some((0, U::Seconds)))),
+            (90, (1, U::Minutes, Some((30, U::Seconds)))),
+            (3_600, (1, U::Hours, Some((0, U::Minutes)))),
+            (3_900, (1, U::Hours, Some((5, U::Minutes)))),
+            (86_400, (1, U::Days, Some((0, U::Hours)))),
+            (90_000, (1, U::Days, Some((1, U::Hours)))),
+        ] {
+            assert_eq!(elapsed_tiers(seconds), expected, "{seconds}s");
         }
     }
 

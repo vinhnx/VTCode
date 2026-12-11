@@ -149,7 +149,7 @@ impl Session {
         // truncates tail-first, so the phase label wins on narrow rows while
         // the header badge and suggestions remain the guaranteed homes.
         if self.has_background_activity() {
-            let suffix = format!(" · {} bg", self.background_activity_count);
+            let suffix = format!(" · {}", Self::background_count_label(self.background_activity_count));
             spans.push(Span::styled(suffix, style));
         }
         if self.has_active_foreground_pty() {

@@ -103,9 +103,23 @@ pub(super) fn render_openrouter_auth_status(
             if let Some(label) = label {
                 renderer.line(MessageStyle::Output, &format!("  Label: {label}"))?;
             }
-            renderer.line(MessageStyle::Output, &format!("  Token obtained: {}", format_auth_duration(age_seconds)))?;
+            renderer.line(
+                MessageStyle::Output,
+                &format!(
+                    "  Token obtained: {}",
+                    vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(age_seconds))
+                ),
+            )?;
             if let Some(expires_in) = expires_in {
-                renderer.line(MessageStyle::Output, &format!("  Expires in: {}", format_auth_duration(expires_in)))?;
+                renderer.line(
+                    MessageStyle::Output,
+                    &format!(
+                        "  Expires in: {}",
+                        vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(
+                            expires_in
+                        ))
+                    ),
+                )?;
             }
         }
         AuthStatus::NotAuthenticated => {
@@ -230,18 +244,6 @@ pub(super) async fn sync_copilot_runtime_if_active(ctx: &mut SlashCommandContext
     ctx.handle.set_header_context(next_header_context);
 
     Ok(())
-}
-
-fn format_auth_duration(seconds: u64) -> String {
-    if seconds < 60 {
-        format!("{seconds}s")
-    } else if seconds < 3600 {
-        format!("{}m {}s", seconds / 60, seconds % 60)
-    } else if seconds < 86_400 {
-        format!("{}h {}m", seconds / 3600, (seconds % 3600) / 60)
-    } else {
-        format!("{}d {}h", seconds / 86_400, (seconds % 86_400) / 3600)
-    }
 }
 
 #[derive(Clone, Copy)]

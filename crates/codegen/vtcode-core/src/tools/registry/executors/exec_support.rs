@@ -288,9 +288,9 @@ pub(super) fn attach_long_command_wait_steering(response: &mut Value, session_id
         "action": "wait",
         "wait_timeout_seconds": DEFAULT_LONG_COMMAND_WAIT_HINT_SECONDS,
     });
-    let elapsed_secs = elapsed.as_secs();
+    let elapsed_label = vtcode_commons::message_timestamp::format_turn_elapsed(elapsed);
     let hint = format!(
-        "Command still running after {elapsed_secs}s (session `{session_id}`). Prefer `wait` over polling: \
+        "Command still running after {elapsed_label} (session `{session_id}`). Prefer `wait` over polling: \
          call `write_stdin` with the `next_wait_args` object from this response verbatim as arguments \
          (it already contains action:\"wait\" and the exact session_id; never guess the id) — it blocks \
          until the command exits or the deadline elapses with no model round-trips while waiting, and \

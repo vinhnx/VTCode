@@ -46,16 +46,12 @@ impl RequestGapTracker {
     }
 }
 
-/// Formats an elapsed cache gap for the advisory message. Sub-minute gaps
-/// are shown in seconds (e.g. "45s") rather than rounding down to "0 min",
-/// which would otherwise happen for any threshold under 60 seconds.
+/// Formats an elapsed cache gap for the advisory message through the
+/// canonical two-tier label (`45s`, `5m 0s`, `1h 30m`) so sub-minute gaps
+/// keep their seconds and multi-hour gaps stay readable instead of rounding
+/// down to whole minutes.
 pub fn format_gap(elapsed: Duration) -> String {
-    let secs = elapsed.as_secs();
-    if secs < 60 {
-        format!("{secs}s")
-    } else {
-        format!("{} min", secs / 60)
-    }
+    vtcode_commons::message_timestamp::format_turn_elapsed(elapsed)
 }
 
 #[cfg(test)]
@@ -101,6 +97,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(10));
         let gap = tracker.cache_gap_exceeds(Duration::from_millis(5));
         assert!(gap.is_some());
+    }
+
+    #[test]
+    fn format_gap_uses_two_tier_elapsed() {
+        assert_eq!(format_gap(Duration::from_secs(45)), "45s");
+        assert_eq!(format_gap(Duration::from_secs(125)), "2m 5s");
+        assert_eq!(format_gap(Duration::from_secs(5_400)), "1h 30m");
+        assert_eq!(format_gap(Duration::from_secs(90_061)), "1d 1h");
     }
 
     #[test]

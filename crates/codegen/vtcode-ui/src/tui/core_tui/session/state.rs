@@ -668,12 +668,19 @@ impl Session {
         })
     }
 
-    /// Short static header badge for background work (`• N bg` live,
-    /// `✓ N done` retained). Intentionally free of shimmer needles so the
-    /// header never animates or reflows while a long-lived task runs.
+    /// Shared live-count label (`1 background`, `2 backgrounds`) for the
+    /// header badge and the transcript progress suffix, so both surfaces
+    /// pluralize identically and never drift back to a shorthand.
+    pub(crate) fn background_count_label(count: usize) -> String {
+        format!("{count} background{}", if count == 1 { "" } else { "s" })
+    }
+
+    /// Short static header badge for background work (`• N background(s)`
+    /// live, `✓ N done` retained). Intentionally free of shimmer needles so
+    /// the header never animates or reflows while a long-lived task runs.
     pub(crate) fn background_header_badge_text(&self) -> Option<String> {
         if self.has_background_activity() {
-            return Some(format!("• {} bg", self.background_activity_count));
+            return Some(format!("• {}", Self::background_count_label(self.background_activity_count)));
         }
         self.has_background_history()
             .then(|| format!("✓ {} done", self.background_finished_count))
@@ -764,7 +771,7 @@ impl Session {
     /// the turn shimmer instead, and short-circuiting avoids updating the
     /// shared shimmer phase twice in one tick. Suppressed while `progress`
     /// owns the transcript loading row: that row already drives the tick when
-    /// animated, and its `· N bg` suffix plus the header badge are static.
+    /// animated, and its `· N background(s)` suffix plus the header badge are static.
     pub(crate) fn background_status_shimmer_active(&self) -> bool {
         self.has_background_activity() && !self.progress.is_active()
     }

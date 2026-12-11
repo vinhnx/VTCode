@@ -407,8 +407,12 @@ pub(super) async fn build_exec_session_resume_note(tool_registry: &ToolRegistry)
             let elapsed = session
                 .started_at
                 .map(|started| {
-                    let secs = chrono::Utc::now().signed_duration_since(started).num_seconds().max(0);
-                    format!(", running {secs}s")
+                    let secs = u64::try_from(chrono::Utc::now().signed_duration_since(started).num_seconds())
+                        .unwrap_or_default();
+                    format!(
+                        ", running {}",
+                        vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(secs))
+                    )
                 })
                 .unwrap_or_default();
             format!("- {} (`{}`{})", session.id.as_str(), command_display, elapsed)

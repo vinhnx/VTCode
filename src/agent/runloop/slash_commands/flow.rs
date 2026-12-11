@@ -7,7 +7,6 @@ use std::time::Duration;
 use vtcode_core::core::threads::{SessionQueryScope, list_recent_sessions_in_scope};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
-use crate::agent::runloop::unified::palettes::format_duration_label;
 use crate::cli::auth::{COPILOT_PROVIDER, OPENAI_PROVIDER, OPENROUTER_PROVIDER, supports_auth_provider};
 
 use super::SlashCommandOutcome;
@@ -72,7 +71,7 @@ async fn handle_session_palette_command(
                     let ended_local = listing.snapshot.ended_at.with_timezone(&Local).format("%Y-%m-%d %H:%M");
                     let duration = listing.snapshot.ended_at.signed_duration_since(listing.snapshot.started_at);
                     let duration_std = duration.to_std().unwrap_or_else(|_| Duration::from_secs(0));
-                    let duration_label = format_duration_label(duration_std);
+                    let duration_label = vtcode_commons::message_timestamp::format_turn_elapsed(duration_std);
                     let tool_count = listing.snapshot.distinct_tools.len();
                     let header = format!(
                         "- (ID: {}) {} · Model: {} · Workspace: {}",

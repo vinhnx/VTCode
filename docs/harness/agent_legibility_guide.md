@@ -96,7 +96,7 @@ commands continue asynchronously and are not mandatory to settle before starting
 
 | Field        | Meaning                                                                                               |
 | ------------ | ----------------------------------------------------------------------------------------------------- |
-| Session line | `- <session_id> (``<command>``, running <secs>s)` — at most 4, newest first                           |
+| Session line | `- <session_id> (``<command>``, running <two-tier elapsed>)` — at most 4, newest first                           |
 | Wait shape   | `write_stdin {"session_id": "<first-id>", "action": "wait", "wait_timeout_seconds": 600}` verbatim    |
 | Budget       | Explicit `wait` time is excluded from the per-turn wall-clock budget                                  |
 | Deadline     | A deadline-expired wait returns in-progress; wait again with the same id                              |

@@ -6,14 +6,18 @@ pub(crate) const WAIT_KEEPALIVE_INITIAL: Duration = Duration::from_secs(5);
 pub(crate) const WAIT_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 pub(crate) fn wait_keepalive_message(subject: &str, elapsed: Duration) -> String {
-    format!("{subject} is still running after {}s. {}.", elapsed.as_secs(), STOP_HINT_INLINE)
+    format!(
+        "{subject} is still running after {}. {}.",
+        vtcode_commons::message_timestamp::format_turn_elapsed(elapsed),
+        STOP_HINT_INLINE
+    )
 }
 
 pub(crate) fn wait_timeout_warning_message(subject: &str, timeout: Duration, remaining: Duration) -> String {
     format!(
-        "{subject} is nearing the {}s timeout ({}s remaining). {}.",
-        timeout.as_secs(),
-        remaining.as_secs(),
+        "{subject} is nearing the {} timeout ({} remaining). {}.",
+        vtcode_commons::message_timestamp::format_turn_elapsed(timeout),
+        vtcode_commons::message_timestamp::format_turn_elapsed(remaining),
         STOP_HINT_INLINE
     )
 }
@@ -43,6 +47,21 @@ pub(crate) fn resolve_fractional_warning_delay(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keepalive_message_uses_two_tier_elapsed() {
+        assert!(wait_keepalive_message("query", Duration::from_secs(45)).contains("after 45s."));
+        assert!(wait_keepalive_message("query", Duration::from_secs(998)).contains("after 16m 38s."));
+        assert!(wait_keepalive_message("query", Duration::from_secs(3_600)).contains("after 1h 0m."));
+    }
+
+    #[test]
+    fn timeout_warning_uses_two_tier_elapsed() {
+        let long = wait_timeout_warning_message("Tool 'x'", Duration::from_secs(7_200), Duration::from_secs(900));
+        assert!(long.contains("nearing the 2h 0m timeout (15m 0s remaining)"), "{long}");
+        let short = wait_timeout_warning_message("Tool 'x'", Duration::from_secs(45), Duration::from_secs(5));
+        assert!(short.contains("nearing the 45s timeout (5s remaining)"), "{short}");
+    }
 
     #[test]
     fn keepalive_cadence_uses_five_then_ten_seconds() {

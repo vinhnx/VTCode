@@ -21,10 +21,12 @@ fn completion_time_requires_matching_assistant_identity() {
 fn humanize_elapsed_uses_clock_symbol_tiers() {
     assert_eq!(humanize_elapsed(0), "0s");
     assert_eq!(humanize_elapsed(42), "42s");
-    assert_eq!(humanize_elapsed(60), "1m");
+    assert_eq!(humanize_elapsed(60), "1m 0s");
     assert_eq!(humanize_elapsed(804), "13m 24s");
-    assert_eq!(humanize_elapsed(3600), "1h");
+    assert_eq!(humanize_elapsed(3600), "1h 0m");
     assert_eq!(humanize_elapsed(3900), "1h 5m");
+    assert_eq!(humanize_elapsed(86_400), "1d 0h");
+    assert_eq!(humanize_elapsed(90_061), "1d 1h");
     assert_eq!(humanize_elapsed(-5), "0s");
 }
 

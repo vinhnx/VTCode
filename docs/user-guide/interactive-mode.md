@@ -6,7 +6,7 @@ are connected to a session.
 
 ## Response progress
 
-A temporary row shows the current phase and elapsed seconds while your request is being prepared or answered.
+A temporary row shows the current phase and elapsed time (for example `16m 38s`) while your request is being prepared or answered.
 While the row is visible, the footer keeps your configured `ui.status_line`: automatic Git/worktree context,
 custom command output, or hidden configured text. Clock, refresh, timeout, and live-reload settings still apply.
 The footer shows progress only when

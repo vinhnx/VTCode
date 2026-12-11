@@ -552,5 +552,6 @@ fn localized_elapsed(value: u64, unit: ElapsedUnit) -> String {
         ElapsedUnit::Seconds => rust_i18n::t!("app.transcript.elapsed_seconds", n = value).to_string(),
         ElapsedUnit::Minutes => rust_i18n::t!("app.transcript.elapsed_minutes", n = value).to_string(),
         ElapsedUnit::Hours => rust_i18n::t!("app.transcript.elapsed_hours", n = value).to_string(),
+        ElapsedUnit::Days => rust_i18n::t!("app.transcript.elapsed_days", n = value).to_string(),
     }
 }
