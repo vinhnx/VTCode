@@ -1,4 +1,14 @@
+use super::transcript::TranscriptScrollAnchor;
 use super::*;
+
+/// Snapshot of the viewed content taken before a transcript mutation so
+/// the exact view can be re-pinned afterwards, independent of how many
+/// rows were added or removed above, inside, or below the viewport.
+pub(super) struct PinnedScrollAnchor {
+    anchor: Option<TranscriptScrollAnchor>,
+    evicted_before: usize,
+    previous_max_offset: usize,
+}
 
 impl Session {
     /// Scroll operations
@@ -196,28 +206,48 @@ impl Session {
         self.pending_new_messages = self.pending_new_messages.min(self.scroll_manager.offset());
     }
 
-    /// Adjust scroll position after content changes to keep the current view stable.
-    /// When the viewport is at the bottom (offset 0), new content naturally stays
-    /// in view without adjustment. Only when the user has scrolled up (offset > 0)
-    /// do we adjust the offset to prevent the view from drifting.
-    ///
-    /// Bottom-follow returns immediately so appends never force a reflow.
-    pub(crate) fn adjust_scroll_after_change(&mut self, previous_max_offset: usize) {
-        if self.scroll_manager.offset() == 0 {
-            self.pending_new_messages = 0;
+    /// Capture the exact viewed content for pinning across a transcript
+    /// mutation. Returns `None` data when following the bottom (anchor
+    /// capture itself yields `None`), so followers keep tracking the tail.
+    pub(super) fn pin_scroll_anchor(&mut self) -> PinnedScrollAnchor {
+        PinnedScrollAnchor {
+            anchor: self.transcript_scroll_anchor(),
+            evicted_before: self.evicted_message_count,
+            previous_max_offset: self.scroll_manager.max_offset(),
+        }
+    }
+
+    /// Restore the pinned view after a mutation: rebase the anchor by
+    /// any front-eviction that ran during the mutation, then re-pin by
+    /// content identity. Also feeds the "N new" hint with rows appended
+    /// below the viewport, matching the old delta semantics.
+    pub(super) fn restore_pinned_anchor(&mut self, pinned: PinnedScrollAnchor) {
+        let Some(anchor) = pinned.anchor else {
+            if self.scroll_manager.offset() == 0 {
+                self.pending_new_messages = 0;
+            }
+            return;
+        };
+        let evicted = self.evicted_message_count.saturating_sub(pinned.evicted_before);
+        let shifted = anchor.shifted_after_eviction(evicted);
+        // `restore_transcript_scroll_anchor` is a no-op when the anchor's
+        // message no longer exists (its line was evicted/cleared during the
+        // mutation) or at width 0. Preserve the reader's scrolled state in
+        // that case instead of letting the `sync_follow_state` below flip
+        // `user_scrolled` to false at offset 0 and silently re-pin to the
+        // live tail on the next append.
+        let was_scrolled = self.user_scrolled;
+        let offset_before_restore = self.scroll_manager.offset();
+        self.restore_transcript_scroll_anchor(Some(shifted));
+        if self.scroll_manager.offset() == offset_before_restore && was_scrolled {
+            self.user_scrolled = true;
             return;
         }
-        let new_max_offset = self.current_max_scroll_offset();
-        if new_max_offset > previous_max_offset {
-            // Keep content position stable when the user has scrolled away from bottom
-            use std::cmp::min;
-            let current_offset = self.scroll_manager.offset();
-            let delta = new_max_offset - previous_max_offset;
-            self.scroll_manager.set_offset(min(current_offset + delta, new_max_offset));
-            // Rows appended below the viewport while scrolled feed the "N new" hint.
+        let new_max_offset = self.scroll_manager.max_offset();
+        if new_max_offset > pinned.previous_max_offset {
+            let delta = new_max_offset - pinned.previous_max_offset;
             self.pending_new_messages = self.pending_new_messages.saturating_add(delta);
         }
-        self.enforce_scroll_bounds();
         self.pending_new_messages = self.pending_new_messages.min(self.scroll_manager.offset());
     }
 

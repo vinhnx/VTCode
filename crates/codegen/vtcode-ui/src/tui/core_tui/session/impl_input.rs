@@ -80,19 +80,19 @@ impl Session {
                 self.request_transcript_clear();
             }
             InlineCommand::AppendLines { lines } => {
-                let previous_max_offset = self.current_max_scroll_offset();
+                let pinned = self.pin_scroll_anchor();
                 for line in lines {
                     self.clear_thinking_spinner_if_active(line.kind);
                     self.push_line_raw(line.kind, line.segments);
                 }
-                self.adjust_scroll_after_change(previous_max_offset);
+                self.restore_pinned_anchor(pinned);
                 self.request_transcript_clear();
             }
             InlineCommand::AppendPastedMessage { kind, text, line_count } => {
-                let previous_max_offset = self.current_max_scroll_offset();
+                let pinned = self.pin_scroll_anchor();
                 self.clear_thinking_spinner_if_active(kind);
                 self.append_pasted_message(kind, text, line_count);
-                self.adjust_scroll_after_change(previous_max_offset);
+                self.restore_pinned_anchor(pinned);
                 self.request_transcript_clear();
             }
             InlineCommand::Inline { kind, segment } => {

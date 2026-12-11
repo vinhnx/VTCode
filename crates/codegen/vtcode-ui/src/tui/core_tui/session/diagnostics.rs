@@ -22,7 +22,7 @@ pub struct DiagnosticPresentation {
 impl Session {
     pub(crate) fn upsert_diagnostic(&mut self, diagnostic: Diagnostic) {
         let diagnostic = redact_diagnostic(&diagnostic);
-        let previous_max_offset = self.current_max_scroll_offset();
+        let pinned = self.pin_scroll_anchor();
         let existing = self.lines.iter().position(|line| {
             line.diagnostic
                 .as_ref()
@@ -60,12 +60,13 @@ impl Session {
         self.lines[index].diagnostic = Some(Box::new(DiagnosticPresentation { payload: diagnostic, expanded }));
         self.mark_line_dirty(index);
         self.invalidate_scroll_metrics();
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
         self.request_transcript_clear();
     }
 
     pub(crate) fn toggle_diagnostic(&mut self, index: usize) -> bool {
         let previous_max_offset = self.current_max_scroll_offset();
+        let pinned = self.pin_scroll_anchor();
         let revision = self.next_revision();
         let Some(line) = self.lines.get_mut(index) else {
             return false;
@@ -83,7 +84,7 @@ impl Session {
         let was_following = self.scroll_manager.offset() == 0;
         self.mark_line_dirty(index);
         self.invalidate_scroll_metrics();
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
         if expanded_now && was_following {
             self.pin_viewport_after_expansion(previous_max_offset);
         }

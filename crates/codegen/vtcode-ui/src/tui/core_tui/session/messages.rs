@@ -125,20 +125,20 @@ impl Session {
 
     /// Push a new message line to the transcript
     pub(crate) fn push_line(&mut self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
-        // Capture the pre-append max so a scrolled-up reader keeps the same
-        // content anchored after the append. `adjust_scroll_after_change`
-        // only compensates growth; front-eviction inside
-        // `evict_old_messages_if_needed` already compensates shrinkage, so
-        // the net effect here is growth-only. Callers that batch several
-        // pushes under one outer adjust must use `push_line_raw` instead.
-        let previous_max_offset = self.current_max_scroll_offset();
+        // Pin the exact viewed content by identity, not by height delta:
+        // a delta against stale/zero metrics jumps the viewport, and
+        // above-viewport changes are invisible to it. `None` (following
+        // the bottom, or width unknown) leaves the offset untouched.
+        // Callers that batch several pushes under one anchor must use
+        // `push_line_raw` instead.
+        let pinned = self.pin_scroll_anchor();
         self.push_line_raw(kind, segments);
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
     }
 
     /// Append a line without scroll compensation. Internal building block
-    /// for batched/streamed appends whose caller performs a single
-    /// `adjust_scroll_after_change` for the whole batch.
+    /// for batched/streamed appends whose caller pins one anchor for the
+    /// whole batch.
     pub(crate) fn push_line_raw(&mut self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
         let revision = self.next_revision();
         let index = self.lines.len();
@@ -205,16 +205,10 @@ impl Session {
         }
 
         let remove_count = excess.max(ui::TUI_TRANSCRIPT_EVICT_CHUNK);
-        // Avoid forcing a full transcript reflow mid-append (hotpath: that was
-        // ~80% of TUI runtime under streaming). Bottom-follow (offset == 0)
-        // needs no view-stability adjust. Scrolled-up views must recompute.
-        let previous_max_offset = if self.scroll_manager.offset() == 0 {
-            None
-        } else if self.scroll_manager.metrics_valid() {
-            Some(self.scroll_manager.max_offset())
-        } else {
-            Some(self.current_max_scroll_offset())
-        };
+        // No view adjustment here: the public mutation entry points pin
+        // the viewed content and rebase it by the evicted-count delta
+        // (`restore_pinned_anchor`), so eviction stays a pure drain.
+        // Bottom-follow (offset == 0) needs no pinning either way.
 
         // Lines are evicted from the front (drain(..remove_count)), so pastes
         // pointing into the evicted prefix are dropped and surviving pastes
@@ -252,9 +246,6 @@ impl Session {
             *first = first.saturating_sub(remove_count);
         }
         self.invalidate_scroll_metrics();
-        if let Some(previous_max_offset) = previous_max_offset {
-            self.adjust_scroll_after_change(previous_max_offset);
-        }
     }
 
     /// Append a large pasted message as a collapsible placeholder.
@@ -315,7 +306,7 @@ impl Session {
 
     /// Append a segment to the transcript, handling newlines and control characters
     pub(crate) fn append_inline(&mut self, kind: InlineMessageKind, segment: InlineSegment) {
-        let previous_max_offset = self.current_max_scroll_offset();
+        let pinned = self.pin_scroll_anchor();
 
         // For Tool messages, process the entire text as one unit to avoid excessive line breaks
         // Newlines in tool output will be preserved as actual newline characters rather than
@@ -359,7 +350,7 @@ impl Session {
         }
 
         self.invalidate_scroll_metrics();
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
     }
 
     /// Replace the last N message lines with new lines
@@ -370,7 +361,7 @@ impl Session {
         lines: Vec<Vec<InlineSegment>>,
         link_ranges: Option<Vec<Vec<InlineLinkRange>>>,
     ) {
-        let previous_max_offset = self.current_max_scroll_offset();
+        let pinned = self.pin_scroll_anchor();
         let remove_count = min(count, self.lines.len());
         let first_removed = self.lines.len().saturating_sub(remove_count);
         self.collapsed_pastes.retain(|paste| paste.line_index < first_removed);
@@ -392,7 +383,7 @@ impl Session {
         }
         self.mark_line_dirty(first_dirty);
         self.invalidate_scroll_metrics();
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
 
         // Keep thinking-run tracking in sync: a `ReplaceLast` that creates
         // the first `Policy` line must register a new run so downstream
@@ -415,6 +406,7 @@ impl Session {
 
         let previous_max_offset = self.current_max_scroll_offset();
         let was_following = self.scroll_manager.offset() == 0;
+        let pinned = self.pin_scroll_anchor();
         let collapsed = self.collapsed_pastes.remove(index);
         let revision = self.next_revision();
         let Some(line) = self.lines.get_mut(collapsed.line_index) else {
@@ -429,7 +421,7 @@ impl Session {
         line.revision = revision;
         self.mark_line_dirty(collapsed.line_index);
         self.invalidate_scroll_metrics();
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
         if was_following {
             self.pin_viewport_after_expansion(previous_max_offset);
         }
@@ -515,6 +507,7 @@ impl Session {
 
         let collapsed = self.thinking_collapsed(start);
         let previous_max_offset = self.current_max_scroll_offset();
+        let pinned = self.pin_scroll_anchor();
         let was_following = self.scroll_manager.offset() == 0;
         self.thinking_runs.set_collapsed(start, !collapsed);
 
@@ -531,7 +524,7 @@ impl Session {
         }
         self.mark_line_dirty(start);
         self.invalidate_scroll_metrics();
-        self.adjust_scroll_after_change(previous_max_offset);
+        self.restore_pinned_anchor(pinned);
         if collapsed && was_following {
             self.pin_viewport_after_expansion(previous_max_offset);
         }

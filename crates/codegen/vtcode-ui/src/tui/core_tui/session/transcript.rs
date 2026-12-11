@@ -15,6 +15,21 @@ pub(super) struct TranscriptScrollAnchor {
     row_in_message: usize,
 }
 
+impl TranscriptScrollAnchor {
+    /// Rebase onto surviving lines after front-eviction removed
+    /// `remove_count` lines. An anchor inside the evicted prefix clamps
+    /// to the first surviving line.
+    pub(super) fn shifted_after_eviction(mut self, remove_count: usize) -> Self {
+        if self.message_index < remove_count {
+            self.message_index = 0;
+            self.row_in_message = 0;
+        } else {
+            self.message_index -= remove_count;
+        }
+        self
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct CachedMessage {
     pub revision: u64,
@@ -210,20 +225,33 @@ impl Session {
         })
     }
 
-    pub(super) fn restore_transcript_scroll_anchor(&mut self, anchor: Option<TranscriptScrollAnchor>) {
+    /// Returns `true` when the offset was actually re-pinned. `false`
+    /// when there is nothing to restore against (no anchor, width 0
+    /// pre-layout, or the anchored message no longer exists).
+    pub(super) fn restore_transcript_scroll_anchor(
+        &mut self,
+        anchor: Option<TranscriptScrollAnchor>,
+    ) -> bool {
         let Some(anchor) = anchor else {
-            return;
+            return false;
         };
+        // Width 0 means metrics are unavailable (pre-layout): restoring
+        // against a zero max would clobber the offset to 0 and lose the
+        // reader's place. Leave the offset untouched until layout exists.
+        if self.transcript_width == 0 {
+            return false;
+        }
         self.ensure_scroll_metrics();
         let cache = self.ensure_reflow_cache(self.transcript_width);
         let Some(message) = cache.messages.get(anchor.message_index) else {
-            return;
+            return false;
         };
         let top_row = cache.row_offsets[anchor.message_index]
             .saturating_add(anchor.row_in_message.min(message.lines.len().saturating_sub(1)));
         self.scroll_manager
             .set_offset(self.scroll_manager.max_offset().saturating_sub(top_row));
         self.invalidate_transcript_viewport();
+        true
     }
 
     /// Ensures the reflow cache is up to date for the given width
