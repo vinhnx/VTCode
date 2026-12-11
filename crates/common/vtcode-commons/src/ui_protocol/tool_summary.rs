@@ -48,7 +48,7 @@ impl CompactActivityMetadata {
         let mut text = format!("• Ran {} {noun}", self.command_count);
 
         if self.hidden_line_count > 0 {
-            text.push_str(&format!(" · … +{} lines", self.hidden_line_count));
+            text.push_str(&format!(" · +{} lines", self.hidden_line_count));
         }
         if let Some(suffix) = self.suffix.as_deref().filter(|suffix| !suffix.is_empty()) {
             text.push_str(" · ");
@@ -110,7 +110,7 @@ mod tests {
             review_anchors: vec![7],
         };
 
-        assert_eq!(activity.display_text(), "• Ran 1 command · … +3 lines");
+        assert_eq!(activity.display_text(), "• Ran 1 command · +3 lines");
     }
 
     #[test]
@@ -125,7 +125,7 @@ mod tests {
             review_anchors: vec![9],
         };
 
-        assert_eq!(activity.display_text(), "• Ran 4 commands · … +12 lines · output retained");
+        assert_eq!(activity.display_text(), "• Ran 4 commands · +12 lines · output retained");
     }
 }
 

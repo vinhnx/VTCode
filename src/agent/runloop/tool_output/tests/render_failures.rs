@@ -1,6 +1,7 @@
-//! Failed-result evidence policy: interactive transcripts keep only the
-//! compact failed marker; the evidence block stays in the plain-text trail.
-//! `Verbose` and headless surfaces keep the evidence inline.
+//! Failed-result evidence policy: Quiet keeps only the compact failed
+//! marker; Balanced adds a short error excerpt; the full evidence block
+//! stays in the plain-text trail. `Verbose` and headless surfaces keep
+//! the evidence inline.
 
 use super::*;
 
@@ -66,7 +67,7 @@ fn failure_evidence_gate_is_style_and_surface_dependent() {
 }
 
 #[tokio::test]
-async fn failed_command_hides_stderr_and_reads_failed_badge() {
+async fn failed_command_shows_error_excerpt_under_balanced() {
     transcript::clear();
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
@@ -85,7 +86,38 @@ async fn failed_command_hides_stderr_and_reads_failed_badge() {
 
     let inline_output = collect_inline_output(&mut receiver);
     assert!(inline_output.contains("✗ failed (exit 5)"), "failed badge reads as failure");
-    assert!(!inline_output.contains("could not compile"), "failed stderr stays out of the transcript");
+    assert!(
+        inline_output.contains("error: could not compile `vtcode`"),
+        "Balanced paints the short error excerpt: {inline_output:?}"
+    );
+
+    let trail = transcript::snapshot().join("\n");
+    assert!(trail.contains("could not compile"), "failed stderr joins the trail");
+    transcript::clear();
+}
+
+#[tokio::test]
+async fn failed_command_hides_stderr_under_quiet() {
+    transcript::clear();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+    renderer.set_communication_style(CommunicationStyle::Quiet);
+    let payload = json!({
+        "command": "cargo build",
+        "session_id": "run-1",
+        "output": "compiling vtcode",
+        "is_exited": true,
+        "exit_code": 5,
+        "stderr": "error: could not compile `vtcode`"
+    });
+
+    render_terminal_command_panel(&mut renderer, &payload, &GitStyles::new(), &LsStyles::from_env(), None, false)
+        .await
+        .expect("failed command panel should render");
+
+    let inline_output = collect_inline_output(&mut receiver);
+    assert!(inline_output.contains("✗ failed (exit 5)"), "failed badge reads as failure");
+    assert!(!inline_output.contains("could not compile"), "Quiet hides failed stderr from the transcript");
 
     let trail = transcript::snapshot().join("\n");
     assert!(trail.contains("could not compile"), "failed stderr joins the trail");

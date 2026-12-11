@@ -267,6 +267,67 @@ pub fn excerpt_text_lines_with_limit<'a>(text: &'a str, limit: usize, preferred_
     head_tail_excerpt(text, limit, head, tail)
 }
 
+/// First `max` failure-diagnostic lines of `text`, for compact failure excerpts.
+///
+/// A line qualifies when its trimmed form reports an error (`error`, `error[`,
+/// `error:`), a Rust diagnostic span (`-->`), a panic, a test/build failure
+/// marker (`FAILED`, `build failed`, leading `FAIL`/`✗`), or an assertion
+/// failure. Build-progress lines (`Checking …`, `Compiling …`, …) never
+/// qualify. When nothing qualifies, the last `max` non-empty, non-progress
+/// lines are returned so generic failures still surface their tail instead
+/// of an empty excerpt. Lines are returned trimmed; callers paint them.
+pub fn error_excerpt_lines(text: &str, max: usize) -> Vec<&str> {
+    if max == 0 {
+        return Vec::new();
+    }
+    let mut excerpt: Vec<&str> = Vec::with_capacity(max);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if is_error_excerpt_line(trimmed) {
+            excerpt.push(trimmed);
+            if excerpt.len() == max {
+                return excerpt;
+            }
+        }
+    }
+    if !excerpt.is_empty() {
+        return excerpt;
+    }
+    let mut tail: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || is_progress_line(trimmed) {
+            continue;
+        }
+        if tail.len() == max {
+            let _ = tail.remove(0);
+        }
+        tail.push(trimmed);
+    }
+    tail
+}
+
+fn is_error_excerpt_line(trimmed: &str) -> bool {
+    if trimmed.is_empty() || is_progress_line(trimmed) {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("error")
+        || lower.starts_with("-->")
+        || lower.starts_with("fail")
+        || lower.starts_with('✗')
+        || lower.contains("panicked at")
+        || lower.contains("failed")
+}
+
+fn is_progress_line(trimmed: &str) -> bool {
+    let first = trimmed.split_whitespace().next().unwrap_or("");
+    matches!(
+        first,
+        "Checking" | "Compiling" | "Finished" | "Running" | "Downloaded" | "Updating" | "Documenting" | "Fresh"
+    )
+}
+
 /// Last `limit` lines of `text` in a single pass.
 ///
 /// Memory is O(`limit`), not O(total lines): unlike `text.lines().collect()`
@@ -425,6 +486,27 @@ mod tests {
     fn summary_window_reserves_gap_row() {
         assert_eq!(summary_window(6, 3), (2, 3));
         assert_eq!(summary_window(2, 3), (0, 2));
+    }
+
+    #[test]
+    fn error_excerpt_lines_prefers_diagnostics_over_progress() {
+        let text = "Checking vtcode-safety v0.1.0\nerror[E0277]: `X` is not a future\n --> src/lib.rs:317:58\n  | help: remove await\nerror: could not compile `vtcode-safety`\nwarning: build failed, waiting for other jobs";
+        assert_eq!(
+            error_excerpt_lines(text, 3),
+            vec![
+                "error[E0277]: `X` is not a future",
+                "--> src/lib.rs:317:58",
+                "error: could not compile `vtcode-safety`"
+            ]
+        );
+    }
+
+    #[test]
+    fn error_excerpt_lines_falls_back_to_non_progress_tail() {
+        let text = "Checking vtcode\nsome context\nlast meaningful line\nFinished dev profile";
+        assert_eq!(error_excerpt_lines(text, 3), vec!["some context", "last meaningful line"]);
+        assert!(error_excerpt_lines("Checking only", 3).is_empty());
+        assert!(error_excerpt_lines("error: boom", 0).is_empty());
     }
 
     #[test]

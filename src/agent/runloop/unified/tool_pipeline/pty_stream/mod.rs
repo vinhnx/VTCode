@@ -148,6 +148,25 @@ mod tests {
     }
 
     #[test]
+    fn pty_stream_state_relativizes_workspace_paths_in_output() {
+        let root = std::path::Path::new("/Users/tester/project");
+        let mut state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), Some(root));
+        state.apply_chunk(
+            "Checking vtcode (/Users/tester/project/crates/vtcode)\n  --> /Users/tester/project/src/lib.rs:1:1\n",
+            5,
+        );
+        let rendered = state.render_lines(5);
+        assert!(
+            rendered.iter().any(|line| line.contains("Checking vtcode (crates/vtcode)")),
+            "workspace paths relativize for display: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|line| line.contains("--> src/lib.rs:1:1")),
+            "diagnostic spans relativize too: {rendered:?}"
+        );
+    }
+
+    #[test]
     fn pty_stream_state_keeps_command_prompt_with_truncated_tail() {
         let mut state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), None);
         state.apply_chunk("a\nb\nc\nd\ne\nf\ng\n", 5);

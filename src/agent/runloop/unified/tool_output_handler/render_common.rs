@@ -100,6 +100,61 @@ pub(super) async fn render_tool_output_common(
             return Ok(());
         }
 
+        // Completion finalizes the transient live block to the same shape
+        // the pipe path paints: one compact row carrying the failure suffix,
+        // plus (Balanced) a short error excerpt. Quiet keeps only the row;
+        // Verbose/headless keep the frozen live block as evidence. The
+        // complete capture stays in the viewer either way. Non-terminal
+        // results (still-running sessions) and degraded captures keep the
+        // live block untouched so no evidence is silently dropped.
+        let terminal = output.get("exit_code").is_some_and(|code| !code.is_null())
+            || output.get("is_exited").and_then(serde_json::Value::as_bool) == Some(true);
+        if terminal
+            && !matches!(status, ToolDisplayStatus::Success)
+            && !renderer.failure_evidence_visible()
+            && !complete_capture_unavailable(output, complete_capture.as_deref())
+        {
+            renderer.flush_compact_command_group();
+            let suffix = match status {
+                ToolDisplayStatus::Failure => match output.get("exit_code").and_then(serde_json::Value::as_i64) {
+                    Some(code) => format!("✗ exit {code}"),
+                    None => "✗ failed".to_string(),
+                },
+                ToolDisplayStatus::Warning => "⚠ warnings".to_string(),
+                ToolDisplayStatus::Success => String::new(),
+            };
+            renderer.collapse_pty_block_to_compact_activity(
+                compact_command_text(name, args_val, workspace_root),
+                compact_hidden_line_count(output, complete_capture.as_deref()),
+                Some(suffix),
+                viewer_id,
+            )?;
+            // A failure row is a hard boundary: a later success must not
+            // coalesce into it and erase the suffix.
+            renderer.flush_compact_command_group();
+            if let Some(message) = warning_message(output)
+                && message != "completed with warnings"
+            {
+                render_extras_line(renderer, MessageStyle::Warning, &format!("⚠ {message}"))?;
+            }
+            renderer.end_session_poll_run();
+            record_summary_line(name, args_val, output, command_success);
+            if extras_visible {
+                let mut excerpt_text = complete_capture
+                    .as_deref()
+                    .map_or_else(|| ordered_stream_texts(output).join("\n"), str::to_owned);
+                if let Some(stderr) = stderr_for_inline_display(output) {
+                    excerpt_text.push('\n');
+                    excerpt_text.push_str(stderr);
+                }
+                for line in vtcode_commons::preview::error_excerpt_lines(&excerpt_text, 3) {
+                    let line = relativize_workspace_paths(line, workspace_root);
+                    renderer.line(MessageStyle::ToolError, &format!("    {line}"))?;
+                }
+            }
+            return Ok(());
+        }
+
         // A completed PTY result with a warning, diagnostic, diff, or failed
         // capture is a hard boundary regardless of whether a live preview was
         // shown. The next successful command must start a new group.

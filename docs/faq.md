@@ -157,7 +157,7 @@ default; press the configured render toggle (default `R`) for ANSI-free raw text
 - open the complete conversation in your editor with `v`
 - copy the complete ANSI-free conversation with `Ctrl+O`
 
-Successful command rows are grouped only while they are contiguous. Their styled shortcut and `click to expand` suffix
+Successful command rows are grouped only while they are contiguous. Their underlined shortcut suffix
 is clickable with mouse capture; clicking a grouped row opens the review at its first command. Failures, warnings,
 stderr, diffs, and meaningful artifacts remain inline.
 

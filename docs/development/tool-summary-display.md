@@ -17,9 +17,9 @@ tool_display_mode = "compact"
 ```
 
 Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A single command
-shows its executed command including arguments, for example `• Ran cargo check --locked · … +12 lines`; consecutive
-calls collapse to `• Ran 2 commands`. The review suffix includes the configured shortcut and a styled `click to
-expand` affordance. In both display modes, running PTY blocks show a bounded live tail that is replaced in place as
+shows its executed command including arguments, for example `• Ran cargo check --locked · +12 lines`; consecutive
+calls collapse to `• Ran 2 commands`. The review suffix is the configured shortcut alone, underlined so it reads —
+and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. In both display modes, running PTY blocks show a bounded live tail that is replaced in place as
 output arrives; after completion, successful bodies collapse to the activity row. The spinner/status line is only a
 secondary signal, never the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr
 diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. Complete output is available in the
@@ -52,6 +52,13 @@ the only surface). Interactive styles keep the compact failed shape: the ✗ sta
 `✗ run error, exit code: N` / the PTY badge) plus the diagnosis headline above. Hidden evidence still reaches
 the plain-text trail, the canonical tool-output event, and Transcript Review, and it always reaches the agent;
 successful results keep their stderr and warning streams, which are ordinary output rather than failure evidence.
+
+PTY completion uses the same final shape. The live PTY block is transient: on a terminal failure or warning it is
+rewritten in place — `quiet` collapses it to the single suffix row (`✗ exit N`), `balanced` adds up to three
+extracted error lines (never build-progress lines), and `verbose`/headless keep the frozen block. Degraded
+captures and still-running sessions are never finalized, so no evidence is silently dropped; the complete capture
+stays in the viewer regardless. Workspace-absolute paths in displayed PTY output are relativized (the recorded
+capture keeps raw paths) so tool output does not wrap mid-path at terminal width.
 
 When the UI collapses or bounds a tool result, every provider/model receives this exact disclosure after the tool-result
 user message:

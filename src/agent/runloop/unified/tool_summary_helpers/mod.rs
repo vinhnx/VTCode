@@ -174,6 +174,23 @@ pub(super) fn relativize_command_paths(command: &str, workspace_root: Option<&Pa
         .join(" ")
 }
 
+/// Relativize workspace-root absolute paths embedded anywhere in display text.
+///
+/// Unlike [`relativize_command_paths`] (token-based, for command strings),
+/// this is a plain prefix replacement so output lines keep their original
+/// spacing: every `{root}/` becomes relative. Display-only — recorded
+/// captures keep the raw absolute paths.
+pub(super) fn relativize_workspace_paths<'a>(text: &'a str, workspace_root: Option<&Path>) -> Cow<'a, str> {
+    let Some(root) = workspace_root else {
+        return Cow::Borrowed(text);
+    };
+    let root_str = root.to_string_lossy();
+    if root_str.is_empty() || !text.contains(root_str.as_ref()) {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(text.replace(&format!("{root_str}/"), ""))
+}
+
 pub(super) fn should_render_command_line(highlights: &HashSet<String>) -> bool {
     highlights.is_empty()
         || (!highlights.contains("command")

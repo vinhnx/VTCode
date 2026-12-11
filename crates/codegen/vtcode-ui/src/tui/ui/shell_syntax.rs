@@ -359,7 +359,7 @@ pub fn line_to_compact_segments(
     });
     if metadata.hidden_line_count > 0 {
         segments.push(InlineSegment {
-            text: format!(" · … +{} lines", metadata.hidden_line_count),
+            text: format!(" · +{} lines", metadata.hidden_line_count),
             style: Arc::clone(&styles.truncation),
         });
     }
@@ -442,7 +442,7 @@ mod tests {
             .iter()
             .map(|s| s.text.as_str())
             .collect();
-        assert_eq!(text, "• Ran 1 command · … +3 lines · output retained");
+        assert_eq!(text, "• Ran 1 command · +3 lines · output retained");
         assert_eq!(text, meta.display_text(), "segments must match display_text");
     }
 

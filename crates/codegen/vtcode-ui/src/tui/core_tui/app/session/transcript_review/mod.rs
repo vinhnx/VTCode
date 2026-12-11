@@ -142,8 +142,6 @@ pub(crate) use search::next_match_index;
 pub(crate) use sources::wrap_output_line;
 pub(crate) use sources::{build_cached_block, collect_review_sources, line_text};
 
-const COMPACT_ACTIVITY_HINT_TAIL: &str = "transcript · click to expand";
-
 fn rect_contains_or_empty(area: Rect, column: u16, row: u16) -> bool {
     (area.width == 0 || area.height == 0) || area.contains(Position { x: column, y: row })
 }
@@ -168,7 +166,7 @@ fn review_hint_binding(session: &Session) -> Option<&str> {
 }
 
 pub(super) fn compact_activity_hint_text(session: &Session) -> Option<String> {
-    review_hint_binding(session).map(|binding| format!("{binding} {COMPACT_ACTIVITY_HINT_TAIL}"))
+    review_hint_binding(session).map(str::to_owned)
 }
 
 pub(super) fn compact_activity_segments(
@@ -184,23 +182,14 @@ pub(super) fn compact_activity_segments(
             text: " · ".to_string(),
             style: std::sync::Arc::new(separator_style),
         });
+        // The binding alone is the affordance: underlined so it reads as
+        // clickable, and hit regions are derived from underlined spans, so
+        // clicking it opens review just like pressing it. Repeating
+        // explanatory words on every row is transcript noise.
         let binding_style = session.core.styles.accent_inline_style().underline().bold();
         segments.push(crate::tui::core_tui::types::InlineSegment {
             text: binding.to_string(),
             style: std::sync::Arc::new(binding_style),
-        });
-        // Keep the explanatory words dimmed but underline the click affordance
-        // itself so it reads as clickable. Hit regions are derived from
-        // underlined spans, so both the binding and this action open review.
-        let rest_style = session.core.styles.default_inline_style().dim();
-        segments.push(crate::tui::core_tui::types::InlineSegment {
-            text: " transcript · ".to_string(),
-            style: std::sync::Arc::new(rest_style),
-        });
-        let action_style = session.core.styles.accent_inline_style().underline();
-        segments.push(crate::tui::core_tui::types::InlineSegment {
-            text: "click to expand".to_string(),
-            style: std::sync::Arc::new(action_style),
         });
     }
 

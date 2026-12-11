@@ -684,6 +684,10 @@ async fn execute_llm_request_with_options_impl(
                 if is_retryable && attempt < max_retries - 1 {
                     if use_streaming && supports_non_streaming && is_stream_timeout_error(&msg) {
                         switch_to_non_streaming_retry_mode(&mut use_streaming, &mut stream_fallback_used);
+                        // One user-visible notice per timeout: the billing
+                        // diagnostic for remote providers (it carries the
+                        // cost warning), a plain status line for local ones
+                        // where no advisory exists.
                         if let Some(advisory) =
                             ctx.session_stats.stream_timeout_billing_advisory(&turn_snapshot.provider_name)
                         {
@@ -699,11 +703,12 @@ async fn execute_llm_request_with_options_impl(
                                 ),
                                 actions: Vec::new(),
                             })?;
+                        } else {
+                            crate::agent::runloop::unified::turn::turn_helpers::display_status(
+                                ctx.renderer,
+                                "Streaming timed out; retrying with non-streaming for this provider.",
+                            )?;
                         }
-                        crate::agent::runloop::unified::turn::turn_helpers::display_status(
-                            ctx.renderer,
-                            "Streaming timed out; retrying with non-streaming for this provider.",
-                        )?;
                     }
                     _spinner.finish();
                     attempt += 1;

@@ -16,7 +16,7 @@ use vtcode_ui::tui::app::InlineLinkRange;
 use vtcode_ui::tui::app::InlineSegment;
 
 use super::segments::{PtyLineStyles, line_to_segments};
-use crate::agent::runloop::unified::tool_summary_helpers::relativize_command_paths;
+use crate::agent::runloop::unified::tool_summary_helpers::{relativize_command_paths, relativize_workspace_paths};
 
 const LIVE_PREVIEW_HEAD_LINES: usize = 3;
 const MAX_BUFFERED_TAIL_LINES: usize = 64;
@@ -149,6 +149,7 @@ impl LegacyPtyStreamState {
 
 pub(super) struct PtyStreamState {
     pty_config: PtyConfig,
+    workspace_root: Option<std::path::PathBuf>,
     command_header: Vec<String>,
     line_styles: PtyLineStyles,
     legacy: LegacyPtyStreamState,
@@ -167,6 +168,7 @@ impl PtyStreamState {
         let preview = PtyPreviewRenderer::from_config(&pty_config);
         Self {
             pty_config,
+            workspace_root: workspace_root.map(Path::to_path_buf),
             command_header: normalize_command_prompt(command_prompt)
                 .map(|command| format_command_header_lines(&command, workspace_root))
                 .unwrap_or_default(),
@@ -201,11 +203,22 @@ impl PtyStreamState {
     pub(super) fn render_lines(&self, limit: usize) -> Vec<String> {
         let mut rendered = self.command_header.clone();
         rendered.extend(self.select_render_output(limit).lines);
+        // Display-only: workspace-absolute paths in tool output (cargo prints
+        // them verbatim) wrap mid-path at terminal width; the recorded
+        // capture keeps the raw absolute paths for review.
         rendered
+            .into_iter()
+            .map(|line| match relativize_workspace_paths(&line, self.workspace_root.as_deref()) {
+                std::borrow::Cow::Borrowed(_) => line,
+                std::borrow::Cow::Owned(relativized) => relativized,
+            })
+            .collect()
     }
 
     pub(super) fn last_display_line(&self, limit: usize) -> Option<String> {
-        self.select_render_output(limit).last_line
+        self.select_render_output(limit)
+            .last_line
+            .map(|line| relativize_workspace_paths(&line, self.workspace_root.as_deref()).into_owned())
     }
 
     pub(super) fn render_segments(&mut self, chunk: &str, tail_limit: usize) -> RenderedPtyPreview {
