@@ -804,7 +804,6 @@ fn can_cycle_primary_agent(session: &Session, key: &KeyEvent) -> bool {
 /// Notice shown when the user requests a primary-agent mode switch while a turn
 /// is actively processing. Mode switches are locked for the duration of a turn.
 fn push_mode_switch_busy_notice(session: &mut Session) {
-    let previous_max_offset = session.current_max_scroll_offset();
     session.push_line(
         InlineMessageKind::Warning,
         vec![InlineSegment {
@@ -812,7 +811,6 @@ fn push_mode_switch_busy_notice(session: &mut Session) {
             style: Arc::new(InlineTextStyle::default()),
         }],
     );
-    session.adjust_scroll_after_change(previous_max_offset);
     session.mark_dirty();
 }
 

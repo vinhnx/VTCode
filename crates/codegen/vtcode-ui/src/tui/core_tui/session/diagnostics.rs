@@ -53,7 +53,7 @@ impl Session {
             line.revision = revision;
             index
         } else {
-            self.push_line(kind, segments);
+            self.push_line_raw(kind, segments);
             self.lines.len().saturating_sub(1)
         };
         let expanded = self.lines[index].diagnostic.as_ref().is_some_and(|entry| entry.expanded);

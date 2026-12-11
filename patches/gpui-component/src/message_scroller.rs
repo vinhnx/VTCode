@@ -96,13 +96,20 @@ impl MessageScrollerState {
 
     /// Reset the list to `item_count` rows.
     pub fn reset(&mut self, item_count: usize, cx: &mut Context<Self>) {
+        // Preserve tail-following only when the reader was already
+        // following the tail. Forcing `FollowMode::Tail` here yanked a
+        // scrolled-up reader to the bottom on every streamed reset
+        // (e.g. turn-group head promotion).
+        let was_following_tail = self.list_state.is_following_tail();
         match self.uniform_item_height {
             Some(height) if !self.uniform_item_height_pending => {
                 self.list_state.reset_with_uniform_height(item_count, height);
             }
             _ => self.list_state.reset(item_count),
         }
-        self.list_state.set_follow_mode(FollowMode::Tail);
+        if was_following_tail {
+            self.list_state.set_follow_mode(FollowMode::Tail);
+        }
         cx.notify();
     }
 

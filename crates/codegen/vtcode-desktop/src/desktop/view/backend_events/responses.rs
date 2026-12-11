@@ -322,7 +322,7 @@ impl DesktopView {
                 };
                 if accepted.queued {
                     if let Some(entry_id) = accepted.entry_id.as_deref()
-                        && self.take_early_dispatched_submission(entry_id)
+                        && self.take_early_dispatched_submission(entry_id, cx)
                     {
                         self.try_send_pending_cancel(false);
                         return;
@@ -357,7 +357,7 @@ impl DesktopView {
                     // follow a real mutation, so keep the invalidation.
                     if self.turn_lifecycle.active_turn_id.as_deref() == Some(accepted.turn_id.as_str())
                         || self.turn_lifecycle.finished_turn_id.as_deref() == Some(accepted.turn_id.as_str())
-                        || !self.promote_oldest_queued_submission()
+                        || !self.promote_oldest_queued_submission(cx)
                     {
                         return;
                     }

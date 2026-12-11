@@ -226,7 +226,7 @@ impl DesktopView {
     /// Match a late submit acknowledgment to a dispatch that arrived while its
     /// optimistic row had no service id yet. The prompt already ran; it must
     /// become history rather than receive a stale steer request.
-    pub(super) fn take_early_dispatched_submission(&mut self, entry_id: &str) -> bool {
+    pub(super) fn take_early_dispatched_submission(&mut self, entry_id: &str, cx: &App) -> bool {
         let unmatched = &mut self.prompt_queue.unmatched_dispatch_ids;
         let Some(index) = unmatched.iter().position(|id| id == entry_id) else {
             return false;
@@ -242,7 +242,11 @@ impl DesktopView {
         };
         let entry = self.prompt_queue.queued_submissions.remove(index);
         self.push_dispatched_submission_echo(entry);
-        self.transcript.follow_latest();
+        // Automatic echo: never yank a reader who scrolled up to read
+        // earlier transcript. User-initiated submits keep their follow.
+        if self.message_scroller.read(cx).is_following_tail() {
+            self.transcript.follow_latest();
+        }
         true
     }
 
@@ -267,7 +271,7 @@ impl DesktopView {
     /// service ran it immediately instead of queueing it (idle race), so it
     /// leaves the pending list — no queue snapshot follows an immediate
     /// dispatch to clear it. Adds the transcript echo when promoted.
-    pub(super) fn promote_oldest_queued_submission(&mut self) -> bool {
+    pub(super) fn promote_oldest_queued_submission(&mut self, cx: &App) -> bool {
         if let Some(index) = self
             .prompt_queue
             .queued_submissions
@@ -276,7 +280,11 @@ impl DesktopView {
         {
             let entry = self.prompt_queue.queued_submissions.remove(index);
             self.push_dispatched_submission_echo(entry);
-            self.transcript.follow_latest();
+            // Automatic echo: never yank a reader who scrolled up to read
+            // earlier transcript. User-initiated submits keep their follow.
+            if self.message_scroller.read(cx).is_following_tail() {
+                self.transcript.follow_latest();
+            }
             true
         } else {
             false

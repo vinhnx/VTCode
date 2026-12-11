@@ -125,6 +125,21 @@ impl Session {
 
     /// Push a new message line to the transcript
     pub(crate) fn push_line(&mut self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
+        // Capture the pre-append max so a scrolled-up reader keeps the same
+        // content anchored after the append. `adjust_scroll_after_change`
+        // only compensates growth; front-eviction inside
+        // `evict_old_messages_if_needed` already compensates shrinkage, so
+        // the net effect here is growth-only. Callers that batch several
+        // pushes under one outer adjust must use `push_line_raw` instead.
+        let previous_max_offset = self.current_max_scroll_offset();
+        self.push_line_raw(kind, segments);
+        self.adjust_scroll_after_change(previous_max_offset);
+    }
+
+    /// Append a line without scroll compensation. Internal building block
+    /// for batched/streamed appends whose caller performs a single
+    /// `adjust_scroll_after_change` for the whole batch.
+    pub(crate) fn push_line_raw(&mut self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
         let revision = self.next_revision();
         let index = self.lines.len();
         self.lines.push(MessageLine {
@@ -259,7 +274,7 @@ impl Session {
             }
 
             let line_index = self.lines.len();
-            self.push_line(
+            self.push_line_raw(
                 kind,
                 vec![InlineSegment {
                     text: preview,
@@ -278,7 +293,7 @@ impl Session {
             return;
         }
 
-        self.push_line(kind, vec![InlineSegment { text, style: Arc::new(InlineTextStyle::default()) }]);
+        self.push_line_raw(kind, vec![InlineSegment { text, style: Arc::new(InlineTextStyle::default()) }]);
     }
 
     /// Exports a bounded snapshot of the visible transcript.
@@ -669,7 +684,7 @@ impl Session {
 
     /// Start a new empty message line
     fn start_line(&mut self, kind: InlineMessageKind) {
-        self.push_line(kind, Vec::new());
+        self.push_line_raw(kind, Vec::new());
     }
 
     /// Reset the current line (clear its segments)

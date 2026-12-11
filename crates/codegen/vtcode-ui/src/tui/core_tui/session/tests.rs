@@ -19,6 +19,7 @@ mod misc;
 mod overlay_list;
 mod queue_inputs;
 mod raw_paste;
+mod scroll_anchor;
 mod slash_palette;
 mod sticky_prompt;
 mod thinking_collapse;
