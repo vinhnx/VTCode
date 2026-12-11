@@ -123,6 +123,7 @@ fn hidden_header_init_sequence_shows_agent_with_provider_model_and_effort() {
     // Asymmetric values so a missing piece fails distinctly.
     let mut session = fresh_session();
     session.appearance.hide_header = true;
+    session.appearance.show_header_agent_mode = true;
     session.apply_transcript_width(VIEW_WIDTH);
 
     let mut context = session.header_context.clone();
@@ -148,6 +149,7 @@ fn hidden_header_preserves_agent_when_context_refreshes_after_agent() {
     // `primary_agent: None` must not clobber it.
     let mut session = fresh_session();
     session.appearance.hide_header = true;
+    session.appearance.show_header_agent_mode = true;
     session.apply_transcript_width(VIEW_WIDTH);
     session.handle_command(InlineCommand::SetPrimaryAgent { name: Some("duck".to_string()), color: None });
 

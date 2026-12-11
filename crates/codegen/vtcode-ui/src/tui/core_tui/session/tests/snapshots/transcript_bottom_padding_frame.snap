@@ -2,7 +2,7 @@
 source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/transcript_rendering/scrolling.rs
 expression: "frame_lines.join(\"\\n\")"
 ---
-> VT Code (VERSION)                                                                          Build
+> VT Code (VERSION)
  tail-25
  tail-26
  tail-27

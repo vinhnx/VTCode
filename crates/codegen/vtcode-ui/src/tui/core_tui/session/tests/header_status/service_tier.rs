@@ -121,6 +121,7 @@ fn hidden_header_summary_appears_after_width_set_post_measure() {
 fn hidden_header_summary_renders_active_primary_agent() {
     let mut session = fresh_session();
     session.appearance.hide_header = true;
+    session.appearance.show_header_agent_mode = true;
     session.apply_transcript_width(VIEW_WIDTH);
     session.header_context.primary_agent = Some("duck".to_string());
 
@@ -135,6 +136,7 @@ fn hidden_header_summary_renders_active_primary_agent() {
 fn header_context_updates_preserve_active_primary_agent_without_mode_badges() {
     let mut session = fresh_session();
     session.appearance.hide_header = true;
+    session.appearance.show_header_agent_mode = true;
     session.apply_transcript_width(VIEW_WIDTH);
     session.header_context.primary_agent = Some("duck".to_string());
 

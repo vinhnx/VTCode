@@ -126,6 +126,11 @@ pub struct AppearanceConfig {
     #[serde(default)]
     pub hide_header: bool,
 
+    /// Show the primary agent mode in the header. The mode always appears in
+    /// the bottom input status line; duplicating it in the header is opt-in.
+    #[serde(default)]
+    pub show_header_agent_mode: bool,
+
     /// Show the clickable/keyboard affordance on compact command rows.
     #[serde(default = "default_transcript_review_control")]
     pub show_transcript_review_hints: bool,
@@ -181,6 +186,7 @@ impl Default for AppearanceConfig {
             reduce_motion_mode: false,
             reduce_motion_keep_progress_animation: false,
             hide_header: true,
+            show_header_agent_mode: false,
             show_transcript_review_hints: default_transcript_review_control(),
             show_transcript_review_shortcut_guide: default_transcript_review_control(),
             show_transcript_review_close_button: default_transcript_review_control(),

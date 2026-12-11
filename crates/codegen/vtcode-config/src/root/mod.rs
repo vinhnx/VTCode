@@ -307,6 +307,11 @@ pub struct UiConfig {
     #[serde(default = "default_hide_header")]
     pub hide_header: bool,
 
+    /// Show the primary agent mode in the header. The mode always appears in
+    /// the bottom input status line; duplicating it in the header is opt-in.
+    #[serde(default = "default_show_header_agent_mode")]
+    pub show_header_agent_mode: bool,
+
     /// Diff preview layout for file-edit approval overlays.
     /// Options: "inline" (default) or "side-by-side".
     #[serde(default = "default_diff_preview_mode")]
@@ -453,6 +458,10 @@ fn default_hide_header() -> bool {
     true
 }
 
+fn default_show_header_agent_mode() -> bool {
+    false
+}
+
 fn default_diff_preview_mode() -> DiffPreviewMode {
     DiffPreviewMode::Inline
 }
@@ -515,6 +524,7 @@ impl Default for UiConfig {
             reduce_motion_mode: default_reduce_motion_mode(),
             reduce_motion_keep_progress_animation: default_reduce_motion_keep_progress_animation(),
             hide_header: default_hide_header(),
+            show_header_agent_mode: default_show_header_agent_mode(),
             diff_preview_mode: default_diff_preview_mode(),
             transcript_review: UiTranscriptReviewConfig::default(),
         }

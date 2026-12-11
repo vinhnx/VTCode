@@ -131,6 +131,7 @@ static CURATED_GROUPS: &[CuratedSettingsGroup] = &[
             "ui.reasoning_display_mode",
             "ui.communication_style",
             "ui.show_sidebar",
+            "ui.show_header_agent_mode",
             "ui.show_task_panel",
             "ui.show_message_timestamps",
             "ui.vim_mode",

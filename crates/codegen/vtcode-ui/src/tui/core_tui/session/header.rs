@@ -202,7 +202,13 @@ impl Session {
 
     fn header_compact_right_spans(&self) -> Vec<Span<'static>> {
         let mut spans = Vec::new();
-        let agent_label = primary_agent_header_label(self.header_context.primary_agent.as_deref());
+        // The bottom input status line is the canonical mode home; the
+        // header copy is opt-in (`ui.show_header_agent_mode`).
+        let agent_label = if self.appearance.show_header_agent_mode {
+            primary_agent_header_label(self.header_context.primary_agent.as_deref())
+        } else {
+            String::new()
+        };
         let model_summary_spans = self.header_compact_model_summary_spans();
         if !agent_label.trim().is_empty() {
             let fallback = self.theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::LightMagenta);
@@ -520,19 +526,23 @@ impl Session {
             *first = false;
         };
 
-        let agent_badge_color = self
-            .theme
-            .primary
-            .or(self.theme.foreground)
-            .map(ratatui_color_from_ansi)
-            .unwrap_or(Color::LightMagenta);
-        let agent_style = Style::default().fg(agent_badge_color).add_modifier(Modifier::BOLD);
-        push_badge(
-            &mut spans,
-            primary_agent_header_label(self.header_context.primary_agent.as_deref()),
-            agent_style,
-            &mut first_section,
-        );
+        // The bottom input status line is the canonical mode home; the
+        // header copy is opt-in (`ui.show_header_agent_mode`).
+        if self.appearance.show_header_agent_mode {
+            let agent_badge_color = self
+                .theme
+                .primary
+                .or(self.theme.foreground)
+                .map(ratatui_color_from_ansi)
+                .unwrap_or(Color::LightMagenta);
+            let agent_style = Style::default().fg(agent_badge_color).add_modifier(Modifier::BOLD);
+            push_badge(
+                &mut spans,
+                primary_agent_header_label(self.header_context.primary_agent.as_deref()),
+                agent_style,
+                &mut first_section,
+            );
+        }
 
         // Show trust level badge
         let trust_value = self.header_context.workspace_trust.to_lowercase();
