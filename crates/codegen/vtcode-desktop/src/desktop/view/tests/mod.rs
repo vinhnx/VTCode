@@ -948,3 +948,24 @@ fn navigation_motion_tracks_visits_and_keeps_direction_on_redraw() {
     assert!(motion.update(Route::Workspace, true, true, next));
     assert_eq!(motion.started_at, Some(next));
 }
+
+#[gpui_kit::test]
+fn root_render_workspace_snapshot(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            view.read(cx).palette_panel.palette.is_none(),
+            "default desktop opens without a palette popup"
+        );
+        // Root assembly: the workspace surface sits inside the pane root,
+        // with the composer frame at its foot.
+        let pane = window.find("pane-root").bounds();
+        let workspace = window.find("workspace-surface").bounds();
+        let composer = window.find("message-composer-frame").bounds();
+        assert!(pane.contains(&workspace.center()), "workspace surface must sit inside the pane root");
+        assert!(workspace.contains(&composer.center()), "composer must sit inside the workspace surface");
+        assert_element_snapshot("root_render_workspace", &window.within("workspace-surface").elements());
+    })
+    .unwrap();
+}
