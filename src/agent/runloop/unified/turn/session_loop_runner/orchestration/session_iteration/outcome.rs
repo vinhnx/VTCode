@@ -38,6 +38,9 @@ use super::super::super::turn_tail::{TurnPersistenceTail, complete_turn_persiste
 use super::super::super::{blocked_handoff, verification_recovery};
 use super::super::session_bootstrap::persist_primary_agent;
 use super::finalize_harness_on_err;
+mod stages;
+mod tail;
+
 use super::{corrective, plan_handoff};
 use crate::agent::runloop::git::normalize_workspace_path;
 use crate::agent::runloop::unified::async_mcp_manager::AsyncMcpManager;
@@ -184,174 +187,88 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
         cross_turn_tracker,
         agent_display,
     } = gate;
-    // Turn prep hands history through runtime; re-derive it here so
-    // the gate owns a single sequential borrow of runtime state.
-    let working_history = Arc::make_mut(&mut runtime.state.messages);
-    let mut outcome = match turn_result {
-        Ok(outcome) => outcome,
-        Err(err) => {
-            crate::agent::runloop::unified::status_line::clear_input_status(handle, &mut *input_status_state);
-            handle.set_activity_state(ActivityState::Idle);
-            let _ = renderer.line_if_not_empty(MessageStyle::Output);
-            handle.program_status(vtcode_commons::program_status::ProgramStatusUpdate::Outcome(
-                vtcode_commons::program_status::ProgramState::Error,
-            ));
-            tracing::error!("Turn execution error: {}", err);
-            let _ = renderer.line(MessageStyle::Error, &format!("Error: {err}"));
-            TurnLoopOutcome {
-                result: RunLoopTurnLoopResult::Aborted,
-                turn_modified_files: BTreeSet::new(),
-                turn_touched_files: BTreeSet::new(),
-                turn_diagnostics: aborted_turn_diagnostics.unwrap_or_default(),
-                pending_primary_agent: None,
-                pending_plan_execution_target: None,
-                plan_approved_execution_pending: false,
-                final_response_was_fallback: false,
-                final_model_response: None,
-                refused: false,
-            }
-        }
-    };
-    // A refused request must not stay in model-visible history:
-    // the next request would replay it and be refused again. Roll
-    // back before any post-turn history edits, checkpointing, or
-    // persistence; the refusal notice already reached the
-    // transcript and the harness event stream.
-    let turn_refused = outcome.refused;
-    let refused_turn_rolled_back = turn_refused && refused_turn_rollback.apply(working_history);
-    if refused_turn_rolled_back {
-        // The rollback removed the turn's tool calls, not their
-        // effects on disk; name the files it changed so the next
-        // turn does not reason from stale contents.
-        if let Some(note) = build_withdrawn_turn_changes_note(config.workspace.as_path(), &outcome.turn_modified_files)
-        {
-            working_history.push(vtcode_core::llm::provider::Message::system(note));
-        }
-    } else {
-        remove_transient_system_notes(working_history, transient_system_notes);
-    }
 
-    // Cross-turn loop detection: fingerprint this turn's actions and
-    // inject a warning if a loop or stuck pattern is detected. The
-    // warning describes activity from a rolled-back refused turn,
-    // which the model no longer sees, so it is not injected then.
-    if let Some(cross_turn_warning) = cross_turn_tracker.seal_turn_with_progress(
+    let stages::MaterializedOutcome {
+        working_history,
+        mut outcome,
+        turn_refused,
+        refused_turn_rolled_back,
+    } = stages::materialize_outcome(
+        runtime,
+        turn_result,
+        aborted_turn_diagnostics,
+        input_status_state,
+        handle,
+        renderer,
+        refused_turn_rollback,
+        config,
+        transient_system_notes,
+    );
+    let snapshot = stages::seal_cross_turn_and_snapshot(
+        &mut outcome,
+        working_history,
+        cross_turn_tracker,
         cross_turn_read_sigs,
         cross_turn_written,
-        cross_turn_shell_cmd.as_deref(),
-        cross_turn_failed_shell_key.as_deref(),
+        cross_turn_shell_cmd,
+        cross_turn_failed_shell_key,
         cross_turn_out_of_band_progress,
         planning_active,
-    ) && !refused_turn_rolled_back
-    {
-        tracing::warn!(warning = %cross_turn_warning, "Cross-turn loop detector triggered");
-        working_history.push(vtcode_core::llm::provider::Message::system(cross_turn_warning));
-    }
-
-    agent_touched_paths.extend(
-        outcome
-            .turn_modified_files
-            .iter()
-            .map(|path| normalize_workspace_path(config.workspace.as_path(), path)),
+        refused_turn_rolled_back,
+        agent_touched_paths,
+        context_manager,
+        config,
+        last_turn_result,
+        last_turn_response_was_fallback,
+        turn_started_at,
+        last_turn_diagnostics,
+        vt_cfg,
+        tool_registry,
     );
-    agent_touched_paths.extend(context_manager.tracked_instruction_activity_paths());
-    let outcome_result = outcome.result.clone();
-    let execution_modified_files = outcome.turn_modified_files.clone();
-    let switch_primary_agent = outcome.pending_primary_agent.clone();
-    let plan_execution_target = outcome.pending_plan_execution_target;
-    let has_primary_agent_switch = switch_primary_agent.is_some() || plan_execution_target.is_some();
-    let plan_execution_context = plan_execution_target
-        .map_or(crate::agent::runloop::unified::planning_workflow::PlanExecutionContext::Current, |target| {
-            target.execution_context
-        });
-    let plan_skip_confirmations = plan_execution_target.is_some_and(|target| target.skip_confirmations);
-    let plan_approved_execution_pending = outcome.plan_approved_execution_pending;
-    let final_response_was_fallback = outcome.final_response_was_fallback;
-    let goal_final_text = outcome.final_model_response.take();
-    *last_turn_result = Some(outcome_result.clone());
-    *last_turn_response_was_fallback = final_response_was_fallback;
-    let turn_elapsed = turn_started_at.elapsed();
-    let mut turn_diagnostics = outcome.turn_diagnostics.clone();
-    turn_diagnostics.elapsed_ms = turn_elapsed.as_millis().min(u128::from(u64::MAX)) as u64;
-    *last_turn_diagnostics = Some(turn_diagnostics.clone());
-    let show_turn_timer = resolve_show_turn_timer(vt_cfg.as_ref());
-    let harness_snapshot = tool_registry.harness_context_snapshot();
-    if let Err(err) = crate::agent::runloop::unified::turn::apply_turn_outcome(
+    stages::apply_materialized_outcome(
         outcome,
-        crate::agent::runloop::unified::turn::TurnOutcomeContext {
-            conversation_history: Arc::make_mut(&mut runtime.state.messages),
-            completed_turn_prompt: Some(next_turn_input.as_str()),
-            completed_turn_prompt_message_index,
-            renderer: &mut *renderer,
-            handle,
-            ctrl_c_state,
-            default_placeholder,
-            checkpoint_manager: None,
-            next_checkpoint_turn: &mut *next_checkpoint_turn,
-            session_end_reason: &mut *session_end_reason,
-            turn_elapsed,
-            show_turn_timer,
-            session_id: &harness_snapshot.session_id,
-            runtime_turn_id: Some(turn_id),
-            harness_emitter: harness_emitter.as_ref(),
-        },
+        runtime,
+        next_turn_input,
+        completed_turn_prompt_message_index,
+        renderer,
+        handle,
+        ctrl_c_state,
+        default_placeholder,
+        next_checkpoint_turn,
+        session_end_reason,
+        snapshot.turn_elapsed,
+        snapshot.show_turn_timer,
+        &snapshot.harness_session_id,
+        turn_id,
+        harness_emitter,
+        executing_approved_plan,
     )
-    .await
-    {
-        tracing::error!("Failed to apply turn outcome: {}", err);
-        renderer
-            .line(MessageStyle::Error, &format!("Failed to finalize turn: {err}"))
-            .ok();
-    }
-    if executing_approved_plan {
-        handle.set_activity_state(ActivityState::Idle);
-    }
-    let stop_signalled = crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_some();
-    // `Aborted` is an ordinary provider/request failure, not a user stop;
-    // infra handling owns that path. Only cancellation and exit freeze the goal.
-    let goal_interrupted =
-        stop_signalled || matches!(outcome_result, RunLoopTurnLoopResult::Cancelled | RunLoopTurnLoopResult::Exit);
-    let goal_completion_response = if matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. })
-        && !turn_refused
-        && !tool_registry.is_planning_active()
-        && !stop_signalled
-    {
-        goal_final_text.as_deref()
-    } else {
-        None
-    };
-    let goal_at_turn_end = super::goal_loop::settle_goal_turn(
+    .await;
+    let goal_at_turn_end = stages::settle_goal(
+        ctrl_c_state,
+        &snapshot.outcome_result,
+        turn_refused,
+        tool_registry,
+        &snapshot.goal_final_text,
         goal_tracker,
         session_stats,
         renderer,
-        harness_emitter.as_ref(),
-        super::goal_loop::GoalTurnEnd::new(goal_turn, goal_completion_response, goal_interrupted, vt_cfg.as_ref()),
+        harness_emitter,
+        goal_turn,
+        vt_cfg,
     )
     .await;
-    // Plan-mode "switch to build/auto agent" handoff: perform the
-    // primary-agent switch now so the chosen agent executes the plan.
-    // This mirrors the `PlanApproved` handoff in the interaction loop
-    // (session.rs): mutate `active_primary_agent` and refresh the TUI
-    // handle display. The full `handle_select_primary_agent` requires
-    // `InteractionLoopContext`, which is unavailable here because the
-    // plan-confirmation popup is rendered inside the turn loop rather
-    // than the inline interaction loop.
-    //
-    // Plan *entry* (`start_planning` confirmation) also lands here via
-    // `pending_primary_agent = "plan"`. That destination is the plan
-    // agent itself, not an approved-plan execution agent, so it uses
-    // direct selection instead of the write-capable resolver.
-    if plan_handoff::run_plan_handoff(plan_handoff::PlanHandoff {
-        active_primary_agent: &mut *active_primary_agent,
-        renderer: &mut *renderer,
-        tool_registry: &mut *tool_registry,
-        lifecycle_hooks: &mut *lifecycle_hooks,
-        mcp_catalog_initialized: &mut *mcp_catalog_initialized,
-        pending_mcp_refresh: &mut *pending_mcp_refresh,
-        session_archive: &mut *session_archive,
-        runtime: &mut *runtime,
-        session_skip_confirmations: &mut *session_skip_confirmations,
-        vt_cfg: &mut *vt_cfg,
+    if stages::run_plan_handoff_stage(
+        active_primary_agent,
+        renderer,
+        tool_registry,
+        lifecycle_hooks,
+        mcp_catalog_initialized,
+        pending_mcp_refresh,
+        session_archive,
+        runtime,
+        session_skip_confirmations,
+        vt_cfg,
         config,
         turn_run_id,
         tools,
@@ -361,337 +278,151 @@ pub(super) async fn run_outcome_gate(gate: OutcomeGate<'_>) -> Result<OutcomeFlo
         handle,
         session_stats,
         loaded_skills,
-        turn_diagnostics: &turn_diagnostics,
-        harness_session_id: &harness_snapshot.session_id,
+        &snapshot.turn_diagnostics,
+        &snapshot.harness_session_id,
         harness_emitter,
-        plan_execution_target,
-        switch_primary_agent,
+        snapshot.plan_execution_target,
+        snapshot.switch_primary_agent,
         history_snapshot_bytes,
         max_tool_wall_clock_secs,
-        turn_elapsed,
-        next_checkpoint_turn: *next_checkpoint_turn,
-        plan_skip_confirmations,
+        snapshot.turn_elapsed,
+        *next_checkpoint_turn,
+        snapshot.plan_skip_confirmations,
         agent_display,
-    })
+    )
     .await?
     {
         return Ok(OutcomeFlow::ContinueLoop);
     }
-    if plan_approved_execution_pending && !has_primary_agent_switch {
-        *session_skip_confirmations = plan_skip_confirmations;
-        handle.set_skip_confirmations(*session_skip_confirmations);
+    if stages::setup_approved_plan_execution(
+        snapshot.plan_approved_execution_pending,
+        snapshot.has_primary_agent_switch,
+        snapshot.plan_skip_confirmations,
+        session_skip_confirmations,
+        handle,
+        snapshot.plan_execution_context,
+        tool_registry,
+        harness_emitter,
+        renderer,
+        vt_cfg,
+        provider_client,
+        config,
+        active_primary_agent,
+        context_manager,
+        runtime,
+        session_stats,
+        safety_validator,
+        turn_run_id,
+        turn_id,
+        approved_plan_execution_turn,
+        pending_approved_plan_execution_input,
+        session_archive,
+    )
+    .await?
+    {
+        return Ok(OutcomeFlow::ContinueLoop);
     }
-    if plan_approved_execution_pending {
-        let fresh_context = matches!(
-            plan_execution_context,
-            crate::agent::runloop::unified::planning_workflow::PlanExecutionContext::Fresh
-        );
-        if fresh_context {
-            handle.set_activity_state(ActivityState::PreparingFreshExecutionThread);
-        }
-        let mut plan_seed = load_active_plan_seed(tool_registry).await;
-        if fresh_context && plan_seed.is_none() {
-            handle.set_activity_state(ActivityState::Idle);
-            finalize_harness_on_err(
-                harness_emitter.as_ref(),
-                renderer.line(
-                    MessageStyle::Error,
-                    "Fresh execution could not start because the approved plan was not found. The plan was retained; please retry approval.",
-                ),
-            )
-            .await?;
-            return Ok(OutcomeFlow::ContinueLoop);
-        }
-        if fresh_context {
-            let current_context_budget = vtcode_core::compaction::effective_context_budget(
-                vt_cfg.as_ref(),
-                provider_client,
-                &crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model(
-                    &config.model,
-                    active_primary_agent.active(),
-                ),
-            );
-            let previous_context_usage_percent = context_manager.context_usage_percent(current_context_budget);
-            plan_seed = load_active_plan_seed(tool_registry).await.or(plan_seed.take());
-            handle.set_activity_state(ActivityState::RestoringApprovedPlan);
-            runtime.clear_pending_follow_up_inputs();
-            runtime.state.clear_conversation_history();
-            context_manager.reset_for_fresh_execution();
-            session_stats.reset_for_fresh_execution();
-            safety_validator.reset_for_fresh_execution();
-            crate::agent::runloop::unified::planning_workflow::emit_context_reset(
-                harness_emitter.as_ref(),
-                turn_run_id.0.clone(),
-                turn_id.to_owned(),
-                previous_context_usage_percent,
-            );
-            handle.set_activity_state(ActivityState::StartingBuild);
-        }
-        *approved_plan_execution_turn = true;
-        *pending_approved_plan_execution_input = true;
-        let execution_directive = build_approved_plan_execution_prompt(plan_execution_context, plan_seed.as_deref());
-        runtime
-            .state
-            .messages_mut()
-            .push(vtcode_core::llm::provider::Message::system(execution_directive));
-        handle.set_activity_state(ActivityState::Building);
-        persist_primary_agent(&mut *session_archive, active_primary_agent);
-    }
-    if executing_approved_plan {
-        let summary = approved_plan_execution_summary(
-            tool_registry,
-            &outcome_result,
-            final_response_was_fallback,
-            !execution_modified_files.is_empty(),
-        )
-        .await;
-        *last_approved_plan_summary_status = Some(summary.status);
-        let changed_files = format_workspace_relative_paths(config.workspace.as_path(), &execution_modified_files);
-        let _ = renderer.line(
-                MessageStyle::Info,
-                &format!(
-                    "Execution summary: {}; changed files: {changed_files}; verification: see the final response and task tracker; blockers: {}.",
-                    summary.status.as_str(),
-                    summary.blocker.as_deref().unwrap_or("none")
-                ),
-            );
-    }
-    // Stop can arrive after the provider finishes. Do not hold
-    // exit behind cache locks or checkpoint maintenance; archive
-    // workers retain ownership of their atomic writes.
-    let checkpoint_outcome =
-        match crate::agent::runloop::unified::stop_requests::await_with_stop(ctrl_c_state, ctrl_c_notify, async {
-            vtcode_core::tools::cache::FILE_CACHE.check_pressure_and_evict().await;
-            tool_result_cache.write().await.check_pressure_and_evict();
-            let blocked_turn = matches!(&outcome_result, RunLoopTurnLoopResult::Blocked { .. });
-            persist_primary_agent(&mut *session_archive, active_primary_agent);
-            complete_turn_persistence_tail(TurnPersistenceTail {
-                outcome: match &outcome_result {
-                    RunLoopTurnLoopResult::Completed { .. } => "completed",
-                    RunLoopTurnLoopResult::Aborted => "aborted",
-                    RunLoopTurnLoopResult::Cancelled => "cancelled",
-                    RunLoopTurnLoopResult::Exit => "exit",
-                    RunLoopTurnLoopResult::Blocked { .. } => "blocked",
-                },
-                history_snapshot_bytes,
-                timeout_secs: max_tool_wall_clock_secs,
-                elapsed_ms: turn_elapsed.as_millis(),
-                blocked_turn,
-                attention: match &outcome_result {
-                    RunLoopTurnLoopResult::Blocked { .. } => Some(SessionAttention::Blocked),
-                    RunLoopTurnLoopResult::Aborted => Some(SessionAttention::Failed),
-                    RunLoopTurnLoopResult::Completed { .. }
-                    | RunLoopTurnLoopResult::Cancelled
-                    | RunLoopTurnLoopResult::Exit => None,
-                },
-                turn_diagnostics: Some(turn_diagnostics),
-                runtime: &mut *runtime,
-                session_archive: &mut *session_archive,
-                next_checkpoint_turn: *next_checkpoint_turn,
-                session_stats,
-                loaded_skills,
-                workspace: config.workspace.as_path(),
-                session_id: &harness_snapshot.session_id,
-                vt_cfg: vt_cfg.as_ref(),
-            })
-            .await
-        })
-        .await
-        {
-            Some(checkpoint) => checkpoint,
-            None => {
-                if ctrl_c_state.is_exit_requested() {
-                    *session_end_reason = SessionEndReason::Exit;
-                    return Ok(OutcomeFlow::BreakLoop);
-                }
-                ctrl_c_state.mark_cancel_handled();
-                *session_end_reason = SessionEndReason::Cancelled;
-                *last_turn_result = Some(RunLoopTurnLoopResult::Cancelled);
-                handle.set_activity_state(ActivityState::Idle);
-                return Ok(OutcomeFlow::ContinueLoop);
-            }
-        };
-    // Tracker-aware outer auto-continue after checkpoint/persistence:
-    // incomplete tracker work + recoverable turn end → queue the next
-    // turn instead of nudging the user. Verification blocks keep their
-    // existing recovery path first (handled below).
-    // Set when tracker auto-queue was eligible but could not
-    // resume (queue full / cross-turn budget exhausted) while
-    // incomplete tracker steps remain. The exhausted-path info
-    // line is the single user-facing nudge; suppress the generic
-    // blocked-handoff "Type continue" stack and blocked placeholder
-    // for this recoverable budget end.
-    let tracker_auto_continue_exhausted = match corrective::run_corrective_gate(corrective::CorrectiveGate {
-        session_stats: &mut *session_stats,
-        runtime: &mut *runtime,
-        renderer: &mut *renderer,
+    stages::summarize_approved_plan_execution(
+        executing_approved_plan,
+        tool_registry,
+        &snapshot.outcome_result,
+        snapshot.final_response_was_fallback,
+        &snapshot.execution_modified_files,
+        last_approved_plan_summary_status,
+        config,
+        renderer,
+    )
+    .await;
+    let checkpoint_outcome = match stages::run_checkpoint_tail(
+        ctrl_c_state,
+        ctrl_c_notify,
+        tool_result_cache,
+        &snapshot.outcome_result,
+        session_archive,
+        active_primary_agent,
+        history_snapshot_bytes,
+        max_tool_wall_clock_secs,
+        snapshot.turn_elapsed,
+        snapshot.turn_diagnostics,
+        runtime,
+        next_checkpoint_turn,
+        session_stats,
+        loaded_skills,
+        config,
+        &snapshot.harness_session_id,
+        vt_cfg,
+        session_end_reason,
+        last_turn_result,
+        handle,
+    )
+    .await?
+    {
+        stages::CheckpointFlow::Proceed(checkpoint) => checkpoint,
+        stages::CheckpointFlow::BreakLoop => return Ok(OutcomeFlow::BreakLoop),
+        stages::CheckpointFlow::ContinueLoop => return Ok(OutcomeFlow::ContinueLoop),
+    };
+    let tracker_auto_continue_exhausted = match stages::run_corrective_gate_stage(
+        session_stats,
+        runtime,
+        renderer,
         tool_registry,
         plan_session,
         goal_tracker,
         goal_at_turn_end,
-        goal_final_text: goal_final_text.as_deref(),
-        vt_cfg: &*vt_cfg,
-        outcome_result: &outcome_result,
+        &snapshot.goal_final_text,
+        vt_cfg,
+        &snapshot.outcome_result,
         ctrl_c_state,
         next_turn_input,
         turn_refused,
         refused_turn_rolled_back,
-        session_end_reason: *session_end_reason,
-    })
+        *session_end_reason,
+    )
     .await?
     {
-        corrective::CorrectiveFlow::ContinueLoop => return Ok(OutcomeFlow::ContinueLoop),
-        corrective::CorrectiveFlow::BreakLoop => return Ok(OutcomeFlow::BreakLoop),
-        corrective::CorrectiveFlow::GoalContinuation(id) => return Ok(OutcomeFlow::GoalContinuation(id)),
-        corrective::CorrectiveFlow::Proceed { tracker_auto_continue_exhausted } => tracker_auto_continue_exhausted,
+        stages::CorrectiveStageFlow::ContinueLoop => return Ok(OutcomeFlow::ContinueLoop),
+        stages::CorrectiveStageFlow::BreakLoop => return Ok(OutcomeFlow::BreakLoop),
+        stages::CorrectiveStageFlow::GoalContinuation(id) => return Ok(OutcomeFlow::GoalContinuation(id)),
+        stages::CorrectiveStageFlow::Proceed { tracker_auto_continue_exhausted } => tracker_auto_continue_exhausted,
     };
-    // A refusal is terminal for its request, not a stall to resume:
-    // no blocked handoff, no stall reason for `continue` to replay.
-    if let RunLoopTurnLoopResult::Blocked { reason } = &outcome_result
-        && !turn_refused
-    {
-        use crate::agent::runloop::unified::turn::tool_outcomes::helpers as verification_gate;
-
-        let base = reason.as_deref().unwrap_or("Turn blocked due to repeated failing behavior.");
-        use verification_recovery::VerificationBlockResult;
-
-        let recovery = verification_recovery::handle_verification_block(
-            base,
-            vt_cfg.as_ref(),
-            tool_registry,
-            &mut *runtime,
-            &mut *session_stats,
-        );
-        // Tracker/plan budget ends already printed their exhausted nudge.
-        let suppress_blocked_nudge = tracker_auto_continue_exhausted
-            && matches!(recovery, VerificationBlockResult::NotVerification)
-            && verification_gate::tracker_auto_continue_is_recoverable_block(Some(base));
-        let base_owned = match recovery {
-            VerificationBlockResult::NotVerification => base.to_owned(),
-            VerificationBlockResult::Queued { status_line } => {
-                let _ = renderer.line(MessageStyle::Info, &status_line);
-                if matches!(session_end_reason, SessionEndReason::Exit) {
-                    return Ok(OutcomeFlow::BreakLoop);
-                }
-                return Ok(OutcomeFlow::ContinueLoop);
-            }
-            VerificationBlockResult::Handoff { reason } => reason,
-        };
-        let summary = blocked_handoff::blocker_summary_with_diagnostics(
-            &base_owned,
-            last_turn_diagnostics.as_ref(),
-            &session_stats.sorted_tools(),
-        );
-        if !suppress_blocked_nudge {
-            write_blocked_handoff_after_checkpoint(
-                &config.workspace,
-                &harness_snapshot.session_id,
-                &summary,
-                checkpoint_outcome.blocked_handoff_resume(),
-                &mut *renderer,
-                harness_emitter.as_ref(),
-                Some(handle),
-                tool_registry.is_planning_active(),
-            );
-        } else {
-            // Keep forensics artifacts without the user-nudge stack.
-            blocked_handoff::persist_blocked_handoff_quiet(
-                &config.workspace,
-                &harness_snapshot.session_id,
-                &summary,
-                checkpoint_outcome.blocked_handoff_resume(),
-                tool_registry.is_planning_active(),
-            );
-        }
+    match tail::handle_blocked_handoff_stage(
+        &snapshot.outcome_result,
+        turn_refused,
+        tracker_auto_continue_exhausted,
+        vt_cfg,
+        tool_registry,
+        runtime,
+        session_stats,
+        renderer,
+        session_end_reason,
+        last_turn_diagnostics,
+        config,
+        &snapshot.harness_session_id,
+        &checkpoint_outcome,
+        harness_emitter,
+        handle,
+    ) {
+        tail::BlockedFlow::Proceed => {}
+        tail::BlockedFlow::BreakLoop => return Ok(OutcomeFlow::BreakLoop),
+        tail::BlockedFlow::ContinueLoop => return Ok(OutcomeFlow::ContinueLoop),
     }
-    match &outcome_result {
-        RunLoopTurnLoopResult::Completed { .. } => {
-            let handoff_resolved = vtcode_core::core::agent::blocked_handoff::clear_current_blocked_handoff_for_session(
-                &config.workspace,
-                &harness_snapshot.session_id,
-            );
-            match handoff_resolved {
-                Ok(true) => {
-                    if let Some(emitter) = harness_emitter.as_ref() {
-                        let _ = emitter.emit(harness_event(
-                            vtcode_core::exec::events::HarnessEventKind::BlockedHandoffResolved,
-                            Some("Blocked handoff resolved (turn recovered; task may remain incomplete)".to_owned()),
-                            None,
-                            None,
-                            None,
-                        ));
-                    }
-                }
-                Ok(false) => {}
-                Err(err) => tracing::warn!(error = %err, "Failed to resolve current blocked handoff"),
-            }
-            session_stats.mark_turn_stalled(false, None);
-            session_stats.reset_verification_recovery_episode();
-        }
-        RunLoopTurnLoopResult::Aborted => {
-            session_stats.mark_turn_stalled(true, Some("Turn aborted due to an execution error.".to_string()));
-        }
-        RunLoopTurnLoopResult::Blocked { .. } if turn_refused => {
-            handle
-                .set_placeholder(Some("Request declined · Rephrase it, or use /model to switch models...".to_string()));
-            // Blocked status makes the next input restore the
-            // default placeholder.
-            input_status_state.is_blocked = true;
-            session_stats.mark_turn_stalled(false, None);
-        }
-        RunLoopTurnLoopResult::Blocked { reason } => {
-            // Plan-mode QoL: a blocked placeholder that still says
-            // `continue` re-blocks on the next turn. Name the mode
-            // switch explicitly; the transcript lines written above
-            // carry the full reasoning. Never auto-switch here.
-            // Plan-mode guidance wins over the tracker-exhausted
-            // hint because it names the actionable mode switch.
-            if tool_registry.is_planning_active() {
-                handle.set_placeholder(Some(
-                    "Plan blocked (read-only) · `continue` to keep planning, `/mode build` to implement...".to_string(),
-                ));
-            } else if tracker_auto_continue_exhausted {
-                handle.set_placeholder(Some(
-                    "Tracker auto-continue exhausted · Type 'continue' to resume remaining steps...".to_string(),
-                ));
-            } else {
-                handle.set_placeholder(Some(
-                    "Turn blocked · Type 'continue' to retry or describe changes...".to_string(),
-                ));
-            }
-            input_status_state.is_blocked = true;
-            session_stats.mark_turn_stalled(
-                true,
-                reason
-                    .clone()
-                    .or_else(|| Some("Turn blocked due to repeated failing tool behavior.".to_string())),
-            );
-            if !renderer.supports_inline_ui()
-                && session_stats.auto_permission_prompt_fallback_active()
-                && session_stats.last_auto_permission_denial().is_some()
-            {
-                *session_end_reason = SessionEndReason::Error;
-                return Ok(OutcomeFlow::BreakLoop);
-            }
-        }
-        _ => {
-            session_stats.mark_turn_stalled(false, None);
-            // Cancelled/Exit ends the stall episode: a later
-            // verification block starts with a fresh auto-recovery
-            // budget and failure count instead of inheriting them.
-            session_stats.reset_verification_recovery_episode();
-        }
-    }
-    if matches!(session_end_reason, SessionEndReason::Exit) {
-        return Ok(OutcomeFlow::BreakLoop);
-    }
-    Ok(OutcomeFlow::ContinueLoop)
+    let flow = tail::finalize_outcome_match(
+        &snapshot.outcome_result,
+        turn_refused,
+        config,
+        &snapshot.harness_session_id,
+        harness_emitter,
+        session_stats,
+        handle,
+        input_status_state,
+        tool_registry,
+        tracker_auto_continue_exhausted,
+        renderer,
+        session_end_reason,
+    );
+    Ok(flow)
 }
 
-/// Resolve whether the per-turn elapsed timer line renders.
-///
-/// Missing config means default config, and the timer defaults off
-/// (`ui.show_turn_timer`), so `None` must not re-enable it.
 fn resolve_show_turn_timer(vt_cfg: Option<&VTCodeConfig>) -> bool {
     vt_cfg.is_some_and(|cfg| cfg.ui.show_turn_timer)
 }
