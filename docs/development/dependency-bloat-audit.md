@@ -229,17 +229,19 @@ crates; `cargo publish --dry-run --allow-dirty` passes for all three
 packages (needs `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` because
 the internal `vtcode-commons` 0.189.2 requirement trips the min-publish-age
 policy — pre-existing, unrelated to this change). Root `vtcode` publish
-dry-run currently fails on pre-existing dirty `vtcode-ui` edits from
-another session (`vtcode_ui::tui::queue` unresolved in the packaged
-verification build); in-tree `cargo check -p vtcode` passes.
+dry-run currently fails pre-existing and unrelated
+to this change: root `src/` uses `vtcode_ui::tui::queue`, which published
+`vtcode-ui` 0.189.2 does not contain (no `tui/queue.rs` in the registry
+copy), so the packaged verification build cannot resolve it; in-tree
+`cargo check -p vtcode` passes.
 
 ### Probed and rejected this round
 
 | Candidate | Verdict |
 | --- | --- |
 | `arboard` `default-features = false` (drop `image-data`) | REJECT. `vtcode-ui` clipboard paste calls `Clipboard::get_image()` (`session/clipboard_image.rs:340`), which is gated by `image-data`. Trimming would break a product path for zero shipped saving (`image` is already a direct dep of the same crates). |
-| Feature-gate `vtcode-commons` `http`/`tokens` (drop `reqwest`/`tiktoken` for minimal consumers) | REJECT for now. `http`, `http_body`, and `tokens` are used by core, llm, config, auth, a2a, mcp, and the root binary; every consumer would enable the features, so unification makes the shipped saving exactly zero while churning every manifest. Revisit only if a genuinely HTTP-free consumer of commons appears. |
-| `axum` defaults (`form`, `query`, `matched-path`, `original-uri`, `tower-log`) off | DEFER. No consumer declares its real axum subset yet (`vtcode-auth` relies on defaults, including the `Query` extractor at `oauth_server.rs:510`, and needs `http1`/`tokio` for `axum::serve`); trimming is per-consumer archaeology across six manifests for code the shipped binary already dead-strips. Revisit if the axum surface grows. |
+| Feature-gate `vtcode-commons` `http`/`tokens` (drop `reqwest`/`tiktoken` for minimal consumers) | REJECT for now. `http` is used by core, llm, config, auth, a2a, mcp, and root; `http_body` by core, llm, auth, a2a, and root; `tokens` by core, llm, and root — the shipped binary's union enables all three regardless, so unification makes the shipped saving exactly zero while churning every manifest. Revisit only if a genuinely HTTP-free consumer of commons appears. |
+| `axum` defaults (`form`, `query`, `matched-path`, `original-uri`, `tower-log`) off | DEFER. Consumers declare only partial subsets (`json`/`macros`, `ws`) and still rely on defaults elsewhere (`vtcode-auth` uses the `Query` extractor at `oauth_server.rs:280` and needs `http1`/`tokio` for `axum::serve` at `:187`); trimming is per-consumer archaeology across six manifests for code the shipped binary already dead-strips. Revisit if the axum surface grows. |
 
 ## Ongoing policy
 
@@ -261,7 +263,8 @@ verification build); in-tree `cargo check -p vtcode` passes.
   count — prefer std where it is equivalent (e.g. root `main.rs` already uses
   `std::thread::available_parallelism()`), prefer small optional-feature crates over hand-rolling
   a monolith, and keep workspace entries `default-features = false` with consumers declaring their
-  real feature subsets (the `tokio` and `rmcp` entries are the model); verify a crate's exact
+  real feature subsets (the `rmcp` entry is the model; the bare `tokio` entry works the same
+  way only because tokio's own defaults are empty); verify a crate's exact
   name/source against typosquatting before adding it. Git sources are fail-closed in `deny.toml`
   (`unknown-git = "deny"`) so an unreviewed URL cannot enter the graph silently. The registry's
   published bytes can diverge from the source repo, so `cargo-vet` provenance + committed
