@@ -174,7 +174,7 @@ fn function_output_value_to_history_text(value: &Value) -> String {
     value.to_string()
 }
 
-fn append_output_item_text(value: &Value, text: &mut String) {
+pub(crate) fn append_output_item_text(value: &Value, text: &mut String) {
     if let Some(part_text) = value.get("text").and_then(Value::as_str) {
         text.push_str(part_text);
     }

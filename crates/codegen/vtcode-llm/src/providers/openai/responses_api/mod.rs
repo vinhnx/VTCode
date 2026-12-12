@@ -7,9 +7,10 @@ use crate::providers::common::append_normalized_reasoning_detail_items;
 use crate::providers::openai::prompt_cache_usage::log_cache_write_lifetime_breakdown;
 use crate::providers::openai::types::{InstructionSegmentKind, OpenAIResponsesPayload};
 use crate::providers::shared::{
-    RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, collect_tool_references_from_tool_search_output,
-    function_output_value_from_message_content, parse_cache_write_tokens_from_usage,
-    parse_cached_prompt_tokens_from_usage, tool_result_content_from_message_content, usage_u32_from_keys,
+    RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, append_output_item_text,
+    collect_tool_references_from_tool_search_output, function_output_value_from_message_content,
+    parse_cache_write_tokens_from_usage, parse_cached_prompt_tokens_from_usage,
+    tool_result_content_from_message_content, usage_u32_from_keys,
 };
 use hashbrown::HashMap;
 use serde_json::{Value, json};
@@ -223,33 +224,6 @@ fn append_assistant_text_to_instructions(
     s.push_str("Previous assistant response:\n");
     s.push_str(trimmed);
     instructions_segments.push((InstructionSegmentKind::FoldedHistory, s));
-}
-
-fn append_output_item_text(value: &Value, text: &mut String) {
-    if let Some(part_text) = value.get("text").and_then(|value| value.as_str()) {
-        text.push_str(part_text);
-    }
-    if let Some(part_output) = value.get("output").and_then(|value| value.as_str()) {
-        text.push_str(part_output);
-    }
-    if let Some(refusal) = value.get("refusal").and_then(|value| value.as_str()) {
-        text.push_str(refusal);
-    }
-
-    match value {
-        Value::String(value) => text.push_str(value),
-        Value::Array(parts) => {
-            for part in parts {
-                append_output_item_text(part, text);
-            }
-        }
-        Value::Object(_) => {
-            if let Some(content) = value.get("content") {
-                append_output_item_text(content, text);
-            }
-        }
-        _ => {}
-    }
 }
 
 fn append_unique_replay_item(replay_items: &mut Vec<Value>, item: &Value) {

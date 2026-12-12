@@ -42,7 +42,7 @@ pub(crate) use stream::{
 pub use tag_sanitizer::TagStreamSanitizer;
 pub(crate) use tool_call_indexes::ToolCallIndexes;
 pub(crate) use tool_output::{
-    function_output_value_from_message_content, parse_compacted_output_messages,
+    append_output_item_text, function_output_value_from_message_content, parse_compacted_output_messages,
     tool_result_content_from_message_content,
 };
 pub(crate) use usage::{
