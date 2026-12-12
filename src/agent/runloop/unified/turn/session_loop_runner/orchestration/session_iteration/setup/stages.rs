@@ -443,7 +443,9 @@ pub(super) async fn build_runtime_parts(
     } = session_state;
     // `complete_session_registry` already ran after first paint; the
     // interaction loop requires the concrete registry.
-    let tool_registry = tool_registry_opt.expect("tool registry completed before interaction");
+    let Some(tool_registry) = tool_registry_opt else {
+        anyhow::bail!("tool registry was not completed before interaction");
+    };
     // `initialize_session_ui` may move the archive through setup. Persist
     // again after extracting the live state so every subsequent switch is
     // anchored to the same archive metadata instance.
