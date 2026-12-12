@@ -166,11 +166,6 @@ pub(crate) async fn run_turn_loop(
     working_history: &mut Vec<uni::Message>,
     mut ctx: TurnLoopContext<'_>,
 ) -> Result<TurnLoopOutcome> {
-    use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnProcessingResult};
-    use crate::agent::runloop::unified::turn::turn_processing::{
-        HandleTurnProcessingResultParams, force_planning_interview_for_turn, handle_turn_processing_result,
-    };
-
     // Approval starts implementation with usable validation state, including
     // current-context handoffs. Keep the consumed continuation budgets intact.
     if ctx.harness_state.is_approved_plan_execution() {
@@ -285,8 +280,8 @@ pub(crate) async fn run_turn_loop(
         }
 
         let TurnRequestProceed {
-            turn_processing_ctx: mut turn_processing_ctx,
-            processing_result: mut processing_result,
+            mut turn_processing_ctx,
+            processing_result,
             response_usage,
             response_streamed,
             tool_free_recovery,
@@ -304,86 +299,36 @@ pub(crate) async fn run_turn_loop(
         )
         .await?
         {
-            TurnRequestPhase::Proceed(proceed) => proceed,
+            TurnRequestPhase::Proceed(proceed) => *proceed,
             TurnRequestPhase::Retry => continue,
             TurnRequestPhase::Break => break,
         };
 
-        // When in tool-free recovery and the model returns no text (e.g. producing
-        // tool calls that get discarded), retry with a more explicit directive
-        // rather than immediately falling back to the deterministic final answer.
-        let recovery_retry_count = turn_processing_ctx.recovery_retry_count();
-        if tool_free_recovery
-            && !turn_processing_ctx.is_planning_active()
-            && matches!(processing_result, TurnProcessingResult::Empty { .. })
-            && response_has_tool_calls
-            && recovery_retry_count < MAX_RECOVERY_RETRIES
-        {
-            // The guard above requires `!is_planning_active()`, so the
-            // non-plan-mode directives always apply here. `recovery_retry_count`
-            // was captured before `retry_recovery_pass` increments it below, so
-            // the first retry reads 0 and carries the base directive.
-            turn_processing_ctx
-                .working_history
-                .push(uni::Message::system(recovery_retry_directive(recovery_retry_count).to_string()));
-            turn_processing_ctx.retry_recovery_pass();
-            continue;
-        }
-        // During the tool-free recovery pass, tools are disabled at the API
-        // level, so an injected `request_user_input` interview call can never
-        // be executed — it only trips the recovery contract guard and collapses
-        // the turn to a dead-end fallback. Skip interview synthesis/forcing
-        // here; the recovery synthesis can still produce a valid text answer.
-        if turn_config.request_user_input_enabled && !tool_free_recovery {
-            processing_result = force_planning_interview_for_turn(
-                &mut turn_processing_ctx,
-                processing_result,
-                response_content.as_deref(),
-            );
-        }
-
-        if let Some(flow) = handle_stale_approved_plan_pause(
+        let processing_result = match run_post_response_gates(
             &mut turn_processing_ctx,
-            &mut state.repeated_tool_attempts,
-            &mut state.turn_modified_files,
-            &processing_result,
-            state.step_count,
-            turn_config.tool_repeat_limit,
+            processing_result,
+            response_has_tool_calls,
+            response_content.as_deref(),
+            tool_free_recovery,
+            restore_status_left,
+            restore_status_right,
+            &mut state,
+            &turn_config,
         )
         .await?
         {
-            match flow {
-                ControlFlow::Continue(()) => continue,
-                ControlFlow::Break(result_) => {
-                    state.result = result_;
-                    break;
-                }
-            }
-        }
+            PostResponseGates::Proceed(result) => result,
+            PostResponseGates::Retry => continue,
+            PostResponseGates::Break => break,
+        };
 
-        // Restore input status if there are no tool calls (turn is completing)
-        // This handles the case where defer_restore was set but no tool spinners will take over
-        let has_tool_calls = matches!(processing_result, TurnProcessingResult::ToolCalls { .. });
-        if !has_tool_calls {
-            turn_processing_ctx.restore_input_status(restore_status_left, restore_status_right);
-        }
-
-        if has_tool_calls {
-            turn_processing_ctx.set_phase(TurnPhase::ExecutingTools);
-        } else {
-            turn_processing_ctx.set_phase(TurnPhase::Finalizing);
-        }
-
-        // Handle the turn processing result (dispatch tool calls or finish turn)
-        let turn_outcome_result = handle_turn_processing_result(HandleTurnProcessingResultParams {
-            ctx: &mut turn_processing_ctx,
+        let turn_outcome_result = dispatch_tool_result(
+            &mut turn_processing_ctx,
             processing_result,
             response_streamed,
-            step_count: state.step_count,
-            repeated_tool_attempts: &mut state.repeated_tool_attempts,
-            turn_modified_files: &mut state.turn_modified_files,
-            tool_repeat_limit: turn_config.tool_repeat_limit,
-        })
+            &mut state,
+            &turn_config,
+        )
         .await;
         let turn_outcome = match turn_outcome_result {
             Ok(outcome) => outcome,
@@ -405,41 +350,19 @@ pub(crate) async fn run_turn_loop(
                 }
             }
         };
-        // Record token usage before continuing or breaking
-        ctx.context_manager.update_token_usage(response_usage.as_ref());
-        #[cfg(debug_assertions)]
-        ctx.context_manager.validate_token_tracking(response_usage.as_ref());
 
-        match turn_outcome {
-            TurnHandlerOutcome::Continue => continue,
-            TurnHandlerOutcome::SwitchPrimaryAgent(agent) => {
-                // Primary-agent handoff after the turn. Plan *entry* selects the
-                // plan agent without claiming an approved-plan execution turn;
-                // plan→build/auto still uses the approved-plan path below.
-                let plan_entry = is_plan_entry_handoff(&agent);
-                state.pending_primary_agent = Some(agent);
-                state.result = TurnLoopResult::Completed { plan_approved_execution_pending: !plan_entry };
-                break;
-            }
-            TurnHandlerOutcome::SwitchPrimaryAgentWithPolicy { target } => {
-                state.pending_plan_execution_target = Some(target);
-                state.result = TurnLoopResult::Completed { plan_approved_execution_pending: true };
-                break;
-            }
-            TurnHandlerOutcome::BreakWithPolicy { result: outcome_result, target } => {
-                state.pending_plan_execution_target = Some(target);
-                state.result = outcome_result;
-                break;
-            }
-            TurnHandlerOutcome::Break(outcome_result) => {
-                match normalize_recovery_break(&mut ctx, working_history, outcome_result, tool_free_recovery).await {
-                    ControlFlow::Continue(()) => continue,
-                    ControlFlow::Break(r) => {
-                        state.result = r;
-                        break;
-                    }
-                }
-            }
+        match apply_turn_outcome(
+            &mut ctx,
+            working_history,
+            turn_outcome,
+            &mut state,
+            tool_free_recovery,
+            &response_usage,
+        )
+        .await?
+        {
+            DispatchOutcome::Retry => continue,
+            DispatchOutcome::Break => break,
         }
     }
 
@@ -459,8 +382,11 @@ pub(crate) async fn run_turn_loop(
     .await
 }
 mod admission;
+mod dispatch;
 mod pre_request;
 mod request;
+
+use dispatch::{DispatchOutcome, PostResponseGates, apply_turn_outcome, dispatch_tool_result, run_post_response_gates};
 
 use request::{TurnRequestPhase, TurnRequestProceed, execute_turn_request};
 

@@ -22,7 +22,7 @@ pub(super) struct TurnRequestProceed<'a> {
 
 /// Outcome of the request phase.
 pub(super) enum TurnRequestPhase<'a> {
-    Proceed(TurnRequestProceed<'a>),
+    Proceed(Box<TurnRequestProceed<'a>>),
     /// Loop again without a result change.
     Retry,
     /// Terminal state recorded in `state.result`; break the loop.
@@ -54,7 +54,7 @@ pub(super) async fn execute_turn_request<'a>(
     // === PROACTIVE GUARDS (HP-2: Pre-request checks) ===
     run_proactive_guards(&mut turn_processing_ctx, state.step_count).await?;
 
-    match turn_processing_ctx.admit_planning_recovery_request(&active_model).await {
+    match turn_processing_ctx.admit_planning_recovery_request(active_model).await {
         Ok(true) => {}
         Ok(false) => {
             match turn_processing_ctx
@@ -100,9 +100,9 @@ pub(super) async fn execute_turn_request<'a>(
     // so this request may unexpectedly re-pay full input cost.
     if let Some(threshold) = turn_processing_ctx.vt_cfg.and_then(|cfg| {
         cfg.prompt_cache.gap_threshold_secs_for_route(
-            &provider_name,
-            &active_model,
-            turn_processing_ctx.provider_client.requested_prompt_cache_ttl(&active_model),
+            provider_name,
+            active_model,
+            turn_processing_ctx.provider_client.requested_prompt_cache_ttl(active_model),
         )
     }) {
         let threshold = Duration::from_secs(threshold);
@@ -130,7 +130,7 @@ pub(super) async fn execute_turn_request<'a>(
         turn_processing_ctx
             .execute_llm_request_with_options(
                 state.step_count,
-                &active_model,
+                active_model,
                 tool_free_recovery.then_some(RECOVERY_SYNTHESIS_MAX_TOKENS),
                 tool_free_recovery,
                 None, // parallel_cfg_opt
@@ -142,7 +142,7 @@ pub(super) async fn execute_turn_request<'a>(
         execute_llm_request(
             &mut turn_processing_ctx,
             state.step_count,
-            &active_model,
+            active_model,
             tool_free_recovery.then_some(RECOVERY_SYNTHESIS_MAX_TOKENS),
             tool_free_recovery,
             None, // parallel_cfg_opt
@@ -186,13 +186,13 @@ pub(super) async fn execute_turn_request<'a>(
     // per-iteration `provider_name` binding is that provider's identity.
     record_response_usage(
         &mut turn_processing_ctx,
-        &provider_name,
+        provider_name,
         &mut state.turn_usage,
         response_usage.as_ref(),
         &response.finish_reason,
     );
     if let Some(blocked) =
-        enforce_response_budget(&mut turn_processing_ctx, &provider_name, &active_model, response_usage.as_ref()).await
+        enforce_response_budget(&mut turn_processing_ctx, provider_name, active_model, response_usage.as_ref()).await
     {
         state.result = blocked;
         return Ok(TurnRequestPhase::Break);
@@ -255,7 +255,7 @@ pub(super) async fn execute_turn_request<'a>(
             Some(turn_processing_ctx.tool_registry),
         )
     };
-    let mut processing_result = match processing_result_outcome {
+    let processing_result = match processing_result_outcome {
         Ok(result) => result,
         Err(err) => {
             match handle_response_parse_error(
@@ -278,7 +278,7 @@ pub(super) async fn execute_turn_request<'a>(
     };
     let response_has_tool_calls = response.tool_calls.as_ref().is_some_and(|tc| !tc.is_empty());
     let response_content = response.content;
-    Ok(TurnRequestPhase::Proceed(TurnRequestProceed {
+    Ok(TurnRequestPhase::Proceed(Box::new(TurnRequestProceed {
         turn_processing_ctx,
         processing_result,
         response_usage,
@@ -288,5 +288,5 @@ pub(super) async fn execute_turn_request<'a>(
         restore_status_right,
         response_has_tool_calls,
         response_content,
-    }))
+    })))
 }
