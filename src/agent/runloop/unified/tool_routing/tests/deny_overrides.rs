@@ -122,3 +122,47 @@ async fn inline_request_user_input_bypasses_generic_permission_prompt() {
 
     assert_eq!(flow, ToolPermissionFlow::Approved { updated_args: None });
 }
+#[tokio::test]
+async fn pre_tool_hook_deny_overrides_full_access_approval() {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    isolate_workspace_config(temp_dir.path());
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    let mut sandbox = vtcode_config::SandboxConfig::default();
+    sandbox.enable_full_access();
+    registry.apply_sandbox_config(&sandbox);
+    let mut session = create_headless_session();
+    let handle = session.clone_inline_handle();
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let ctrl_c_notify = Arc::new(Notify::new());
+
+    // Control: the same full-access call approves when the hook phase proceeds.
+    let flow = ensure_tool_permission_forwarded(
+        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
+            .build(),
+        tools::UNIFIED_EXEC,
+        Some(&json!({"action": "run", "command": "echo hello"})),
+        None,
+        Some(PreToolHookPhaseResult::Proceed {
+            rewritten_args: None,
+            requires_prompt: false,
+        }),
+    )
+    .await
+    .expect("permission flow");
+    assert_eq!(flow, ToolPermissionFlow::Approved { updated_args: None });
+
+    // A denying PreToolUse hook is the first gate: it wins over the
+    // full-access approval that follows it.
+    let flow = ensure_tool_permission_forwarded(
+        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
+            .build(),
+        tools::UNIFIED_EXEC,
+        Some(&json!({"action": "run", "command": "echo hello"})),
+        None,
+        Some(PreToolHookPhaseResult::Deny),
+    )
+    .await
+    .expect("permission flow");
+    assert_eq!(flow, ToolPermissionFlow::Denied);
+}
