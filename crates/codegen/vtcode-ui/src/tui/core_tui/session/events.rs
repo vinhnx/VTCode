@@ -7,6 +7,11 @@ use crate::tui::core_tui::session::config::BusyEnterBehavior;
 use crate::tui::core_tui::session::mode_switch_guard::{self};
 use crate::tui::ui::tui::session::modal::{ModalKeyModifiers, ModalListKeyResult};
 
+/// The `app/session/events/{submit,paste}.rs` helpers are intentional
+/// near-twins for `AppSession`, not duplicates of the ones here: the app
+/// copies route stop/pause/resume, auto-submit secure-prompt pastes, and
+/// refresh input triggers, which the core `Session` copies must not do.
+///
 /// Shared Tab-to-queue path mirroring `Ctrl+Enter`.
 ///
 /// Tab accepts ghost suggestions first (caller handles that), then enqueues
