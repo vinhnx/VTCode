@@ -13,6 +13,7 @@
 - `.env`, `.git`, `.DS_Store` are always skipped (`should_index_file()`); config excludes `target/`,
   `node_modules/`, `.vtcode/index/`.
 - `storage.rs` writes the single-file `index.md` snapshot; `snapshot.rs` only parses it, strictly.
+- `config.rs` holds `SimpleIndexerConfig`/`ConfigTraversalFilter`; `types.rs` holds `FileIndex`/`SearchResult`/`calculate_hash`. All re-exported at the crate root; sibling field access is `pub(crate)`.
 - Cache reuse requires size and full mtime; legacy snapshots without subseconds rebuild. Matching metadata can miss
   preserved timestamps.
 - All writes go through `atomic_write`; key-derived names use `contained_record_path`.

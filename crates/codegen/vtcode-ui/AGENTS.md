@@ -31,7 +31,7 @@
 - `Blocked` is quiescent despite its status text, so it must not start spinners or block slash commands.
 - Floating overlays own mouse input only inside `modal_list_area`; wheel events outside must pass through so long transcripts stay scrollable.
 - Masked wizard steps hide previews and keep pasted whitespace for validation.
-- Enter has dual funnels (core `session/events.rs` + app `app/session/events/key_actions.rs`): land behavior in both via a shared core helper.
+- Enter has dual funnels (core `session/events.rs` + app `key_actions.rs`): share via a core helper. Submit/paste twins diverge; verify bodies first.
 - `take_submitted_input` re-follows the tail even when it returns `None`, so never rely on scroll surviving a take.
 - New app `InlineCommand` variants need a `handle_command` arm plus `to_core_command` and both test-helper name matches; the wildcard forwards to core and the desktop pump ignores unknown variants.
 

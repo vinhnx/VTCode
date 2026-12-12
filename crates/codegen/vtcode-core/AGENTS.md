@@ -27,8 +27,9 @@ Paths are under `src/`. `core/agent/` runtime, event recording, runner, request 
 
 ## Gotchas
 
-- Rendering and the inline-session runtime live in `vtcode-tui-runtime`; `vtcode-core` is UI-free and has no `tui` feature. Headless consumers (e.g. `vtcode-acp`) depend on core directly; keep new UI code out of core and put shared protocol types in `vtcode-commons::ui_protocol`.
-- Headless fallible work must run inside an awaited async block; an ordinary block does not contain `?` propagation, so errors would skip terminal recording and persistence close.
+- Rendering and the inline-session runtime live in `vtcode-tui-runtime`; `vtcode-core` is UI-free and has no `tui` feature. keep new UI code out of core and put shared protocol types in `vtcode-commons::ui_protocol`.
+- Funnel stages in `execution_facade/`; guards stay in orchestrator.
+- Headless fallible work must run inside an awaited async block; an ordinary block does not contain `?` propagation, or errors skip terminal recording.
 - There is no per-turn tool-call count budget; explicit `wait` time is excluded from wall-clock accounting instead. Do not reintroduce a call-count ceiling.
 - `AgentSessionState.messages` is `Arc<Vec<Message>>`; mutate via `messages_mut()`/`Arc::make_mut` so request and continuation histories stay shared.
 - Async setup paths must use Tokio filesystem APIs or `spawn_blocking` for synchronous scans, persistence, or Git work.

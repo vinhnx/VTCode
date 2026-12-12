@@ -200,3 +200,14 @@ Closed-set identity strings use the owning enum or the tables in `src/desktop/st
 - `transcript::ArchivedPhase` (`commentary`/`final_answer`), `DiffFileKind::as_str()`, and `composer_controls::SlashCommandName` (shared with `cli_handoff` for `/cli`/`/desktop`) are the other typed sets.
 - Deliberately NOT centralized: `activity_state_slug` ("done" is intentionally not `status::COMPLETED`), `tracker_status_label`, `TerminalPosition::id()` ("left"/"right" are settings identity, not keystrokes), theme-mode "light"/"dark". Frequency alone is not a reason to couple unrelated identities.
 - Rust gotchas: `match` patterns need named/associated `const`s, not `const fn` calls; `format!` capture cannot use paths (`format!("{}/{}", Verb::CONFIG, path)`); guarded match arms still need a `_` arm for exhaustiveness.
+
+## Renderer and response-router layout
+
+The large view renderers are orchestrators over per-section builders; keep new sections in the sibling file, not the orchestrator:
+
+- `palette_render/` — `mod.rs` orchestrates (callbacks, settings embed, panel anchoring); `texts.rs` owns per-`PaletteKind` title/placeholder/empty copy; `command.rs` owns the base command plus per-kind header/footer applicators and quick-model controls; `rows.rs` builds entry groups.
+- `composer_render/` — attachments, first-submission card, draft editor (`input.rs`), retained-draft card, footer actions, and zen context row are separate builders returning `Option<AnyElement>` (guard inside) or `AnyElement`; the orchestrator keeps child order, the focus region, and `InputGroup` assembly. Composer popups mount at panel level (see Gotchas).
+- `root_render/` — `head.rs` (title, flags, picker retirement, route motion, center selection) runs first because it mutates state; `pane.rs`, `main_column.rs`, `body.rs` (all window action bindings), and `overlays.rs` (sidebar assembly plus stacked layers in paint order) follow.
+- `backend_events/responses/` — config, sessions, and turns method families each match internally and return whether they handled the method; `mod.rs` keeps gate release, the error log, and the gate-freed navigation. Families take `&Value` and clone at the parse site.
+
+Snapshots: `composer_frame_*`, `command_palette_review_files`, `composer_popup_model_palette`, and `root_render_workspace` in `view/tests/snapshots/`. A pane-wide element dump panics in the harness on inspector resize focus bindings; scope snapshots to the workspace surface or composer frame instead.

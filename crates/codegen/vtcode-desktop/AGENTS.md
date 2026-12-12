@@ -5,7 +5,7 @@
 
 ## Modules
 
-- `src/desktop/view/`: screens, overlays, routing, paged `output_viewer.rs`; `components/` shared builders; `transcript_command.rs`; appearance; `settings_kit.rs`, `settings_local_models.rs` (shared local-backend setup page).
+- `src/desktop/view/`: screens, overlays, routing, paged `output_viewer.rs`; `components/` shared builders; `transcript_command.rs`; appearance; `settings_kit.rs`, `settings_local_models.rs` (shared local-backend setup page); `palette_render/`, `composer_render/`, `root_render/`, `backend_events/responses/` hold the split renderers/response families.
 - `src/desktop/files/`: workspace snapshot, search, fixed-argv launch/mutation; `themes/` tokens; `preferences/`; `transport.rs`.
 - `src/desktop/transcript/`: row/turn/attachment projections; `view/` only renders.
 - `src/desktop/output_tail.rs`: bounded raw, inspector, and compact output projections.
