@@ -463,30 +463,34 @@ files over 700 lines are the watch list; the three at exactly 800
 (`slash_commands/apps.rs`, `session_iteration.rs`, `tool_outcomes/handlers/mod.rs`)
 fail on their next added line.
 
-### R4 (P2) Runloop decomposition (Phase 2, revised numbers)
+### R4 (P2) Runloop decomposition (Phase 2, revised numbers) — DONE
 
-Unchanged scope, still gated on a maintainer decision overriding the
-standing 2026-10-11 off-limits rule for `src/agent/runloop/unified`
-(122,047 lines in `turn/` alone). Order inside the phase by confidence:
+The maintainer approved the full pass (2026-12-12), overriding the
+standing 2026-10-11 off-limits rule for `src/agent/runloop/unified`.
+Executed one function per commit; every `#[expect]` removed with its
+split. Per-function record:
 
-1. `resolve_tool_permission_flow` (`tool_routing/mod.rs`, ~499 lines): split
-   per decision stage preserving deny gates -> allow short-circuits ->
-   auto-review -> ask exactly; add the missing denying-`PreToolUse`-hook
-   order test first (standing gap from the original audit).
-2. `result_handler.rs` `handle_turn_processing_result` (491; file at cap
-   856) and `text_response.rs` `handle_text_response` (498): per-outcome
-   splits; these also relieve R3.
-3. `run_turn_loop` (748), `run_interaction_loop_impl` (717),
-   `execute_llm_request_with_options_impl` (682): per-phase splits behind
-   param structs, following the core `execute_task` precedent; outcome is
-   set before every break, `_matrix_cleanup`-style guards stay in the loop
-   owner. `run_session_setup` (715) and `run_outcome_gate` (564) have no
-   suppression but are the same shape; include them only if touched.
-4. `initialize_session_ui` (480), `run_turn_prep` (344),
-   `hydrate_session_runtime` (284): per-mode/per-stage splits.
-5. Slash-command router: extract the inline planning-toggle logic (~50
-   lines in `outcome_router.rs`) into its family router. No new dispatch
-   table; the two-stage dispatch already exists.
+1. `resolve_tool_permission_flow` (`tool_routing/mod.rs`): hook-deny
+   order test added first (`fbc99d816`), then staged into
+   `tool_routing/flow.rs` + `flow/ask.rs` (`d2d6512aa`), preserving
+   deny gates -> allow short-circuits -> auto-review -> ask.
+2. `result_handler.rs` and `text_response.rs`: per-outcome helpers
+   (`6254ec07d`) and prep/continuation/retries stages (`7dc27bc46`).
+3. `run_turn_loop`: `TurnLoopState` + admission/pre-request/request/
+   dispatch stages (`69076eeb7`..`df1e3e236`); `turn_loop.rs` 928 -> 404.
+   `run_interaction_loop_impl`: phases + submission stages
+   (`77b12b876`). `execute_llm_request_with_options_impl`:
+   execution/dispatch stages (`9497b5f43`). Additionally (same shape,
+   done under the full pass): `run_session_setup` -> `setup/stages.rs`
+   (`9966523f6`) and `run_outcome_gate` -> `outcome/stages.rs` +
+   `outcome/tail.rs` (`1c1c81533`).
+4. `hydrate_session_runtime` -> `runtime_hydration/stages.rs`
+   (`1132913ca`); `run_turn_prep` -> `turn_prep/stages.rs` with the
+   `preparation_wait!` macro replaced by `PreparationWaiter`
+   (`778cb640a`); `initialize_session_ui` -> `ui/stages.rs` with the
+   `ui_wait!` macro replaced by `UiWaiter` (`b2694fc17`).
+5. Slash-command router: planning-toggle arm extracted to
+   `route_toggle_planning_workflow` (`899b6fad3`).
 
 Exit: PTY harness and tool-routing suites green, no `ThreadEvent` diff,
 one function per commit for rollback.
@@ -535,7 +539,7 @@ the hawk gotcha in memory). Do not touch config struct fields.
    Rows now live in 21 per-provider files behind suffixed macro accessors
    (`fns:` block), aggregated in legacy row order; the 977 exception is
    deleted and each provider file has centuries of headroom.
-4. N4 = R4 runloop (needs the maintainer decision; R3 splits ride along).
+4. N4 = R4 runloop: done under the approved full pass (see R4).
 5. N5 = R5 test tier (rides along with N2/N4 touches).
 6. N6 = R6 coupling (last, incremental, publish-verified per crate).
 
