@@ -457,11 +457,34 @@ jobs:
       # Embed the dependency list into the binary (.dep-v0 section) so shipped
       # artifacts stay scannable with `cargo audit bin`, trivy, grype, and
       # osv-scanner. Inert data section: no runtime overhead.
+      # Windows: install-action downloads a .zip and shells out to `unzip`,
+      # which current windows-latest images no longer ship (Git 2.56 dropped
+      # it from Git Bash — same failure the CI ripgrep step works around), so
+      # fetch the pinned release zip directly and expand it with the in-box
+      # Expand-Archive, verifying the pinned SHA-256 first. Bump version and
+      # checksum together.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@v2.90.13
-        with:
-          # Pinned like the Linux job: unpinned tools resolve to latest at CI time.
-          tool: cargo-auditable@0.7.7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $version = "0.7.7"
+          $sha256 = "717ba2d3ed7997c501e9987ee7c94bebf9d7219b18b185a03009420ec7029c7d"
+          $asset = "cargo-auditable-x86_64-pc-windows-msvc.zip"
+          $url = "https://github.com/rust-secure-code/cargo-auditable/releases/download/v$version/$asset"
+          $zipPath = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest $url -OutFile $zipPath
+          $actual = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $sha256) {
+            throw "cargo-auditable $version checksum mismatch: expected $sha256, got $actual"
+          }
+          $dest = Join-Path $env:RUNNER_TEMP "cargo-auditable-$version"
+          Expand-Archive -Path $zipPath -DestinationPath $dest -Force
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+          $binDir = Join-Path $cargoHome "bin"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+          Copy-Item -Path (Join-Path $dest "cargo-auditable.exe") -Destination $binDir -Force
+          & cargo auditable --version
 
       - name: Build (x86_64-pc-windows-msvc)
         # --locked (not --frozen): --frozen implies --offline, and a
