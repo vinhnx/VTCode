@@ -530,6 +530,11 @@ the hawk gotcha in memory). Do not touch config struct fields.
    `model_id/table` from model data (the OpenRouter
    `openrouter_metadata()` precedent) into gate-exempt `*.generated.rs`,
    then delete the 977 exception. Trigger is forced: 23 lines of headroom.
+   Done by split instead of generation (`db389fcef`): the rows are the
+   source of truth, so generating from them would only dodge the gate.
+   Rows now live in 21 per-provider files behind suffixed macro accessors
+   (`fns:` block), aggregated in legacy row order; the 977 exception is
+   deleted and each provider file has centuries of headroom.
 4. N4 = R4 runloop (needs the maintainer decision; R3 splits ride along).
 5. N5 = R5 test tier (rides along with N2/N4 touches).
 6. N6 = R6 coupling (last, incremental, publish-verified per crate).
