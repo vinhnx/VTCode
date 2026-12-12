@@ -143,10 +143,7 @@ async fn pre_tool_hook_deny_overrides_full_access_approval() {
         tools::UNIFIED_EXEC,
         Some(&json!({"action": "run", "command": "echo hello"})),
         None,
-        Some(PreToolHookPhaseResult::Proceed {
-            rewritten_args: None,
-            requires_prompt: false,
-        }),
+        Some(PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt: false }),
     )
     .await
     .expect("permission flow");
