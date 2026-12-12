@@ -112,6 +112,6 @@ vtcode-ui/src/tui/core_tui/widgets/theme_snapshot.rs | snapshot render test harn
 # Binary invariants.
 src/agent/runloop/model_picker/rendering.rs:58 | rendering rows are laid out before draw
 src/agent/runloop/unified/session_setup/init/mod.rs | MCP config requires a loaded VTCodeConfig (the only expect in the file)
-vtcode-core/src/tools/registry/execution_facade/gates.rs:336 | prevalidated call rechecked under cfg(debug_assertions)
+vtcode-core/src/tools/registry/execution_facade/gates.rs:381 | prevalidated call rechecked under cfg(debug_assertions)
 src/agent/runloop/unified/planning_workflow/plan_approval/mod.rs:777 | handoff target is the approved target
 src/cli/desktop_server/pump.rs:250 | turn id cloned under the same lock that gates it

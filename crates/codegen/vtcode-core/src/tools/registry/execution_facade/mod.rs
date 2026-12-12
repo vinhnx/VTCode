@@ -2,9 +2,11 @@
 
 mod authorize;
 mod dispatch;
+mod execute;
 mod gates;
 mod optimizations;
 mod preflight;
+mod record;
 mod route;
 use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use gates::FailureRecorder;
@@ -14,7 +16,7 @@ use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::future::Future;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tracing::{trace, warn};
 use vtcode_commons::ErrorCategory;
 
@@ -59,10 +61,6 @@ fn loop_detection_block_payload(tool_name: &str, display_name: &str, repeat_coun
 /// Owned call state threaded through the execution stages. Built by
 /// `prepare_call`, filled in by the preflight gates, then consumed by the
 /// authorize, route, execute, and record stages.
-#[allow(
-    dead_code,
-    reason = "fields are consumed by the authorize/route/execute/record stages as they are extracted"
-)]
 struct CallContext {
     tool_name: String,
     tool_name_owned: String,
@@ -87,16 +85,14 @@ struct CallContext {
     is_mcp_tool: bool,
     mcp_provider: Option<String>,
     mcp_tool_name: Option<String>,
-    effective_timeout: Option<Duration>,
     effective_timeout_ms: Option<u64>,
     middleware_req: Option<ToolCallRequest>,
-    execution_started_at: Option<Instant>,
+    execution_started_at: Instant,
     workspace_baseline: Option<super::workspace_fingerprint::WorkspaceFingerprint>,
     command_write_baseline: Option<crate::tools::edited_file_monitor::CommandWriteBaseline>,
 }
 
 impl ToolRegistry {
-    #[expect(clippy::cognitive_complexity, reason = "tool-execution funnel; split per stage")]
     async fn execute_tool_ref_internal(
         &self,
         name: &str,
@@ -163,452 +159,14 @@ impl ToolRegistry {
             route::RouteOutcome::Proceed(guard) => guard,
         };
 
-        let CallContext {
-            tool_name,
-            tool_name_owned,
-            display_name,
-            requested_name,
-            args: handler_args,
-            args_for_recording,
-            context_snapshot,
-            cached_tool,
-            output_budget,
-            readonly_classification,
-            fresh_patch_read,
-            timeout_category,
-            timeout_category_label,
-            base_timeout_ms,
-            adaptive_timeout_ms,
-            shared_circuit_breaker,
-            repeat_recovery_generation,
-            loop_repeat_count,
-            loop_limit,
-            is_mcp_tool,
-            mcp_provider,
-            mcp_tool_name,
-            ..
-        } = ctx;
-        let mut args = handler_args;
-
         // Execute the appropriate tool based on its type
         // The _pty_guard will automatically decrement the session count when dropped
-        let execution_started_at = Instant::now();
-        // Effective timeout: explicit waits self-bound inside the command
-        // session executor (no outer deadline); long-running runs get the
-        // generous long-running ceiling. See `effective_timeout_for_call`.
-        let effective_timeout = self.effective_timeout_for_call(timeout_category, &args);
-        let effective_timeout_ms = effective_timeout.map(|d| d.as_millis() as u64);
-
-        let fail_open = self.optimization_config.tool_registry.middleware_fail_open;
-        let middleware_req = ToolCallRequest {
-            id: requested_name.clone(),
-            tool_name: tool_name.as_str().into(),
-            args: args.clone(),
-            metadata: None,
+        let result = match self.execute_call(&mut ctx, &recorder, exec_settlement_mode).await? {
+            execute::ExecuteOutcome::EarlyReturn(value) => return Ok(value),
+            execute::ExecuteOutcome::Completed(result) => result,
         };
-        if let Err(err) = self.middleware.before_execute_opt(&middleware_req, fail_open).await {
-            if !fail_open {
-                let error_msg = format!("Middleware denied execution: {err}");
-                recorder.record(
-                    tool_name_owned.clone(),
-                    is_mcp_tool,
-                    mcp_provider.clone(),
-                    args_for_recording.clone(),
-                    error_msg.clone(),
-                    timeout_category_label.clone(),
-                    base_timeout_ms,
-                    adaptive_timeout_ms,
-                    None,
-                    false,
-                );
-                return Err(anyhow!(error_msg).context("tool denied by middleware"));
-            }
-        }
-
-        if let Some(generation) = repeat_recovery_generation
-            && !self.consume_completion_verifier_repeat_recovery(&tool_name, &args, generation)
-        {
-            let payload = loop_detection_block_payload(&tool_name_owned, &display_name, loop_repeat_count, loop_limit);
-            recorder.record(
-                tool_name_owned,
-                is_mcp_tool,
-                mcp_provider.clone(),
-                args_for_recording,
-                "Tool call blocked due to repeated identical invocations".to_string(),
-                timeout_category_label.clone(),
-                base_timeout_ms,
-                adaptive_timeout_ms,
-                None,
-                false,
-            );
-            return Ok(payload);
-        }
-
-        // Preserve registered approval/sandbox wrappers. The nonce changes any
-        // wrapper cache key and only disables file caching; it grants no authority.
-        if fresh_patch_read
-            && !tool_intent::is_command_run_tool_call(&tool_name, &args)
-            && let Some(object) = args.as_object_mut()
-        {
-            object.insert(
-                crate::tools::file_ops::PATCH_READ_CACHE_NONCE.to_string(),
-                json!(uuid::Uuid::new_v4().to_string()),
-            );
-        }
-        // Fingerprint only for commands whose debt would otherwise be a guess.
-        let workspace_baseline = if !is_mcp_tool && self.exec_needs_workspace_proof(&tool_name, &args) {
-            super::workspace_fingerprint::WorkspaceFingerprint::capture(self.workspace_root().clone()).await
-        } else {
-            None
-        };
-        // Command execution is a blind spot for tool-mediated write
-        // bookkeeping: formatters, codegen, and in-place editors rewrite
-        // tracked files without calling `record_agent_write_*`. Capture a
-        // metadata-only baseline so the completed command's writes can be
-        // adopted as agent writes instead of surfacing as external conflicts.
-        // Read-only poll/wait calls still observe a running mutating session,
-        // so they capture a baseline too when that session's command can
-        // write; a read-only session must never adopt an external edit.
-        let command_write_baseline = if tool_intent::is_command_tool(&tool_name)
-            && (!readonly_classification || self.command_session_may_write(&args).await)
-        {
-            Some(self.edited_file_monitor_ref().capture_command_write_baseline().await)
-        } else {
-            None
-        };
-        let exec_future = async {
-            if is_mcp_tool {
-                let mcp_name = mcp_tool_name
-                    .as_deref()
-                    .context("MCP tool routing inconsistency: resolved MCP tool name missing")?;
-                self.execute_mcp_tool(mcp_name, args).await
-            } else if exec_settlement_mode.settle_noninteractive()
-                && matches!(tool_name.as_str(), tools::UNIFIED_EXEC | tools::EXEC_COMMAND | tools::EXEC_PTY_CMD)
-            {
-                let exec_args = match tool_name.as_str() {
-                    tools::EXEC_COMMAND => super::executors::normalize_command_session_run_alias_args(&args, false)?,
-                    tools::EXEC_PTY_CMD => super::executors::normalize_command_session_run_alias_args(&args, true)?,
-                    _ => args.clone(),
-                };
-                if self.optimization_config.memory_pool.enabled {
-                    let _execution_guard = self.memory_pool.get_value();
-                    let _string_guard = self.memory_pool.get_string();
-                    let _vec_guard = self.memory_pool.get_vec();
-                    self.execute_command_session_internal(exec_args, exec_settlement_mode).await
-                } else {
-                    self.execute_command_session_internal(exec_args, exec_settlement_mode).await
-                }
-            } else if exec_settlement_mode.settle_noninteractive() && tool_name == tools::WRITE_STDIN {
-                self.execute_write_stdin(args, exec_settlement_mode).await
-            } else if let Some(registration) = self.inventory.registration_for(&tool_name) {
-                self.execute_registered_handler(&tool_name, &registration, args, cached_tool.as_ref())
-                    .await
-            } else {
-                // This should theoretically never happen since we checked tool_exists above
-                // Generate helpful error message with available tools
-                let (tool_names, similar_tools) = self.public_tool_catalog_for_error(&requested_name).await;
-                let available_tool_list = tool_names.join(", ");
-
-                let suggestion = if !similar_tools.is_empty() {
-                    format!(" Did you mean: {}?", similar_tools.join(", "))
-                } else {
-                    String::new()
-                };
-
-                let error_msg = format!(
-                    "Tool '{display_name}' not found in registry. Available tools: {available_tool_list}.{suggestion}"
-                );
-
-                let error =
-                    ToolExecutionError::new(tool_name_owned.clone(), ToolErrorType::ToolNotFound, error_msg.clone());
-
-                recorder.record(
-                    tool_name_owned.clone(),
-                    is_mcp_tool,
-                    mcp_provider.clone(),
-                    args_for_recording.clone(),
-                    error_msg,
-                    timeout_category_label.clone(),
-                    base_timeout_ms,
-                    adaptive_timeout_ms,
-                    effective_timeout_ms,
-                    false,
-                );
-
-                Ok(error.to_json_value())
-            }
-        };
-
-        let result = if let Some(limit) = effective_timeout {
-            trace!(
-                tool = %tool_name_owned,
-                category = %timeout_category.label(),
-                timeout_ms = %limit.as_millis(),
-                "Executing tool with effective timeout"
-            );
-            match tokio::time::timeout(limit, exec_future).await {
-                Ok(res) => res,
-                Err(_) => {
-                    let timeout_ms = limit.as_millis() as u64;
-                    let tripped = self.record_tool_failure(timeout_category);
-                    if tripped {
-                        warn!(
-                            tool = %tool_name_owned,
-                            category = %timeout_category.label(),
-                            "Tool circuit breaker tripped after consecutive timeout failures"
-                        );
-                    }
-                    let retry_after = self.should_circuit_break(timeout_category);
-
-                    let mut timeout_error = ToolExecutionError::new(
-                        tool_name_owned.clone(),
-                        ToolErrorType::Timeout,
-                        format!(
-                            "Operation '{}' exceeded the {} timeout ceiling ({}s)",
-                            tool_name_owned,
-                            timeout_category.label(),
-                            limit.as_secs()
-                        ),
-                    )
-                    .with_tool_call_context(&tool_name_owned, &args_for_recording)
-                    .with_surface("tool_registry")
-                    .with_debug_metadata("timeout_category", timeout_category.label())
-                    .with_debug_metadata("timeout_ms", timeout_ms.to_string());
-
-                    if tool_name_owned == tools::UNIFIED_EXEC {
-                        timeout_error.recovery_suggestions = vec![
-                            Cow::Borrowed("Use write_stdin with empty chars to poll command progress"),
-                            Cow::Borrowed("Use exec_command with a fresh command if the original session is stale"),
-                            Cow::Borrowed("Ask for manual cleanup if a stale session is still active"),
-                        ];
-                    }
-
-                    if let Some(delay) = retry_after {
-                        timeout_error.retry_after_ms = Some(delay.as_millis().min(u128::from(u64::MAX)) as u64);
-                    }
-
-                    let mut timeout_payload = timeout_error.to_json_value();
-                    Self::annotate_timeout_error_payload(
-                        &mut timeout_payload,
-                        timeout_category.label(),
-                        timeout_ms,
-                        tripped,
-                    );
-
-                    if let Some(breaker) = shared_circuit_breaker.as_ref() {
-                        breaker.record_failure_category_for_tool(&tool_name_owned, ErrorCategory::Timeout);
-                    }
-                    if is_mcp_tool {
-                        self.mcp_circuit_breaker.record_failure_category(ErrorCategory::Timeout);
-                    }
-                    if !readonly_classification {
-                        self.invalidate_mutated_reads(&tool_name_owned, &args_for_recording);
-                    }
-                    // The command may have rewritten files before the ceiling
-                    // cancelled the future; adopt those writes so a retry does
-                    // not report a self-inflicted conflict.
-                    self.reconcile_command_writes(command_write_baseline).await;
-                    recorder.record(
-                        tool_name_owned,
-                        is_mcp_tool,
-                        mcp_provider,
-                        args_for_recording,
-                        timeout_error.user_message(),
-                        timeout_category_label.clone(),
-                        base_timeout_ms,
-                        adaptive_timeout_ms,
-                        Some(timeout_ms),
-                        tripped,
-                    );
-                    return Ok(timeout_payload);
-                }
-            }
-        } else {
-            exec_future.await
-        };
-
-        // PTY session will be automatically cleaned up when _pty_guard is dropped
 
         // Handle the execution result and record it
-
-        match result {
-            Ok(value) => {
-                if let Some(breaker) = shared_circuit_breaker.as_ref() {
-                    breaker.record_success_for_tool(&tool_name_owned);
-                }
-                if is_mcp_tool {
-                    self.mcp_circuit_breaker.record_success();
-                }
-                self.reset_tool_failure(timeout_category);
-                let should_decay = {
-                    let mut state = self.resiliency.lock();
-                    let success_streak = state.adaptive_tuning.success_streak;
-                    if let Some(counter) = state.success_trackers.get_mut(&timeout_category) {
-                        *counter = counter.saturating_add(1);
-                        let counter_val = *counter;
-                        if counter_val >= success_streak {
-                            *counter = 0;
-                            true
-                        } else {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-                };
-                if should_decay {
-                    self.decay_adaptive_timeout(timeout_category);
-                }
-                self.record_tool_latency(timeout_category, execution_started_at.elapsed());
-                if !readonly_classification && tool_intent::is_command_tool(&tool_name) {
-                    self.mark_command_session_writable(&args_for_recording, &value).await;
-                }
-                let super::execution_results::ExecutionOutput { normalized_value, structured_error } = self
-                    .prepare_execution_output_with_baseline(
-                        &tool_name_owned,
-                        &args_for_recording,
-                        value,
-                        is_mcp_tool,
-                        output_budget,
-                        workspace_baseline,
-                    )
-                    .await;
-
-                if !readonly_classification {
-                    self.invalidate_mutated_reads(&tool_name_owned, &args_for_recording);
-                }
-                self.reconcile_command_writes(command_write_baseline).await;
-
-                if let Some(error_msg) = structured_error {
-                    self.execution_history.add_record(ToolExecutionRecord::failure(
-                        tool_name_owned,
-                        requested_name,
-                        is_mcp_tool,
-                        mcp_provider,
-                        args_for_recording,
-                        error_msg,
-                        context_snapshot.clone(),
-                        timeout_category_label.clone(),
-                        base_timeout_ms,
-                        adaptive_timeout_ms,
-                        effective_timeout_ms,
-                        false,
-                    ));
-                } else {
-                    self.execution_history.add_record(ToolExecutionRecord::success(
-                        tool_name_owned,
-                        requested_name,
-                        is_mcp_tool,
-                        mcp_provider,
-                        args_for_recording,
-                        normalized_value.clone(),
-                        context_snapshot.clone(),
-                        timeout_category_label.clone(),
-                        base_timeout_ms,
-                        adaptive_timeout_ms,
-                        effective_timeout_ms,
-                        false,
-                    ));
-                }
-
-                let _ = self
-                    .middleware
-                    .after_execute(
-                        &middleware_req,
-                        &ToolCallResponse {
-                            id: middleware_req.id.clone(),
-                            success: true,
-                            result: Some(normalized_value.clone()),
-                            error: None,
-                            duration_ms: Some(execution_started_at.elapsed().as_millis() as u64),
-                            cache_hit: None,
-                        },
-                    )
-                    .await;
-
-                Ok(normalized_value)
-            }
-            Err(err) => {
-                // Reentrancy violations must surface as hard errors rather
-                // than wrapped Ok(error_object) so nested callers see the
-                // failure and can react appropriately.
-                if err.to_string().contains("tool reentrancy blocked") {
-                    return Err(err);
-                }
-
-                if !readonly_classification {
-                    self.invalidate_mutated_reads(&tool_name_owned, &args_for_recording);
-                }
-                self.reconcile_command_writes(command_write_baseline).await;
-
-                let error = ToolExecutionError::from_anyhow(
-                    tool_name_owned.clone(),
-                    &err,
-                    0,
-                    false,
-                    false,
-                    Some("tool_registry"),
-                )
-                .with_tool_call_context(&tool_name_owned, &args_for_recording);
-                self.grant_patch_recovery_read(&error).await;
-                let error_category = error.category;
-                if error.circuit_breaker_impact
-                    && let Some(breaker) = shared_circuit_breaker.as_ref()
-                {
-                    breaker.record_failure_category_for_tool(&tool_name_owned, error_category);
-                }
-                if error.circuit_breaker_impact && is_mcp_tool {
-                    self.mcp_circuit_breaker.record_failure_category(error_category);
-                }
-
-                let tripped = if error.circuit_breaker_impact {
-                    let tripped = self.record_tool_failure(timeout_category);
-                    if tripped {
-                        warn!(
-                            tool = %tool_name_owned,
-                            category = %timeout_category.label(),
-                            "Tool circuit breaker tripped after consecutive failures"
-                        );
-                    }
-                    tripped
-                } else {
-                    false
-                };
-
-                let mut payload = error.to_json_value();
-                Self::annotate_timeout_error_payload(
-                    &mut payload,
-                    timeout_category.label(),
-                    effective_timeout_ms.unwrap_or(0),
-                    tripped,
-                );
-
-                recorder.record(
-                    tool_name_owned,
-                    is_mcp_tool,
-                    mcp_provider,
-                    args_for_recording,
-                    format!("Tool execution failed: {err}"),
-                    timeout_category_label.clone(),
-                    base_timeout_ms,
-                    adaptive_timeout_ms,
-                    effective_timeout_ms,
-                    tripped,
-                );
-
-                let _ = self
-                    .middleware
-                    .on_error(
-                        &middleware_req,
-                        &UnifiedToolError::new(
-                            UnifiedErrorKind::from(vtcode_commons::classify_anyhow_error(&err)),
-                            err.to_string(),
-                        ),
-                    )
-                    .await;
-
-                Ok(payload)
-            }
-        }
+        self.record_outcome(&mut ctx, &recorder, result).await
     }
 }

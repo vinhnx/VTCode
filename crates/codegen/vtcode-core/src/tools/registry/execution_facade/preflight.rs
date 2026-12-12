@@ -2,7 +2,7 @@
 //! the pre-policy gates (shared circuit breaker, timeout ceilings, loop
 //! gate). Extracted from the orchestrator so it stays a linear funnel.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::gates::{LoopGate, LoopGateOutcome};
 use super::*;
@@ -82,10 +82,9 @@ impl ToolRegistry {
                 is_mcp_tool: false,
                 mcp_provider: None,
                 mcp_tool_name: None,
-                effective_timeout: None,
                 effective_timeout_ms: None,
                 middleware_req: None,
-                execution_started_at: None,
+                execution_started_at: Instant::now(),
                 workspace_baseline: None,
                 command_write_baseline: None,
             },

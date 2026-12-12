@@ -52,7 +52,6 @@ crates/codegen/vtcode-core/src/subagents/controller_background_ops.rs=858
 crates/codegen/vtcode-core/src/subagents/controller_spawn_run/mod.rs=972
 crates/codegen/vtcode-core/src/tools/output_spooler/mod.rs=933
 crates/codegen/vtcode-core/src/tools/pty/manager.rs=870
-crates/codegen/vtcode-core/src/tools/registry/execution_facade/mod.rs=934
 crates/codegen/vtcode-core/src/tools/skills/mod.rs=841
 crates/codegen/vtcode-core/src/utils/dot_config.rs=930
 crates/codegen/vtcode-desktop/src/desktop/preferences.rs=990
