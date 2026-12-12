@@ -71,10 +71,13 @@ use crate::agent::runloop::unified::workspace_links::LinkedDirectory;
 use crate::agent::runloop::welcome::SessionBootstrap;
 use crate::updater::StartupUpdateNotice;
 
-// `state.rs` reads this module's imports through `use super::*`, so the
-// state types stay imported here even when only the child names them.
+// `planning_resume.rs` and `state.rs` read this module's imports through
+// `use super::*`, so the types they name stay imported here even when only
+// a child uses them.
+mod planning_resume;
 mod state;
 
+use planning_resume::{PlanningResumeContext, restore_planning_on_resume};
 pub(super) use state::Setup;
 
 /// How the session iteration proceeds after setup.
@@ -510,68 +513,18 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     let dismissed_memory_cleanup_fingerprint: Option<(usize, usize)> = None;
     let prefer_latest_queued_input_once = false;
     let queue_paused_after_interrupt = false;
-    if resume_ref.is_some() && tool_registry.is_planning_active() {
-        plan_session.mark_explicit_plan_request();
-    }
-    if resume_ref.is_some()
-        && tool_registry.is_planning_active()
-        && let Some(emitter) = harness_emitter.as_ref()
-    {
-        let saved_recovery =
-            finalize_harness_on_err(harness_emitter.as_ref(), emitter.planning_recovery().await).await?;
-        let legacy_progress = saved_recovery.is_none()
-            && runtime
-                .state
-                .messages
-                .iter()
-                .any(|message| matches!(message.role, MessageRole::Assistant | MessageRole::Tool));
-        if saved_recovery.is_some() || legacy_progress {
-            plan_session.recovery = saved_recovery.unwrap_or_else(|| {
-                crate::agent::runloop::unified::planning_workflow::recovery_state::recover_legacy_session(
-                    &runtime.state.messages,
-                    provider_client.name(),
-                    &config.model,
-                )
-            });
-            let planning_active = tool_registry.is_planning_active();
-            plan_session.restore_pending_plan_approval(planning_active, thread_handle.thread_id().as_str());
-            finalize_harness_on_err(
-                harness_emitter.as_ref(),
-                emitter
-                    .persist_checkpoint(
-                        &crate::agent::runloop::unified::planning_workflow::recovery_state::checkpoint_event(
-                            &plan_session.recovery,
-                            thread_handle.thread_id().as_str(),
-                            "planning-resume",
-                        ),
-                    )
-                    .await,
-            )
-            .await?;
-            if matches!(
-                plan_session.recovery.outcome,
-                vtcode_core::exec::events::planning::PlanningOutcome::Synthesizing
-                    | vtcode_core::exec::events::planning::PlanningOutcome::Repairing
-            ) || (plan_session.recovery.outcome
-                == vtcode_core::exec::events::planning::PlanningOutcome::AwaitingInput
-                && !plan_session.recovery.input_prompt_shown)
-            {
-                if let Err(error) = runtime.try_queue_synthetic_follow_up_input(
-                    crate::agent::runloop::unified::turn::tool_outcomes::helpers::plan_mode_continue_follow_up(),
-                ) {
-                    plan_session.recovery.outcome = vtcode_core::exec::events::planning::PlanningOutcome::AwaitingInput;
-                    finalize_harness_on_err(
-                        harness_emitter.as_ref(),
-                        renderer.line(
-                            MessageStyle::Warning,
-                            &format!("Planning could not resume automatically. Research and draft are saved. {error}"),
-                        ),
-                    )
-                    .await?;
-                }
-            }
-        }
-    }
+    restore_planning_on_resume(PlanningResumeContext {
+        resuming: resume_ref.is_some(),
+        tool_registry: &tool_registry,
+        plan_session: &mut plan_session,
+        runtime: &mut runtime,
+        harness_emitter: harness_emitter.as_ref(),
+        thread_id: thread_handle.thread_id().as_str(),
+        provider_name: provider_client.name(),
+        model: &config.model,
+        renderer: &mut renderer,
+    })
+    .await?;
 
     let queued_inputs: VecDeque<QueuedInput> = VecDeque::with_capacity(8);
     let background_completion_receiver = tool_registry
