@@ -333,7 +333,7 @@ pub struct Session {
     /// Cache of visible lines by (scroll_offset, width) - shared via Arc for zero-copy reads
     /// Avoids expensive clone on cache hits
     visible_lines_cache: Option<(usize, u16, usize, Arc<Vec<TranscriptLine>>)>,
-    pub(crate) queued_inputs: Vec<String>,
+    pub(crate) queued_inputs: VecDeque<crate::tui::queue::QueueEntrySnapshot>,
     pub(crate) local_agents: Vec<LocalAgentEntry>,
     pub(crate) active_plan: Option<ActivePlanEntry>,
     local_agents_drawer_visible: bool,

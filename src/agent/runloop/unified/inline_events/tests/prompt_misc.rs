@@ -41,7 +41,8 @@ async fn inline_prompt_suggestion_event_maps_to_inline_action() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::RequestInlinePromptSuggestion("Review the current".to_string()), &mut queue)
@@ -104,7 +105,8 @@ async fn toggle_tool_display_mode_syncs_live_config_slot() {
         let mut queued_inputs = VecDeque::new();
         let mut prefer_latest_once = false;
         let mut queue_paused = false;
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+        let mut queue =
+            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
         context
             .process_event(InlineEvent::ToggleToolDisplayMode, &mut queue)

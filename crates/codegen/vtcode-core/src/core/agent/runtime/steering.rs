@@ -96,7 +96,7 @@ impl RuntimeSteering {
     /// history; `None` means the steer was rejected and the sender must fall
     /// back to its own queue.
     pub fn admit_follow_up_steer(&mut self, steer: FollowUpSteer) -> Option<QueuedFollowUpIntent> {
-        let FollowUpSteer { text, mut receipt } = steer;
+        let FollowUpSteer { text, mut receipt, client_id } = steer;
         let reject = |reason: SteerRejection, receipt: &mut Option<tokio::sync::oneshot::Sender<SteerOutcome>>| {
             if let Some(receipt) = receipt.take() {
                 let _ = receipt.send(SteerOutcome::Rejected { reason });
@@ -109,7 +109,7 @@ impl RuntimeSteering {
         if self.cancellation_precedence {
             return reject(SteerRejection::CancellationPrecedence, &mut receipt);
         }
-        let intent = QueuedFollowUpIntent::new(text);
+        let intent = QueuedFollowUpIntent::new(text).with_client_id(client_id);
         if let Err(error) = self.try_queue_follow_up_intent(intent.clone()) {
             tracing::warn!(%error, "Rejected live steer: follow-up queue full");
             return reject(SteerRejection::QueueFull, &mut receipt);

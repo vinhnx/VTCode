@@ -22,6 +22,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::agent::runtime::AgentRuntime;
+use vtcode_core::session::SessionId;
 use vtcode_core::tools::ToolRegistry;
 use vtcode_memory::{GoalPauseReason, GoalTracker, goal_residual_fingerprint};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -31,6 +32,7 @@ use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
 use crate::agent::runloop::unified::turn::is_internal_harness_follow_up;
+use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     GOAL_ACHIEVED_MARKER, GOAL_AUTO_CONTINUE_PREFIX, GOAL_BLOCKED_MARKER, GOAL_COMPLETION_CONTRACT, SharedGoalTracker,
     TURN_STOP_PAUSE_MESSAGE, goal_indicator_line,
@@ -319,6 +321,41 @@ pub(super) async fn run_goal_gate_tail(tail: GoalGateTail<'_>) -> Result<Correct
     })
 }
 
+/// Inputs for admitting one pending goal continuation at turn setup.
+pub(super) struct PendingGoalAdmission<'a> {
+    pub(super) pending: &'a mut Option<uuid::Uuid>,
+    pub(super) can_resume: bool,
+    pub(super) pending_approved_plan_execution_input: bool,
+    pub(super) queued_inputs:
+        &'a std::collections::VecDeque<crate::agent::runloop::unified::inline_events::QueuedInput>,
+    pub(super) session: &'a vtcode_ui::tui::app::InlineSession,
+    pub(super) tool_registry: &'a ToolRegistry,
+    pub(super) goal_tracker: &'a SharedGoalTracker,
+    pub(super) runtime: &'a mut AgentRuntime,
+    pub(super) ctrl_c_state: &'a Arc<CtrlCState>,
+    pub(super) vt_cfg: Option<&'a VTCodeConfig>,
+}
+
+/// Admit a pending goal continuation when this turn setup owns the
+/// boundary: resumable, no approved-plan handoff, no queued or buffered
+/// user input, and no active planning session. The pending id is
+/// single-shot — taken even when this turn cannot admit it — and the
+/// prepared prompt plus its activation id are returned on success.
+pub(super) async fn admit_pending_goal_continuation(ctx: PendingGoalAdmission<'_>) -> Option<(String, uuid::Uuid)> {
+    let id = ctx.pending.take()?;
+    if !ctx.can_resume
+        || ctx.pending_approved_plan_execution_input
+        || !ctx.queued_inputs.is_empty()
+        || !ctx.session.events.is_empty()
+        || ctx.tool_registry.is_planning_active()
+    {
+        return None;
+    }
+    prepare_goal_continuation(ctx.goal_tracker, id, ctx.runtime, ctx.ctrl_c_state, goal_cross_turn_turns(ctx.vt_cfg))
+        .await
+        .map(|input| (input, id))
+}
+
 /// Insert the reserved goal prompt for preparation. Final admission
 /// ([`admit_goal_turn`]) spends its allowance.
 pub(super) async fn prepare_goal_continuation(
@@ -356,6 +393,31 @@ fn goal_first_line_marker<'t>(final_text: Option<&'t str>, marker: &str) -> Opti
         .strip_prefix(marker)
         .map(str::trim)
         .filter(|summary| !summary.is_empty())
+}
+
+/// Prepare a turn-boundary follow-up pop: drop queue-edit-cancelled
+/// pending steers first, then report whether the pop may run. The pop
+/// stays deferred while UI events are buffered so a pending edit can
+/// tombstone its steer via the interaction poll first.
+/// One freshly minted internal turn continuation.
+pub(super) fn continue_outcome(input: String, prompt_message_index: Option<usize>) -> InteractionOutcome {
+    InteractionOutcome::Continue {
+        input,
+        prompt_message_index,
+        turn_id: SessionId::generate().into_inner(),
+    }
+}
+
+pub(super) fn prepare_follow_up_pop(
+    runtime: &mut AgentRuntime,
+    ctrl_c_state: &CtrlCState,
+    can_resume: bool,
+    events_empty: bool,
+) -> bool {
+    if events_empty {
+        ctrl_c_state.drop_cancelled_pending_intents(runtime.split_mut().1);
+    }
+    can_resume && events_empty
 }
 
 #[cfg(test)]

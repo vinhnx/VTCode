@@ -258,9 +258,10 @@ pub(super) fn handle_up_key(
         && edit_queue_modifier
         && !session.core.queued_inputs.is_empty()
     {
-        if let Some(latest) = session.pop_latest_queued_input() {
+        let edited = session.pop_latest_queued_input();
+        if let Some(latest) = &edited {
             session.clear_inline_prompt_suggestion();
-            session.core.input_manager.set_content(latest);
+            session.core.input_manager.set_content(latest.label.clone());
             session
                 .core
                 .set_input_compact_mode(session.input_compact_placeholder().is_some());
@@ -268,7 +269,13 @@ pub(super) fn handle_up_key(
             slash::update_slash_suggestions(session);
         }
         session.mark_dirty();
-        Some(InlineEvent::EditQueue)
+        Some(InlineEvent::EditQueue {
+            entry_id: edited.as_ref().map(|entry| entry.id.clone()),
+            target_is_steer: edited
+                .as_ref()
+                .is_some_and(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer),
+            text: edited.map_or_else(String::new, |entry| entry.label),
+        })
     } else if !has_control && !has_alt && !has_command && !has_shift && session.is_multi_row_composer() {
         // Multi-row composer consumes Up as an intra-buffer visual
         // move (no-op at the first row) and never traverses history.

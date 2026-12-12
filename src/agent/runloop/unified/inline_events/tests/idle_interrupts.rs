@@ -93,7 +93,7 @@ async fn poll_buffered_ex(
     let mut overlay = None;
     while let Ok(command) = command_rx.try_recv() {
         if let InlineCommand::SetQueuedInputs { entries } = command {
-            overlay = Some(entries);
+            overlay = Some(entries.into_iter().map(|entry| entry.label).collect::<Vec<String>>());
         }
     }
     let queued_texts = queued_inputs.iter().map(|queued| queued.input.text.clone()).collect();

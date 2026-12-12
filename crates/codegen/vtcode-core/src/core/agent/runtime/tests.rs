@@ -772,6 +772,49 @@ async fn admitted_steer_receives_one_accepted_outcome_with_a_stable_intent_id() 
     assert_eq!(steering.pending_follow_up_intents().len(), 1);
 }
 
+#[test]
+fn pop_follow_up_for_turn_returns_client_identity_for_row_retirement() {
+    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut runtime = AgentRuntime::new(state, None, None);
+    let mut steer = FollowUpSteer::new("row linked".to_string());
+    steer.client_id = Some(7);
+    let intent = runtime.admit_follow_up_steer(steer).expect("steer should be admitted");
+    let intent_id = intent.id().to_string();
+    assert!(!intent_id.is_empty());
+    assert!(runtime.has_pending_follow_up_inputs());
+
+    let delivered = runtime.pop_follow_up_for_turn().expect("admitted intent should pop");
+    assert_eq!(delivered.text, "row linked");
+    assert!(!runtime.has_pending_follow_up_inputs());
+    assert_eq!(delivered.client_id, Some(7));
+    assert!(runtime.pop_follow_up_for_turn().is_none());
+
+    // The legacy text-only pop delegates to the same delivery path.
+    runtime
+        .try_queue_follow_up_input("plain".to_string())
+        .expect("intent should be accepted");
+    assert_eq!(runtime.run_until_idle().as_deref(), Some("plain"));
+}
+
+#[test]
+fn restore_follow_up_state_strips_sender_client_identity() {
+    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut runtime = AgentRuntime::new(state, None, None);
+    let recovered = QueuedFollowUpIntent::new("from previous session".to_string()).with_client_id(Some(7));
+
+    runtime
+        .restore_follow_up_state([recovered], [])
+        .expect("recovered intent should restore");
+
+    let pending = runtime.split_mut().1.pending_follow_up_intents_snapshot();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(
+        pending[0].client_id(),
+        None,
+        "a recovered intent must not carry a previous session's registry sequence into this process"
+    );
+}
+
 #[tokio::test]
 async fn closing_admission_rejects_late_steers_without_queueing_them() {
     let mut steering = RuntimeSteering::default();

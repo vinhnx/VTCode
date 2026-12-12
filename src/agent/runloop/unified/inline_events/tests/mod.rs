@@ -192,3 +192,4 @@ mod plan_interrupt;
 mod prompt_misc;
 mod session_editor;
 mod steering;
+mod steering_boundary;

@@ -154,7 +154,7 @@ struct Host {
     /// Feeds the runtime's interrupt channel: one send per stop request.
     interrupt_sender: mpsc::UnboundedSender<()>,
     /// Prompts submitted while a turn ran; each becomes a later turn.
-    queued: VecDeque<String>,
+    queued: VecDeque<vtcode_ui::tui::queue::QueueEntrySnapshot>,
 }
 
 /// How a turn ended, from the host's side.
@@ -312,7 +312,7 @@ impl Host {
     async fn next_input(&mut self) -> Option<String> {
         if let Some(prompt) = self.queued.pop_front() {
             self.show_queue();
-            return Some(prompt);
+            return Some(prompt.label);
         }
         loop {
             if self.state.is_exit_requested() {
@@ -332,6 +332,11 @@ impl Host {
                 () = self.desk.active_abandoned() => self.desk.drop_abandoned(&self.handle),
                 event = self.ui.next_event() => match event {
                     Some(InlineEvent::Submit(input) | InlineEvent::QueueSubmit(input) | InlineEvent::Steer(input)) => {
+                        if let Some(text) = self.accept_input(input) {
+                            return Some(text);
+                        }
+                    }
+                    Some(InlineEvent::RejectedSteerFallback { input, .. }) => {
                         if let Some(text) = self.accept_input(input) {
                             return Some(text);
                         }
@@ -382,7 +387,30 @@ impl Host {
                 event = self.ui.next_event(), if !self.ui_closed => match event {
                     Some(InlineEvent::Submit(input) | InlineEvent::QueueSubmit(input) | InlineEvent::Steer(input)) => {
                         if let Some(text) = self.accept_input(input) {
-                            self.queued.push_back(text);
+                            let dropped = vtcode_ui::tui::queue::push_capped(
+                                &mut self.queued,
+                                vtcode_ui::tui::queue::QueueEntrySnapshot {
+                                    kind: vtcode_ui::tui::queue::QueueEntryKind::Queued,
+                                    id: vtcode_ui::tui::queue::mint_entry_id(),
+                                    label: text,
+                                },
+                            );
+                            if dropped > 0 {
+                                self.paint(
+                                    MessageStyle::Warning,
+                                    &format!("Queue full: dropped {dropped} older queued prompt(s)."),
+                                );
+                            }
+                            self.show_queue();
+                        }
+                    }
+                    Some(InlineEvent::RejectedSteerFallback { input, .. }) => {
+                        if let Some(text) = self.accept_input(input) {
+                            self.queued.push_back(vtcode_ui::tui::queue::QueueEntrySnapshot {
+                                kind: vtcode_ui::tui::queue::QueueEntryKind::Queued,
+                                id: vtcode_ui::tui::queue::mint_entry_id(),
+                                label: text,
+                            });
                             self.show_queue();
                         }
                     }
@@ -418,6 +446,33 @@ impl Host {
             // the request in the stop state; acting on it here again would
             // count one Ctrl+C twice. Exit is idempotent.
             InlineEvent::Exit => request_local_exit(&self.state, &self.notify),
+            InlineEvent::EditQueue { entry_id, text, target_is_steer: _ } => {
+                // The TUI popped its mirror row into the composer; drop
+                // the matching host entry by id (or newest label match)
+                // so the original does not dispatch behind the edit.
+                let by_id = entry_id.as_deref().and_then(|id| {
+                    self.queued
+                        .iter()
+                        .position(|entry| entry.id == id)
+                        .map(|position| self.queued.remove(position))
+                });
+                // Label fallback only for optimistic local ids (or none):
+                // an acknowledged host id that misses means the entry
+                // already dispatched, and deleting a same-label duplicate
+                // would lose a message nobody edited.
+                let text_fallback = entry_id.as_deref().is_none_or(|id| id.starts_with("local-"));
+                let removed = by_id.is_some()
+                    || (text_fallback
+                        && self
+                            .queued
+                            .iter()
+                            .rposition(|entry| entry.label == text.trim())
+                            .and_then(|position| self.queued.remove(position))
+                            .is_some());
+                if removed {
+                    self.show_queue();
+                }
+            }
             _ => {}
         }
     }

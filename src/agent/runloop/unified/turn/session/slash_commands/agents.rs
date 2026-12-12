@@ -1,7 +1,7 @@
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
 use anyhow::{Result, anyhow, bail};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::fs::write_private_file_atomic;
 use vtcode_core::constants::tools;
@@ -30,6 +30,23 @@ use runtime::{
     render_background_setup_guidance, render_background_subprocess_status_text, render_subprocess_status,
     show_active_agent_inspector, show_background_subprocess_inspector, show_threads_modal,
 };
+
+pub(super) fn selection_config_action<'a>(selection: Option<&'a InlineListSelection>, prefix: &str) -> Option<&'a str> {
+    match selection {
+        Some(InlineListSelection::ConfigAction(action)) => action.strip_prefix(prefix),
+        _ => None,
+    }
+}
+
+pub(super) fn selection_path(
+    selection: Option<&InlineListSelection>,
+    prefix: &str,
+    path: Option<&Path>,
+) -> Option<String> {
+    selection_config_action(selection, prefix)
+        .and(path)
+        .map(|path| path.display().to_string())
+}
 
 const AGENT_ACTION_PREFIX: &str = "agents:";
 const AGENT_INSPECT_PREFIX: &str = "agents:inspect:";

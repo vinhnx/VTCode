@@ -3,7 +3,9 @@ mod preflight_recovery;
 pub(crate) use navigation_recovery::{NAVIGATION_RECOVERY_BLOCK_REASON, NavigationRecovery};
 pub(crate) use preflight_recovery::{PREFLIGHT_CORRECTIVE_FOLLOW_UP_PREFIX, PreflightRecovery, ValidationCategory};
 mod ctrl_c;
-pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState};
+#[cfg(test)]
+pub(crate) use ctrl_c::steer_entry_id;
+pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState, steer_seq_from_entry_id};
 mod follow_up;
 #[cfg(test)]
 pub(crate) use follow_up::FollowUpPromptAction;

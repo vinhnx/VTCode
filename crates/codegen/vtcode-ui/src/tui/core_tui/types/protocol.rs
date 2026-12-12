@@ -10,6 +10,7 @@ use super::selection::{InlineListItem, InlineListSearchConfig, InlineListSelecti
 use super::style::{InlineHeaderContext, InlineTextStyle, InlineTheme};
 use crate::tui::core_tui::session::config::AppearanceConfig;
 use crate::tui::options::FullscreenInteractionSettings;
+use crate::tui::queue::QueueEntrySnapshot;
 
 pub use vtcode_commons::ui_protocol::ActivityState;
 pub use vtcode_commons::ui_protocol::InlineMessageKind;
@@ -67,7 +68,7 @@ define_inline_message_commands! {
         },
         SetVimModeEnabled(bool),
         SetQueuedInputs {
-            entries: Vec<String>,
+            entries: Vec<QueueEntrySnapshot>,
         },
         SetSubprocessEntries {
             entries: Vec<String>,
@@ -132,8 +133,28 @@ pub enum InlineEvent {
     /// Execute `/goal` against live tracker state without queueing its text.
     GoalCommand(SubmittedInput),
     ProcessLatestQueued,
-    /// Edit the newest queued input (pop into input buffer)
-    EditQueue,
+    /// Edit the newest visible pending row, identified by the snapshot id
+    /// the UI popped into the composer (plus its text as a fallback for
+    /// optimistic rows the runloop has not acknowledged yet). The runloop
+    /// retires that exact row (a queued input or a pending steer) instead
+    /// of guessing.
+    EditQueue {
+        entry_id: Option<String>,
+        text: String,
+        /// The popped snapshot row was a steer row. The send-time
+        /// callback tombstones its pending steer immediately, so
+        /// mid-turn steering boundaries honor the edit before the
+        /// between-turns poll ever drains this event.
+        target_is_steer: bool,
+    },
+    /// A steer the runtime rejected, deferred by its outcome watcher for
+    /// ordinary queueing. Carries the registry seq so a queue-edit that
+    /// lands before this drains can still suppress delivery on the main
+    /// task (the watcher-side cancel check alone races the edit event).
+    RejectedSteerFallback {
+        seq: u64,
+        input: SubmittedInput,
+    },
     Overlay(OverlayEvent),
     Cancel,
     Exit,

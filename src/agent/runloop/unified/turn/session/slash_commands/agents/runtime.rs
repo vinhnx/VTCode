@@ -1,7 +1,6 @@
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
 use anyhow::{Result, anyhow};
-use std::path::Path;
 use std::time::Duration;
 use vtcode_commons::modal_hints::truncate_modal_text;
 use vtcode_core::subagents::{BackgroundSubprocessEntry, SubagentStatusEntry};
@@ -17,7 +16,8 @@ use super::{
     ACTIVE_AGENT_INSPECTOR_REFRESH_MS, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE, SUBPROCESS_ARCHIVE_PREFIX,
     SUBPROCESS_CANCEL_PREFIX, SUBPROCESS_STOP_PREFIX, SUBPROCESS_TRANSCRIPT_PREFIX, SlashCommandContext,
     SlashCommandControl, THREAD_CANCEL_PREFIX, THREAD_INSPECT_PREFIX, THREAD_TRANSCRIPT_PREFIX,
-    render_missing_subagent_controller, status_label, wait_for_list_modal_selection,
+    render_missing_subagent_controller, selection_config_action, selection_path, status_label,
+    wait_for_list_modal_selection,
 };
 
 pub(super) async fn close_subagent_entry(
@@ -247,6 +247,13 @@ async fn wait_for_inspector_action(
                 handle.close_transient();
                 handle.force_redraw();
                 return None;
+            }
+            vtcode_ui::tui::app::InlineEvent::RejectedSteerFallback { seq, input } => {
+                if let Err(error) =
+                    handle.defer_event(vtcode_ui::tui::app::InlineEvent::RejectedSteerFallback { seq, input })
+                {
+                    tracing::warn!(%error, "could not re-defer rejected steer fallback during agent inspector");
+                }
             }
             _ => {}
         }
@@ -677,19 +684,6 @@ fn background_subprocess_inspector_items(entry: &BackgroundSubprocessEntry) -> V
         .with_search_value("force cancel subprocess".to_string()),
     );
     items
-}
-
-fn selection_config_action<'a>(selection: Option<&'a InlineListSelection>, prefix: &str) -> Option<&'a str> {
-    match selection {
-        Some(InlineListSelection::ConfigAction(action)) => action.strip_prefix(prefix),
-        _ => None,
-    }
-}
-
-fn selection_path(selection: Option<&InlineListSelection>, prefix: &str, path: Option<&Path>) -> Option<String> {
-    selection_config_action(selection, prefix)
-        .and(path)
-        .map(|path| path.display().to_string())
 }
 
 async fn confirm_subagent_cancellation(ctx: &mut SlashCommandContext<'_>, name: &str) -> Result<bool> {

@@ -145,6 +145,7 @@ impl<'a> InlineEventLoop<'a> {
                 queued_inputs,
                 prefer_latest_queued_input_once,
                 queue_paused_after_interrupt,
+                Some(ctrl_c_state.clone()),
             ),
             model_picker_state,
             palette_state,

@@ -309,11 +309,15 @@ impl<'a> SessionWidget<'a> {
                 .iter()
                 .take(5)
                 .map(|input| {
-                    if input.chars().count() > 50 {
-                        let preview: String = input.chars().take(50).collect();
+                    // Host-synced labels are cross-principal: neutralize
+                    // terminal controls/bidi before they reach the sidebar.
+                    let label =
+                        vtcode_commons::sanitizer::sanitize_terminal_text(&input.label, input.label.chars().count());
+                    if label.chars().count() > 50 {
+                        let preview: String = label.chars().take(50).collect();
                         format!("{preview}{}", crate::design::constants::ELLIPSIS)
                     } else {
-                        input.clone()
+                        label
                     }
                 })
                 .collect();

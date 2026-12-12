@@ -1,7 +1,7 @@
 use crate::core::agent::events::{EventSink, SharedLifecycleEmitter};
 use crate::core::agent::session::AgentSessionState;
 use crate::core::agent::steering::{
-    FollowUpProvenance, FollowUpQueueFull, FollowUpSteer, MAX_APPLIED_FOLLOW_UP_INTENT_IDS,
+    DeliveredFollowUp, FollowUpProvenance, FollowUpQueueFull, FollowUpSteer, MAX_APPLIED_FOLLOW_UP_INTENT_IDS,
     MAX_OVERFLOW_FOLLOW_UP_INTENTS, MAX_PENDING_FOLLOW_UP_INTENTS, MAX_QUEUED_FOLLOW_UP_INTENTS, QueuedFollowUpIntent,
     SteeringMessage,
 };
@@ -313,7 +313,15 @@ impl AgentRuntime {
     /// Pop the next queued follow-up input, add a tagged user message, and
     /// retain the intent until the enclosing history checkpoint succeeds.
     pub fn run_until_idle(&mut self) -> Option<String> {
+        self.pop_follow_up_for_turn().map(|delivered| delivered.text)
+    }
+
+    /// Pop the next queued follow-up into history like [`Self::run_until_idle`],
+    /// and also return the intent identities so the caller can retire the
+    /// matching client-owned queue row at the exact moment of delivery.
+    pub fn pop_follow_up_for_turn(&mut self) -> Option<DeliveredFollowUp> {
         let intent = self.steering.pop_follow_up_intent()?;
+        let client_id = intent.client_id();
         let (intent_id, input, provenance) = intent.into_parts_with_provenance();
         // New input reopens the task: a run that already reached completion
         // must answer it instead of breaking on the stale completion flag.
@@ -329,8 +337,8 @@ impl AgentRuntime {
         }
         self.steering
             .in_flight_follow_up_intents
-            .push_back(QueuedFollowUpIntent::from_parts_with_provenance(intent_id, input.clone(), provenance));
-        Some(input)
+            .push_back(QueuedFollowUpIntent::from_parts_with_provenance(intent_id.clone(), input.clone(), provenance));
+        Some(DeliveredFollowUp { text: input, client_id })
     }
 
     /// Queue a follow-up input to be consumed by `run_until_idle` on the next
@@ -415,7 +423,11 @@ impl AgentRuntime {
             if applied.contains(intent.id()) || !represented.insert(intent.id().to_owned()) {
                 continue;
             }
-            self.steering.try_queue_recovered_follow_up(intent)?;
+            // A recovered intent has no live client row in this process:
+            // its sender-assigned client id belongs to a previous
+            // session's registry whose sequences restart at 1, so keeping
+            // it could retire or cancel an unrelated new row by collision.
+            self.steering.try_queue_recovered_follow_up(intent.with_client_id(None))?;
         }
         Ok(())
     }

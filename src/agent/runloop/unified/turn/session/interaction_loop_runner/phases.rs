@@ -426,11 +426,12 @@ pub(super) async fn poll_durable_scheduler(
                 .line(MessageStyle::Info, &format!("Scheduled task {} ({}) is ready to run.", task.id, task.name))?;
         }
         if !state.queued_inputs.is_empty() {
-            // Direct pushes bypass `InlineQueueState::sync_handle_queue`,
-            // so mirror the authoritative FIFO to the TUI overlay
-            // immediately instead of waiting for the next queue op.
-            ctx.handle
-                .set_queued_inputs(state.queued_inputs.iter().map(|queued| queued.display_label()).collect());
+            // Direct pushes bypass `InlineQueueState::flush_sync`, so
+            // refresh the cached authoritative snapshot and publish the
+            // merged visible list (pending steers included) immediately
+            // instead of waiting for the next queue op.
+            let entries = vtcode_ui::tui::queue::queue_snapshot(state.queued_inputs);
+            ctx.ctrl_c_state.publish_merged_with_queue(ctx.handle, entries);
         }
     }
     Ok(SchedulerFlow::Proceed)

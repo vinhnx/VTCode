@@ -20,8 +20,10 @@ fn steer_mode_busy_enter_emits_steer() {
         }
         other => panic!("expected Steer in steer mode, got: {other:?}"),
     }
-    // Steered input injects into the live turn: no optimistic local queue entry.
-    assert!(session.queued_inputs.is_empty());
+    // Steered input stays visible as a pending entry until the runloop
+    // applies it after the current tool call; the composer must not look
+    // like the message vanished.
+    assert_eq!(session.queued_input_labels(), vec!["refine the search".to_string()]);
     assert_eq!(session.input_manager.content(), "");
 }
 
@@ -42,7 +44,7 @@ fn steer_mode_busy_slash_stays_queued() {
         }
         other => panic!("expected QueueSubmit for slash in steer mode, got: {other:?}"),
     }
-    assert_eq!(session.queued_inputs, vec!["/model gpt-4o".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["/model gpt-4o".to_string()]);
 }
 
 #[test]
@@ -81,7 +83,7 @@ fn steer_mode_busy_attachment_stays_queued() {
         }
         other => panic!("expected QueueSubmit with attachment in steer mode, got: {other:?}"),
     }
-    assert_eq!(session.queued_inputs, vec!["see image".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["see image".to_string()]);
 }
 
 #[test]
@@ -134,7 +136,7 @@ fn app_steer_mode_busy_enter_emits_steer() {
         }
         other => panic!("expected Steer in steer mode, got: {other:?}"),
     }
-    assert!(session.core.queued_inputs.is_empty());
+    assert_eq!(session.core.queued_input_labels(), vec!["refine the search".to_string()]);
     assert_eq!(session.core.input_manager.content(), "");
 }
 

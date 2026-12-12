@@ -53,6 +53,7 @@ tui-shimmer      = "0.1.3"
 tui-widget-list  = "0.15"
 unicode-segmentation = "1.13"
 unicode-width    = { workspace = true }
+uuid             = { workspace = true, features = ["v4"] }
 vtcode-commons   = { workspace = true }
 vtcode-diff      = { workspace = true, features = ["serde", "ratatui"] }
 vtcode-config    = { workspace = true }

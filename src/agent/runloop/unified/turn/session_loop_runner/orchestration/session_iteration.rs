@@ -208,7 +208,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 executing_approved_plan,
                 next_checkpoint_turn,
                 max_tool_wall_clock_secs: harness_config.max_tool_wall_clock_secs,
-                agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs),
+                agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs, &ctrl_c_state),
             })
             .await?
             {
@@ -283,25 +283,19 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
             let mut active_task_follow_up = false;
             let can_resume = !ctrl_c_state.is_cancel_handled()
                 && crate::agent::runloop::unified::stop_requests::stop_outcome(&ctrl_c_state).is_none();
-            let admitted_goal = if let Some(id) = pending_goal_continuation.take()
-                && can_resume
-                && !pending_approved_plan_execution_input
-                && queued_inputs.is_empty()
-                && session.events.is_empty()
-                && !tool_registry.is_planning_active()
-            {
-                goal_loop::prepare_goal_continuation(
-                    &goal_tracker,
-                    id,
-                    &mut runtime,
-                    &ctrl_c_state,
-                    goal_loop::goal_cross_turn_turns(vt_cfg.as_ref()),
-                )
-                .await
-                .map(|input| (input, id))
-            } else {
-                None
-            };
+            let admitted_goal = goal_loop::admit_pending_goal_continuation(goal_loop::PendingGoalAdmission {
+                pending: &mut pending_goal_continuation,
+                can_resume,
+                pending_approved_plan_execution_input,
+                queued_inputs: &queued_inputs,
+                session: &session,
+                tool_registry: &tool_registry,
+                goal_tracker: &goal_tracker,
+                runtime: &mut runtime,
+                ctrl_c_state: &ctrl_c_state,
+                vt_cfg: vt_cfg.as_ref(),
+            })
+            .await;
             let mut goal_turn_activation = None;
             let interaction_outcome = if pending_approved_plan_execution_input && can_resume {
                 // An approved-plan handoff is an internal state transition,
@@ -310,24 +304,19 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 // selected build agent waiting for another `continue`.
                 pending_approved_plan_execution_input = false;
                 let (input, prompt_message_index) = append_approved_plan_execution_input(&mut runtime);
-                let turn_id = SessionId::generate().into_inner();
-                InteractionOutcome::Continue {
-                    input,
-                    prompt_message_index: Some(prompt_message_index),
-                    turn_id,
-                }
+                goal_loop::continue_outcome(input, Some(prompt_message_index))
             } else if let Some((input, id)) = admitted_goal {
                 active_task_follow_up = true;
                 goal_turn_activation = Some(id);
-                InteractionOutcome::Continue {
-                    input,
-                    prompt_message_index: None,
-                    turn_id: SessionId::generate().into_inner(),
-                }
-            } else if let Some(input) = can_resume.then(|| runtime.run_until_idle()).flatten() {
+                goal_loop::continue_outcome(input, None)
+            } else if let Some(delivered) =
+                goal_loop::prepare_follow_up_pop(&mut runtime, &ctrl_c_state, can_resume, session.events.is_empty())
+                    .then(|| runtime.pop_follow_up_for_turn())
+                    .flatten()
+            {
                 active_task_follow_up = true;
-                let turn_id = SessionId::generate().into_inner();
-                InteractionOutcome::Continue { input, prompt_message_index: None, turn_id }
+                ctrl_c_state.retire_delivered_follow_up(delivered.client_id, &handle);
+                goal_loop::continue_outcome(delivered.text, None)
             } else {
                 let mut interaction_turn_metadata_cache = None;
                 let background_completion_notify = tool_registry
@@ -491,7 +480,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                         next_checkpoint_turn,
                         max_tool_wall_clock_secs: harness_config.max_tool_wall_clock_secs,
                         target,
-                        agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs),
+                        agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs, &ctrl_c_state),
                     })
                     .await?
                     {
@@ -743,7 +732,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 tool_result_cache: &tool_result_cache,
                 safety_validator: &safety_validator,
                 cross_turn_tracker: &mut cross_turn_tracker,
-                agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs),
+                agent_display: PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs, &ctrl_c_state),
             })
             .await?
             {

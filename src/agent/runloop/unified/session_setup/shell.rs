@@ -337,17 +337,48 @@ pub(crate) fn build_session_event_callback(
                 return;
             }
             // Hand text-only steers to the live steering channel with a
-            // per-message receipt. The runloop parks the input until the
-            // runtime reports acceptance; a rejection (or a dropped receipt on
-            // turn replacement) routes it through the ordinary queue once.
-            // Without a live channel no receipt is registered, so the runloop
-            // queues the message directly instead of dropping it.
+            // per-message receipt. Registering first assigns the stable seq
+            // stamped onto the steer as its client id, so the visible
+            // pending row can retire by identity when the intent is applied
+            // after the current tool call. The runloop parks the receipt
+            // until the runtime reports acceptance; a rejection (or a
+            // dropped receipt on turn replacement) routes it through the
+            // ordinary queue once. Without a live channel nothing is
+            // registered, so the runloop queues the message directly
+            // instead of dropping it.
             if !input.has_attachments()
                 && let Some(sender) = steering_sender.as_ref()
             {
-                let (steer, receipt) = FollowUpSteer::channel(input.text.clone());
-                if sender.send(SteeringMessage::FollowUpInput(steer)).is_ok() {
-                    state.register_steer_receipt(input.text.clone(), receipt, input.clone());
+                let (mut steer, receipt) = FollowUpSteer::channel(input.text.clone());
+                let seq = state.register_pending_steer(receipt, input.clone());
+                // Seq 0 means the registry is at its bound: skip the live
+                // handoff entirely. The Steer event still reaches the
+                // runloop watcher, finds no pairing, and queues the
+                // message once through the ordinary path.
+                if seq != 0 {
+                    steer.client_id = Some(seq);
+                    if sender.send(SteeringMessage::FollowUpInput(steer)).is_err() {
+                        state.unregister_pending_steer(seq);
+                    }
+                }
+            }
+        }
+        InlineEvent::EditQueue { entry_id, text, target_is_steer } => {
+            // Tombstone steer-row edits at send time: the between-turns
+            // poll that drains this event runs after the current turn,
+            // but the mid-turn steering boundary applies intents during
+            // the turn. The callback thread is the same one that
+            // registers steers in submission order, so identity (ack id)
+            // or newest-matching-steer routing is exact here. The event
+            // still forwards below; the poll-side handler is idempotent.
+            if *target_is_steer {
+                if let Some(seq) = entry_id
+                    .as_deref()
+                    .and_then(crate::agent::runloop::unified::state::steer_seq_from_entry_id)
+                {
+                    state.cancel_pending_steer(seq, text);
+                } else if let Some((seq, _)) = state.newest_pending_steer(text) {
+                    state.cancel_pending_steer(seq, text);
                 }
             }
         }

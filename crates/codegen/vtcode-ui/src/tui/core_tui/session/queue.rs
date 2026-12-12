@@ -9,13 +9,9 @@ pub(crate) struct QueueOverlay {
     lines: Vec<Line<'static>>,
 }
 
-/// Soft cap mirroring the runloop's authoritative `MAX_QUEUED_INPUTS`: under
-/// a paste-storm the oldest optimistic entry is dropped once the cap is
-/// exceeded so the local overlay vec cannot grow without bound; the newest
-/// submissions are kept. Kept as a literal (not imported) because the
-/// authoritative cap lives in the binary crate, which this library crate
-/// cannot depend on; both are pinned to 256 and converge on `flush_sync`.
-const MAX_QUEUED_INPUTS: usize = 256;
+use std::collections::VecDeque;
+
+use crate::tui::queue::{QueueEntryKind, QueueEntrySnapshot, mint_entry_id, push_capped};
 
 impl Session {
     /// One-line hint shown inside an active wizard when composer input is
@@ -23,14 +19,24 @@ impl Session {
     /// only after the turn ends, but the turn blocks in the wizard — without
     /// this line the queued answer looks ignored and the picker looks stuck.
     /// Typing in the wizard is the way to answer now; the queue is untouched.
-    pub(crate) fn queued_hint_line(queued_inputs: &[String]) -> Option<String> {
+    pub(crate) fn queued_hint_line(queued_inputs: &VecDeque<QueueEntrySnapshot>) -> Option<String> {
         const PREVIEW_WIDTH: usize = 72;
-        let first = queued_inputs.first()?;
+        let first = &queued_inputs.front()?.label;
         let flattened = first.replace(['\r', '\n'], " ⏎ ");
         // Queued entries can arrive over host sync (desktop/webmcp), not only
         // from local typing: neutralize terminal controls/bidi and bound the
         // preview before it reaches the modal's instruction lines.
         let preview = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, PREVIEW_WIDTH);
+        if queued_inputs.front().is_some_and(|first| first.kind == QueueEntryKind::Steer) {
+            let count = queued_inputs.len();
+            return Some(if count == 1 {
+                format!("↳ steering: {preview} — applies after the current tool call; type here to steer now")
+            } else {
+                format!(
+                    "↳ {count} pending messages — first: {preview} — applies after the current tool call; type here to steer now"
+                )
+            });
+        }
         let count = queued_inputs.len();
         if count == 1 {
             Some(format!("↳ queued: {preview} — runs after this turn; type here to answer now"))
@@ -48,28 +54,52 @@ impl Session {
         }
     }
 
-    pub(crate) fn set_queued_inputs_entries(&mut self, entries: Vec<String>) {
-        self.queued_inputs = entries;
+    /// Visible row labels in FIFO order, for tests asserting on queue
+    /// contents without caring about row identity.
+    #[cfg(test)]
+    pub(crate) fn queued_input_labels(&self) -> Vec<String> {
+        self.queued_inputs.iter().map(|entry| entry.label.clone()).collect()
+    }
+
+    pub(crate) fn set_queued_inputs_entries(&mut self, entries: Vec<QueueEntrySnapshot>) {
+        self.queued_inputs = entries.into();
         self.sync_wizard_queued_hint();
         self.invalidate_queue_overlay();
     }
 
-    /// Optimistic local push for immediate overlay feedback. Mirrors the
-    /// runloop's authoritative cap (`src/agent/runloop/unified/inline_events/queue.rs`)
-    /// so the overlay cannot grow without bound while the runloop is stalled
-    /// between drains: both sides keep the newest entries and converge on the
-    /// next `flush_sync` (which owns the visible drop warning).
+    /// Optimistic local push for immediate overlay feedback. Uses the
+    /// shared queue core's cap (`crate::tui::queue::push_capped`), the same
+    /// implementation the run loop and desktop service run, so the overlay
+    /// cannot grow without bound while the run loop is stalled between
+    /// drains; both sides keep the newest entries and converge on the next
+    /// authoritative snapshot (which owns the visible drop warning).
     pub(crate) fn push_queued_input(&mut self, entry: String) {
-        self.queued_inputs.push(entry);
-        while self.queued_inputs.len() > MAX_QUEUED_INPUTS {
-            self.queued_inputs.remove(0);
-        }
+        self.push_queued_entry(entry, QueueEntryKind::Queued);
+    }
+
+    /// Optimistic push for a steer submission, labeled with the steer kind
+    /// so the composer status and queue-edit fallback treat the row as the
+    /// pending steer it is until the authoritative snapshot replaces it.
+    pub(crate) fn push_queued_steer_input(&mut self, entry: String) {
+        self.push_queued_entry(entry, QueueEntryKind::Steer);
+    }
+
+    fn push_queued_entry(&mut self, entry: String, kind: QueueEntryKind) {
+        // Optimistic rows carry a local-only id until the authoritative
+        // snapshot replaces them; queue-edit falls back to text matching
+        // for these. Kind is corrected by the same snapshot.
+        let snapshot = QueueEntrySnapshot {
+            kind,
+            id: format!("local-{}", mint_entry_id()),
+            label: entry,
+        };
+        push_capped(&mut self.queued_inputs, snapshot);
         self.sync_wizard_queued_hint();
         self.invalidate_queue_overlay();
     }
 
-    pub(crate) fn pop_latest_queued_input(&mut self) -> Option<String> {
-        let result = self.queued_inputs.pop();
+    pub(crate) fn pop_latest_queued_input(&mut self) -> Option<QueueEntrySnapshot> {
+        let result = self.queued_inputs.pop_back();
         if result.is_some() {
             self.sync_wizard_queued_hint();
             self.invalidate_queue_overlay();
@@ -102,7 +132,8 @@ impl Session {
         // is explicit and a "last-only" drain is immediately visible.
         let total = self.queued_inputs.len();
         for (idx, entry) in self.queued_inputs.iter().take(VISIBLE_ITEMS).enumerate() {
-            let flattened = entry.replace(['\r', '\n'], " ⏎ ");
+            let flattened = entry.label.replace(['\r', '\n'], " ⏎ ");
+            let flattened = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, flattened.chars().count());
             let numbered = format!("[{}/{total}] {flattened}", idx + 1);
             let trimmed = truncate_to_width(&numbered, available);
             let mut spans = Vec::with_capacity(2);

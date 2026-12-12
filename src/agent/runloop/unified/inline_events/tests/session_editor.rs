@@ -62,7 +62,8 @@ async fn focused_exec_session_does_not_capture_slash_commands() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::Submit("/jobs".into()), &mut queue)
@@ -146,7 +147,8 @@ async fn force_cancel_with_registry_closes_live_foreground_session() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::ForceCancelPtySession, &mut queue)
@@ -220,7 +222,8 @@ async fn background_without_shortcut_result_requests_promotion() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::BackgroundOperation, &mut queue)
@@ -274,7 +277,8 @@ async fn launch_editor_event_opens_editor_directly() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::LaunchEditor { draft: "".to_string() }, &mut queue)
@@ -326,7 +330,8 @@ async fn launch_editor_event_with_draft_returns_editor_with_draft_action() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::LaunchEditor { draft: "hello world".to_string() }, &mut queue)

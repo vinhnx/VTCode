@@ -316,6 +316,7 @@ where
             event @ (InlineEvent::Submit(_)
             | InlineEvent::QueueSubmit(_)
             | InlineEvent::Steer(_)
+            | InlineEvent::RejectedSteerFallback { .. }
             | InlineEvent::GoalCommand(_)) => {
                 // A host can submit before it receives the startup overlay.
                 // InlineSession holds deferred events until the overlay closes.

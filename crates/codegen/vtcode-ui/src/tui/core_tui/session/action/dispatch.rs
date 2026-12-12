@@ -69,14 +69,21 @@ pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) 
         }
         Action::EditQueue => {
             if !session.queued_inputs.is_empty() {
-                if let Some(latest) = session.pop_latest_queued_input() {
+                let edited = session.pop_latest_queued_input();
+                if let Some(latest) = &edited {
                     session.clear_inline_prompt_suggestion();
-                    session.input_manager.set_content(latest);
+                    session.input_manager.set_content(latest.label.clone());
                     session.input_compact_mode = session.input_compact_placeholder().is_some();
                     session.scroll_manager.set_offset(0);
                 }
                 session.mark_dirty();
-                Some(InlineEvent::EditQueue)
+                Some(InlineEvent::EditQueue {
+                    entry_id: edited.as_ref().map(|entry| entry.id.clone()),
+                    target_is_steer: edited
+                        .as_ref()
+                        .is_some_and(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer),
+                    text: edited.map_or_else(String::new, |entry| entry.label),
+                })
             } else {
                 None
             }

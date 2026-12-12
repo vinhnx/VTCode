@@ -526,6 +526,13 @@ async fn wait_for_secure_prompt_input(ctx: &mut SlashCommandContext<'_>) -> Opti
                 dismiss_modal(ctx);
                 return Some(submitted.text);
             }
+            InlineEvent::RejectedSteerFallback { seq, input } => {
+                // Re-defer for the driver: dropping it here would lose the
+                // rejected steer the watcher already reported as queued.
+                if let Err(error) = ctx.handle.defer_event(InlineEvent::RejectedSteerFallback { seq, input }) {
+                    tracing::warn!(%error, "could not re-defer rejected steer fallback during secret prompt");
+                }
+            }
             InlineEvent::Exit => {
                 ctx.ctrl_c_state.reset();
                 dismiss_modal(ctx);

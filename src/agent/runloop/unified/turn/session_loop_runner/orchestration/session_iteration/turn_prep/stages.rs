@@ -35,12 +35,28 @@ pub(super) fn reset_and_begin_task<'a>(
     tool_registry: &ToolRegistry,
     completed_turn_prompt_message_index: Option<usize>,
 ) -> Result<AdmissionFlow<'a>> {
-    // A new turn owns a fresh admission window. Abandon receipts left over
-    // from the previous turn so their inputs fall through to the ordinary
-    // queue exactly once instead of being stranded on a dead channel.
+    // A new turn owns a fresh admission window. The prep drain rejects
+    // channel steers left over from the previous turn, and the matching
+    // unprocessed rows are abandoned so their inputs fall through to the
+    // ordinary queue exactly once when their events drain. Admitted rows
+    // stay: their intents may still sit in the FIFO for a later turn.
+    // Watermark before the drain: steers registered after this point
+    // land after the drain snapshot (another thread owns registration),
+    // so abandonment must retain them regardless of admission state.
+    let registered_after = ctrl_c_state.pending_steer_watermark();
     runtime.drain_rejected_steers();
     runtime.open_admission();
-    ctrl_c_state.reject_pending_steers();
+    // Admission alone does not mark a registry row (the outcome watcher
+    // marks it when the Steer event drains, which can lag a turn), so
+    // hand the abandonment every seq with a live admitted intent.
+    let admitted_seqs: Vec<u64> = runtime
+        .split_mut()
+        .1
+        .pending_follow_up_intents_snapshot()
+        .iter()
+        .filter_map(|intent| intent.client_id())
+        .collect();
+    ctrl_c_state.abandon_unadmitted_pending_steers(&admitted_seqs, registered_after);
     if next_turn_input.trim().is_empty() {
         return Ok(AdmissionFlow::ContinueLoop);
     }

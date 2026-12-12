@@ -302,7 +302,7 @@ fn wizard_shows_queued_input_waiting_for_this_turn() {
     assert_frame_snapshot!("wizard_queued_input_frame", rendered);
 
     // The queue itself is untouched: answering the picker must not consume it.
-    assert_eq!(session.queued_inputs, vec!["the chart are too complex".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["the chart are too complex".to_string()]);
 }
 
 #[test]

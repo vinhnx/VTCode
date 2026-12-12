@@ -10,13 +10,55 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use vtcode_core::core::agent::steering::SteerReceipt;
-use vtcode_ui::tui::app::SubmittedInput;
+use vtcode_ui::tui::app::{InlineHandle, SubmittedInput};
+use vtcode_ui::tui::queue::{MAX_QUEUED_INPUTS, QueueEntryKind, QueueEntrySnapshot};
 
-/// A steer handed to the live channel whose outcome has not been observed yet.
-pub(crate) struct PendingSteerReceipt {
-    pub(crate) text: String,
+/// One live steer registered by the UI callback in send order. The entry
+/// is the TUI queue's pending row for the steer: it stays visible from
+/// submission until the admitted intent enters model-facing history
+/// (application), until the runtime rejects it, or until the user edits
+/// it back into the composer. `seq` is the stable identity shared with
+/// the core intent (`QueuedFollowUpIntent::client_id`), so retirement is
+/// by identity, never by text matching.
+pub(crate) struct PendingSteerEntry {
+    pub(crate) seq: u64,
+    pub(crate) input: SubmittedInput,
+    /// Taken by the runloop watcher once it processes the Steer event;
+    /// `None` afterwards while the entry awaits application.
+    pub(crate) receipt: Option<SteerReceipt>,
+    /// Set when the runtime admits the steer (receipt `Accepted`).
+    pub(crate) intent_id: Option<String>,
+    pub(crate) queued_at: Instant,
+    /// The row left the visible list (its intent entered history, or the
+    /// user cancelled it via queue-edit) but its Steer event has not been
+    /// processed yet, so the entry stays as a pairing record: when the
+    /// stale event drains, the take pairs it and the watcher completes it
+    /// silently instead of queueing an already-delivered message twice.
+    pub(crate) row_retired: bool,
+}
+
+/// A pending steer's receipt handed to the runloop outcome watcher.
+pub(crate) struct TakenPendingSteer {
+    pub(crate) seq: u64,
     pub(crate) receipt: SteerReceipt,
     pub(crate) input: SubmittedInput,
+    /// The row was already retired before this event drained (its intent
+    /// entered history, or the user cancelled it). An accepted outcome
+    /// then only discards the pairing record; a rejection still falls
+    /// back to the ordinary queue unless the seq was cancelled.
+    pub(crate) row_retired: bool,
+}
+
+/// Wire identity for one pending-steer row, derived from its registry
+/// sequence so steer rows and queued inputs share one snapshot-id space.
+pub(crate) fn steer_entry_id(seq: u64) -> String {
+    format!("steer-{seq}")
+}
+
+/// Inverse of [`steer_entry_id`]: the registry sequence a queue-edit
+/// targets, or `None` for queued-input and optimistic local ids.
+pub(crate) fn steer_seq_from_entry_id(entry_id: &str) -> Option<u64> {
+    entry_id.strip_prefix("steer-")?.parse().ok()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,11 +140,30 @@ pub(crate) struct CtrlCState {
     exit_started: std::sync::OnceLock<Instant>,
     signal_clock_origin: Instant,
     last_signal_time: AtomicU64,
-    /// Per-message steer receipts registered by the UI callback in send
-    /// order. The runloop pops the matching receipt when it handles each
-    /// Steer event. A missing receipt means no live channel accepted the
-    /// message, so it must fall through to the durable queue.
-    pending_steer_receipts: std::sync::Mutex<VecDeque<PendingSteerReceipt>>,
+    /// Pending steers registered by the UI callback in send order, and
+    /// the TUI queue's pending rows for them. The runloop takes the
+    /// first untaken receipt matching each Steer event's submitted input
+    /// (FIFO, so duplicates and bursts pair correctly); no match means no
+    /// live channel accepted the message, so it falls through to the
+    /// durable queue. Entries are retired by `seq` at application,
+    /// rejection, or queue-edit — never cleared wholesale by a queue flush.
+    pending_steers: std::sync::Mutex<VecDeque<PendingSteerEntry>>,
+    /// Next pending-steer identity. Starts at 1 so 0 is never a valid
+    /// client id; monotonic for the life of this state.
+    next_steer_seq: AtomicU64,
+    /// Seqs the user edited back into the composer while their intent was
+    /// still pending. The next steering boundary drops these intents
+    /// instead of applying them. Bounded FIFO; seqs are never reused.
+    cancelled_steer_seqs: std::sync::Mutex<VecDeque<(u64, String)>>,
+    /// Last authoritative runloop queue snapshot `(enqueued_at, label)`
+    /// published through `flush_sync`. Merged with pending steers whenever
+    /// the visible queue is (re)published, so one publisher can never
+    /// clobber the other's rows.
+    last_queue_entries: std::sync::Mutex<Vec<(Instant, QueueEntrySnapshot)>>,
+    /// Serializes merged publications across concurrent publishers (run-loop
+    /// flush vs steer-outcome watcher) so an older snapshot can never be
+    /// sent after a newer one and leave the mirror stale.
+    publish_lock: std::sync::Mutex<()>,
     /// Stop-signal escalation: set only by a host's forced stop (desktop
     /// force stop, forced watchdog). The runloop's cancel paths widen the
     /// exec-session teardown from foreground-only to every session —
@@ -120,7 +181,11 @@ impl Default for CtrlCState {
             exit_started: std::sync::OnceLock::new(),
             signal_clock_origin: Instant::now(),
             last_signal_time: AtomicU64::default(),
-            pending_steer_receipts: std::sync::Mutex::new(VecDeque::new()),
+            pending_steers: std::sync::Mutex::new(VecDeque::new()),
+            next_steer_seq: AtomicU64::new(1),
+            cancelled_steer_seqs: std::sync::Mutex::new(VecDeque::new()),
+            last_queue_entries: std::sync::Mutex::new(Vec::new()),
+            publish_lock: std::sync::Mutex::new(()),
             force_kill: AtomicBool::default(),
         }
     }
@@ -262,36 +327,327 @@ impl CtrlCState {
         cleared
     }
 
-    /// Register the receipt for a steer the UI callback handed to the live
-    /// channel, before the event reaches the runloop.
-    pub(crate) fn register_steer_receipt(&self, text: String, receipt: SteerReceipt, input: SubmittedInput) {
-        let mut pending = self
-            .pending_steer_receipts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        pending.push_back(PendingSteerReceipt { text, receipt, input });
+    fn pending_steers_lock(&self) -> std::sync::MutexGuard<'_, VecDeque<PendingSteerEntry>> {
+        self.pending_steers.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Take the receipt registered for this Steer event. `None` means the
-    /// callback never found a live channel, so the caller must queue the input.
-    pub(crate) fn take_steer_receipt(&self, text: &str) -> Option<PendingSteerReceipt> {
-        let mut pending = self
-            .pending_steer_receipts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let position = pending.iter().position(|entry| entry.text == text)?;
-        pending.remove(position)
+    /// Register a steer the UI callback is about to hand to the live
+    /// channel, before the event reaches the runloop. Returns the entry's
+    /// stable `seq`; the callback stamps it onto the `FollowUpSteer` as
+    /// `client_id` so the admitted intent can retire this entry by
+    /// identity at application time.
+    pub(crate) fn register_pending_steer(&self, receipt: SteerReceipt, input: SubmittedInput) -> u64 {
+        // Bounded like every other queue surface: past the cap the caller
+        // skips the live handoff (seq 0, never a valid identity) and the
+        // message takes the ordinary queue path exactly once instead.
+        if self.pending_steers_lock().len() >= MAX_QUEUED_INPUTS {
+            return 0;
+        }
+        let seq = self.next_steer_seq.fetch_add(1, Ordering::SeqCst);
+        self.pending_steers_lock().push_back(PendingSteerEntry {
+            seq,
+            input,
+            receipt: Some(receipt),
+            intent_id: None,
+            queued_at: Instant::now(),
+            row_retired: false,
+        });
+        seq
     }
 
-    /// Abandon every outstanding steer receipt (turn/session replacement or
-    /// teardown). Dropping the sender half makes each waiter see a rejection
-    /// and route its input through the ordinary queue exactly once.
-    pub(crate) fn reject_pending_steers(&self) {
-        let mut pending = self
-            .pending_steer_receipts
+    /// Undo a registration whose channel send failed, so no phantom row
+    /// or orphaned receipt survives. Returns whether an entry was removed.
+    pub(crate) fn unregister_pending_steer(&self, seq: u64) -> bool {
+        let mut pending = self.pending_steers_lock();
+        let Some(position) = pending.iter().position(|entry| entry.seq == seq) else {
+            return false;
+        };
+        pending.remove(position);
+        true
+    }
+
+    /// Take the first still-untaken receipt matching this Steer event's
+    /// submitted input. Registration stores the exact input the callback
+    /// sent, so equality pairs event and receipt precisely (two steers
+    /// with the same text but different inputs never cross). Registration
+    /// order is channel order, so the oldest untaken match belongs to
+    /// this event; a taken entry keeps its row until application or
+    /// rejection but never hands its receipt twice. `None` means no live
+    /// channel accepted this message and the caller must queue the input.
+    pub(crate) fn take_pending_steer(&self, input: &SubmittedInput) -> Option<TakenPendingSteer> {
+        let mut pending = self.pending_steers_lock();
+        let entry = pending
+            .iter_mut()
+            .find(|entry| entry.input == *input && entry.receipt.is_some())?;
+        // Re-stamp at drain time: merged-order comparisons must use one
+        // clock domain. Queued inputs stamp at runloop push (also drain
+        // time); the register-time stamp would always lose to any queued
+        // input pushed in the same drain batch, misrouting queue-edits.
+        entry.queued_at = Instant::now();
+        let receipt = entry.receipt.take()?;
+        Some(TakenPendingSteer {
+            seq: entry.seq,
+            receipt,
+            input: entry.input.clone(),
+            row_retired: entry.row_retired,
+        })
+    }
+
+    /// Record the admitted intent id for a pending steer. The entry stays
+    /// visible until the intent is applied to history.
+    pub(crate) fn mark_pending_steer_accepted(&self, seq: u64, intent_id: &str) {
+        let mut pending = self.pending_steers_lock();
+        if let Some(entry) = pending.iter_mut().find(|entry| entry.seq == seq) {
+            entry.intent_id = Some(intent_id.to_string());
+        }
+    }
+
+    /// Remove a pending-steer entry by identity, unconditionally. Only for
+    /// entries whose Steer event was already processed (a watcher owns the
+    /// receipt) or never sent (a failed channel send): removing an entry
+    /// whose event is still buffered would make the stale event fall
+    /// through to the queue and deliver an already-delivered message twice.
+    /// Delivery and cancel paths must use [`Self::retire_pending_steer_row`].
+    pub(crate) fn remove_pending_steer(&self, seq: u64) -> bool {
+        let mut pending = self.pending_steers_lock();
+        let Some(position) = pending.iter().position(|entry| entry.seq == seq) else {
+            return false;
+        };
+        pending.remove(position);
+        true
+    }
+
+    /// Retire a pending-steer row by identity when its intent entered
+    /// history (mid-turn application, turn-boundary pop) or the user
+    /// cancelled it via queue-edit. When the Steer event is still
+    /// buffered the entry stays as an invisible pairing record so the
+    /// stale event completes silently instead of queueing twice; only an
+    /// already-processed entry is removed outright. Returns whether the
+    /// visible list changed.
+    pub(crate) fn retire_pending_steer_row(&self, seq: u64) -> bool {
+        let mut pending = self.pending_steers_lock();
+        let Some(position) = pending.iter().position(|entry| entry.seq == seq) else {
+            return false;
+        };
+        let Some(entry) = pending.get_mut(position) else {
+            return false;
+        };
+        if entry.row_retired {
+            return false;
+        }
+        entry.row_retired = true;
+        // Retirement by delivery settles any stale cancel tombstone for
+        // this seq; queue-edit calls retire first and tombstones after,
+        // so a live cancellation is never cleared here.
+        self.cancelled_steer_seqs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|(cancelled_seq, _)| *cancelled_seq != seq);
+        // The entry borrow ends here (NLL): an already-processed entry is
+        // removed outright below, a buffered one stays as a pairing record.
+        let remove_outright = entry.receipt.is_none();
+        if remove_outright {
+            pending.remove(position);
+        }
+        true
+    }
+
+    /// Retire the row for one turn-boundary delivery, publishing the
+    /// merged visible list when the retirement changed it. Intents without
+    /// a client row (synthetic, recovered, goal) are a no-op.
+    pub(crate) fn retire_delivered_follow_up(&self, client_id: Option<u64>, handle: &InlineHandle) {
+        if client_id.is_some_and(|seq| self.retire_pending_steer_row(seq)) {
+            self.publish_merged_queued_inputs(handle);
+        }
+    }
+
+    /// The newest VISIBLE pending steer still carrying `text`, for
+    /// queue-edit routing: editing the last visible row must retire a
+    /// steer row instead of popping an older queued message. Retired
+    /// pairing records are invisible and never match.
+    pub(crate) fn newest_pending_steer(&self, text: &str) -> Option<(u64, Instant)> {
+        let pending = self.pending_steers_lock();
+        pending
+            .iter()
+            .rev()
+            .find(|entry| !entry.row_retired && entry.input.text == text)
+            .map(|entry| (entry.seq, entry.queued_at))
+    }
+
+    /// Retire a steer row the user edited back into the composer and
+    /// tombstone its seq so the next steering boundary drops the intent
+    /// instead of applying it, and so a later rejection of this steer
+    /// stays silent instead of re-queueing a cancelled message. Returns
+    /// whether the visible list changed.
+    pub(crate) fn cancel_pending_steer(&self, seq: u64, text: &str) -> bool {
+        let retired = self.retire_pending_steer_row(seq);
+        let mut cancelled = self
+            .cancelled_steer_seqs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        pending.clear();
+        if !cancelled.iter().any(|(cancelled_seq, _)| *cancelled_seq == seq) {
+            cancelled.push_back((seq, text.to_string()));
+            while cancelled.len() > MAX_QUEUED_INPUTS {
+                cancelled.pop_front();
+            }
+        }
+        retired
+    }
+
+    /// Whether any cancelled steer carried this text. The send-time
+    /// callback tombstones steer-row edits before the between-turns poll
+    /// drains them; the poll-side handler uses this to tell an
+    /// already-handled steer edit apart from a queued-row edit that
+    /// merely shares the text.
+    pub(crate) fn has_cancelled_steer_text(&self, text: &str) -> bool {
+        self.cancelled_steer_seqs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|(_, cancelled_text)| cancelled_text == text)
+    }
+
+    /// Whether the user cancelled this steer via queue-edit before its
+    /// intent was applied; the steering boundary must drop such intents.
+    pub(crate) fn is_steer_cancelled(&self, seq: u64) -> bool {
+        self.cancelled_steer_seqs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|(cancelled_seq, _)| *cancelled_seq == seq)
+    }
+
+    /// Display rows for every VISIBLE pending steer: `(queued_at, snapshot)`
+    /// carrying the steer wire identity. Retired pairing records are
+    /// invisible and excluded.
+    pub(crate) fn pending_steer_snapshots(&self) -> Vec<(Instant, QueueEntrySnapshot)> {
+        self.pending_steers_lock()
+            .iter()
+            .filter(|entry| !entry.row_retired)
+            .map(|entry| {
+                (
+                    entry.queued_at,
+                    QueueEntrySnapshot {
+                        kind: QueueEntryKind::Steer,
+                        id: steer_entry_id(entry.seq),
+                        label: entry.input.text.clone(),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Backstop retirement: drop rows whose admitted intent is no longer
+    /// pending (applied and acknowledged, or dropped by the runtime).
+    /// Rows with no known intent yet are kept — their watcher or the
+    /// application boundary retires them. Returns whether any row changed.
+    pub(crate) fn prune_applied_pending_steers(&self, applied_ids: &[String], pending_ids: &[String]) -> bool {
+        let mut pending = self.pending_steers_lock();
+        let before = pending.len();
+        pending.retain(|entry| match entry.intent_id.as_deref() {
+            Some(intent_id) => {
+                applied_ids.iter().any(|id| id == intent_id) || pending_ids.iter().any(|id| id == intent_id)
+            }
+            None => true,
+        });
+        pending.len() != before
+    }
+
+    /// Cache the authoritative runloop queue snapshot that merged queue
+    /// publications are built from. Callers go through
+    /// [`Self::publish_merged_with_queue`]; this stays private so no
+    /// publisher can refresh the cache without also publishing.
+    fn set_last_queue_entries(&self, entries: Vec<(Instant, QueueEntrySnapshot)>) {
+        *self
+            .last_queue_entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = entries;
+    }
+
+    /// Publish the single visible pending list: authoritative queue rows
+    /// merged with pending-steer rows in enqueue order. Every publisher
+    /// (queue flush, steer outcome, steering application) goes through
+    /// here with the cached queue snapshot, so no publication can wipe
+    /// rows owned by the other side.
+    /// Refresh the cached queue snapshot from the caller's authoritative
+    /// queue and publish the merged visible list in one step, so the cache
+    /// and the publication can never diverge by one site forgetting a half.
+    pub(crate) fn publish_merged_with_queue(
+        &self,
+        handle: &InlineHandle,
+        queue_entries: Vec<(Instant, QueueEntrySnapshot)>,
+    ) {
+        let _guard = self.publish_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.set_last_queue_entries(queue_entries);
+        self.publish_merged_locked(handle);
+    }
+
+    pub(crate) fn publish_merged_queued_inputs(&self, handle: &InlineHandle) {
+        let _guard = self.publish_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.publish_merged_locked(handle);
+    }
+
+    fn publish_merged_locked(&self, handle: &InlineHandle) {
+        let mut merged = self
+            .last_queue_entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        merged.extend(self.pending_steer_snapshots());
+        merged.sort_by_key(|(queued_at, _)| *queued_at);
+        handle.set_queued_inputs(merged.into_iter().map(|(_, entry)| entry).collect());
+    }
+
+    /// Retire unprocessed, never-admitted rows at turn preparation as
+    /// invisible pairing records. The prep drain rejects their channel
+    /// steers; keeping the entry (instead of dropping it) means the
+    /// buffered Steer event still pairs on drain and its watcher routes
+    /// the rejection to the ordinary queue exactly once — even when a
+    /// registration raced the drain snapshot and the runtime admits the
+    /// steer after all (acceptance on a retired record completes
+    /// silently instead of queueing a delivered message twice). Rows
+    /// stay visible when their seq has an admitted intent
+    /// (`admitted_seqs` from the runtime pending snapshot: admission
+    /// alone does not mark the entry, because `intent_id` is set only
+    /// when the watcher drains the Steer event, which can lag admission
+    /// by a turn), when registered after the prep watermark, when taken
+    /// (their watcher owns the outcome), or when already retired.
+    /// No publication: rows return as queue rows when their events
+    /// drain, so the visible text normally never flickers.
+    pub(crate) fn abandon_unadmitted_pending_steers(&self, admitted_seqs: &[u64], registered_after: u64) {
+        let mut pending = self.pending_steers_lock();
+        for entry in pending.iter_mut() {
+            if !entry.row_retired
+                && entry.intent_id.is_none()
+                && entry.receipt.is_some()
+                && entry.seq <= registered_after
+                && !admitted_seqs.contains(&entry.seq)
+            {
+                entry.row_retired = true;
+            }
+        }
+    }
+
+    /// Highest steer sequence assigned so far. Turn preparation captures
+    /// this before draining the steering channel: entries registered
+    /// after the watermark arrived after the drain snapshot and must
+    /// survive abandonment (their steers were neither rejected by the
+    /// drain nor visible in the admitted snapshot).
+    pub(crate) fn pending_steer_watermark(&self) -> u64 {
+        self.next_steer_seq.load(Ordering::SeqCst).saturating_sub(1)
+    }
+
+    /// Drop pending intents the user cancelled via queue-edit. The
+    /// mid-turn boundary already retains with this predicate; the
+    /// turn-boundary pop must apply it too, or a tombstoned steer still
+    /// delivers as a full turn once its row is gone.
+    pub(crate) fn drop_cancelled_pending_intents(
+        &self,
+        steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,
+    ) {
+        steering.retain_pending_follow_up_intents(|intent| {
+            !intent.client_id().is_some_and(|seq| self.is_steer_cancelled(seq))
+        });
     }
 
     pub(crate) fn mark_cancel_handled(&self) {

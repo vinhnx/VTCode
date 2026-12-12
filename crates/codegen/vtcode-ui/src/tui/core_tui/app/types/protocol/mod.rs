@@ -29,6 +29,7 @@ use crate::tui::core_tui::types::{
     LocalAgentEntry, SecurePromptConfig,
 };
 use crate::tui::options::FullscreenInteractionSettings;
+use crate::tui::queue::QueueEntrySnapshot;
 
 const MAX_DEFERRED_EVENTS: usize = 32;
 
@@ -161,7 +162,7 @@ define_inline_message_commands! {
         },
         SetVimModeEnabled(bool),
         SetQueuedInputs {
-            entries: Vec<String>,
+            entries: Vec<QueueEntrySnapshot>,
         },
         SetSubprocessEntries {
             entries: Vec<String>,
@@ -255,8 +256,23 @@ pub enum InlineEvent {
     /// Execute `/goal` against live tracker state without queueing its text.
     GoalCommand(SubmittedInput),
     ProcessLatestQueued,
-    /// Edit the newest queued input (pop into input buffer)
-    EditQueue,
+    /// Edit the newest visible pending row, identified by the snapshot id
+    /// the UI popped into the composer (queued input or pending steer),
+    /// with its text as a fallback for unacknowledged optimistic rows.
+    EditQueue {
+        entry_id: Option<String>,
+        text: String,
+        /// The popped snapshot row was a steer row. The send-time
+        /// callback tombstones its pending steer immediately, so
+        /// mid-turn steering boundaries honor the edit before the
+        /// between-turns poll ever drains this event.
+        target_is_steer: bool,
+    },
+    /// See core `InlineEvent::RejectedSteerFallback`.
+    RejectedSteerFallback {
+        seq: u64,
+        input: SubmittedInput,
+    },
     Transient(TransientEvent),
     Cancel,
     Exit,
@@ -336,7 +352,12 @@ impl From<crate::tui::core_tui::types::InlineEvent> for InlineEvent {
             crate::tui::core_tui::types::InlineEvent::Steer(text) => Self::Steer(text),
             crate::tui::core_tui::types::InlineEvent::GoalCommand(text) => Self::GoalCommand(text),
             crate::tui::core_tui::types::InlineEvent::ProcessLatestQueued => Self::ProcessLatestQueued,
-            crate::tui::core_tui::types::InlineEvent::EditQueue => Self::EditQueue,
+            crate::tui::core_tui::types::InlineEvent::EditQueue { entry_id, text, target_is_steer } => {
+                Self::EditQueue { entry_id, text, target_is_steer }
+            }
+            crate::tui::core_tui::types::InlineEvent::RejectedSteerFallback { seq, input } => {
+                Self::RejectedSteerFallback { seq, input }
+            }
             crate::tui::core_tui::types::InlineEvent::Overlay(event) => Self::Transient(event.into()),
             crate::tui::core_tui::types::InlineEvent::Cancel => Self::Cancel,
             crate::tui::core_tui::types::InlineEvent::Exit => Self::Exit,

@@ -779,11 +779,23 @@ pub(crate) fn set_app_session_busy_status(session: &mut AppSession) {
 }
 
 pub(crate) fn set_queued_inputs(session: &mut Session, entries: Vec<String>) {
-    session.handle_command(InlineCommand::SetQueuedInputs { entries });
+    session.handle_command(InlineCommand::SetQueuedInputs { entries: queued_test_snapshots(entries) });
 }
 
 pub(crate) fn set_app_session_queued_inputs(session: &mut AppSession, entries: Vec<String>) {
-    session.handle_command(app_types::InlineCommand::SetQueuedInputs { entries });
+    session.handle_command(app_types::InlineCommand::SetQueuedInputs { entries: queued_test_snapshots(entries) });
+}
+
+fn queued_test_snapshots(entries: Vec<String>) -> Vec<crate::tui::queue::QueueEntrySnapshot> {
+    entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| crate::tui::queue::QueueEntrySnapshot {
+            kind: crate::tui::queue::QueueEntryKind::Queued,
+            id: format!("test-{index}"),
+            label,
+        })
+        .collect()
 }
 
 pub(crate) fn assert_footer_contains(session: &mut Session, take_from_bottom: u16, needle: &str) {

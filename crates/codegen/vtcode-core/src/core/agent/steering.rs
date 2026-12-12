@@ -38,6 +38,11 @@ pub struct QueuedFollowUpIntent {
     /// Defaults to user input for envelopes written before provenance existed.
     #[serde(default)]
     provenance: FollowUpProvenance,
+    /// Sender-assigned identity linking this intent back to the client's
+    /// pending-input registry entry (TUI steer queue row). `None` for
+    /// harness-generated and recovered intents, which have no client row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_id: Option<u64>,
 }
 
 impl QueuedFollowUpIntent {
@@ -50,7 +55,19 @@ impl QueuedFollowUpIntent {
     /// Create a new intent with an explicit source and UUIDv4 identity.
     #[must_use]
     pub fn new_with_provenance(text: String, provenance: FollowUpProvenance) -> Self {
-        Self { id: Uuid::new_v4().to_string(), text, provenance }
+        Self {
+            id: Uuid::new_v4().to_string(),
+            text,
+            provenance,
+            client_id: None,
+        }
+    }
+
+    /// Attach the sender's pending-input identity (see [`Self::client_id`]).
+    #[must_use]
+    pub fn with_client_id(mut self, client_id: Option<u64>) -> Self {
+        self.client_id = client_id;
+        self
     }
 
     /// Reconstruct an intent recovered from durable state.
@@ -64,7 +81,20 @@ impl QueuedFollowUpIntent {
         text: impl Into<String>,
         provenance: FollowUpProvenance,
     ) -> Self {
-        Self { id: id.into(), text: text.into(), provenance }
+        Self {
+            id: id.into(),
+            text: text.into(),
+            provenance,
+            client_id: None,
+        }
+    }
+
+    /// The sender-assigned pending-input identity, when this intent came
+    /// from a client-owned queue row. Lets the sender retire its row at the
+    /// exact moment the intent enters model-facing history.
+    #[must_use]
+    pub const fn client_id(&self) -> Option<u64> {
+        self.client_id
     }
 
     #[must_use]
@@ -93,6 +123,18 @@ impl QueuedFollowUpIntent {
     pub fn into_parts_with_provenance(self) -> (String, String, FollowUpProvenance) {
         (self.id, self.text, self.provenance)
     }
+}
+
+/// A follow-up intent popped into model-facing history for a new turn,
+/// with the identities its sender needs to retire the matching
+/// client-owned queue row by identity instead of by text matching.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeliveredFollowUp {
+    /// User-visible text that entered history.
+    pub text: String,
+    /// Sender-assigned pending-input identity, when the intent came from
+    /// a client-owned queue row.
+    pub client_id: Option<u64>,
 }
 
 /// Error returned when a runtime cannot accept another follow-up intent.
@@ -172,19 +214,23 @@ pub type SteerReceipt = tokio::sync::oneshot::Receiver<SteerOutcome>;
 pub struct FollowUpSteer {
     pub text: String,
     pub receipt: Option<SteerReceiptSender>,
+    /// Sender-assigned pending-input identity, propagated onto the admitted
+    /// [`QueuedFollowUpIntent`] so application to history can retire the
+    /// sender's queue row by identity instead of by text matching.
+    pub client_id: Option<u64>,
 }
 
 impl FollowUpSteer {
     /// A steer without a receipt (control-path and embedded callers).
     #[must_use]
     pub fn new(text: String) -> Self {
-        Self { text, receipt: None }
+        Self { text, receipt: None, client_id: None }
     }
 
     /// A steer whose sender expects a terminal outcome.
     #[must_use]
     pub fn with_receipt(text: String, receipt: SteerReceiptSender) -> Self {
-        Self { text, receipt: Some(receipt) }
+        Self { text, receipt: Some(receipt), client_id: None }
     }
 
     /// Create a steer and the receiver for its terminal outcome.

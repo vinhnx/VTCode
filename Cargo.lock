@@ -12843,6 +12843,7 @@ dependencies = [
  "tui-widget-list",
  "unicode-segmentation",
  "unicode-width",
+ "uuid",
  "vtcode-commons",
  "vtcode-config",
  "vtcode-diff",

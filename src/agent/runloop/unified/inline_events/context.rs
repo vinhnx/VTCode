@@ -31,6 +31,8 @@ use super::modal::InlineModalProcessor;
 use super::queue::InlineQueueState;
 use super::state::InlineEventState;
 
+mod steer;
+
 pub(crate) struct InlineEventContext<'a> {
     handle: &'a InlineHandle,
     state: InlineEventState<'a>,
@@ -190,57 +192,20 @@ impl<'a> InlineEventContext<'a> {
                 queue.resume();
                 InlineLoopAction::Continue
             }
-            InlineEvent::Steer(input) => {
-                if input.has_attachments() {
-                    self.state.reset_interrupt_state();
-                    self.state.renderer().line(
-                        MessageStyle::Warning,
-                        "Live steering supports text only. Remove image attachments before steering.",
-                    )?;
-                    self.modal.restore_input_draft(input);
-                    InlineLoopAction::Continue
-                } else if let Some(pending) = self.ctrl_c_state.take_steer_receipt(&input.text) {
-                    // A live handoff is outstanding. Park the input until the
-                    // runtime reports its terminal outcome. Only a rejection
-                    // falls through to the ordinary queue, exactly once; an
-                    // accepted steer was already applied to model-facing
-                    // history and must not be queued a second time.
-                    let handle = self.handle.clone();
-                    let original = pending.input;
-                    tokio::spawn(async move {
-                        match pending.receipt.await {
-                            Ok(vtcode_core::core::agent::steering::SteerOutcome::Accepted { .. }) => {}
-                            _ => {
-                                // Rejected, turn closed first, or the receipt
-                                // was abandoned on session/turn replacement.
-                                if let Err(error) = handle.defer_event(InlineEvent::QueueSubmit(original)) {
-                                    tracing::warn!(%error, "could not defer rejected steer to the inline queue");
-                                }
-                            }
-                        }
-                    });
-                    self.input_processor().passive()
-                } else {
-                    // Steering was unavailable (no sender, closed channel, or
-                    // the callback never ran). Queue the message so it is
-                    // processed once the agent is ready instead of vanishing.
-                    self.state.reset_interrupt_state();
-                    let primary_agent = self.modal.active_primary_agent_name();
-                    self.input_processor().queue_submit(input, queue, primary_agent)
-                }
-            }
+            InlineEvent::Steer(input) => self.handle_steer(input, queue)?,
             // The send-time callback owns live goal execution. Consume the
             // companion event here so its slash text is never queued as input.
+            InlineEvent::RejectedSteerFallback { seq, input } => self.handle_rejected_fallback(seq, input, queue),
             InlineEvent::GoalCommand(_) => self.input_processor().passive(),
             InlineEvent::Pause | InlineEvent::Resume => {
                 self.state.reset_interrupt_state();
                 self.input_processor().passive()
             }
-            InlineEvent::EditQueue => {
-                self.state.reset_interrupt_state();
-                queue.edit_latest();
-                InlineLoopAction::Continue
-            }
+            InlineEvent::EditQueue {
+                entry_id,
+                text,
+                target_is_steer,
+            } => self.handle_edit_queue(entry_id, text, target_is_steer, queue),
             InlineEvent::Transient(overlay_event) => match overlay_event {
                 TransientEvent::SelectionChanged(TransientSelectionChange::List(selection)) => {
                     self.modal.handle_preview(self.state.renderer(), selection)?

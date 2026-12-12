@@ -41,7 +41,8 @@ async fn previous_agent_event_cycles_primary_agent_backward() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(InlineEvent::CyclePrimaryAgentPrevious, &mut queue)
@@ -105,7 +106,8 @@ async fn settings_editor_selection_submits_editor_config_command() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(
@@ -181,7 +183,8 @@ async fn settings_string_selection_opens_value_editor() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(
@@ -271,7 +274,8 @@ async fn mode_palette_selection_selects_primary_agent() {
     let mut queued_inputs = VecDeque::new();
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+    let mut queue =
+        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
         .process_event(
@@ -339,7 +343,7 @@ async fn settings_secret_wizard_restores_palette_and_removes_shadowed_key() {
     let mut queue_items = VecDeque::new();
     let mut prefer_latest = false;
     let mut queue_paused = false;
-    let mut queue = InlineQueueState::new(&handle, &mut queue_items, &mut prefer_latest, &mut queue_paused);
+    let mut queue = InlineQueueState::new(&handle, &mut queue_items, &mut prefer_latest, &mut queue_paused, None);
     let mut context = InlineEventContext::new(
         &mut renderer,
         &handle,
@@ -529,7 +533,8 @@ async fn input_queued_after_plan_approval_switch_is_tagged_with_execution_agent(
     // Queued while still planning, before the approval.
     let mut queued_inputs = VecDeque::from([QueuedInput::new("review".into(), Some(plan.display_name.clone()))]);
 
-    PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs).publish_harness_switch(&handle, &build);
+    PrimaryAgentDisplay::new(&mut header_context, &mut queued_inputs, &ctrl_c_state)
+        .publish_harness_switch(&handle, &build);
 
     let mut context = InlineEventContext::new(
         &mut renderer,
@@ -556,7 +561,8 @@ async fn input_queued_after_plan_approval_switch_is_tagged_with_execution_agent(
     let mut prefer_latest_once = false;
     let mut queue_paused = false;
     {
-        let mut queue = InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused);
+        let mut queue =
+            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
         context
             .process_event(InlineEvent::QueueSubmit("commit".into()), &mut queue)
             .await

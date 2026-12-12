@@ -19,6 +19,7 @@ pub mod app;
 pub mod core;
 pub mod core_tui;
 pub mod host;
+pub mod queue;
 mod session_options;
 
 pub use config::{KeyboardProtocolConfig, ReasoningEffortLevel, UiSurfacePreference};

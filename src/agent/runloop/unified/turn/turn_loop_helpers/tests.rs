@@ -615,6 +615,52 @@ async fn mid_turn_steer_receipt_is_accepted_and_reaches_model_history() {
 }
 
 #[tokio::test]
+async fn applied_mid_turn_steer_retires_its_pending_row() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (mut steer, receipt) = FollowUpSteer::channel("change of plan".to_string());
+    let seq = {
+        let ctx = backing.turn_loop_context();
+        ctx.ctrl_c_state
+            .register_pending_steer(receipt, "change of plan".to_string().into())
+    };
+    steer.client_id = Some(seq);
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("steer");
+    backing.set_steering_receiver(receiver);
+
+    let mut working_history = Vec::new();
+    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    let mut ctx = backing.turn_loop_context();
+    assert_eq!(
+        ctx.ctrl_c_state.pending_steer_snapshots().len(),
+        1,
+        "the steer row stays visible until the boundary applies it"
+    );
+    let handled = handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        .await
+        .expect("handle steering");
+    assert!(!handled);
+    assert!(
+        ctx.ctrl_c_state.pending_steer_snapshots().is_empty(),
+        "application must retire the pending row by client identity"
+    );
+    // The buffered Steer event still pairs with the retired record, so it
+    // completes silently instead of queueing the applied message twice.
+    assert_eq!(
+        ctx.ctrl_c_state
+            .take_pending_steer(&"change of plan".into())
+            .map(|taken| (taken.seq, taken.row_retired)),
+        Some((seq, true))
+    );
+    let steered: Vec<String> = working_history
+        .iter()
+        .filter(|message| message.role == MessageRole::User)
+        .map(|message| message.content.as_text().to_string())
+        .collect();
+    assert_eq!(steered, vec!["change of plan".to_string()]);
+}
+
+#[tokio::test]
 async fn steering_stop_rejects_queued_receipts_with_cancellation_precedence() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();

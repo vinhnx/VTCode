@@ -538,12 +538,68 @@ fn ordinary_steer_still_routes_to_steering_channel() {
     );
 
     callback(&InlineEvent::Steer("keep going".into()));
-    assert!(matches!(steering_rx.try_recv(), Ok(SteeringMessage::FollowUpInput(_))));
+    match steering_rx.try_recv() {
+        Ok(SteeringMessage::FollowUpInput(steer)) => {
+            assert!(steer.client_id.is_some(), "the handoff must carry the pending-row identity");
+        }
+        other => panic!("expected a FollowUpInput steer, got: {other:?}"),
+    }
     assert!(settings_rx.try_recv().is_err());
     assert!(
-        state.take_steer_receipt("keep going").is_some(),
-        "a successful handoff must register a per-message receipt so the runloop does not queue twice"
+        state.take_pending_steer(&"keep going".into()).is_some(),
+        "a successful handoff must register a pending row so the runloop does not queue twice"
     );
+}
+
+#[test]
+fn steer_row_edit_tombstones_at_send_time_before_the_poll_drains_it() {
+    use vtcode_core::core::agent::steering::SteeringMessage;
+
+    let state = Arc::new(state::CtrlCState::new());
+    let notify = Arc::new(Notify::new());
+    let (steering_tx, mut steering_rx) = tokio::sync::mpsc::unbounded_channel::<SteeringMessage>();
+    let (settings_events, _settings_rx) = tokio::sync::mpsc::unbounded_channel();
+    let callback = build_session_event_callback(
+        state.clone(),
+        notify,
+        Some(steering_tx),
+        settings_events,
+        Arc::new(EditorOpenDispatcher::new(true)),
+        PathBuf::from("/tmp"),
+        test_exec_sessions(),
+        subagent_watch_channel().0,
+    );
+
+    callback(&InlineEvent::Steer("keep going".into()));
+    let seq = match steering_rx.try_recv() {
+        Ok(SteeringMessage::FollowUpInput(steer)) => steer.client_id.expect("handoff carries the row identity"),
+        other => panic!("expected a FollowUpInput steer, got: {other:?}"),
+    };
+
+    // Acknowledged-id edit: tombstoned synchronously at send time, so a
+    // mid-turn steering boundary later in this same turn drops the intent
+    // even though the EditQueue event itself drains only between turns.
+    callback(&InlineEvent::EditQueue {
+        entry_id: Some(state::steer_entry_id(seq)),
+        text: "keep going".into(),
+        target_is_steer: true,
+    });
+    assert!(state.is_steer_cancelled(seq), "ack-id steer edit must tombstone at send time");
+    assert!(state.has_cancelled_steer_text("keep going"));
+
+    // Optimistic local-id edit of a steer row: newest matching steer is
+    // tombstoned by text at send time.
+    callback(&InlineEvent::Steer("second".into()));
+    let seq_second = match steering_rx.try_recv() {
+        Ok(SteeringMessage::FollowUpInput(steer)) => steer.client_id.expect("handoff carries the row identity"),
+        other => panic!("expected a FollowUpInput steer, got: {other:?}"),
+    };
+    callback(&InlineEvent::EditQueue {
+        entry_id: Some("local-qe-optimistic".into()),
+        text: "second".into(),
+        target_is_steer: true,
+    });
+    assert!(state.is_steer_cancelled(seq_second), "local-id steer edit must tombstone at send time");
 }
 
 #[test]
@@ -564,8 +620,8 @@ fn steer_without_steering_sender_registers_no_receipt() {
 
     callback(&InlineEvent::Steer("queue me".into()));
     assert!(
-        state.take_steer_receipt("queue me").is_none(),
-        "an undelivered steer must have no receipt so the runloop queues it"
+        state.pending_steer_snapshots().is_empty(),
+        "an undelivered steer must have no pending row so the runloop queues it"
     );
 }
 

@@ -330,6 +330,10 @@ pub(super) fn handle_enter_key(
             return Some(InlineEvent::GoalCommand(submitted));
         }
         if matches!(session.appearance.busy_enter_behavior, BusyEnterBehavior::Steer) && submitted.is_steerable_text() {
+            // Force-add a visible pending row, like the queue path: the
+            // runloop owns it until the steer applies after the current
+            // tool call, so the message never looks lost.
+            session.push_queued_steer_input(submitted.text.clone());
             return Some(InlineEvent::Steer(submitted));
         }
         session.push_queued_input(submitted.text.clone());
@@ -422,15 +426,22 @@ pub(super) fn handle_left_key(
             && terminal_capabilities::queued_input_edit_uses_shift_left()
             && !session.queued_inputs.is_empty();
         if tmux_queue_edit {
-            if let Some(latest) = session.pop_latest_queued_input() {
+            let edited = session.pop_latest_queued_input();
+            if let Some(latest) = &edited {
                 session.clear_inline_prompt_suggestion();
-                session.input_manager.set_content(latest);
+                session.input_manager.set_content(latest.label.clone());
                 session.input_compact_mode = session.input_compact_placeholder().is_some();
                 session.scroll_manager.set_offset(0);
                 session.sync_follow_state();
             }
             session.mark_dirty();
-            return Some(InlineEvent::EditQueue);
+            return Some(InlineEvent::EditQueue {
+                entry_id: edited.as_ref().map(|entry| entry.id.clone()),
+                target_is_steer: edited
+                    .as_ref()
+                    .is_some_and(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer),
+                text: edited.map_or_else(String::new, |entry| entry.label),
+            });
         }
 
         session.clear_inline_prompt_suggestion();

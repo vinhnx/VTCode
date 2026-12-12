@@ -157,6 +157,8 @@ impl TurnProcessingContext<'_> {
             self.runtime_steering,
             self.working_history,
             &self.goal_tracker,
+            self.ctrl_c_state,
+            self.handle,
         )
         .await?;
         self.runtime_steering.close_admission();

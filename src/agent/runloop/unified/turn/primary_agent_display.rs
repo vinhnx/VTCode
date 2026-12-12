@@ -10,24 +10,34 @@
 //! copy, the badge, and (for harness switches) pending queue tags agree.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use vtcode_core::primary_agent::ActivePrimaryAgent;
 use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext};
 
 use crate::agent::runloop::unified::inline_events::{QueuedInput, retag_pending_primary_agent};
+use crate::agent::runloop::unified::state::CtrlCState;
 
 /// Mutable runloop surfaces a harness-driven agent switch must update.
 pub(crate) struct PrimaryAgentDisplay<'a> {
     pub(crate) header_context: &'a mut InlineHeaderContext,
     pub(crate) queued_inputs: &'a mut VecDeque<QueuedInput>,
+    /// Shared pending-steer registry: retag republication merges
+    /// pending-steer rows instead of clobbering them.
+    steer_state: Arc<CtrlCState>,
 }
 
 impl<'a> PrimaryAgentDisplay<'a> {
     pub(crate) fn new(
         header_context: &'a mut InlineHeaderContext,
         queued_inputs: &'a mut VecDeque<QueuedInput>,
+        steer_state: &Arc<CtrlCState>,
     ) -> Self {
-        Self { header_context, queued_inputs }
+        Self {
+            header_context,
+            queued_inputs,
+            steer_state: steer_state.clone(),
+        }
     }
 
     /// Publish a harness-driven switch (plan approval, plan entry, approved
@@ -40,7 +50,8 @@ impl<'a> PrimaryAgentDisplay<'a> {
         let previous = self.header_context.primary_agent.clone().unwrap_or_default();
         publish_primary_agent_header(self.header_context, handle, active);
         if retag_pending_primary_agent(self.queued_inputs, &previous, &active.display_name) {
-            handle.set_queued_inputs(self.queued_inputs.iter().map(QueuedInput::display_label).collect());
+            self.steer_state
+                .publish_merged_with_queue(handle, vtcode_ui::tui::queue::queue_snapshot(self.queued_inputs));
         }
     }
 }
@@ -125,7 +136,8 @@ mod tests {
             QueuedInput::new(SubmittedInput::from("untagged"), None),
         ]);
 
-        PrimaryAgentDisplay::new(&mut header, &mut queued).publish_harness_switch(&handle(), &build);
+        let steer_state = Arc::new(CtrlCState::new());
+        PrimaryAgentDisplay::new(&mut header, &mut queued, &steer_state).publish_harness_switch(&handle(), &build);
 
         assert_eq!(header.primary_agent.as_deref(), Some(build.display_name.as_str()));
         assert_eq!(header.primary_agent_color, None, "blank colors must not leak into the header");

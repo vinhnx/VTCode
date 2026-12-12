@@ -827,3 +827,67 @@ fn a_stall_always_needs_a_repeat() {
         assert_eq!(end.stall_limit, effective, "goal_stall_turns = {configured}");
     }
 }
+
+fn headless_session() -> vtcode_ui::tui::app::InlineSession {
+    let (command_tx, _command_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (_event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
+    vtcode_ui::tui::app::InlineSession {
+        handle: vtcode_ui::tui::app::InlineHandle::new_for_tests(command_tx),
+        events: event_rx,
+        worker: None,
+    }
+}
+
+#[tokio::test]
+async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
+    use crate::agent::runloop::unified::inline_events::QueuedInput;
+
+    let workspace = tempfile::tempdir().unwrap();
+    let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
+    let (_goal_dir, goal_tracker) = active_goal_tracker("Ship it").await;
+    let activation = goal_tracker.lock().await.active_activation_id().expect("active goal");
+    let ctrl_c = Arc::new(CtrlCState::new());
+    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut queued = std::collections::VecDeque::new();
+    let session = headless_session();
+
+    // A queued user input owns the boundary: the pending id is consumed
+    // single-shot even though this turn cannot admit it.
+    let mut pending = Some(activation);
+    queued.push_back(QueuedInput::new("user first".into(), None));
+    let gated = admit_pending_goal_continuation(PendingGoalAdmission {
+        pending: &mut pending,
+        can_resume: true,
+        pending_approved_plan_execution_input: false,
+        queued_inputs: &queued,
+        session: &session,
+        tool_registry: &registry,
+        goal_tracker: &goal_tracker,
+        runtime: &mut runtime,
+        ctrl_c_state: &ctrl_c,
+        vt_cfg: None,
+    })
+    .await;
+    assert!(gated.is_none());
+    assert!(pending.is_none(), "a gated continuation must still be consumed");
+    queued.pop_front();
+
+    // Quiet boundary: the reserved prompt is prepared with its activation id.
+    let mut pending = Some(activation);
+    let admitted = admit_pending_goal_continuation(PendingGoalAdmission {
+        pending: &mut pending,
+        can_resume: true,
+        pending_approved_plan_execution_input: false,
+        queued_inputs: &queued,
+        session: &session,
+        tool_registry: &registry,
+        goal_tracker: &goal_tracker,
+        runtime: &mut runtime,
+        ctrl_c_state: &ctrl_c,
+        vt_cfg: None,
+    })
+    .await;
+    let (input, id) = admitted.expect("quiet boundary must admit the goal");
+    assert_eq!(id, activation);
+    assert!(input.contains("Ship it"), "prepared prompt must carry the objective");
+}

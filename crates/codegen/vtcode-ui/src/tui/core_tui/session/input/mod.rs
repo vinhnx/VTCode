@@ -140,8 +140,9 @@ impl Session {
         // confirmation of what was captured; several fall back to a count.
         if pending == 1 {
             const PREVIEW_CHARS: usize = 40;
-            let entry = &self.queued_inputs[0];
+            let entry = &self.queued_inputs[0].label;
             let flattened = entry.replace(['\r', '\n'], " ");
+            let flattened = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, flattened.chars().count());
             let trimmed = flattened.trim();
             let preview: String = trimmed.chars().take(PREVIEW_CHARS).collect();
             let ellipsis = if trimmed.chars().count() > PREVIEW_CHARS {
@@ -149,7 +150,11 @@ impl Session {
             } else {
                 ""
             };
-            return Some(format!("Queued: {preview}{ellipsis} — runs after this turn"));
+            return Some(if self.queued_inputs[0].kind == crate::tui::queue::QueueEntryKind::Steer {
+                format!("Steering: {preview}{ellipsis} — applies after this tool call")
+            } else {
+                format!("Queued: {preview}{ellipsis} — runs after this turn")
+            });
         }
         Some(format!("{pending} turns queued — running after this turn"))
     }

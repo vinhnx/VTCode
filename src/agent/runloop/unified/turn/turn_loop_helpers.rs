@@ -2,6 +2,7 @@ use anyhow::Result;
 use serde_json::json;
 
 use crate::agent::runloop::unified::planning_workflow::detect_enter_planning_intent;
+use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::turn::context::{TurnLoopResult, last_user_message};
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     SharedGoalTracker, goal_activation_is_current, goal_prompt_activation,
@@ -14,6 +15,7 @@ use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::core::agent::steering::{FollowUpProvenance, FollowUpSteer, SteerRejection, SteeringMessage};
 use vtcode_core::llm::provider as uni;
+use vtcode_ui::tui::app::InlineHandle;
 
 #[derive(Debug, Clone)]
 pub(super) struct PrecomputedTurnConfig {
@@ -121,9 +123,15 @@ pub(super) async fn handle_steering_messages(
     let ctrl_c_notify = ctx.ctrl_c_notify;
 
     let Some(mut receiver) = ctx.runtime_steering.take_receiver() else {
-        let user_input =
-            apply_pending_follow_ups_mid_turn(renderer, ctx.runtime_steering, working_history, &ctx.goal_tracker)
-                .await?;
+        let user_input = apply_pending_follow_ups_mid_turn(
+            renderer,
+            ctx.runtime_steering,
+            working_history,
+            &ctx.goal_tracker,
+            ctx.ctrl_c_state,
+            ctx.handle,
+        )
+        .await?;
         record_planning_steering_revision(ctx, user_input).await?;
         return Ok(false);
     };
@@ -195,9 +203,15 @@ pub(super) async fn handle_steering_messages(
         // in this turn already sees it. Intents move to the in-flight queue
         // and are acknowledged by the post-turn history checkpoint, exactly
         // like turn-boundary delivery.
-        let user_input =
-            apply_pending_follow_ups_mid_turn(renderer, ctx.runtime_steering, working_history, &ctx.goal_tracker)
-                .await?;
+        let user_input = apply_pending_follow_ups_mid_turn(
+            renderer,
+            ctx.runtime_steering,
+            working_history,
+            &ctx.goal_tracker,
+            ctx.ctrl_c_state,
+            ctx.handle,
+        )
+        .await?;
         record_planning_steering_revision(ctx, user_input).await?;
     }
     if !ctx.runtime_steering.pending_follow_up_intents_snapshot().is_empty() {
@@ -258,12 +272,18 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     runtime_steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,
     working_history: &mut Vec<uni::Message>,
     goal_tracker: &SharedGoalTracker,
+    ctrl_c_state: &CtrlCState,
+    handle: &InlineHandle,
 ) -> Result<bool> {
     // A clear, pause, or replacement can land after an activation prompt was
     // admitted but before this boundary applies it. Revalidate under the
     // tracker lock before any accepted intent is moved to model history.
     let tracker = goal_tracker.lock().await;
     runtime_steering.retain_pending_follow_up_intents(|intent| {
+        if intent.client_id().is_some_and(|seq| ctrl_c_state.is_steer_cancelled(seq)) {
+            tracing::debug!("Discarded pending steer cancelled by queue edit");
+            return false;
+        }
         if goal_prompt_activation(intent.text()).is_none() {
             return true;
         }
@@ -274,7 +294,9 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
         current
     });
     let mut user_input = false;
+    let mut applied_client_seqs = Vec::new();
     for intent in runtime_steering.drain_follow_up_intents_to_in_flight() {
+        let client_id = intent.client_id();
         let (intent_id, input, provenance) = intent.into_parts_with_provenance();
         push_steered_user_message(working_history, &intent_id, &input, provenance);
         if provenance == FollowUpProvenance::Synthetic {
@@ -282,7 +304,31 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
             continue;
         }
         user_input = true;
+        if let Some(seq) = client_id {
+            applied_client_seqs.push(seq);
+        }
         display_status(renderer, &format!("Steered into active turn: {input}"))?;
+    }
+    // Retire the visible pending-steer rows exactly as their intents enter
+    // history here — after the current tool call, before the next request.
+    // Entries whose Steer events are still buffered stay as invisible
+    // pairing records so the stale events complete silently.
+    let mut retired = false;
+    for seq in applied_client_seqs {
+        retired |= ctrl_c_state.retire_pending_steer_row(seq);
+    }
+    // Backstop: drop rows whose intents vanished without delivery (a
+    // fresh-context clear, a stale goal-activation drop). Every boundary
+    // runs this, so no leak outlives one turn.
+    let applied_ids: Vec<String> = runtime_steering.applied_follow_up_intent_ids().iter().cloned().collect();
+    let pending_ids: Vec<String> = runtime_steering
+        .pending_follow_up_intents_snapshot()
+        .iter()
+        .map(|intent| intent.id().to_string())
+        .collect();
+    retired |= ctrl_c_state.prune_applied_pending_steers(&applied_ids, &pending_ids);
+    if retired {
+        ctrl_c_state.publish_merged_queued_inputs(handle);
     }
     Ok(user_input)
 }
@@ -426,7 +472,7 @@ async fn cancel_for_steering_stop(tool_registry: &mut vtcode_core::tools::ToolRe
 async fn handle_pause_signal(
     renderer: &mut vtcode_tui_runtime::utils::ansi::AnsiRenderer,
     tool_registry: &mut vtcode_core::tools::ToolRegistry,
-    ctrl_c_state: &crate::agent::runloop::unified::state::CtrlCState,
+    ctrl_c_state: &CtrlCState,
     ctrl_c_notify: &tokio::sync::Notify,
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>,
     runtime_steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,

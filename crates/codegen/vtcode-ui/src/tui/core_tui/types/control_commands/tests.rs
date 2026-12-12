@@ -109,7 +109,12 @@ macro_rules! protocol_control_tests {
                 handle.set_primary_agent(Some("agent".into()), Some("blue".into()));
                 handle.set_subagent_preview(None);
                 handle.set_goal_tracker(None);
-                handle.set_queued_inputs(vec!["queued-first".into(), "queued-second".into()]);
+                let queued = |label: &str| crate::tui::queue::QueueEntrySnapshot {
+                    kind: crate::tui::queue::QueueEntryKind::Queued,
+                    id: format!("test-{label}"),
+                    label: label.to_string(),
+                };
+                handle.set_queued_inputs(vec![queued("queued-first"), queued("queued-second")]);
                 handle.set_subprocess_entries(vec!["process".into()]);
                 handle.set_activity_state(ActivityState::Blocked);
                 handle.set_reasoning_stage(Some("checking".into()));
@@ -119,7 +124,7 @@ macro_rules! protocol_control_tests {
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetPrimaryAgent { name: Some(name), color: Some(color) } if name == "agent" && color == "blue"));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetSubagentPreview { text: None }));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetGoalTracker(None)));
-                assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetQueuedInputs { entries } if entries == ["queued-first", "queued-second"]));
+                assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetQueuedInputs { entries } if entries == [queued("queued-first"), queued("queued-second")]));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetSubprocessEntries { entries } if entries == ["process"]));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetActivityState(ActivityState::Blocked)));
                 assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetReasoningStage(Some(stage)) if stage == "checking"));

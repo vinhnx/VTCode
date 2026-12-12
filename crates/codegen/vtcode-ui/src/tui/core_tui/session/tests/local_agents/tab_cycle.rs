@@ -141,7 +141,7 @@ fn tab_cycles_primary_agent_when_queued_input_exists() {
     let event = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
 
     assert!(matches!(event, Some(app_types::InlineEvent::ProcessLatestQueued)));
-    assert_eq!(session.core.queued_inputs, vec!["queued follow-up"]);
+    assert_eq!(session.core.queued_input_labels(), vec!["queued follow-up".to_string()]);
 
     let cycle = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
 

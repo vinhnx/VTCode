@@ -8,7 +8,7 @@ fn alt_up_edits_latest_queued_input() {
         set_queued_inputs(&mut session, vec!["first".to_string(), "second".to_string()]);
 
         let event = session.process_key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
-        assert!(matches!(event, Some(InlineEvent::EditQueue)));
+        assert!(matches!(&event, Some(InlineEvent::EditQueue { text, .. }) if text == "second"));
         assert_eq!(session.input_manager.content(), "second");
     });
 }
@@ -20,7 +20,7 @@ fn shift_left_edits_latest_queued_input_in_tmux() {
         set_queued_inputs(&mut session, vec!["first".to_string(), "second".to_string()]);
 
         let event = session.process_key(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
-        assert!(matches!(event, Some(InlineEvent::EditQueue)));
+        assert!(matches!(&event, Some(InlineEvent::EditQueue { text, .. }) if text == "second"));
         assert_eq!(session.input_manager.content(), "second");
     });
 }
@@ -32,7 +32,7 @@ fn app_session_shift_left_edits_latest_queued_input_in_tmux() {
         set_app_session_queued_inputs(&mut session, vec!["first".to_string(), "second".to_string()]);
 
         let event = session.process_key(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
-        assert!(matches!(event, Some(app_types::InlineEvent::EditQueue)));
+        assert!(matches!(&event, Some(app_types::InlineEvent::EditQueue { text, .. }) if text == "second"));
         assert_eq!(session.core.input_manager.content(), "second");
     });
 }

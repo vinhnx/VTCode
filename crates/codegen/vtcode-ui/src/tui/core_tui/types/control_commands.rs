@@ -106,7 +106,7 @@ macro_rules! impl_inline_control_methods {
             self.send_command($command::SetVimModeEnabled(enabled));
         }
 
-        pub fn set_queued_inputs(&self, entries: Vec<String>) {
+        pub fn set_queued_inputs(&self, entries: Vec<$crate::tui::queue::QueueEntrySnapshot>) {
             self.send_command($command::SetQueuedInputs { entries });
         }
 

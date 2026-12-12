@@ -2,11 +2,12 @@
 //!
 //! Busy-time submissions queue behind the running turn and drain FIFO on
 //! terminal events through the same batching core as the TUI
-//! (`crate::agent::runloop::unified::{push_capped, pop_batched_submission_recording}`).
+//! (`vtcode_ui::tui::queue::{push_capped, pop_batched_submission_recording}`).
 
 use super::*;
-use crate::agent::runloop::unified::{MAX_QUEUED_INPUTS, pop_batched_submission_recording, push_capped, stop_requests};
+use crate::agent::runloop::unified::stop_requests;
 use vtcode_ui::tui::app::SubmittedInput;
+use vtcode_ui::tui::queue::{MAX_QUEUED_INPUTS, pop_batched_submission_recording, push_capped};
 
 /// How a turn submission behaves when another turn is already running.
 #[derive(Debug, Clone, Copy)]
@@ -68,11 +69,6 @@ impl ServerState {
             dispatched_entry_ids: Some(Vec::new()),
             discarded_entry_ids: Vec::new(),
         }
-    }
-
-    /// Mint a fresh bounded entry id for a queue entry stamp.
-    pub(super) fn mint_entry_id() -> String {
-        format!("qe-{}", uuid::Uuid::new_v4())
     }
 
     /// Take the active turn exactly once: clears the cancel request and
@@ -180,17 +176,18 @@ pub(super) async fn enqueue_turn(
             if state.queue.len() >= MAX_QUEUED_INPUTS && state.queued_steer_entry_id.is_some() {
                 bail!("the queue is full while a steering request is pending");
             }
-            let entry_id = ServerState::mint_entry_id();
+            // The shared queue core mints the entry id at construction, so
+            // the id returned here is the id every later status snapshot
+            // and discard request addresses.
+            let queued = QueuedInput::new(submission, None);
+            let entry_id = queued.entry_id();
             let discarded_entry_ids = state
                 .queue
                 .iter()
                 .take(state.queue.len().saturating_add(1).saturating_sub(MAX_QUEUED_INPUTS))
                 .map(QueuedInput::entry_id)
                 .collect();
-            let dropped = push_capped(
-                &mut state.queue,
-                QueuedInput::new(submission, None).stamped(entry_id.clone(), Instant::now()),
-            );
+            let dropped = push_capped(&mut state.queue, queued);
             state.queue_dropped_total += dropped;
             let mut status = state.queue_status(session_id);
             status.discarded_entry_ids = discarded_entry_ids;

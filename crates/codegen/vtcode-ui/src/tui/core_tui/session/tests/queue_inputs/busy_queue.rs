@@ -30,7 +30,7 @@ fn busy_enter_queues_for_next_turn() {
     // Synchronization + UI feedback: optimistic local queue updated on the
     // same &mut borrow that emitted the event, composer cleared, overlay
     // shows the queued entry above the input.
-    assert_eq!(session.queued_inputs, vec!["keep searching in docs/".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["keep searching in docs/".to_string()]);
     assert_eq!(session.input_manager.content(), "");
     let transcript = visible_transcript(&mut session);
     assert!(
@@ -57,7 +57,7 @@ fn retained_foreground_session_queues_busy_composer() {
         }
         other => panic!("expected non-batchable QueueSubmit, got: {other:?}"),
     }
-    assert_eq!(session.queued_inputs, vec!["queue while busy".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["queue while busy".to_string()]);
 }
 #[test]
 fn app_retained_foreground_session_queues_busy_composer() {
@@ -78,7 +78,7 @@ fn app_retained_foreground_session_queues_busy_composer() {
         }
         other => panic!("expected non-batchable QueueSubmit, got: {other:?}"),
     }
-    assert_eq!(session.core.queued_inputs, vec!["queue while busy".to_string()]);
+    assert_eq!(session.core.queued_input_labels(), vec!["queue while busy".to_string()]);
 }
 #[test]
 fn busy_enter_keeps_slash_commands_on_queue_path() {
@@ -103,7 +103,7 @@ fn busy_control_enter_queues_batchable_submission() {
         }
         other => panic!("expected batchable QueueSubmit, got: {other:?}"),
     }
-    assert_eq!(session.queued_inputs, vec!["keep searching in docs/".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["keep searching in docs/".to_string()]);
     assert_eq!(session.input_manager.content(), "");
 }
 #[test]
@@ -137,7 +137,7 @@ fn busy_tab_queues_batchable_submission() {
         }
         other => panic!("expected batchable QueueSubmit, got: {other:?}"),
     }
-    assert_eq!(session.queued_inputs, vec!["tabbed follow-up".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["tabbed follow-up".to_string()]);
 }
 #[test]
 fn app_busy_control_enter_queues_batchable_submission() {
@@ -165,7 +165,7 @@ fn app_busy_plain_enter_queues_for_next_turn() {
         }
         other => panic!("expected non-batchable QueueSubmit, got: {other:?}"),
     }
-    assert_eq!(session.core.queued_inputs, vec!["one turn".to_string()]);
+    assert_eq!(session.core.queued_input_labels(), vec!["one turn".to_string()]);
     assert_eq!(session.core.input_manager.content(), "");
 }
 #[test]
@@ -189,7 +189,7 @@ fn busy_plain_enter_queues_preserve_fifo_order() {
         "expected second non-batchable QueueSubmit, got: {second:?}"
     );
 
-    assert_eq!(session.queued_inputs, vec!["first queued".to_string(), "second queued".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["first queued".to_string(), "second queued".to_string()]);
     let transcript = visible_transcript(&mut session);
     assert!(
         transcript.iter().any(|line| line.contains("↳ [1/2] first queued")),
@@ -318,6 +318,6 @@ fn queued_inputs_cap_keeps_newest() {
         session.push_queued_input(format!("msg {i}"));
     }
     assert_eq!(session.queued_inputs.len(), 256);
-    assert_eq!(session.queued_inputs.first().map(String::as_str), Some("msg 4"));
-    assert_eq!(session.queued_inputs.last().map(String::as_str), Some("msg 259"));
+    assert_eq!(session.queued_inputs.front().map(|entry| entry.label.as_str()), Some("msg 4"));
+    assert_eq!(session.queued_inputs.back().map(|entry| entry.label.as_str()), Some("msg 259"));
 }

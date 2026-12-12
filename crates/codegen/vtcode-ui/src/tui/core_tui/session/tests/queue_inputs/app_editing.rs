@@ -20,7 +20,7 @@ fn busy_plain_enter_with_attachments_queues_single_turn() {
         }
         other => panic!("expected QueueSubmit with attachment, got: {other:?}"),
     }
-    assert_eq!(session.queued_inputs, vec!["see image".to_string()]);
+    assert_eq!(session.queued_input_labels(), vec!["see image".to_string()]);
 }
 #[test]
 fn app_busy_slash_command_copy_submits_immediately() {
