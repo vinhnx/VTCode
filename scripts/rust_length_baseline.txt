@@ -85,7 +85,6 @@ src/agent/runloop/unified/plan_blocks/mod.rs=836
 src/agent/runloop/unified/postamble.rs=855
 src/agent/runloop/unified/tool_pipeline/execution_run.rs=927
 src/agent/runloop/unified/tool_routing/permission_prompt/mod.rs=993
-src/agent/runloop/unified/turn/compaction/mod.rs=979
 src/agent/runloop/unified/turn/session/memory_prompt/mod.rs=941
 src/agent/runloop/unified/turn/session/slash_commands/agents/runtime.rs=911
 src/agent/runloop/unified/turn/session/slash_commands/agents_authoring/mod.rs=932
