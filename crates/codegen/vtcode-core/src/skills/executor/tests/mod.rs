@@ -31,6 +31,10 @@ struct RepeatToolThenFinalizeProvider {
     tool_name: &'static str,
     calls: Mutex<usize>,
 }
+struct DistinctArgToolThenFinalizeProvider {
+    tool_name: &'static str,
+    calls: Mutex<usize>,
+}
 struct MaxIterationsThenFinalizeProvider {
     tool_names: Vec<String>,
     calls: Mutex<usize>,
@@ -227,6 +231,59 @@ impl LLMProvider for RepeatToolThenFinalizeProvider {
 
                 Ok(LLMResponse {
                     content: Some("finalized after loop detection".to_string()),
+                    model: request.model,
+                    finish_reason: FinishReason::Stop,
+                    ..Default::default()
+                })
+            }
+            _ => panic!("unexpected provider call count: {}", *calls),
+        }
+    }
+}
+
+#[async_trait]
+impl LLMProvider for DistinctArgToolThenFinalizeProvider {
+    fn name(&self) -> &str {
+        "distinct-arg-tool-then-finalize"
+    }
+
+    fn supported_models(&self) -> Vec<String> {
+        vec!["gpt-5.1-codex".to_string()]
+    }
+
+    fn validate_request(&self, _request: &LLMRequest) -> Result<(), LLMError> {
+        Ok(())
+    }
+
+    async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
+        let mut calls = self.calls.lock().expect("provider calls mutex");
+        *calls += 1;
+
+        match *calls {
+            1..=3 => Ok(LLMResponse {
+                content: Some(String::new()),
+                model: request.model,
+                tool_calls: Some(vec![ToolCall::function(
+                    format!("distinct_tool_call_{}", *calls),
+                    self.tool_name.to_string(),
+                    format!("{{\"n\":{}}}", *calls),
+                )]),
+                finish_reason: FinishReason::ToolCalls,
+                ..Default::default()
+            }),
+            4 => {
+                // The third distinct call crosses the soft per-tool limit;
+                // its warning must ride along in that tool result.
+                let history = request
+                    .messages
+                    .iter()
+                    .map(|message| message.content.as_text().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                assert!(history.contains("Loop detected:"), "soft warning appended to tool result: {history}");
+                assert!(!history.contains(crate::core::loop_detector::HARD_STOP_PREFIX));
+                Ok(LLMResponse {
+                    content: Some("finalized after soft warning".to_string()),
                     model: request.model,
                     finish_reason: FinishReason::Stop,
                     ..Default::default()

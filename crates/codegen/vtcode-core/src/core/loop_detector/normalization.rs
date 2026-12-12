@@ -10,7 +10,7 @@
 use crate::config::constants::tools;
 use crate::tools::tool_intent;
 
-use super::LEGACY_LIST_FILES;
+use super::{LEGACY_GREP_FILE, LEGACY_LIST_FILES, LEGACY_SEARCH_TOOLS};
 
 /// Return the base tool name, stripping a `::action` suffix (e.g.
 /// `unified_file::read` -> `unified_file`).
@@ -416,4 +416,43 @@ pub(super) fn read_target_for_tool_call(tool_name: &str, args: &serde_json::Valu
 /// `action: "read"` argument.
 fn is_file_operation_read(tool_name: &str, args: &serde_json::Value) -> bool {
     tool_name.ends_with("::read") || matches!(args.get("action").and_then(|v| v.as_str()), Some("read"))
+}
+
+/// Suggest alternatives for stuck tools (extracted to static method for efficiency)
+/// Called only on the cold path (loop already detected); marked `#[cold]`
+/// and `#[inline(never)]` so LLVM does not inline it into the hot caller.
+#[cold]
+#[inline(never)]
+pub(super) fn suggest_alternative_for_tool(tool_name: &str) -> String {
+    match base_tool_name(tool_name) {
+        LEGACY_LIST_FILES => "Instead of listing repeatedly:\n\
+             • Use code_search with a specific query and narrow file_types for code patterns\n\
+             • Use exec_command.cmd with rg for raw text, docs, or logs\n\
+             • Target specific subdirectories (e.g., 'src/', 'tests/')\n\
+             • Use exec_command.cmd with sed or cat if you know the exact file path"
+            .to_string(),
+        LEGACY_GREP_FILE => "Instead of grepping repeatedly:\n\
+             • If syntax matters, switch to code_search and request definition or usage results\n\
+             • Refine your text pattern or narrow the path when grep is the right tool\n\
+             • Use exec_command.cmd with sed or cat to examine specific files\n\
+             • Consider a small script through exec_command.cmd for complex filtering"
+            .to_string(),
+        tools::READ_FILE => "Instead of reading files repeatedly:\n\
+             • Use code_search with a specific query, path, and result_types for code lookups\n\
+             • Use exec_command.cmd with rg to find specific content first\n\
+             • Read specific line ranges with sed through exec_command.cmd\n\
+             • Consider if you already have the information needed"
+            .to_string(),
+        LEGACY_SEARCH_TOOLS => "Instead of searching tools repeatedly:\n\
+             • Review the tools you've already discovered\n\
+             • Use the dedicated MCP or deferred discovery affordance when available\n\
+             • Check if you need a different approach to the task"
+            .to_string(),
+        _ => "Shift focus to root cause analysis rather than patching symptoms. Re-evaluate planning assumptions specifically regarding environmental constraints. Consider:\n\
+             • Verifying environment state (`env`, `ls -la`, `which <cmd>`) before more code edits\n\
+             • Breaking down the problem into smaller, verifiable sub-tasks\n\
+             • Checking if a recent change introduced a regression (run existing tests)\n\
+             • Asking for user guidance if strategic direction is ambiguous"
+            .to_string(),
+    }
 }

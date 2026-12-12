@@ -34,9 +34,13 @@ pub const PLANNING_WORKFLOW_PLAN_QUALITY_LINE: &str = "Keep the plan compact, wi
 /// enumerating the repository. Checkpoint turn_647 showed a "make a simple
 /// plan to improve launch time" request burn 70+ tool calls across dozens of
 /// files until the turn's tool wall-clock budget was exhausted with no plan
-/// delivered — the model had no signal to stop researching and draft. This
-/// line gives it a concrete budget to self-regulate against.
-pub const PLANNING_WORKFLOW_RESEARCH_SCOPE_LINE: &str = "Scale research to the request: for a narrow or simple ask, ~5-10 targeted reads/searches is usually enough before drafting `<proposed_plan>` — do not exhaustively enumerate the whole repository. For a broad or ambiguous ask, research proportionally more, but stop and draft as soon as scope/decomposition/verification decisions are closed.";
+/// delivered — the model had no signal to stop researching and draft. The
+/// stop signal pairs a typical scale with a decision criterion: ~5-10
+/// targeted reads/searches usually closes the decisions for a narrow ask,
+/// and drafting begins when scope, decomposition, and verification
+/// decisions are closed even if that takes more research. The count is a
+/// scale anchor for weak stop signals, not a quota to plan against.
+pub const PLANNING_WORKFLOW_RESEARCH_SCOPE_LINE: &str = "Scale research to the request: for a narrow or simple ask, ~5-10 targeted reads/searches usually closes the decisions — draft `<proposed_plan>` then instead of exhaustively enumerating the repository. For a broad or ambiguous ask, research proportionally more, but stop and draft as soon as scope/decomposition/verification decisions are closed.";
 /// Shared Planning workflow policy line directing context-aware read-only research and plain-text question resolution.
 pub const PLANNING_WORKFLOW_PLAN_POLICY_LINE: &str = "Research read-only. Within execution budgets, after the guard: one synthesis and two corrections across continuations and resume. Repair drafts and validator defects. Exhausted plan validation or recovery waits for retry, clarification, or model selection. Targeted research requires explicit missing-facts clarification. Explicit Plan mode requires approval even in full-auto. User answers never approve implementation; approval needs a validated persisted plan.";
 pub const PLANNING_WORKFLOW_INTERVIEW_POLICY_LINE: &str = "Use repository evidence and reasonable engineering judgment to resolve ordinary ambiguity. Do not ask the user to choose files, implementation details, validation commands, or prioritization you can infer. Use `request_user_input` only for a critical blocker where proceeding could cause materially different, unsafe, or irreversible work; otherwise state the assumption and continue to the plan.";

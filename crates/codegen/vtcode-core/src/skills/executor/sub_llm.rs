@@ -302,14 +302,15 @@ async fn execute_skill_tool_calls(
             let tool_args = tool_call.execution_arguments().unwrap_or_else(|_| serde_json::json!({}));
             let tool_args = merge_skill_command_permissions(skill, &tool_name, tool_args);
 
-            if let Some(loop_warning) = loop_detector.record_call(&tool_name, &tool_args)
+            let loop_warning = loop_detector.record_call(&tool_name, &tool_args);
+            if let Some(warning) = &loop_warning
                 && loop_detector.is_hard_limit_exceeded(&tool_name)
             {
                 Arc::make_mut(&mut request.messages).push(Message::tool_response(
                     tool_call.id.clone(),
-                    format!("{loop_warning}\n\nTool execution was skipped to prevent a loop."),
+                    format!("{warning}\n\nTool execution was skipped to prevent a loop."),
                 ));
-                force_tool_free_synthesis_reason = Some(skill_tool_free_synthesis_prompt(&loop_warning));
+                force_tool_free_synthesis_reason = Some(skill_tool_free_synthesis_prompt(warning));
                 break;
             }
 
@@ -324,6 +325,13 @@ async fn execute_skill_tool_calls(
             };
             let tool_error = ToolExecutionError::from_tool_output(&tool_output);
             let tool_result = tool_output.to_string();
+            // Soft loop warnings are not hard stops, but the model still
+            // needs to see them here (the runner path injects them into the
+            // conversation); append the warning to this result.
+            let tool_result = match &loop_warning {
+                Some(warning) => format!("{tool_result}\n\n{warning}"),
+                None => tool_result,
+            };
 
             // Add tool result to conversation
             Arc::make_mut(&mut request.messages).push(Message::tool_response(tool_call.id.clone(), tool_result));

@@ -264,13 +264,13 @@ pub(crate) fn generate_tool_guidelines_for_profile(
         // The schema documents `max_output_tokens` but its 10k default is far
         // too large for a verifier, and the schema says nothing about
         // verifiers. Naming the parameter here is the actionable fact.
-        lines.push("- Run verifiers standalone with a small `max_output_tokens`. Pure `head`/`tail` tails run standalone; static read-only filtering pipelines use fail-closed `pipefail`. Only terminal exit 0 clears verification; dynamic syntax, mutating tails, `;`, and `||` do not qualify. Recheck after `--fix`.".to_string());
         // Low-effort models sometimes report a change as done without
-        // exercising it: require a real check (tests, type-checker, build,
-        // or the changed command itself). A syntax-only check, or a check
-        // command that failed to start, does not count. Applies to Sonnet
-        // 5.5 at `low` effort and any route where verification is skipped.
-        lines.push("- Run a real check that exercises the change; a syntax-only or failed-to-start check does not count. Install missing deps via the project's package manager, never sudo; if no check can run, say which and why.".to_string());
+        // exercising it (observed on Sonnet 5.5 at `low` effort and any route
+        // where verification is skipped), so the same bullet also states what
+        // does not count as exercising the change. One bullet owns both facts;
+        // the universal "never claim a check passed unless you ran it" outcome
+        // rule stays in Runtime Guidance, which every profile includes.
+        lines.push("- Run verifiers standalone with a small `max_output_tokens`. Pure `head`/`tail` tails run standalone; static read-only filtering pipelines use fail-closed `pipefail`. Only terminal exit 0 clears verification; dynamic syntax, mutating tails, `;`, and `||` do not qualify. Recheck after `--fix`. Run a real check that exercises the change: a syntax-only, failed-to-start, or unrelated check does not count. Install missing deps via the project's package manager, never sudo; if no check can run, say which and why.".to_string());
         // Layout regressions are invisible to targeted contains assertions:
         // a committed buffer-text snapshot makes the frame diff reviewable.
         // Debug dumps and blank frames are not oracles.

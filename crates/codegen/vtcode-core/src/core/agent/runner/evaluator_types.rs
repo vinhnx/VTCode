@@ -156,25 +156,28 @@ impl EvaluatorScorecard {
         self.entries().into_iter().any(|(_, score)| score.is_some())
     }
 
-    fn with_min_score(mut self, label: &str, new_score: u8) -> Self {
-        let current = match label {
-            "Contract fidelity" => self.contract_fidelity,
-            "Functionality" => self.functionality,
-            "Code quality" => self.code_quality,
-            "Verification integrity" => self.verification_integrity,
-            _ => None,
-        };
-        let merged = match (current, new_score) {
-            (Some(c), n) if n < c => Some(n),
-            (None, n) => Some(n),
-            (Some(c), _) => Some(c),
-        };
+    /// The single label-to-field mapping for score mutation. `entries()`
+    /// owns the label list; this owns which field each label writes, so
+    /// clearing and min-merging cannot drift apart.
+    fn score_mut(&mut self, label: &str) -> Option<&mut Option<u8>> {
         match label {
-            "Contract fidelity" => self.contract_fidelity = merged,
-            "Functionality" => self.functionality = merged,
-            "Code quality" => self.code_quality = merged,
-            "Verification integrity" => self.verification_integrity = merged,
-            _ => {}
+            "Contract fidelity" => Some(&mut self.contract_fidelity),
+            "Functionality" => Some(&mut self.functionality),
+            "Code quality" => Some(&mut self.code_quality),
+            "Verification integrity" => Some(&mut self.verification_integrity),
+            _ => None,
+        }
+    }
+
+    fn clear_score(&mut self, label: &str) {
+        if let Some(slot) = self.score_mut(label) {
+            *slot = None;
+        }
+    }
+
+    fn with_min_score(mut self, label: &str, new_score: u8) -> Self {
+        if let Some(slot) = self.score_mut(label) {
+            *slot = Some(slot.map_or(new_score, |current| current.min(new_score)));
         }
         self
     }
@@ -206,12 +209,37 @@ impl EvaluatorResponse {
     }
 
     /// Whether the evaluator passed the implementation.
+    ///
+    /// Every scorecard dimension must be present: an omitted dimension is
+    /// unverifiable work, not a judge-form detail, so it fails the gate
+    /// exactly like a below-threshold score. The single-evaluator path gets
+    /// one judge retry for missing dimensions before this gate applies (see
+    /// `would_pass_except_missing_scorecard`); the skeptic panel gates
+    /// directly, except its empty-model fallback which is a single-evaluator
+    /// path and retries like one.
     pub(super) fn passed(&self) -> bool {
         self.verdict.eq_ignore_ascii_case("pass")
             && self.high_severity_findings == 0
             && self.missing_criteria().is_empty()
             && self.invalid_criteria().is_empty()
             && self.failing_criteria().is_empty()
+    }
+
+    /// True when the only reason this response fails [`Self::passed`] is
+    /// missing scorecard dimensions. The caller retries the judge once with
+    /// the missing dimensions named, instead of spending a builder revision
+    /// round on a judge-form omission.
+    pub(super) fn would_pass_except_missing_scorecard(&self) -> bool {
+        self.verdict.eq_ignore_ascii_case("pass")
+            && self.high_severity_findings == 0
+            && !self.missing_criteria().is_empty()
+            && self.invalid_criteria().is_empty()
+            && self.failing_criteria().is_empty()
+    }
+
+    /// Scorecard dimensions with no score, for the judge-retry prompt.
+    pub(super) fn missing_scorecard_dimensions(&self) -> Vec<String> {
+        self.missing_criteria()
     }
 
     /// Render the effective summary including scorecard diagnostics.
@@ -305,6 +333,22 @@ impl SkepticPanelAggregate {
                 }
             }
         }
+        // A dimension any panelist omitted stays missing in the aggregate:
+        // merging only provided scores would let panelists cherry-pick the
+        // dimensions they report and present a complete-looking scorecard
+        // no single skeptic actually gave.
+        for (label, _) in scorecard.entries() {
+            if entries.iter().any(|entry| {
+                entry
+                    .response
+                    .effective_scorecard()
+                    .entries()
+                    .iter()
+                    .any(|(l, s)| *l == label && s.is_none())
+            }) {
+                scorecard.clear_score(label);
+            }
+        }
         Self {
             verdict,
             summary,
@@ -382,6 +426,86 @@ mod tests {
             "generalization_notes": vec![note; MAX_GENERALIZATION_NOTES + 1],
         }));
         assert!(too_many.is_err());
+    }
+
+    fn response_with_scorecard(
+        verdict: &str,
+        high_severity_findings: usize,
+        scorecard: serde_json::Value,
+    ) -> EvaluatorResponse {
+        serde_json::from_value(json!({
+            "verdict": verdict,
+            "summary": "checked",
+            "high_severity_findings": high_severity_findings,
+            "scorecard": scorecard,
+        }))
+        .expect("evaluator response should deserialize")
+    }
+
+    #[test]
+    fn passed_requires_complete_scorecard_and_gates_on_provided_scores() {
+        let full = json!({
+            "contract_fidelity": 5, "functionality": 4, "code_quality": 5, "verification_integrity": 4,
+        });
+        // Missing or partial scorecard on a clean pass verdict: unverifiable,
+        // so it fails the gate (the single-evaluator path retries the judge
+        // once for exactly this shape; see would_pass_except_missing_scorecard).
+        let missing = response_with_scorecard("pass", 0, serde_json::Value::Null);
+        assert!(!missing.passed());
+        assert!(missing.would_pass_except_missing_scorecard());
+        assert_eq!(missing.missing_scorecard_dimensions().len(), 4);
+        let partial = response_with_scorecard("pass", 0, json!({"functionality": 5}));
+        assert!(!partial.passed());
+        assert!(partial.would_pass_except_missing_scorecard());
+        assert_eq!(
+            partial.missing_scorecard_dimensions(),
+            ["Contract fidelity", "Code quality", "Verification integrity"]
+        );
+        // Asymmetric pair on a complete scorecard: one score below threshold fails.
+        let below = json!({
+            "contract_fidelity": 5, "functionality": 3, "code_quality": 5, "verification_integrity": 4,
+        });
+        assert!(!response_with_scorecard("pass", 0, below).passed());
+        assert!(response_with_scorecard("pass", 0, full.clone()).passed());
+        // Out-of-range provided score is untrustworthy evidence: fails, and is
+        // not retryable as a mere missing-scorecard shape.
+        let invalid = response_with_scorecard(
+            "pass",
+            0,
+            json!({"contract_fidelity": 5, "functionality": 9, "code_quality": 5, "verification_integrity": 4}),
+        );
+        assert!(!invalid.passed());
+        assert!(!invalid.would_pass_except_missing_scorecard());
+        // Verdict and high-severity findings gate independently of scores.
+        assert!(!response_with_scorecard("fail", 0, full.clone()).passed());
+        assert!(!response_with_scorecard("pass", 1, full).passed());
+    }
+
+    #[test]
+    fn skeptic_panel_keeps_dimensions_any_panelist_omitted_missing() {
+        let entry = |scorecard: serde_json::Value| SkepticPanelEntry {
+            response: response_with_scorecard("pass", 0, scorecard),
+        };
+        let full = json!({
+            "contract_fidelity": 5, "functionality": 5, "code_quality": 5, "verification_integrity": 5,
+        });
+        // Each panelist omits a different dimension: no single skeptic gave a
+        // complete scorecard, so the aggregate must not present one either.
+        let aggregate = SkepticPanelAggregate::from_entries(vec![
+            entry(json!({"functionality": 5, "code_quality": 5, "verification_integrity": 5})),
+            entry(json!({"contract_fidelity": 5, "code_quality": 5, "verification_integrity": 5})),
+            entry(full.clone()),
+        ]);
+        assert_eq!(aggregate.verdict, "fail");
+        let by_label: std::collections::HashMap<&str, Option<u8>> = aggregate.scorecard.entries().into_iter().collect();
+        assert_eq!(by_label["Contract fidelity"], None);
+        assert_eq!(by_label["Functionality"], None);
+        assert_eq!(by_label["Code quality"], Some(5));
+        assert_eq!(by_label["Verification integrity"], Some(5));
+
+        // Complete scorecards from every panelist still pass as a panel.
+        let aggregate = SkepticPanelAggregate::from_entries(vec![entry(full.clone()), entry(full)]);
+        assert_eq!(aggregate.verdict, "pass");
     }
 
     #[test]

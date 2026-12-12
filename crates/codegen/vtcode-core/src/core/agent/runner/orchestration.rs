@@ -7,7 +7,7 @@ use crate::core::agent::harness_artifacts;
 use crate::core::agent::session::AgentSessionState;
 use crate::core::agent::task::Task;
 use crate::exec::events::HarnessEventKind;
-use crate::llm::provider::{FinishReason, LLMRequest, Message, MessageRole, ToolDefinition};
+use crate::llm::provider::{FinishReason, LLMRequest, Message, ToolDefinition};
 use crate::prompts::runtime_guidance::HARNESS_SCOPE_GUIDANCE;
 use crate::tools::handlers::TaskTrackerTool;
 use crate::tools::traits::Tool;
@@ -16,7 +16,10 @@ use serde::Deserialize;
 use serde_json::json;
 use std::fmt::Write;
 
+mod evidence;
 mod json_payload;
+
+use evidence::{format_evaluator_tool_evidence, format_string_list, format_verification_results};
 
 use json_payload::parse_json_response;
 
@@ -505,15 +508,49 @@ impl AgentRunner {
         verification_results: &[VerificationResult],
     ) -> Result<EvaluatorResponse> {
         let (system_prompt, user_prompt) = self.evaluator_prompts(task, session_state, verification_results).await;
-        self.request_json_only(
-            &system_prompt,
-            user_prompt,
-            0.1,
-            EVALUATOR_MAX_TOKENS,
-            "evaluator request failed",
-            "parse evaluator response",
-        )
-        .await
+        let response: EvaluatorResponse = self
+            .request_json_only(
+                &system_prompt,
+                user_prompt.clone(),
+                0.1,
+                EVALUATOR_MAX_TOKENS,
+                "evaluator request failed",
+                "parse evaluator response",
+            )
+            .await?;
+        // A clean pass whose only defect is missing scorecard dimensions is a
+        // judge-form omission, not a candidate defect: retry the judge once
+        // with the missing dimensions named instead of spending a builder
+        // revision round. A second incomplete response returns as-is and
+        // fails the gate in `passed()`.
+        if response.would_pass_except_missing_scorecard() {
+            let missing = response.missing_scorecard_dimensions().join(", ");
+            // The retry is a fresh request, so quote the previous verdict and
+            // summary: without them there is nothing for "keep the same
+            // verdict and findings" to bind to, and the re-evaluation could
+            // silently flip the outcome the retry exists to preserve.
+            let previous_summary = response.summary.trim();
+            let retry_prompt = format!(
+                "{user_prompt}\n\nYour previous response (verdict: {}, summary: \"{previous_summary}\", \
+                 high_severity_findings: {}) omitted these scorecard dimensions: {missing}. \
+                 Return the complete JSON object again with all four scores (contract_fidelity, functionality, \
+                 code_quality, verification_integrity) as integers from 1 through 5. Keep the same verdict and \
+                 findings unless the scores change them.",
+                response.verdict.trim(),
+                response.high_severity_findings
+            );
+            return self
+                .request_json_only(
+                    &system_prompt,
+                    retry_prompt,
+                    0.1,
+                    EVALUATOR_MAX_TOKENS,
+                    "evaluator request failed",
+                    "parse evaluator response",
+                )
+                .await;
+        }
+        Ok(response)
     }
 
     /// Run the adversarial skeptic panel: query every configured skeptic model
@@ -698,86 +735,6 @@ fn truncate_chars(text: &str, limit: usize) -> String {
         return String::new();
     }
     vtcode_commons::formatting::truncate_within(text, limit, "...")
-}
-
-/// Retain bounded visible tool evidence without forwarding assistant reasoning
-/// or treating an invocation alone as proof of successful execution.
-fn format_evaluator_tool_evidence(messages: &[Message], task: &Task) -> String {
-    use vtcode_commons::formatting::truncate_byte_budget;
-    use vtcode_commons::sanitizer::redact_secrets;
-
-    let task_input = format!("Task: {}\nDescription: {}", task.title, task.description);
-    let Some(start) = messages
-        .iter()
-        .rposition(|message| message.role == MessageRole::User && message.content.as_text() == task_input)
-    else {
-        return "(current task boundary not retained; no task-scoped tool evidence available)".into();
-    };
-    let messages = messages.get(start..).unwrap_or_default();
-    let mut records = Vec::new();
-    for (index, message) in messages
-        .iter()
-        .enumerate()
-        .rev()
-        .filter(|(_, m)| m.role == MessageRole::Tool)
-        .take(12)
-    {
-        let function = message.tool_call_id.as_deref().and_then(|id| {
-            messages
-                .get(..index)
-                .unwrap_or_default()
-                .iter()
-                .rev()
-                .filter_map(|m| m.tool_calls.as_deref())
-                .flatten()
-                .find(|call| call.id == id)
-                .and_then(|call| call.function.as_ref())
-        });
-        let invocation = function.map_or_else(
-            || "(no retained matching function call)".to_string(),
-            |function| format!("{} {}", function.name, function.arguments),
-        );
-        let invocation = truncate_byte_budget(&redact_secrets(invocation), 512, " [truncated]");
-        let output = truncate_byte_budget(&redact_secrets(message.content.as_text().into_owned()), 768, " [truncated]");
-        records.push(format!("- Tool call: {invocation}\n  Tool result: {output}"));
-    }
-    if records.is_empty() {
-        return "(no retained tool results; absence is not proof of nonexecution)".into();
-    }
-    records.reverse();
-    truncate_byte_budget(&records.join("\n"), 16 * 1024, " [truncated]")
-}
-
-fn format_string_list(items: &[String]) -> String {
-    if items.is_empty() {
-        "(none)".to_string()
-    } else {
-        format!("- {}", items.join("\n- "))
-    }
-}
-
-fn format_verification_results(results: &[VerificationResult]) -> String {
-    if results.is_empty() {
-        return "(no verification commands ran in the final acceptance pass)".to_string();
-    }
-
-    results
-        .iter()
-        .map(|result| {
-            let status = if result.success { "PASS" } else { "FAIL" };
-            let exit_code = result.exit_code.map(|code| code.to_string()).unwrap_or_else(|| "?".to_string());
-            if result.output.trim().is_empty() {
-                format!("- [{status}] {} (exit {exit_code})", result.command)
-            } else {
-                format!(
-                    "- [{status}] {} (exit {exit_code})\n  {}",
-                    result.command,
-                    result.output.trim().replace('\n', "\n  ")
-                )
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// Output budget for the one structured-response retry: double the first

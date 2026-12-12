@@ -74,7 +74,9 @@ tracker identify remaining work, and continuation is enabled. Planning synthesis
 A second navigation stall blocks with retained evidence and pending work; internal follow-ups cannot refill the
 allowance or immediately auto-queue that blocked handoff. Cancellation, refusal, approval, verification, call/loop
 and wall-clock limits still apply. Recovery resets churn counters while retaining evidence signatures until an
-existing mutation, verification, or successful compaction invalidates them.
+existing mutation, verification, or successful compaction invalidates them. The global read-only call budget
+(`LoopDetector`, legacy/headless paths) warns once when at most five usable read-only calls remain, stating the
+actual count; every hard stop takes precedence over that warning on the same call.
 
 Tracker notes append rather than replace existing notes. Repeating an update to replace a prior note duplicates it;
 reuse the latest tracker result and update only when state changes.
@@ -82,6 +84,10 @@ reuse the latest tracker result and update only when state changes.
 Headless evaluator tracker updates address only unmet requirements from the user's request or authorized execution
 contract and identify the missing observable check. Optional improvements and out-of-scope observations remain
 advisory residual risks or generalization notes; they cannot independently fail the run or expand its acceptance criteria.
+Every scorecard dimension gates the verdict (present, in range, and at or above threshold). On the single-evaluator
+path, a response that passes except for missing dimensions retries the judge once with the missing dimensions
+named instead of spending a builder revision round; a still-incomplete response then fails the gate. In the
+skeptic panel, a dimension any panelist omitted stays missing in the merged scorecard.
 
 The literal-search and declaration backends run natively: the content-search engine walks the tree with the `ignore`
 crate and matches lines with the `regex` crate, and the declaration scanner recognises per-language declaration

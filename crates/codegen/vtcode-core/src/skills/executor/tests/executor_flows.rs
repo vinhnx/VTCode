@@ -381,6 +381,53 @@ async fn skill_executor_skips_repeated_tool_call_and_finalizes() {
     assert_eq!(*tool_calls.lock().expect("tool calls mutex"), 1);
 }
 #[tokio::test]
+async fn skill_executor_appends_soft_loop_warning_to_tool_result() {
+    let manifest = SkillManifest {
+        name: "test-skill".to_string(),
+        description: "Test skill".to_string(),
+        vtcode_native: Some(true),
+        ..Default::default()
+    };
+    let skill =
+        Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).expect("failed to create skill");
+    let workspace = tempdir().expect("temp workspace");
+    let mut registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let tool_name = "skill_soft_warn_test_tool";
+    let tool_calls = Arc::new(Mutex::new(0usize));
+    registry
+        .register_tool(
+            ToolRegistration::from_tool_instance(
+                tool_name,
+                CapabilityLevel::CodeSearch,
+                CountingSkillTool { calls: Arc::clone(&tool_calls) },
+            )
+            .with_network_access(ToolNetworkAccess::Local),
+        )
+        .await
+        .expect("register tool");
+    registry.allow_all_tools().await.expect("allow tools");
+    let provider = DistinctArgToolThenFinalizeProvider { tool_name, calls: Mutex::new(0) };
+
+    let result = execute_skill_with_sub_llm(
+        &skill,
+        "review".to_string(),
+        &provider,
+        &mut registry,
+        vec![ToolDefinition::function(
+            tool_name.to_string(),
+            "Soft warning test tool".to_string(),
+            json!({"type": "object"}),
+        )],
+        "gpt-5.1-codex".to_string(),
+    )
+    .await
+    .expect("distinct-arg calls should run through the soft warning");
+
+    // The provider asserts the appended warning in-history before finalizing.
+    assert_eq!(result, "finalized after soft warning");
+    assert_eq!(*tool_calls.lock().expect("tool calls mutex"), 3);
+}
+#[tokio::test]
 async fn skill_executor_forces_final_synthesis_after_max_iterations() {
     let manifest = SkillManifest {
         name: "test-skill".to_string(),

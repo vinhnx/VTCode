@@ -68,6 +68,133 @@ fn exhausted_global_readonly_budget_blocks_every_tool_and_says_so() {
     assert!(!msg.contains("further read-only calls are blocked"), "{msg}");
 }
 #[test]
+fn global_readonly_budget_warns_once_near_limit_without_hard_stop() {
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+    let mut warnings = Vec::new();
+
+    // Interleave a mutating call after every second read so the navigation
+    // streak resets and only the global budget can speak.
+    for i in 0..MAX_TOTAL_READONLY_CALLS {
+        let args = json!({"query": format!("pattern_{i}"), "path": "src/"});
+        if let Some(msg) = detector.record_call(tools::CODE_SEARCH, &args)
+            && msg.starts_with(READONLY_BUDGET_WARNING_PREFIX)
+        {
+            // The warning call itself must execute: no hard stop recorded yet.
+            assert!(
+                !detector.is_hard_limit_exceeded(tools::CODE_SEARCH),
+                "near-limit warning must not hard-stop the tool at warning time (call {i})"
+            );
+            warnings.push((i, msg));
+        }
+        if i % 2 == 1 {
+            let edit = json!({"path": format!("src/edit_{i}.rs"), "content": "fn x() {}"});
+            let msg = detector.record_call(tools::WRITE_FILE, &edit);
+            assert!(
+                !msg.as_deref().is_some_and(|m| m.starts_with(READONLY_BUDGET_WARNING_PREFIX)),
+                "mutating calls must not re-fire the near-limit warning: {msg:?}"
+            );
+        }
+    }
+
+    assert_eq!(warnings.len(), 1, "near-limit warning fires exactly once: {warnings:?}");
+    // Fires at the first safe return point once five usable reads remain
+    // (total 24 of 30; the 30th call itself is blocked). An earlier detector
+    // may preempt that exact call, so the index is bounded, not exact.
+    assert!(warnings[0].0 <= 24, "warning must fire by call 24: {}", warnings[0].1);
+    // The stated count must match the usable reads left at fire time:
+    // after call index i the total is i+1, so 29-(i+1) usable reads remain.
+    let expected_remaining = 28 - warnings[0].0;
+    assert!(
+        warnings[0].1.contains(&format!("{expected_remaining} more read-only call")),
+        "stated count must be accurate at fire time: {}",
+        warnings[0].1
+    );
+    assert!(warnings[0].1.contains("(limit: 30)"), "{}", warnings[0].1);
+    assert!(!warnings[0].1.starts_with(HARD_STOP_PREFIX), "{}", warnings[0].1);
+    assert!(
+        !warnings[0].1.contains("global read-only budget is exhausted"),
+        "warning must not read as the hard stop: {}",
+        warnings[0].1
+    );
+    assert!(detector.is_hard_limit_exceeded(tools::CODE_SEARCH));
+}
+#[test]
+fn subagent_readonly_budget_warns_near_its_own_limit() {
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+    detector.set_subagent_mode(true);
+    let mut warning = None;
+    for i in 0..SUBAGENT_MAX_TOTAL_READONLY_CALLS {
+        let args = json!({"query": format!("pattern_{i}"), "path": "src/"});
+        if let Some(msg) = detector.record_call(tools::CODE_SEARCH, &args)
+            && msg.starts_with(READONLY_BUDGET_WARNING_PREFIX)
+        {
+            warning = Some((i, msg));
+        }
+        if i % 2 == 1 {
+            let edit = json!({"path": format!("src/edit_{i}.rs"), "content": "fn x() {}"});
+            detector.record_call(tools::WRITE_FILE, &edit);
+        }
+    }
+    let (index, msg) = warning.expect("subagent near-limit warning fires");
+    assert!(index <= 14, "warning fires by call 14 of 20: {msg}");
+    assert!(msg.contains("(limit: 20)"), "{msg}");
+}
+#[test]
+fn readonly_budget_warning_does_not_delay_navigation_hard_stop() {
+    // Consecutive reads: the read that would cross the near-limit point is
+    // also past the navigation streak, so the hard stop must win on that
+    // call instead of deferring by one.
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+    let mut hard_stop_at = None;
+    // Spend 20 reads interleaved with mutations (streak never reaches 3+).
+    for i in 0..20 {
+        let args = json!({"query": format!("spend_{i}"), "path": "src/"});
+        detector.record_call(tools::CODE_SEARCH, &args);
+        let edit = json!({"path": format!("src/spend_{i}.rs"), "content": "fn x() {}"});
+        detector.record_call(tools::WRITE_FILE, &edit);
+    }
+    // Consecutive reads from total 20: reads 21-23 warn navigation at streak
+    // 4; the near-limit equality (total 24) lands inside the streak, and the
+    // navigation hard stop at streak 7 (total 27) must fire on its own call.
+    for i in 0..10 {
+        let args = json!({"query": format!("final_{i}"), "path": "src/"});
+        if let Some(msg) = detector.record_call(tools::CODE_SEARCH, &args)
+            && msg.starts_with(HARD_STOP_PREFIX)
+        {
+            hard_stop_at = Some((i, msg));
+            break;
+        }
+    }
+    let (index, msg) = hard_stop_at.expect("navigation hard stop fires");
+    assert_eq!(index, 6, "hard stop on the seventh consecutive read: {msg}");
+    assert!(msg.contains("consecutive read-only calls"), "{msg}");
+}
+#[test]
+fn readonly_budget_warning_never_replaces_global_hard_stop() {
+    // Drive the total to the budget through consecutive reads (navigation
+    // hard stops defer the warning, so it never fires), then reset the
+    // streak with a mutation. The next read is past the budget: the global
+    // hard stop must fire on that call, not the near-limit warning.
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+    for i in 0..MAX_TOTAL_READONLY_CALLS {
+        let args = json!({"query": format!("pattern_{i}"), "path": "src/"});
+        let msg = detector.record_call(tools::CODE_SEARCH, &args);
+        assert!(
+            !msg.as_deref().is_some_and(|m| m.starts_with(READONLY_BUDGET_WARNING_PREFIX)),
+            "warning must stay deferred behind navigation hard stops (call {i}): {msg:?}"
+        );
+    }
+    let edit = json!({"path": "src/reset_streak.rs", "content": "fn x() {}"});
+    detector.record_call(tools::WRITE_FILE, &edit);
+
+    let args = json!({"query": "one_too_many", "path": "src/"});
+    let msg = detector
+        .record_call(tools::CODE_SEARCH, &args)
+        .expect("past-budget read is hard-stopped");
+    assert!(msg.starts_with(HARD_STOP_PREFIX), "{msg}");
+    assert!(msg.contains("global read-only budget is exhausted"), "{msg}");
+}
+#[test]
 fn global_readonly_budget_resets_on_reset() {
     let mut detector = LoopDetector::with_max_repeated_calls(100);
 

@@ -34,6 +34,12 @@ fn test_guidelines_stay_compact() {
     assert!(guidelines.contains("Only terminal exit 0 clears verification"));
     assert!(guidelines.contains("Recheck after `--fix`"));
     assert!(guidelines.contains("dynamic syntax, mutating tails, `;`, and `||` do not qualify"));
+    // The merged verifier bullet keeps the exercising-check requirement and
+    // its failure handling, not just the pipeline contract above.
+    assert!(guidelines.contains("Run a real check that exercises the change"));
+    assert!(guidelines.contains("a syntax-only, failed-to-start, or unrelated check does not count"));
+    assert!(guidelines.contains("never sudo"));
+    assert!(guidelines.contains("if no check can run, say which and why"));
     assert!(!guidelines.contains("elided"));
     assert!(guidelines.contains("max_output_tokens"));
     assert!(guidelines.contains("Build and Auto share tools and safety gates"));

@@ -64,6 +64,16 @@ pub(crate) const SUBAGENT_NAVIGATION_HARD_STOP_STREAK: usize = 5;
 /// and what to do with the results already gathered.
 pub const HARD_STOP_PREFIX: &str = "Loop limit reached:";
 
+/// Prefix of the one-time near-limit read-budget warning. Distinct from
+/// [`HARD_STOP_PREFIX`] so callers keying on hard stops never mistake the
+/// warning for a stop (and vice versa).
+pub const READONLY_BUDGET_WARNING_PREFIX: &str = "Read-only call budget:";
+
+/// Usable read-only calls remaining after the warning fires. The call that
+/// brings the total to the budget is itself blocked, so at fire time the
+/// raw remaining count is this value plus one.
+const READONLY_BUDGET_WARNING_REMAINING: usize = 5;
+
 const LEGACY_GREP_FILE: &str = tools::GREP_FILE;
 const LEGACY_LIST_FILES: &str = tools::LIST_FILES;
 const LEGACY_SEARCH_TOOLS: &str = "search_tools";
@@ -98,6 +108,9 @@ pub struct LoopDetector {
     /// agent cannot alternate between different read-only tools to evade
     /// per-tool limits.
     total_readonly_calls: usize,
+    /// Whether the one-time near-limit read-budget warning already fired.
+    /// Cleared only by `reset()`, alongside the total it derives from.
+    readonly_budget_warned: bool,
     /// When true, applies tighter read-only budgets and navigation streak
     /// thresholds appropriate for subagents that should do focused work.
     is_subagent: bool,
@@ -126,6 +139,7 @@ impl LoopDetector {
             norm_cache_order: VecDeque::with_capacity(128),
             readonly_streak: 0,
             total_readonly_calls: 0,
+            readonly_budget_warned: false,
             is_subagent: false,
             action_hash_window: VecDeque::with_capacity(DETECTION_WINDOW),
         }
@@ -292,6 +306,7 @@ impl LoopDetector {
         // The total only resets with the detector (each turn), so once it is
         // exhausted every later call this turn hits this stop, whatever its kind.
         let readonly_budget = self.effective_readonly_budget();
+        let (warning_streak, hard_stop_streak) = self.effective_navigation_thresholds();
         if self.total_readonly_calls >= readonly_budget {
             let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
             self.tool_counts.insert(tool_name.to_string(), hard_limit);
@@ -303,7 +318,34 @@ impl LoopDetector {
             ));
         }
 
-        let (warning_streak, hard_stop_streak) = self.effective_navigation_thresholds();
+        // Near-limit signal: warn once when at most five usable reads remain
+        // after this call, stating the actual count (an earlier detector may
+        // have deferred the crossing call, so the count can be below five).
+        // Runs after the global hard stop above, and peeks the remaining hard
+        // stops (navigation streak, per-tool count) so it never preempts one
+        // due on this same call. The warned flag retries on the next
+        // read-only call if an earlier detector preempted this one.
+        let usable_remaining = readonly_budget.saturating_sub(1).saturating_sub(self.total_readonly_calls);
+        let hard_stop_due =
+            (is_readonly && self.readonly_streak >= hard_stop_streak) || self.per_tool_hard_limit_reached(tool_name);
+        if is_readonly
+            && !self.readonly_budget_warned
+            && (1..=READONLY_BUDGET_WARNING_REMAINING).contains(&usable_remaining)
+            && !hard_stop_due
+        {
+            self.readonly_budget_warned = true;
+            let remaining_text = if usable_remaining == 1 {
+                "1 more read-only call remains after this one".to_string()
+            } else {
+                format!("{usable_remaining} more read-only calls remain after this one")
+            };
+            return Some(format!(
+                "{READONLY_BUDGET_WARNING_PREFIX} {remaining_text} (limit: {readonly_budget}). \
+                 Prefer evidence already in the conversation; when they run out, every further tool call \
+                 this turn is blocked, including edits and commands."
+            ));
+        }
+
         if self.readonly_streak >= warning_streak {
             if self.readonly_streak >= hard_stop_streak {
                 let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
@@ -394,12 +436,12 @@ impl LoopDetector {
         count_warning
     }
 
-    fn check_for_loops(&mut self, tool_name: &str) -> Option<String> {
-        // Shell and tracker tools multiplex distinct actions. Count normalized
-        // repetitions so updates to different tracker items/states are progress.
-        // Explicit operator limits retain their aggregate meaning.
-        let count = if (is_command_tool_name(base_tool_name(tool_name))
-            || base_tool_name(tool_name) == tools::TASK_TRACKER)
+    /// Effective repetition count for `tool_name`: shell and tracker tools
+    /// multiplex distinct actions, so they count normalized repetitions of
+    /// the latest call (updates to different tracker items are progress);
+    /// explicit operator limits retain their aggregate meaning.
+    fn effective_call_count(&self, tool_name: &str) -> usize {
+        if (is_command_tool_name(base_tool_name(tool_name)) || base_tool_name(tool_name) == tools::TASK_TRACKER)
             && !self.custom_limits.contains_key(tool_name)
             && !self.custom_limits.contains_key(base_tool_name(tool_name))
         {
@@ -411,7 +453,19 @@ impl LoopDetector {
             })
         } else {
             self.tool_counts.get(tool_name).copied().unwrap_or(0)
-        };
+        }
+    }
+
+    /// Whether the per-tool hard limit is already reached on this call.
+    /// Mirrors the hard check in [`Self::check_for_loops`] so earlier
+    /// detectors can defer to it without consuming soft-warning cooldown.
+    fn per_tool_hard_limit_reached(&self, tool_name: &str) -> bool {
+        let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
+        self.effective_call_count(tool_name) >= hard_limit
+    }
+
+    fn check_for_loops(&mut self, tool_name: &str) -> Option<String> {
+        let count = self.effective_call_count(tool_name);
 
         // Determine tool-specific limits
         let max_calls = self.get_limit_for_tool(tool_name);
@@ -435,7 +489,7 @@ impl LoopDetector {
 
             if should_warn {
                 self.last_warning = Some(now);
-                let alternatives = Self::suggest_alternative_for_tool(tool_name);
+                let alternatives = suggest_alternative_for_tool(tool_name);
 
                 return Some(format!(
                     "Loop detected: '{tool_name}' called {count} times in last {DETECTION_WINDOW} operations.\n\n\
@@ -603,6 +657,7 @@ impl LoopDetector {
         self.action_hash_window.clear();
         self.readonly_streak = 0;
         self.total_readonly_calls = 0;
+        self.readonly_budget_warned = false;
     }
 
     /// Reset only the read-only streak counter without clearing tool call history.
@@ -674,45 +729,6 @@ impl LoopDetector {
             return canonicalize_command_for_detection(cmd).is_some();
         }
         false
-    }
-
-    /// Suggest alternatives for stuck tools (extracted to static method for efficiency)
-    /// Called only on the cold path (loop already detected); marked `#[cold]`
-    /// and `#[inline(never)]` so LLVM does not inline it into the hot caller.
-    #[cold]
-    #[inline(never)]
-    fn suggest_alternative_for_tool(tool_name: &str) -> String {
-        match base_tool_name(tool_name) {
-            LEGACY_LIST_FILES => "Instead of listing repeatedly:\n\
-                 • Use code_search with a specific query and narrow file_types for code patterns\n\
-                 • Use exec_command.cmd with rg for raw text, docs, or logs\n\
-                 • Target specific subdirectories (e.g., 'src/', 'tests/')\n\
-                 • Use exec_command.cmd with sed or cat if you know the exact file path"
-                .to_string(),
-            LEGACY_GREP_FILE => "Instead of grepping repeatedly:\n\
-                 • If syntax matters, switch to code_search and request definition or usage results\n\
-                 • Refine your text pattern or narrow the path when grep is the right tool\n\
-                 • Use exec_command.cmd with sed or cat to examine specific files\n\
-                 • Consider a small script through exec_command.cmd for complex filtering"
-                .to_string(),
-            tools::READ_FILE => "Instead of reading files repeatedly:\n\
-                 • Use code_search with a specific query, path, and result_types for code lookups\n\
-                 • Use exec_command.cmd with rg to find specific content first\n\
-                 • Read specific line ranges with sed through exec_command.cmd\n\
-                 • Consider if you already have the information needed"
-                .to_string(),
-            LEGACY_SEARCH_TOOLS => "Instead of searching tools repeatedly:\n\
-                 • Review the tools you've already discovered\n\
-                 • Use the dedicated MCP or deferred discovery affordance when available\n\
-                 • Check if you need a different approach to the task"
-                .to_string(),
-            _ => "Shift focus to root cause analysis rather than patching symptoms. Re-evaluate planning assumptions specifically regarding environmental constraints. Consider:\n\
-                 • Verifying environment state (`env`, `ls -la`, `which <cmd>`) before more code edits\n\
-                 • Breaking down the problem into smaller, verifiable sub-tasks\n\
-                 • Checking if a recent change introduced a regression (run existing tests)\n\
-                 • Asking for user guidance if strategic direction is ambiguous"
-                .to_string(),
-        }
     }
 
     /// Detect complex repetitive patterns (e.g. A -> B -> A -> B)
