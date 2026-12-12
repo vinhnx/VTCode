@@ -2,12 +2,13 @@
 
 use crate::core::agent::task::{ContextItem, Task};
 use crate::llm::provider::{ContentPart, Message, MessageContent, MessageRole, ToolCall};
-use crate::llm::providers::gemini::wire::{Content, FunctionCall, FunctionResponse, Part, parts_from_message_content};
+use crate::llm::providers::gemini::wire::{
+    Content, FunctionCall, FunctionResponse, GEMINI_PRESERVED_PARTS_PREFIX, Part, parts_from_message_content,
+    preserved_parts_from_message,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fmt::Write;
-
-const GEMINI_PRESERVED_PARTS_PREFIX: &str = "__vtcode_gemini_parts__:";
 
 /// Build the initial conversation payload (without the system instruction message).
 pub fn build_conversation(task: &Task, contexts: &[ContextItem]) -> Vec<Content> {
@@ -218,22 +219,6 @@ pub fn conversation_from_messages(messages: &[Message]) -> Vec<Content> {
     }
 
     conversation
-}
-
-fn preserved_parts_from_message(message: &Message) -> Option<Vec<Part>> {
-    let details = message.reasoning_details.as_ref()?;
-    for detail in details {
-        let Some(text) = detail.as_str() else {
-            continue;
-        };
-        let Some(payload) = text.strip_prefix(GEMINI_PRESERVED_PARTS_PREFIX) else {
-            continue;
-        };
-        if let Ok(parts) = serde_json::from_str::<Vec<Part>>(payload) {
-            return Some(parts);
-        }
-    }
-    None
 }
 
 fn preserved_parts_detail(parts: &[Part]) -> Option<String> {

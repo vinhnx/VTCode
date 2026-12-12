@@ -1,7 +1,10 @@
 //! GenerateContent and Interactions request construction.
 
 use super::super::sanitize::sanitize_function_parameters;
-use super::super::wire::{GenerationConfig, ThinkingConfig, parts_from_message_content};
+use super::super::wire::{
+    GEMINI_PRESERVED_PARTS_PREFIX, GenerationConfig, ThinkingConfig, parts_from_message_content,
+    preserved_parts_from_message,
+};
 use super::*;
 use crate::provider::{ContentPart, MessageContent, ToolDefinition};
 use crate::providers::common::{collect_history_system_directives, merge_system_prompt_with_history_directives};
@@ -37,7 +40,7 @@ impl GeminiProvider {
                 continue;
             }
 
-            let mut parts = match preserved_gemini_parts_from_message(message) {
+            let mut parts = match preserved_parts_from_message(message) {
                 Some(mut preserved) => {
                     // Preserved parts bypass `tool_calls`, so request-only
                     // input clearing would never reach the wire without
@@ -248,22 +251,6 @@ fn build_message_parts(message: &Message, model: &str) -> Vec<Part> {
     }
 
     parts
-}
-
-fn preserved_gemini_parts_from_message(message: &Message) -> Option<Vec<Part>> {
-    let details = message.reasoning_details.as_ref()?;
-    for detail in details {
-        let Some(text) = detail.as_str() else {
-            continue;
-        };
-        let Some(payload) = text.strip_prefix(GEMINI_PRESERVED_PARTS_PREFIX) else {
-            continue;
-        };
-        if let Ok(parts) = serde_json::from_str::<Vec<Part>>(payload) {
-            return Some(parts);
-        }
-    }
-    None
 }
 
 /// Reconcile preserved parts with the message's current tool calls.

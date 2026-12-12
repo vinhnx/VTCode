@@ -1,7 +1,7 @@
 //! Universal message content converted into Gemini request parts.
 
 use super::models::{InlineData, Part};
-use crate::provider::{ContentPart, MessageContent};
+use crate::provider::{ContentPart, Message, MessageContent};
 
 /// Convert universal message content into Gemini request parts.
 ///
@@ -47,6 +47,32 @@ pub fn parts_from_message_content(content: &MessageContent) -> Vec<Part> {
             converted
         }
     }
+}
+
+/// Wire marker prefixing serialized preserved parts inside reasoning
+/// details. One definition for both writers and readers: the prefix is
+/// part of the on-the-wire format, so the copies must never drift.
+pub const GEMINI_PRESERVED_PARTS_PREFIX: &str = "__vtcode_gemini_parts__:";
+
+/// Extract preserved Gemini parts stashed in a message's reasoning details.
+///
+/// The details carry the prefix marker plus the serialized parts; any
+/// other detail (or a malformed payload) yields `None` so callers fall
+/// back to converting the visible content.
+pub fn preserved_parts_from_message(message: &Message) -> Option<Vec<Part>> {
+    let details = message.reasoning_details.as_ref()?;
+    for detail in details {
+        let Some(text) = detail.as_str() else {
+            continue;
+        };
+        let Some(payload) = text.strip_prefix(GEMINI_PRESERVED_PARTS_PREFIX) else {
+            continue;
+        };
+        if let Ok(parts) = serde_json::from_str::<Vec<Part>>(payload) {
+            return Some(parts);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -125,5 +151,34 @@ mod tests {
                 "[File input not directly supported: attached file]".to_string(),
             ]
         );
+    }
+    fn message_with_details(details: Vec<serde_json::Value>) -> Message {
+        Message {
+            reasoning_details: Some(details),
+            ..Message::assistant("working".to_string())
+        }
+    }
+
+    #[test]
+    fn preserved_parts_round_trip_through_details() {
+        let parts = vec![Part::Text { text: "kept".to_string(), thought_signature: None }];
+        let serialized = serde_json::to_string(&parts).unwrap_or_default();
+        let message = message_with_details(vec![serde_json::json!(format!(
+            "{GEMINI_PRESERVED_PARTS_PREFIX}{serialized}"
+        ))]);
+        assert_eq!(
+            serde_json::to_value(preserved_parts_from_message(&message)).unwrap_or_default(),
+            serde_json::to_value(&parts).unwrap_or_default()
+        );
+    }
+
+    #[test]
+    fn preserved_parts_skip_unrelated_and_malformed_details() {
+        let message = message_with_details(vec![
+            serde_json::json!("ordinary reasoning"),
+            serde_json::json!(format!("{GEMINI_PRESERVED_PARTS_PREFIX}not json")),
+        ]);
+        assert!(preserved_parts_from_message(&message).is_none());
+        assert!(preserved_parts_from_message(&Message::assistant("x".to_string())).is_none());
     }
 }

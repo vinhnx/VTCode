@@ -18,7 +18,7 @@ pub use models::{
     Candidate, Content, FunctionDeclaration, GenerateContentRequest, GenerateContentResponse, InlineData, Part,
     ServerToolCall, ServerToolResponse, SystemInstruction, Tool, ToolConfig, UsageMetadata,
 };
-pub use parts::parts_from_message_content;
+pub use parts::{GEMINI_PRESERVED_PARTS_PREFIX, parts_from_message_content, preserved_parts_from_message};
 pub use streaming::{
     StreamingCandidate, StreamingConfig, StreamingError, StreamingMetrics, StreamingProcessor, StreamingResponse,
 };
