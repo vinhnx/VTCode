@@ -571,3 +571,29 @@ keep the generator in `vtcode-config` build or xtask with a freshness test.
 N4 — same rollback discipline as Phase 1: one function per commit, harness
 suites per step. All phases: preserve public APIs (re-exports at old paths)
 and `ThreadEvent`; behavior changes need their own tests first.
+
+## Execution log (close-out)
+
+Executed on `refactor/modularity-phase0-phase1` (Phase 0, verified Phase 3,
+Phase 1.2–1.4, gate hardening, then re-audit rounds N1–N6 and the R4 runloop
+pass). Both length gates are green (`--mode enforce` exits 0); the fast gate
+in `check-dev.sh` enforces. The model-table ledger entry was later dropped in
+favour of a per-provider split (N3) rather than the documented cap exception.
+
+Adversarial review of the branch vs `main` found no critical/high defects and
+four confirmed fixes, all applied and committed: prompt-layers cache stamp now
+includes the `--system-prompt-file` override path; retry message wording
+restored after a rename leaked into string literals; interaction-loop locals
+initialization order restored to `main`'s.
+
+Known pre-existing failures on `main`, untouched by this branch (zero branch
+diff): Zen gate sites in `model_catalog.rs`, `difflib.rs`, `tempfile.rs`, and
+markdown-lint findings in six files. Hawk reports 8,171 advisory findings
+(no deny gate); visibility tightening stays crate-by-crate and
+publish-verified, never a sweep.
+
+Residual risks: GPUI snapshot suites were not executed (render equivalence
+rests on normalized body/order diffs plus the suites that did run); a missing
+`--system-prompt-file` path still falls back silently to SYSTEM.md layers
+(maintainer decision needed); transport-twin unification deferred because
+`vtcode-acp` is published and its test-support constructor is `cfg(test)`-private.
