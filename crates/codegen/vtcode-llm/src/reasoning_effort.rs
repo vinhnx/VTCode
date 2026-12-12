@@ -399,19 +399,19 @@ mod tests {
         }
 
         // No fixed effort ever downgrades into persistent mode.
-        assert_eq!(
+        assert!(
             ReasoningEffortMapper::map(ReasoningEffortLevel::Max, &["persistent"], true)
                 .unwrap_err()
                 .downcast_ref::<ReasoningEffortUnsupported>()
                 .is_some(),
-            true
+            "Max must not downgrade into persistent mode"
         );
-        assert_eq!(
+        assert!(
             ReasoningEffortMapper::map(ReasoningEffortLevel::Persistent, &["low", "high"], true)
                 .unwrap_err()
                 .downcast_ref::<ReasoningEffortUnsupported>()
                 .is_some(),
-            true
+            "Persistent must not downgrade into a fixed effort"
         );
     }
 
