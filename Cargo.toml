@@ -116,7 +116,11 @@ tower-http = { version = "0.7", features = ["cors"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 rig = { package = "rig-core", version = "0.40", default-features = false, features = ["reqwest", "rustls"] }
 portable-pty = "0.9.0"
-rmcp = "3.9.0"
+# default-features off (2026-12-12): rmcp defaults are base64+chrono+macros+server, but only
+# vtcode-webmcp needs server/macros and vtcode-mcp needs only client transports; every consumer
+# declares its real features. The dependency count is unchanged — what drops is compiled code
+# in isolated/published consumer graphs (see dependency-bloat-audit.md).
+rmcp = { version = "3.9.0", default-features = false }
 
 
 # Internal workspace crates

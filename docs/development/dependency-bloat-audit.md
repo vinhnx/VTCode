@@ -178,6 +178,69 @@ re-unification, gpui-fork desktop duplicates, transitive duplicate groups.
 The agent-client-protocol 5.x migration listed as deferred in November has
 since landed (5.5.1 in lock); remaining smol/`blocking` slice unchanged.
 
+## Re-audit (2026-12-12): volume, not count
+
+Trigger: Dmitrii Aleksandrov, ["The More Dependencies, the
+Better"](https://home.expurple.me/posts/the-more-dependencies-the-better/)
+(2026-12-10). Thesis: the number of distinct packages and the depth of the
+tree are the wrong bloat/supply-chain metrics. The bloat metric is total
+compiled code volume (lines/bytes actually built into the artifact); the
+supply-chain metric is the number of distinct maintainers actually trusted.
+Small optional-feature crates are how Rust avoids compiling unneeded code —
+a larger crate count with trimmed features can be strictly less code than
+one monolith with everything on.
+
+Re-measured baseline (same unique-node method throughout: `cargo tree -e
+normal --prefix none | sort -u`): lockfile 1,308 packages / 1,114 unique
+names / 137 duplicate-name groups (194 extra packages, overwhelmingly
+transitive upstream pins plus Windows-only `windows-*` families that never
+compile on macOS). Duplicate groups we own were already centralized in the
+November round; the remaining ones are upstream-bound (DEFERRED above).
+
+### Applied: `rmcp` defaults off
+
+Workspace `rmcp` was the plain string `"3.9.0"` (resolves to 3.13.0 in the
+lock), so every consumer inherited default features
+`base64 + chrono + macros + server` whether it used them or not. Measured
+consumer reality: `vtcode-webmcp` enables `server + macros +
+transport-streamable-http-server + transport-io` explicitly (its
+`#[tool_router]`/`#[tool_handler]` in `remote_mcp/mod.rs` are the only macro uses in the workspace);
+`vtcode-mcp` enables only client + child-process/streamable-http-client
+transports; `vtcode-utility-tool-specs` uses only `rmcp::model::Tool`,
+and `model` is unconditional in rmcp's `lib.rs`. The workspace entry is now
+`rmcp = { version = "3.9.0", default-features = false }` with a comment in
+root `Cargo.toml`; no consumer manifest changed.
+
+| Graph (isolated) | Before | After |
+| --- | --- | --- |
+| `vtcode-mcp` closure | 375 | 362 (−13: server/macros-only edges leave) |
+| `vtcode-utility-tool-specs` + `mcp` | 239 | 224 (−15; `pastey`/`rmcp-macros` gone) |
+| `vtcode-webmcp` closure | 299 | 299 (unchanged — declares server/macros itself) |
+| `vtcode` CLI binary closure | 837 | 837 (unchanged — webmcp still enables server in the union; honest no-op for the shipped binary) |
+
+Lockfile effect: two dependency edges removed (`rmcp → chrono`,
+`schemars → chrono` for the instance rmcp enabled), zero packages removed.
+The win is per-crate/published-consumer volume and compile time, not
+shipped-binary bytes — the shipped binary already linked the server code
+for webmcp. Gates: isolated `cargo check --locked` (default and
+`--all-features`) pass for all three consumers; clippy `--all-targets
+--all-features` clean; nextest 181 passed / 1 skipped across the three
+crates; `cargo publish --dry-run --allow-dirty` passes for all three
+packages (needs `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` because
+the internal `vtcode-commons` 0.189.2 requirement trips the min-publish-age
+policy — pre-existing, unrelated to this change). Root `vtcode` publish
+dry-run currently fails on pre-existing dirty `vtcode-ui` edits from
+another session (`vtcode_ui::tui::queue` unresolved in the packaged
+verification build); in-tree `cargo check -p vtcode` passes.
+
+### Probed and rejected this round
+
+| Candidate | Verdict |
+| --- | --- |
+| `arboard` `default-features = false` (drop `image-data`) | REJECT. `vtcode-ui` clipboard paste calls `Clipboard::get_image()` (`session/clipboard_image.rs:340`), which is gated by `image-data`. Trimming would break a product path for zero shipped saving (`image` is already a direct dep of the same crates). |
+| Feature-gate `vtcode-commons` `http`/`tokens` (drop `reqwest`/`tiktoken` for minimal consumers) | REJECT for now. `http`, `http_body`, and `tokens` are used by core, llm, config, auth, a2a, mcp, and the root binary; every consumer would enable the features, so unification makes the shipped saving exactly zero while churning every manifest. Revisit only if a genuinely HTTP-free consumer of commons appears. |
+| `axum` defaults (`form`, `query`, `matched-path`, `original-uri`, `tower-log`) off | DEFER. No consumer declares its real axum subset yet (`vtcode-auth` relies on defaults, including the `Query` extractor at `oauth_server.rs:510`, and needs `http1`/`tokio` for `axum::serve`); trimming is per-consumer archaeology across six manifests for code the shipped binary already dead-strips. Revisit if the axum surface grows. |
+
 ## Ongoing policy
 
 - Cargo's built-in `unused_dependencies` manifest lint is the sole unused-dependency check. It is
@@ -192,10 +255,15 @@ since landed (5.5.1 in lock); remaining smol/`blocking` slice unchanged.
   crate — workspace-wide builds mask missing features via unification (observed twice in this
   audit: `tokio::join!` needed an explicit `macros` edge; vtcode-safety needed `process`).
 - Supply-chain policy (grounded in Kerkour, ["Securing Rust's supply chain with an extended
-  standard library"](https://kerkour.com/rust-supply-chain-security-stdx), 2026-11-11): minimize
-  direct dependencies and prefer std where it is equivalent (e.g. root `main.rs` already uses
-  `std::thread::available_parallelism()`); verify a crate's exact name/source against typosquatting
-  before adding it. Git sources are fail-closed in `deny.toml` (`unknown-git = "deny"`) so an
-  unreviewed URL cannot enter the graph silently. The registry's published bytes can diverge from
-  the source repo, so `cargo-vet` provenance + committed `Cargo.lock` + `--locked` are the integrity
-  boundary; the shipped agent carries the same rule in `RUNTIME_GUIDANCE_SECTION`.
+  standard library"](https://kerkour.com/rust-supply-chain-security-stdx), 2026-11-11, and
+  Aleksandrov, ["The More Dependencies, the Better"](https://home.expurple.me/posts/the-more-dependencies-the-better/),
+  2026-12-10): the metrics are compiled code volume and distinct trusted maintainers, not crate
+  count — prefer std where it is equivalent (e.g. root `main.rs` already uses
+  `std::thread::available_parallelism()`), prefer small optional-feature crates over hand-rolling
+  a monolith, and keep workspace entries `default-features = false` with consumers declaring their
+  real feature subsets (the `tokio` and `rmcp` entries are the model); verify a crate's exact
+  name/source against typosquatting before adding it. Git sources are fail-closed in `deny.toml`
+  (`unknown-git = "deny"`) so an unreviewed URL cannot enter the graph silently. The registry's
+  published bytes can diverge from the source repo, so `cargo-vet` provenance + committed
+  `Cargo.lock` + `--locked` are the integrity boundary; the shipped agent carries the same rule
+  in `RUNTIME_GUIDANCE_SECTION`.
