@@ -239,7 +239,7 @@ fn suggested_model_preserves_a_recorded_route() {
         );
         assert_eq!(
             suggested_model(workspace, &config, Provider::OpenAI, false),
-            "gpt-6.2-astra",
+            "gpt-6.3-astra",
             "a different provider still gets its own flagship suggestion"
         );
     });

@@ -225,6 +225,86 @@ fn gpt6_astra_request() -> provider::LLMRequest {
     request
 }
 
+fn gpt63_astra_request() -> provider::LLMRequest {
+    let mut request = request();
+    request.model = models::openai::GPT_6_3_ASTRA.to_string();
+    request
+}
+
+fn persistent_context() -> ResponsesRequestContext<'static> {
+    let mut ctx = base_context(None);
+    ctx.supported_reasoning_efforts = &["low", "medium", "high", "xhigh", "max", "persistent"];
+    ctx
+}
+
+#[test]
+fn gpt63_astra_defaults_to_high_reasoning_effort() {
+    let payload = build_responses_request(&gpt63_astra_request(), &base_context(None))
+        .expect("gpt-6.3-astra responses request should build");
+
+    assert_eq!(payload.pointer("/reasoning/effort").and_then(Value::as_str), Some("high"));
+}
+
+#[test]
+fn gpt63_astra_persistent_uses_experimental_deadline_and_clock_tool() {
+    let mut request = gpt63_astra_request();
+    request.reasoning_effort = Some(vtcode_config::types::ReasoningEffortLevel::Persistent);
+
+    let payload = build_responses_request(&request, &persistent_context()).expect("persistent request should build");
+
+    assert_eq!(
+        payload
+            .pointer("/reasoning/experimental/persistent/deadline")
+            .and_then(Value::as_str),
+        Some("24h")
+    );
+    assert!(payload.pointer("/reasoning/effort").is_none(), "persistent must omit fixed effort");
+    assert!(payload.pointer("/reasoning/summary").is_none(), "persistent must omit effort summary");
+    assert_eq!(payload.get("tools").and_then(Value::as_array), Some(&vec![json!({ "type": "clock" })]));
+}
+
+#[test]
+fn gpt63_astra_persistent_appends_clock_tool_once() {
+    let mut request = gpt63_astra_request();
+    request.reasoning_effort = Some(vtcode_config::types::ReasoningEffortLevel::Persistent);
+    request.tools = Some(std::sync::Arc::new(vec![provider::ToolDefinition::function(
+        "lookup".to_owned(),
+        "Look up a value".to_owned(),
+        json!({ "type": "object", "properties": {} }),
+    )]));
+
+    let mut ctx = persistent_context();
+    ctx.supports_tools = true;
+    let payload = build_responses_request(&request, &ctx).expect("persistent request should build");
+
+    let tools = payload.get("tools").and_then(Value::as_array).expect("tools array");
+    assert_eq!(
+        tools
+            .iter()
+            .filter(|tool| tool.get("type").and_then(Value::as_str) == Some("clock"))
+            .count(),
+        1
+    );
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool.get("name").and_then(Value::as_str) == Some("lookup"))
+    );
+}
+
+#[test]
+fn persistent_reasoning_fails_closed_on_unsupported_models() {
+    for model in [models::openai::GPT_6_2_ASTRA, models::openai::GPT_6_1_SOL] {
+        let mut request = request();
+        request.model = model.to_string();
+        request.reasoning_effort = Some(vtcode_config::types::ReasoningEffortLevel::Persistent);
+
+        let error = build_responses_request(&request, &persistent_context())
+            .expect_err("persistent must be rejected off the supported list");
+        assert!(error.to_string().contains("not supported by model"), "unexpected error for {model}: {error}");
+    }
+}
+
 #[test]
 fn gpt6_astra_defaults_to_high_reasoning_effort() {
     let payload = build_responses_request(&gpt6_astra_request(), &base_context(None))

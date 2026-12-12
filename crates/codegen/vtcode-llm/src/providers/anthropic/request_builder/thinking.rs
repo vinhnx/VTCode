@@ -287,7 +287,10 @@ pub(crate) fn build_thinking_config(
             env_budget
         } else if let Some(effort) = request.reasoning_effort {
             match effort {
-                ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => 0,
+                // Persistent reasoning has no Anthropic wire form; the
+                // effort mapper omits it on this route, and a direct request
+                // carrying it degrades to no thinking budget here.
+                ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown | ReasoningEffortLevel::Persistent => 0,
                 ReasoningEffortLevel::Minimal => 1024,
                 ReasoningEffortLevel::Low => 4096,
                 ReasoningEffortLevel::Medium => 8192,
@@ -307,6 +310,9 @@ pub(crate) fn build_thinking_config(
             return Ok((None, None));
         }
 
+        if effort.is_persistent() {
+            return Ok((None, None));
+        }
         if let Some(payload) =
             RigProviderCapabilities::new(Provider::Anthropic, &request.model).reasoning_parameters(effort)?
         {

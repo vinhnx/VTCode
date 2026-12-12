@@ -311,6 +311,7 @@ fn reasoning_effort_name(level: ReasoningEffortLevel) -> &'static str {
         ReasoningEffortLevel::High => "High",
         ReasoningEffortLevel::XHigh => "Extra High",
         ReasoningEffortLevel::Max => "Max",
+        ReasoningEffortLevel::Persistent => "Persistent",
     }
 }
 
@@ -324,12 +325,18 @@ pub(crate) fn session_config_options(
     current_model: &str,
     model_options: Vec<acp::SessionConfigSelectOption>,
 ) -> Vec<acp::SessionConfigOption> {
+    // Persistent reasoning is a per-model mode, not a universal level: only
+    // advertise it when the session's provider/model pair supports it.
+    let persistent_supported = {
+        use std::str::FromStr;
+        use vtcode_config::models::{Provider, ProviderModelSupport};
+        Provider::from_str(current_provider).is_ok_and(|provider| provider.supports_persistent_reasoning(current_model))
+    };
     let thought_level_options = ReasoningEffortLevel::allowed_values()
         .iter()
-        .filter_map(|value| {
-            ReasoningEffortLevel::parse(value)
-                .map(|level| acp::SessionConfigSelectOption::new(level.as_str(), reasoning_effort_name(level)))
-        })
+        .filter_map(|value| ReasoningEffortLevel::parse(value))
+        .filter(|level| !level.is_persistent() || persistent_supported)
+        .map(|level| acp::SessionConfigSelectOption::new(level.as_str(), reasoning_effort_name(level)))
         .collect::<Vec<_>>();
     let current_primary_agent = primary_agents
         .resolve_id(current_primary_agent)

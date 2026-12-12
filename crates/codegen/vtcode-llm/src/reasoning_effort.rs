@@ -194,7 +194,7 @@ mod tests {
             (
                 Box::new(OpenAIProvider::new("offline-fixture".into())),
                 models::openai::DEFAULT_MODEL,
-                &["low", "medium", "high", "xhigh", "max"],
+                &["low", "medium", "high", "xhigh", "max", "persistent"],
             ),
             (
                 Box::new(AnthropicProvider::new("offline-fixture".into())),
@@ -356,6 +356,63 @@ mod tests {
             ReasoningEffortLevel::High
         );
         assert!(ReasoningEffortMapper::map(ReasoningEffortLevel::Unknown, &["high"], true).is_err());
+    }
+
+    #[test]
+    fn persistent_mode_resolves_only_on_advertised_native_models() {
+        use crate::providers::OpenAIProvider;
+        use vtcode_config::constants::models;
+        let provider = OpenAIProvider::new("offline-fixture".into());
+
+        assert_eq!(
+            provider.supported_reasoning_efforts(models::openai::GPT_6_3_ASTRA),
+            ["low", "medium", "high", "xhigh", "max", "persistent"]
+        );
+        let mapping = ReasoningEffortMapper::resolve(
+            &provider,
+            models::openai::GPT_6_3_ASTRA,
+            ReasoningEffortLevel::Persistent,
+            false,
+        )
+        .expect("gpt-6.3-astra advertises persistent reasoning");
+        assert_eq!(mapping.effective, ReasoningEffortLevel::Persistent);
+        assert!(!mapping.degraded());
+
+        for model in [
+            models::openai::GPT_6_2_ASTRA,
+            models::openai::GPT_6_ASTRA,
+            "gpt-unknown",
+        ] {
+            assert!(
+                ReasoningEffortMapper::resolve(&provider, model, ReasoningEffortLevel::Persistent, false).is_err(),
+                "persistent must fail closed for {model}"
+            );
+            assert!(
+                ReasoningEffortMapper::resolve(&provider, model, ReasoningEffortLevel::Persistent, true).is_err(),
+                "persistent must never downgrade to a fixed effort for {model}"
+            );
+            assert_eq!(
+                ReasoningEffortMapper::resolve_or_omit(&provider, model, ReasoningEffortLevel::Persistent, true),
+                None,
+                "session-persistent persistent effort should be omitted for {model}"
+            );
+        }
+
+        // No fixed effort ever downgrades into persistent mode.
+        assert_eq!(
+            ReasoningEffortMapper::map(ReasoningEffortLevel::Max, &["persistent"], true)
+                .unwrap_err()
+                .downcast_ref::<ReasoningEffortUnsupported>()
+                .is_some(),
+            true
+        );
+        assert_eq!(
+            ReasoningEffortMapper::map(ReasoningEffortLevel::Persistent, &["low", "high"], true)
+                .unwrap_err()
+                .downcast_ref::<ReasoningEffortUnsupported>()
+                .is_some(),
+            true
+        );
     }
 
     #[test]

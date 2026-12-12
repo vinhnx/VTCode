@@ -43,6 +43,15 @@ pub trait ProviderModelSupport: AsRef<str> {
         }
     }
 
+    /// Determine if the provider/model supports persistent reasoning mode
+    /// (OpenAI `reasoning.experimental.persistent`, 24h deadline). Persistent
+    /// is mutually exclusive with a fixed reasoning effort, so only models
+    /// that explicitly advertise it may enter that mode.
+    fn supports_persistent_reasoning(&self, model: &str) -> bool {
+        let _ = model;
+        false
+    }
+
     /// Determine if the provider supports the `service_tier` request parameter.
     fn supports_service_tier(&self, model: &str) -> bool;
 
@@ -123,6 +132,13 @@ impl ProviderModelSupport for Provider {
             Provider::NVIDIA => models::nvidia::REASONING_MODELS.contains(&model),
             Provider::MergeGateway => models::merge_gateway::route_supports_reasoning(model),
         }
+    }
+
+    fn supports_persistent_reasoning(&self, model: &str) -> bool {
+        // Native OpenAI only: gateway and OpenRouter routes for a persistent-
+        // capable model do not advertise the mode until their endpoints
+        // confirm the experimental payload plus hosted `clock` tool.
+        *self == Provider::OpenAI && crate::constants::models::openai::supports_persistent_reasoning(model)
     }
 
     fn supports_service_tier(&self, model: &str) -> bool {

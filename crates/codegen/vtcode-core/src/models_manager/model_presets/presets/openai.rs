@@ -25,6 +25,27 @@ fn openai_reasoning_efforts(include_none: bool, include_xhigh: bool, include_max
 pub(crate) fn openai_presets() -> Vec<ModelPreset> {
     vec![
         ModelPreset {
+            id: "gpt-6.3-astra".to_string(),
+            model: "gpt-6.3-astra".to_string(),
+            display_name: "GPT-6.3 Astra".to_string(),
+            description: "Flagship model for hardest coding, visual design, and professional work, with persistent reasoning up to a 24h deadline".to_string(),
+            provider: Provider::OpenAI,
+            default_reasoning_effort: ReasoningEffortLevel::High,
+            supported_reasoning_efforts: {
+                let mut efforts = openai_reasoning_efforts(false, true, true);
+                efforts.push(reasoning_preset(
+                    ReasoningEffortLevel::Persistent,
+                    "Persistent (24h deadline, GPT-6.3 Astra only)",
+                ));
+                efforts
+            },
+            is_default: false,
+            upgrade: None,
+            show_in_picker: true,
+            supported_in_api: true,
+            context_window: Some(1_050_000),
+        },
+        ModelPreset {
             id: "gpt-6.2-astra".to_string(),
             model: "gpt-6.2-astra".to_string(),
             display_name: "GPT-6.2 Astra".to_string(),

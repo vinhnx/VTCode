@@ -275,6 +275,15 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - Deprecated models (gpt-5, gpt-5-mini, gpt-5-nano, o3, o4-mini, gpt-5-codex, gpt-5.1-codex, gpt-5.1, gpt-5.3-codex,
   gpt-5.4-nano, gpt-4o, gpt-4o-mini, gpt-4.1, gpt-4.1-mini, etc.) are removed from the
   model picker but retained in routing constants for backward compatibility with existing configs.
+- **GPT-6.3 Astra (`gpt-6.3-astra`):** flagship OpenAI model for hardest coding, visual design, and professional work
+  (1,050,000 context, 128k max output, reasoning `low`/`medium`/`high` (default)/`xhigh`/`max` plus `persistent`;
+  $8 input / $40 output per 1M). Native audio and video understanding inputs. Supports Fast mode; does not support Pro
+  mode or Ultrafast mode. **Persistent reasoning:** set `agent.reasoning_effort = "persistent"` (or pick Persistent in
+  `/model`) to send `reasoning.experimental.persistent.deadline = "24h"` with the hosted `clock` tool and no fixed
+  effort — the model manages its own time toward the deadline across tool calls. Persistent is advertised only on
+  native `gpt-6.3-astra`; every other model and route (including Merge Gateway and OpenRouter) omits or rejects it.
+  Same Responses API route, GPT-6 prompt contract, explicit cache breakpoints, and `30m` cache TTL as 6.2 Astra;
+  sampling and logprobs unsupported.
 - **GPT-6.2 Astra (`gpt-6.2-astra`):** most capable OpenAI model for hardest end-to-end work (1,050,000 context, 128k max
   output, reasoning `low`/`medium` (default)/`high`/`xhigh`/`max` — `none`/`minimal` unsupported;
   $8 input / $40 output per 1M). Same Responses API route, GPT-6 prompt contract, explicit cache

@@ -494,6 +494,9 @@ fn build_generation_config(provider: &GeminiProvider, request: &LLMRequest) -> G
         // accepted one (high for medium/xhigh, low for minimal).
         let supported = GeminiProvider::supported_thinking_levels(&request.model);
         let thinking_level = match effort {
+            // Persistent reasoning is native-OpenAI only; Gemini omits the
+            // thinking config instead of guessing a level for it.
+            ReasoningEffortLevel::Persistent => None,
             ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => Some("low"),
             ReasoningEffortLevel::Minimal => {
                 if supported.contains(&"minimal") {

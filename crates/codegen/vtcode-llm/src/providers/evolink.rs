@@ -35,7 +35,7 @@ fn evolink_reasoning(message: &Value, choice: &Value) -> Option<String> {
 
 fn reasoning_effort_value(effort: ReasoningEffortLevel) -> Option<&'static str> {
     match effort {
-        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => None,
+        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown | ReasoningEffortLevel::Persistent => None,
         ReasoningEffortLevel::Minimal | ReasoningEffortLevel::Low => Some("low"),
         ReasoningEffortLevel::Medium => Some("medium"),
         ReasoningEffortLevel::High | ReasoningEffortLevel::XHigh | ReasoningEffortLevel::Max => Some("high"),

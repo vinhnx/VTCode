@@ -47,8 +47,33 @@ impl RigProviderCapabilities {
             crate::reasoning_effort::ReasoningEffortMapper::map(effort, supported, false).map_err(|error| {
                 crate::provider::LLMError::InvalidRequest { message: error.to_string(), metadata: None }
             })?;
+        // Persistent reasoning is not an effort value: only the native
+        // OpenAI Responses envelope carries it, as the experimental payload
+        // with no `effort` field. Every other provider rejects it here even
+        // if a route somehow advertised the level.
+        if effort.is_persistent() && self.provider != Provider::OpenAI {
+            return Err(crate::provider::LLMError::InvalidRequest {
+                message: format!(
+                    "Persistent reasoning mode is only supported by native OpenAI models that advertise it, not by {} / {}",
+                    self.provider, self.model
+                ),
+                metadata: None,
+            });
+        }
         let payload = match self.provider {
-            Provider::OpenAI => Some(json!({ "effort": effort.as_str() })),
+            Provider::OpenAI => {
+                if effort.is_persistent() {
+                    Some(json!({
+                        "experimental": {
+                            "persistent": {
+                                "deadline": vtcode_config::constants::models::openai::PERSISTENT_REASONING_DEADLINE
+                            }
+                        }
+                    }))
+                } else {
+                    Some(json!({ "effort": effort.as_str() }))
+                }
+            }
             Provider::Gemini => {
                 let budget = match effort {
                     ReasoningEffortLevel::Minimal => 16,
@@ -111,6 +136,30 @@ mod tests {
                     .expect("catalog-supported effort");
                 assert_eq!(payload[key], effort.as_str());
             }
+        }
+    }
+
+    #[test]
+    fn rig_serialization_persistent_is_native_openai_only() {
+        let payload = RigProviderCapabilities::new(Provider::OpenAI, "gpt-6.3-astra")
+            .reasoning_parameters(ReasoningEffortLevel::Persistent)
+            .expect("native persistent serialization should not fail")
+            .expect("persistent payload");
+        assert_eq!(payload.pointer("/experimental/persistent/deadline").and_then(Value::as_str), Some("24h"));
+        assert!(payload.get("effort").is_none(), "persistent must not serialize as an effort");
+
+        for provider in [
+            Provider::Anthropic,
+            Provider::Gemini,
+            Provider::MergeGateway,
+            Provider::OpenRouter,
+        ] {
+            let result = RigProviderCapabilities::new(provider, "gpt-6.3-astra")
+                .reasoning_parameters_for_supported_efforts(
+                    ReasoningEffortLevel::Persistent,
+                    &["low", "medium", "high", "persistent"],
+                );
+            assert!(result.is_err(), "persistent must fail closed for {provider}");
         }
     }
 

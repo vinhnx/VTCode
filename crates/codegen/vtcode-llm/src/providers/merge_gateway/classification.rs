@@ -178,9 +178,13 @@ pub(crate) fn merge_reasoning_control_for_model(model: &str) -> Option<MergeReas
 /// value) is never forwarded, so neither can cause a reasoning-attributed
 /// gateway rejection.
 pub(crate) fn is_active_reasoning_effort(effort: vtcode_config::types::ReasoningEffortLevel) -> bool {
+    // Persistent reasoning is native-OpenAI only; gateway routes never treat
+    // it as an active effort (the mapper omits it for gateway catalogs).
     !matches!(
         effort,
-        vtcode_config::types::ReasoningEffortLevel::None | vtcode_config::types::ReasoningEffortLevel::Unknown
+        vtcode_config::types::ReasoningEffortLevel::None
+            | vtcode_config::types::ReasoningEffortLevel::Unknown
+            | vtcode_config::types::ReasoningEffortLevel::Persistent
     )
 }
 
@@ -188,7 +192,9 @@ pub(crate) fn is_active_reasoning_effort(effort: vtcode_config::types::Reasoning
 /// mirroring the Anthropic budget mapping.
 fn merge_thinking_budget(effort: vtcode_config::types::ReasoningEffortLevel) -> Option<u32> {
     match effort {
-        vtcode_config::types::ReasoningEffortLevel::None | vtcode_config::types::ReasoningEffortLevel::Unknown => None,
+        vtcode_config::types::ReasoningEffortLevel::None
+        | vtcode_config::types::ReasoningEffortLevel::Unknown
+        | vtcode_config::types::ReasoningEffortLevel::Persistent => None,
         vtcode_config::types::ReasoningEffortLevel::Minimal => Some(1024),
         vtcode_config::types::ReasoningEffortLevel::Low => Some(4096),
         vtcode_config::types::ReasoningEffortLevel::Medium => Some(8192),

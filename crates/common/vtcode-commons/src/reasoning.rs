@@ -17,10 +17,17 @@ pub mod constants {
     pub const HIGH: &str = "high";
     pub const XHIGH: &str = "xhigh";
     pub const MAX: &str = "max";
-    /// Every value [`super::ReasoningEffortLevel::parse`] accepts, in
-    /// ascending order. This is the single source list: tool schemas that
-    /// accept a reasoning effort override use it verbatim.
-    pub const PARSEABLE_LEVELS: &[&str] = &[NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX];
+    /// Persistent reasoning mode (OpenAI `reasoning.experimental.persistent`):
+    /// the model manages its own time toward a 24h deadline instead of using a
+    /// fixed effort. Not an ordered effort level; only models that advertise
+    /// `persistent` in their supported efforts may use it.
+    pub const PERSISTENT: &str = "persistent";
+    /// Every value [`super::ReasoningEffortLevel::parse`] accepts. Ordered
+    /// effort levels come first in ascending order; `persistent` trails the
+    /// list because it is a mode, not a rung on the effort ladder. This is
+    /// the single source list: tool schemas that accept a reasoning effort
+    /// override use it verbatim.
+    pub const PARSEABLE_LEVELS: &[&str] = &[NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX, PERSISTENT];
     /// Effort levels offered for configuration and selection: every
     /// [`PARSEABLE_LEVELS`] entry except the leading `none`, which means
     /// "send no reasoning configuration" rather than an effort level.
@@ -62,6 +69,11 @@ pub enum ReasoningEffortLevel {
     /// Maximum reasoning effort - for GPT-5.6/6-Astra, Claude adaptive,
     /// DeepSeek-V4, Kimi-K3, and GLM-5.x; aliased elsewhere
     Max,
+    /// Persistent reasoning mode - the provider lets the model manage its
+    /// own time toward a deadline (OpenAI GPT-6.3 Astra, 24h) instead of a
+    /// fixed effort. Mutually exclusive with every ordered effort level and
+    /// never a downgrade target or source.
+    Persistent,
     /// Forward-compatible catch-all for unrecognized effort level values
     Unknown,
 }
@@ -77,6 +89,7 @@ impl ReasoningEffortLevel {
             Self::High => constants::HIGH,
             Self::XHigh => constants::XHIGH,
             Self::Max => constants::MAX,
+            Self::Persistent => constants::PERSISTENT,
             Self::Unknown => "unknown",
         }
     }
@@ -98,9 +111,18 @@ impl ReasoningEffortLevel {
             Some(Self::XHigh)
         } else if normalized.eq_ignore_ascii_case(constants::MAX) {
             Some(Self::Max)
+        } else if normalized.eq_ignore_ascii_case(constants::PERSISTENT) {
+            Some(Self::Persistent)
         } else {
             None
         }
+    }
+
+    /// Whether this is the persistent reasoning mode rather than an ordered
+    /// effort level. Persistent is mutually exclusive with fixed efforts.
+    #[must_use]
+    pub const fn is_persistent(self) -> bool {
+        matches!(self, Self::Persistent)
     }
 
     /// Enumerate the allowed configuration values for validation and messaging
@@ -144,10 +166,10 @@ mod tests {
     /// compile here until it is added to the level lists.
     fn named_levels() -> Vec<ReasoningEffortLevel> {
         use ReasoningEffortLevel::*;
-        let levels = vec![None, Minimal, Low, Medium, High, XHigh, Max];
+        let levels = vec![None, Minimal, Low, Medium, High, XHigh, Max, Persistent];
         for level in &levels {
             match level {
-                None | Minimal | Low | Medium | High | XHigh | Max | Unknown => {}
+                None | Minimal | Low | Medium | High | XHigh | Max | Persistent | Unknown => {}
             }
         }
         levels

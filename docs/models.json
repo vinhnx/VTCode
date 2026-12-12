@@ -507,6 +507,49 @@
           "max"
         ]
       },
+      "gpt-6.3-astra": {
+        "id": "gpt-6.3-astra",
+        "name": "GPT-6.3 Astra",
+        "description": "Flagship model for hardest coding, visual design, and professional work. Supports persistent reasoning (24h deadline), native audio understanding, and video understanding. Supports Fast mode; does not support Pro or Ultrafast mode.",
+        "reasoning": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1050000,
+        "output_tokens": 128000,
+        "capabilities": {
+          "caching": true,
+          "structured_output": true,
+          "thinking": true
+        },
+        "supports_sampling": false,
+        "supports_logprobs": false,
+        "prompt_cache_ttl": "30m",
+        "prompt_contract": "gpt6",
+        "cost": {
+          "input": 8e-06,
+          "output": 4e-05,
+          "cache_read": 4e-07,
+          "cache_write": 1e-05
+        },
+        "lightweight_model": "gpt-6.2-sol",
+        "reasoning_efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max",
+          "persistent"
+        ]
+      },
       "gpt-6.2-astra": {
         "id": "gpt-6.2-astra",
         "name": "GPT-6.2 Astra",
@@ -4520,6 +4563,38 @@
         },
         "is_pro": true,
         "lightweight_model": "openai/gpt-5.6-terra"
+      },
+      "openai/gpt-6.3-astra": {
+        "id": "openai/gpt-6.3-astra",
+        "name": "GPT-6.3 Astra (Merge Gateway)",
+        "description": "OpenAI GPT-6.3 Astra served through Merge Gateway's native Responses API. Persistent reasoning is native-OpenAI only and is not advertised on this route.",
+        "reasoning": true,
+        "reasoning_efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1050000,
+        "output_tokens": 128000,
+        "capabilities": {
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": false
+        },
+        "lightweight_model": "openai/gpt-6.2-sol"
       },
       "openai/gpt-6.2-astra": {
         "id": "openai/gpt-6.2-astra",

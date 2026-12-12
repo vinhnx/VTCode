@@ -347,6 +347,7 @@ impl ModelId {
                 | ModelId::MergeGatewayGoogleGemini4Carbon
                 | ModelId::MergeGatewayGoogleGemini4Neon
                 | ModelId::MergeGatewayGoogleGemini4Hydrogen
+                | ModelId::GPT63Astra
                 | ModelId::GPT62Astra
                 | ModelId::GPT62Sol
                 | ModelId::GPT6Astra
@@ -356,6 +357,7 @@ impl ModelId {
                 | ModelId::MergeGatewayOpenAIGpt56Sol
                 | ModelId::MergeGatewayOpenAIGpt56Terra
                 | ModelId::MergeGatewayOpenAIGpt56Luna
+                | ModelId::MergeGatewayOpenAIGpt63Astra
                 | ModelId::MergeGatewayOpenAIGpt62Astra
                 | ModelId::MergeGatewayOpenAIGpt62Sol
                 | ModelId::MergeGatewayOpenAIGpt6Astra
@@ -456,6 +458,7 @@ impl ModelId {
         match self {
             // Gemini generations
             // OpenAI generations
+            ModelId::GPT63Astra => "6.3",
             ModelId::GPT62Astra | ModelId::GPT62Sol => "6.2",
             ModelId::GPT6Astra | ModelId::GPT6Sol | ModelId::GPT6Luna => "6",
             ModelId::GPT61Sol | ModelId::GPT61Terra => "6.1",
@@ -564,6 +567,7 @@ impl ModelId {
             ModelId::MergeGatewayOpenAIGpt56Luna
             | ModelId::MergeGatewayOpenAIGpt56Sol
             | ModelId::MergeGatewayOpenAIGpt56Terra => "5.6",
+            ModelId::MergeGatewayOpenAIGpt63Astra => "6.3",
             ModelId::MergeGatewayOpenAIGpt62Astra | ModelId::MergeGatewayOpenAIGpt62Sol => "6.2",
             ModelId::MergeGatewayOpenAIGpt6Astra
             | ModelId::MergeGatewayOpenAIGpt6Sol

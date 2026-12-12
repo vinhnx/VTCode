@@ -10,8 +10,20 @@
 use super::history::{build_responses_item_history, uses_stable_prefix_cache};
 use super::model_policy::{
     allows_sampling_parameters, default_reasoning_effort_for_model, default_text_verbosity_for_model,
-    supports_text_verbosity,
+    supports_persistent_reasoning, supports_text_verbosity,
 };
+
+/// The only reasoning payload persistent mode sends: the experimental
+/// deadline, with no fixed `effort` field beside it.
+fn persistent_reasoning_payload() -> Value {
+    json!({
+        "experimental": {
+            "persistent": {
+                "deadline": vtcode_config::constants::models::openai::PERSISTENT_REASONING_DEADLINE
+            }
+        }
+    })
+}
 use super::{ResponsesRequestContext, trimmed_non_empty};
 use crate::error_display;
 use crate::provider;
@@ -314,6 +326,45 @@ fn build_responses_request_from_history(
         }
     }
 
+    // Persistent reasoning (OpenAI experimental, 24h deadline) replaces the
+    // fixed effort entirely: no `effort` field is sent, and the hosted
+    // `clock` tool must ride along so the model can read its deadline. Only
+    // models that advertise persistent reasoning may enter this mode; the
+    // reasoning-effort mapper gates the turn path earlier, and this builder
+    // fails closed for direct requests that bypass it.
+    let persistent_reasoning = request
+        .reasoning_effort
+        .is_some_and(vtcode_config::types::ReasoningEffortLevel::is_persistent);
+    if persistent_reasoning {
+        if !supports_persistent_reasoning(&request.model) {
+            let formatted_error = error_display::format_llm_error(
+                "OpenAI",
+                &format!(
+                    "Persistent reasoning mode is not supported by model `{}`; supported models: {}",
+                    request.model,
+                    vtcode_config::constants::models::openai::PERSISTENT_REASONING_MODELS.join(", ")
+                ),
+            );
+            return Err(provider::LLMError::InvalidRequest { message: formatted_error, metadata: None });
+        }
+        if !ctx.supports_reasoning_effort {
+            let formatted_error = error_display::format_llm_error(
+                "OpenAI",
+                "Persistent reasoning mode requires a Responses route that supports reasoning configuration",
+            );
+            return Err(provider::LLMError::InvalidRequest { message: formatted_error, metadata: None });
+        }
+        let tools = openai_request["tools"].as_array().cloned().unwrap_or_default();
+        if !tools
+            .iter()
+            .any(|tool| tool.get("type").and_then(Value::as_str) == Some("clock"))
+        {
+            let mut tools = tools;
+            tools.push(json!({ "type": "clock" }));
+            openai_request["tools"] = Value::Array(tools);
+        }
+    }
+
     if ctx.supports_reasoning_effort {
         if let Some(effort) = request.reasoning_effort {
             // The typed adapter validates native catalog models. A custom
@@ -324,11 +375,15 @@ fn build_responses_request_from_history(
             let payload = if ctx.is_responses_api_model {
                 RigProviderCapabilities::new(ModelProvider::OpenAI, &request.model)
                     .reasoning_parameters_for_supported_efforts(effort, ctx.supported_reasoning_efforts)?
+            } else if effort.is_persistent() {
+                Some(persistent_reasoning_payload())
             } else {
                 Some(json!({ "effort": effort.as_str() }))
             };
             if let Some(payload) = payload {
                 openai_request["reasoning"] = payload;
+            } else if effort.is_persistent() {
+                openai_request["reasoning"] = persistent_reasoning_payload();
             } else {
                 openai_request["reasoning"] = json!({ "effort": effort.as_str() });
             }
@@ -339,8 +394,11 @@ fn build_responses_request_from_history(
         }
     }
 
-    // Enable reasoning summaries if supported (OpenAI GPT-5 only)
+    // Enable reasoning summaries if supported (OpenAI GPT-5 only). Persistent
+    // reasoning payloads carry only the experimental deadline; summary and
+    // context fields belong to fixed-effort reasoning.
     if ctx.supports_reasoning
+        && !persistent_reasoning
         && let Some(map) = openai_request.as_object_mut()
     {
         let reasoning_value = map.entry("reasoning".to_string()).or_insert(json!({}));

@@ -230,7 +230,8 @@ impl OllamaProvider {
                     vtcode_config::types::ReasoningEffortLevel::High => "high",
                     vtcode_config::types::ReasoningEffortLevel::XHigh
                     | vtcode_config::types::ReasoningEffortLevel::Max => "max",
-                    vtcode_config::types::ReasoningEffortLevel::Unknown => return None,
+                    vtcode_config::types::ReasoningEffortLevel::Unknown
+                    | vtcode_config::types::ReasoningEffortLevel::Persistent => return None,
                 };
                 Some(Value::String(level.to_string()))
             });

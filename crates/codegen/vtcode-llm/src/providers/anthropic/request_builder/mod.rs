@@ -453,7 +453,12 @@ fn parse_thinking_display(display: Option<&str>) -> Option<ThinkingDisplay> {
 
 fn effort_from_reasoning_for_adaptive(effort: ReasoningEffortLevel) -> &'static str {
     match effort {
-        ReasoningEffortLevel::None | ReasoningEffortLevel::Minimal | ReasoningEffortLevel::Low => reasoning::LOW,
+        ReasoningEffortLevel::None
+        | ReasoningEffortLevel::Minimal
+        | ReasoningEffortLevel::Low
+        // Persistent reasoning is native-OpenAI only; never forward its wire
+        // name as an Anthropic effort value.
+        | ReasoningEffortLevel::Persistent => reasoning::LOW,
         _ => effort.as_str(),
     }
 }

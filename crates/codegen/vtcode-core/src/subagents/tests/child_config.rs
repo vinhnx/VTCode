@@ -605,6 +605,7 @@ fn agent_schema_reasoning_effort_enum_matches_parser() {
         ReasoningEffortLevel::High,
         ReasoningEffortLevel::XHigh,
         ReasoningEffortLevel::Max,
+        ReasoningEffortLevel::Persistent,
     ];
     for level in named {
         match level {
@@ -615,6 +616,7 @@ fn agent_schema_reasoning_effort_enum_matches_parser() {
             | ReasoningEffortLevel::High
             | ReasoningEffortLevel::XHigh
             | ReasoningEffortLevel::Max
+            | ReasoningEffortLevel::Persistent
             | ReasoningEffortLevel::Unknown => {}
         }
         assert!(listed.iter().any(|value| value == level.as_str()), "{level} missing from schema enum");

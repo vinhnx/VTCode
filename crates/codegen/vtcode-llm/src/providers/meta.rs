@@ -13,7 +13,7 @@ pub struct MetaSpec;
 
 fn reasoning_effort_value(effort: ReasoningEffortLevel) -> Option<&'static str> {
     match effort {
-        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => None,
+        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown | ReasoningEffortLevel::Persistent => None,
         ReasoningEffortLevel::Minimal => Some("minimal"),
         ReasoningEffortLevel::Low => Some("low"),
         ReasoningEffortLevel::Medium => Some("medium"),

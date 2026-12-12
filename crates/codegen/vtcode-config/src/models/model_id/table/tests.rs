@@ -122,7 +122,7 @@ fn latest_flagship_selects_newest_top_tier_first_in_catalog() {
     // these alongside the DEFAULT_MODEL constants below (deliberate review).
     assert_eq!(
         ModelId::latest_flagship(Provider::OpenAI).map(|model| model.as_str().into_owned()),
-        Some(models::openai::GPT_6_2_ASTRA.to_string())
+        Some(models::openai::GPT_6_3_ASTRA.to_string())
     );
     assert_eq!(
         ModelId::latest_flagship(Provider::Anthropic).map(|model| model.as_str().into_owned()),

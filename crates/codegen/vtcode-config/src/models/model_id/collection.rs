@@ -24,6 +24,7 @@ impl ModelId {
             ModelId::Gemini4Neon,
             ModelId::Gemini4Hydrogen,
             // OpenAI models
+            ModelId::GPT63Astra,
             ModelId::GPT62Astra,
             ModelId::GPT62Sol,
             ModelId::GPT6Astra,
@@ -64,6 +65,7 @@ impl ModelId {
             ModelId::NvidiaNemotron3Nano30bA3b,
             // Merge Gateway routes
             ModelId::MergeGatewayDefaultRouting,
+            ModelId::MergeGatewayOpenAIGpt63Astra,
             ModelId::MergeGatewayOpenAIGpt62Astra,
             ModelId::MergeGatewayOpenAIGpt62Sol,
             ModelId::MergeGatewayAnthropicClaudeOpus5,

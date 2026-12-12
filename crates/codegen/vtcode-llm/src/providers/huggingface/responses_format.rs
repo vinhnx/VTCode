@@ -125,7 +125,9 @@ impl HuggingFaceProvider {
 
         if let Some(effort) = request.reasoning_effort {
             use vtcode_config::types::ReasoningEffortLevel;
-            if effort != ReasoningEffortLevel::None {
+            // Persistent reasoning is native-OpenAI only; omit it here
+            // instead of emitting `effort: "persistent"`.
+            if effort != ReasoningEffortLevel::None && !effort.is_persistent() {
                 payload["reasoning"] = json!({ "effort": effort.as_str() });
             }
         }

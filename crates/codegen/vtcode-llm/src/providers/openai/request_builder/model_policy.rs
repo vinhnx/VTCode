@@ -14,6 +14,7 @@ const MEDIUM_REASONING_EFFORT_MODELS: &[&str] = &[
 ];
 
 const HIGH_REASONING_EFFORT_MODELS: &[&str] = &[
+    openai_models::GPT_6_3_ASTRA,
     openai_models::GPT_6_2_ASTRA,
     openai_models::GPT_6_ASTRA,
     openai_models::GPT_5_6_SOL,
@@ -24,6 +25,7 @@ const HIGH_REASONING_EFFORT_MODELS: &[&str] = &[
 
 const TEXT_VERBOSITY_MODELS: &[&str] = &[
     openai_models::GPT,
+    openai_models::GPT_6_3_ASTRA,
     openai_models::GPT_6_2_ASTRA,
     openai_models::GPT_6_2_SOL,
     openai_models::GPT_6_ASTRA,
@@ -73,7 +75,8 @@ pub(super) fn is_gpt56_model(model: &str) -> bool {
 pub(super) fn is_gpt6_model(model: &str) -> bool {
     matches!(
         model,
-        openai_models::GPT_6_2_ASTRA
+        openai_models::GPT_6_3_ASTRA
+            | openai_models::GPT_6_2_ASTRA
             | openai_models::GPT_6_2_SOL
             | openai_models::GPT_6_ASTRA
             | openai_models::GPT_6_SOL
@@ -103,6 +106,13 @@ pub(super) fn default_reasoning_effort_for_model(model: &str) -> Option<Reasonin
     } else {
         None
     }
+}
+
+/// Whether this model may use OpenAI persistent reasoning. The native
+/// Responses builder enforces this list; the reasoning-effort mapper gates
+/// earlier on the catalog's advertised efforts.
+pub(super) fn supports_persistent_reasoning(model: &str) -> bool {
+    openai_models::supports_persistent_reasoning(model)
 }
 
 pub(super) fn supports_text_verbosity(model: &str) -> bool {

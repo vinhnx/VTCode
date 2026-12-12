@@ -555,7 +555,9 @@ fn effort_order(level: vtcode_core::config::types::ReasoningEffortLevel) -> Opti
         L::High => Some(3),
         L::XHigh => Some(4),
         L::Max => Some(5),
-        L::None | L::Unknown => None,
+        // Persistent is a mode, not an ordered rung: it is only ever kept
+        // verbatim (supported check above), never mapped to or from.
+        L::None | L::Unknown | L::Persistent => None,
     }
 }
 

@@ -46,6 +46,8 @@ pub enum ModelId {
     Gemini4Carbon,
 
     // OpenAI models
+    /// GPT-6.3 Astra - Flagship model for hardest coding, visual design, and professional work; supports persistent reasoning (24h deadline)
+    GPT63Astra,
     /// GPT-6.2 Astra - Most capable model for hardest end-to-end work with complex reasoning, coding, computer use, and research, with Multi-agent delegation
     GPT62Astra,
     /// GPT-6.2 Sol - Go-to model for everyday coding and agents at scale, with Multi-agent delegation
@@ -127,6 +129,8 @@ pub enum ModelId {
     // Merge Gateway routes
     /// Merge Gateway's default route selected by Merge
     MergeGatewayDefaultRouting,
+    /// OpenAI GPT-6.3 Astra through Merge Gateway
+    MergeGatewayOpenAIGpt63Astra,
     /// OpenAI GPT-6.2 Astra through Merge Gateway
     MergeGatewayOpenAIGpt62Astra,
     /// OpenAI GPT-6.2 Sol through Merge Gateway

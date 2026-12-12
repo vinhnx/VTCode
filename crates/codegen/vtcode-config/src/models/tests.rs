@@ -3,6 +3,7 @@ use crate::constants::{model_helpers, models};
 use std::str::FromStr;
 
 mod gpt62;
+mod gpt63;
 mod meta_ember;
 
 #[test]
@@ -288,7 +289,8 @@ fn test_models_for_provider() {
     assert!(nvidia_models.contains(&ModelId::NvidiaNemotron3Super120bA12b));
 
     let merge_gateway_models = ModelId::models_for_provider(Provider::MergeGateway);
-    assert_eq!(merge_gateway_models.len(), 38);
+    assert_eq!(merge_gateway_models.len(), 39);
+    assert!(merge_gateway_models.contains(&ModelId::MergeGatewayOpenAIGpt63Astra));
     assert!(merge_gateway_models.contains(&ModelId::MergeGatewayMoonshotKimiK31Pro));
     assert!(merge_gateway_models.contains(&ModelId::MergeGatewayXiaomimimoMimoV26Pro));
     assert!(merge_gateway_models.contains(&ModelId::MergeGatewayXiaomimimoMimoV26Flash));

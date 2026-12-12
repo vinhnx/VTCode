@@ -1,6 +1,7 @@
-pub const DEFAULT_MODEL: &str = "gpt-6.2-astra";
+pub const DEFAULT_MODEL: &str = "gpt-6.3-astra";
 pub const SUPPORTED_MODELS: &[&str] = &[
     GPT,
+    GPT_6_3_ASTRA,
     GPT_6_2_ASTRA,
     GPT_6_2_SOL,
     GPT_6_ASTRA,
@@ -20,6 +21,7 @@ pub const SUPPORTED_MODELS: &[&str] = &[
 /// Models that require the OpenAI Responses API
 pub const RESPONSES_API_MODELS: &[&str] = &[
     GPT,
+    GPT_6_3_ASTRA,
     GPT_6_2_ASTRA,
     GPT_6_2_SOL,
     GPT_6_ASTRA,
@@ -37,6 +39,7 @@ pub const RESPONSES_API_MODELS: &[&str] = &[
 /// Models that support the OpenAI reasoning parameter payload
 pub const REASONING_MODELS: &[&str] = &[
     GPT,
+    GPT_6_3_ASTRA,
     GPT_6_2_ASTRA,
     GPT_6_2_SOL,
     GPT_6_ASTRA,
@@ -53,6 +56,25 @@ pub const REASONING_MODELS: &[&str] = &[
 /// Models that support the native OpenAI `service_tier` request parameter.
 pub(crate) const SERVICE_TIER_MODELS: &[&str] = RESPONSES_API_MODELS;
 
+/// Models that support OpenAI persistent reasoning
+/// (`reasoning.experimental.persistent.deadline = "24h"`). Persistent mode is
+/// mutually exclusive with a fixed reasoning effort and requires the hosted
+/// `clock` tool, so it stays restricted to models that advertise it:
+/// GPT-6.3 Astra is currently the only supported model. Gateway and
+/// OpenRouter routes for this model do not advertise `persistent` and stay
+/// out of this list until their endpoints confirm support.
+pub const PERSISTENT_REASONING_MODELS: &[&str] = &[GPT_6_3_ASTRA];
+
+/// Deadline sent in the persistent reasoning payload. `"24h"` is currently
+/// the only supported value.
+pub const PERSISTENT_REASONING_DEADLINE: &str = "24h";
+
+/// Returns true when the model supports OpenAI persistent reasoning.
+#[must_use]
+pub fn supports_persistent_reasoning(model: &str) -> bool {
+    PERSISTENT_REASONING_MODELS.contains(&model)
+}
+
 /// Models that do not expose structured tool calling on the OpenAI platform
 pub const TOOL_UNAVAILABLE_MODELS: &[&str] = &[];
 
@@ -66,6 +88,7 @@ pub const STREAMING_REQUIRED_MODELS: &[&str] = &[GPT, GPT_5_6_SOL, GPT_5_6_LUNA]
 
 // Convenience constants for commonly used models
 pub const GPT: &str = "gpt";
+pub const GPT_6_3_ASTRA: &str = "gpt-6.3-astra";
 pub const GPT_6_2_ASTRA: &str = "gpt-6.2-astra";
 pub const GPT_6_2_SOL: &str = "gpt-6.2-sol";
 pub const GPT_6_ASTRA: &str = "gpt-6-astra";
@@ -349,6 +372,7 @@ mod tests {
             ("SUPPORTED_MODELS", SUPPORTED_MODELS),
             ("RESPONSES_API_MODELS", RESPONSES_API_MODELS),
             ("REASONING_MODELS", REASONING_MODELS),
+            ("PERSISTENT_REASONING_MODELS", PERSISTENT_REASONING_MODELS),
             ("STREAMING_REQUIRED_MODELS", STREAMING_REQUIRED_MODELS),
             ("HARMONY_MODELS", HARMONY_MODELS),
         ] {
@@ -365,6 +389,7 @@ mod tests {
         for (list_name, list) in [
             ("RESPONSES_API_MODELS", RESPONSES_API_MODELS),
             ("REASONING_MODELS", REASONING_MODELS),
+            ("PERSISTENT_REASONING_MODELS", PERSISTENT_REASONING_MODELS),
             ("STREAMING_REQUIRED_MODELS", STREAMING_REQUIRED_MODELS),
             ("HARMONY_MODELS", HARMONY_MODELS),
         ] {

@@ -14,6 +14,12 @@ model_id_table! {
         provider: table_provider_openai,
         parse: parse_table_openai,
     },
+    GPT63Astra {
+        provider: OpenAI,
+        id: models::openai::GPT_6_3_ASTRA,
+        display: "GPT-6.3 Astra",
+        description: "Flagship model for hardest coding, visual design, and professional work, with persistent reasoning",
+    },
     GPT62Astra {
         provider: OpenAI,
         id: models::openai::GPT_6_2_ASTRA,

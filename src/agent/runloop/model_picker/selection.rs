@@ -523,6 +523,7 @@ impl SelectionDetail {
             ReasoningEffortLevel::High => 4,
             ReasoningEffortLevel::XHigh => 5,
             ReasoningEffortLevel::Max => 6,
+            ReasoningEffortLevel::Persistent => 7,
             ReasoningEffortLevel::Unknown => usize::MAX,
         });
         levels.dedup();
@@ -540,6 +541,7 @@ pub(super) fn reasoning_level_label(level: ReasoningEffortLevel) -> &'static str
         ReasoningEffortLevel::High => reasoning::LABEL_HIGH,
         ReasoningEffortLevel::XHigh => "Extra High",
         ReasoningEffortLevel::Max => "Max",
+        ReasoningEffortLevel::Persistent => "Persistent (24h)",
     }
 }
 
@@ -574,6 +576,9 @@ pub(super) fn reasoning_level_description(level: ReasoningEffortLevel) -> &'stat
         ReasoningEffortLevel::High => reasoning::DESCRIPTION_HIGH,
         ReasoningEffortLevel::XHigh => "Hardest long-running tasks; high cost and latency",
         ReasoningEffortLevel::Max => "Uncapped maximum reasoning; highest cost and latency",
+        ReasoningEffortLevel::Persistent => {
+            "Persistent mode: the model manages its own time toward a 24h deadline instead of a fixed effort; highest cost"
+        }
     }
 }
 

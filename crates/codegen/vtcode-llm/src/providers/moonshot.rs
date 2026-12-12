@@ -13,7 +13,9 @@ fn is_thinking_model(model: &str) -> bool {
 /// Map portable effort levels onto Kimi K3's native `low` / `high` / `max` scale.
 fn kimi_k3_effort_value(effort: vtcode_config::types::ReasoningEffortLevel) -> Option<&'static str> {
     match effort {
-        vtcode_config::types::ReasoningEffortLevel::None | vtcode_config::types::ReasoningEffortLevel::Unknown => None,
+        vtcode_config::types::ReasoningEffortLevel::None
+        | vtcode_config::types::ReasoningEffortLevel::Unknown
+        | vtcode_config::types::ReasoningEffortLevel::Persistent => None,
         vtcode_config::types::ReasoningEffortLevel::Minimal | vtcode_config::types::ReasoningEffortLevel::Low => {
             Some("low")
         }

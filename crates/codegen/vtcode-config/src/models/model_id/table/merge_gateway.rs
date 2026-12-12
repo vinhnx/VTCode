@@ -20,6 +20,12 @@ model_id_table! {
         display: "Default Routing (Merge Gateway)",
         description: "Merge Gateway's automatic route selection across configured model vendors",
     },
+    MergeGatewayOpenAIGpt63Astra {
+        provider: MergeGateway,
+        id: models::merge_gateway::OPENAI_GPT_6_3_ASTRA,
+        display: "GPT-6.3 Astra (Merge Gateway)",
+        description: "OpenAI GPT-6.3 Astra accessed through Merge Gateway's OpenAI-compatible endpoint",
+    },
     MergeGatewayOpenAIGpt62Astra {
         provider: MergeGateway,
         id: models::merge_gateway::OPENAI_GPT_6_2_ASTRA,

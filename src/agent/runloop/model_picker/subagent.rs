@@ -549,6 +549,7 @@ pub(super) fn subagent_reasoning_levels(model: &str, supports_reasoning: bool) -
         ReasoningEffortLevel::High => 4,
         ReasoningEffortLevel::XHigh => 5,
         ReasoningEffortLevel::Max => 6,
+        ReasoningEffortLevel::Persistent => 7,
         ReasoningEffortLevel::Unknown => usize::MAX,
     });
     levels.dedup();

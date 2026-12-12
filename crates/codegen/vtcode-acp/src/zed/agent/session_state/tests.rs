@@ -475,11 +475,47 @@ async fn reasoning_options_match_the_canonical_effort_levels() {
         },
         other => panic!("thought level must be a select option: {other:?}"),
     };
+    // gpt-5.6-sol does not support persistent reasoning, so the mode is not
+    // advertised for it; every other level stays selectable.
     let expected: Vec<String> = ReasoningEffortLevel::allowed_values()
         .iter()
+        .filter(|value| **value != "persistent")
         .map(|value| (*value).to_string())
         .collect();
     assert_eq!(advertised, expected, "all supported reasoning levels must be selectable");
+
+    let persistent_options = session_config_options(
+        "build",
+        &agent.primary_agents,
+        ReasoningEffortLevel::Persistent,
+        true,
+        "openai",
+        Vec::new(),
+        "gpt-6.3-astra",
+        Vec::new(),
+    );
+    let persistent_thought_level = persistent_options
+        .iter()
+        .find(|option| option.id == acp::SessionConfigId::new("thought_level"))
+        .expect("thought level option");
+    let persistent_advertised: Vec<String> = match &persistent_thought_level.kind {
+        acp::SessionConfigKind::Select(select) => match &select.options {
+            acp::SessionConfigSelectOptions::Ungrouped(options) => {
+                options.iter().map(|option| option.value.0.as_ref().to_string()).collect()
+            }
+            acp::SessionConfigSelectOptions::Grouped(groups) => groups
+                .iter()
+                .flat_map(|group| group.options.iter())
+                .map(|option| option.value.0.as_ref().to_string())
+                .collect(),
+            other => panic!("unexpected reasoning option shape: {other:?}"),
+        },
+        other => panic!("thought level must be a select option: {other:?}"),
+    };
+    assert!(
+        persistent_advertised.iter().any(|value| value == "persistent"),
+        "gpt-6.3-astra must advertise persistent reasoning"
+    );
 }
 
 #[tokio::test]

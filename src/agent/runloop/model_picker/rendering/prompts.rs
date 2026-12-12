@@ -161,6 +161,7 @@ fn reasoning_level_input(level: ReasoningEffortLevel) -> &'static str {
         ReasoningEffortLevel::High => "high",
         ReasoningEffortLevel::XHigh => "xhigh",
         ReasoningEffortLevel::Max => "max",
+        ReasoningEffortLevel::Persistent => "persistent",
         ReasoningEffortLevel::Unknown => "unknown",
     }
 }

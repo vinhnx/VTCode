@@ -129,7 +129,7 @@ pub(super) fn select_thinking_value(values: &[Value], effort: ReasoningEffortLev
         ReasoningEffortLevel::High => &["high"],
         ReasoningEffortLevel::XHigh => &["xhigh", "max", "high"],
         ReasoningEffortLevel::Max => &["max", "xhigh", "high"],
-        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => &[],
+        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown | ReasoningEffortLevel::Persistent => &[],
     };
     if let Some(candidate) = candidates.iter().find(|candidate| strings.contains(candidate)) {
         return Some(Value::String((*candidate).to_string()));
@@ -140,7 +140,7 @@ pub(super) fn select_thinking_value(values: &[Value], effort: ReasoningEffortLev
         ReasoningEffortLevel::Medium => 2,
         ReasoningEffortLevel::High => 3,
         ReasoningEffortLevel::XHigh | ReasoningEffortLevel::Max => 4,
-        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => return None,
+        ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown | ReasoningEffortLevel::Persistent => return None,
     };
     strings
         .into_iter()
