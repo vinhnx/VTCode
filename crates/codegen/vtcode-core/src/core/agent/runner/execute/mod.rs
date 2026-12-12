@@ -11,11 +11,9 @@ use crate::config::types::ReasoningEffortLevel;
 use crate::config::{build_session_affinity_prompt_cache_key, session_affinity_key_enabled};
 use crate::core::agent::harness_kernel::{HarnessRequestPlanInput, build_harness_request_plan};
 use crate::core::agent::refusal;
-use crate::core::agent::runtime::RuntimeControl;
 use crate::core::agent::task::{ContextItem, Task, TaskOutcome, TaskResults};
-use crate::exec::events::planning::{PlanningOutcome, PlanningRecoverySnapshot, PlanningResponseClass};
+use crate::exec::events::planning::{PlanningRecoverySnapshot, PlanningResponseClass};
 use crate::llm::provider::{Message, ToolChoice, supports_responses_chaining};
-use crate::tools::handlers::planning_workflow::persist_plan_draft;
 use crate::utils::colors::style;
 use anyhow::Result;
 use serde_json::json;
@@ -61,6 +59,12 @@ impl Drop for MatrixExecutionCleanup {
             }
         }
     }
+}
+
+/// How the loop proceeds after one turn stage.
+pub(super) enum TurnFlow {
+    Continue,
+    Break,
 }
 
 impl AgentRunner {
@@ -114,59 +118,12 @@ impl AgentRunner {
             )
             .await?;
             for turn in 0..self.max_turns {
-                if matches!(runtime.poll_turn_control().await, RuntimeControl::StopRequested) {
-                    self.runner_println(format_args!(
-                        "{} {}",
-                        agent_prefix,
-                        style("Stopped by steering signal.").red().bold()
-                    ));
-                    runtime.state.outcome = TaskOutcome::Cancelled;
-                    break;
-                }
-
-                if let Some(input) = runtime.run_until_idle() {
-                    self.runner_println(format_args!(
-                        "{} {}: {}",
-                        agent_prefix,
-                        style("Follow-up Input").cyan().bold(),
-                        input
-                    ));
-                }
-
-                if runtime.state.is_completed {
-                    break;
-                }
-                self.publish_history(&runtime.state.messages);
-                if self.tool_registry.is_planning_active() {
-                    if planning_recovery.outcome == PlanningOutcome::AwaitingInput {
-                        planning_failure_detail = Some("Planning remains idle until an explicit recovery action is supplied.".to_owned());
-                        runtime.state.outcome = TaskOutcome::failed(
-                            "Planning needs your input.".to_owned(), vec![],
-                            Some("Retry from retained evidence, add clarification, or choose another model.".to_owned()), None,
-                        );
-                        break;
-                    }
-                    if planning_recovery.outcome == PlanningOutcome::AwaitingApproval {
-                        if let Some(draft) = planning_recovery.best_draft.as_deref() {
-                            match persist_plan_draft(&self.tool_registry.planning_workflow_state(), draft).await {
-                                Ok(_) => {
-                                    runtime.state.messages_mut().push(Message::assistant(draft.to_owned()));
-                                    runtime.state.is_completed = true;
-                                    runtime.state.outcome = TaskOutcome::Success;
-                                }
-                                Err(error) => {
-                                    planning_failure_detail = Some(format!("The retained plan could not be persisted: {error:#}"));
-                                    planning_recovery.outcome = PlanningOutcome::AwaitingInput;
-                                    runtime.state.outcome = TaskOutcome::failed("Planning needs your input; the plan could not be saved.".to_owned(), vec![], None, None);
-                                }
-                            }
-                        } else {
-                            planning_failure_detail = Some("The saved approval checkpoint has no retained plan.".to_owned());
-                            planning_recovery.outcome = PlanningOutcome::AwaitingInput;
-                            runtime.state.outcome = TaskOutcome::failed("Planning needs your input; no saved plan is available.".to_owned(), vec![], None, None);
-                        }
-                        break;
-                    }
+                match self
+                    .admit_turn(&agent_prefix, &mut runtime, &mut planning_recovery, &mut planning_failure_detail)
+                    .await?
+                {
+                    TurnFlow::Break => break,
+                    TurnFlow::Continue => {}
                 }
 
                 self.runner_println(format_args!(
@@ -984,6 +941,7 @@ use planning::{PlanningResponse, PlanningResponseFlow};
 mod finalize;
 use assessment::{CompletionGate, CompletionGateFlow};
 mod pre_request;
+mod turn_admission;
 use finalize::TaskFinalization;
 
 #[cfg(test)]
