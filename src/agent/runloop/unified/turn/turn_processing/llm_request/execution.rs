@@ -256,7 +256,7 @@ pub(super) async fn prepare_attempt(
     let spinner_msg = if state.attempt > 0 {
         let action = state.action_suggestion.clone();
         if action.is_empty() {
-            format!("Retrying request (state.attempt {}/{})", state.attempt + 1, state.max_retries)
+            format!("Retrying request (attempt {}/{})", state.attempt + 1, state.max_retries)
         } else {
             format!("{} (Retry {}/{})", action, state.attempt + 1, state.max_retries)
         }
@@ -399,7 +399,7 @@ pub(super) async fn apply_attempt_outcome(
                 retryable = is_retryable,
                 attempt = state.attempt + 1,
                 state.max_retries,
-                "LLM request state.attempt failed"
+                "LLM request attempt failed"
             );
 
             if request.previous_response_id.is_some()
