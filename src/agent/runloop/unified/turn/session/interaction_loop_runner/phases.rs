@@ -25,25 +25,29 @@ pub(super) struct InteractionLoopLocals {
 
 impl InteractionLoopLocals {
     pub(super) fn new(ctx: &InteractionLoopContext<'_>) -> Self {
+        let last_input_activity = ctx.input_activity_counter.load(Ordering::Relaxed);
+        let last_input_activity_at = Instant::now();
+        let last_durable_scheduler_poll = Instant::now()
+            .checked_sub(DURABLE_SCHEDULER_POLL_INTERVAL)
+            .unwrap_or_else(Instant::now);
         let mut live_reload_watcher = SimpleConfigWatcher::new_with_user_config_paths(ctx.config.workspace.clone());
         live_reload_watcher.set_check_interval(1);
         live_reload_watcher.set_debounce_duration(200);
         if let Some(initial_config) = ctx.vt_cfg.as_ref() {
             live_reload_watcher.set_last_known_config(initial_config.clone());
         }
+        let last_status_refresh = Instant::now()
+            .checked_sub(Duration::from_millis(500))
+            .unwrap_or_else(Instant::now);
         Self {
-            last_input_activity: ctx.input_activity_counter.load(Ordering::Relaxed),
-            last_input_activity_at: Instant::now(),
-            last_durable_scheduler_poll: Instant::now()
-                .checked_sub(DURABLE_SCHEDULER_POLL_INTERVAL)
-                .unwrap_or_else(Instant::now),
+            last_input_activity,
+            last_input_activity_at,
+            last_durable_scheduler_poll,
             durable_scheduler_daemon: None,
             last_durable_scheduler_error: None,
             durable_scheduler_run: None,
             live_reload_watcher,
-            last_status_refresh: Instant::now()
-                .checked_sub(Duration::from_millis(500))
-                .unwrap_or_else(Instant::now),
+            last_status_refresh,
         }
     }
 }
