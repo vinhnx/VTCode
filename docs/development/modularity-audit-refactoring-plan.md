@@ -426,14 +426,27 @@ of the four original Phase 1 targets are done, so these are next:
    Split each per key class in place first (the stated reason), pin with
    the existing session test suites, then evaluate converging the app copy
    onto the core router with readers. Do not merge in the same change.
+   Done split-only (`83160a8d6` core, `08d9a6ecd` app): orchestrators keep
+   their prologues, per-class helpers live in `session/events/key_handlers.rs`
+   and `app/session/events/key_handlers.rs`, both `#[expect]`s removed.
+   Convergence not done: the prologues still differ materially (app adds
+   clipboard readers, secure-prompt routing, configured-action dispatch,
+   wizard/overlay routing), so merging remains a separate decision.
 2. `handle_request_inner` (770, `src/cli/desktop_server/dispatch/mod.rs:23`):
    split per method family into the existing `dispatch/` siblings
    (`helpers`, `lifecycle`, `output`, `steer`), following the desktop
    `responses/` precedent. The dispatch table already exists as a match;
    families own arms, the orchestrator keeps negotiation and errors.
+   Done (`9e930cdd1`): new `dispatch/{system,config,sessions,turns}.rs`
+   family modules; orchestrator keeps initialize/shutdown/initialized gate
+   plus the pre-delegated single-method arms.
 3. Core quick wins: `execute_skill_with_sub_llm` (262), `execute_tool_dual`
    (210), `refresh_mcp_tools` (155), `refresh_available_models` (63). One
    function per commit, same pure-move rules as Phase 1.
+   Done: models refresh (`0a736cb04`), MCP refresh request/install split
+   (`244c43e20`), dual-output per-surface projection (`76fe15bb5`), skill
+   sub-LLM per-step split into `skills/executor/sub_llm.rs` (`f86ddfaf8`;
+   executor/mod.rs drops under 800 and its ledger entry is removed).
 4. `test_generated_model_capability_lookup` (145, vtcode-config tests) is
    table-driven by design; leave it, or split the preset table into data
    when the generated catalog (N3) lands.
@@ -510,9 +523,9 @@ the hawk gotcha in memory). Do not touch config struct fields.
 
 ### Next-phase sequencing
 
-1. N1 = R1 dedup round 2 (days, parallel-safe, do first).
+1. N1 = R1 dedup round 2 (days, parallel-safe, do first). Done (see R1).
 2. N2 = R2 non-runloop monoliths (ui twins, desktop_server dispatch, core
-   quick wins), each with order/behavior pins first.
+   quick wins), each with order/behavior pins first. Done (see R2).
 3. N3 = generated model catalog: generate the hand-written
    `model_id/table` from model data (the OpenRouter
    `openrouter_metadata()` precedent) into gate-exempt `*.generated.rs`,
