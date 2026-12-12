@@ -6,7 +6,6 @@ use super::execute_helpers::{
 };
 use crate::config::constants::tools;
 use crate::config::models::Provider as ModelProvider;
-use crate::config::types::ReasoningEffortLevel;
 use crate::config::{build_session_affinity_prompt_cache_key, session_affinity_key_enabled};
 use crate::core::agent::harness_kernel::{HarnessRequestPlanInput, build_harness_request_plan};
 use crate::core::agent::refusal;
@@ -172,108 +171,28 @@ impl AgentRunner {
                 let prompt_overhead_tokens = budgeted.prompt_overhead_tokens;
                 let parallel_tool_config = budgeted.parallel_tool_config;
 
-                let reasoning_mapping = turn_reasoning
-                    .map(|requested| {
-                        crate::llm::reasoning_effort::ReasoningEffortMapper::resolve_explicit(
-                            self.provider_client.as_ref(),
-                            &turn_model,
-                            requested,
-                            self.config().agent.allow_reasoning_effort_downgrade,
-                        )
+                let reasoning = match self
+                    .resolve_turn_reasoning(turn_reasoning::ResolveReasoning {
+                        runtime: &mut runtime,
+                        prompt_bundle: &prompt_bundle,
+                        event_recorder: &mut event_recorder,
+                        turn_model: &turn_model,
+                        turn_reasoning,
+                        sampling_overrides: &sampling_overrides,
+                        provider_kind,
+                        should_write_blocked_handoff: &mut should_write_blocked_handoff,
                     })
-                    .transpose()
-                    .map(Option::flatten);
-                let reasoning_effort = match reasoning_mapping {
-                    Ok(mapping) => mapping,
-                    Err(error) => {
-                        let message = error.to_string();
-                        event_recorder.turn_blocked(vtcode_exec_events::TurnBlockedEvent {
-                            completed_at: None,
-                            message: message.clone(),
-                            last_tool: None,
-                            blocked_streak: 0,
-                            blocked_total: 0,
-                            consecutive_cap: 0,
-                            total_cap: 0,
-                            recovery_active: false,
-                            usage: Some(runtime.state.stats.total_usage.clone()),
-                        });
-                        should_write_blocked_handoff = true;
-                        runtime.state.outcome = TaskOutcome::failed(
-                            message,
-                            Vec::new(),
-                            Some("Choose a supported reasoning effort or explicitly enable downgrade".to_string()),
-                            None,
-                        );
-                        break;
-                    }
-                }
-                .map(|mapping| {
-                    if mapping.degraded() {
-                        tracing::warn!(requested = %mapping.requested, effective = %mapping.effective,
-                            model = %turn_model, "Harness reasoning effort explicitly downgraded");
-                    }
-                    mapping.effective
-                })
-                .filter(|effort| *effort != ReasoningEffortLevel::None);
-                let reasoning_active = reasoning_effort.is_some_and(|effort| {
-                    !matches!(effort, ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown)
-                });
-                let capability_prefix_hash = crate::core::agent::hash_utils::PromptCapabilityIdentity::resolve(
-                    self.provider_client.as_ref(),
-                    &turn_model,
-                    reasoning_effort,
-                    prompt_bundle.tool_snapshot.epoch,
-                )
-                .prefix_hash(prompt_bundle.request_envelope.prefix_hash());
-
-                // Reasoning-effort-change advisory (Phase E4): a mid-task
-                // change to the reasoning effort alters the request prefix,
-                // which invalidates the provider prompt cache for the next
-                // request.
-                if runtime.state.note_reasoning_effort_change(reasoning_effort) {
-                    let message = "Reasoning effort changed mid-task; provider prompt cache \
-                                    will be invalidated and the next request re-pays full \
-                                    input cost."
-                        .to_string();
-                    tracing::warn!("{message}");
-                    runtime.state.push_warning(message);
-                }
-
-                // Model-change advisory: prompt caches are unique per model,
-                // so a mid-task switch rebuilds the cache at full input cost
-                // even when the rest of the prefix is unchanged. Prefer
-                // resolving the model up front; when a switch is unavoidable,
-                // expect one full-price request before hits resume.
-                if runtime.state.note_model_change(&turn_model) {
-                    let message = "Model changed mid-task; provider prompt cache \
-                                    will be invalidated and the next request re-pays full \
-                                    input cost."
-                        .to_string();
-                    tracing::warn!("{message}");
-                    runtime.state.push_warning(message);
-                }
-
-                let anthropic_shaped = matches!(provider_kind, ModelProvider::Anthropic | ModelProvider::Minimax);
-                // Anthropic Messages (API 2026-10-21) rejects sampling even
-                // when reasoning is off, so the drop is unconditional.
-                let drop_sampling_params =
-                    sampling_overrides.drops_sampling_params(anthropic_shaped, reasoning_active);
-                let temperature = if drop_sampling_params {
-                    None
-                } else {
-                    Some(sampling_overrides.temperature.unwrap_or(self.config().agent.temperature))
+                    .await?
+                {
+                    turn_reasoning::ReasoningOutcome::Break => break,
+                    turn_reasoning::ReasoningOutcome::Proceed(selection) => selection,
                 };
-                let mut top_p_override = sampling_overrides.top_p;
-                let mut top_k_override = sampling_overrides.top_k;
-                if drop_sampling_params {
-                    // Keep the payload inside what our Anthropic reasoning
-                    // validator accepts: `validate_reasoning_constraints`
-                    // rejects any top_k and requires top_p in [0.95, 1.0]
-                    // while extended thinking is active.
-                    top_k_override = None;
-                    top_p_override = top_p_override.filter(|value| *value >= 0.95);
-                }
+                let reasoning_effort = reasoning.reasoning_effort;
+                let capability_prefix_hash = reasoning.capability_prefix_hash;
+                let temperature = reasoning.temperature;
+                let top_p_override = reasoning.top_p_override;
+                let top_k_override = reasoning.top_k_override;
+                let drop_sampling_params = reasoning.drop_sampling_params;
 
                 self.tool_registry
                     .set_inspection_mode(self.config().agent.harness.inspection.mode);
@@ -845,6 +764,7 @@ mod pre_request;
 mod turn_admission;
 mod turn_budget;
 mod turn_prepare;
+mod turn_reasoning;
 use finalize::TaskFinalization;
 
 #[cfg(test)]
