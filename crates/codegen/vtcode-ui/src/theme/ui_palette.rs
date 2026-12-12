@@ -9,7 +9,6 @@
 //! the two answers differ there by design.
 
 use anstyle::{Color, RgbColor};
-use vtcode_config::constants::ui;
 
 /// Minimum canvas contrast for desktop-ready foreground text. Well above the
 /// 7:1 `muted_text` target so a secondary tier stays distinct on raised fills;
@@ -19,6 +18,7 @@ pub(super) const TEXT_HEADROOM_RATIO: f32 = 12.0;
 
 use crate::theme::color_math::{aa_muted_text, contrast_ratio, filled_text, mix, relative_luminance};
 use crate::theme::gpui_kit::{UiThemePalette, UiThemeSpec, theme_specs};
+use crate::theme::registry::pick_readable_accent;
 use crate::theme::registry::theme_definition;
 use crate::theme::types::ColorAccessibilityConfig;
 
@@ -135,40 +135,19 @@ fn find_spec(theme_id: &str) -> Option<&'static UiThemeSpec> {
 }
 
 fn colors_for(palette: &UiThemePalette) -> UiThemeColors {
-    let accent = pick_accent(&[palette.accent], palette);
+    let accent = pick_readable_accent(&[palette.accent], palette);
     UiThemeColors {
         background: palette.background,
         foreground: palette.foreground,
         accent,
-        secondary: pick_accent(&[palette.magenta, palette.cyan, palette.blue], palette),
-        danger: pick_accent(&[palette.red], palette),
+        secondary: pick_readable_accent(&[palette.magenta, palette.cyan, palette.blue], palette),
+        danger: pick_readable_accent(&[palette.red], palette),
         warning: warning_for(palette),
-        info: pick_accent(&[palette.blue, palette.cyan], palette),
-        success: pick_accent(&[palette.green], palette),
+        info: pick_readable_accent(&[palette.blue, palette.cyan], palette),
+        success: pick_readable_accent(&[palette.green], palette),
         muted: aa_muted_text(palette.background, palette.foreground),
         accent_contrast: filled_text(accent),
     }
-}
-
-/// Keep the intended hue: first candidate that clears the configured contrast
-/// floor wins; otherwise the most readable candidate (the shared style
-/// pipeline then re-applies the floor with the foreground as fallback).
-fn pick_accent(candidates: &[RgbColor], palette: &UiThemePalette) -> RgbColor {
-    let floor = ui::THEME_MIN_CONTRAST_RATIO;
-    if let Some(&readable) = candidates.iter().find(|&&c| contrast_ratio(c, palette.background) >= floor) {
-        return readable;
-    }
-    candidates
-        .iter()
-        .copied()
-        .reduce(|best, candidate| {
-            if contrast_ratio(candidate, palette.background) > contrast_ratio(best, palette.background) {
-                candidate
-            } else {
-                best
-            }
-        })
-        .unwrap_or(palette.foreground)
 }
 
 /// Warning keeps the dedicated amber semantics the CLI token uses, falling
@@ -181,5 +160,5 @@ fn warning_for(palette: &UiThemePalette) -> RgbColor {
     } else {
         (DARK_AMBER, AMBER)
     };
-    pick_accent(&[candidate, alternate, palette.yellow], palette)
+    pick_readable_accent(&[candidate, alternate, palette.yellow], palette)
 }

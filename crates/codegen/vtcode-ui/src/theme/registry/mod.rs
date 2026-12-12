@@ -851,7 +851,10 @@ fn gpui_kit_alert(palette: &UiThemePalette) -> RgbColor {
     pick_readable_accent(&[palette.red], palette)
 }
 
-fn pick_readable_accent(candidates: &[RgbColor], palette: &UiThemePalette) -> RgbColor {
+/// Keep the intended hue: first candidate that clears the configured contrast
+/// floor wins; otherwise the most readable candidate (the shared style
+/// pipeline then re-applies the floor with the foreground as fallback).
+pub(super) fn pick_readable_accent(candidates: &[RgbColor], palette: &UiThemePalette) -> RgbColor {
     let floor = ui::THEME_MIN_CONTRAST_RATIO;
     if let Some(&readable) = candidates.iter().find(|&&c| contrast_ratio(c, palette.background) >= floor) {
         return readable;
