@@ -92,7 +92,6 @@ src/agent/runloop/unified/turn/session/slash_commands/agents_authoring/mod.rs=93
 src/agent/runloop/unified/turn/session/slash_commands/skills/mod.rs=832
 src/agent/runloop/unified/turn/turn_loop.rs=926
 src/agent/runloop/unified/turn/turn_processing/llm_request/mod.rs=890
-src/agent/runloop/unified/turn/turn_processing/result_handler.rs=856
 src/agent/runloop/unified/ui_interaction_stream/mod.rs=890
 src/agent/runloop/unified/webmcp.rs=873
 src/cli/desktop_server/config_settings.rs=850

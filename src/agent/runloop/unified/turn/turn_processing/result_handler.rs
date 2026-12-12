@@ -23,8 +23,15 @@ use crate::agent::runloop::unified::turn::turn_loop::{
 };
 use crate::agent::runloop::unified::turn::turn_loop_helpers::declares_imminent_edit;
 
+mod empty;
 mod pending_verification;
+mod text_response;
+mod tool_calls;
+
+use empty::handle_empty_result;
 pub(crate) use pending_verification::PendingVerificationTextOutcome;
+use text_response::handle_text_response_result;
+use tool_calls::handle_tool_calls_result;
 
 /// Result of processing a single turn.
 pub(crate) struct HandleTurnProcessingResultParams<'a> {
@@ -359,7 +366,6 @@ async fn block_verification_execution_limit(
 }
 
 /// Dispatch the appropriate response handler based on the processing result.
-#[expect(clippy::cognitive_complexity, reason = "turn result routing; split per outcome")]
 pub(crate) async fn handle_turn_processing_result<'a>(
     params: HandleTurnProcessingResultParams<'a>,
 ) -> Result<TurnHandlerOutcome> {
@@ -395,460 +401,41 @@ pub(crate) async fn handle_turn_processing_result<'a>(
             reasoning,
             reasoning_details,
         } => {
-            if params.ctx.is_recovery_active() && params.ctx.recovery_pass_used() && params.ctx.recovery_is_tool_free()
-            {
-                // Preserve any accompanying prose so an exhausted-retries
-                // fallback can salvage it instead of discarding the turn.
-                if params.ctx.is_planning_active() {
-                    if params.ctx.try_planning_violation_repair(&assistant_text)? {
-                        return Ok(TurnHandlerOutcome::Continue);
-                    }
-                    return params
-                        .ctx
-                        .break_planning_recovery_with_handoff(
-                            "the synthesis response attempted a tool call while tools were disabled",
-                            (!assistant_text.trim().is_empty()).then_some(assistant_text.as_str()),
-                        )
-                        .await;
-                }
-                params
-                    .ctx
-                    .harness_state
-                    .record_recovery_rejected_synthesis(assistant_text.trim().to_string());
-                return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Blocked {
-                    reason: Some(RECOVERY_CONTRACT_VIOLATION_REASON.to_string()),
-                }));
-            }
-
-            let assistant_text = if should_suppress_pre_tool_result_claim(&assistant_text, &tool_calls) {
-                String::new()
-            } else {
-                assistant_text
-            };
-            let assistant_text_len = assistant_text.len();
-            let reasoning_segments = reasoning.len();
-            let reasoning_details_count = reasoning_details.as_ref().map_or(0, Vec::len);
-            let history_len_before_assistant = params.ctx.working_history.len();
-            params.ctx.handle_assistant_response(
+            handle_tool_calls_result(
+                params.ctx,
+                tool_calls,
                 assistant_text,
                 reasoning,
                 reasoning_details,
                 params.response_streamed,
-                Some(uni::AssistantPhase::Commentary),
-            )?;
-            record_assistant_tool_calls(params.ctx.working_history, &tool_calls, history_len_before_assistant);
-            tracing::info!(
-                target: "vtcode.turn.metrics",
-                metric = "tool_call_turn_start",
-                run_id = %params.ctx.harness_state.run_id.0,
-                turn_id = %params.ctx.harness_state.turn_id.0,
-                tool_calls = tool_calls.len(),
-                assistant_text_len,
-                reasoning_segments,
-                reasoning_details = reasoning_details_count,
-                history_len = params.ctx.working_history.len(),
-                "turn metric"
-            );
-
-            let outcome = {
-                let mut t_ctx_inner = ToolOutcomeContext {
-                    ctx: &mut *params.ctx,
-                    repeated_tool_attempts: &mut *params.repeated_tool_attempts,
-                    turn_modified_files: &mut *params.turn_modified_files,
-                };
-
-                handle_tool_calls(&mut t_ctx_inner, &tool_calls).await?
-            };
-
-            if let Some(res) = outcome {
-                tracing::info!(
-                    target: "vtcode.turn.metrics",
-                    metric = "tool_call_turn_outcome",
-                    run_id = %params.ctx.harness_state.run_id.0,
-                    turn_id = %params.ctx.harness_state.turn_id.0,
-                    outcome = "direct_break",
-                    "turn metric"
-                );
-                return Ok(res);
-            }
-
-            let balancer_outcome = handle_turn_balancer(
-                &mut *params.ctx,
                 params.step_count,
-                &mut *params.repeated_tool_attempts,
+                params.repeated_tool_attempts,
+                params.turn_modified_files,
                 params.tool_repeat_limit,
             )
-            .await;
-            tracing::info!(
-                target: "vtcode.turn.metrics",
-                metric = "tool_call_turn_outcome",
-                run_id = %params.ctx.harness_state.run_id.0,
-                turn_id = %params.ctx.harness_state.turn_id.0,
-                outcome = match &balancer_outcome {
-                    TurnHandlerOutcome::Continue => "continue",
-                    TurnHandlerOutcome::Break(_) => "break",
-                    TurnHandlerOutcome::SwitchPrimaryAgent(_) => "switch_primary_agent",
-                    TurnHandlerOutcome::SwitchPrimaryAgentWithPolicy { .. } => "switch_primary_agent",
-                    TurnHandlerOutcome::BreakWithPolicy { .. } => "break",
-                },
-                "turn metric"
-            );
-            Ok(balancer_outcome)
+            .await
         }
         TurnProcessingResult::TextResponse { text, reasoning, reasoning_details, proposed_plan } => {
-            // Planning synthesis makes no workspace mutation, so a verification
-            // checkpoint carried from an earlier build turn must not block the
-            // `<proposed_plan>`. Without this, plan mode deadlocks: research
-            // completes, but the plan draft counts towards the unverified-text
-            // cap and the turn blocks every time.
-            let is_planning_synthesis = proposed_plan.is_some() || params.ctx.is_planning_active();
-            // Tool-free recovery synthesis cannot verify (tools are disabled
-            // at the API level), so its texts bypass verification accounting
-            // entirely: counting them toward the verification cap would punish
-            // the model for obeying the recovery contract. Recovery budgets
-            // bound this path instead, and the generic cap still refuses
-            // unverified completion.
-            let tool_free_synthesis = params.ctx.in_tool_free_recovery_synthesis();
-            if !is_planning_synthesis && params.ctx.tool_registry.completion_verification_pending() {
-                params.repeated_tool_attempts.mark_verification_pending();
-            } else if params.ctx.tool_registry.has_current_completion_verification()
-                || params.ctx.tool_registry.next_required_completion_verifier().is_none()
-            {
-                // Optional checker diagnostics cannot create new obligations;
-                // retain explicit pending state when required checks remain.
-                params.repeated_tool_attempts.mark_verification_complete();
-            }
-            if params.ctx.tool_registry.completion_verification_pending()
-                && !is_planning_synthesis
-                && !tool_free_synthesis
-            {
-                match params.ctx.handle_pending_verification_text_response(
-                    params.repeated_tool_attempts,
-                    &text,
-                    params.turn_modified_files,
-                )? {
-                    PendingVerificationTextOutcome::Block { reason } => {
-                        return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(reason) }));
-                    }
-                    PendingVerificationTextOutcome::AutoVerify { command } => {
-                        let mut draft = CompletionDraft {
-                            text,
-                            reasoning,
-                            reasoning_details,
-                            response_streamed: params.response_streamed,
-                            mutation_generation: params.ctx.tool_registry.completion_mutation_generation(),
-                            user_messages: user_message_count(params.ctx.working_history),
-                        };
-                        let mut command = command;
-                        let mut results = Vec::new();
-                        let execution_ceiling = params
-                            .ctx
-                            .tool_registry
-                            .timeout_policy()
-                            .ceiling_for(vtcode_core::tools::registry::ToolTimeoutCategory::LongRunningCommand)
-                            .unwrap_or(Duration::from_secs(3600));
-                        let mut verifier_started_at: Option<Instant> = None;
-                        loop {
-                            let control = await_with_stop(
-                                params.ctx.ctrl_c_state,
-                                params.ctx.ctrl_c_notify,
-                                params.ctx.runtime_steering.poll_tool_control(),
-                            )
-                            .await;
-                            if let Some(stop) = stop_outcome(params.ctx.ctrl_c_state) {
-                                return Ok(TurnHandlerOutcome::Break(stop));
-                            }
-                            if control.is_none()
-                                || control == Some(vtcode_core::core::agent::runtime::RuntimeControl::StopRequested)
-                            {
-                                return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Cancelled));
-                            }
-                            if !draft.is_current(params.ctx) {
-                                // New steering or code invalidates the answer, not the owned check evidence.
-                                return Ok(TurnHandlerOutcome::Continue);
-                            }
-                            if verifier_started_at.is_some_and(|started| started.elapsed() >= execution_ceiling) {
-                                return Ok(block_verification_execution_limit(
-                                    params.ctx,
-                                    params.repeated_tool_attempts,
-                                    &command,
-                                )
-                                .await);
-                            }
-                            if !params.ctx.tool_registry.completion_verification_pending() {
-                                if !results.is_empty() {
-                                    // The draft predates these checks and may report an
-                                    // older failing run; label the chronology so the
-                                    // harness result never reads as contradicting it.
-                                    draft
-                                        .text
-                                        .push_str("\n\nHarness verification (run after this answer was drafted): ");
-                                    draft.text.push_str(&results.join("; "));
-                                    draft.text.push('.');
-                                }
-                                return params
-                                    .ctx
-                                    .handle_text_response(
-                                        draft.text,
-                                        draft.reasoning,
-                                        draft.reasoning_details,
-                                        None,
-                                        draft.response_streamed,
-                                    )
-                                    .await;
-                            }
-                            let started = *verifier_started_at.get_or_insert_with(Instant::now);
-                            let outcome = execute_harness_auto_verification(
-                                &mut *params.ctx,
-                                &mut *params.repeated_tool_attempts,
-                                &mut *params.turn_modified_files,
-                                params.step_count,
-                                params.tool_repeat_limit,
-                                command.clone(),
-                            )
-                            .await?;
-                            if !matches!(outcome, TurnHandlerOutcome::Continue) {
-                                return Ok(outcome);
-                            }
-                            if started.elapsed() >= execution_ceiling {
-                                return Ok(block_verification_execution_limit(
-                                    params.ctx,
-                                    params.repeated_tool_attempts,
-                                    &command,
-                                )
-                                .await);
-                            }
-                            if params.ctx.tool_registry.completion_verifier_passed(&command) {
-                                results.push(format!("`{command}` exited 0"));
-                                if let Some(next) = params.ctx.tool_registry.next_required_completion_verifier() {
-                                    command = next;
-                                    verifier_started_at = None;
-                                }
-                            }
-                            // Running checks are resumed through write_stdin on the next iteration.
-                            // Terminal failures and denied/lost results returned a blocked outcome above.
-                        }
-                    }
-                }
-            }
-
-            if params.ctx.is_recovery_active()
-                && params.ctx.recovery_pass_used()
-                && params.ctx.recovery_is_tool_free()
-                && (crate::agent::runloop::text_tools::detect_textual_tool_call(&text).is_some()
-                    || crate::agent::runloop::text_tools::contains_pseudo_tool_call_markers(&text))
-            {
-                // A complete, parseable textual tool call is an action attempt,
-                // not a synthesis. Publishing the stripped preamble ("Applying
-                // the fix now.") as the final answer would fabricate completion
-                // while doing no work, so complete calls skip the prose-salvage
-                // attempts below and take the contract-violation path: the
-                // bounded retry asks for a plain-text summary, and the salvaged
-                // prose feeds the labeled fallback instead of the canned answer.
-                let attempted_complete_tool_call =
-                    crate::agent::runloop::text_tools::detect_textual_tool_call(&text).is_some();
-                if !attempted_complete_tool_call {
-                    let cleaned = crate::agent::runloop::text_tools::strip_dsml_markup(&text).trim().to_string();
-                    // If DSML stripping produced a clean, markup-free text, use it.
-                    // Otherwise try stripping the entire detected non-DSML tool-call
-                    // region while preserving surrounding prose.
-                    if !cleaned.is_empty()
-                        && crate::agent::runloop::text_tools::detect_textual_tool_call(&cleaned).is_none()
-                        && !crate::agent::runloop::text_tools::contains_pseudo_tool_call_markers(&cleaned)
-                    {
-                        let _ = params
-                            .ctx
-                            .renderer
-                            .line(MessageStyle::Info, "[i] Cleaned recovery response (removed tool-call markup).");
-                        return params
-                            .ctx
-                            .handle_text_response(
-                                cleaned,
-                                reasoning,
-                                reasoning_details,
-                                proposed_plan,
-                                params.response_streamed,
-                            )
-                            .await;
-                    }
-                    let cleaned = crate::agent::runloop::text_tools::strip_textual_tool_call_regions(&text)
-                        .trim()
-                        .to_string();
-                    if !cleaned.is_empty()
-                        && crate::agent::runloop::text_tools::detect_textual_tool_call(&cleaned).is_none()
-                        && !crate::agent::runloop::text_tools::contains_pseudo_tool_call_markers(&cleaned)
-                    {
-                        let _ = params
-                            .ctx
-                            .renderer
-                            .line(MessageStyle::Info, "[i] Cleaned recovery response (removed tool-call markup).");
-                        return params
-                            .ctx
-                            .handle_text_response(
-                                cleaned,
-                                reasoning,
-                                reasoning_details,
-                                proposed_plan,
-                                params.response_streamed,
-                            )
-                            .await;
-                    }
-                }
-                // Both cleanup attempts failed (or the response attempted a
-                // complete tool call, which skips the attempts above). Salvage
-                // the best-effort stripped prose so an exhausted-retries
-                // fallback can use it instead of the canned answer.
-                let salvage = crate::agent::runloop::text_tools::strip_textual_tool_call_regions(
-                    &crate::agent::runloop::text_tools::strip_dsml_markup(&text),
-                )
-                .trim()
-                .to_string();
-                if params.ctx.is_planning_active() {
-                    if params.ctx.try_planning_violation_repair(&salvage)? {
-                        return Ok(TurnHandlerOutcome::Continue);
-                    }
-                    return params
-                        .ctx
-                        .break_planning_recovery_with_handoff(
-                            "the synthesis response attempted tool-call markup",
-                            (!salvage.is_empty()).then_some(salvage.as_str()),
-                        )
-                        .await;
-                }
-                params.ctx.harness_state.record_recovery_rejected_synthesis(salvage);
-                return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Blocked {
-                    reason: Some(RECOVERY_CONTRACT_VIOLATION_REASON.to_string()),
-                }));
-            }
-
-            params
-                .ctx
-                .handle_text_response(text, reasoning, reasoning_details, proposed_plan, params.response_streamed)
-                .await
+            handle_text_response_result(
+                params.ctx,
+                text,
+                reasoning,
+                reasoning_details,
+                proposed_plan,
+                params.response_streamed,
+                params.step_count,
+                params.repeated_tool_attempts,
+                params.turn_modified_files,
+                params.tool_repeat_limit,
+            )
+            .await
         }
         TurnProcessingResult::Refusal { reason } => {
             tracing::warn!(reason = %reason, "Provider refused the turn; ending it without recovery retries.");
             params.ctx.harness_state.mark_turn_refused();
             Ok(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(reason) }))
         }
-        TurnProcessingResult::Empty { facts } => {
-            if params.ctx.is_recovery_active() && params.ctx.recovery_pass_used() {
-                let recovery_mode = if params.ctx.recovery_is_tool_free() {
-                    RecoveryMode::ToolFreeSynthesis
-                } else {
-                    RecoveryMode::ToolEnabledRetry
-                };
-
-                // Planning gets one deterministic tool-free synthesis after
-                // the second empty response. Do not spend another retry here:
-                // an empty synthesis must become a resumable blocked handoff,
-                // not another request cycle.
-                if params.ctx.is_planning_active() && matches!(recovery_mode, RecoveryMode::ToolEnabledRetry) {
-                    params.ctx.finish_recovery_pass();
-                    params.ctx.switch_to_tool_free_recovery();
-                    let directive = planning_empty_response_synthesis_directive(
-                        params.ctx.working_history,
-                        params.ctx.tool_registry.workspace_root().as_path(),
-                    );
-                    params.ctx.push_system_message(directive);
-                    params
-                        .ctx
-                        .renderer
-                        .line(
-                            MessageStyle::Info,
-                            "[!] Two empty planning responses detected; scheduling one tool-free plan synthesis pass.",
-                        )
-                        .unwrap_or(());
-                    tracing::warn!(
-                        "Two empty planning responses received; scheduling bounded tool-free plan synthesis."
-                    );
-                    return Ok(TurnHandlerOutcome::Continue);
-                }
-
-                if params.ctx.is_planning_active() && matches!(recovery_mode, RecoveryMode::ToolFreeSynthesis) {
-                    // A violated synthesis that still carried plan-like prose
-                    // gets the same bounded validation-repair as tagged
-                    // drafts instead of an immediate handoff. Junk prose
-                    // falls through to the handoff below.
-                    if facts.dropped_tool_calls
-                        && let Some(voided) = facts.voided_text.as_deref()
-                        && params.ctx.try_planning_violation_repair(voided)?
-                    {
-                        return Ok(TurnHandlerOutcome::Continue);
-                    }
-                    // Every response failure uses the same persisted admission
-                    // allowance; private reasoning never becomes a draft.
-                    if params.ctx.try_planning_empty_output_salvage(&facts)? {
-                        return Ok(TurnHandlerOutcome::Continue);
-                    }
-                    // Keep the detail honest: only a response with neither
-                    // tokens nor tool calls may claim plain emptiness.
-                    // Structured classification retains the actual failure shape.
-                    let detail = if facts.dropped_tool_calls {
-                        "the synthesis response attempted native tool calls on a tool-free pass".to_string()
-                    } else if facts.reasoning_only {
-                        "the synthesis returned private reasoning without final content".to_string()
-                    } else if facts.has_completion_tokens() {
-                        crate::agent::runloop::unified::turn::context::planning_tokens_without_content_handoff_detail(
-                            facts.completion_tokens,
-                        )
-                    } else {
-                        crate::agent::runloop::unified::turn::context::PLANNING_RECOVERY_EMPTY_SYNTHESIS_DETAIL
-                            .to_string()
-                    };
-                    return params.ctx.break_planning_recovery_with_handoff(&detail, None).await;
-                }
-                let recovery_reason = if params.ctx.recovery_is_tool_free() {
-                    "Recovery mode requested a final synthesis pass, but the model returned no answer."
-                } else {
-                    "Recovery retry requested another autonomous pass, but the model still returned no answer."
-                };
-                let fallback_message = recovery_empty_response_fallback_message(recovery_mode);
-
-                let final_fallback = if fallback_message.trim().is_empty() {
-                    recovery_empty_fallback_safety_message(recovery_mode)
-                } else {
-                    fallback_message
-                };
-                let final_fallback =
-                    budget_recovery_final_response(params.ctx.is_planning_active(), params.ctx.harness_state)
-                        .unwrap_or(final_fallback);
-                params.ctx.harness_state.mark_final_response_fallback();
-                params.ctx.handle_assistant_response(
-                    final_fallback.clone(),
-                    Vec::new(),
-                    None,
-                    false,
-                    Some(uni::AssistantPhase::FinalAnswer),
-                )?;
-                params.ctx.finish_recovery_pass();
-                tracing::warn!(
-                    mode = ?recovery_mode,
-                    reason = recovery_reason,
-                    fallback_chars = final_fallback.len(),
-                    "Recovery pass returned no content; emitted deterministic fallback answer."
-                );
-                return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Completed {
-                    plan_approved_execution_pending: false,
-                }));
-            }
-
-            let recovery_mode = empty_response_recovery_mode(
-                params.ctx.working_history,
-                params.ctx.is_planning_active(),
-                params.ctx.is_approved_plan_execution(),
-            );
-            let recovery_reason = empty_response_recovery_reason(recovery_mode).to_string();
-            params.ctx.activate_recovery_with_mode(recovery_reason.clone(), recovery_mode);
-            params
-                .ctx
-                .renderer
-                .line(MessageStyle::Info, empty_response_notice(recovery_mode))
-                .unwrap_or(());
-            params.ctx.working_history.push(uni::Message::system(recovery_reason));
-
-            Ok(TurnHandlerOutcome::Continue)
-        }
+        TurnProcessingResult::Empty { facts } => handle_empty_result(params.ctx, facts).await,
     }
 }
 
