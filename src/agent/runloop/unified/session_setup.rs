@@ -23,7 +23,7 @@ pub(crate) use init::resolve_provider_label;
 pub(crate) use init::session_mcp_config;
 pub(crate) use init::{complete_session_registry, hydrate_session_runtime, initialize_session_critical};
 pub(crate) use session_mode::active_primary_agent_from_specs_for_mode;
-pub(crate) use shell::initialize_session_shell;
+pub(crate) use shell::{SessionShell, initialize_session_shell};
 pub(crate) use signal::{mark_exit_postamble_armed, spawn_signal_handler};
 pub(crate) use types::{SessionState, SessionUISetup};
 #[cfg(test)]

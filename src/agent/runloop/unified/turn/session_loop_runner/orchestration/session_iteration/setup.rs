@@ -75,6 +75,7 @@ use crate::updater::StartupUpdateNotice;
 // `use super::*`, so the types they name stay imported here even when only
 // a child uses them.
 mod planning_resume;
+mod stages;
 mod state;
 
 use planning_resume::{PlanningResumeContext, restore_planning_on_resume};
@@ -123,388 +124,149 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         }
     });
     let active_thread_label = resume_ref.map_or_else(|| "main".to_owned(), |request| request.thread_label().to_owned());
-    let archive_metadata = vtcode_core::core::threads::build_thread_archive_metadata(
-        &config.workspace,
-        &config.model,
-        &config.provider,
-        &config.theme,
-        config.reasoning_effort.as_str(),
-    )
-    .with_debug_log_path(crate::main_helpers::runtime_debug_log_path().map(|path| path.to_string_lossy().to_string()));
-    let reserved_archive_id = crate::main_helpers::runtime_archive_session_id();
-    let history_enabled = session_archive::history_persistence_enabled();
-    // Overlap the `git diff` start snapshot with archive/thread prep:
-    // both are independent blocking I/O and previously summed
-    // (≈120ms snapshot + 10-100ms archive reserve) on the `/new`
-    // fresh-prompt path.
-    let (start_code_changes, thread_bootstrap) = tokio::join!(
-        capture_code_change_snapshot(&config.workspace, "start"),
-        session_bootstrap::prepare_session_thread(
-            config,
-            vt_cfg.as_ref(),
-            resume_ref,
-            archive_metadata,
-            reserved_archive_id,
-            history_enabled,
-        )
-    );
-    let session_bootstrap::SessionThreadBootstrap { thread_id, bootstrap, mut session_archive } = thread_bootstrap?;
-    let thread_handle =
-        vtcode_core::core::threads::ThreadManager::new().start_thread_with_identifier(thread_id, bootstrap);
-    crate::main_helpers::set_runtime_archive_session_id(Some(thread_handle.thread_id().to_string()));
-    if let Some(archive) = session_archive.as_ref()
-        && let Err(err) = checkpoint_session_archive_start(archive, &thread_handle).await
-    {
-        tracing::warn!("Failed to checkpoint session archive at startup: {}", err);
-    }
+
+    let stages::ThreadBootstrapParts { start_code_changes, thread_handle, session_archive } =
+        stages::bootstrap_thread(config, vt_cfg.as_ref(), resume_ref).await?;
     let session_setup_phase = vtcode_commons::startup_trace::phase_started();
     let session_primary_agent_override = next_session_primary_agent.take();
-    // Static-first paint: typeable shell before ToolRegistry/discovery.
-    let steering_sender_for_shell = if steering_receiver.is_none() {
-        let (sender, receiver) = mpsc::unbounded_channel();
-        *steering_receiver = Some(receiver);
-        if let Some(slot) = stop_slot.as_ref() {
-            crate::agent::runloop::unified::stop_requests::publish_steering_sender(slot, &sender);
-        }
-        Some(sender)
-    } else {
-        None
-    };
-    let (settings_sender, shell_settings_receiver) = mpsc::unbounded_channel();
-    let session_critical_phase = vtcode_commons::startup_trace::phase_started();
-    let thread_id_for_critical = thread_handle.thread_id().to_string();
-    let (mut shell, critical_result) = {
-        let shell_future = crate::agent::runloop::unified::session_setup::initialize_session_shell(
-            config,
-            vt_cfg.as_ref(),
-            crate::agent::runloop::unified::session_setup::SessionUiLaunchOptions {
-                session_archive: None,
-                full_auto,
-                skip_confirmations,
-                steering_sender: steering_sender_for_shell,
-                stop_slot: Some(goal_slot.clone()),
-                settings_sender: settings_sender.clone(),
-                host_session: host_session.take(),
-            },
-        );
-        let critical = initialize_session_critical(
-            config,
-            vt_cfg.as_ref(),
-            full_auto,
-            primary_agent_explicitly_configured,
-            resume_ref,
-            thread_id_for_critical.as_str(),
-            session_primary_agent_override.as_deref(),
-        );
-        tokio::pin!(shell_future, critical);
-        let (shell, ready) = tokio::select! {
-            result = &mut critical => (shell_future.await?, Some(result)),
-            result = &mut shell_future => (result?, None),
-        };
-        let result = match ready {
-            Some(result) => Some(result),
-            None => {
-                crate::agent::runloop::unified::stop_requests::await_initialization(
-                    &shell.ctrl_c_state,
-                    &shell.ctrl_c_notify,
-                    critical,
-                )
-                .await
-            }
-        };
-        (shell, result)
-    };
-    // Host adapters (desktop service) cancel running turns out-of-band: the
-    // session event queue is not polled mid-turn, so publish the stop handles
-    // as soon as the shell owns them.
-    if let Some(slot) = stop_slot.as_ref() {
-        crate::agent::runloop::unified::stop_requests::publish_stop_handles(
-            slot,
-            &shell.ctrl_c_state,
-            &shell.ctrl_c_notify,
-        );
-    }
-    let Some(critical_result) = critical_result else {
-        crate::agent::runloop::unified::stop_requests::finish_initialization_exit(
-            &shell.handle,
-            &mut shell.session,
-            &shell.ctrl_c_state,
-            crate::agent::runloop::unified::stop_requests::InitializationExitContext {
-                emitter: None,
-                session_id: thread_handle.thread_id().as_str(),
-                config,
-                full_auto,
-                started: session_started_at,
-            },
-        )
-        .await;
-        return Ok(SetupFlow::Break);
-    };
-    let settings_receiver = shell_settings_receiver;
-    let mut session_state = critical_result?;
-    vtcode_commons::startup_trace::record_phase("session_setup_critical", session_critical_phase);
-    // Persist the active primary agent ("mode") so a future resume restores
-    // it instead of falling back to the config default.
-    persist_primary_agent(&mut session_archive, &session_state.active_primary_agent);
-    let harness_config = vt_cfg.as_ref().map(|cfg| cfg.agent.harness.clone()).unwrap_or_default();
-    let turn_run_id = TurnRunId(thread_handle.thread_id().to_string());
-    let harness_emitter =
-        harness::initialize_harness(&config.workspace, vt_cfg.as_ref(), &config.model, &turn_run_id, event_sender)
-            .await?;
-
-    // Once canonical persistence is open, every fallible operation below goes
-    // through `finalize_harness_on_err` so early error exits still emit the
-    // terminal events and drain the canonical sink.
-    let session_ui_phase = vtcode_commons::startup_trace::phase_started();
-    let ui_setup = initialize_session_ui(
+    let stages::ShellFlow::Proceed(shell_parts) = stages::launch_shell_and_critical(
         config,
         vt_cfg.as_ref(),
-        thread_handle.thread_id().as_str(),
-        &mut session_state,
-        session_trigger,
+        full_auto,
+        skip_confirmations,
+        primary_agent_explicitly_configured,
         resume_ref,
-        shell,
-        crate::agent::runloop::unified::stop_requests::InitializationExitContext {
-            emitter: harness_emitter.as_ref(),
-            session_id: thread_handle.thread_id().as_str(),
-            config,
-            full_auto,
-            started: session_started_at,
-        },
-        crate::agent::runloop::unified::session_setup::SessionUiLaunchOptions {
-            session_archive,
-            full_auto,
-            skip_confirmations,
-            steering_sender: None,
-            stop_slot: None,
-            settings_sender: settings_sender.clone(),
-            host_session: None,
-        },
-    )
-    .await;
-    let Some(mut ui_setup) = finalize_harness_on_err(harness_emitter.as_ref(), ui_setup).await? else {
-        return Ok(SetupFlow::Break);
-    };
-    let initialization_progress = ui_setup
-        .handle
-        .resume_progress(vtcode_commons::ui_protocol::ProgressPhase::Initializing);
-    vtcode_commons::startup_trace::record_phase("session_setup_ui", session_ui_phase);
-
-    if let ControlFlow::Break(()) = finalize_harness_on_err(
-        harness_emitter.as_ref(),
-        initialization::complete_session_initialization(
-            &mut session_state,
-            &mut ui_setup,
-            initialization::SessionInitializationContext {
-                config,
-                vt_cfg: vt_cfg.as_ref(),
-                full_auto,
-                primary_agent_explicitly_configured,
-                resume_ref,
-                session_id: thread_handle.thread_id().as_str(),
-                session_primary_agent_override: session_primary_agent_override.as_deref(),
-                session_trigger,
-                harness_emitter: harness_emitter.as_ref(),
-                session_started_at,
-            },
-        )
-        .await,
+        thread_handle.thread_id().as_str(),
+        session_primary_agent_override.as_deref(),
+        steering_receiver,
+        &stop_slot,
+        &goal_slot,
+        host_session,
+        session_started_at,
     )
     .await?
-    {
+    else {
         return Ok(SetupFlow::Break);
-    }
-
-    drop(initialization_progress);
-    vtcode_commons::startup_trace::record_phase("session_setup", session_setup_phase);
-    if matches!(session_trigger, SessionStartTrigger::NewSession) {
-        tracing::info!(
-            bootstrap_elapsed_ms = session_started_at.elapsed().as_millis() as u64,
-            "new session bootstrap completed"
-        );
-    }
-    let mut renderer = ui_setup.renderer;
-    let mut session = ui_setup.session;
-    let handle = ui_setup.handle;
-
-    // Load archived prompts from recent sessions into the history picker.
-    // Runs in the background so the TUI starts immediately.
-    {
-        let handle = handle.clone();
-        let workspace = config.workspace.clone();
-        tokio::spawn(async move {
-            load_archived_prompts_for_history(&handle, &workspace).await;
-        });
-    }
-
-    let mut header_context = ui_setup.header_context;
-    let ctrl_c_state = ui_setup.ctrl_c_state;
-    let ctrl_c_notify = ui_setup.ctrl_c_notify;
-    let settings_snapshot = ui_setup.settings_snapshot;
-    let input_activity_counter = ui_setup.input_activity_counter;
-    let checkpoint_manager = ui_setup.checkpoint_manager;
-    let mut session_archive = ui_setup.session_archive;
-    // OSC 7577: advertise this session's resume command (re-sent on every
-    // /new, fork, or resume switch since each iteration owns a new archive).
-    crate::agent::runloop::unified::program_resume::advertise_program_resume(
-        &handle,
-        session_archive.as_ref(),
-        &config.workspace,
-    );
-    let lifecycle_hooks = ui_setup.lifecycle_hooks;
-    let context_manager = ui_setup.context_manager;
-    let default_placeholder = ui_setup.default_placeholder;
-    let follow_up_placeholder = ui_setup.follow_up_placeholder;
-    let next_checkpoint_turn = ui_setup.next_checkpoint_turn;
-    if resume_ref.is_some()
-        && let Some(emitter) = harness_emitter.as_ref()
-    {
-        let diagnostics = finalize_harness_on_err(harness_emitter.as_ref(), emitter.diagnostics().await).await?;
-        for diagnostic in diagnostics {
-            finalize_harness_on_err(harness_emitter.as_ref(), renderer.restore_diagnostic(&diagnostic)).await?;
-        }
-    }
-    let mut session_end_reason = ui_setup.session_end_reason;
-    let _file_palette_task_guard = ui_setup.file_palette_task_guard;
-    let _background_subprocess_task_guard = ui_setup.background_subprocess_task_guard;
-    let _startup_update_task_guard = ui_setup.startup_update_task_guard;
-    let _editor_open_coordinator_task_guard = ui_setup.editor_open_coordinator_task_guard;
-    let _settings_task_guard = ui_setup.settings_task_guard;
-    let editor_open_sender = ui_setup.editor_open_sender;
-    let editor_open_dispatcher = ui_setup.editor_open_dispatcher;
-    let startup_update_cached_notice = ui_setup.startup_update_cached_notice;
-    let startup_update_notice_rx = ui_setup.startup_update_notice_rx;
-    let SessionState {
+    };
+    let stages::ShellParts {
+        shell,
+        mut session_state,
+        settings_sender,
+        settings_receiver,
+    } = *shell_parts;
+    let stages::UiFlow::Proceed(ui_parts) = stages::initialize_ui_and_registry(
+        config,
+        vt_cfg.as_ref(),
+        full_auto,
+        skip_confirmations,
+        primary_agent_explicitly_configured,
+        &thread_handle,
+        session_trigger,
+        resume_ref,
+        session_archive,
+        &mut session_state,
+        shell,
+        session_primary_agent_override.as_deref(),
+        session_started_at,
+        session_setup_phase,
+        &settings_sender,
+        event_sender,
+    )
+    .await?
+    else {
+        return Ok(SetupFlow::Break);
+    };
+    let stages::UiParts {
+        ui_setup,
+        harness_config,
+        turn_run_id,
+        harness_emitter,
+    } = *ui_parts;
+    let stages::RuntimeParts {
+        mut renderer,
+        mut session,
+        handle,
+        mut header_context,
+        ctrl_c_state,
+        ctrl_c_notify,
+        settings_snapshot,
+        input_activity_counter,
+        checkpoint_manager,
+        session_archive,
+        lifecycle_hooks,
+        context_manager,
+        default_placeholder,
+        follow_up_placeholder,
+        next_checkpoint_turn,
+        mut session_end_reason,
+        _file_palette_task_guard,
+        _background_subprocess_task_guard,
+        _startup_update_task_guard,
+        _editor_open_coordinator_task_guard,
+        _settings_task_guard,
+        editor_open_sender,
+        editor_open_dispatcher,
+        startup_update_notice_rx,
+        startup_update_cached_notice,
         session_bootstrap,
         provider_client,
-        tool_registry: tool_registry_opt,
+        mut tool_registry,
         tools,
         tool_catalog,
-        conversation_history,
-        execution,
-        metadata,
         async_mcp_manager,
         mcp_panel_state,
         loaded_skills,
         mut active_primary_agent,
-        ..
-    } = session_state;
-    // `complete_session_registry` already ran after first paint; the
-    // interaction loop requires the concrete registry.
-    let mut tool_registry = tool_registry_opt.expect("tool registry completed before interaction");
-    // `initialize_session_ui` may move the archive through setup. Persist
-    // again after extracting the live state so every subsequent switch is
-    // anchored to the same archive metadata instance.
-    persist_primary_agent(&mut session_archive, &active_primary_agent);
-    let decision_ledger = metadata.decision_ledger;
-    let traj = metadata.trajectory;
-    let telemetry = metadata.telemetry;
-    let error_recovery = metadata.error_recovery;
-    let effective_model = crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model(
-        &config.model,
-        active_primary_agent.active(),
-    );
-    let max_context_tokens =
-        vtcode_core::compaction::effective_context_budget(vt_cfg.as_ref(), provider_client.as_ref(), &effective_model);
-    let mut runtime = AgentRuntime::new(
-        AgentSessionState::new(SessionId::generate().into_inner(), config.max_conversation_turns, max_context_tokens),
-        None,
-        steering_receiver.take(),
-    );
-    runtime.state.messages = conversation_history.into();
-    tool_registry.begin_tracker_request(
-        crate::agent::runloop::unified::turn::context::tracker_continuation_adoption_allowed(&runtime.state.messages),
-    );
-    tool_registry.restore_completion_verification_from_history(&runtime.state.messages);
-    finalize_harness_on_err(
-        harness_emitter.as_ref(),
-        resume::restore_session_follow_ups(
-            &mut runtime,
-            &tool_registry,
-            resume::FollowUpRestoreContext {
-                workspace_root: config.workspace.as_path(),
-                vt_cfg: vt_cfg.as_ref(),
-                resumed: resume_ref.is_some(),
-                ctrl_c_state: &ctrl_c_state,
-                renderer: &mut renderer,
-            },
-        )
-        .await,
+        decision_ledger,
+        traj,
+        telemetry,
+        error_recovery,
+        mut runtime,
+        tool_result_cache,
+        tool_permission_cache,
+        permissions_state,
+        approval_recorder,
+        safety_validator,
+        circuit_breaker,
+        tool_health_tracker,
+        rate_limiter,
+        autonomous_executor,
+        cancel_token,
+        _cancel_guard,
+        _signal_handler,
+        mut session_stats,
+    } = stages::build_runtime_parts(
+        ui_setup,
+        session_state,
+        config,
+        vt_cfg.as_ref(),
+        resume_ref,
+        &harness_emitter,
+        &thread_handle,
+        steering_receiver,
+        terminal_enabled,
     )
     .await?;
-    let tool_result_cache = execution.tool_result_cache;
-    let tool_permission_cache = execution.tool_permission_cache;
-    let permissions_state = execution.permissions_state;
-    let approval_recorder = execution.approval_recorder;
-    let safety_validator = execution.safety_validator;
-    let circuit_breaker = execution.circuit_breaker;
-    let tool_health_tracker = execution.tool_health_tracker;
-    let rate_limiter = execution.rate_limiter;
-    let validation_cache = execution.validation_cache;
-    let autonomous_executor = execution.autonomous_executor;
-    let cancel_token = CancellationToken::new();
-    let _cancel_guard = CancelGuard(cancel_token.clone());
-    let _signal_handler = spawn_signal_handler(
-        ctrl_c_state.clone(),
-        ctrl_c_notify.clone(),
-        async_mcp_manager.clone(),
-        cancel_token.clone(),
-        terminal_enabled,
-    );
-    let mut session_stats = SessionStats::default();
-    session_stats.circuit_breaker = circuit_breaker.clone();
-    session_stats.tool_health_tracker = tool_health_tracker.clone();
-    session_stats.rate_limiter = rate_limiter.clone();
-    session_stats.validation_cache = validation_cache.clone();
-    session_stats.set_prompt_cache_lineage_id(
-        thread_handle
-            .snapshot()
-            .metadata
-            .as_ref()
-            .and_then(|metadata| metadata.prompt_cache_lineage_id.clone()),
-    );
-    session_stats.set_prompt_cache_profile(
-        thread_handle
-            .snapshot()
-            .metadata
-            .as_ref()
-            .and_then(|metadata| metadata.budget_limit_continuation())
-            .map(|_| vtcode_core::llm::provider::PromptCacheProfile::BudgetContinuation),
-    );
-    session_stats.vim_mode_enabled = vt_cfg.as_ref().is_some_and(|cfg| cfg.ui.vim_mode);
     let mut plan_session = PlanningWorkflowSessionState::default();
-    // CLI-flag entry is automatic; config-default entry asks first on fresh
-    // sessions. Both then share one entry sequence.
-    let enter_startup_planning = if planning_entry_source.should_auto_enter() {
-        true
-    } else if planning_entry_source.requires_startup_prompt() && resume_ref.is_none() {
-        finalize_harness_on_err(
-            harness_emitter.as_ref(),
-            prompt_startup_planning_workflow(&handle, &mut session, &ctrl_c_state, &ctrl_c_notify).await,
-        )
-        .await?
-    } else {
-        false
-    };
-    if enter_startup_planning {
-        transition_to_planning_workflow(
-            &tool_registry,
-            &mut session_stats,
-            &mut plan_session,
-            &handle,
-            planning_entry_source,
-            Some(active_primary_agent.active().name().to_string()),
-            vt_cfg.as_ref().map(|cfg| cfg.default_primary_agent.clone()),
-            true,
-            true,
-        )
-        .await;
-        let header = &mut header_context;
-        apply_startup_plan_agent_selection(&mut active_primary_agent, &tool_registry, config, &handle, header).await;
-        finalize_harness_on_err(harness_emitter.as_ref(), render_planning_workflow_next_step_hint(&mut renderer))
-            .await?;
-        // No researching indicator here: startup entry has no request yet.
-    }
+    stages::enter_startup_planning(
+        &mut session_stats,
+        &mut plan_session,
+        &mut active_primary_agent,
+        &mut header_context,
+        &handle,
+        &mut session,
+        &mut renderer,
+        &tool_registry,
+        &ctrl_c_state,
+        &ctrl_c_notify,
+        config,
+        vt_cfg.as_ref(),
+        resume_ref,
+        planning_entry_source,
+        &harness_emitter,
+    )
+    .await?;
+
     let linked_directories: Vec<LinkedDirectory> = Vec::with_capacity(4);
     let model_picker_state: Option<ModelPickerState> = None;
     let palette_state: Option<ActivePalette> = None;
@@ -530,30 +292,8 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     let background_completion_receiver = tool_registry
         .subagent_controller()
         .map(|controller| controller.subscribe_parent_background_completions());
-    let _matrix_interrupt_guard = if let Some(controller) = tool_registry.subagent_controller() {
-        if let Some(persistence) = harness_emitter.as_ref().and_then(|emitter| emitter.matrix_persistence()) {
-            finalize_harness_on_err(harness_emitter.as_ref(), controller.set_matrix_persistence(persistence).await)
-                .await?;
-        }
-        let interrupt_state = Arc::clone(&ctrl_c_state);
-        // Abort the interrupt poller when this scope ends.
-        let interrupt_guard = TaskGuard::with_label(
-            tokio::spawn(async move {
-                loop {
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                    if interrupt_state.is_cancel_requested() || interrupt_state.is_exit_requested() {
-                        if let Err(error) = controller.cancel_matrix().await {
-                            tracing::warn!(%error, "matrix interruption persistence failed");
-                        }
-                    }
-                }
-            }),
-            "matrix-interrupt",
-        );
-        Some(interrupt_guard)
-    } else {
-        None
-    };
+    let _matrix_interrupt_guard =
+        stages::spawn_matrix_interrupt_guard(&tool_registry, &harness_emitter, &ctrl_c_state).await?;
     let exec_session_manager = tool_registry.exec_session_manager();
     let exec_completion_receiver = Some(exec_session_manager.subscribe_completion());
     let exec_completion_notify = Some(exec_session_manager.completion_notify());
@@ -571,26 +311,18 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     let last_known_mcp_tools: Vec<String> = Vec::with_capacity(16);
     let pending_mcp_refresh = false;
     let last_mcp_refresh = Instant::now();
-    let startup_update_requested_restart = if let Some(notice) = startup_update_cached_notice.as_ref() {
-        display_update_notice(&handle, &mut header_context, notice);
-        let update_outcome = finalize_harness_on_err(
-            harness_emitter.as_ref(),
-            run_inline_update_prompt(
-                &mut renderer,
-                &handle,
-                &mut session,
-                &ctrl_c_state,
-                &ctrl_c_notify,
-                config.workspace.as_path(),
-                notice,
-            )
-            .await,
-        )
-        .await?;
-        matches!(update_outcome, InlineUpdateOutcome::RestartRequested)
-    } else {
-        false
-    };
+    let startup_update_requested_restart = stages::run_startup_update_prompt(
+        &startup_update_cached_notice,
+        &handle,
+        &mut header_context,
+        &mut renderer,
+        &mut session,
+        &ctrl_c_state,
+        &ctrl_c_notify,
+        config.workspace.as_path(),
+        &harness_emitter,
+    )
+    .await?;
 
     if startup_update_requested_restart {
         session_end_reason = SessionEndReason::Completed;
