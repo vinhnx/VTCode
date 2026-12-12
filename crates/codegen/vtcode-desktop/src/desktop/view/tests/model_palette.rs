@@ -343,3 +343,31 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn composer_popup_model_palette_snapshot(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(2);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.backend = Some(BackendHandle { commands });
+            view.configuration = Some(runtime_options_config());
+            view.models = vec![
+                catalog_model("openai", "gpt-x"),
+                catalog_model("anthropic", "claude-x"),
+            ];
+        });
+        window.render_frame(cx);
+        view.update(cx, |view, cx| view.open_model_palette(window, cx));
+        window.render_frame(cx);
+        assert!(
+            view.read(cx).palette_panel.palette.is_some(),
+            "model palette must open as a composer popup"
+        );
+        assert_element_snapshot(
+            "composer_popup_model_palette",
+            &window.within("command-palette").elements(),
+        );
+    })
+    .unwrap();
+}
