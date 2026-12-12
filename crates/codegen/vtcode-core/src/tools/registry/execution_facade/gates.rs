@@ -8,20 +8,65 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::*;
-use crate::tools::registry::execution_history::HarnessContextSnapshot;
+use crate::tools::registry::execution_history::{HarnessContextSnapshot, ToolExecutionHistory};
 
 /// When a read-only tool call has been repeated this many times, stop returning
 /// cached results and return a hard error instead.  Must be greater than
 /// MIN_READONLY_IDENTICAL_LIMIT (currently 2).
 const LOOP_HARD_BLOCK_REPEAT_COUNT: usize = 5;
 
-/// Failure recorder shared by execution guards (see `record_failure` in
-/// `execute_tool_ref_internal`).
-pub(super) type FailureRecorder<'a> = &'a (
-        dyn Fn(String, bool, Option<String>, Value, String, Option<String>, Option<u64>, Option<u64>, Option<u64>, bool)
-            + Send
-            + Sync
-    );
+/// Failure recorder shared by execution guards. Replaces the
+/// `record_failure` closure the orchestrator used to build inline: it
+/// stamps each failure record with the requested name and the harness
+/// context snapshot captured at call admission.
+pub(super) struct FailureRecorder<'a> {
+    history: &'a ToolExecutionHistory,
+    requested_name: String,
+    context_snapshot: HarnessContextSnapshot,
+}
+
+impl<'a> FailureRecorder<'a> {
+    pub(super) fn new(
+        history: &'a ToolExecutionHistory,
+        requested_name: String,
+        context_snapshot: HarnessContextSnapshot,
+    ) -> Self {
+        Self { history, requested_name, context_snapshot }
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Mirrors ToolExecutionRecord::failure; stages pass the admission snapshot through."
+    )]
+    pub(super) fn record(
+        &self,
+        tool_name: String,
+        is_mcp_tool: bool,
+        mcp_provider: Option<String>,
+        args: Value,
+        error_msg: String,
+        timeout_category: Option<String>,
+        base_timeout_ms: Option<u64>,
+        adaptive_timeout_ms: Option<u64>,
+        effective_timeout_ms: Option<u64>,
+        circuit_breaker: bool,
+    ) {
+        self.history.add_record(ToolExecutionRecord::failure(
+            tool_name,
+            self.requested_name.clone(),
+            is_mcp_tool,
+            mcp_provider,
+            args,
+            error_msg,
+            self.context_snapshot.clone(),
+            timeout_category,
+            base_timeout_ms,
+            adaptive_timeout_ms,
+            effective_timeout_ms,
+            circuit_breaker,
+        ));
+    }
+}
 
 /// Mutable loop-gate state threaded through reuse/loop detection.
 /// Read-only tools whose every call records new state (decisions, user posts,
@@ -45,7 +90,7 @@ pub(super) struct LoopGate<'a> {
     pub timeout_category_label: &'a Option<String>,
     pub base_timeout_ms: Option<u64>,
     pub adaptive_timeout_ms: Option<u64>,
-    pub record_failure: FailureRecorder<'a>,
+    pub recorder: &'a FailureRecorder<'a>,
 }
 
 /// How tool execution proceeds after the loop gate.
@@ -76,7 +121,7 @@ impl ToolRegistry {
             timeout_category_label,
             base_timeout_ms,
             adaptive_timeout_ms,
-            record_failure,
+            recorder,
         } = gate;
         if skip_loop_detection {
             trace!(
@@ -237,7 +282,7 @@ impl ToolRegistry {
                 let payload =
                     loop_detection_block_payload(tool_name_owned, display_name, loop_result.repeat_count, loop_limit);
 
-                record_failure(
+                recorder.record(
                     tool_name_owned.to_owned(),
                     false,
                     None,
@@ -268,7 +313,7 @@ impl ToolRegistry {
         prevalidated: bool,
         args: &Value,
         args_for_recording: &Value,
-        record_failure: FailureRecorder<'_>,
+        recorder: &FailureRecorder<'_>,
     ) -> Result<ToolReentrancyGuard> {
         let allow_parallel_sibling = prevalidated && tool_intent::is_parallel_safe_call(tool_name, args);
         match ToolReentrancyGuard::enter(tool_name, allow_parallel_sibling) {
@@ -295,7 +340,7 @@ impl ToolRegistry {
                     obj.insert("tool".into(), json!(display_name));
                     obj.insert("stack_trace".into(), json!(violation.stack_trace));
                 }
-                record_failure(
+                recorder.record(
                     tool_name.to_owned(),
                     false,
                     None,
@@ -320,7 +365,7 @@ impl ToolRegistry {
         args: &Value,
         prevalidated: bool,
         args_for_recording: &Value,
-        record_failure: FailureRecorder<'_>,
+        recorder: &FailureRecorder<'_>,
     ) -> Result<bool> {
         // Classify the tool intent once: the prevalidated fast path skips full
         // preflight and classifies here; the full-preflight path reuses the
@@ -343,7 +388,7 @@ impl ToolRegistry {
                 Ok(outcome) => (outcome.intent, outcome.readonly_classification),
                 Err(err) => {
                     let err_msg = err.to_string();
-                    record_failure(
+                    recorder.record(
                         tool_name.to_owned(),
                         false,
                         None,
@@ -371,7 +416,7 @@ impl ToolRegistry {
             let detail = tool_intent::planning_rejected_shell_detail(args);
             let error_msg =
                 agent_execution::planning_workflow_denial_message_with_detail(display_name, detail.as_deref());
-            record_failure(
+            recorder.record(
                 tool_name.to_owned(),
                 false,
                 None,

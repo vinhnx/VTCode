@@ -3,13 +3,15 @@
 mod dispatch;
 mod gates;
 mod optimizations;
+mod preflight;
 use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
-use gates::{LoopGate, LoopGateOutcome};
+use gates::FailureRecorder;
 
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::future::Future;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::{trace, warn};
 use vtcode_commons::ErrorCategory;
@@ -52,6 +54,45 @@ fn loop_detection_block_payload(tool_name: &str, display_name: &str, repeat_coun
     payload
 }
 
+/// Owned call state threaded through the execution stages. Built by
+/// `prepare_call`, filled in by the preflight gates, then consumed by the
+/// authorize, route, execute, and record stages.
+#[allow(
+    dead_code,
+    reason = "fields are consumed by the authorize/route/execute/record stages as they are extracted"
+)]
+struct CallContext {
+    tool_name: String,
+    tool_name_owned: String,
+    display_name: String,
+    requested_name: String,
+    args: Value,
+    args_for_recording: Value,
+    context_snapshot: crate::tools::registry::execution_history::HarnessContextSnapshot,
+    cached_tool: Option<Arc<dyn crate::tools::traits::Tool>>,
+    is_verification_command: bool,
+    output_budget: super::spool_processing::OutputBudget,
+    readonly_classification: bool,
+    fresh_patch_read: bool,
+    timeout_category: super::ToolTimeoutCategory,
+    timeout_category_label: Option<String>,
+    base_timeout_ms: Option<u64>,
+    adaptive_timeout_ms: Option<u64>,
+    shared_circuit_breaker: Option<Arc<crate::tools::circuit_breaker::CircuitBreaker>>,
+    repeat_recovery_generation: Option<u64>,
+    loop_repeat_count: usize,
+    loop_limit: usize,
+    is_mcp_tool: bool,
+    mcp_provider: Option<String>,
+    mcp_tool_name: Option<String>,
+    effective_timeout: Option<Duration>,
+    effective_timeout_ms: Option<u64>,
+    middleware_req: Option<ToolCallRequest>,
+    execution_started_at: Option<Instant>,
+    workspace_baseline: Option<super::workspace_fingerprint::WorkspaceFingerprint>,
+    command_write_baseline: Option<crate::tools::edited_file_monitor::CommandWriteBaseline>,
+}
+
 impl ToolRegistry {
     #[expect(clippy::cognitive_complexity, reason = "tool-execution funnel; split per stage")]
     async fn execute_tool_ref_internal(
@@ -61,222 +102,81 @@ impl ToolRegistry {
         prevalidated: bool,
         exec_settlement_mode: ExecSettlementMode,
     ) -> Result<Value> {
-        let resolved_name = self.resolve_tool_name_with_display(name);
-        self.enforce_matrix_role(&resolved_name.canonical)?;
-        if let Err(error) = crate::core::agent::snapshots::declare_prompt_edit(
-            self.harness_context_snapshot().session_id,
-            name.to_owned(),
-            args.clone(),
-        )
-        .await
-        {
-            tracing::warn!(
-                tool = %name,
-                error = %error,
-                "Checkpoint pre-image capture failed; rewind may not restore this edit"
-            );
-        }
-        // PERFORMANCE OPTIMIZATION: Use memory pool for string allocations if enabled
-        let _pool_guard = if self.optimization_config.memory_pool.enabled {
-            Some(self.memory_pool.get_string())
-        } else {
-            None
-        };
-
-        let tool_name = resolved_name.canonical;
-        let tool_name_owned = tool_name.clone();
-        let display_name = resolved_name.display;
-
-        let cached_tool = self.apply_call_optimizations(name, &tool_name);
-
-        let execution_args = self.prepare_execution_args(&tool_name, args)?;
-        let is_verification_command = execution_args.is_verification_command;
-        let output_budget = execution_args.output_budget;
-        let args = execution_args.handler_args.as_ref();
-        let requested_name = name.to_string();
-
-        // Clone args once at the start for error recording paths (clone only here)
-        let args_for_recording = args.clone();
-        // Capture harness context snapshot for structured telemetry and history
-        let context_snapshot = self.harness_context_snapshot();
-        let record_failure = |tool_name: String,
-                              is_mcp_tool: bool,
-                              mcp_provider: Option<String>,
-                              args: Value,
-                              error_msg: String,
-                              timeout_category: Option<String>,
-                              base_timeout_ms: Option<u64>,
-                              adaptive_timeout_ms: Option<u64>,
-                              effective_timeout_ms: Option<u64>,
-                              circuit_breaker: bool| {
-            self.execution_history.add_record(ToolExecutionRecord::failure(
-                tool_name,
-                requested_name.clone(),
-                is_mcp_tool,
-                mcp_provider,
-                args,
-                error_msg,
-                context_snapshot.clone(),
-                timeout_category,
-                base_timeout_ms,
-                adaptive_timeout_ms,
-                effective_timeout_ms,
-                circuit_breaker,
-            ));
-        };
-
+        let (mut ctx, _pool_guard) = self.prepare_call(name, args).await?;
+        let recorder =
+            FailureRecorder::new(&self.execution_history, ctx.requested_name.clone(), ctx.context_snapshot.clone());
         let _reentrancy_guard = self.check_tool_reentrancy(
-            &tool_name,
-            &display_name,
+            &ctx.tool_name,
+            &ctx.display_name,
             prevalidated,
-            args,
-            &args_for_recording,
-            &record_failure,
+            &ctx.args,
+            &ctx.args_for_recording,
+            &recorder,
         )?;
 
-        let readonly_classification = self.validate_preflight_and_planning(
-            &tool_name,
-            &display_name,
-            args,
+        ctx.readonly_classification = self.validate_preflight_and_planning(
+            &ctx.tool_name,
+            &ctx.display_name,
+            &ctx.args,
             prevalidated,
-            &args_for_recording,
-            &record_failure,
+            &ctx.args_for_recording,
+            &recorder,
         )?;
 
-        let shared_circuit_breaker = self.shared_circuit_breaker();
-        if let Some(breaker) = shared_circuit_breaker.as_ref()
-            && !breaker.allow_request_for_tool(&tool_name)
-        {
-            let diagnostics = breaker.get_diagnostics(&tool_name);
-            let retry_after = diagnostics
-                .remaining_backoff
-                .map(|backoff| format!(" retry_after={}s.", backoff.as_secs()))
-                .unwrap_or_default();
-            let error_msg = format!(
-                "Tool '{display_name}' is temporarily disabled due to high failure rate (Circuit Breaker OPEN).{retry_after}"
-            );
-            self.execution_history.add_record(
-                ToolExecutionRecord::failure(
-                    tool_name_owned.clone(),
-                    requested_name.clone(),
-                    false,
-                    None,
-                    args_for_recording.clone(),
-                    error_msg.clone(),
-                    context_snapshot.clone(),
-                    None,
-                    None,
-                    None,
-                    None,
-                    true,
-                )
-                .with_circuit_breaker_state(format!("{:?}", diagnostics.status))
-                .with_retry_after(diagnostics.remaining_backoff),
-            );
-            return Err(anyhow!(error_msg).context("tool denied by circuit breaker"));
-        }
-
-        let timeout_category = self.timeout_category_for_args(&tool_name, args).await;
-
-        if let Some(backoff) = self.should_circuit_break(timeout_category) {
-            warn!(
-                tool = %tool_name,
-                category = %timeout_category.label(),
-                delay_ms = %backoff.as_millis(),
-                "Circuit breaker active for tool category; backing off before execution"
-            );
-            tokio::time::sleep(backoff).await;
-        }
+        self.admit_call(&mut ctx).await?;
 
         let execution_span = tracing::debug_span!(
             "tool_execution",
-            tool = %tool_name,
+            tool = %ctx.tool_name,
             requested = %name,
-            session_id = %context_snapshot.session_id,
-            task_id = %context_snapshot.task_id.as_deref().unwrap_or("")
+            session_id = %ctx.context_snapshot.session_id,
+            task_id = %ctx.context_snapshot.task_id.as_deref().unwrap_or("")
         );
         let _span_guard = execution_span.enter();
 
         trace!(
-            tool = %tool_name,
-            session_id = %context_snapshot.session_id,
-            task_id = %context_snapshot.task_id.as_deref().unwrap_or(""),
+            tool = %ctx.tool_name,
+            session_id = %ctx.context_snapshot.session_id,
+            task_id = %ctx.context_snapshot.task_id.as_deref().unwrap_or(""),
             "Executing tool with harness context"
         );
 
-        if tool_name != name {
+        if ctx.tool_name != name {
             trace!(
                 requested = %name,
-                canonical = %tool_name,
+                canonical = %ctx.tool_name,
                 "Resolved tool alias to canonical name"
             );
         }
 
-        let base_timeout_ms = self
-            .timeout_policy
-            .read()
-            .ceiling_for(timeout_category)
-            .map(|d| d.as_millis() as u64);
-        let adaptive_timeout_ms = self
-            .resiliency
-            .lock()
-            .adaptive_timeout_ceiling
-            .get(&timeout_category)
-            .filter(|d| d.as_millis() > 0)
-            .map(|d| d.as_millis() as u64);
-        let timeout_category_label = Some(timeout_category.label().to_string());
-
-        if let Some(rate_limit) = self.execution_history.rate_limit_per_minute() {
-            let calls_last_minute = self.execution_history.calls_in_window(Duration::from_secs(60));
-            if calls_last_minute >= rate_limit {
-                warn!(
-                    tool = %tool_name_owned,
-                    requested = %requested_name,
-                    calls_last_minute,
-                    rate_limit,
-                    "Execution history rate-limit threshold exceeded (observability-only)"
-                );
-            }
+        match self.run_loop_gate(&mut ctx, &recorder).await? {
+            preflight::PreflightOutcome::EarlyReturn(value) => return Ok(value),
+            preflight::PreflightOutcome::Proceed => {}
         }
 
-        let fresh_patch_read = self.consume_patch_recovery_read(&tool_name, args);
-        // Stateful tracker/decision calls must observe the current canonical
-        // task, including identical calls after request or permission changes.
-        let matrix_verification = self
-            .matrix_worker
-            .read()
-            .as_ref()
-            .is_some_and(|worker| worker.assignment.phase == crate::exec::events::matrix::MatrixPhase::Verify);
-        let reusable_result =
-            readonly_classification && !matrix_verification && !gates::emits_per_call_state(tool_name.as_str());
-        let skip_loop_detection = self.should_skip_loop_detection_for_exec_continuation(&tool_name, args).await;
-        let (repeat_recovery_generation, loop_repeat_count, loop_limit) = match self
-            .check_loop_gate(LoopGate {
-                skip_loop_detection,
-                reusable_result,
-                is_verification_command,
-                fresh_patch_read,
-                tool_name: &tool_name,
-                display_name: &display_name,
-                tool_name_owned: &tool_name_owned,
-                args,
-                requested_name: &requested_name,
-                args_for_recording: &args_for_recording,
-                context_snapshot: &context_snapshot,
-                timeout_category_label: &timeout_category_label,
-                base_timeout_ms,
-                adaptive_timeout_ms,
-                record_failure: &record_failure,
-            })
-            .await?
-        {
-            LoopGateOutcome::EarlyReturn(value) => return Ok(value),
-            LoopGateOutcome::Proceed {
-                repeat_recovery_generation,
-                loop_repeat_count,
-                loop_limit,
-            } => (repeat_recovery_generation, loop_repeat_count, loop_limit),
-        };
+        let CallContext {
+            tool_name,
+            tool_name_owned,
+            display_name,
+            requested_name,
+            args: handler_args,
+            args_for_recording,
+            context_snapshot,
+            cached_tool,
+            output_budget,
+            readonly_classification,
+            fresh_patch_read,
+            timeout_category,
+            timeout_category_label,
+            base_timeout_ms,
+            adaptive_timeout_ms,
+            shared_circuit_breaker,
+            repeat_recovery_generation,
+            loop_repeat_count,
+            loop_limit,
+            ..
+        } = ctx;
+        let args = &handler_args;
 
         let full_auto_denied = {
             let gateway = self.policy_gateway.clone();
@@ -285,7 +185,7 @@ impl ToolRegistry {
         };
         let full_auto_denied = full_auto_denied.await;
         if full_auto_denied {
-            record_failure(
+            recorder.record(
                 tool_name_owned.clone(),
                 false,
                 None,
@@ -307,7 +207,7 @@ impl ToolRegistry {
         let retry_approved = super::execution_attempts::RETRY_APPROVAL
             .try_with(|slot| {
                 slot.borrow().as_ref().is_some_and(|approval| {
-                    std::sync::Arc::ptr_eq(&approval.policy_gateway, &self.policy_gateway)
+                    Arc::ptr_eq(&approval.policy_gateway, &self.policy_gateway)
                         && approval.tool_name == tool_name
                         && approval.args == *args
                         && approval.policy_revision == policy_revision
@@ -331,7 +231,7 @@ impl ToolRegistry {
                 _ => format!("Tool '{display_name}' execution denied by policy"),
             };
 
-            record_failure(
+            recorder.record(
                 tool_name_owned.clone(),
                 false,
                 None,
@@ -368,7 +268,7 @@ impl ToolRegistry {
                     err.to_string(),
                 );
 
-                record_failure(
+                recorder.record(
                     tool_name_owned,
                     false,
                     None,
@@ -407,7 +307,7 @@ impl ToolRegistry {
                     err.to_string(),
                 );
 
-                record_failure(
+                recorder.record(
                     tool_name_owned,
                     is_mcp_tool,
                     mcp_provider.clone(),
@@ -433,7 +333,7 @@ impl ToolRegistry {
             let message = format!("Unknown tool: {display_name}. Available tools: {available_tool_list}.{suggestion}");
             let error = ToolExecutionError::new(tool_name_owned.clone(), ToolErrorType::ToolNotFound, message.clone());
 
-            record_failure(
+            recorder.record(
                 tool_name_owned,
                 is_mcp_tool,
                 mcp_provider.clone(),
@@ -515,7 +415,7 @@ impl ToolRegistry {
                         err.to_string(),
                     );
 
-                    record_failure(
+                    recorder.record(
                         tool_name_owned,
                         is_mcp_tool,
                         mcp_provider.clone(),
@@ -554,7 +454,7 @@ impl ToolRegistry {
         if let Err(err) = self.middleware.before_execute_opt(&middleware_req, fail_open).await {
             if !fail_open {
                 let error_msg = format!("Middleware denied execution: {err}");
-                record_failure(
+                recorder.record(
                     tool_name_owned.clone(),
                     is_mcp_tool,
                     mcp_provider.clone(),
@@ -574,7 +474,7 @@ impl ToolRegistry {
             && !self.consume_completion_verifier_repeat_recovery(&tool_name, &args, generation)
         {
             let payload = loop_detection_block_payload(&tool_name_owned, &display_name, loop_repeat_count, loop_limit);
-            record_failure(
+            recorder.record(
                 tool_name_owned,
                 is_mcp_tool,
                 mcp_provider.clone(),
@@ -667,7 +567,7 @@ impl ToolRegistry {
                 let error =
                     ToolExecutionError::new(tool_name_owned.clone(), ToolErrorType::ToolNotFound, error_msg.clone());
 
-                record_failure(
+                recorder.record(
                     tool_name_owned.clone(),
                     is_mcp_tool,
                     mcp_provider.clone(),
@@ -753,7 +653,7 @@ impl ToolRegistry {
                     // cancelled the future; adopt those writes so a retry does
                     // not report a self-inflicted conflict.
                     self.reconcile_command_writes(command_write_baseline).await;
-                    record_failure(
+                    recorder.record(
                         tool_name_owned,
                         is_mcp_tool,
                         mcp_provider,
@@ -928,7 +828,7 @@ impl ToolRegistry {
                     tripped,
                 );
 
-                record_failure(
+                recorder.record(
                     tool_name_owned,
                     is_mcp_tool,
                     mcp_provider,

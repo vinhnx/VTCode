@@ -14,8 +14,8 @@ impl ToolRegistry {
         }
     }
 
-    pub fn safety_gateway(&self) -> std::sync::Arc<crate::tools::safety_gateway::SafetyGateway> {
-        std::sync::Arc::clone(&self.safety_gateway)
+    pub fn safety_gateway(&self) -> Arc<crate::tools::safety_gateway::SafetyGateway> {
+        Arc::clone(&self.safety_gateway)
     }
 
     /// Inline-delegating wrapper that returns the inner future directly to
