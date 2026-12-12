@@ -600,14 +600,20 @@ traversals/s that is ~500M atomics/s — the lock bookkeeping, not the data, bec
 - **Prefer a sync lock when the guard never crosses `.await`.** A `parking_lot`/`std` guard is
   `!Send`, so holding one across an `.await` in a `Send` future is a compile error; a
   `tokio::sync::Mutex` guard is `Send`, so the same bug compiles and silently stalls contenders
-  (the `await_holding_lock` lint is only a heuristic backstop — it misses `await` inside helper
-  calls and macros). The compile-time check only fires where the future is actually required to be
+  (the `await_holding_lock` / `await_holding_refcell_ref` lints are `deny` in `[workspace.lints]`
+  since 2026-12-12 — a hard error at the lock site for sync guards — but they miss `await` inside
+  helper calls and macros, and they cannot fire for `tokio::sync` guards at all). The compile-time
+  check only fires where the future is actually required to be
   `Send` (spawned tasks, `tokio::spawn`); a guard held across `.await` in a future that is never
   spawned still compiles, so keep critical sections short regardless. Reach for `tokio::sync::Mutex`
   only when the guard must cross `.await` (e.g. a stampede guard held during a capture) or when
   contention is expected to be long enough that blocking a worker thread matters; for
   single-map-operation critical sections use `parking_lot` and a sync API (see
-  `SafetyDecisionCache`, `SafetyAuditLogger`, telemetry pipeline, `IN_FLIGHT`). Fairness is a reason
+  `SafetyDecisionCache`, `SafetyAuditLogger`, telemetry pipeline, `IN_FLIGHT`). Split-lock shape:
+  `PluginCache` keeps a `tokio::sync::Mutex<()>` copy gate separate from its brief
+  `parking_lot::RwLock` map, so lookups never block behind a filesystem copy; `LruCache` scopes
+  its stats guards so observer callbacks never run under them and always see the increment.
+  Fairness is a reason
   to choose `tokio::sync`, not a default: its FIFO queue costs roughly 2-3x per acquisition, which
   is wasted on uncontended fast paths. Conversely, never block a Tokio worker on a sync lock that may
   be contended for long — scope sync critical sections to in-memory work only (no I/O, no

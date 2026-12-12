@@ -47,3 +47,7 @@ unimplemented = "warn"
 unreachable = "warn"
 get_unwrap = "warn"
 unchecked_time_subtraction = "warn"
+# Same hard line as the workspace policy: a sync lock guard must never be
+# held across `.await`, even though this crate does not inherit lints yet.
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"

@@ -166,24 +166,33 @@ impl<V: Send + Sync> LruCache<V> {
             }
         };
 
-        // Handle observer callbacks outside the lock.
+        // Handle observer callbacks outside every lock, including the stats
+        // lock: an observer that reads stats (or any callback that awaits
+        // slow work) must not stall behind a guard held for its own call.
+        // The stats increment is scoped so the guard drops before the await.
         match outcome {
             GetOutcome::Hit { value, access_count } => {
-                let mut stats = self.stats.write().await;
-                stats.hits += 1;
+                {
+                    let mut stats = self.stats.write().await;
+                    stats.hits += 1;
+                }
                 self.observer.on_hit(key, access_count).await;
                 Some(value)
             }
             GetOutcome::Expired => {
-                let mut stats = self.stats.write().await;
-                stats.expirations += 1;
-                stats.misses += 1;
+                {
+                    let mut stats = self.stats.write().await;
+                    stats.expirations += 1;
+                    stats.misses += 1;
+                }
                 self.observer.on_evict(key, EvictionReason::Expired).await;
                 None
             }
             GetOutcome::Miss => {
-                let mut stats = self.stats.write().await;
-                stats.misses += 1;
+                {
+                    let mut stats = self.stats.write().await;
+                    stats.misses += 1;
+                }
                 self.observer.on_miss(key).await;
                 None
             }
@@ -236,10 +245,14 @@ impl<V: Send + Sync> LruCache<V> {
         };
 
         // Avoid awaiting external observer hooks while cache lock is held.
+        // Increment first (scoped guard) so observers see current stats,
+        // matching the `get` paths.
         if let Some(evicted_key) = capacity_evicted {
+            {
+                let mut stats = self.stats.write().await;
+                stats.evictions += 1;
+            }
             self.observer.on_evict(&evicted_key, EvictionReason::Capacity).await;
-            let mut stats = self.stats.write().await;
-            stats.evictions += 1;
         }
     }
 
@@ -318,12 +331,13 @@ impl<V: Send + Sync> LruCache<V> {
             return;
         }
 
+        {
+            let mut stats = self.stats.write().await;
+            stats.expirations += expired.len() as u64;
+        }
         for key in &expired {
             self.observer.on_evict(key, EvictionReason::Expired).await;
         }
-
-        let mut stats = self.stats.write().await;
-        stats.expirations += expired.len() as u64;
     }
 }
 
@@ -399,5 +413,121 @@ mod tests {
         cache.insert_arc("k1".to_string(), Arc::clone(&v)).await;
         let got = cache.get("k1").await;
         assert_eq!(got.unwrap().as_ref(), &42);
+    }
+
+    /// Observer that reads the cache stats from inside its own callback.
+    /// Under the old shape (`stats` write guard held across the observer
+    /// await) the read inside `on_hit`/`on_miss` deadlocks; the timeout in
+    /// the test turns that hang into a failure instead of a stuck suite.
+    struct StatsReadingObserver {
+        cache: std::sync::OnceLock<Arc<LruCache<String>>>,
+        hits_seen: std::sync::atomic::AtomicU64,
+        misses_seen: std::sync::atomic::AtomicU64,
+        expirations_seen: std::sync::atomic::AtomicU64,
+        evictions_seen: std::sync::atomic::AtomicU64,
+    }
+
+    impl StatsReadingObserver {
+        fn new() -> Self {
+            Self {
+                cache: std::sync::OnceLock::new(),
+                hits_seen: std::sync::atomic::AtomicU64::new(0),
+                misses_seen: std::sync::atomic::AtomicU64::new(0),
+                expirations_seen: std::sync::atomic::AtomicU64::new(0),
+                evictions_seen: std::sync::atomic::AtomicU64::new(0),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl CacheObserver for StatsReadingObserver {
+        async fn on_hit(&self, _: &str, _: u64) {
+            if let Some(cache) = self.cache.get() {
+                let seen = cache.stats().await.hits;
+                self.hits_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+
+        async fn on_miss(&self, _: &str) {
+            if let Some(cache) = self.cache.get() {
+                let seen = cache.stats().await.misses;
+                self.misses_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+
+        async fn on_evict(&self, _: &str, reason: EvictionReason) {
+            if let Some(cache) = self.cache.get() {
+                let stats = cache.stats().await;
+                let seen = match reason {
+                    EvictionReason::Expired => stats.expirations,
+                    EvictionReason::Capacity => stats.evictions,
+                    EvictionReason::Manual => 0,
+                };
+                if reason == EvictionReason::Expired {
+                    self.expirations_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+                } else if reason == EvictionReason::Capacity {
+                    self.evictions_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn observer_callbacks_run_outside_stats_lock() {
+        use std::sync::atomic::Ordering;
+        let observer = Arc::new(StatsReadingObserver::new());
+        let cache = Arc::new(LruCache::with_observer(10, Duration::from_secs(60), observer.clone()));
+        let _ = observer.cache.set(Arc::clone(&cache));
+
+        cache.insert_arc("a".into(), Arc::new("value".into())).await;
+
+        let hit = tokio::time::timeout(Duration::from_secs(5), cache.get("a"))
+            .await
+            .expect("on_hit must not deadlock on the stats lock");
+        assert_eq!(hit.map(|v| (*v).clone()), Some("value".into()));
+        assert_eq!(observer.hits_seen.load(Ordering::SeqCst), 1, "on_hit sees the increment");
+
+        let miss = tokio::time::timeout(Duration::from_secs(5), cache.get("missing"))
+            .await
+            .expect("on_miss must not deadlock on the stats lock");
+        assert_eq!(miss, None);
+        assert_eq!(observer.misses_seen.load(Ordering::SeqCst), 1, "on_miss sees the increment");
+
+        // Expired path: on_evict(Expired) must also run outside the stats
+        // lock and observe the expirations increment.
+        let exp_observer = Arc::new(StatsReadingObserver::new());
+        let exp_cache = Arc::new(LruCache::with_observer(10, Duration::from_millis(50), exp_observer.clone()));
+        let _ = exp_observer.cache.set(Arc::clone(&exp_cache));
+        exp_cache.insert_arc("stale".into(), Arc::new("value".into())).await;
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        let expired = tokio::time::timeout(Duration::from_secs(5), exp_cache.get("stale"))
+            .await
+            .expect("on_evict must not deadlock on the stats lock");
+        assert_eq!(expired, None);
+        assert_eq!(exp_observer.expirations_seen.load(Ordering::SeqCst), 1, "on_evict(Expired) sees the increment");
+
+        // Capacity eviction: on_evict(Capacity) sees the evictions increment.
+        let cap_observer = Arc::new(StatsReadingObserver::new());
+        let cap_cache = Arc::new(LruCache::with_observer(1, Duration::from_secs(60), cap_observer.clone()));
+        let _ = cap_observer.cache.set(Arc::clone(&cap_cache));
+        tokio::time::timeout(Duration::from_secs(5), cap_cache.insert("a".into(), "1".to_string()))
+            .await
+            .expect("capacity insert must not deadlock");
+        tokio::time::timeout(Duration::from_secs(5), cap_cache.insert("b".into(), "2".to_string()))
+            .await
+            .expect("capacity eviction callback must not deadlock"); // evicts "a"
+        assert_eq!(cap_observer.evictions_seen.load(Ordering::SeqCst), 1, "on_evict(Capacity) sees the increment");
+
+        // Bulk prune: expirations increment lands before the callbacks.
+        let prune_observer = Arc::new(StatsReadingObserver::new());
+        let prune_cache = Arc::new(LruCache::with_observer(10, Duration::from_millis(50), prune_observer.clone()));
+        let _ = prune_observer.cache.set(Arc::clone(&prune_cache));
+        prune_cache.insert("x".into(), "1".to_string()).await;
+        prune_cache.insert("y".into(), "2".to_string()).await;
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        tokio::time::timeout(Duration::from_secs(5), prune_cache.prune_expired())
+            .await
+            .expect("prune callbacks must not deadlock");
+        assert_eq!(prune_observer.expirations_seen.load(Ordering::SeqCst), 2, "prune on_evict sees the increment");
     }
 }

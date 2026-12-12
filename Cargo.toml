@@ -301,8 +301,16 @@ map_err_ignore = "warn"
 assertions_on_result_states = "allow"
 
 # Don't Do Bad Async Stuff - prevent deadlocks and concurrency bugs
-await_holding_lock = "warn"
-await_holding_refcell_ref = "warn"
+# Deny (not warn): a std/parking_lot guard held across `.await` is a hard
+# error at the lock site under the clippy gate, not a warning to drift past.
+# The `!Send` guard usually fails compilation only where the future must be
+# `Send` (spawned tasks), with the error reported far from the lock; this
+# lint makes the line absolute for sync locks. `tokio::sync` guards compile
+# across `.await` by design, so they stay a review concern: hold one across
+# an await only as an intentional single-flight gate, never around slow
+# work on a data lock (see docs/development/rust-performance-principles.md).
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
 if_let_mutex = "warn"
 large_futures = "warn"
 

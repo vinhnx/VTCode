@@ -1,17 +1,6 @@
 //! Tool Output Spooler for Dynamic Context Discovery
-//!
-//! Implements Cursor-style dynamic context discovery by writing large tool outputs
-//! to files instead of truncating them. This allows agents to retrieve the full
-//! output with bounded shell inspection or a focused source query when needed.
-//!
-//! ## Design Philosophy
-//!
-//! Instead of truncating large tool responses (which loses data), we:
-//! 1. Write the full output to `.vtcode/context/tool_outputs/{tool}_{timestamp}.txt`
-//! 2. Return a file reference to the agent
-//! 3. The agent can inspect the file with bounded `exec_command` reads
-//!
-//! This is more token-efficient as only necessary data is pulled into context.
+//! Writes large tool outputs to `.vtcode/context/tool_outputs/{tool}_{timestamp}.txt` instead
+//! of truncating them, returning a reference inspectable with bounded `exec_command` reads.
 
 use crate::config::constants::tools;
 use anyhow::{Context, Result};
@@ -607,17 +596,28 @@ impl ToolOutputSpooler {
         .await
         .context("join tool output spool writer")??;
 
-        {
+        let evicted = {
             let mut files = self.spooled_files.write().await;
             files.push(file_path.clone());
-
-            if files.len() > self.config.max_files {
+            if files.len() <= self.config.max_files {
+                None
+            } else {
                 let pinned = self.pinned_files.read().await;
-                if let Some(evict_idx) = files.iter().position(|candidate| !pinned.contains(candidate)) {
-                    let old_file = files.remove(evict_idx);
-                    drop(pinned);
-                    let _ = fs::remove_file(&old_file).await;
-                }
+                let older = files.len() - 1; // never evict the just-written file
+                files
+                    .iter()
+                    .take(older)
+                    .position(|c| !pinned.contains(c))
+                    .and_then(|idx| files.get(idx).cloned())
+            }
+        };
+        if let Some(old_file) = evicted {
+            let removed = {
+                let pinned = self.pinned_files.read().await;
+                !pinned.contains(&old_file) && fs::remove_file(&old_file).await.is_ok()
+            };
+            if removed {
+                self.spooled_files.write().await.retain(|f| f != &old_file);
             }
         }
 
@@ -639,19 +639,15 @@ impl ToolOutputSpooler {
         })
     }
 
-    /// Process a tool output, spooling if necessary.
-    ///
-    /// Returns the original value if below threshold, or a condensed
-    /// head+tail payload with a `spool_path` reference if spooled.
+    /// Process a tool output, spooling if necessary: returns the original
+    /// value below threshold, else a condensed head+tail `spool_path` payload.
     /// Triggers periodic age-based cleanup of old spooled files.
     pub async fn process_output(&self, tool_name: &str, value: Value, is_mcp: bool) -> Result<Value> {
         self.process_output_with_options(tool_name, value, is_mcp, false, None).await
     }
 
-    /// Process a tool output, optionally forcing spool behavior.
-    ///
-    /// `force_spool=true` bypasses the size threshold but still respects explicit
-    /// `no_spool=true` in the payload.
+    /// Process a tool output, optionally forcing spool behavior: `force_spool=true`
+    /// bypasses the size threshold but still respects explicit `no_spool=true`.
     pub async fn process_output_with_force(
         &self,
         tool_name: &str,
@@ -696,8 +692,7 @@ impl ToolOutputSpooler {
 
         let spool_result = self.spool_output(tool_name, &value, is_mcp).await?;
 
-        // Periodic age-based cleanup: run every CLEANUP_EVERY_N_SPOOLS spool operations.
-        // This ensures stale files are removed without adding overhead on every call.
+        // Periodic age-based cleanup every CLEANUP_EVERY_N_SPOOLS operations.
         let count = self.spool_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if count.is_multiple_of(CLEANUP_EVERY_N_SPOOLS) {
             if let Err(e) = self.cleanup_old_files().await {
@@ -766,27 +761,43 @@ impl ToolOutputSpooler {
         Ok(response)
     }
 
-    /// Pin spool files referenced by a blocked-turn handoff so age/eviction
-    /// cleanup cannot delete them before the user resumes. Pins are bounded:
-    /// callers must release them when the blocker resolves.
+    /// Pin blocked-turn handoff spools so cleanup cannot delete them before resume.
     pub async fn pin_spool_files(&self, paths: &[PathBuf]) {
         if paths.is_empty() {
             return;
         }
+        let keys = self.pin_keys(paths).await;
         let mut pinned = self.pinned_files.write().await;
-        pinned.extend(paths.iter().cloned());
+        pinned.extend(keys);
     }
 
-    /// Release pins for spool files that are no longer needed (e.g. blocker
-    /// resolved). Missing entries are ignored.
+    /// Release pins no longer needed (e.g. blocker resolved); missing entries ignored.
     pub async fn unpin_spool_files(&self, paths: &[PathBuf]) {
         if paths.is_empty() {
             return;
         }
+        let keys = self.pin_keys(paths).await;
         let mut pinned = self.pinned_files.write().await;
-        for path in paths {
-            pinned.remove(path);
+        for key in &keys {
+            pinned.remove(key);
         }
+    }
+
+    /// Canonical pin keys (parent-based; computed before the lock).
+    async fn pin_keys(&self, paths: &[PathBuf]) -> Vec<PathBuf> {
+        let mut keys = Vec::with_capacity(paths.len());
+        for path in paths {
+            let joined = self.workspace_root.join(path); // join keeps absolute paths as-is
+            let key = match (joined.parent(), joined.file_name()) {
+                (Some(parent), Some(name)) => vtcode_commons::paths::canonicalize_allow_missing(parent)
+                    .await
+                    .map(|c| c.join(name))
+                    .unwrap_or_else(|_| joined.clone()),
+                _ => joined.clone(),
+            };
+            keys.push(key);
+        }
+        keys
     }
 
     /// Extract workspace-relative spool paths from model-facing values so a
@@ -795,25 +806,15 @@ impl ToolOutputSpooler {
         SpooledOutputReference::from_value(value).map(|reference| reference.spool_path.to_string())
     }
 
-    /// Clean up old spooled files and sync the in-memory tracking list.
-    /// Pinned blocked-turn outputs are never deleted here.
-    ///
-    /// Also enforces [`SpoolerConfig::max_files`] against the on-disk
-    /// directory (not just this instance's tracking vec) so leftovers from
-    /// prior sessions cannot accumulate past the budget.
+    /// Clean up old spooled files and sync tracking; pinned outputs are never deleted; enforces max_files on-disk.
     pub async fn cleanup_old_files(&self) -> Result<usize> {
         self.cleanup_files(SpoolCleanupScope::AgeAndCount).await
     }
 
-    /// Age-based cleanup only, for startup paths.
-    ///
-    /// The count budget relies on `pinned_files`, which is per-process:
-    /// a second session starting in the same workspace cannot see a concurrent
-    /// session's pinned or active spools, so enforcing the count budget at
-    /// startup can delete young files the other session still reads from its
-    /// conversation history. Age-expired files are safe to drop anywhere: no
-    /// live session produced them within `max_age_secs`. The count budget
-    /// stays on the in-session periodic path ([`Self::cleanup_old_files`]).
+    /// Age-based cleanup only, for startup paths. Count budget relies on per-process
+    /// `pinned_files` (another session cannot see this session's pins/active spools),
+    /// so enforcing it here could delete young files still being read; age-expired
+    /// files are safe anywhere (none produced within `max_age_secs`).
     pub async fn cleanup_expired_files(&self) -> Result<usize> {
         self.cleanup_files(SpoolCleanupScope::AgeOnly).await
     }
@@ -826,13 +827,11 @@ impl ToolOutputSpooler {
         let now = std::time::SystemTime::now();
         let mut removed = 0;
 
-        // Collect paths to remove (can't modify vec during filesystem iteration)
         let mut paths_to_remove = Vec::new();
-        // Age of each surviving candidate so max_files can drop the oldest.
         let mut survivors: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
-
-        let pinned = self.pinned_files.read().await;
-        let mut entries = fs::read_dir(&self.output_dir).await?;
+        let pinned = self.pinned_files.read().await.clone(); // snapshot: release lock before scanning
+        let scan_dir = vtcode_commons::canonicalize(&self.output_dir).with_context(|| "canonicalize spool dir")?;
+        let mut entries = fs::read_dir(&scan_dir).await?;
         while let Some(entry) = entries.next_entry().await? {
             let path = entry.path();
             if pinned.contains(&path) {
@@ -849,10 +848,8 @@ impl ToolOutputSpooler {
                 }
             }
         }
-        drop(pinned);
 
-        // Enforce the file-count budget across sessions: drop the oldest
-        // unpinned survivors until at most max_files remain on disk.
+        // Enforce count budget: drop oldest unpinned survivors past max_files.
         if scope.enforces_count_budget() && survivors.len() > self.config.max_files {
             survivors.sort_by_key(|(_, modified)| *modified);
             let overflow = survivors.len() - self.config.max_files;
@@ -861,18 +858,20 @@ impl ToolOutputSpooler {
             }
         }
 
-        // Remove files from disk
+        // Per-file pinned recheck, guard held across each unlink.
+        let mut removed_paths = Vec::new();
         for path in &paths_to_remove {
-            if fs::remove_file(path).await.is_ok() {
+            let pinned = self.pinned_files.read().await;
+            if !pinned.contains(path) && fs::remove_file(path).await.is_ok() {
                 removed += 1;
+                removed_paths.push(path.clone());
                 debug!(path = %path.display(), "Removed old spooled file");
             }
         }
 
-        // Sync in-memory tracking: remove entries pointing to deleted files
         if removed > 0 {
             let mut files = self.spooled_files.write().await;
-            files.retain(|p| !paths_to_remove.contains(p));
+            files.retain(|p| !removed_paths.contains(p));
         }
 
         if removed > 0 {

@@ -20,8 +20,10 @@ pub struct PluginManager {
     runtime: Arc<PluginRuntime>,
     /// Plugin loader for installing/uninstalling plugins
     loader: Arc<PluginLoader>,
-    /// Plugin cache for security and verification
-    cache: Arc<RwLock<PluginCache>>,
+    /// Plugin cache for security and verification. `PluginCache` owns its
+    /// locks (copy gate + brief map lock); no outer lock is held across the
+    /// filesystem copy, so lookups never block behind an in-flight copy.
+    cache: Arc<PluginCache>,
     /// Worker state for non-curated plugin cache refresh
     refresh_worker: Arc<RwLock<RefreshWorkerState>>,
 }
@@ -38,7 +40,7 @@ impl PluginManager {
     /// Create a new plugin manager
     pub fn new(config: PluginRuntimeConfig, base_dir: PathBuf) -> Result<Self> {
         let runtime = Arc::new(PluginRuntime::new(config.clone(), base_dir.join("runtime")));
-        let cache = Arc::new(RwLock::new(PluginCache::new(base_dir.join("cache"))));
+        let cache = Arc::new(PluginCache::new(base_dir.join("cache")));
 
         let loader = Arc::new(PluginLoader::new(base_dir.join("installed"), runtime.as_ref().clone()));
 
@@ -111,16 +113,17 @@ impl PluginManager {
         self.runtime.is_plugin_enabled(plugin_id).await
     }
 
-    /// Cache a plugin for security
+    /// Cache a plugin for security. The copy itself (including its
+    /// single-flight gate) is scoped inside `PluginCache::cache_plugin`;
+    /// this `async` facade does not hold any lock across the copy.
     pub async fn cache_plugin(&self, plugin_id: &str, source_path: &Path) -> PluginResult<PathBuf> {
-        let mut cache = self.cache.write().await;
-        cache.cache_plugin(plugin_id, source_path).await
+        self.cache.cache_plugin(plugin_id, source_path).await
     }
 
-    /// Get cached plugin path
+    /// Get cached plugin path. Synchronous brief map lookup inside
+    /// `PluginCache`; stays responsive during an in-flight copy.
     pub async fn get_cached_plugin(&self, plugin_id: &str) -> Option<PathBuf> {
-        let cache = self.cache.read().await;
-        cache.get_cached_plugin(plugin_id).cloned()
+        self.cache.get_cached_plugin(plugin_id)
     }
 
     /// Refresh the non-curated plugin cache using dynamic roots (workspace directories).
