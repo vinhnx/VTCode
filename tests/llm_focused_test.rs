@@ -11,12 +11,10 @@ use vtcode_core::config::types::VerbosityLevel;
 use vtcode_core::llm::{
     factory::{LLMFactory, create_provider_for_model},
     provider::{LLMProvider, LLMRequest, Message, MessageRole},
-    providers::{
-        AnthropicProvider, GeminiProvider, LmStudioProvider, MoonshotProvider, OllamaProvider, OpenAIProvider,
-        OpenRouterProvider,
-    },
+    providers::AnthropicProvider,
 };
 
+mod llm_common;
 #[test]
 fn test_provider_factory_basic() {
     let factory = LLMFactory::new();
@@ -85,30 +83,6 @@ fn test_message_creation() {
     let assistant_msg = Message::assistant("Hi".to_string());
     assert_eq!(assistant_msg.content.as_text(), "Hi");
     assert!(matches!(assistant_msg.role, MessageRole::Assistant));
-}
-
-#[test]
-fn test_provider_names() {
-    let gemini = GeminiProvider::new("test_key".to_string());
-    assert_eq!(gemini.name(), "gemini");
-
-    let openai = OpenAIProvider::new("test_key".to_string());
-    assert_eq!(openai.name(), "openai");
-
-    let anthropic = AnthropicProvider::new("test_key".to_string());
-    assert_eq!(anthropic.name(), "anthropic");
-
-    let openrouter = OpenRouterProvider::new("test_key".to_string());
-    assert_eq!(openrouter.name(), "openrouter");
-
-    let moonshot = MoonshotProvider::new("test_key".to_string());
-    assert_eq!(moonshot.name(), "moonshot");
-
-    let ollama = OllamaProvider::new(String::new());
-    assert_eq!(ollama.name(), "ollama");
-
-    let lmstudio = LmStudioProvider::new(String::new());
-    assert_eq!(lmstudio.name(), "lmstudio");
 }
 
 #[test]

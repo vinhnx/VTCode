@@ -11,6 +11,7 @@ use vtcode_core::llm::{
     providers::{AnthropicProvider, GeminiProvider, OpenAIProvider},
 };
 
+mod llm_common;
 #[test]
 fn test_provider_factory() {
     let factory = LLMFactory::new();
@@ -90,19 +91,4 @@ fn test_provider_supported_models() {
     let anthropic_models = anthropic.supported_models();
     assert!(anthropic_models.contains(&models::CLAUDE_SONNET_5.to_string()));
     assert!(anthropic_models.contains(&"claude-sonnet-4-20250514".to_string()));
-}
-
-#[test]
-fn test_backward_compatibility() {
-    use vtcode_core::llm::make_client;
-    use vtcode_core::models::ModelId;
-
-    // Test that the old make_client function still works
-    use std::str::FromStr;
-    let model = ModelId::from_str("gemini-3.8-flash").unwrap();
-    let client = make_client("test_key".to_string(), model).expect("client should be created");
-
-    // Should be able to get model ID
-    let model_id = client.model_id();
-    assert!(!model_id.is_empty());
 }
