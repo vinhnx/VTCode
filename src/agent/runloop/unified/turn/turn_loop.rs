@@ -147,6 +147,21 @@ pub(super) const RECOVERY_CONTRACT_VIOLATION_REASON: &str =
 
 // For `TurnLoopContext`, we will reuse the generic `handle_pipeline_output` via an adapter below.
 
+/// Mutable state threaded through every turn-loop iteration phase.
+struct TurnLoopState {
+    result: TurnLoopResult,
+    stopped_at_text_cap: bool,
+    step_count: usize,
+    turn_history_start_len: usize,
+    plan_condense_attempts: u8,
+    turn_modified_files: BTreeSet<PathBuf>,
+    pending_primary_agent: Option<String>,
+    pending_plan_execution_target: Option<crate::agent::runloop::unified::planning_workflow::PlanExecutionTarget>,
+    last_planning_active: bool,
+    turn_usage: HarnessUsage,
+    repeated_tool_attempts: LoopTracker,
+}
+
 pub(crate) async fn run_turn_loop(
     working_history: &mut Vec<uni::Message>,
     mut ctx: TurnLoopContext<'_>,
@@ -165,16 +180,16 @@ pub(crate) async fn run_turn_loop(
     }
 
     // Initialize the outcome result
-    let mut stopped_at_text_cap = false;
-    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
-    let mut turn_modified_files = BTreeSet::new();
+    let stopped_at_text_cap = false;
+    let result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    let turn_modified_files = BTreeSet::new();
     // Snapshot the bounded session touched window so the end-of-turn
     // checkpoint records only files touched during this turn (plus every
     // modified file below), not stale entries from previous turns.
     let touched_at_turn_start: std::collections::HashSet<String> =
         ctx.session_stats.recent_touched_files().into_iter().collect();
-    let mut pending_primary_agent: Option<String> = None;
-    let mut pending_plan_execution_target = None;
+    let pending_primary_agent: Option<String> = None;
+    let pending_plan_execution_target = None;
     *ctx.auto_finish_planning_attempted = ctx.plan_session.take_recovery_input_pending()
         || ctx.plan_session.recovery.outcome == vtcode_core::exec::events::planning::PlanningOutcome::AwaitingInput;
 
@@ -214,13 +229,13 @@ pub(crate) async fn run_turn_loop(
         turn_config.request_user_input_enabled = false;
     }
 
-    let mut step_count = 0;
-    let mut turn_history_start_len = working_history.len();
+    let step_count = 0;
+    let turn_history_start_len = working_history.len();
     // Bounded condense-retry counter for truncated planning syntheses (see
     // the re-prompt block after generation). Prevents an oversized plan from
     // looping the turn.
-    let mut plan_condense_attempts: u8 = 0;
-    let mut turn_usage = HarnessUsage::default();
+    let plan_condense_attempts: u8 = 0;
+    let turn_usage = HarnessUsage::default();
     // Optimization: Interned signatures with exponential backoff for loop detection
     let mut repeated_tool_attempts = LoopTracker::with_verification_snapshot(ctx.session_stats.verification_snapshot());
     if ctx.session_stats.verification_snapshot().0 {
@@ -241,20 +256,33 @@ pub(crate) async fn run_turn_loop(
     // Tracks the planning flag from the previous loop iteration so Build↔Plan
     // auto-switches mid-turn re-derive the turn config (and start the
     // planning stage) exactly once per switch, in both directions.
-    let mut last_planning_active = ctx.is_planning_active();
+    let mut state = TurnLoopState {
+        result,
+        stopped_at_text_cap,
+        step_count,
+        turn_history_start_len,
+        plan_condense_attempts,
+        turn_modified_files,
+        pending_primary_agent,
+        pending_plan_execution_target,
+        last_planning_active: ctx.is_planning_active(),
+        turn_usage,
+        repeated_tool_attempts,
+    };
 
     loop {
         if let Some(stop) = crate::agent::runloop::unified::stop_requests::stop_outcome(ctx.ctrl_c_state) {
-            result = stop;
+            state.result = stop;
             break;
         }
         let settings_applied =
-            apply_mid_turn_settings(&mut ctx, working_history, &mut turn_config, &mut turn_history_start_len).await?;
-        if handle_steering_messages(&mut ctx, working_history, &mut result).await? {
+            apply_mid_turn_settings(&mut ctx, working_history, &mut turn_config, &mut state.turn_history_start_len)
+                .await?;
+        if handle_steering_messages(&mut ctx, working_history, &mut state.result).await? {
             break;
         }
         if ctx.session_stats.navigation_recovery.blocked() {
-            result = TurnLoopResult::Blocked {
+            state.result = TurnLoopResult::Blocked {
                 reason: Some(crate::agent::runloop::unified::state::NAVIGATION_RECOVERY_BLOCK_REASON.to_string()),
             };
             break;
@@ -263,7 +291,7 @@ pub(crate) async fn run_turn_loop(
             // Double-check the new model receives the updated prompt verbatim
             // before the next LLM request is built: fresh steered input must
             // sit at the tail after compaction plus resume, not summarized away.
-            verify_mid_turn_prompt_received(working_history, turn_history_start_len);
+            verify_mid_turn_prompt_received(working_history, state.turn_history_start_len);
         }
 
         // A permanent interview denial can happen after this turn's initial
@@ -276,15 +304,15 @@ pub(crate) async fn run_turn_loop(
             turn_config.request_user_input_enabled = false;
         }
 
-        step_count += 1;
+        state.step_count += 1;
         ctx.telemetry.record_turn();
 
-        if maybe_handle_planning_enter_trigger(&mut ctx, working_history, step_count, &mut result).await? {
+        if maybe_handle_planning_enter_trigger(&mut ctx, working_history, state.step_count, &mut state.result).await? {
             break;
         }
 
         // Build<->Plan auto-switch mid-turn (see `settings` for the starvation report).
-        apply_mid_turn_mode_switch(&mut ctx, &mut last_planning_active, &mut turn_config);
+        apply_mid_turn_mode_switch(&mut ctx, &mut state.last_planning_active, &mut turn_config);
 
         // The settings application and Build↔Plan mode switch above are the
         // only points that can change the request identity mid-iteration:
@@ -333,8 +361,8 @@ pub(crate) async fn run_turn_loop(
 
         if transition.should_break() {
             let (loop_result, target) = transition.into_result_and_target();
-            result = loop_result;
-            pending_plan_execution_target = target;
+            state.result = loop_result;
+            state.pending_plan_execution_target = target;
             break;
         }
 
@@ -351,20 +379,20 @@ pub(crate) async fn run_turn_loop(
                 Some(max_budget_usd),
             )
         {
-            result = TurnLoopResult::Blocked { reason: Some(error.to_string()) };
+            state.result = TurnLoopResult::Blocked { reason: Some(error.to_string()) };
             break;
         }
         if let Some(blocked) = compaction::compact_before_request(
             &mut ctx,
             working_history,
-            &mut turn_history_start_len,
-            &mut repeated_tool_attempts,
+            &mut state.turn_history_start_len,
+            &mut state.repeated_tool_attempts,
             &active_model,
             context_budget,
         )
         .await
         {
-            result = blocked;
+            state.result = blocked;
             break;
         }
 
@@ -373,9 +401,9 @@ pub(crate) async fn run_turn_loop(
 
         // Anti-runaway guard: cap consecutive text-only responses without
         // admitted tool progress (see `text_cap` for the observed failure mode).
-        if let Some(capped) = enforce_text_response_cap(&mut ctx, &mut *working_history, turn_history_start_len) {
-            stopped_at_text_cap = true;
-            result = capped;
+        if let Some(capped) = enforce_text_response_cap(&mut ctx, &mut *working_history, state.turn_history_start_len) {
+            state.stopped_at_text_cap = true;
+            state.result = capped;
             break;
         }
 
@@ -387,7 +415,7 @@ pub(crate) async fn run_turn_loop(
         let mut turn_processing_ctx = ctx.as_turn_processing_context(working_history);
 
         // === PROACTIVE GUARDS (HP-2: Pre-request checks) ===
-        run_proactive_guards(&mut turn_processing_ctx, step_count).await?;
+        run_proactive_guards(&mut turn_processing_ctx, state.step_count).await?;
 
         match turn_processing_ctx.admit_planning_recovery_request(&active_model).await {
             Ok(true) => {}
@@ -398,11 +426,11 @@ pub(crate) async fn run_turn_loop(
                 {
                     TurnHandlerOutcome::Continue => continue,
                     TurnHandlerOutcome::Break(outcome) => {
-                        result = outcome;
+                        state.result = outcome;
                         break;
                     }
                     _ => {
-                        result = TurnLoopResult::Blocked { reason: Some("planning awaiting input".into()) };
+                        state.result = TurnLoopResult::Blocked { reason: Some("planning awaiting input".into()) };
                         break;
                     }
                 }
@@ -416,7 +444,7 @@ pub(crate) async fn run_turn_loop(
                         "Planning could not save recovery state. Retry after fixing persistence. Details: {error}"
                     ),
                 )?;
-                result = TurnLoopResult::Blocked {
+                state.result = TurnLoopResult::Blocked {
                     reason: Some("planning persistence failed; awaiting input".into()),
                 };
                 break;
@@ -466,19 +494,19 @@ pub(crate) async fn run_turn_loop(
         {
             turn_processing_ctx
                 .execute_llm_request_with_options(
-                    step_count,
+                    state.step_count,
                     &active_model,
                     tool_free_recovery.then_some(RECOVERY_SYNTHESIS_MAX_TOKENS),
                     tool_free_recovery,
                     None, // parallel_cfg_opt
                     suppress_unverified_output,
-                    Some(&mut repeated_tool_attempts),
+                    Some(&mut state.repeated_tool_attempts),
                 )
                 .await
         } else {
             execute_llm_request(
                 &mut turn_processing_ctx,
-                step_count,
+                state.step_count,
                 &active_model,
                 tool_free_recovery.then_some(RECOVERY_SYNTHESIS_MAX_TOKENS),
                 tool_free_recovery,
@@ -492,8 +520,8 @@ pub(crate) async fn run_turn_loop(
                 match handle_llm_request_error(
                     &mut turn_processing_ctx,
                     &err,
-                    step_count,
-                    turn_history_start_len,
+                    state.step_count,
+                    state.turn_history_start_len,
                     restore_status_left.clone(),
                     restore_status_right.clone(),
                     tool_free_recovery,
@@ -502,7 +530,7 @@ pub(crate) async fn run_turn_loop(
                 {
                     ControlFlow::Continue(()) => continue,
                     ControlFlow::Break(r) => {
-                        result = r;
+                        state.result = r;
                         break;
                     }
                 }
@@ -512,7 +540,7 @@ pub(crate) async fn run_turn_loop(
         if let Some(stop) =
             crate::agent::runloop::unified::stop_requests::stop_outcome(turn_processing_ctx.ctrl_c_state)
         {
-            result = stop;
+            state.result = stop;
             break;
         }
         turn_processing_ctx.record_planning_response(&response).await?;
@@ -526,7 +554,7 @@ pub(crate) async fn run_turn_loop(
         record_response_usage(
             &mut turn_processing_ctx,
             &provider_name,
-            &mut turn_usage,
+            &mut state.turn_usage,
             response_usage.as_ref(),
             &response.finish_reason,
         );
@@ -534,7 +562,7 @@ pub(crate) async fn run_turn_loop(
             enforce_response_budget(&mut turn_processing_ctx, &provider_name, &active_model, response_usage.as_ref())
                 .await
         {
-            result = blocked;
+            state.result = blocked;
             break;
         }
         if !response.tool_references.is_empty() {
@@ -563,7 +591,7 @@ pub(crate) async fn run_turn_loop(
             &mut *turn_processing_ctx.renderer,
             planning_active,
             tool_free_recovery,
-            &mut plan_condense_attempts,
+            &mut state.plan_condense_attempts,
             &response,
         ) {
             continue;
@@ -574,7 +602,7 @@ pub(crate) async fn run_turn_loop(
         if let Some(stop) =
             crate::agent::runloop::unified::stop_requests::stop_outcome(turn_processing_ctx.ctrl_c_state)
         {
-            result = stop;
+            state.result = stop;
             break;
         }
         // Process the LLM response
@@ -603,8 +631,8 @@ pub(crate) async fn run_turn_loop(
                 match handle_response_parse_error(
                     &mut turn_processing_ctx,
                     err,
-                    step_count,
-                    turn_history_start_len,
+                    state.step_count,
+                    state.turn_history_start_len,
                     restore_status_left.clone(),
                     restore_status_right.clone(),
                 )
@@ -612,7 +640,7 @@ pub(crate) async fn run_turn_loop(
                 {
                     ControlFlow::Continue(()) => continue,
                     ControlFlow::Break(r) => {
-                        result = r;
+                        state.result = r;
                         break;
                     }
                 }
@@ -653,10 +681,10 @@ pub(crate) async fn run_turn_loop(
 
         if let Some(flow) = handle_stale_approved_plan_pause(
             &mut turn_processing_ctx,
-            &mut repeated_tool_attempts,
-            &mut turn_modified_files,
+            &mut state.repeated_tool_attempts,
+            &mut state.turn_modified_files,
             &processing_result,
-            step_count,
+            state.step_count,
             turn_config.tool_repeat_limit,
         )
         .await?
@@ -664,7 +692,7 @@ pub(crate) async fn run_turn_loop(
             match flow {
                 ControlFlow::Continue(()) => continue,
                 ControlFlow::Break(result_) => {
-                    result = result_;
+                    state.result = result_;
                     break;
                 }
             }
@@ -688,21 +716,27 @@ pub(crate) async fn run_turn_loop(
             ctx: &mut turn_processing_ctx,
             processing_result,
             response_streamed,
-            step_count,
-            repeated_tool_attempts: &mut repeated_tool_attempts,
-            turn_modified_files: &mut turn_modified_files,
+            step_count: state.step_count,
+            repeated_tool_attempts: &mut state.repeated_tool_attempts,
+            turn_modified_files: &mut state.turn_modified_files,
             tool_repeat_limit: turn_config.tool_repeat_limit,
         })
         .await;
         let turn_outcome = match turn_outcome_result {
             Ok(outcome) => outcome,
             Err(err) => {
-                match handle_result_handler_error(&mut ctx, working_history, err, step_count, turn_history_start_len)
-                    .await?
+                match handle_result_handler_error(
+                    &mut ctx,
+                    working_history,
+                    err,
+                    state.step_count,
+                    state.turn_history_start_len,
+                )
+                .await?
                 {
                     ControlFlow::Continue(()) => continue,
                     ControlFlow::Break(r) => {
-                        result = r;
+                        state.result = r;
                         break;
                     }
                 }
@@ -720,25 +754,25 @@ pub(crate) async fn run_turn_loop(
                 // plan agent without claiming an approved-plan execution turn;
                 // plan→build/auto still uses the approved-plan path below.
                 let plan_entry = is_plan_entry_handoff(&agent);
-                pending_primary_agent = Some(agent);
-                result = TurnLoopResult::Completed { plan_approved_execution_pending: !plan_entry };
+                state.pending_primary_agent = Some(agent);
+                state.result = TurnLoopResult::Completed { plan_approved_execution_pending: !plan_entry };
                 break;
             }
             TurnHandlerOutcome::SwitchPrimaryAgentWithPolicy { target } => {
-                pending_plan_execution_target = Some(target);
-                result = TurnLoopResult::Completed { plan_approved_execution_pending: true };
+                state.pending_plan_execution_target = Some(target);
+                state.result = TurnLoopResult::Completed { plan_approved_execution_pending: true };
                 break;
             }
             TurnHandlerOutcome::BreakWithPolicy { result: outcome_result, target } => {
-                pending_plan_execution_target = Some(target);
-                result = outcome_result;
+                state.pending_plan_execution_target = Some(target);
+                state.result = outcome_result;
                 break;
             }
             TurnHandlerOutcome::Break(outcome_result) => {
                 match normalize_recovery_break(&mut ctx, working_history, outcome_result, tool_free_recovery).await {
                     ControlFlow::Continue(()) => continue,
                     ControlFlow::Break(r) => {
-                        result = r;
+                        state.result = r;
                         break;
                     }
                 }
@@ -749,15 +783,15 @@ pub(crate) async fn run_turn_loop(
     finalize_turn_loop_outcome(
         &mut ctx,
         working_history,
-        result,
-        &mut pending_primary_agent,
-        &mut pending_plan_execution_target,
-        &mut repeated_tool_attempts,
-        turn_modified_files,
+        state.result,
+        &mut state.pending_primary_agent,
+        &mut state.pending_plan_execution_target,
+        &mut state.repeated_tool_attempts,
+        state.turn_modified_files,
         &touched_at_turn_start,
-        turn_history_start_len,
-        stopped_at_text_cap,
-        &turn_usage,
+        state.turn_history_start_len,
+        state.stopped_at_text_cap,
+        &state.turn_usage,
     )
     .await
 }
