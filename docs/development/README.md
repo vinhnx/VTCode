@@ -90,6 +90,8 @@ Entry point for VT Code contributor workflows.
   the baseline comparison format.
 - [Changelog Generation](./changelog_generation.md) - `git-cliff`-based changelog updates.
 - [Desire Paths](./desire_paths.md) - Known architecture pressure points.
+- [Modularity Audit and Phased Refactoring Plan](./modularity-audit-refactoring-plan.md) - Oversized-file,
+  monolith, duplication, and coupling audit with a phased, behavior-preserving refactoring sequence.
 - [TUI-Only Refactoring Notes](./tui_only_refactoring.md) - Historical refactor details.
 - [Tool Summary Display](./tool-summary-display.md) - Compact and expanded tool transition summaries, configuration, and
   testing boundaries.
