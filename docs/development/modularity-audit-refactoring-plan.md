@@ -402,12 +402,19 @@ production pairs with identical bodies, verified by reading both sides:
 
 | Pair | Locations | Boundary |
 | --- | --- | --- |
-| `pick_accent` / `pick_readable_accent` | `vtcode-ui` `theme/ui_palette.rs:156`, `theme/registry/mod.rs:854` | Keep the registry copy; delete the ui_palette copy (5 callers) | Done (`9957bc5d2`); ui_palette callers/tests now use the registry copy, tests moved with helpers |
-| `preserved_*_parts_from_message` + prefix const | `vtcode-core` `conversation.rs:10,223`, `vtcode-llm` `gemini/helpers/{mod.rs:12,request.rs:253}` | Move fn + const into `gemini/wire/parts.rs` beside `parts_from_message_content`; core imports (same pattern as Phase 3.3) | Done (`f8da72059`) |
-| `TtyCapabilities` + `detect()` | `vtcode-core` `utils/tty.rs:27,52`, `vtcode-ui` `tui/utils/tty.rs:27,52` | Single definition in `vtcode-commons` (both crates already depend on it); re-export from both current paths | Done (`fa7cf0504`); `pub` re-export from core, `pub(crate)` from ui |
-| `send_raw` frame writer (+ size const) | `vtcode-acp` `transport.rs:268`, `vtcode-llm` `copilot/transport.rs:223` | Shared JSON-RPC framing helper in `vtcode-commons`; keep per-crate error types at the edges | Done (`29b5a3f45`): limit const, `JsonRpcFrameError`, `try_send_jsonrpc_frame` in `vtcode_commons::line_framing` |
+| `pick_accent` / `pick_readable_accent` | `vtcode-ui` `theme/ui_palette.rs:156`, `theme/registry/mod.rs:854` | Keep the registry copy; delete the ui_palette copy (5 callers) — Done (`9957bc5d2`); ui_palette callers/tests now use the registry copy, tests moved with helpers |
+| `preserved_*_parts_from_message` + prefix const | `vtcode-core` `conversation.rs:10,223`, `vtcode-llm` `gemini/helpers/{mod.rs:12,request.rs:253}` | Move fn + const into `gemini/wire/parts.rs` beside `parts_from_message_content`; core imports (same pattern as Phase 3.3) — Done (`f8da72059`) |
+| `TtyCapabilities` + `detect()` | `vtcode-core` `utils/tty.rs:27,52`, `vtcode-ui` `tui/utils/tty.rs:27,52` | Single definition in `vtcode-commons` (both crates already depend on it); re-export from both current paths — Done (`fa7cf0504`); `pub` re-export from core, `pub(crate)` from ui |
+| `send_raw` frame writer (+ size const) | `vtcode-acp` `transport.rs:268`, `vtcode-llm` `copilot/transport.rs:223` | Shared JSON-RPC framing helper in `vtcode-commons`; keep per-crate error types at the edges — Done (`29b5a3f45`): limit const, `JsonRpcFrameError`, `try_send_jsonrpc_frame` in `vtcode_commons::line_framing` |
 
-**Transport twins (found during N1.4, larger follow-up):** the two `StdioTransport` implementations (`vtcode-acp/src/transport.rs` 727 lines, `vtcode-llm/src/copilot/transport.rs` 625 lines) are near-clones beyond `send_raw` — whole-file diff is 547 lines, diverging mainly in pending-key type (`String` vs `i64`), the acp `jsonrpc`-field strip option, and reader dispatch. Unifying them (one transport in commons or acp, llm depending on it, generic over pending key) is a separate high-value phase; the bounded-line reader and send framing are already shared (`line_framing.rs`).
+**Transport twins (found during N1.4, larger follow-up):** the two `StdioTransport`
+implementations (`vtcode-acp/src/transport.rs` 727 lines,
+`vtcode-llm/src/copilot/transport.rs` 625 lines) are near-clones beyond
+`send_raw` — whole-file diff is 547 lines, diverging mainly in pending-key type
+(`String` vs `i64`), the acp `jsonrpc`-field strip option, and reader dispatch.
+Unifying them (one transport in commons or acp, llm depending on it, generic
+over pending key) is a separate high-value phase; the bounded-line reader and
+send framing are already shared (`line_framing.rs`).
 
 Risk is low: each pair is byte-identical after whitespace normalization, so
 behavior cannot drift between the copies today. The preserved-parts pair is
