@@ -43,7 +43,6 @@ crates/codegen/vtcode-config/src/models/model_id/table/mod.rs=977
 crates/codegen/vtcode-config/src/root/mod.rs=991
 crates/codegen/vtcode-core/src/commands/init/mod.rs=822
 crates/codegen/vtcode-core/src/core/agent/events/mod.rs=887
-crates/codegen/vtcode-core/src/core/agent/runner/execute/mod.rs=946
 crates/codegen/vtcode-core/src/core/agent/snapshots/mod.rs=873
 crates/codegen/vtcode-core/src/core/agent/snapshots/native/mod.rs=823
 crates/codegen/vtcode-core/src/persistent_memory/mod.rs=880

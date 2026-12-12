@@ -1,8 +1,7 @@
 use super::AgentRunner;
 #[cfg(test)]
 use super::execute_helpers::{prepare_responses_request_messages, record_terminal_turn_event};
-use crate::config::constants::tools;
-use crate::core::agent::task::{ContextItem, Task, TaskOutcome, TaskResults};
+use crate::core::agent::task::{ContextItem, Task, TaskResults};
 use crate::exec::events::planning::PlanningRecoverySnapshot;
 use anyhow::Result;
 use std::sync::Arc;
@@ -306,82 +305,22 @@ impl AgentRunner {
                     TurnFlow::Continue => {}
                 }
 
-                // Refresh tool definitions if the catalog was mutated during tool
-                // execution (e.g. tools.load / tools.unload / skill activation).
-                if self
-                    .refresh_runtime_prompt_bundle_if_catalog_changed(&mut prompt_bundle, is_simple_task)
+                match self
+                    .finish_turn_tail(turn_finish::FinishTurn {
+                        agent_prefix: &agent_prefix,
+                        runtime: &mut runtime,
+                        event_recorder: &mut event_recorder,
+                        prompt_bundle: &mut prompt_bundle,
+                        is_simple_task,
+                        response: &response,
+                        effective_tool_calls: &effective_tool_calls,
+                        forced_continuation,
+                        turn,
+                    })
                     .await?
                 {
-                    tracing::debug!("runtime prompt bundle refreshed after tool catalog mutation");
-                }
-
-                // --- Emit tool latency events ---
-                if !runtime.state.turn_tool_observations.is_empty() {
-                    let observations = std::mem::take(&mut runtime.state.turn_tool_observations);
-                    for observation in &observations {
-                        event_recorder.record_tool_outcome(
-                            &observation.tool_name,
-                            observation.attempts,
-                            observation.duration_ms,
-                            observation.error_category.as_ref().map(vtcode_commons::ErrorCategory::as_str),
-                        );
-                    }
-                }
-
-                let had_effective_shell_tool_call = effective_tool_calls.as_ref().is_some_and(|calls| {
-                    calls.iter().any(|call| {
-                        call.function.as_ref().map(|function| function.name.as_str()) == Some(tools::UNIFIED_EXEC)
-                    })
-                });
-                let had_tool_call = response.tool_calls.as_ref().is_some_and(|tool_calls| !tool_calls.is_empty())
-                    || had_effective_shell_tool_call;
-
-                if had_tool_call {
-                    runtime.state.begin_idle_stretch();
-                } else {
-                    if forced_continuation {
-                        runtime.state.consecutive_idle_turns = 0;
-                    } else if !runtime.state.is_completed {
-                        runtime.state.consecutive_idle_turns = runtime.state.consecutive_idle_turns.saturating_add(1);
-                        let idle_turn_limit = self.config().agent.idle_turn_limit;
-                        if runtime.state.consecutive_idle_turns >= idle_turn_limit {
-                            let warning_message = format!(
-                                "No tool calls or completion for {} consecutive turns. \
-                                 The agent appears to be idle — it is responding without \
-                                 taking actions or declaring the task complete.\n\n\
-                                 To proceed:\n\
-                                 1. Take concrete action using the available tools.\n\
-                                 2. If you have enough information, present your solution.\n\
-                                 3. If you are waiting for something, explain the situation.",
-                                runtime.state.consecutive_idle_turns
-                            );
-                            self.record_warning(
-                                &agent_prefix,
-                                &mut runtime.state,
-                                &mut event_recorder,
-                                warning_message.clone(),
-                            );
-                            runtime.state.add_synthetic_user_message(warning_message);
-                            runtime.state.outcome = TaskOutcome::StoppedNoAction;
-                            break;
-                        }
-                    }
-                }
-
-                let should_continue = forced_continuation
-                    || had_tool_call
-                    || runtime.has_pending_follow_up_inputs()
-                    || (!runtime.state.is_completed && (turn + 1) < self.max_turns);
-
-                if !should_continue {
-                    if runtime.state.is_completed {
-                        runtime.state.outcome = TaskOutcome::Success;
-                    } else if (turn + 1) >= self.max_turns {
-                        runtime.state.outcome = TaskOutcome::turn_limit_reached(self.max_turns, turn + 1);
-                    } else {
-                        runtime.state.outcome = TaskOutcome::StoppedNoAction;
-                    }
-                    break;
+                    TurnFlow::Break => break,
+                    TurnFlow::Continue => {}
                 }
             }
 
