@@ -495,35 +495,44 @@ split. Per-function record:
 Exit: PTY harness and tool-routing suites green, no `ThreadEvent` diff,
 one function per commit for rollback.
 
-### R5 (P3) Test-tier pressure and test duplication
+### R5 (P3) Test-tier pressure and test duplication — DONE
 
-Test-tier relief from the original Phase 5, with new specifics: split the
-12 files at 990-1000 lines by scenario family when touching neighboring
-production code (`read_reuse.rs` at exactly 1000 first). Consolidate exact
-test duplicates the body scan found: MCP integration tests share identical
-bodies across `mcp_basic_test.rs`, `mcp_integration_test.rs`, and
-`mcp_integration_e2e.rs` (`test_provider_environment_variables` x3,
-`test_mcp_config_defaults` x2, UI-modes x2) into one shared support module
-per crate; same for the duplicated root `llm_*_test.rs` provider tests and
-the duplicate `find_workspace_root` / `init_git_repo` helpers. The
-compaction test suites define well over a hundred stub provider impls;
-a shared test-provider builder in `test_support` would cut most of them,
-but only where the stubs are truly identical — differing doubles stay.
+Executed 2026-12-12. Splits (one commit each, moved groups re-verified by
+name): `read_reuse.rs` verifier-feedback group (`ca55b8017`),
+`planning_recovery.rs` runtime-modal group (`f1e0563c0`),
+`sessions_startup.rs` catalog/bounds group (`2838a435a`), and
+`tests.rs` -> `tests/mod.rs` conversions for bridge (`13b3a1d87`),
+transcript_review (`41e1eefe8`), responses_adapter (`a31e4b787`),
+request_builder (`0ba65a977`), and activity (`5f0ef3ab7`). Consolidations:
+MCP config/env tests into `vtcode-core/tests/common` (`dfec9890a`);
+the two byte-identical root `llm_*` tests into `tests/llm_common.rs`
+(`fa0f52982`; other name collisions have divergent bodies and stay).
+Assessed no-action: `find_workspace_root` (2 copies in different crates;
+no clean shared home without new API surface) and compaction stub
+providers (bespoke canned responses per test, not identical boilerplate).
 
-### R6 (P3) Coupling: god structs and barrels (Phase 4, revised)
+### R6 (P3) Coupling: god structs and barrels (Phase 4, revised) — ASSESSED
 
-Field counts today: `DesktopView` 77, `ToolRegistry` 49, `VTCodeConfig` 42,
-`AgentSessionState` 38, `AgentRunner` 28. Sub-state structs already absorb
-much of `DesktopView` (`PalettePanelState`, `ComposerPanelState`), so the
-remaining work is logic extraction, not field shuffling: move feature
-logic clusters out of `view.rs` impl blocks into the feature modules that
-own the state, one cluster per commit, snapshots pinning renders before
-and after. Barrels: `vtcode-core` `lib.rs` carries 51 `pub use` lines
-(not 113 items as first estimated); group through domain modules with flat
-aliases kept one release, exactly as Phase 4 said. Hawk still reports
-4,303 `unnecessary_public` findings in `vtcode-core`; visibility tightening
-is crate-by-crate with publish verification per crate, never a sweep (see
-the hawk gotcha in memory). Do not touch config struct fields.
+Re-audited 2026-12-12; every item is already resolved or decomposed in
+practice, so no churn was spent (recorded here so the next audit starts
+from evidence, not the stale estimates):
+
+- `DesktopView` logic already lives in feature `impl` blocks across 126
+  files under `desktop/view/`; sub-state structs absorb panel state.
+  Remaining coupling is `&mut self` GPUI entity access by design —
+  moving methods between impl files would not reduce it.
+- `vtcode-core` `lib.rs` (497 lines) is mostly `pub mod` declarations
+  (the public module tree itself) plus 49 `pub use` re-exports. Grouping
+  under private domain modules with glob aliases would preserve paths
+  but add indirection/ambiguity risk for cosmetic gain.
+- `ToolRegistry::new` is already a single-argument async constructor;
+  the ~14-param form no longer exists.
+- `TurnProcessingContext` already splits construction (`...Parts`) from
+  collaborator modules; R4 moved its execution logic into
+  `llm_request`/`tool_routing` stage modules.
+- Hawk `unnecessary_public` visibility tightening remains crate-by-crate
+  with publish verification per crate, never a sweep (see the hawk
+  gotcha in memory). Do not touch config struct fields.
 
 ### Next-phase sequencing
 
@@ -540,8 +549,8 @@ the hawk gotcha in memory). Do not touch config struct fields.
    (`fns:` block), aggregated in legacy row order; the 977 exception is
    deleted and each provider file has centuries of headroom.
 4. N4 = R4 runloop: done under the approved full pass (see R4).
-5. N5 = R5 test tier (rides along with N2/N4 touches).
-6. N6 = R6 coupling (last, incremental, publish-verified per crate).
+5. N5 = R5 test tier: done (see R5).
+6. N6 = R6 coupling: assessed, no-change with rationale (see R6).
 
 Risks: N2 ui twins — clipboard-reader injection points are easy to
 reorder silently, so split in place before any convergence. N3 — generated
