@@ -156,6 +156,9 @@ class BinaryDetectionTests(unittest.TestCase):
         self.assertTrue(module.is_binary_path(fake_png))
         self.assertFalse(module.is_binary_path(self.root / "shot.txt"))
 
+    def test_directory_is_not_binary_and_does_not_raise(self):
+        self.assertFalse(module.looks_binary(self.root))
+
     def test_null_byte_past_sniff_window_counts_as_text(self):
         # Documented trade-off: only the first SNIFF_BYTES are inspected, like
         # grep. A late NUL does not flip a text file to binary.
@@ -174,6 +177,16 @@ class EvaluateTests(unittest.TestCase):
 
     def evaluate(self, files, rules=(), *, max_lines=1000):
         return module.evaluate(files, list(rules), max_lines=max_lines, repo_root=self.root)
+
+    def test_symlink_to_directory_is_skipped(self):
+        real = self.root / "real"
+        real.mkdir()
+        write_lines(real / "skill.txt", 5)
+        bridge = self.root / "bridge"
+        bridge.symlink_to(real, target_is_directory=True)
+        result = self.evaluate([bridge])
+        self.assertEqual(result.scanned_text, 0)
+        self.assertEqual(result.over_unallowed, [])
 
     def test_exactly_at_limit_passes_one_over_fails(self):
         at_limit = write_lines(self.root / "at.txt", 1000)

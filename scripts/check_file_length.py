@@ -253,7 +253,9 @@ def looks_binary(path: Path) -> bool:
     try:
         with path.open("rb") as handle:
             return b"\x00" in handle.read(SNIFF_BYTES)
-    except FileNotFoundError:
+    except OSError:
+        # Missing since the snapshot, a directory, or a symlink to one
+        # (for example a bridged skills root): not binary content.
         return False
 
 
@@ -303,6 +305,12 @@ def evaluate(
     file_list = list(files)
 
     for path in file_list:
+        if path.is_dir():
+            # Tracked symlink to a directory (for example a bridged
+            # skills root): the files under it are scanned at their
+            # real paths, so there is nothing to count here.
+            result.skipped_missing += 1
+            continue
         if is_binary_path(path) or looks_binary(path):
             result.skipped_binary += 1
             continue
