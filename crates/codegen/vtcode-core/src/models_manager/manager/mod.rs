@@ -153,7 +153,6 @@ impl ModelsManager {
     }
 
     /// Refresh available models, using cache if fresh
-    #[expect(clippy::cognitive_complexity, reason = "models merge; split resolve/normalize")]
     pub async fn refresh_available_models(&self) -> anyhow::Result<()> {
         if !self.remote_models_enabled {
             debug!("Remote model fetching is disabled");
@@ -172,47 +171,46 @@ impl ModelsManager {
         match provider {
             Provider::Ollama => {
                 debug!("Fetching remote models for Ollama...");
-                match self.fetch_ollama_models().await {
-                    Ok(models) => {
-                        info!("Fetched {} models from Ollama", models.len());
-                        if self
-                            .apply_remote_state_for_provider_at(provider, generation, models.clone(), None)
-                            .await
-                        {
-                            self.persist_cache_for_at(provider, generation, &models, None).await;
-                        }
-                        Ok(())
-                    }
-                    Err(e) => {
-                        error!("Failed to fetch Ollama models: {e}");
-                        // Fall back to local presets if fetch fails
-                        Ok(())
-                    }
-                }
+                self.apply_discovered_models(provider, generation, self.fetch_ollama_models().await, "Ollama")
+                    .await
             }
             Provider::LlamaCpp => {
                 debug!("Fetching remote models for llama.cpp...");
-                match self.fetch_llamacpp_models().await {
-                    Ok(models) => {
-                        info!("Fetched {} models from llama.cpp", models.len());
-                        if self
-                            .apply_remote_state_for_provider_at(provider, generation, models.clone(), None)
-                            .await
-                        {
-                            self.persist_cache_for_at(provider, generation, &models, None).await;
-                        }
-                        Ok(())
-                    }
-                    Err(e) => {
-                        error!("Failed to fetch llama.cpp models: {e}");
-                        Ok(())
-                    }
-                }
+                self.apply_discovered_models(provider, generation, self.fetch_llamacpp_models().await, "llama.cpp")
+                    .await
             }
             Provider::MergeGateway => self.refresh_merge_gateway_models(generation).await,
             _ => {
                 // For other providers, we don't have remote discovery yet
                 info!("Remote model discovery for {:?} not implemented, using local presets", provider);
+                Ok(())
+            }
+        }
+    }
+
+    /// Apply one provider's discovery result: on success, install the models
+    /// as remote state and persist them when the generation is still current;
+    /// on failure, log and keep the local presets (refresh stays `Ok`).
+    async fn apply_discovered_models(
+        &self,
+        provider: Provider,
+        generation: u64,
+        discovered: anyhow::Result<Vec<ModelInfo>>,
+        label: &str,
+    ) -> anyhow::Result<()> {
+        match discovered {
+            Ok(models) => {
+                info!("Fetched {} models from {label}", models.len());
+                if self
+                    .apply_remote_state_for_provider_at(provider, generation, models.clone(), None)
+                    .await
+                {
+                    self.persist_cache_for_at(provider, generation, &models, None).await;
+                }
+                Ok(())
+            }
+            Err(e) => {
+                error!("Failed to fetch {label} models: {e}");
                 Ok(())
             }
         }
