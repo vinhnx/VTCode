@@ -352,22 +352,13 @@ fn composer_popup_model_palette_snapshot(cx: &mut TestAppContext) {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
-            view.models = vec![
-                catalog_model("openai", "gpt-x"),
-                catalog_model("anthropic", "claude-x"),
-            ];
+            view.models = vec![catalog_model("openai", "gpt-x"), catalog_model("anthropic", "claude-x")];
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
         window.render_frame(cx);
-        assert!(
-            view.read(cx).palette_panel.palette.is_some(),
-            "model palette must open as a composer popup"
-        );
-        assert_element_snapshot(
-            "composer_popup_model_palette",
-            &window.within("command-palette").elements(),
-        );
+        assert!(view.read(cx).palette_panel.palette.is_some(), "model palette must open as a composer popup");
+        assert_element_snapshot("composer_popup_model_palette", &window.within("command-palette").elements());
     })
     .unwrap();
 }

@@ -954,10 +954,7 @@ fn root_render_workspace_snapshot(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(
-            view.read(cx).palette_panel.palette.is_none(),
-            "default desktop opens without a palette popup"
-        );
+        assert!(view.read(cx).palette_panel.palette.is_none(), "default desktop opens without a palette popup");
         // Root assembly: the workspace surface sits inside the pane root,
         // with the composer frame at its foot.
         let pane = window.find("pane-root").bounds();
