@@ -5,6 +5,163 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.190.0 - 2026-12-12
+
+### Highlights
+
+#### Bug Fixes
+
+- Preserve transcript anchor when scrolled up (9f88a765)
+- Drop stale turn and token counters from status row (cc6788c0)
+- Pin TUI transcript view by content identity (b418307d)
+- Apply patches against disk, bound conflict prompt (d350f738)
+- Clamp evicted scroll anchors to surviving lines (9af1b41d)
+- Pause interrupt-preserved queue instead of silently running it (ea047d60)
+- Render elapsed as two-tier label, spell out background count (7505ae30)
+- Make nested corner radii concentric (6011e3ed)
+- Group command rows from birth to stop transcript layout jump (0eed082f)
+- Finalize PTY blocks on failure and unify failure shapes (438070dc)
+- Preserve trail evidence and guard PTY finalize edge cases (2404bbe2)
+- Collapse compound git-diff commands, unify failure rows (091f75d8)
+- Increase transcript bottom padding and separate goal tracker (c0703512)
+- Hide primary agent mode in header by default (b63cea7f)
+- One-line live PTY header in compact mode (6d437ca5)
+- Constant-height compact live PTY block (b7497725)
+- Skip directory symlinks in the universal length gate (072d634d)
+- Replace moved expect() with bail in setup stage D (02fe65fc)
+- Include system-prompt override file in layers cache stamp (af13cebb)
+- Restore original attempt wording in retry messages (aa69e7bd)
+- Restore interaction-loop locals initialization order (4d4c7ddd)
+- Retry judge on missing scorecard and warn near read budget (9960f068)
+- Close auto-opened local-agents drawer once no delegated child runs (2c585f5b)
+
+#### Documentation
+
+- Keep other sessions' dirty files untouched (1569f101)
+- Correct modularity audit findings after checkout review (fd7185d2)
+- Note why the twin key helpers stay separate (ddf4f5ff)
+- Audit module maps after the modularity splits (383866b0)
+- Record modularity execution log (10df5115)
+- Wrap the new AGENTS bullet under the markdown line limit (3ecfc906)
+- Add 2026-12-12 re-audit and next phases N1-N6 (c36a27ae)
+- Mark N1 dedup round 2 done, record transport twins (5d25816f)
+- Mark N2 non-runloop monoliths done (a03b5c82)
+- Mark N3 model table split done (split, not generation) (f38affb2)
+- Mark R4 runloop decomposition done with per-function record (1ba33210)
+- Mark R5 done and R6 assessed-no-change with rationale (4a808770)
+- Fix table column count and long line in modularity plan (648fe9a7)
+- Record transport-twin unification blockers (9406d7fb)
+- Record modularity execution log and review close-out (568d0fd7)
+- Fix inaccuracies in rmcp volume re-audit (f774b18a)
+
+#### Features
+
+- Discover .claude/skills and add --system-prompt-file (af040a93)
+- Remove Muse Spark Contributor tiers (e8b9e8c1)
+- Unify pending-input queue and steering across surfaces (97733aa4)
+- Add gpt-6.3-astra and persistent reasoning mode (5494c458)
+- Track and renew persistent reasoning deadlines (ede88365)
+
+### Other Changes
+
+#### Build
+
+- Disable rmcp default features in workspace (ae181466)
+
+#### Other
+
+- Apply fmt to the new snapshot tests (296b8651)
+
+#### Performance
+
+- Use parking_lot for short sync critical sections (5f3507a0)
+- Use parking_lot for session scheduler and copilot cache (49c0e623)
+- Deny await-holding lints and stop holding data locks across awaits (67ff3f07)
+
+#### Refactors
+
+- Hoist content_search inline tests to a sibling module (910e281a)
+- Split config, traversal policy, and record types out of lib.rs (a348fd33)
+- Move the event-log state machine into event_log/state.rs (99e49e8e)
+- Split JSON payload policy and style conversion out of ansi/sink.rs (d0c323f3)
+- Move prompt-cache key derivation into prompt_cache/key.rs (f44a7126)
+- Split four oversized provider files along existing seams (49e61969)
+- Split shared transcript types and activity labels out of two oversized files (945907c4)
+- Split five oversized files along existing seams (af586b2d)
+- Split seven oversized files along existing seams (e918543d)
+- Hoist overlay prompt tests and split three oversized root files (0a05e9ad)
+- Keep one append_output_item_text in providers/shared (3634a7c7)
+- Keep one parts_from_message_content in the gemini wire module (0b71e337)
+- Extract preflight admission from execute_tool_ref_internal (c8cfb4d1)
+- Extract authorization from execute_tool_ref_internal (04b4eeed)
+- Extract routing from execute_tool_ref_internal (f74823a8)
+- Extract execution and recording; finish the facade split (367d8c10)
+- Extract turn admission from execute_task (a2b6b47e)
+- Extract turn preparation from execute_task (6181f763)
+- Extract per-turn context budgeting from execute_task (0ceb407c)
+- Extract reasoning and sampling resolution from execute_task (9fa0984c)
+- Extract request assembly from execute_task (4a5ba4b6)
+- Extract the model call from execute_task (5b304156)
+- Extract turn cost accounting and refusal handling (ca87fa78)
+- Extract post-response gates from execute_task (31943537)
+- Extract tool-batch execution from execute_task (130bdeb4)
+- Extract the turn-loop tail; finish execute_task split (6657ed1f)
+- Split handle_response by method family (d5e7d654)
+- Split the command palette renderer per kind (293fb420)
+- Split render_composer into section builders (d4eeb0a4)
+- Split root render into region builders (fba4fdc2)
+- Keep one accent picker in the theme registry (9957bc5d)
+- Keep one preserved-parts reader and prefix in the gemini wire (f8da7205)
+- Single TtyCapabilities home, core/ui re-exports (fa7cf050)
+- One JSON-RPC send framing for both stdio transports (29b5a3f4)
+- Split discovered-model arms out of refresh_available_models (0a736cb0)
+- Split refresh_mcp_tools request and install halves (244c43e2)
+- Project execute_tool_dual per surface over one helper (76fe15bb)
+- Split skill sub-LLM loop per step into executor/sub_llm.rs (f86ddfaf)
+- Split request dispatch per method family (9e930cdd)
+- Split core session key router per key class (83160a8d)
+- Split app session key router per key class (08d9a6ec)
+- Split model catalog table per provider behind macro suffixes (db389fce)
+- Split permission flow into staged gates in flow.rs (d2d6512a)
+- Split turn result routing per outcome (6254ec07)
+- Split handle_text_response per stage (7dc27bc4)
+- Extract turn-loop finalization into turn_loop/finalize.rs (69076eeb)
+- Thread turn-loop locals through TurnLoopState (bd9bfc2b)
+- Extract iteration admission into turn_loop/admission.rs (bc804bce)
+- Extract pre-request phase into turn_loop/pre_request.rs (5245dfcc)
+- Extract request phase into turn_loop/request.rs (90924efa)
+- Move turn-loop dispatch phases to turn_loop/dispatch.rs (df1e3e23)
+- Split interaction loop into phases and submission stages (77b12b87)
+- Split LLM request execution into execution/dispatch stages (9497b5f4)
+- Extract planning-toggle outcome routing to its own fn (899b6fad)
+- Split run_session_setup into setup/stages.rs phases (9966523f)
+- Split run_outcome_gate into outcome/stages.rs phases (1c1c8153)
+- Split hydrate_session_runtime into hydration stages (1132913c)
+- Split run_turn_prep into turn_prep/stages.rs phases (778cb640)
+- Split initialize_session_ui into ui/stages.rs phases (b2694fc1)
+- Split compaction before-index/auto tail to before_index.rs (a36b4562)
+- Split sessions load-completion family to sessions/load.rs (e1b52eed)
+- Back UnifiedCache and tools LruCache with the lru crate (a8fb8fcd)
+
+#### Tests
+
+- Move the keyboard-protocol flag tests next to the real functions (b345110d)
+- Pin execution admission order before the facade split (98c5c475)
+- Snapshot the composer model popup before the composer split (d0b63028)
+- Snapshot the root workspace surface before the root split (9af7d22d)
+- Pin PreToolUse hook deny ahead of full-access approval (fbc99d81)
+- Consolidate duplicated config/env tests into tests/common (dfec9890)
+- Split read_reuse verifier-feedback tests to read_reuse_verifier.rs (ca55b801)
+- Split planning_recovery runtime-modal tests to sibling (f1e0563c)
+- Split sessions_startup catalog/bounds tests to sibling (2838a435)
+- Convert bridge tests.rs to tests/mod.rs + normalized submodule (13b3a1d8)
+- Convert transcript_review tests.rs to tests/mod.rs + search submodule (41e1eefe)
+- Convert responses_adapter tests.rs to tests/mod.rs + minimal_frames (a31e4b78)
+- Convert request_builder tests.rs to tests/mod.rs + splits submodule (0ba65a97)
+- Convert activity tests.rs to tests/mod.rs + mutation_accounting (5f0ef3ab)
+- Consolidate identical provider-name/compat tests into llm_common (fa0f5298)
+- Move llm_common into subdir so it is not its own test binary (cf3c41db)
+
 ## 0.189.2 - 2026-12-10
 
 ### Highlights
