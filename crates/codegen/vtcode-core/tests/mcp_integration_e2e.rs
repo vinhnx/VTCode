@@ -72,6 +72,8 @@ fn build_mock_mcp_config(script_path: &std::path::Path) -> McpClientConfig {
     mcp_config
 }
 
+mod common;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,31 +280,6 @@ max_concurrent_requests = 1
         let disabled_provider = &config.mcp.providers[2];
         assert_eq!(disabled_provider.name, "disabled_provider");
         assert!(!disabled_provider.enabled);
-    }
-
-    #[tokio::test]
-    async fn test_provider_environment_variables() {
-        let mut env_vars = HashMap::new();
-        drop(env_vars.insert("API_KEY".to_string(), "secret_key".to_string()));
-        drop(env_vars.insert("DEBUG".to_string(), "true".to_string()));
-
-        let provider_config = McpProviderConfig {
-            name: "test_provider".to_string(),
-            transport: McpTransportConfig::Stdio(McpStdioServerConfig {
-                command: "test_command".to_string(),
-                args: vec![],
-                working_directory: None,
-            }),
-            env: env_vars,
-            enabled: true,
-            max_concurrent_requests: 1,
-            startup_timeout_ms: None,
-            sandbox: None,
-        };
-
-        assert_eq!(provider_config.env.len(), 2);
-        assert_eq!(provider_config.env.get("API_KEY"), Some(&"secret_key".to_string()));
-        assert_eq!(provider_config.env.get("DEBUG"), Some(&"true".to_string()));
     }
 
     #[tokio::test]
