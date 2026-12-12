@@ -244,6 +244,7 @@ pub mod handoff;
 pub mod mid_turn_model_switch;
 pub mod plan;
 pub mod planning_recovery;
+pub mod planning_recovery_runtime;
 pub mod preview;
 pub mod recovery;
 pub mod response_cap;
