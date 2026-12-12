@@ -1,5 +1,6 @@
 //! Tool execution entrypoints for ToolRegistry.
 
+mod authorize;
 mod dispatch;
 mod gates;
 mod optimizations;
@@ -154,6 +155,8 @@ impl ToolRegistry {
             preflight::PreflightOutcome::Proceed => {}
         }
 
+        self.authorize_call(&mut ctx, &recorder).await?;
+
         let CallContext {
             tool_name,
             tool_name_owned,
@@ -176,114 +179,7 @@ impl ToolRegistry {
             loop_limit,
             ..
         } = ctx;
-        let args = &handler_args;
-
-        let full_auto_denied = {
-            let gateway = self.policy_gateway.clone();
-            let tool_name_ref = &tool_name;
-            async move { gateway.is_denied_in_full_auto(tool_name_ref).await }
-        };
-        let full_auto_denied = full_auto_denied.await;
-        if full_auto_denied {
-            recorder.record(
-                tool_name_owned.clone(),
-                false,
-                None,
-                args_for_recording.clone(),
-                "Tool execution denied by policy".to_string(),
-                timeout_category_label.clone(),
-                base_timeout_ms,
-                adaptive_timeout_ms,
-                None,
-                false,
-            );
-
-            return Err(anyhow!(super::execution_stages::full_auto_denial_message(&tool_name, &display_name))
-                .context("tool denied by full-auto allowlist"));
-        }
-
-        let policy_revision = self.policy_gateway.revision();
-        let current_policy = self.policy_gateway.get_tool_policy(&tool_name).await;
-        let retry_approved = super::execution_attempts::RETRY_APPROVAL
-            .try_with(|slot| {
-                slot.borrow().as_ref().is_some_and(|approval| {
-                    Arc::ptr_eq(&approval.policy_gateway, &self.policy_gateway)
-                        && approval.tool_name == tool_name
-                        && approval.args == *args
-                        && approval.policy_revision == policy_revision
-                        && approval.policy == current_policy
-                })
-            })
-            .unwrap_or(false);
-        let skip_policy_prompt = retry_approved || self.policy_gateway.take_preapproved(&tool_name).await;
-
-        let decision = if skip_policy_prompt {
-            ToolExecutionDecision::Allowed
-        } else {
-            self.policy_gateway.should_execute_tool(&tool_name).await?
-        };
-
-        if !decision.is_allowed() {
-            let error_msg = match decision {
-                ToolExecutionDecision::DeniedWithFeedback(feedback) => {
-                    format!("Tool '{display_name}' denied by user: {feedback}")
-                }
-                _ => format!("Tool '{display_name}' execution denied by policy"),
-            };
-
-            recorder.record(
-                tool_name_owned.clone(),
-                false,
-                None,
-                args_for_recording.clone(),
-                error_msg.clone(),
-                timeout_category_label.clone(),
-                base_timeout_ms,
-                adaptive_timeout_ms,
-                None,
-                false,
-            );
-
-            return Err(anyhow!("{error_msg}").context("tool denied by policy"));
-        }
-
-        let _ = super::execution_attempts::RETRY_APPROVAL.try_with(|slot| {
-            *slot.borrow_mut() = Some(super::execution_attempts::RetryApproval {
-                tool_name: tool_name.to_string(),
-                args: args.clone(),
-                policy_revision,
-                policy_gateway: self.policy_gateway.clone(),
-                policy: current_policy,
-            });
-        });
-        let gateway = self.policy_gateway.clone();
-        let constrained_result = gateway.apply_policy_constraints(&tool_name, args).await;
-        let mut args = match constrained_result {
-            Ok(processed_args) => processed_args,
-            Err(err) => {
-                let error = ToolExecutionError::with_original_error(
-                    tool_name_owned.clone(),
-                    ToolErrorType::InvalidParameters,
-                    "Failed to apply policy constraints".to_string(),
-                    err.to_string(),
-                );
-
-                recorder.record(
-                    tool_name_owned,
-                    false,
-                    None,
-                    args_for_recording,
-                    format!("Failed to apply policy constraints: {err}"),
-                    timeout_category_label.clone(),
-                    base_timeout_ms,
-                    adaptive_timeout_ms,
-                    None,
-                    false,
-                );
-
-                return Err(anyhow!(error.to_json_value()).context("tool denied by policy constraints"));
-            }
-        };
+        let mut args = handler_args;
 
         let super::execution_stages::ExecutionRoute {
             route:
