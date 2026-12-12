@@ -243,24 +243,29 @@ fn manually_opened_empty_local_agents_drawer_stays_open() {
     );
 }
 #[test]
-fn finished_child_keeps_the_auto_opened_panel_until_the_turn_is_idle() {
-    // A child that finishes between 2 s polls must not flash the panel shut
-    // while the parent turn is still running (it waits on the child).
-    let mut running = sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated);
-    running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
-    let mut done = running.clone();
-    done.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
-    let mut session = app_session_with_input("", 0);
-    set_app_session_busy_status(&mut session);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
-    assert!(session.local_agents_visible());
+fn settled_child_dismisses_the_auto_opened_panel_even_while_the_turn_runs() {
+    // A finished or failed child dismisses the auto-opened panel at once,
+    // even when the parent turn runs on (it may do minutes of other work
+    // after consuming the result). A later spawn reopens the panel.
+    for settled in [
+        crate::tui::core_tui::types::LocalAgentStatus::Completed,
+        crate::tui::core_tui::types::LocalAgentStatus::Failed,
+    ] {
+        let mut running = sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated);
+        running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
+        let mut done = running.clone();
+        done.status = settled;
+        let mut session = app_session_with_input("", 0);
+        set_app_session_busy_status(&mut session);
+        session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
+        assert!(session.local_agents_visible());
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done.clone()] });
-    assert!(session.local_agents_visible(), "finished child stays visible while the turn runs");
-
-    session.handle_command(app_types::InlineCommand::SetInputStatus { left: None, right: None });
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });
-    assert!(!session.local_agents_visible(), "panel closes once the turn is idle and nothing delegated runs");
+        session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });
+        assert!(
+            !session.local_agents_visible(),
+            "settled child dismisses the auto-opened panel without waiting for the turn"
+        );
+    }
 }
 #[test]
 fn auto_open_blocked_by_a_palette_opens_once_the_palette_closes() {

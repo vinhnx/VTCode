@@ -382,9 +382,11 @@ impl AppSession {
                     .any(|entry| entry.kind == crate::tui::core_tui::types::LocalAgentKind::Delegated);
                 let update = self.local_agents_state.set_entries(entries.clone());
                 // Auto-open is for live delegated work attention. Finished rows
-                // stay listed for history, so close the auto-opened panel once
-                // nothing delegated is still loading and the parent turn is
-                // over: a child that finishes between polls must not flash.
+                // stay listed for history, so close the auto-opened panel as soon
+                // as nothing delegated is still loading: a finished or failed
+                // child dismisses it even while the parent turn runs on (which
+                // can be minutes of unrelated work), and a later spawn reopens
+                // it. Panels the user opened themselves stay put.
                 let has_live_delegated = self.local_agents_state.has_live_delegated();
                 let background_count = self.local_agents_state.loading_count();
                 let finished_count = self.local_agents_state.finished_count();
@@ -397,7 +399,7 @@ impl AppSession {
                     self.open_local_agents_drawer(true);
                 } else if update.has_new_delegated_entries {
                     self.local_agents_auto_open_pending = true;
-                } else if self.local_agents_auto_opened && !has_live_delegated && !self.is_running_activity() {
+                } else if self.local_agents_auto_opened && !has_live_delegated {
                     self.close_local_agents_drawer(true);
                 } else if !self.local_agents_visible() && !has_delegated_entries {
                     self.local_agents_auto_opened = false;

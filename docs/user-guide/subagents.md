@@ -669,9 +669,9 @@ without switching the session itself.
 Both surfaces show delegated children as soon as the `agent` tool spawns one:
 
 - **CLI**: the bottom panel opens on its own, titled `Local Agents` with a header such as
-  `1 local agent · 1 running`. If a picker or prompt is open, the panel opens once it closes. It stays up while the
-  parent turn runs, so a child that finishes quickly still shows its final state, and closes when the turn ends with no
-  child still running. The title reads `Background` when only shells or background processes are listed.
+  `1 local agent · 1 running`. If a picker or prompt is open, the panel opens once it closes. It closes as soon as no
+  delegated child is still running, even if the parent turn runs on; a new spawn reopens it. A panel you opened
+  yourself stays up. The title reads `Background` when only shells or background processes are listed.
   Press `Enter` on a delegated child to open its transcript viewer at once, even while the parent turn is still
   running. The viewer covers 90% of the transcript area and shows the child's conversation with the same rows the
   main transcript uses (messages, reasoning, tool calls), following new turns as the child works. Scroll with
