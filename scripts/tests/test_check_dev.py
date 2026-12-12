@@ -21,7 +21,7 @@ class CheckDevTests(unittest.TestCase):
         quick=True,
         changed_paths=("src/lib.rs",),
         deny_stub=False,
-        rust_warning=False,
+        rust_length_failure=False,
         **scenario,
     ):
         with tempfile.TemporaryDirectory(prefix="vtcode-check-dev-") as directory:
@@ -50,11 +50,11 @@ class CheckDevTests(unittest.TestCase):
             assert "scripts/check_file_length.py" in gates, "gate discovery matched nothing"
             for gate in sorted(gates - {"scripts/check_file_length.py"}):
                 body = "import sys\nsys.exit(0)\n"
-                if rust_warning and gate == "scripts/check_rust_file_length.py":
+                if rust_length_failure and gate == "scripts/check_rust_file_length.py":
                     body = (
                         "import sys\n"
-                        "print('Warning mode: tiered budget findings reported')\n"
-                        "sys.exit(0)\n"
+                        "print('Rust file length summary: stub violations')\n"
+                        "sys.exit(1)\n"
                     )
                 gate_path = root / gate
                 gate_path.parent.mkdir(parents=True, exist_ok=True)
@@ -173,12 +173,15 @@ class CheckDevTests(unittest.TestCase):
                 self.assertNotIn("Starting fast development checks", output)
                 self.assertNotIn("Quick fixes", output)
 
-    def test_soft_warn_gate_output_survives_compact_reporting(self):
-        result, _, _ = self.run_fixture(rust_warning=True)
-        self.assert_success(result)
-        output = self.plain(result.stdout)
-        self.assertIn("SUCCESS: rust file length", output)
-        self.assertIn("Warning mode: tiered budget findings reported", output)
+    def test_rust_length_gate_failure_keeps_full_diagnostic(self):
+        result, _, _ = self.run_fixture(rust_length_failure=True)
+        self.assert_failure(result)
+        self.assertIn(
+            "ERROR: rust file length: Rust file length violations found.",
+            self.plain(result.stdout),
+        )
+        self.assertIn("Rust file length summary: stub violations", result.stderr)
+        self.assertNotIn("SUCCESS: rust file length", self.plain(result.stdout))
 
     def test_failed_gate_keeps_full_diagnostic_but_one_status_line(self):
         result, _, _ = self.run_fixture(file_length_status=1)

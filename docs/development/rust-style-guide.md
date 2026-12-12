@@ -81,8 +81,8 @@ allowlist instead. The `src` budget is a ratchet, not a one-time amnesty:
   scripts/check_rust_file_length.py --emit-baseline` prints the current over-budget set, and merging it into the
   ledger must never raise an existing cap (review the ledger diff for upward moves).
 
-Wiring: the soft warn signal runs in every `check-dev.sh` run (`run_rust_length_report`); the release gate
-(`./scripts/check.sh`, subcommand `rust-length`) enforces the tier budgets.
+Wiring: the tier budgets enforce in every `check-dev.sh` run (`run_rust_length_enforce`); the release gate
+(`./scripts/check.sh`, subcommand `rust-length`) enforces the same ledger.
 
 LOC is gameable, so the budgets are paired with a function-level complexity lint:
 
