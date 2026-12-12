@@ -279,71 +279,31 @@ impl AgentRunner {
                 let mut forced_continuation = gates.forced_continuation;
                 let is_gemini = gates.is_gemini;
 
-                if let Some(tool_calls) = effective_tool_calls
-                    .as_ref()
-                    .filter(|tool_calls| !tool_calls.is_empty())
-                    .cloned()
-                {
-                    self.execute_tool_call_batches(
-                        tool_calls,
-                        &mut runtime,
-                        &mut event_recorder,
-                        &agent_prefix,
+                match self
+                    .execute_turn_batches(turn_finish::ExecuteBatches {
+                        runtime: &mut runtime,
+                        event_recorder: &mut event_recorder,
+                        agent_prefix: &agent_prefix,
+                        effective_tool_calls: &effective_tool_calls,
                         is_gemini,
                         previous_response_chain_present,
-                    )
-                    .await?;
-                    super::tool_dispatch_common::drain_and_record_runtime_events(&mut runtime, &mut event_recorder);
-
-                    if let Some(outcome) = self.tool_registry.matrix_worker_outcome() {
-                        runtime.state.outcome = if outcome == crate::exec::events::matrix::MatrixOutcome::Success {
-                            TaskOutcome::Success
-                        } else {
-                            TaskOutcome::failed(format!("Matrix worker reported {outcome:?}"), vec![], None, None)
-                        };
-                        runtime.state.is_completed = true;
-                        break;
-                    }
-
-                    if self.await_coordinator_matrix(&mut runtime).await? {
-                        break;
-                    }
-
-                    // A final `message_user` post is the model's answer: assess
-                    // completion on it now, exactly as for a tool-free reply.
-                    if let Some(post) = event_recorder.take_final_post_text() {
-                        let response = crate::llm::provider::LLMResponse {
-                            content: Some(post),
-                            finish_reason: crate::llm::provider::FinishReason::Stop,
-                            ..Default::default()
-                        };
-                        match self
-                            .assess_completion_gate(CompletionGate {
-                                runtime: &mut runtime,
-                                event_recorder: &mut event_recorder,
-                                response: &response,
-                                effective_tool_calls: &None,
-                                planning_recovery: &planning_recovery,
-                                provider_name: &provider_name,
-                                turn_model: &turn_model,
-                                turn,
-                                effective_task: &effective_task,
-                                continuation_controller: &mut continuation_controller,
-                                verification_recovery_used: &mut verification_recovery_used,
-                                orchestration_enabled,
-                                revision_rounds_used: &mut revision_rounds_used,
-                                max_revision_rounds,
-                                should_write_blocked_handoff: &mut should_write_blocked_handoff,
-                                forced_continuation: &mut forced_continuation,
-                                final_post: true,
-                            })
-                            .await?
-                        {
-                            CompletionGateFlow::FallThrough => {}
-                            CompletionGateFlow::Break => break,
-                            CompletionGateFlow::ReturnErr(err) => return Err(err),
-                        }
-                    }
+                        planning_recovery: &planning_recovery,
+                        provider_name: &provider_name,
+                        turn_model: &turn_model,
+                        turn,
+                        effective_task: &effective_task,
+                        continuation_controller: &mut continuation_controller,
+                        verification_recovery_used: &mut verification_recovery_used,
+                        revision_rounds_used: &mut revision_rounds_used,
+                        max_revision_rounds,
+                        orchestration_enabled,
+                        should_write_blocked_handoff: &mut should_write_blocked_handoff,
+                        forced_continuation: &mut forced_continuation,
+                    })
+                    .await?
+                {
+                    TurnFlow::Break => break,
+                    TurnFlow::Continue => {}
                 }
 
                 // Refresh tool definitions if the catalog was mutated during tool
@@ -472,7 +432,6 @@ mod coordinator_wait;
 mod dispatch_gates;
 mod finalize;
 mod planning;
-use assessment::{CompletionGate, CompletionGateFlow};
 mod pre_request;
 mod turn_admission;
 mod turn_budget;
