@@ -77,7 +77,6 @@ crates/codegen/vtcode-ui/src/tui/core_tui/app/session/diff_preview/mod.rs=842
 crates/codegen/vtcode-ui/src/tui/core_tui/app/session/events/mod.rs=964
 crates/codegen/vtcode-ui/src/tui/core_tui/app/session/impl_events.rs=973
 crates/codegen/vtcode-ui/src/tui/core_tui/session/action/mod.rs=898
-crates/codegen/vtcode-ui/src/tui/core_tui/session/events.rs=881
 crates/codegen/vtcode-ui/src/tui/core_tui/session/input/mod.rs=909
 crates/codegen/vtcode-ui/src/tui/core_tui/session/input_manager/mod.rs=974
 crates/codegen/vtcode-ui/src/tui/core_tui/session/reflow/blocks.rs=825
