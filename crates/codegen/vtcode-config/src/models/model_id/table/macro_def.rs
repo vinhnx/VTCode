@@ -2,11 +2,24 @@
 //!
 //! Kept separate from the table rows so the generated accessors and the row
 //! data are independent concerns. The macro is imported into the parent module
-//! with `#[macro_use]`, so the invocation there is unchanged and all resolved
-//! paths (`ModelId`, `Provider`, `models::*`) still bind at the invocation site.
+//! with `#[macro_use]`, so invocations in the per-provider sibling modules
+//! are unchanged and all resolved paths (`ModelId`, `Provider`, `models::*`)
+//! still bind at the invocation site.
+//!
+//! Each provider file's invocation opens with a `fns:` block naming its
+//! generated accessors. `table/mod.rs` aggregates the per-provider accessors
+//! in legacy row order; a missing row still falls through to `None` and is
+//! caught by the table tests.
 
 macro_rules! model_id_table {
     (
+        fns: {
+            id: $id_fn:ident,
+            display: $display_fn:ident,
+            description: $description_fn:ident,
+            provider: $provider_fn:ident,
+            parse: $parse_fn:ident $(,)?
+        },
         $(
             $variant:ident {
                 provider: $provider:ident,
@@ -18,33 +31,28 @@ macro_rules! model_id_table {
         ),* $(,)?
     ) => {
         impl ModelId {
-            /// Canonical id string for table-backed variants; `None` for
-            /// OpenRouter and `Custom` variants.
-            pub(super) fn table_id(&self) -> Option<&'static str> {
+            pub(super) fn $id_fn(&self) -> Option<&'static str> {
                 match self {
                     $( ModelId::$variant => Some($id), )*
                     _ => None,
                 }
             }
 
-            /// Display name for table-backed variants.
-            pub(super) fn table_display(&self) -> Option<&'static str> {
+            pub(super) fn $display_fn(&self) -> Option<&'static str> {
                 match self {
                     $( ModelId::$variant => Some($display), )*
                     _ => None,
                 }
             }
 
-            /// Description for table-backed variants.
-            pub(super) fn table_description(&self) -> Option<&'static str> {
+            pub(super) fn $description_fn(&self) -> Option<&'static str> {
                 match self {
                     $( ModelId::$variant => Some($description), )*
                     _ => None,
                 }
             }
 
-            /// Provider for table-backed variants.
-            pub(super) fn table_provider(&self) -> Option<Provider> {
+            pub(super) fn $provider_fn(&self) -> Option<Provider> {
                 match self {
                     $( ModelId::$variant => Some(Provider::$provider), )*
                     _ => None,
@@ -53,7 +61,7 @@ macro_rules! model_id_table {
 
             /// Resolve a bare model string to a table-backed variant.
             /// Checked in row order so shared strings keep legacy resolution.
-            pub(super) fn parse_table(s: &str) -> Option<ModelId> {
+            pub(super) fn $parse_fn(s: &str) -> Option<ModelId> {
                 $(
                     $( $( if s == $parse { return Some(ModelId::$variant); } )* )*
                     model_id_table!(@default_parse s, $variant, $id $(, [$($parse),*] )? );
