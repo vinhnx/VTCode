@@ -149,6 +149,7 @@ mod decisions_verifier;
 mod exec_modes;
 mod file_editing;
 mod guards_misc;
+mod order_denials;
 mod planning_workflow;
 mod preflight_aliases;
 mod registration;
