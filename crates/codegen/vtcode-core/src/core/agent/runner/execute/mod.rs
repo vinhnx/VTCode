@@ -1,13 +1,12 @@
 use super::AgentRunner;
-use super::execute_helpers::{discard_refused_assistant_message, stop_reason_from_finish_reason};
+use super::execute_helpers::discard_refused_assistant_message;
 #[cfg(test)]
 use super::execute_helpers::{prepare_responses_request_messages, record_terminal_turn_event};
 use crate::config::constants::tools;
 use crate::config::models::Provider as ModelProvider;
 use crate::core::agent::refusal;
 use crate::core::agent::task::{ContextItem, Task, TaskOutcome, TaskResults};
-use crate::exec::events::planning::{PlanningRecoverySnapshot, PlanningResponseClass};
-use crate::llm::provider::supports_responses_chaining;
+use crate::exec::events::planning::PlanningRecoverySnapshot;
 use crate::utils::colors::style;
 use anyhow::Result;
 use serde_json::json;
@@ -212,57 +211,27 @@ impl AgentRunner {
                 let sent_messages = assembled.sent_messages;
                 let streaming_timeout = assembled.streaming_timeout;
 
-                let turn_output = match runtime
-                    .run_turn_once(&mut self.provider_client, request, streaming_timeout).await {
-                    Ok(output) => output,
-                    Err(error) if self.tool_registry.is_planning_active() => {
-                        if matches!(runtime.state.outcome, TaskOutcome::Cancelled) {
-                            break;
-                        }
-                        super::tool_dispatch_common::drain_and_record_runtime_events(&mut runtime, &mut event_recorder);
-                        planning_recovery.record_response_class(PlanningResponseClass::ProviderFailure);
-                        planning_failure_detail = Some(format!("Planning provider request failed: {error:#}"));
-                        runtime.state.outcome = TaskOutcome::failed(
-                            "Planning needs your input after a provider failure.".to_owned(), vec![], None, None);
-                        break;
-                    }
-                    Err(error) => return Err(error),
+                let model_response = match self
+                    .call_turn_model(turn_call::CallTurnModel {
+                        runtime: &mut runtime,
+                        event_recorder: &mut event_recorder,
+                        provider_name: &provider_name,
+                        turn_model: &turn_model,
+                        turn,
+                        request,
+                        streaming_timeout,
+                        sent_messages,
+                        planning_recovery: &mut planning_recovery,
+                        planning_failure_detail: &mut planning_failure_detail,
+                    })
+                    .await?
+                {
+                    turn_call::CallOutcome::Break => break,
+                    turn_call::CallOutcome::Proceed(model_response) => *model_response,
                 };
-                super::tool_dispatch_common::drain_and_record_runtime_events(&mut runtime, &mut event_recorder);
-                let response = turn_output.response;
-                runtime.state.stop_reason = Some(stop_reason_from_finish_reason(&response.finish_reason));
-                let refused = refusal::is_refusal(&response);
+                let response = model_response.response;
+                let refused = model_response.refused;
 
-                // --- Progress stagnation detection ---
-                // If the assistant produces near-identical responses across consecutive
-                // turns (no tool calls, no progress), inject a nudge to break the loop.
-                if !refused && !runtime.state.is_completed && runtime.state.record_progress_hash_and_check_stagnation()
-                {
-                    let nudge = "It looks like you're repeating the same response. \
-                                 If you're stuck, try a different approach: break the \
-                                 problem into smaller steps, use different tools, or \
-                                 declare the task complete if you have enough information.";
-                    self.record_diagnostic(&mut event_recorder, &Diagnostic {
-                        severity: DiagnosticSeverity::Warning, code: "agent.stagnation".into(),
-                        summary: "The agent is repeating a response. A recovery prompt was added.".into(),
-                        agent_details: json!({"provider": provider_name, "model": turn_model, "turn": turn + 1, "recovery": nudge}).to_string(),
-                        correlation_id: format!("agent:{}:stagnation", self.session_id), actions: vec![],
-                    });
-                    runtime.state.add_synthetic_user_message(nudge.into());
-                }
-                if !refused
-                    && supports_responses_chaining(
-                        &provider_name,
-                        self.provider_client.supports_responses_compaction(&turn_model),
-                    )
-                {
-                    runtime.state.set_previous_response_chain_shared(
-                        &provider_name,
-                        &turn_model,
-                        response.request_id.as_deref(),
-                        Arc::clone(&sent_messages),
-                    );
-                }
                 let turn_cost = response.usage.as_ref().and_then(|usage| {
                     let normalized = crate::llm::usage_cost::normalized_turn_usage(&provider_name, usage);
                     crate::llm::usage_cost::estimate_session_costs(&provider_name, &turn_model, &normalized)
@@ -642,6 +611,7 @@ use assessment::{CompletionGate, CompletionGateFlow};
 mod pre_request;
 mod turn_admission;
 mod turn_budget;
+mod turn_call;
 mod turn_prepare;
 mod turn_reasoning;
 mod turn_request;
