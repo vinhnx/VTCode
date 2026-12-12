@@ -880,6 +880,7 @@ mod session_link;
 mod session_navigation;
 mod session_poll_coalesce;
 mod sessions_startup;
+mod sessions_startup_catalog;
 mod settings_kit_host;
 mod settings_kit_spike;
 mod settings_navigation;
