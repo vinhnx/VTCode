@@ -2,7 +2,7 @@
 
 use crate::core::agent::task::{ContextItem, Task};
 use crate::llm::provider::{ContentPart, Message, MessageContent, MessageRole, ToolCall};
-use crate::llm::providers::gemini::wire::{Content, FunctionCall, FunctionResponse, InlineData, Part};
+use crate::llm::providers::gemini::wire::{Content, FunctionCall, FunctionResponse, Part, parts_from_message_content};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -121,47 +121,6 @@ pub fn messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
 /// System instructions travel separately via `LLMRequest.system_prompt` on the active request.
 pub fn build_messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
     messages_from_conversation(conversation)
-}
-
-fn parts_from_message_content(content: &MessageContent) -> Vec<Part> {
-    match content {
-        MessageContent::Text(text) => {
-            if text.is_empty() {
-                Vec::new()
-            } else {
-                vec![Part::Text { text: text.clone(), thought_signature: None }]
-            }
-        }
-        MessageContent::Parts(parts) => {
-            let mut converted = Vec::with_capacity(parts.len());
-            for part in parts {
-                match part {
-                    ContentPart::Text { text } => {
-                        if !text.is_empty() {
-                            converted.push(Part::Text { text: text.clone(), thought_signature: None });
-                        }
-                    }
-                    ContentPart::Image { data, mime_type, .. } => {
-                        converted.push(Part::InlineData {
-                            inline_data: InlineData { mime_type: mime_type.clone(), data: data.clone() },
-                        });
-                    }
-                    ContentPart::File { filename, file_id, file_url, .. } => {
-                        let fallback = filename
-                            .clone()
-                            .or_else(|| file_id.clone())
-                            .or_else(|| file_url.clone())
-                            .unwrap_or_else(|| "attached file".to_string());
-                        converted.push(Part::Text {
-                            text: format!("[File input not directly supported: {fallback}]"),
-                            thought_signature: None,
-                        });
-                    }
-                }
-            }
-            converted
-        }
-    }
 }
 
 fn tool_call_arguments(arguments: &str) -> Value {

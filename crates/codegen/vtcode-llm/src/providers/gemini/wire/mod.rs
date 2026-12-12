@@ -4,6 +4,7 @@ pub mod client;
 pub mod function_calling;
 pub mod interactions;
 pub mod models;
+mod parts;
 pub mod streaming;
 
 pub use client::{Client, ClientConfig};
@@ -17,6 +18,7 @@ pub use models::{
     Candidate, Content, FunctionDeclaration, GenerateContentRequest, GenerateContentResponse, InlineData, Part,
     ServerToolCall, ServerToolResponse, SystemInstruction, Tool, ToolConfig, UsageMetadata,
 };
+pub use parts::parts_from_message_content;
 pub use streaming::{
     StreamingCandidate, StreamingConfig, StreamingError, StreamingMetrics, StreamingProcessor, StreamingResponse,
 };
