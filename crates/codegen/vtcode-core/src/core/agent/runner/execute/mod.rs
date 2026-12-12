@@ -2,10 +2,8 @@ use super::AgentRunner;
 #[cfg(test)]
 use super::execute_helpers::{prepare_responses_request_messages, record_terminal_turn_event};
 use crate::config::constants::tools;
-use crate::config::models::Provider as ModelProvider;
 use crate::core::agent::task::{ContextItem, Task, TaskOutcome, TaskResults};
 use crate::exec::events::planning::PlanningRecoverySnapshot;
-use crate::utils::colors::style;
 use anyhow::Result;
 use std::sync::Arc;
 
@@ -247,33 +245,12 @@ impl AgentRunner {
                     TurnFlow::Continue => {}
                 }
 
-                self.runner_println(format_args!(
-                    "{} {} {} received response, processing...",
-                    agent_prefix,
-                    self.agent_type,
-                    style("(RECV)").green().bold()
-                ));
-
-                self.warn_on_empty_response(
-                    &agent_prefix,
-                    response.content.as_deref().unwrap_or(""),
-                    response.tool_calls.as_ref().is_some_and(|tool_calls| !tool_calls.is_empty()),
-                    &mut event_recorder,
-                );
-
-                let response_text = response.content_string();
-                if !response_text.trim().is_empty() {
-                    self.emit_final_assistant_message(&self.agent_type, &response_text);
-                }
-
-                let mut effective_tool_calls = response.tool_calls.clone();
-                let mut forced_continuation = false;
-
-                match self
-                    .handle_planning_response(PlanningResponse {
+                let gates = match self
+                    .run_post_response_gates(turn_finish::PostResponse {
+                        agent_prefix: &agent_prefix,
                         runtime: &mut runtime,
+                        event_recorder: &mut event_recorder,
                         response: &response,
-                        effective_tool_calls: &mut effective_tool_calls,
                         planning_recovery: &mut planning_recovery,
                         planning_failure_detail: &mut planning_failure_detail,
                         planning_synthesis_required: &mut planning_synthesis_required,
@@ -283,78 +260,24 @@ impl AgentRunner {
                         provider_name: &provider_name,
                         turn_model: &turn_model,
                         turn,
-                    })
-                    .await?
-                {
-                    PlanningResponseFlow::FallThrough => {}
-                    PlanningResponseFlow::ContinueLoop => continue,
-                    PlanningResponseFlow::BreakLoop => break,
-                }
-
-                let is_gemini = matches!(provider_kind, ModelProvider::Gemini);
-
-                // --- Confidence-based escalation gate + chain ---
-                // Evaluate tool calls before dispatching them.  Implements the
-                // escalation chain: re-plan → prompt user → abort with partial
-                // results.  (Steps 1–2 already exist at the tool-exec level:
-                // auto-retry and alternative-tool fallback are handled in
-                // tool_exec.rs and execution_facade.rs.)
-                if self
-                    .run_escalation_gate(
-                        &mut runtime,
-                        &mut effective_tool_calls,
-                        &mut event_recorder,
+                        provider_kind,
                         orchestration_enabled,
-                        &provider_name,
-                        &turn_model,
-                        turn,
-                        &mut should_write_blocked_handoff,
-                        &mut forced_continuation,
-                    )?
-                    .is_break()
-                {
-                    break;
-                }
-
-                if self
-                    .settle_coordinator_matrix(
-                        &mut runtime,
-                        &effective_tool_calls,
-                        &mut forced_continuation,
-                        &mut should_write_blocked_handoff,
-                    )
-                    .await?
-                    .is_break()
-                {
-                    break;
-                }
-
-                match self
-                    .assess_completion_gate(CompletionGate {
-                        runtime: &mut runtime,
-                        event_recorder: &mut event_recorder,
-                        response: &response,
-                        effective_tool_calls: &effective_tool_calls,
-                        planning_recovery: &planning_recovery,
-                        provider_name: &provider_name,
-                        turn_model: &turn_model,
-                        turn,
                         effective_task: &effective_task,
                         continuation_controller: &mut continuation_controller,
                         verification_recovery_used: &mut verification_recovery_used,
-                        orchestration_enabled,
                         revision_rounds_used: &mut revision_rounds_used,
                         max_revision_rounds,
                         should_write_blocked_handoff: &mut should_write_blocked_handoff,
-                        forced_continuation: &mut forced_continuation,
-                        final_post: false,
                     })
                     .await?
                 {
-                    CompletionGateFlow::FallThrough => {}
-                    CompletionGateFlow::Break => break,
-                    CompletionGateFlow::ReturnErr(err) => return Err(err),
-                }
+                    turn_finish::PostResponseFlow::NextTurn => continue,
+                    turn_finish::PostResponseFlow::Break => break,
+                    turn_finish::PostResponseFlow::Proceed(gates) => *gates,
+                };
+                let effective_tool_calls = gates.effective_tool_calls;
+                let mut forced_continuation = gates.forced_continuation;
+                let is_gemini = gates.is_gemini;
 
                 if let Some(tool_calls) = effective_tool_calls
                     .as_ref()
@@ -547,14 +470,14 @@ impl AgentRunner {
 mod assessment;
 mod coordinator_wait;
 mod dispatch_gates;
-mod planning;
-use planning::{PlanningResponse, PlanningResponseFlow};
 mod finalize;
+mod planning;
 use assessment::{CompletionGate, CompletionGateFlow};
 mod pre_request;
 mod turn_admission;
 mod turn_budget;
 mod turn_call;
+mod turn_finish;
 mod turn_prepare;
 mod turn_reasoning;
 mod turn_request;
