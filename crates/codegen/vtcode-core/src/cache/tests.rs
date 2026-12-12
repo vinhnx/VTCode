@@ -68,6 +68,41 @@ fn replacing_entry_at_capacity_does_not_evict() {
 }
 
 #[test]
+fn overflow_insert_evicts_exactly_one_entry_at_large_capacity() {
+    // Pins the deliberate single-eviction contract (the hand-rolled cache
+    // batch-evicted max/10 per overflow insert; at capacity 4 both were 1,
+    // so only a large capacity can distinguish them).
+    let cache: UnifiedCache<TestKey, i32> = UnifiedCache::new(100, Duration::from_secs(3600), EvictionPolicy::Lru);
+    for i in 0..100 {
+        cache.insert(TestKey(format!("k{i}")), i, 1);
+    }
+    assert_eq!(cache.len(), 100);
+    cache.insert(TestKey("overflow".into()), -1, 1);
+    assert_eq!(cache.len(), 100, "occupancy stays at capacity, not capacity-batch+1");
+    assert_eq!(cache.stats().evictions, 1);
+    cache.insert(TestKey("overflow2".into()), -2, 1);
+    assert_eq!(cache.stats().evictions, 2);
+}
+
+#[test]
+fn replacement_under_fifo_and_ttlonly_becomes_newest() {
+    // A replacement is a fresh write with a fresh TTL: under the
+    // non-promoting policies it must move to the newest end, not keep
+    // its stale slot as preferred eviction fodder.
+    for policy in [EvictionPolicy::Fifo, EvictionPolicy::TtlOnly] {
+        let cache: UnifiedCache<TestKey, i32> = UnifiedCache::new(3, Duration::from_secs(3600), policy);
+        cache.insert(TestKey("a".into()), 1, 1);
+        cache.insert(TestKey("b".into()), 2, 1);
+        cache.insert(TestKey("c".into()), 3, 1);
+        cache.insert(TestKey("a".into()), 10, 1); // replace a
+        cache.insert(TestKey("d".into()), 4, 1); // evicts oldest: b
+        assert_eq!(cache.get_owned(&TestKey("a".into())), Some(10), "{policy:?} replacement survives");
+        assert_eq!(cache.get_owned(&TestKey("b".into())), None, "{policy:?} oldest evicted");
+        assert_eq!(cache.get_owned(&TestKey("c".into())), Some(3));
+    }
+}
+
+#[test]
 fn zero_capacity_cache_rejects_entries() {
     let cache = UnifiedCache::new(0, DEFAULT_CACHE_TTL, EvictionPolicy::Lru);
 

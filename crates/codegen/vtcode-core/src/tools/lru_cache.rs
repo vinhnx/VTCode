@@ -2,12 +2,18 @@
 //!
 //! Provides a production-ready cache for tool results, pattern data, and LLM responses.
 //! Includes metrics collection and optional logging.
+//!
+//! The LRU bookkeeping itself is the `lru` crate (already a workspace
+//! dependency, used by the shell-tree, hot-tool, search-runtime, gatekeeper,
+//! and system-prompt caches); this module is the async facade over it that
+//! adds TTL, stats, and observer callbacks. That keeps the public API —
+//! `LruCache`, `CacheStats`, `CacheObserver` — stable for consumers while
+//! promotion/eviction stays O(1) inside the crate.
 
-use hashbrown::{HashMap, HashSet};
-use std::collections::VecDeque;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
 
 // Arc brings shared ownership of cached values
 /// Cache entry with TTL tracking.
@@ -17,15 +23,6 @@ struct CacheEntry<V> {
     inserted_at: Instant,
     accessed_at: Instant,
     access_count: u64,
-}
-
-/// Combined cache state: entries and access order protected by a single lock.
-///
-/// This eliminates the deadlock risk from acquiring multiple locks simultaneously.
-#[derive(Debug)]
-struct CacheState<V> {
-    entries: HashMap<String, CacheEntry<V>>,
-    access_order: VecDeque<String>,
 }
 
 impl<V> CacheEntry<V> {
@@ -94,21 +91,31 @@ impl CacheObserver for NoopObserver {
 }
 
 /// LRU cache with TTL, capacity limits, and observability.
+///
+/// Backed by `lru::LruCache` behind a brief `parking_lot` lock. The sync
+/// lock follows the vtcode rule for short critical sections: sections here
+/// are single map operations with no awaits (observer callbacks and stats
+/// updates run after the guard drops), so a sync lock guard never crosses
+/// an `.await`. Stats are atomics, so no second lock exists at all.
 pub struct LruCache<V> {
-    /// Maximum entries before LRU eviction.
-    capacity: usize,
-    /// TTL for all entries.
+    /// TTL for all entries (from insertion, as before).
     ttl: Duration,
-    /// Combined cache state: entries and access order protected by a single lock.
-    state: Arc<RwLock<CacheState<V>>>,
-    /// Stats tracking.
-    stats: Arc<RwLock<CacheStats>>,
+    /// Entries + recency order, one brief sync lock.
+    state: parking_lot::RwLock<lru::LruCache<String, CacheEntry<V>, rustc_hash::FxBuildHasher>>,
+    hits: AtomicU64,
+    misses: AtomicU64,
+    evictions: AtomicU64,
+    expirations: AtomicU64,
     /// Observability hook.
     observer: Arc<dyn CacheObserver>,
 }
 
 impl<V: Send + Sync> LruCache<V> {
     /// Create a new cache with capacity and TTL.
+    ///
+    /// `capacity` is clamped to at least 1: the `lru` crate requires a
+    /// nonzero capacity, and a zero-capacity cache could only ever hold
+    /// the single most-recent entry under the old hand-rolled logic too.
     pub fn new(capacity: usize, ttl: Duration) -> Self {
         Self::with_observer(capacity, ttl, Arc::new(NoopObserver))
     }
@@ -116,13 +123,15 @@ impl<V: Send + Sync> LruCache<V> {
     /// Create a cache with a custom observer.
     pub fn with_observer(capacity: usize, ttl: Duration, observer: Arc<dyn CacheObserver>) -> Self {
         Self {
-            capacity,
             ttl,
-            state: Arc::new(RwLock::new(CacheState {
-                entries: HashMap::new(),
-                access_order: VecDeque::new(),
-            })),
-            stats: Arc::new(RwLock::new(CacheStats::default())),
+            state: parking_lot::RwLock::new(lru::LruCache::with_hasher(
+                NonZeroUsize::new(capacity).unwrap_or(NonZeroUsize::MIN),
+                rustc_hash::FxBuildHasher,
+            )),
+            hits: AtomicU64::new(0),
+            misses: AtomicU64::new(0),
+            evictions: AtomicU64::new(0),
+            expirations: AtomicU64::new(0),
             observer,
         }
     }
@@ -137,62 +146,42 @@ impl<V: Send + Sync> LruCache<V> {
         }
 
         let outcome = {
-            let mut state = self.state.write().await;
+            let mut state = self.state.write();
 
-            // Check for expiration first.
-            if let Some(entry) = state.entries.get(key) {
-                if entry.is_expired(self.ttl) {
-                    state.entries.remove(key);
-                    state.access_order.retain(|k| k != key);
+            // `get_mut` promotes to most-recently-used inside the crate.
+            match state.get_mut(key) {
+                Some(entry) if entry.is_expired(self.ttl) => {
+                    state.pop(key);
                     GetOutcome::Expired
-                } else {
-                    // Valid hit - extract value and access count, then update entry.
+                }
+                Some(entry) => {
                     let value = Arc::clone(&entry.value);
                     let access_count = entry.access_count;
-
-                    // Update the entry's access metadata.
-                    if let Some(entry) = state.entries.get_mut(key) {
-                        entry.update_access();
-                    }
-
-                    // Move to back of access order (most recently used).
-                    state.access_order.retain(|k| k != key);
-                    state.access_order.push_back(key.to_string());
-
+                    entry.update_access();
                     GetOutcome::Hit { value, access_count }
                 }
-            } else {
-                GetOutcome::Miss
+                None => GetOutcome::Miss,
             }
         };
 
-        // Handle observer callbacks outside every lock, including the stats
-        // lock: an observer that reads stats (or any callback that awaits
-        // slow work) must not stall behind a guard held for its own call.
-        // The stats increment is scoped so the guard drops before the await.
+        // Handle observer callbacks outside the state lock: an observer that
+        // reads stats (or any callback that awaits slow work) must not stall
+        // behind the guard held for its own call. Stats are atomics and are
+        // incremented before the callback so observers see current counts.
         match outcome {
             GetOutcome::Hit { value, access_count } => {
-                {
-                    let mut stats = self.stats.write().await;
-                    stats.hits += 1;
-                }
+                self.hits.fetch_add(1, Ordering::Relaxed);
                 self.observer.on_hit(key, access_count).await;
                 Some(value)
             }
             GetOutcome::Expired => {
-                {
-                    let mut stats = self.stats.write().await;
-                    stats.expirations += 1;
-                    stats.misses += 1;
-                }
+                self.expirations.fetch_add(1, Ordering::Relaxed);
+                self.misses.fetch_add(1, Ordering::Relaxed);
                 self.observer.on_evict(key, EvictionReason::Expired).await;
                 None
             }
             GetOutcome::Miss => {
-                {
-                    let mut stats = self.stats.write().await;
-                    stats.misses += 1;
-                }
+                self.misses.fetch_add(1, Ordering::Relaxed);
                 self.observer.on_miss(key).await;
                 None
             }
@@ -220,17 +209,7 @@ impl<V: Send + Sync> LruCache<V> {
     /// Insert an Arc-wrapped value into the cache to avoid extra cloning.
     pub async fn insert_arc(&self, key: String, value: Arc<V>) {
         let capacity_evicted = {
-            let mut state = self.state.write().await;
-            let mut evicted: Option<String> = None;
-
-            // If at capacity and key doesn't exist, evict LRU entry.
-            if state.entries.len() >= self.capacity && !state.entries.contains_key(&key) {
-                if let Some(lru_key) = state.access_order.pop_front() {
-                    state.entries.remove(&lru_key);
-                    evicted = Some(lru_key);
-                }
-            }
-
+            let mut state = self.state.write();
             let entry = CacheEntry {
                 value: Arc::clone(&value),
                 inserted_at: Instant::now(),
@@ -238,31 +217,25 @@ impl<V: Send + Sync> LruCache<V> {
                 access_count: 0,
             };
 
-            state.entries.insert(key.clone(), entry);
-            state.access_order.retain(|existing| existing != &key);
-            state.access_order.push_back(key);
-            evicted
+            // `push` returns the replaced entry for an existing key, or the
+            // capacity-evicted LRU entry for a new key at capacity.
+            match state.push(key.clone(), entry) {
+                Some((old_key, _)) if old_key != key => Some(old_key),
+                _ => None,
+            }
         };
 
         // Avoid awaiting external observer hooks while cache lock is held.
-        // Increment first (scoped guard) so observers see current stats,
-        // matching the `get` paths.
+        // Increment first so observers see current stats, matching `get`.
         if let Some(evicted_key) = capacity_evicted {
-            {
-                let mut stats = self.stats.write().await;
-                stats.evictions += 1;
-            }
+            self.evictions.fetch_add(1, Ordering::Relaxed);
             self.observer.on_evict(&evicted_key, EvictionReason::Capacity).await;
         }
     }
 
     /// Remove a specific key.
     pub async fn remove(&self, key: &str) -> Option<Arc<V>> {
-        let removed = {
-            let mut state = self.state.write().await;
-            state.access_order.retain(|k| k != key);
-            state.entries.remove(key).map(|e| e.value)
-        };
+        let removed = { self.state.write().pop(key).map(|e| e.value) };
 
         if removed.is_some() {
             self.observer.on_evict(key, EvictionReason::Manual).await;
@@ -270,35 +243,38 @@ impl<V: Send + Sync> LruCache<V> {
         removed
     }
 
-    /// Clear all entries.
+    /// Clear all entries and reset statistics.
     pub async fn clear(&self) {
-        let mut state = self.state.write().await;
-        state.entries.clear();
-        state.access_order.clear();
-        let mut stats = self.stats.write().await;
-        *stats = CacheStats::default();
+        self.state.write().clear();
+        for counter in [&self.hits, &self.misses, &self.evictions, &self.expirations] {
+            counter.store(0, Ordering::Relaxed);
+        }
     }
 
     /// Get current cache statistics.
     pub async fn stats(&self) -> CacheStats {
-        *self.stats.read().await
+        CacheStats {
+            hits: self.hits.load(Ordering::Relaxed),
+            misses: self.misses.load(Ordering::Relaxed),
+            evictions: self.evictions.load(Ordering::Relaxed),
+            expirations: self.expirations.load(Ordering::Relaxed),
+        }
     }
 
-    /// Get number of entries in cache.
+    /// Get number of entries in cache (including expired-not-yet-pruned).
     pub async fn len(&self) -> usize {
-        self.state.read().await.entries.len()
+        self.state.read().len()
     }
 
     /// Check if cache is empty.
     pub async fn is_empty(&self) -> bool {
-        self.state.read().await.entries.is_empty()
+        self.state.read().is_empty()
     }
 
     /// Get all keys in cache (excluding expired).
     pub async fn keys(&self) -> Vec<String> {
-        let state = self.state.read().await;
-        state
-            .entries
+        self.state
+            .read()
             .iter()
             .filter(|(_, entry)| !entry.is_expired(self.ttl))
             .map(|(k, _)| k.clone())
@@ -308,22 +284,15 @@ impl<V: Send + Sync> LruCache<V> {
     /// Remove expired entries.
     pub async fn prune_expired(&self) {
         let expired = {
-            let mut state = self.state.write().await;
-
-            let mut expired = Vec::new();
-            state.entries.retain(|key, entry| {
-                let keep = !entry.is_expired(self.ttl);
-                if !keep {
-                    expired.push(key.clone());
-                }
-                keep
-            });
-
-            if !expired.is_empty() {
-                let expired_set: HashSet<_> = expired.iter().cloned().collect();
-                state.access_order.retain(|k| !expired_set.contains(k));
+            let mut state = self.state.write();
+            let expired: Vec<String> = state
+                .iter()
+                .filter(|(_, entry)| entry.is_expired(self.ttl))
+                .map(|(key, _)| key.clone())
+                .collect();
+            for key in &expired {
+                state.pop(key);
             }
-
             expired
         };
 
@@ -331,10 +300,7 @@ impl<V: Send + Sync> LruCache<V> {
             return;
         }
 
-        {
-            let mut stats = self.stats.write().await;
-            stats.expirations += expired.len() as u64;
-        }
+        self.expirations.fetch_add(expired.len() as u64, Ordering::Relaxed);
         for key in &expired {
             self.observer.on_evict(key, EvictionReason::Expired).await;
         }
@@ -368,6 +334,25 @@ mod tests {
         assert_eq!(cache.get("a").await, None);
         assert_eq!(cache.get("b").await.map(|v| *v), Some(2));
         assert_eq!(cache.get("c").await.map(|v| *v), Some(3));
+    }
+
+    #[tokio::test]
+    async fn test_get_promotes_and_zero_capacity_clamps_to_one() {
+        let cache: LruCache<String> = LruCache::new(2, Duration::from_secs(60));
+        cache.insert_arc("a".into(), Arc::new("va".into())).await;
+        cache.insert_arc("b".into(), Arc::new("vb".into())).await;
+        assert!(cache.get("a").await.is_some(), "access promotes a to most-recently-used");
+        cache.insert_arc("c".into(), Arc::new("vc".into())).await;
+        assert_eq!(cache.get("b").await, None, "b was least-recently-used and is evicted");
+        assert!(cache.get("a").await.is_some());
+
+        let clamped: LruCache<String> = LruCache::new(0, Duration::from_secs(60));
+        clamped.insert_arc("only".into(), Arc::new("v".into())).await;
+        assert_eq!(clamped.len().await, 1);
+        clamped.insert_arc("second".into(), Arc::new("w".into())).await;
+        assert_eq!(clamped.len().await, 1, "clamped capacity still bounds to one entry");
+        assert_eq!(clamped.get("only").await, None, "first entry evicted by the swap");
+        assert!(clamped.get("second").await.is_some());
     }
 
     #[tokio::test]
@@ -421,20 +406,20 @@ mod tests {
     /// the test turns that hang into a failure instead of a stuck suite.
     struct StatsReadingObserver {
         cache: std::sync::OnceLock<Arc<LruCache<String>>>,
-        hits_seen: std::sync::atomic::AtomicU64,
-        misses_seen: std::sync::atomic::AtomicU64,
-        expirations_seen: std::sync::atomic::AtomicU64,
-        evictions_seen: std::sync::atomic::AtomicU64,
+        hits_seen: AtomicU64,
+        misses_seen: AtomicU64,
+        expirations_seen: AtomicU64,
+        evictions_seen: AtomicU64,
     }
 
     impl StatsReadingObserver {
         fn new() -> Self {
             Self {
                 cache: std::sync::OnceLock::new(),
-                hits_seen: std::sync::atomic::AtomicU64::new(0),
-                misses_seen: std::sync::atomic::AtomicU64::new(0),
-                expirations_seen: std::sync::atomic::AtomicU64::new(0),
-                evictions_seen: std::sync::atomic::AtomicU64::new(0),
+                hits_seen: AtomicU64::new(0),
+                misses_seen: AtomicU64::new(0),
+                expirations_seen: AtomicU64::new(0),
+                evictions_seen: AtomicU64::new(0),
             }
         }
     }
@@ -444,14 +429,14 @@ mod tests {
         async fn on_hit(&self, _: &str, _: u64) {
             if let Some(cache) = self.cache.get() {
                 let seen = cache.stats().await.hits;
-                self.hits_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+                self.hits_seen.store(seen, Ordering::SeqCst);
             }
         }
 
         async fn on_miss(&self, _: &str) {
             if let Some(cache) = self.cache.get() {
                 let seen = cache.stats().await.misses;
-                self.misses_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+                self.misses_seen.store(seen, Ordering::SeqCst);
             }
         }
 
@@ -464,9 +449,9 @@ mod tests {
                     EvictionReason::Manual => 0,
                 };
                 if reason == EvictionReason::Expired {
-                    self.expirations_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+                    self.expirations_seen.store(seen, Ordering::SeqCst);
                 } else if reason == EvictionReason::Capacity {
-                    self.evictions_seen.store(seen, std::sync::atomic::Ordering::SeqCst);
+                    self.evictions_seen.store(seen, Ordering::SeqCst);
                 }
             }
         }
@@ -474,7 +459,6 @@ mod tests {
 
     #[tokio::test]
     async fn observer_callbacks_run_outside_stats_lock() {
-        use std::sync::atomic::Ordering;
         let observer = Arc::new(StatsReadingObserver::new());
         let cache = Arc::new(LruCache::with_observer(10, Duration::from_secs(60), observer.clone()));
         let _ = observer.cache.set(Arc::clone(&cache));

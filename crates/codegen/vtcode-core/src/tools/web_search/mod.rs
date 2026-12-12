@@ -110,8 +110,12 @@ impl SessionState {
         Some(entry.payload.clone())
     }
 
-    fn cache_put(&mut self, key: String, payload: Value) {
-        self.cache.insert(key, CachedResults { stored_at: Instant::now(), payload });
+    fn cache_put(&mut self, key: String, payload: Value, ttl: Duration) {
+        // Prune expired entries so distinct queries cannot grow the map
+        // without bound for the life of the session; live entries stay.
+        let now = Instant::now();
+        self.cache.retain(|_, entry| now.duration_since(entry.stored_at) <= ttl);
+        self.cache.insert(key, CachedResults { stored_at: now, payload });
     }
 }
 
@@ -209,7 +213,7 @@ impl WebSearchTool {
         match results {
             Ok(results) => {
                 let payload = results_response(&query, provider, results);
-                self.cache_put(&cache_key, &payload)?;
+                self.cache_put(&cache_key, &payload, cache_ttl)?;
                 Ok(payload)
             }
             Err(e) => {
@@ -219,12 +223,12 @@ impl WebSearchTool {
         }
     }
 
-    fn cache_put(&self, key: &str, payload: &Value) -> Result<()> {
+    fn cache_put(&self, key: &str, payload: &Value, ttl: Duration) -> Result<()> {
         let mut state = self
             .state
             .lock()
             .map_err(|error| anyhow!("web_search state lock poisoned: {error}"))?;
-        state.cache_put(key.to_string(), payload.clone());
+        state.cache_put(key.to_string(), payload.clone(), ttl);
         Ok(())
     }
 

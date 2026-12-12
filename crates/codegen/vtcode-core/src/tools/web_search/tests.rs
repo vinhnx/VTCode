@@ -194,7 +194,7 @@ fn cache_serves_repeat_queries_without_network() {
     });
     {
         let mut state = tool.state.lock().unwrap();
-        state.cache_put("5::rust".to_string(), cached_payload.clone());
+        state.cache_put("5::rust".to_string(), cached_payload.clone(), Duration::from_secs(60));
     }
     let payload = tokio::runtime::Runtime::new()
         .unwrap()
@@ -256,4 +256,19 @@ fn classify_search_error_flags_oversized_response() {
     assert_eq!(classification.error_type, "response_too_large");
     assert!(!classification.retryable);
     assert!(classification.next_action.contains("Narrow the query"));
+}
+
+#[test]
+fn cache_put_prunes_expired_entries_and_keeps_live_ones() {
+    let ttl = Duration::from_millis(30);
+    let mut state = SessionState::default();
+    state.cache_put("old".into(), json!({"v": 1}), ttl);
+    // Backdate instead of sleeping: deterministic on a stalled runner.
+    state.cache.get_mut("old").unwrap().stored_at -= Duration::from_millis(40);
+    state.cache_put("live".into(), json!({"v": 2}), ttl);
+    assert_eq!(state.cache.len(), 1, "expired entry pruned on put");
+    assert!(state.cache_get("live", ttl).is_some());
+
+    state.cache_put("newer".into(), json!({"v": 3}), ttl);
+    assert_eq!(state.cache.len(), 2, "live entry survives a later prune");
 }

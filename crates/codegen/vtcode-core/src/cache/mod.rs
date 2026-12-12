@@ -3,14 +3,23 @@
 //! This module provides a consolidated caching framework that replaces
 //! the multiple duplicate cache implementations throughout the codebase.
 //!
+//! Storage and recency order come from the `lru` crate (as in the
+//! shell-tree, hot-tool, and system-prompt caches); this module adds TTL
+//! (including pressure-tuned `reduce_ttl`), per-entry byte accounting,
+//! and the `EvictionPolicy` surface on top. Policy mapping: `Lru`
+//! promotes on get, `Fifo`/`TtlOnly` never promote (insertion order is
+//! the eviction order), `Lfu` scans for the minimum access count on
+//! eviction (the `lru` crate has no LFU mode and no production caller
+//! uses it today).
+//!
 //! Uses interior mutability with a `parking_lot::RwLock` (no poisoning: a panic
 //! inside a caller predicate must not disable the cache) to allow `&self` methods,
 //! following the pattern from matklad's "Caches in Rust" article.
 
 use anyhow::Result;
 use parking_lot::RwLock;
-use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -112,7 +121,7 @@ pub struct UnifiedCache<K, V> {
 
 /// Internal state for `UnifiedCache`, protected by `RwLock`
 struct UnifiedCacheInner<K, V> {
-    entries: FxHashMap<K, CacheEntry<V>>,
+    entries: lru::LruCache<K, CacheEntry<V>, rustc_hash::FxBuildHasher>,
     max_size: usize,
     /// Configured TTL, kept so pressure tuning can set an absolute factor instead
     /// of compounding reductions on every observation.
@@ -142,7 +151,12 @@ where
     pub fn new(max_size: usize, ttl: Duration, eviction_policy: EvictionPolicy) -> Self {
         Self {
             inner: RwLock::new(UnifiedCacheInner {
-                entries: FxHashMap::with_capacity_and_hasher(max_size, Default::default()),
+                // Clamped to 1 so the crate's nonzero bound holds; a
+                // max_size of 0 still rejects every insert in insert_entry.
+                entries: lru::LruCache::with_hasher(
+                    NonZeroUsize::new(max_size).unwrap_or(NonZeroUsize::MIN),
+                    rustc_hash::FxBuildHasher,
+                ),
                 max_size,
                 base_ttl: ttl,
                 ttl,
@@ -154,64 +168,33 @@ where
 
     /// Get value from cache with zero-copy access by default.
     ///
-    /// Uses a read-first fast path and only attempts a non-blocking write lock
-    /// for best-effort metadata/stat updates.
+    /// One brief write lock per lookup: `Lru` promotes via `get_mut`, the
+    /// other policies use `peek_mut` so insertion order is preserved.
+    /// Stats always count (the old read-first path skipped the increment
+    /// whenever its best-effort `try_write` lost a race).
     pub fn get(&self, key: &K) -> Option<Arc<V>> {
-        enum LookupState<T> {
-            Hit(Arc<T>, SystemTime),
-            Expired,
-            Miss,
-        }
-
-        let state = {
-            let inner = self.inner.read();
-            let ttl = inner.ttl;
-
-            match inner.entries.get(key) {
-                Some(entry) => {
-                    // Only hits need the clock; a miss used to avoid the read
-                    // entirely and should keep doing so.
-                    let now = SystemTime::now();
-                    if entry.is_expired_at(ttl, now) {
-                        LookupState::Expired
-                    } else {
-                        LookupState::Hit(Arc::clone(&entry.value), now)
-                    }
-                }
-                None => LookupState::Miss,
-            }
+        let mut inner = self.inner.write();
+        let ttl = inner.ttl;
+        let found = match inner.eviction_policy {
+            EvictionPolicy::Lru => inner.entries.get_mut(key),
+            _ => inner.entries.peek_mut(key),
         };
-
-        match state {
-            LookupState::Hit(value, now) => {
-                if let Some(mut inner) = self.inner.try_write() {
-                    if let Some(entry) = inner.entries.get_mut(key) {
-                        // Re-stamping with the same observed instant keeps this
-                        // hit to one clock read. `mark_accessed_at` keeps
-                        // recency monotonic, so a stale observation from this
-                        // read phase cannot demote an entry that was accessed
-                        // or replaced between the two locks.
-                        entry.mark_accessed_at(now);
-                    }
+        match found {
+            Some(entry) => {
+                let now = SystemTime::now();
+                if entry.is_expired_at(ttl, now) {
+                    Self::remove_inner(&mut inner, key);
+                    inner.stats.misses += 1;
+                    None
+                } else {
+                    let value = Arc::clone(&entry.value);
+                    entry.mark_accessed_at(now);
                     inner.stats.hits += 1;
+                    Some(value)
                 }
-                Some(value)
             }
-            LookupState::Expired => {
-                if let Some(mut inner) = self.inner.try_write() {
-                    let ttl = inner.ttl;
-                    let should_remove = inner.entries.get(key).map(|entry| entry.is_expired(ttl)).unwrap_or(false);
-                    if should_remove {
-                        Self::remove_inner(&mut inner, key);
-                    }
-                    inner.stats.misses += 1;
-                }
-                None
-            }
-            LookupState::Miss => {
-                if let Some(mut inner) = self.inner.try_write() {
-                    inner.stats.misses += 1;
-                }
+            None => {
+                inner.stats.misses += 1;
                 None
             }
         }
@@ -246,9 +229,22 @@ where
         // evict an unrelated entry when the cache is full. Resolve this before
         // the expired-entry sweep below: a replacement cannot create capacity
         // pressure, so scanning and pruning the whole table here would be a
-        // full O(n) pass (with a clock read per entry) for no benefit.
-        if let Some(current) = inner.entries.get_mut(&key) {
-            let previous = std::mem::replace(current, entry);
+        // full O(n) pass for no benefit. A replacement is a fresh write, so
+        // it becomes newest under every policy: `Lru` promotes in place via
+        // `get_mut`; the non-promoting policies pop and re-push (O(1)) so
+        // the slot moves to the newest end instead of staying preferred
+        // eviction fodder with a fresh TTL.
+        if matches!(inner.eviction_policy, EvictionPolicy::Lru) {
+            if let Some(current) = inner.entries.get_mut(&key) {
+                let previous = std::mem::replace(current, entry);
+                inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_sub(previous.size_bytes);
+                inner.stats.current_size = inner.entries.len();
+                inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_add(size_bytes);
+                return;
+            }
+        } else if let Some((stored_key, previous)) = inner.entries.pop_entry(&key) {
+            let _fitted = inner.entries.push(stored_key, entry);
+            debug_assert!(_fitted.is_none(), "re-push into the freed slot cannot evict");
             inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_sub(previous.size_bytes);
             inner.stats.current_size = inner.entries.len();
             inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_add(size_bytes);
@@ -261,14 +257,20 @@ where
         // factor as the cache fills.
         Self::remove_expired_entries_inner(&mut inner);
 
-        // Batch evict if over capacity: remove 10% of entries at once
-        // to avoid repeated O(n) scans on consecutive inserts
-        if inner.entries.len() >= inner.max_size {
-            let to_remove = (inner.max_size / 10).max(1);
-            Self::evict_batch_inner(&mut inner, to_remove);
+        // Evict exactly one entry if at capacity. For `Lru`/`Fifo`/`TtlOnly`
+        // the crate's `push` eviction is the policy (recency order for Lru,
+        // insertion order for the non-promoting policies); `Lfu` pre-evicts
+        // the minimum-access-count entry by scan, since the crate has no
+        // LFU mode. (The old batch-10% sort existed to amortize O(n log n)
+        // scans; O(1) push eviction makes batching pointless.)
+        if inner.entries.len() >= inner.max_size && matches!(inner.eviction_policy, EvictionPolicy::Lfu) {
+            Self::evict_batch_inner(&mut inner, 1);
         }
-
-        inner.entries.insert(key, entry);
+        let evicted = inner.entries.push(key, entry);
+        if let Some((_, evicted_entry)) = evicted {
+            inner.stats.evictions += 1;
+            inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_sub(evicted_entry.size_bytes);
+        }
         inner.stats.current_size = inner.entries.len();
         inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_add(size_bytes);
     }
@@ -280,54 +282,59 @@ where
         Self::remove_entries_where_inner(inner, |_, entry| entry.is_expired_at(ttl, now));
     }
 
-    /// Remove matching entries in place without cloning keys or retaining values.
+    /// Remove matching entries, returning the number removed. Matching keys
+    /// are cloned once each so they can be popped after iteration ends.
     fn remove_entries_where_inner<F>(inner: &mut UnifiedCacheInner<K, V>, mut predicate: F) -> usize
     where
         F: FnMut(&K, &CacheEntry<V>) -> bool,
     {
-        let UnifiedCacheInner { entries, stats, .. } = inner;
-        let previous_size = entries.len();
-        entries.retain(|key, entry| {
-            if predicate(key, entry) {
-                stats.total_memory_bytes = stats.total_memory_bytes.saturating_sub(entry.size_bytes);
-                false
-            } else {
-                true
-            }
-        });
-        stats.current_size = entries.len();
-        previous_size - entries.len()
-    }
-
-    /// Batch-evict `count` entries based on the eviction policy.
-    /// Performs a single O(n log n) sort instead of `count` × O(n) linear scans.
-    /// Returns the number of evicted entries, cloning only their keys.
-    fn evict_batch_inner(inner: &mut UnifiedCacheInner<K, V>, count: usize) -> usize {
-        if count == 0 || inner.entries.is_empty() {
-            return 0;
-        }
-
-        let keys_to_remove: Vec<K> = {
-            let mut entries: Vec<_> = inner.entries.iter().collect();
-            match inner.eviction_policy {
-                EvictionPolicy::Lru => entries.sort_by_key(|(_, entry)| entry.last_accessed),
-                EvictionPolicy::Lfu => entries.sort_by_key(|(_, entry)| entry.access_count),
-                EvictionPolicy::Fifo | EvictionPolicy::TtlOnly => {
-                    entries.sort_by_key(|(_, entry)| entry.created_at);
-                }
-            }
-            entries.into_iter().take(count).map(|(key, _)| key.clone()).collect()
-        };
-
+        let keys_to_remove: Vec<K> = inner
+            .entries
+            .iter()
+            .filter(|(key, entry)| predicate(key, entry))
+            .map(|(key, _)| key.clone())
+            .collect();
+        let removed = keys_to_remove.len();
         for key in &keys_to_remove {
             Self::remove_inner(inner, key);
         }
-        inner.stats.evictions += keys_to_remove.len() as u64;
-        keys_to_remove.len()
+        removed
+    }
+
+    /// Evict `count` entries based on the eviction policy.
+    ///
+    /// `Lru`/`Fifo`/`TtlOnly` pop from the crate's LRU end (recency order
+    /// for Lru, insertion order for the non-promoting policies). `Lfu`
+    /// scans for the minimum access count per eviction — pressure-path
+    /// only, and no production caller uses the policy today.
+    fn evict_batch_inner(inner: &mut UnifiedCacheInner<K, V>, count: usize) -> usize {
+        let mut removed = 0usize;
+        while removed < count {
+            let victim = match inner.eviction_policy {
+                EvictionPolicy::Lfu => inner
+                    .entries
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.access_count)
+                    .map(|(key, _)| key.clone())
+                    .and_then(|key| inner.entries.pop(&key).map(|entry| (key, entry))),
+                _ => inner.entries.pop_lru(),
+            };
+            match victim {
+                Some((_, evicted_entry)) => {
+                    inner.stats.total_memory_bytes =
+                        inner.stats.total_memory_bytes.saturating_sub(evicted_entry.size_bytes);
+                    removed += 1;
+                }
+                None => break,
+            }
+        }
+        inner.stats.evictions += removed as u64;
+        inner.stats.current_size = inner.entries.len();
+        removed
     }
 
     fn remove_inner(inner: &mut UnifiedCacheInner<K, V>, key: &K) {
-        if let Some(entry) = inner.entries.remove(key) {
+        if let Some(entry) = inner.entries.pop(key) {
             inner.stats.total_memory_bytes = inner.stats.total_memory_bytes.saturating_sub(entry.size_bytes);
             inner.stats.current_size = inner.entries.len();
         }
@@ -409,7 +416,9 @@ where
 
     /// Remove all entries that satisfy a predicate.
     ///
-    /// Returns the number of removed entries without cloning keys or buffering matches.
+    /// Returns the number of removed entries. Matches are collected first
+    /// (one key clone per removed entry) so predicates never run while the
+    /// map is being mutated.
     pub fn remove_where<F>(&self, mut predicate: F) -> usize
     where
         F: FnMut(&K) -> bool,
