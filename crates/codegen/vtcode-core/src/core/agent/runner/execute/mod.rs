@@ -1,17 +1,13 @@
 use super::AgentRunner;
+use super::execute_helpers::{discard_refused_assistant_message, stop_reason_from_finish_reason};
 #[cfg(test)]
-use super::execute_helpers::record_terminal_turn_event;
-use super::execute_helpers::{
-    discard_refused_assistant_message, prepare_responses_request_messages, stop_reason_from_finish_reason,
-};
+use super::execute_helpers::{prepare_responses_request_messages, record_terminal_turn_event};
 use crate::config::constants::tools;
 use crate::config::models::Provider as ModelProvider;
-use crate::config::{build_session_affinity_prompt_cache_key, session_affinity_key_enabled};
-use crate::core::agent::harness_kernel::{HarnessRequestPlanInput, build_harness_request_plan};
 use crate::core::agent::refusal;
 use crate::core::agent::task::{ContextItem, Task, TaskOutcome, TaskResults};
 use crate::exec::events::planning::{PlanningRecoverySnapshot, PlanningResponseClass};
-use crate::llm::provider::{ToolChoice, supports_responses_chaining};
+use crate::llm::provider::supports_responses_chaining;
 use crate::utils::colors::style;
 use anyhow::Result;
 use serde_json::json;
@@ -148,10 +144,7 @@ impl AgentRunner {
                 let turn_model = prepared.turn_model;
                 let provider_name = prepared.provider_name;
                 let turn_inputs = prepared.turn_inputs;
-                let sampling_overrides = turn_inputs.sampling_overrides;
                 let turn_reasoning = turn_inputs.turn_reasoning;
-                let turn_verbosity = turn_inputs.turn_verbosity;
-                let max_tokens = turn_inputs.max_tokens;
                 let provider_kind = turn_inputs.provider_kind;
                 let planning_synthesis_turn = turn_inputs.planning_synthesis_turn;
 
@@ -162,7 +155,7 @@ impl AgentRunner {
                         event_recorder: &mut event_recorder,
                         turn_model: &turn_model,
                         turn,
-                        max_tokens,
+                        max_tokens: turn_inputs.max_tokens,
                         preserve_recent_turns,
                     })
                     .await?;
@@ -178,7 +171,7 @@ impl AgentRunner {
                         event_recorder: &mut event_recorder,
                         turn_model: &turn_model,
                         turn_reasoning,
-                        sampling_overrides: &sampling_overrides,
+                        sampling_overrides: &turn_inputs.sampling_overrides,
                         provider_kind,
                         should_write_blocked_handoff: &mut should_write_blocked_handoff,
                     })
@@ -194,144 +187,30 @@ impl AgentRunner {
                 let top_k_override = reasoning.top_k_override;
                 let drop_sampling_params = reasoning.drop_sampling_params;
 
-                self.tool_registry
-                    .set_inspection_mode(self.config().agent.harness.inspection.mode);
-                self.tool_registry.reconcile_source_inspection(&normalized_messages);
-                let (request_messages, previous_response_id) = prepare_responses_request_messages(
-                    &mut runtime.state.previous_response_chains,
-                    &provider_name,
-                    self.provider_client.supports_responses_compaction(&turn_model),
-                    &turn_model,
-                    &normalized_messages,
-                );
-                let request_messages = match request_messages {
-                    std::borrow::Cow::Borrowed(_) => Arc::clone(&normalized_messages),
-                    std::borrow::Cow::Owned(messages) => Arc::new(messages),
-                };
-                let request = build_harness_request_plan(HarnessRequestPlanInput {
-                    messages: request_messages,
-                    system_prompt: prompt_bundle.request_envelope.system_prompt(),
-                    tools: (!turn_inputs.tool_free_turn && !prompt_bundle.request_envelope.ordered_tools().is_empty())
-                        .then(|| prompt_bundle.request_envelope.ordered_tools()),
-                    model: turn_model.clone(),
-                    max_tokens,
-                    temperature,
-                    top_p: top_p_override,
-                    top_k: top_k_override,
-                    presence_penalty: if drop_sampling_params {
-                        None
-                    } else {
-                        sampling_overrides.presence_penalty
-                    },
-                    frequency_penalty: if drop_sampling_params {
-                        None
-                    } else {
-                        sampling_overrides.frequency_penalty
-                    },
-                    stream: self.provider_client.supports_streaming(),
-                    tool_choice: if turn_inputs.tool_free_turn {
-                        Some(ToolChoice::None)
-                    } else if provider_name.eq_ignore_ascii_case("openai")
-                        && !prompt_bundle.tool_snapshot.active_tool_names.is_empty()
-                    {
-                        Some(ToolChoice::allowed_tools_auto(prompt_bundle.tool_snapshot.active_tool_names.as_ref().clone()))
-                    } else {
-                        None
-                    },
-                    parallel_tool_config,
-                    reasoning_effort,
-                    verbosity: turn_verbosity,
-                    metadata: None,
-                    context_management: None,
-                    previous_response_id,
-                    // Keep the wire key stable per session. OpenAI routes by
-                    // (prefix hash + key); the key must stay consistent across
-                    // requests sharing a prefix ("Use prompt_cache_key
-                    // consistently"). Per-turn suffixes (capability/catalog
-                    // hashes) fragment routing buckets without benefit: distinct
-                    // prefixes already route distinctly via their prefix hash,
-                    // and a suffix that changes on tool-catalog churn busts an
-                    // otherwise reusable routing affinity every few turns.
-                    // Prefix identity stays tracked per request via
-                    // `tool_catalog_hash` / `system_prompt_prefix_hash` below.
-                    // Sticky-routing providers receive namespaced session lineage
-                    // for documented sticky routing even when the OpenAI cache
-                    // block is off.
-                    prompt_cache_key: build_session_affinity_prompt_cache_key(
-                        &provider_name,
-                        session_affinity_key_enabled(
-                            &provider_name,
-                            self.config().prompt_cache.enabled,
-                            self.config().prompt_cache.providers.openai.enabled,
-                        ),
-                        &self.config().prompt_cache.providers.openai.prompt_cache_key_mode,
-                        Some(&self.session_id),
-                    ),
-                    prompt_cache_profile: None,
-                    tool_catalog_hash: prompt_bundle.request_envelope.catalog_hash(),
-                    system_prompt_prefix_hash: Some(capability_prefix_hash),
-                })
-                .request;
-                // Cheap pre-flight: catch malformed requests (empty system
-                // prompt, no messages, duplicate tool names, missing required
-                // properties) before paying for an API round-trip.
-                self.validate_llm_request(&request)?;
-                self.traj.log(&TokenBudgetBreakdownRecord {
-                    kind: "token_budget_breakdown",
-                    turn,
-                    run_id: &self.session_id,
-                    turn_id: &self.session_id,
-                    provider: &provider_name,
-                    model: &turn_model,
-                    system_prompt_tokens: prompt_bundle.system_prompt_report.token_estimate as usize,
-                    tool_schema_tokens: prompt_bundle.tool_def_tokens as usize,
-                    message_history_tokens: estimated.saturating_sub(prompt_overhead_tokens),
-                    on_wire_tools: if turn_inputs.tool_free_turn {
-                        0
-                    } else {
-                        prompt_bundle.request_envelope.ordered_tools().len()
-                    },
-                    client_local_deferral: false,
-                    tool_free_recovery: turn_inputs.tool_free_turn,
-                    first_call: turn == 0,
-                    fixed_overhead_tokens: prompt_overhead_tokens,
-                    ts: chrono::Utc::now().timestamp(),
-                });
-                let previous_response_chain_present = request.previous_response_id.is_some();
-                // O(1) Arc bump: keeps the sent history available for
-                // set_previous_response_chain while the request still holds it
-                // for providers that validate messages (e.g. MiMo) during
-                // stream().
-                let sent_messages = Arc::clone(&request.messages);
-                // Compute timeout before the call to avoid simultaneous mutable/immutable
-                // borrows of `self` (provider_client vs config).
-                let streaming_timeout = self
-                    .config()
-                    .timeouts
-                    .ceiling_duration(self.config().timeouts.streaming_ceiling_seconds);
-
-                // Cache-gap advisory (Phase E1): warn once per gap when the
-                // provider prompt cache has likely expired since the last
-                // request, so this request may unexpectedly re-pay full
-                // input cost.
-                if let Some(threshold) = self
-                    .config()
-                    .prompt_cache
-                    .gap_threshold_secs_for_route(&provider_name, &turn_model, self.provider_client.requested_prompt_cache_ttl(&turn_model))
-                {
-                    let threshold = std::time::Duration::from_secs(threshold);
-                    if runtime.state.stats.total_usage.cached_input_tokens > 0
-                        && let Some(elapsed) = runtime.state.cache_gap_exceeds(threshold)
-                    {
-                        let gap = crate::llm::request_gap::format_gap(elapsed);
-                        let message = format!(
-                            "~{gap} since the last request; the provider prompt cache may have expired, so this request may rebuild cached input."
-                        );
-                        tracing::warn!("{message}");
-                        runtime.state.push_warning(message);
-                    }
-                }
-                runtime.state.note_request_sent();
+                let assembled = self
+                    .assemble_turn_request(turn_request::AssembleRequest {
+                        runtime: &mut runtime,
+                        prompt_bundle: &prompt_bundle,
+                        turn_model: &turn_model,
+                        provider_name: &provider_name,
+                        turn_inputs: &turn_inputs,
+                        normalized_messages: &normalized_messages,
+                        estimated,
+                        prompt_overhead_tokens,
+                        turn,
+                        reasoning_effort,
+                        capability_prefix_hash,
+                        temperature,
+                        top_p_override,
+                        top_k_override,
+                        drop_sampling_params,
+                        parallel_tool_config,
+                    })
+                    .await?;
+                let request = assembled.request;
+                let previous_response_chain_present = assembled.previous_response_chain_present;
+                let sent_messages = assembled.sent_messages;
+                let streaming_timeout = assembled.streaming_timeout;
 
                 let turn_output = match runtime
                     .run_turn_once(&mut self.provider_client, request, streaming_timeout).await {
@@ -765,6 +644,7 @@ mod turn_admission;
 mod turn_budget;
 mod turn_prepare;
 mod turn_reasoning;
+mod turn_request;
 use finalize::TaskFinalization;
 
 #[cfg(test)]
