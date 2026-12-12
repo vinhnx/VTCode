@@ -748,11 +748,14 @@ fn notification_preferences_default_on_and_round_trip() {
 #[test]
 fn available_efforts_default_to_every_level_and_ignore_unknown_entries() {
     let legacy: Preferences = serde_json::from_str(r#"{"theme":"ciapre"}"#).unwrap();
+    // The default is every canonical level: derive the expectation from
+    // `allowed_values()` (the single source list) so adding a level such
+    // as `persistent` cannot strand this copy again.
     assert_eq!(
         legacy.available_efforts(),
-        ["minimal", "low", "medium", "high", "xhigh", "max"]
-            .into_iter()
-            .map(str::to_string)
+        vtcode_commons::reasoning::ReasoningEffortLevel::allowed_values()
+            .iter()
+            .map(ToString::to_string)
             .collect::<Vec<_>>()
     );
 
