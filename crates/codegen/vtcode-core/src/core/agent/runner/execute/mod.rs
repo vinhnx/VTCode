@@ -4,7 +4,6 @@ use super::execute_helpers::record_terminal_turn_event;
 use super::execute_helpers::{
     discard_refused_assistant_message, prepare_responses_request_messages, stop_reason_from_finish_reason,
 };
-use super::headless_planning;
 use crate::config::constants::tools;
 use crate::config::models::Provider as ModelProvider;
 use crate::config::types::ReasoningEffortLevel;
@@ -126,70 +125,37 @@ impl AgentRunner {
                     TurnFlow::Continue => {}
                 }
 
-                self.runner_println(format_args!(
-                    "{} {} is processing turn {}...",
-                    agent_prefix,
-                    style("(PROC)").cyan().bold(),
-                    turn + 1
-                ));
-
-                let turn_model = self.get_selected_model();
-                self.refresh_runtime_prompt_bundle_if_catalog_changed(&mut prompt_bundle, is_simple_task)
-                    .await?;
-                let provider_name = self.provider_client.name().to_string();
-                if let Err(error) =
-                    crate::llm::usage_cost::require_budget_pricing(&provider_name, &turn_model, max_budget_usd)
+                let prepared = match self
+                    .prepare_turn(turn_prepare::PrepareTurn {
+                        agent_prefix: &agent_prefix,
+                        runtime: &mut runtime,
+                        prompt_bundle: &mut prompt_bundle,
+                        event_recorder: &mut event_recorder,
+                        turn,
+                        is_simple_task,
+                        max_budget_usd,
+                        planning_synthesis_required,
+                        planning_recovery: &mut planning_recovery,
+                        planning_failure_detail: &mut planning_failure_detail,
+                        should_write_blocked_handoff: &mut should_write_blocked_handoff,
+                        session_store_handle: &session_store_handle,
+                        task,
+                    })
+                    .await?
                 {
-                    let message = error.to_string();
-                    event_recorder.turn_blocked(vtcode_exec_events::TurnBlockedEvent {
-                        completed_at: None,
-                        message: message.clone(),
-                        last_tool: None,
-                        blocked_streak: 0,
-                        blocked_total: 0,
-                        consecutive_cap: 0,
-                        total_cap: 0,
-                        recovery_active: false,
-                        usage: Some(runtime.state.stats.total_usage.clone()),
-                    });
-                    should_write_blocked_handoff = true;
-                    runtime.state.outcome = TaskOutcome::failed(
-                        message,
-                        Vec::new(),
-                        Some(
-                            "Choose a model route with complete pricing or remove the USD budget explicitly"
-                                .to_string(),
-                        ),
-                        None,
-                    );
-                    break;
-                }
-
-                let turn_inputs =
-                    self.derive_turn_request_inputs(&mut runtime, &turn_model, turn, is_simple_task, planning_synthesis_required);
+                    turn_prepare::PrepareOutcome::Break => break,
+                    turn_prepare::PrepareOutcome::Proceed(prepared) => prepared,
+                };
+                let turn_model = prepared.turn_model;
+                let provider_name = prepared.provider_name;
+                let turn_inputs = prepared.turn_inputs;
                 let sampling_overrides = turn_inputs.sampling_overrides;
                 let turn_reasoning = turn_inputs.turn_reasoning;
                 let turn_verbosity = turn_inputs.turn_verbosity;
                 let max_tokens = turn_inputs.max_tokens;
                 let provider_kind = turn_inputs.provider_kind;
                 let planning_synthesis_turn = turn_inputs.planning_synthesis_turn;
-                if planning_synthesis_turn {
-                    if !planning_recovery.admit_request() {
-                        planning_failure_detail = Some("The saved planning recovery allowance is exhausted.".to_owned());
-                        runtime.state.outcome = TaskOutcome::failed(
-                            "Saved planning recovery allowance exhausted.".to_owned(), vec![],
-                            Some("Choose an explicit recovery action.".to_owned()), None,
-                        );
-                        break;
-                    }
-                    headless_planning::retain_progress(&mut planning_recovery, &runtime.state.messages,
-                        &task.description, &provider_name, &turn_model);
-                    headless_planning::persist_checkpoint(session_store_handle.as_ref(), &planning_recovery,
-                        &self.session_id, turn + 1).await?;
-                    runtime.state.add_synthetic_user_message(
-                        "This is a tool-free planning synthesis within the configured budget. Return a concise, complete plan now using only evidence already collected. Fit the entire plan within the response token limit; shorten detail rather than repeating a truncated draft. Make no tool calls. State missing evidence explicitly; do not claim implementation or verification.".to_string(),
-                    );
-                }
+
                 let context_budget = crate::compaction::effective_context_budget(
                     Some(self.config()),
                     self.provider_client.as_ref(),
@@ -942,6 +908,7 @@ mod finalize;
 use assessment::{CompletionGate, CompletionGateFlow};
 mod pre_request;
 mod turn_admission;
+mod turn_prepare;
 use finalize::TaskFinalization;
 
 #[cfg(test)]
