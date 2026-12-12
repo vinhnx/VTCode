@@ -379,7 +379,6 @@ impl ModelId {
                 | ModelId::MergeGatewayDeepseekFlash
                 | ModelId::VercelDeepseekFlash
                 | ModelId::MetaMuseSpark13
-                | ModelId::MetaMuseSpark13Contributor
                 | ModelId::MetaMuseWonder10
                 | ModelId::MetaMuseWonderFull10
                 | ModelId::ZaiGlm53
@@ -479,7 +478,7 @@ impl ModelId {
             ModelId::MistralLarge4 => "4",
             ModelId::OllamaMistralLarge4Cloud => "4",
             ModelId::MergeGatewayDeepseekFlash => "4.1",
-            ModelId::MetaMuseSpark13 | ModelId::MetaMuseSpark13Contributor => "Muse-Spark-1.3",
+            ModelId::MetaMuseSpark13 => "Muse-Spark-1.3",
             ModelId::MergeGatewayMetaMuseSparkOpen | ModelId::HuggingFaceMuseSparkOpenBaseten => "Muse-Spark-Open",
             ModelId::OllamaMuseSparkOpenCloud => "Muse-Spark-Open",
             ModelId::MetaMuseWonder10 => "Muse-Wonder-1.0",

@@ -2367,41 +2367,6 @@
           "max"
         ]
       },
-      "muse-spark-1.3-contributor": {
-        "id": "muse-spark-1.3-contributor",
-        "name": "Muse Spark 1.3 Contributor",
-        "description": "Meta Contributor-tier Muse Spark 1.3 model; prompts and completions may be used to train future Meta models.",
-        "reasoning": true,
-        "tool_call": true,
-        "modalities": {
-          "input": [
-            "text",
-            "image",
-            "video",
-            "audio",
-            "pdf"
-          ],
-          "output": [
-            "text"
-          ]
-        },
-        "context": 1048576,
-        "capabilities": {
-          "streaming": true,
-          "function_calling": true,
-          "structured_output": true,
-          "thinking": true
-        },
-        "is_pro": true,
-        "reasoning_efforts": [
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
       "muse-wonder-1.0": {
         "id": "muse-wonder-1.0",
         "name": "Muse Wonder 1.0",

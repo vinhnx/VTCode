@@ -20,12 +20,6 @@ model_id_table! {
         display: "Muse Spark 1.3 (Meta AI)",
         description: "Official Meta AI Muse Spark 1.3 Standard-tier flagship tuned for agentic workflows with always-on reasoning and long context",
     },
-    MetaMuseSpark13Contributor {
-        provider: Meta,
-        id: models::meta::MUSE_SPARK_1_3_CONTRIBUTOR,
-        display: "Muse Spark 1.3 Contributor (Meta AI)",
-        description: "Official Meta AI Muse Spark 1.3 Contributor-tier variant with always-on reasoning and long context",
-    },
     MetaMuseWonder10 {
         provider: Meta,
         id: models::meta::MUSE_WONDER_1_0,

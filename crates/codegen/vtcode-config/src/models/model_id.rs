@@ -107,8 +107,6 @@ pub enum ModelId {
     // Official Meta AI models
     /// Meta Muse Spark 1.3 - Official Meta AI flagship Standard-tier reasoning model, tuned for agentic workflows
     MetaMuseSpark13,
-    /// Meta Muse Spark 1.3 Contributor tier - opt-in variant with Meta's discounted data-contribution terms
-    MetaMuseSpark13Contributor,
     /// Meta Muse Wonder 1.0 - Frontier coding, long-running agents, and advanced computer use
     MetaMuseWonder10,
     /// Meta Muse Wonder Full 1.0 - Most advanced Meta model for critical workflows (Muse Code subscription)

@@ -139,13 +139,11 @@ pub(crate) fn validate_request_common(
         return Err(LLMError::InvalidRequest { message: formatted, metadata: None });
     }
 
-    // Check for deprecated OpenAI models even when no supported-model allowlist
+    // Check for deprecated models even when no supported-model allowlist
     // is supplied (the native OpenAI API passes `None` to allow arbitrary future
     // IDs). Known deprecated IDs are rejected with an actionable replacement.
     if !request.model.trim().is_empty()
-        && validation_provider.eq_ignore_ascii_case("openai")
-        && let Some((replacement, reason)) =
-            vtcode_config::constants::models::openai::deprecated_model_replacement(&request.model)
+        && let Some((replacement, reason)) = deprecated_model_replacement(validation_provider, &request.model)
     {
         let msg = format!(
             "Unsupported model: {}. {}. Update your config to use `{}` or run /model to pick a current model.",
@@ -174,15 +172,24 @@ pub(crate) fn validate_request_common(
     Ok(())
 }
 
+/// Looks up a deprecated-model replacement scoped to `validation_provider`.
+///
+/// The provider scopes the lookup to avoid suggesting provider-specific
+/// replacements for providers that happen to share an ID.
+fn deprecated_model_replacement(validation_provider: &str, model: &str) -> Option<(&'static str, &'static str)> {
+    if validation_provider.eq_ignore_ascii_case("openai") {
+        vtcode_config::constants::models::openai::deprecated_model_replacement(model)
+    } else if validation_provider.eq_ignore_ascii_case("meta") || validation_provider.eq_ignore_ascii_case("meta-ai") {
+        vtcode_config::constants::models::meta::deprecated_model_replacement(model)
+    } else {
+        None
+    }
+}
+
 /// Builds an actionable error message for an unsupported model, including
-/// deprecation migration guidance when the model is a known deprecated OpenAI ID.
-/// The `validation_provider` scopes the deprecation lookup to avoid suggesting
-/// OpenAI-specific replacements for non-OpenAI providers that happen to share an ID.
+/// deprecation migration guidance when the model is a known deprecated ID.
 fn build_unsupported_model_error(validation_provider: &str, model: &str) -> String {
-    if validation_provider.eq_ignore_ascii_case("openai")
-        && let Some((replacement, reason)) =
-            vtcode_config::constants::models::openai::deprecated_model_replacement(model)
-    {
+    if let Some((replacement, reason)) = deprecated_model_replacement(validation_provider, model) {
         return format!(
             "Unsupported model: {model}. {reason}. Update your config to use `{replacement}` or run /model to pick a current model."
         );

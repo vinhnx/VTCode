@@ -12,6 +12,7 @@ use crate::config::api_keys::get_api_key_with_mode;
 use crate::config::constants::models::openai::RESPONSES_API_MODELS;
 use crate::config::loader::VTCodeConfig;
 use crate::config::models::{Provider, model_catalog_entry, supported_models_for_provider};
+use crate::config::validation::deprecated_model_replacement;
 use crate::utils::file_utils::read_file_with_context_sync;
 use vtcode_commons::provider::is_harness_route;
 use vtcode_config::PromptCacheRetention;
@@ -140,10 +141,8 @@ impl ConfigValidator {
             && !is_managed_auth_model(managed_auth_provider, &config.agent.default_model)
             && !self.models_db.model_exists(&config.agent.provider, &config.agent.default_model)
         {
-            // Check for known deprecated OpenAI models and suggest replacements.
-            if Provider::OpenAI.name_matches(&config.agent.provider)
-                && let Some((replacement, reason)) =
-                    vtcode_config::constants::models::openai::deprecated_model_replacement(&config.agent.default_model)
+            if let Some((replacement, reason)) =
+                deprecated_model_replacement(&config.agent.provider, &config.agent.default_model)
             {
                 result.errors.push(format!(
                     "{reason}. Update your config to use '{replacement}' or run /model to pick a current model."
@@ -782,5 +781,19 @@ mod tests {
             "deprecated OpenAI model should produce a replacement diagnostic: errors={:?}",
             result.errors
         );
+    }
+
+    #[test]
+    fn removed_meta_contributor_model_diagnostic_is_present() {
+        let dir = create_test_models_db();
+        let validator = ConfigValidator::new(&dir.path().join("models.json")).unwrap();
+        let mut config = VTCodeConfig::default();
+        config.agent.provider = "meta".to_owned();
+        config.agent.default_model = "muse-spark-1.3-contributor".to_owned();
+        let errors = validator.validate(&config).unwrap().errors;
+        let diagnostic = errors
+            .iter()
+            .any(|e| e.contains("muse-spark-1.3") && e.contains("December 16, 2026"));
+        assert!(diagnostic, "errors={errors:?}");
     }
 }

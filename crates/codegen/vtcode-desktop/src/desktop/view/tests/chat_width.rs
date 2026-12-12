@@ -50,7 +50,7 @@ fn zen_composer_footer_keeps_one_row_across_expansion_and_wraps_as_a_unit_when_n
         view.pane_layout.zen_mode = true;
         view.running = true;
         let mut configuration = runtime_options_config();
-        configuration.model = "Muse Spark 1.3 Contributor with a deliberately long context label".into();
+        configuration.model = "Muse Spark 1.3 Standard with a deliberately long context label".into();
         view.configuration = Some(configuration);
         cx.notify();
     });

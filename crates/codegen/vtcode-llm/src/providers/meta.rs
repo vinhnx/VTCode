@@ -294,6 +294,20 @@ mod tests {
     }
 
     #[test]
+    fn removed_contributor_tiers_are_rejected_with_replacement() {
+        for deprecated in ["muse-spark-1.2-contributor", "muse-spark-1.3-contributor"] {
+            let mut request = request();
+            request.model = deprecated.to_owned();
+            let error = provider()
+                .validate_request(&request)
+                .expect_err("removed Contributor tier should be rejected");
+            let message = error.to_string();
+            assert!(message.contains("muse-spark-1.3"), "{deprecated}: expected replacement, got: {message}");
+            assert!(message.contains("December 16, 2026"), "{deprecated}: expected removal date, got: {message}");
+        }
+    }
+
+    #[test]
     fn unsupported_tool_choice_is_rejected_when_tools_are_present() {
         let mut request = request();
         request.tools = Some(Arc::new(vec![ToolDefinition::function(

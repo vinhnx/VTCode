@@ -45,6 +45,21 @@ impl Default for ValidationResult {
     }
 }
 
+/// Returns the replacement for a known deprecated model, scoped to `provider`.
+///
+/// Scoping avoids suggesting provider-specific replacements for providers
+/// that happen to share a model ID. Shared by `validate_model_exists` and
+/// `ConfigValidator` so both config paths give the same migration guidance.
+pub(crate) fn deprecated_model_replacement(provider: &str, model: &str) -> Option<(&'static str, &'static str)> {
+    if Provider::OpenAI.name_matches(provider) {
+        vtcode_config::constants::models::openai::deprecated_model_replacement(model)
+    } else if Provider::Meta.name_matches(provider) {
+        vtcode_config::constants::models::meta::deprecated_model_replacement(model)
+    } else {
+        None
+    }
+}
+
 /// Validate that the configured model exists in the generated model catalog.
 pub fn validate_model_exists(provider: &str, model: &str) -> Result<()> {
     if provider.eq_ignore_ascii_case("copilot") || provider.eq_ignore_ascii_case("merge-gateway") {
@@ -56,11 +71,7 @@ pub fn validate_model_exists(provider: &str, model: &str) -> Result<()> {
 
     if let Some(models) = supported_models_for_provider(provider) {
         if !models.contains(&model) {
-            // Check for known deprecated OpenAI models and suggest replacements.
-            if Provider::OpenAI.name_matches(provider)
-                && let Some((replacement, reason)) =
-                    vtcode_config::constants::models::openai::deprecated_model_replacement(model)
-            {
+            if let Some((replacement, reason)) = deprecated_model_replacement(provider, model) {
                 bail!("{reason}. Update your config to use '{replacement}' or run /model to pick a current model.");
             }
             bail!("Model '{}' not found for provider '{}'. Available models: {}", model, provider, models.join(", "));
@@ -295,6 +306,23 @@ mod tests {
     fn rejects_unknown_model() {
         let result = validate_model_exists("google", "model-does-not-exist");
         assert!(result.is_err(), "Should reject unknown model");
+    }
+
+    #[test]
+    fn rejects_removed_meta_contributor_models_with_replacement() {
+        for model in ["muse-spark-1.2-contributor", "muse-spark-1.3-contributor"] {
+            let error = validate_model_exists("meta", model).expect_err("removed Contributor tier should be rejected");
+            let message = error.to_string();
+            assert!(message.contains("muse-spark-1.3"), "{model}: expected replacement, got: {message}");
+            assert!(message.contains("December 16, 2026"), "{model}: expected removal date, got: {message}");
+        }
+        // Scoped to Meta: the same ID under OpenAI gets no Meta migration advice.
+        let error = validate_model_exists("openai", "muse-spark-1.3-contributor")
+            .expect_err("unknown model should be rejected");
+        assert!(
+            !error.to_string().contains("December 16, 2026"),
+            "non-Meta provider should not get Meta deprecation advice: {error}"
+        );
     }
 
     #[test]

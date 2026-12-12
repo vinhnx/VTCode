@@ -41,12 +41,6 @@ pub(crate) fn meta_presets() -> Vec<ModelPreset> {
             true,
         ),
         (
-            models::meta::MUSE_SPARK_1_3_CONTRIBUTOR,
-            "Muse Spark 1.3 Contributor (Meta AI)",
-            "Opt-in Meta AI Contributor-tier Muse Spark 1.3 variant; review Meta's data-contribution terms before use",
-            false,
-        ),
-        (
             models::meta::MUSE_EMBER_1_1,
             "Muse Ember 1.1 (Meta AI)",
             "Official Meta AI efficient execution model for high-volume sub-agent tasks, tool calls, routing, and long-context multimodal work with always-on reasoning; improved agents, coding, and multimodal work over Muse Ember 1.0",

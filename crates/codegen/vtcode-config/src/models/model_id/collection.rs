@@ -54,7 +54,6 @@ impl ModelId {
             ModelId::DeepSeekFlash,
             // Official Meta AI models (kept before marketplace entries)
             ModelId::MetaMuseSpark13,
-            ModelId::MetaMuseSpark13Contributor,
             ModelId::MetaMuseWonder10,
             ModelId::MetaMuseWonderFull10,
             ModelId::MetaMuseEmber11,

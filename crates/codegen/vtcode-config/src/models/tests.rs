@@ -48,6 +48,9 @@ fn test_model_from_string() {
     // DeepSeek models
     assert_eq!(models::deepseek::DEEPSEEK_FLASH.parse::<ModelId>().unwrap(), ModelId::DeepSeekFlash);
     assert_eq!(models::meta::MUSE_SPARK_1_3.parse::<ModelId>().unwrap(), ModelId::MetaMuseSpark13);
+    // Removed Contributor tiers must not parse to any catalogued variant.
+    assert!(models::meta::MUSE_SPARK_1_2_CONTRIBUTOR.parse::<ModelId>().is_err());
+    assert!(models::meta::MUSE_SPARK_1_3_CONTRIBUTOR.parse::<ModelId>().is_err());
     // Hugging Face models
     assert_eq!(
         models::huggingface::KIMI_K3_TOGETHER.parse::<ModelId>().unwrap(),
@@ -167,7 +170,6 @@ fn test_model_variants() {
     assert!(ModelId::ClaudeOpus5.is_pro_variant());
     assert!(ModelId::ClaudeSonnet5.is_pro_variant());
     assert!(ModelId::MetaMuseSpark13.is_pro_variant());
-    assert!(ModelId::MetaMuseSpark13Contributor.is_pro_variant());
     assert!(ModelId::MetaMuseWonder10.is_pro_variant());
     assert!(ModelId::MetaMuseWonderFull10.is_pro_variant());
     assert!(ModelId::XaiGrok46.is_pro_variant());
@@ -187,7 +189,6 @@ fn test_model_variants() {
     assert!(ModelId::ClaudeOpus5.is_top_tier());
     assert!(ModelId::ClaudeSonnet5.is_top_tier());
     assert!(ModelId::MetaMuseSpark13.is_top_tier());
-    assert!(ModelId::MetaMuseSpark13Contributor.is_top_tier());
     assert!(ModelId::MetaMuseWonder10.is_top_tier());
     assert!(ModelId::MetaMuseWonderFull10.is_top_tier());
     assert!(ModelId::ZaiGlm53.is_top_tier());
@@ -207,7 +208,6 @@ fn test_preferred_lightweight_variant() {
     assert_eq!(ModelId::Gemini38Flash.preferred_lightweight_variant(), None);
     assert_eq!(ModelId::ZaiGlm53.preferred_lightweight_variant(), None);
     assert_eq!(ModelId::MetaMuseSpark13.preferred_lightweight_variant(), None);
-    assert_eq!(ModelId::MetaMuseSpark13Contributor.preferred_lightweight_variant(), None);
     assert_eq!(ModelId::MetaMuseWonder10.preferred_lightweight_variant(), Some(ModelId::MetaMuseSpark13));
     assert_eq!(ModelId::MetaMuseWonderFull10.preferred_lightweight_variant(), Some(ModelId::MetaMuseWonder10));
     assert_eq!(ModelId::GPT56Luna.preferred_lightweight_variant(), None);
@@ -232,7 +232,6 @@ fn test_model_generation() {
     // DeepSeek generations
     assert_eq!(ModelId::DeepSeekFlash.generation(), "4");
     assert_eq!(ModelId::MetaMuseSpark13.generation(), "Muse-Spark-1.3");
-    assert_eq!(ModelId::MetaMuseSpark13Contributor.generation(), "Muse-Spark-1.3");
     assert_eq!(ModelId::MetaMuseWonder10.generation(), "Muse-Wonder-1.0");
     assert_eq!(ModelId::MetaMuseWonderFull10.generation(), "Muse-Wonder-Full-1.0");
 
@@ -276,7 +275,6 @@ fn test_models_for_provider() {
         meta_models,
         &[
             ModelId::MetaMuseSpark13,
-            ModelId::MetaMuseSpark13Contributor,
             ModelId::MetaMuseWonder10,
             ModelId::MetaMuseWonderFull10,
             ModelId::MetaMuseEmber11,
