@@ -1,7 +1,7 @@
 //! TTY detection capability shared across VT Code crates.
 //!
 //! This module owns the canonical [`TtyExt`] extension trait for standard I/O
-//! streams. Both `vtcode-core` (`crate::utils::tty`) and `vtcode-ui`
+//! streams and the shared [`TtyCapabilities`] snapshot. Both `vtcode-core` (`crate::utils::tty`) and `vtcode-ui`
 //! (`crate::tui::utils::tty`) re-export it so historical import paths keep
 //! resolving; extend the contract here instead of forking it per crate.
 //!
@@ -89,6 +89,78 @@ impl TtyExt for io::Stdin {
     fn is_interactive(&self) -> bool {
         self.is_terminal()
     }
+}
+
+/// TTY capabilities that can be queried for feature detection.
+///
+/// Single home for the struct both `vtcode-core` (`crate::utils::tty`) and
+/// `vtcode-ui` (`crate::tui::utils::tty`) previously defined independently
+/// with identical fields and detection logic; both re-export this type so
+/// historical import paths keep resolving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TtyCapabilities {
+    /// Whether the terminal supports ANSI color codes.
+    pub color: bool,
+    /// Whether the terminal supports cursor movement and manipulation.
+    pub cursor: bool,
+    /// Whether the terminal supports bracketed paste mode.
+    pub bracketed_paste: bool,
+    /// Whether the terminal supports focus change events.
+    pub focus_events: bool,
+    /// Whether the terminal supports mouse input.
+    pub mouse: bool,
+    /// Whether the terminal supports keyboard enhancement flags.
+    pub keyboard_enhancement: bool,
+}
+
+impl TtyCapabilities {
+    /// Detect the capabilities of the current terminal.
+    ///
+    /// This function queries the terminal to determine which features
+    /// are available. It should be called once at application startup
+    /// and the results cached for later use.
+    ///
+    /// # Returns
+    ///
+    /// Returns `Some(TtyCapabilities)` if stderr is a TTY, otherwise `None`.
+    pub fn detect() -> Option<Self> {
+        let stderr = io::stderr();
+        if !stderr.is_terminal() {
+            return None;
+        }
+
+        Some(Self {
+            color: stderr.supports_color(),
+            cursor: true,               // All TTYs support basic cursor movement
+            bracketed_paste: true,      // Assume support, will fail gracefully if not
+            focus_events: true,         // Assume support, will fail gracefully if not
+            mouse: true,                // Assume support, will fail gracefully if not
+            keyboard_enhancement: true, // Assume support, will fail gracefully if not
+        })
+    }
+
+    /// Returns `true` if the terminal supports all advanced features.
+    pub fn is_fully_featured(&self) -> bool {
+        self.color
+            && self.cursor
+            && self.bracketed_paste
+            && self.focus_events
+            && self.mouse
+            && self.keyboard_enhancement
+    }
+
+    /// Returns `true` if the terminal supports basic TUI features.
+    pub fn is_basic_tui(&self) -> bool {
+        self.color && self.cursor
+    }
+}
+
+/// Check if the application is running in an interactive TTY context.
+///
+/// This is useful for deciding whether to use rich terminal features
+/// or fall back to plain text output.
+pub fn is_interactive_session() -> bool {
+    io::stderr().is_terminal() && io::stdin().is_terminal()
 }
 
 #[cfg(test)]
