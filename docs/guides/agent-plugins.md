@@ -48,6 +48,22 @@ The two roots are used differently:
 - **MCP servers** are discovered from both roots at session startup.
 - **`plugins list` and `plugins info`** scan both roots.
 
+### Skill discovery roots and Claude Code interop
+
+Skills (not just plugins) are discovered from the canonical `.agents/skills/` tree at every ancestor of the
+workspace (nearest wins), plus `~/.agents/skills/` and the Codex home (`$CODEX_HOME/skills`). As a secondary
+interop root, VT Code also scans `.claude/skills/` at each ancestor and `~/.claude/skills/`, so skills authored
+for Claude Code load without conversion. Canonical `.agents/skills` entries win on name collisions, and
+bridged roots (`.claude/skills` -> `../.agents/skills`) are deduplicated by canonical path, so a bridged
+skill loads exactly once in every harness. This repository keeps one canonical tree in `.agents/skills/` and
+bridges Claude Code with a single relative symlink, `ln -s ../.agents/skills .claude/skills`; new skills need
+no per-skill links.
+
+The system prompt can likewise be overridden wholesale with `--system-prompt-file <PATH>` (or
+`agent.system_prompt_file` in config). The file's contents replace the composed base prompt and take
+precedence over workspace and user `SYSTEM.md` prompt files, mirroring the `--system-prompt-file` flag in
+peer harnesses.
+
 ## Example usage
 
 [`vinhnx/vtcode-plugins`](https://github.com/vinhnx/vtcode-plugins) is a real, open-source plugin that bundles nine

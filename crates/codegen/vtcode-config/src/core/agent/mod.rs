@@ -6,6 +6,7 @@ use crate::types::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 const DEFAULT_CHECKPOINTS_ENABLED: bool = true;
 const DEFAULT_MAX_SNAPSHOTS: usize = 50;
@@ -63,6 +64,12 @@ pub struct AgentConfig {
     /// default and specialized (~900 tokens) before dynamic runtime addenda.
     #[serde(default)]
     pub system_prompt_mode: SystemPromptMode,
+
+    /// Explicit system prompt override file. When set, the file's contents
+    /// replace the composed base system prompt (highest precedence, above
+    /// workspace and user `SYSTEM.md` files). Set via `--system-prompt-file`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_prompt_file: Option<PathBuf>,
 
     /// Soft token budget for the fully composed system prompt (character-based
     /// estimate, ~4 chars/token). Includes workspace instructions, guidelines,
@@ -447,6 +454,7 @@ impl Default for AgentConfig {
             default_model: default_model(),
             theme: default_theme(),
             system_prompt_mode: SystemPromptMode::default(),
+            system_prompt_file: None,
             max_system_prompt_tokens: default_max_system_prompt_tokens(),
             system_prompt_budget_warning: default_system_prompt_budget_warning(),
             trim_system_prompt: default_trim_system_prompt(),

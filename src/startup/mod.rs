@@ -351,6 +351,9 @@ impl StartupContext {
             config.sandbox.enable_full_access();
         }
         apply_codex_experimental_override(&mut config, args.codex_experimental_override());
+        if let Some(system_prompt_file) = &args.system_prompt_file {
+            config.agent.system_prompt_file = Some(system_prompt_file.clone());
+        }
         let uses_interactive_ui = startup_policy.runs_interactive_session();
 
         let planning_entry_source = PlanningEntrySource::None;

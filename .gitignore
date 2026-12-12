@@ -867,7 +867,8 @@ TODO2.md
 **/.vtcode/tasks/current_blocked.md
 **/plans/
 
-.claude/
+.claude/*
+!.claude/skills
 .agent/
 .pi/
 resources/vhs/.vtcode/

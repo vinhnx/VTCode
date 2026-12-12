@@ -46,6 +46,9 @@ enum PromptResourceScope {
 struct PromptResourceOptions<'a> {
     workspace_root: &'a Path,
     home_dir: Option<PathBuf>,
+    /// Explicit system prompt override file (`--system-prompt-file`); highest
+    /// precedence when present.
+    system_prompt_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -57,6 +60,7 @@ struct PromptTemplateFrontmatter {
 struct PromptResourceCacheKey {
     workspace_root: PathBuf,
     home_dir: Option<PathBuf>,
+    system_prompt_file: Option<PathBuf>,
 }
 
 impl PromptResourceCacheKey {
@@ -64,6 +68,7 @@ impl PromptResourceCacheKey {
         Self {
             workspace_root: normalize_cache_path(options.workspace_root),
             home_dir: options.home_dir.as_deref().map(normalize_cache_path),
+            system_prompt_file: options.system_prompt_file.as_deref().map(normalize_cache_path),
         }
     }
 }
@@ -295,6 +300,19 @@ pub async fn resolve_system_prompt_layers(workspace_root: &Path) -> SystemPrompt
     resolve_system_prompt_layers_with_options(PromptResourceOptions::new(workspace_root)).await
 }
 
+/// Resolve system prompt layers with an explicit override file
+/// (`--system-prompt-file` / `agent.system_prompt_file`). When the file
+/// exists, its contents become the override body, taking precedence over
+/// workspace and user `SYSTEM.md` files.
+pub async fn resolve_system_prompt_layers_with_file(
+    workspace_root: &Path,
+    system_prompt_file: Option<&Path>,
+) -> SystemPromptLayers {
+    let mut options = PromptResourceOptions::new(workspace_root);
+    options.system_prompt_file = system_prompt_file.map(Path::to_path_buf);
+    resolve_system_prompt_layers_with_options(options).await
+}
+
 pub async fn discover_prompt_templates(workspace_root: &Path) -> Vec<PromptTemplate> {
     discover_prompt_templates_with_options(PromptResourceOptions::new(workspace_root)).await
 }
@@ -428,7 +446,7 @@ impl<'a> PromptResourceOptions<'a> {
         #[cfg(not(test))]
         let home_dir = dirs::home_dir();
 
-        Self { workspace_root, home_dir }
+        Self { workspace_root, home_dir, system_prompt_file: None }
     }
 }
 
@@ -448,6 +466,7 @@ async fn resolve_system_prompt_layers_with_options(options: PromptResourceOption
                 .as_ref()
                 .map(|h| user_prompts_dir(h).join(APPEND_SYSTEM_PROMPT_FILENAME))
                 .unwrap_or_default(),
+            options.system_prompt_file.clone().unwrap_or_default(),
         ];
         let check_refs: Vec<_> = check_paths.iter().map(|p| p.as_path()).collect();
         if !cached.is_source_stale(&check_refs) {
@@ -475,6 +494,13 @@ async fn resolve_system_prompt_layers_uncached(options: &PromptResourceOptions<'
 
     if let Some(workspace_override) = read_optional_markdown(&workspace_system_path).await {
         layers.override_body = Some(workspace_override);
+    }
+
+    // Explicit `--system-prompt-file` wins over both SYSTEM.md layers.
+    if let Some(path) = options.system_prompt_file.as_deref()
+        && let Some(contents) = read_optional_markdown(path).await
+    {
+        layers.override_body = Some(contents);
     }
 
     if let Some(path) = options

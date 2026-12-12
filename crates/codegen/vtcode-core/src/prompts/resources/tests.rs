@@ -5,6 +5,7 @@ async fn discover_with_roots(workspace: &Path, home: Option<&Path>) -> Vec<Promp
     discover_prompt_templates_with_options(PromptResourceOptions {
         workspace_root: workspace,
         home_dir: home.map(Path::to_path_buf),
+        system_prompt_file: None,
     })
     .await
 }
@@ -13,6 +14,7 @@ async fn layers_with_roots(workspace: &Path, home: Option<&Path>) -> SystemPromp
     resolve_system_prompt_layers_with_options(PromptResourceOptions {
         workspace_root: workspace,
         home_dir: home.map(Path::to_path_buf),
+        system_prompt_file: None,
     })
     .await
 }
@@ -22,6 +24,7 @@ async fn find_with_roots(workspace: &Path, home: Option<&Path>, name: &str) -> O
         PromptResourceOptions {
             workspace_root: workspace,
             home_dir: home.map(Path::to_path_buf),
+            system_prompt_file: None,
         },
         name,
     )
@@ -316,4 +319,38 @@ fn newest_mtime_is_order_independent_and_ignores_missing_paths() {
     assert_eq!(newest_mtime([missing.as_path(), older.as_path(), newer.as_path()]), forward);
     assert_eq!(newest_mtime([missing.as_path()]), SystemTime::UNIX_EPOCH);
     assert_eq!(newest_mtime(Vec::<&Path>::new()), SystemTime::UNIX_EPOCH);
+}
+
+#[tokio::test]
+#[serial]
+async fn explicit_system_prompt_file_takes_precedence_over_system_md_layers() {
+    clear_prompt_resource_caches();
+
+    let workspace = tempfile::TempDir::new().expect("workspace");
+    let home = tempfile::TempDir::new().expect("home");
+    let workspace_prompts = workspace.path().join(PROMPTS_DIR);
+    std::fs::create_dir_all(&workspace_prompts).expect("workspace prompts");
+    std::fs::write(workspace_prompts.join(SYSTEM_PROMPT_FILENAME), "workspace system override")
+        .expect("write workspace system");
+
+    let explicit = home.path().join("explicit-system.md");
+    std::fs::write(&explicit, "explicit system override").expect("write explicit system");
+
+    let layers = resolve_system_prompt_layers_with_options(PromptResourceOptions {
+        workspace_root: workspace.path(),
+        home_dir: Some(home.path().to_path_buf()),
+        system_prompt_file: Some(explicit),
+    })
+    .await;
+    assert_eq!(layers.override_body.as_deref(), Some("explicit system override"));
+
+    // A missing explicit file falls back to the workspace SYSTEM.md layer.
+    let missing = home.path().join("does-not-exist.md");
+    let fallback = resolve_system_prompt_layers_with_options(PromptResourceOptions {
+        workspace_root: workspace.path(),
+        home_dir: Some(home.path().to_path_buf()),
+        system_prompt_file: Some(missing),
+    })
+    .await;
+    assert_eq!(fallback.override_body.as_deref(), Some("workspace system override"));
 }

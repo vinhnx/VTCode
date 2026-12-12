@@ -10,7 +10,9 @@ use crate::prompts::context::PromptContext;
 use crate::prompts::guidelines::{generate_tool_guidelines_for_profile, render_shell_profile_guidance};
 use crate::prompts::output_styles::OutputStyleApplier;
 use crate::prompts::render::render_environment_addenda;
-use crate::prompts::resources::{SystemPromptLayers, apply_system_prompt_layers, resolve_system_prompt_layers};
+use crate::prompts::resources::{
+    SystemPromptLayers, apply_system_prompt_layers, resolve_system_prompt_layers_with_file,
+};
 use crate::prompts::static_prompts::{render_profile_prompt, static_profile_prompt};
 use crate::prompts::system_prompt_cache::PROMPT_CACHE;
 use crate::skills::render::render_prompt_skills_section;
@@ -54,7 +56,11 @@ pub async fn compose_runtime_base_instruction_with_report(
     vtcode_config: Option<&crate::config::VTCodeConfig>,
     prompt_context: Option<&PromptContext>,
 ) -> (String, SystemPromptReport) {
-    let layers = resolve_system_prompt_layers(project_root).await;
+    let layers = resolve_system_prompt_layers_with_file(
+        project_root,
+        vtcode_config.and_then(|config| config.agent.system_prompt_file.as_deref()),
+    )
+    .await;
     let sections = build_prompt_sections_with_layers_option(vtcode_config, prompt_context, &layers, false);
     let (max_tokens, warn_enabled, trim_enabled) = system_prompt_budget_settings(vtcode_config);
     apply_token_budget(sections, max_tokens, warn_enabled, trim_enabled, applied_layer_token_estimate(&layers))
@@ -67,7 +73,11 @@ async fn compose_system_instruction_with_identity(
     vtcode_config: Option<&crate::config::VTCodeConfig>,
     prompt_context: Option<&PromptContext>,
 ) -> (String, SystemPromptReport, u64) {
-    let layers = resolve_system_prompt_layers(project_root).await;
+    let layers = resolve_system_prompt_layers_with_file(
+        project_root,
+        vtcode_config.and_then(|config| config.agent.system_prompt_file.as_deref()),
+    )
+    .await;
     let sections = build_prompt_sections_with_layers(vtcode_config, prompt_context, &layers);
     let instruction_digest = stable_prompt_sections_digest(&sections);
     let (max_tokens, warn_enabled, trim_enabled) = system_prompt_budget_settings(vtcode_config);
@@ -86,7 +96,8 @@ pub async fn measure_system_prompt_size(
     project_root: &Path,
     vtcode_config: &crate::config::VTCodeConfig,
 ) -> SystemPromptReport {
-    let layers = resolve_system_prompt_layers(project_root).await;
+    let layers =
+        resolve_system_prompt_layers_with_file(project_root, vtcode_config.agent.system_prompt_file.as_deref()).await;
     let sections = build_prompt_sections_with_layers(Some(vtcode_config), None, &layers);
     let text = join_prompt_sections(&sections);
     let token_estimate = estimate_token_count(&text);

@@ -898,3 +898,51 @@ async fn unasked_bundled_skills_create_nothing_under_home() {
     guard.restore_var("VTCODE_DATA", previous_data.as_deref());
     guard.restore_var("CODEX_HOME", previous_codex.as_deref());
 }
+
+#[test]
+fn claude_skills_root_discovers_repo_skill_without_agents_bridge() {
+    let workspace = tempdir().expect("workspace");
+    fs::create_dir(workspace.path().join(".git")).expect("create .git");
+    let home = tempdir().expect("home");
+    let codex_home = tempdir().expect("codex home");
+
+    // Claude Code layout only: no `.agents/skills` bridge in this repo.
+    // (Name avoids the reserved word "claude", which the manifest validator rejects.)
+    write_skill(
+        &workspace.path().join(".claude/skills/interop-only-skill"),
+        "interop-only-skill",
+        "Ships only under .claude/skills",
+    );
+
+    let outcome =
+        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let names: Vec<&str> = outcome.skills.iter().map(|skill| skill.name.as_str()).collect();
+    assert!(
+        names.contains(&"interop-only-skill"),
+        "skill shipped only under .claude/skills must be discovered, got: {names:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_skills_bridge_does_not_double_load_canonical_skill() {
+    let workspace = tempdir().expect("workspace");
+    fs::create_dir(workspace.path().join(".git")).expect("create .git");
+    let home = tempdir().expect("home");
+    let codex_home = tempdir().expect("codex home");
+
+    write_skill(
+        &workspace.path().join(".agents/skills/bridged-skill"),
+        "bridged-skill",
+        "Canonical skill behind a .claude bridge",
+    );
+    fs::create_dir_all(workspace.path().join(".claude")).expect("create .claude");
+    // Bridge at the root level: `.claude/skills` -> `../.agents/skills`.
+    std::os::unix::fs::symlink(workspace.path().join(".agents/skills"), workspace.path().join(".claude/skills"))
+        .expect("symlink .claude/skills root");
+
+    let outcome =
+        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let count = outcome.skills.iter().filter(|skill| skill.name == "bridged-skill").count();
+    assert_eq!(count, 1, "bridged skill must load exactly once, got {count}");
+}

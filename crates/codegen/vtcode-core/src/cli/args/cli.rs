@@ -230,6 +230,11 @@ Full-auto does not override explicit denies or grant tools outside `[automation.
     #[arg(long, global = true, conflicts_with_all = ["full_auto", "skip_confirmations", "dangerously_skip_permissions"])]
     pub full_access: bool,
 
+    /// Replace the composed base system prompt with the contents of a Markdown file.
+    /// Takes precedence over workspace and user SYSTEM.md prompt files.
+    #[arg(long, global = true, value_name = "PATH", value_hint = ValueHint::FilePath)]
+    pub system_prompt_file: Option<PathBuf>,
+
     /// Explicitly connect to IDE on startup (auto-detects available IDEs)
     #[arg(long, global = true)]
     pub ide: bool,
@@ -279,6 +284,7 @@ impl Default for Cli {
             disallowed_tools: Vec::new(),
             dangerously_skip_permissions: false,
             full_access: false,
+            system_prompt_file: None,
             ide: false,
             chrome: false,
             no_chrome: false,

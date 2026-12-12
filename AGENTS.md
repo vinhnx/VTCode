@@ -91,7 +91,7 @@ Durable knowledge lives in `.vtcode/memory/` (gitignored, repo-local): `gotchas.
 
 ## Skills & Special Workflows
 
-- Project skills live in `.agents/skills/<name>/SKILL.md`; only `rust-skills` is linked into `.claude/skills/`. Where an agent does not load `.agents/skills/`, read the named `SKILL.md` directly.
+- Project skills live in `.agents/skills/<name>/SKILL.md`; `.claude/skills` -> `../.agents/skills` symlink. If an agent does not load `.agents/skills/`, read the named `SKILL.md` directly.
 - LLM providers: use the `adding-llm-providers` skill. The `/model` picker uses `ModelId::all_models()`; `builtin_model_presets()` is used by `ModelsManager`. Both may need updates.
 - New workspace crates: use the `adding-workspace-crate` skill. This affects more than `Cargo.toml`; all workspace path dependencies need `version` fields.
 - Structural code work: native `code_search` for declarations, usages, and paths; `ast-grep` (never `sg`) only as an optional developer tool for AST-shape codemods; `rg` for prose and config. All are developer tools, not runtime deps. GitHub: prefer `gh` over webfetch; on 403 run `unset GITHUB_TOKEN && gh auth switch -u vinhnx` ([root notes](docs/development/maintainer-notes/root.md#skills--special-workflows)).

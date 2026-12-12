@@ -24,6 +24,17 @@ pub(crate) fn skill_roots_with_home_dir(config: &SkillLoaderConfig, home_dir: Op
             is_tool_root: false,
             is_plugin_root: false,
         });
+        // Claude Code interop: a repo that only ships `.claude/skills`
+        // (no `.agents/skills` bridge) still contributes its skills.
+        // Canonical `.agents/skills` roots are discovered first, and
+        // `dedup_and_sort` drops same-path/same-name duplicates, so a
+        // symlinked bridge never double-loads.
+        roots.push(SkillRoot {
+            path: repo_dir.join(".claude/skills"),
+            scope: SkillScope::Repo,
+            is_tool_root: false,
+            is_plugin_root: false,
+        });
     }
 
     if let Some(project_root) = &config.project_root {
@@ -56,6 +67,13 @@ pub(crate) fn skill_roots_with_home_dir(config: &SkillLoaderConfig, home_dir: Op
         });
         roots.push(SkillRoot {
             path: home.join(".agents/skills"),
+            scope: SkillScope::User,
+            is_tool_root: false,
+            is_plugin_root: false,
+        });
+        // Claude Code interop, mirroring `.claude/agents` subagent discovery.
+        roots.push(SkillRoot {
+            path: home.join(".claude/skills"),
             scope: SkillScope::User,
             is_tool_root: false,
             is_plugin_root: false,
