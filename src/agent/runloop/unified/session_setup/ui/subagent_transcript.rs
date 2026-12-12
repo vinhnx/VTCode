@@ -128,20 +128,42 @@ async fn follow(
     loop {
         // A closed viewer waits on the watch alone: no periodic wake-ups.
         let following = watch.borrow().is_some();
+        // Biased toward the watch branch: when a tick and a new request are
+        // both ready, the request must win. The unbiased select could take
+        // the tick branch instead, and the `borrow_and_update` below would
+        // then consume the unseen version without resetting `rendered`, so
+        // reopening the same child never re-rendered (the viewer stayed
+        // empty until the child changed). `Ref::has_changed` is the
+        // authoritative backstop for a send that lands between the poll
+        // and the borrow on another thread.
+        let mut new_request = false;
         tokio::select! {
+            biased;
             changed = watch.changed() => {
                 if changed.is_err() {
                     return;
                 }
-                // A new request always renders, even for the same child: the
-                // UI rebuilt its viewer and holds no rows yet. The next
-                // follow-up read is one full interval after it.
-                rendered = None;
-                interval.reset();
+                new_request = true;
             }
             _ = interval.tick(), if following => {}
         }
-        let Some(id) = watch.borrow_and_update().clone() else {
+        // Materialize the id and drop the watch read guard before any
+        // await: holding it across `snapshot_for_thread` would block the
+        // sender thread trying to open the viewer.
+        let (borrow_changed, current) = {
+            let borrowed = watch.borrow_and_update();
+            let changed = borrowed.has_changed();
+            let current = borrowed.clone();
+            (changed, current)
+        };
+        if new_request || borrow_changed {
+            // A new request always renders, even for the same child: the
+            // UI rebuilt its viewer and holds no rows yet. The next
+            // follow-up read is one full interval after it.
+            rendered = None;
+            interval.reset();
+        }
+        let Some(id) = current else {
             continue;
         };
         let snapshot = controller.snapshot_for_thread(&id).await;
