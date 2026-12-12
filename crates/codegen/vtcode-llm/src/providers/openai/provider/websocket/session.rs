@@ -174,10 +174,14 @@ impl WebSocketLease {
                 }
                 let error = error.get("error").unwrap_or(error);
                 let code = error.get("code").and_then(Value::as_str).unwrap_or("unknown_error");
-                let message = error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("OpenAI WebSocket response failed or incomplete");
+                let message = crate::providers::openai::responses_api::persistent_deadline_exceeded_message(&event)
+                    .unwrap_or_else(|| {
+                        error
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("OpenAI WebSocket response failed or incomplete")
+                            .to_string()
+                    });
                 return Err(format_provider_error(format!("{code}: {message}")));
             }
             if event_type == Some("response.completed") {

@@ -293,6 +293,71 @@ fn gpt63_astra_persistent_appends_clock_tool_once() {
 }
 
 #[test]
+fn gpt63_astra_persistent_renews_only_after_deadline_passes() {
+    let mut request = gpt63_astra_request();
+    request.reasoning_effort = Some(vtcode_config::types::ReasoningEffortLevel::Persistent);
+
+    // Past cutoff: a configuration_update renewal item closes the input.
+    request.persistent_deadline_unix_secs = Some(0);
+    let payload = build_responses_request(&request, &persistent_context()).expect("persistent renewal request builds");
+    let input = payload.get("input").and_then(Value::as_array).expect("input array");
+    let renewal = input.last().expect("renewal item");
+    assert_eq!(renewal.get("type").and_then(Value::as_str), Some("configuration_update"));
+    assert_eq!(
+        renewal
+            .pointer("/reasoning/experimental/persistent/deadline")
+            .and_then(Value::as_str),
+        Some("24h")
+    );
+
+    // Future cutoff: no renewal item.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    request.persistent_deadline_unix_secs = Some(now + 3600);
+    let payload = build_responses_request(&request, &persistent_context()).expect("persistent request builds");
+    let input = payload.get("input").and_then(Value::as_array).expect("input array");
+    assert!(
+        !input
+            .iter()
+            .any(|item| item.get("type").and_then(Value::as_str) == Some("configuration_update")),
+        "future deadline must not renew"
+    );
+
+    // Unknown cutoff: no renewal item.
+    request.persistent_deadline_unix_secs = None;
+    let payload = build_responses_request(&request, &persistent_context()).expect("persistent request builds");
+    let input = payload.get("input").and_then(Value::as_array).expect("input array");
+    assert!(
+        !input
+            .iter()
+            .any(|item| item.get("type").and_then(Value::as_str) == Some("configuration_update")),
+        "unknown deadline must not renew"
+    );
+}
+
+#[test]
+fn persistent_deadline_exceeded_message_matches_only_deadline_reason() {
+    use crate::providers::openai::responses_api::persistent_deadline_exceeded_message;
+
+    let expired = json!({
+        "type": "response.incomplete",
+        "response": { "status": "incomplete", "incomplete_details": { "reason": "reasoning_deadline_exceeded" } }
+    });
+    let message = persistent_deadline_exceeded_message(&expired).expect("deadline message");
+    assert!(message.contains("Persistent reasoning deadline exceeded"), "{message}");
+    assert!(message.contains("fresh persistent window"), "{message}");
+
+    let max_tokens = json!({
+        "type": "response.incomplete",
+        "response": { "status": "incomplete", "incomplete_details": { "reason": "max_output_tokens" } }
+    });
+    assert!(persistent_deadline_exceeded_message(&max_tokens).is_none());
+    assert!(persistent_deadline_exceeded_message(&json!({})).is_none());
+}
+
+#[test]
 fn persistent_reasoning_fails_closed_on_unsupported_models() {
     for model in [models::openai::GPT_6_2_ASTRA, models::openai::GPT_6_1_SOL] {
         let mut request = request();

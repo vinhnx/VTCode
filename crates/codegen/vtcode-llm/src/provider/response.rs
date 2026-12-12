@@ -1,6 +1,6 @@
 use std::pin::Pin;
 
-pub use vtcode_commons::llm::{FinishReason, LLMError, LLMResponse, Usage};
+pub use vtcode_commons::llm::{FinishReason, LLMError, LLMResponse, PersistentDeadline, Usage};
 
 /// Provider-side classification for streamed reasoning text.
 ///

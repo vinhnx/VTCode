@@ -182,6 +182,12 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "configuration"
     ),
     built_in_command_spec!(
+        "persistent",
+        "Toggle persistent reasoning (24h deadline; native GPT-6.3 Astra only) (usage: /persistent [on|off])",
+        "/persistent [on|off]",
+        "configuration"
+    ),
+    built_in_command_spec!(
         "mode",
         "Switch the active agent mode (usage: /mode [agent-name])",
         "/mode [agent-name]",

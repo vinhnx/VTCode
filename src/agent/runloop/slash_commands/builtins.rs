@@ -35,6 +35,19 @@ fn handle_fast_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashC
     Ok(SlashCommandOutcome::ToggleFastMode { enable })
 }
 
+fn handle_persistent_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
+    let enable = match args.trim() {
+        "" => None,
+        arg if arg.eq_ignore_ascii_case("on") => Some(true),
+        arg if arg.eq_ignore_ascii_case("off") => Some(false),
+        _ => {
+            renderer.line(MessageStyle::Error, "Usage: /persistent [on|off]")?;
+            return Ok(SlashCommandOutcome::Handled);
+        }
+    };
+    Ok(SlashCommandOutcome::TogglePersistentMode { enable })
+}
+
 // Each command is an independently testable function. The dispatch match in
 // `execute_built_in_command_skill` is the strict interface guard: adding a
 // new command requires a handler and a match-arm registration, and that arm is
@@ -567,6 +580,7 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "local" => handle_local_command(args, renderer),
         "model" => Ok(SlashCommandOutcome::StartModelSelection),
         "fast" => handle_fast_command(args, renderer),
+        "persistent" => handle_persistent_command(args, renderer),
         "mode" => handle_mode_command(args),
         "files" => handle_files_command(args, renderer),
         "share" => handle_share_command(args, renderer),

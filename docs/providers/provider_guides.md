@@ -282,6 +282,10 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   `/model`) to send `reasoning.experimental.persistent.deadline = "24h"` with the hosted `clock` tool and no fixed
   effort — the model manages its own time toward the deadline across tool calls. Persistent is advertised only on
   native `gpt-6.3-astra`; every other model and route (including Merge Gateway and OpenRouter) omits or rejects it.
+  `/persistent [on|off]` toggles it for the current native route (off restores the preset default effort). The header
+  shows the remaining window once the server reports one (`persistent · 23h41m left`); if a tool result lands after
+  the cutoff, the next request renews the window with a `configuration_update` item, and a turn cut short by the
+  deadline explains how to continue. Planning turns fall back to a fixed effort instead of persistent mode.
   Same Responses API route, GPT-6 prompt contract, explicit cache breakpoints, and `30m` cache TTL as 6.2 Astra;
   sampling and logprobs unsupported.
 - **GPT-6.2 Astra (`gpt-6.2-astra`):** most capable OpenAI model for hardest end-to-end work (1,050,000 context, 128k max

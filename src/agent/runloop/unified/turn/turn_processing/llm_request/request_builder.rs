@@ -182,6 +182,34 @@ pub(super) async fn build_turn_request(
             mapping.effective
         })
         .filter(|effort| *effort != ReasoningEffortLevel::None);
+    // Persistent mode is for executing the work, not for deliberating about
+    // the plan: planning turns fall back to a fixed effort (mirrors the
+    // upstream plan-mode swap away from Persistent).
+    let reasoning_effort =
+        if turn_snapshot.planning_active && reasoning_effort == Some(ReasoningEffortLevel::Persistent) {
+            tracing::warn!(
+                model = request_model,
+                "Persistent reasoning is not used for planning turns; falling back to high"
+            );
+            vtcode_core::llm::reasoning_effort::ReasoningEffortMapper::resolve_or_omit(
+                ctx.provider_client.as_ref(),
+                request_model,
+                ReasoningEffortLevel::High,
+                false,
+            )
+            .map(|mapping| mapping.effective)
+        // Never keep Persistent for a planning turn: if High is unsupported
+        // on this route the effort is omitted instead.
+        } else {
+            reasoning_effort
+        };
+    let persistent_deadline_unix_secs = (reasoning_effort == Some(ReasoningEffortLevel::Persistent))
+        .then(|| {
+            ctx.provider_client
+                .persistent_deadline()
+                .map(|deadline| deadline.cutoff_unix_secs)
+        })
+        .flatten();
     let reasoning_active = reasoning_effort
         .is_some_and(|effort| !matches!(effort, ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown));
     let primary_agent_context = render_primary_agent_runtime_context(
@@ -595,6 +623,7 @@ pub(super) async fn build_turn_request(
         tool_choice,
         parallel_tool_config: parallel_config,
         reasoning_effort,
+        persistent_deadline_unix_secs,
         verbosity: ctx.vt_cfg.map(|cfg| cfg.agent.verbosity),
         metadata,
         context_management,

@@ -669,16 +669,21 @@ pub(crate) fn create_responses_stream(
                                 done = true;
                             }
                             "response.failed" | "response.incomplete" => {
-                                let error_message = if let Some(err) = payload.get("response")
+                                let error_message = if let Some(message) =
+                                    super::responses_api::persistent_deadline_exceeded_message(&payload)
+                                {
+                                    message
+                                } else if let Some(err) = payload.get("response")
                                     .and_then(|r| r.get("error"))
                                 {
                                     err.get("message")
                                         .and_then(|v| v.as_str())
                                         .unwrap_or("Unknown error")
+                                        .to_string()
                                 } else {
-                                    "Unknown error from Responses API"
+                                    "Unknown error from Responses API".to_string()
                                 };
-                                let formatted_error = error_display::format_llm_error("OpenAI", error_message);
+                                let formatted_error = error_display::format_llm_error("OpenAI", &error_message);
                                 Err(provider::LLMError::Provider {
                                     message: formatted_error,
                                     metadata: None,

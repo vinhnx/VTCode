@@ -541,7 +541,7 @@ pub(super) fn reasoning_level_label(level: ReasoningEffortLevel) -> &'static str
         ReasoningEffortLevel::High => reasoning::LABEL_HIGH,
         ReasoningEffortLevel::XHigh => "Extra High",
         ReasoningEffortLevel::Max => "Max",
-        ReasoningEffortLevel::Persistent => "Persistent (24h)",
+        ReasoningEffortLevel::Persistent => "∞ Persistent (24h deadline)",
     }
 }
 

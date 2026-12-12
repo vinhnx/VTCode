@@ -86,7 +86,7 @@ pub use request::{
 };
 pub use response::{
     BorrowedLLMStream, FinishReason, LLMNormalizedStream, LLMResponse, LLMStream, LLMStreamEvent,
-    NormalizedStreamEvent, ReasoningSource, Usage,
+    NormalizedStreamEvent, PersistentDeadline, ReasoningSource, Usage,
 };
 pub use responses_continuation::{
     PreparedResponsesRequest, ResponsesContinuationState, ResponsesContinuationStore, prepare_openai_responses_request,

@@ -211,6 +211,37 @@ async fn fast_command_catalog_and_parser() {
 }
 
 #[tokio::test]
+async fn persistent_command_catalog_and_parser() {
+    let spec = command_skill_specs()
+        .iter()
+        .find(|spec| spec.slash_name == "persistent")
+        .expect("persistent catalog entry");
+    assert_eq!(spec.usage, "/persistent [on|off]");
+    let workspace = tempfile::tempdir().unwrap();
+    let mut renderer = renderer_for_tests();
+    for (input, expected) in [
+        ("persistent", None),
+        ("persistent on", Some(true)),
+        ("persistent OFF", Some(false)),
+    ] {
+        let outcome = handle_slash_command(input, &mut renderer, workspace.path()).await.unwrap();
+        assert!(
+            matches!(outcome, SlashCommandOutcome::TogglePersistentMode { enable } if enable == expected),
+            "{input}"
+        );
+    }
+    for input in ["persistent true", "persistent on off"] {
+        let outcome = handle_slash_command(input, &mut renderer, workspace.path()).await.unwrap();
+        assert!(matches!(outcome, SlashCommandOutcome::Handled), "{input}");
+    }
+    let outcome =
+        super::super::dispatch::execute_command_skill_by_name("persistent", "on", &mut renderer, workspace.path())
+            .await
+            .unwrap();
+    assert!(matches!(outcome, SlashCommandOutcome::TogglePersistentMode { enable: Some(true) }));
+}
+
+#[tokio::test]
 async fn computer_use_slash_command_is_gone_in_favor_of_the_tool() {
     assert!(
         command_skill_specs().iter().all(|spec| spec.slash_name != "computer-use"),

@@ -1,5 +1,9 @@
 //! Core LLM types shared across the project
 
+mod persistent_deadline;
+
+pub use persistent_deadline::PersistentDeadline;
+
 use serde::{Deserialize, Serialize, ser::SerializeStruct};
 use std::fmt;
 

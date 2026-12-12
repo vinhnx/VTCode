@@ -356,4 +356,33 @@ use vtcode_config::core::PromptCachingConfig;
 
 // ─── Manual Compaction ───────────────────────────────────────────────────────
 
+// ─── Persistent deadline tracking ────────────────────────────────────────────
+
+#[test]
+fn persistent_deadline_is_recorded_from_responses_output() {
+    use crate::provider::LLMProvider as _;
+
+    let provider = OpenAIProvider::new("fixture-key".to_string());
+    assert!(provider.persistent_deadline().is_none());
+
+    let response_json = serde_json::json!({
+        "id": "resp_persistent",
+        "status": "completed",
+        "model": "gpt-6.3-astra",
+        "output": [
+            { "type": "reasoning_deadline", "id": "rd_1", "deadline": "2026-12-08T14:00:00Z", "reason": "activated" },
+            { "type": "message", "id": "msg_1", "status": "completed", "role": "assistant",
+              "content": [{ "type": "output_text", "text": "done", "annotations": [] }] }
+        ],
+        "usage": { "input_tokens": 10, "output_tokens": 5, "total_tokens": 15 }
+    });
+    provider
+        .parse_openai_responses_response(response_json, "gpt-6.3-astra".to_string())
+        .expect("parse persistent response");
+
+    let deadline = provider.persistent_deadline().expect("tracked deadline");
+    assert_eq!(deadline.cutoff_unix_secs, 1_796_738_400);
+    assert_eq!(deadline.reason, "activated");
+}
+
 // ─── Debug redaction for OpenAIRequestAuth ───────────────────────────────────

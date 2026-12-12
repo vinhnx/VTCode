@@ -153,39 +153,56 @@ impl provider::LLMProvider for OpenAIProvider {
         self.manual_openai_compaction_unavailable_message_for_model(model)
     }
 
+    fn persistent_deadline(&self) -> Option<provider::PersistentDeadline> {
+        self.persistent_deadline
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     async fn stream(&self, request: provider::LLMRequest) -> Result<provider::LLMStream, provider::LLMError> {
-        let Some(tracker) = self.cache_comparison_tracker(&request) else {
-            return self.stream_request(request).await;
-        };
-        let mut stream = self.stream_request(request).await?;
-        Ok(Box::pin(async_stream::try_stream! {
-            while let Some(event) = stream.next().await {
-                let event = event?;
-                if let provider::LLMStreamEvent::Completed { response } = &event {
+        let tracker = self.cache_comparison_tracker(&request);
+        let deadline_slot = self.persistent_deadline.clone();
+        let stream = self.stream_request(request).await?;
+        // Pass-through tap: recording must not alter the stream's item or
+        // error sequence for callers.
+        Ok(Box::pin(stream.inspect(move |item| {
+            if let Ok(provider::LLMStreamEvent::Completed { response }) = item {
+                if let Some(deadline) = response
+                    .reasoning_details
+                    .as_deref()
+                    .and_then(provider::PersistentDeadline::from_reasoning_details)
+                {
+                    *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
+                }
+                if let Some(tracker) = &tracker {
                     tracker.record_completion(response);
                 }
-                yield event;
             }
-        }))
+        })))
     }
 
     async fn stream_normalized(
         &self,
         request: provider::LLMRequest,
     ) -> Result<LLMNormalizedStream, provider::LLMError> {
-        let Some(tracker) = self.cache_comparison_tracker(&request) else {
-            return self.stream_normalized_request(request).await;
-        };
-        let mut stream = self.stream_normalized_request(request).await?;
-        Ok(Box::pin(async_stream::try_stream! {
-            while let Some(event) = stream.next().await {
-                let event = event?;
-                if let provider::NormalizedStreamEvent::Done { response } = &event {
+        let tracker = self.cache_comparison_tracker(&request);
+        let deadline_slot = self.persistent_deadline.clone();
+        let stream = self.stream_normalized_request(request).await?;
+        Ok(Box::pin(stream.inspect(move |item| {
+            if let Ok(provider::NormalizedStreamEvent::Done { response }) = item {
+                if let Some(deadline) = response
+                    .reasoning_details
+                    .as_deref()
+                    .and_then(provider::PersistentDeadline::from_reasoning_details)
+                {
+                    *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
+                }
+                if let Some(tracker) = &tracker {
                     tracker.record_completion(response);
                 }
-                yield event;
             }
-        }))
+        })))
     }
 
     async fn generate(&self, request: provider::LLMRequest) -> Result<provider::LLMResponse, provider::LLMError> {

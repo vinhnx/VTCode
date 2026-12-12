@@ -111,6 +111,13 @@ impl AgentRunner {
             },
             parallel_tool_config,
             reasoning_effort,
+            persistent_deadline_unix_secs: (reasoning_effort == Some(ReasoningEffortLevel::Persistent))
+                .then(|| {
+                    self.provider_client
+                        .persistent_deadline()
+                        .map(|deadline| deadline.cutoff_unix_secs)
+                })
+                .flatten(),
             verbosity: turn_inputs.turn_verbosity,
             metadata: None,
             context_management: None,

@@ -32,6 +32,8 @@ mod log_viewer;
 mod mcp;
 #[path = "oauth/mod.rs"]
 mod oauth;
+#[path = "persistent.rs"]
+mod persistent;
 #[path = "planning.rs"]
 mod planning;
 #[path = "plugins.rs"]
@@ -89,6 +91,7 @@ pub(super) use oauth::{
     handle_oauth_login, handle_oauth_logout, handle_refresh_oauth, handle_show_auth_status,
     handle_start_oauth_provider_picker,
 };
+pub(super) use persistent::handle_toggle_persistent_mode;
 pub(super) use planning::handle_toggle_planning_workflow;
 pub(super) use plugins::handle_manage_plugins;
 pub(super) use rewind::{handle_open_rewind_picker, handle_redo, handle_rewind_latest, handle_rewind_to_turn};

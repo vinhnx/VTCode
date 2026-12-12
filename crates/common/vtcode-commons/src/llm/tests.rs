@@ -1,4 +1,4 @@
-use super::{LLMError, LLMErrorMetadata, ToolCall, Usage};
+use super::{LLMError, LLMErrorMetadata, PersistentDeadline, ToolCall, Usage};
 use serde_json::json;
 
 #[test]
@@ -404,4 +404,37 @@ fn reported_output_tokens_distinguishes_reported_from_absent() {
         ..Usage::default()
     };
     assert_eq!(untyped.reported_output_tokens(), None);
+}
+
+#[test]
+fn persistent_deadline_extracts_last_timing_item() {
+    let items = vec![
+        json!({"type": "reasoning_deadline", "id": "rd_1", "deadline": "2026-12-08T14:00:00Z", "reason": "activated"}),
+        json!({"type": "current_time_reminder", "current_time": "2026-12-07T14:00:00Z"}),
+        json!({"type": "reasoning_deadline", "id": "rd_2", "deadline": "2026-12-09T15:30:00Z", "reason": "updated"}),
+        json!({"type": "reasoning_deadline", "deadline": "not-a-date", "reason": "activated"}),
+    ];
+    let deadline = PersistentDeadline::from_output_items(&items).expect("deadline");
+    // 2026-12-09T15:30:00Z unix secs, independently derived.
+    assert_eq!(deadline.cutoff_unix_secs, 1_796_830_200);
+    assert_eq!(deadline.reason, "updated");
+    // 2026-12-07T14:00:00Z is 49.5h earlier: 2d1h left.
+    assert_eq!(deadline.remaining_secs(1_796_652_000), 178_200);
+    assert_eq!(deadline.remaining_label(1_796_652_000), "2d1h left");
+    assert_eq!(deadline.remaining_label(deadline.cutoff_unix_secs), "deadline passed");
+    assert_eq!(deadline.remaining_label(deadline.cutoff_unix_secs - 60), "1m left");
+    assert_eq!(deadline.remaining_label(deadline.cutoff_unix_secs - 30), "under a minute left");
+}
+
+#[test]
+fn persistent_deadline_round_trips_through_reasoning_details() {
+    let details = vec![
+        "{\"type\":\"message\"}".to_string(),
+        "not json".to_string(),
+        "{\"type\":\"reasoning_deadline\",\"deadline\":\"2026-12-08T14:00:00Z\",\"reason\":\"turn_start\"}".to_string(),
+    ];
+    let deadline = PersistentDeadline::from_reasoning_details(&details).expect("deadline");
+    assert_eq!(deadline.cutoff_unix_secs, 1_796_738_400);
+    assert_eq!(deadline.reason, "turn_start");
+    assert!(PersistentDeadline::from_reasoning_details(&[]).is_none());
 }

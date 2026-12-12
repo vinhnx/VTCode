@@ -47,6 +47,9 @@ pub struct HarnessRequestPlanInput {
     pub tool_choice: Option<ToolChoice>,
     pub parallel_tool_config: Option<Box<ParallelToolConfig>>,
     pub reasoning_effort: Option<ReasoningEffortLevel>,
+    /// Known persistent-reasoning deadline cutoff (unix secs) for renewal;
+    /// see `LLMRequest::persistent_deadline_unix_secs`.
+    pub persistent_deadline_unix_secs: Option<i64>,
     pub verbosity: Option<VerbosityLevel>,
     pub metadata: Option<Value>,
     pub context_management: Option<Value>,
@@ -85,6 +88,7 @@ pub fn build_harness_request_plan(input: HarnessRequestPlanInput) -> HarnessRequ
         tool_choice: input.tool_choice,
         parallel_tool_config: input.parallel_tool_config,
         reasoning_effort: input.reasoning_effort,
+        persistent_deadline_unix_secs: input.persistent_deadline_unix_secs,
         verbosity: input.verbosity,
         metadata: input.metadata,
         context_management: input.context_management,

@@ -359,6 +359,27 @@ pub(crate) fn parse_responses_completion(
     Ok(response)
 }
 
+/// Actionable message when a streaming `response.incomplete` event reports
+/// `incomplete_details.reason = "reasoning_deadline_exceeded"` (persistent
+/// reasoning ran past its 24h cutoff before its next step). `None` for every
+/// other payload. Accepts both the full event envelope and the nested
+/// response object, since the HTTP decoder and WebSocket session surface
+/// the pair in different shapes.
+pub(crate) fn persistent_deadline_exceeded_message(payload: &Value) -> Option<String> {
+    let details = payload
+        .get("response")
+        .and_then(|response| response.get("incomplete_details"))
+        .or_else(|| payload.get("incomplete_details"))?;
+    if details.get("reason").and_then(Value::as_str) != Some("reasoning_deadline_exceeded") {
+        return None;
+    }
+    Some(
+        "Persistent reasoning deadline exceeded: the 24-hour persistent window ran out before the model started its next step. \
+         Send a follow-up message to continue with a fresh persistent window, or switch reasoning effort in /model."
+            .to_string(),
+    )
+}
+
 pub(crate) fn parse_responses_payload(
     response_json: Value,
     model: String,

@@ -363,6 +363,26 @@ fn build_responses_request_from_history(
             tools.push(json!({ "type": "clock" }));
             openai_request["tools"] = Value::Array(tools);
         }
+
+        // A tool result returned after the cutoff is rejected (HTTP 400)
+        // unless the input also renews the deadline. Repeating the top-level
+        // reasoning settings does not renew, so append the explicit
+        // `configuration_update` item after the tool results (the input ends
+        // with them on continuations).
+        let now_unix_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+            .unwrap_or(0);
+        if request
+            .persistent_deadline_unix_secs
+            .is_some_and(|cutoff| now_unix_secs >= cutoff)
+            && let Some(input) = openai_request["input"].as_array_mut()
+        {
+            input.push(json!({
+                "type": "configuration_update",
+                "reasoning": persistent_reasoning_payload(),
+            }));
+        }
     }
 
     if ctx.supports_reasoning_effort {

@@ -58,10 +58,18 @@ pub(super) async fn initialize_header_context(
     ));
     palettes::apply_prompt_style(handle);
 
-    let reasoning_label = vt_cfg
+    let configured_effort = vt_cfg
         .as_ref()
-        .map(|cfg| cfg.agent.reasoning_effort.as_str().to_string())
-        .unwrap_or_else(|| config.reasoning_effort.as_str().to_string());
+        .map(|cfg| cfg.agent.reasoning_effort)
+        .unwrap_or(config.reasoning_effort);
+    let reasoning_label = if configured_effort.is_persistent() {
+        match provider_client.persistent_deadline() {
+            Some(deadline) => format!("persistent · {}", deadline.remaining_label(chrono::Utc::now().timestamp())),
+            None => "persistent (24h)".to_string(),
+        }
+    } else {
+        configured_effort.as_str().to_string()
+    };
 
     let mut header_context = build_inline_header_context(
         config,

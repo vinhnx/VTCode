@@ -12,7 +12,7 @@ use super::{
     LLMNormalizedStream, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, Message, NativeResponse, NativeStream,
     ResponsesCompactionOptions, SamplingOverrides,
 };
-pub use vtcode_commons::llm::{LLMError, LLMErrorMetadata};
+pub use vtcode_commons::llm::{LLMError, LLMErrorMetadata, PersistentDeadline};
 
 /// Generic effort levels supported by providers that advertise configurable
 /// reasoning without exposing model-specific catalog metadata.
@@ -428,6 +428,13 @@ pub trait LLMProvider: Send + Sync {
     /// conversation's transport state. Stateless providers can use `generate`.
     async fn generate_auxiliary(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
         self.generate(request).await
+    }
+
+    /// Latest persistent-reasoning deadline reported by this provider for
+    /// the active session, when the route supports persistent reasoning.
+    /// `None` until the server reports a `reasoning_deadline` timing item.
+    fn persistent_deadline(&self) -> Option<PersistentDeadline> {
+        None
     }
 
     /// Stream completion (optional)

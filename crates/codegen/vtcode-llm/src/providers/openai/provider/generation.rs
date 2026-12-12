@@ -363,7 +363,9 @@ impl OpenAIProvider {
         if Self::requires_streaming_responses(&request.model) {
             request.stream = true;
             let stream = self.stream_request_with_websocket(request, use_websocket).await?;
-            return collect_streamed_response(stream).await;
+            let response = collect_streamed_response(stream).await?;
+            self.record_persistent_deadline_from_details(response.reasoning_details.as_deref());
+            return Ok(response);
         }
 
         let model = request.model.clone();

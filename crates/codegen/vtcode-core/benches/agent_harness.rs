@@ -108,6 +108,7 @@ fn request_plan_benchmark(c: &mut Criterion) {
                 tool_choice: Some(ToolChoice::auto()),
                 parallel_tool_config: None,
                 reasoning_effort: None,
+                persistent_deadline_unix_secs: None,
                 verbosity: None,
                 metadata: None,
                 context_management: None,

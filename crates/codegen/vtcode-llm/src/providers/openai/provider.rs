@@ -88,6 +88,11 @@ pub struct OpenAIProvider {
     /// tier entirely, avoiding the wasted first request + retry round-trip.
     service_tier_unsupported_cache: Arc<Mutex<HashMap<String, bool>>>,
     cache_comparison: Arc<Mutex<Option<cache_diagnostics::CacheComparison>>>,
+    /// Latest persistent-reasoning deadline for this provider instance,
+    /// learned from `reasoning_deadline` timing items. Continuation
+    /// requests pass the cutoff back so the builder can renew an expired
+    /// window instead of being rejected.
+    persistent_deadline: Arc<Mutex<Option<provider::PersistentDeadline>>>,
 }
 
 impl OpenAIProvider {
@@ -102,6 +107,29 @@ impl OpenAIProvider {
     fn normalize_reasoning_output(model: &str, mut response: provider::LLMResponse) -> provider::LLMResponse {
         crate::providers::common::suppress_unsupported_reasoning_output(model, &mut response);
         response
+    }
+
+    fn record_persistent_deadline(&self, deadline: provider::PersistentDeadline) {
+        *self
+            .persistent_deadline
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
+    }
+
+    fn record_persistent_deadline_from_details(&self, details: Option<&[String]>) {
+        if let Some(deadline) = details.and_then(provider::PersistentDeadline::from_reasoning_details) {
+            self.record_persistent_deadline(deadline);
+        }
+    }
+
+    fn record_persistent_deadline_from_output(&self, response_json: &Value) {
+        let deadline = response_json
+            .get("output")
+            .and_then(Value::as_array)
+            .and_then(|items| provider::PersistentDeadline::from_output_items(items));
+        if let Some(deadline) = deadline {
+            self.record_persistent_deadline(deadline);
+        }
     }
 
     fn is_responses_api_model(model: &str) -> bool {
@@ -220,6 +248,7 @@ impl OpenAIProvider {
             }),
             service_tier_unsupported_cache: Arc::new(Mutex::new(HashMap::new())),
             cache_comparison: Arc::new(Mutex::new(None)),
+            persistent_deadline: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -389,6 +418,7 @@ impl OpenAIProvider {
             }),
             service_tier_unsupported_cache: Arc::new(Mutex::new(HashMap::new())),
             cache_comparison: Arc::new(Mutex::new(None)),
+            persistent_deadline: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -674,6 +704,7 @@ impl OpenAIProvider {
         response_json: Value,
         model: String,
     ) -> Result<provider::LLMResponse, provider::LLMError> {
+        self.record_persistent_deadline_from_output(&response_json);
         let response = parse_responses_completion(response_json, model.clone(), true)?;
         Ok(Self::normalize_reasoning_output(&model, response))
     }

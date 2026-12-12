@@ -137,6 +137,14 @@ pub struct LLMRequest {
     /// Applies to: Claude, GPT-5 family, Gemini, Qwen3, DeepSeek with reasoning capability
     pub reasoning_effort: Option<ReasoningEffortLevel>,
 
+    /// Known persistent-reasoning deadline cutoff (unix secs) for the active
+    /// persistent window, tracked by the provider from `reasoning_deadline`
+    /// timing items. When persistent mode is requested and the cutoff has
+    /// passed, the Responses builder appends a `configuration_update`
+    /// renewal item so a late tool result is not rejected with HTTP 400.
+    #[serde(default)]
+    pub persistent_deadline_unix_secs: Option<i64>,
+
     /// Effort level for overall token usage (low, medium, high, xhigh, max)
     /// Applies to: Anthropic adaptive-thinking models such as Claude Opus 4.7
     /// Controls how many tokens Claude uses when responding, trading off between

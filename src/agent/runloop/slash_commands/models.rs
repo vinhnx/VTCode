@@ -147,6 +147,9 @@ pub(crate) enum SlashCommandOutcome {
     ToggleFastMode {
         enable: Option<bool>,
     },
+    TogglePersistentMode {
+        enable: Option<bool>,
+    },
     StartModePalette,
     SelectPrimaryAgent {
         name: String,

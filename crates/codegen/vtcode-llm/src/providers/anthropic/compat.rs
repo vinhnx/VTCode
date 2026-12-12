@@ -556,6 +556,7 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
         parallel_tool_calls: None,
         parallel_tool_config,
         reasoning_effort: None,
+        persistent_deadline_unix_secs: None,
         effort,
         verbosity: None,
         do_sample: None,
