@@ -238,6 +238,9 @@ fn cache_system_prompt_layers(key: PromptResourceCacheKey, layers: &SystemPrompt
                 source_paths.push(prompt_dir.join(SYSTEM_PROMPT_FILENAME));
                 source_paths.push(prompt_dir.join(APPEND_SYSTEM_PROMPT_FILENAME));
             }
+            if let Some(ref prompt_file) = key.system_prompt_file {
+                source_paths.push(prompt_file.clone());
+            }
             let source_mtime = newest_mtime(source_paths.iter().map(PathBuf::as_path));
 
             cache.insert(
