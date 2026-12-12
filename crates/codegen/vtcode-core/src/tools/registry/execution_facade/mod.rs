@@ -5,6 +5,7 @@ mod dispatch;
 mod gates;
 mod optimizations;
 mod preflight;
+mod route;
 use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 use gates::FailureRecorder;
 
@@ -157,6 +158,11 @@ impl ToolRegistry {
 
         self.authorize_call(&mut ctx, &recorder).await?;
 
+        let _pty_guard = match self.route_call(&mut ctx, &recorder).await {
+            route::RouteOutcome::EarlyReturn(value) => return Ok(value),
+            route::RouteOutcome::Proceed(guard) => guard,
+        };
+
         let CallContext {
             tool_name,
             tool_name_owned,
@@ -177,159 +183,12 @@ impl ToolRegistry {
             repeat_recovery_generation,
             loop_repeat_count,
             loop_limit,
+            is_mcp_tool,
+            mcp_provider,
+            mcp_tool_name,
             ..
         } = ctx;
         let mut args = handler_args;
-
-        let super::execution_stages::ExecutionRoute {
-            route:
-                super::execution_stages::ToolRoute {
-                    needs_pty,
-                    tool_exists,
-                    is_mcp: is_mcp_tool,
-                    mcp_provider,
-                    mcp_tool_name,
-                },
-            mcp_lookup_error,
-        } = self.resolve_execution_route(name, &tool_name).await;
-
-        // If tool doesn't exist in either registry, return an error
-        if !tool_exists {
-            if let Some(err) = mcp_lookup_error {
-                let error = ToolExecutionError::with_original_error(
-                    tool_name_owned.clone(),
-                    ToolErrorType::ExecutionError,
-                    format!("Failed to resolve MCP tool '{display_name}': {err}"),
-                    err.to_string(),
-                );
-
-                recorder.record(
-                    tool_name_owned,
-                    is_mcp_tool,
-                    mcp_provider.clone(),
-                    args_for_recording,
-                    format!("Failed to resolve MCP tool '{display_name}': {err}"),
-                    timeout_category_label.clone(),
-                    base_timeout_ms,
-                    adaptive_timeout_ms,
-                    None,
-                    false,
-                );
-
-                return Ok(error.to_json_value());
-            }
-
-            let (all_tool_names, similar_tools) = self.public_tool_catalog_for_error(name).await;
-            let suggestion = if !similar_tools.is_empty() {
-                format!(" Did you mean: {}?", similar_tools.join(", "))
-            } else {
-                String::new()
-            };
-            let available_tool_list = all_tool_names.join(", ");
-            let message = format!("Unknown tool: {display_name}. Available tools: {available_tool_list}.{suggestion}");
-            let error = ToolExecutionError::new(tool_name_owned.clone(), ToolErrorType::ToolNotFound, message.clone());
-
-            recorder.record(
-                tool_name_owned,
-                is_mcp_tool,
-                mcp_provider.clone(),
-                args_for_recording,
-                message,
-                timeout_category_label.clone(),
-                base_timeout_ms,
-                adaptive_timeout_ms,
-                None,
-                false,
-            );
-
-            return Ok(error.to_json_value());
-        }
-
-        // MP-3: Circuit breaker check for MCP tools
-        if is_mcp_tool && !self.mcp_circuit_breaker.allow_request() {
-            let diag = self.mcp_circuit_breaker.diagnostics();
-            let error = ToolExecutionError::new(
-                tool_name_owned.clone(),
-                ToolErrorType::ExecutionError,
-                format!("MCP circuit breaker {:?}; skipping execution", diag.status),
-            );
-            let payload = json!({
-                "error": error.to_json_value(),
-                "circuit_breaker_state": format!("{:?}", diag.status),
-                "consecutive_failures": diag.consecutive_failures,
-                "note": "MCP provider circuit breaker open; execution skipped",
-                "last_failed_at_ago_ms": diag.last_failure_time
-                    .map(|ts| ts.elapsed().as_millis() as u64),
-                "current_timeout_seconds": diag.current_timeout.as_secs(),
-                "mcp_provider": mcp_provider,
-            });
-            warn!(
-                tool = %tool_name_owned,
-                payload = %payload,
-                "Skipping MCP tool execution due to circuit breaker"
-            );
-            self.execution_history.add_record(
-                ToolExecutionRecord::failure(
-                    tool_name_owned,
-                    requested_name.clone(),
-                    is_mcp_tool,
-                    mcp_provider.clone(),
-                    args_for_recording,
-                    format!("MCP circuit breaker {:?}; execution skipped", diag.status),
-                    context_snapshot.clone(),
-                    timeout_category_label.clone(),
-                    base_timeout_ms,
-                    adaptive_timeout_ms,
-                    None,
-                    false,
-                )
-                .with_circuit_breaker_state(format!("{:?}", diag.status))
-                .with_retry_after(diag.retry_after),
-            );
-            return Ok(payload);
-        }
-
-        trace!(
-            tool = %tool_name,
-            requested = %name,
-            is_mcp = is_mcp_tool,
-            uses_pty = needs_pty,
-            alias = %if tool_name == name { "" } else { name },
-            mcp_provider = %mcp_provider.as_deref().unwrap_or(""),
-            "Resolved tool route"
-        );
-
-        // Start PTY session if needed (using RAII guard for automatic cleanup)
-        let _pty_guard = if needs_pty {
-            match self.start_pty_session() {
-                Ok(guard) => Some(guard),
-                Err(err) => {
-                    let error = ToolExecutionError::with_original_error(
-                        tool_name_owned.clone(),
-                        ToolErrorType::ExecutionError,
-                        "Failed to start PTY session".to_string(),
-                        err.to_string(),
-                    );
-
-                    recorder.record(
-                        tool_name_owned,
-                        is_mcp_tool,
-                        mcp_provider.clone(),
-                        args_for_recording,
-                        "Failed to start PTY session".to_string(),
-                        timeout_category_label.clone(),
-                        base_timeout_ms,
-                        adaptive_timeout_ms,
-                        None,
-                        false,
-                    );
-
-                    return Ok(error.to_json_value());
-                }
-            }
-        } else {
-            None
-        };
 
         // Execute the appropriate tool based on its type
         // The _pty_guard will automatically decrement the session count when dropped
