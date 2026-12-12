@@ -38,16 +38,12 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
 use crate::error::{AcpError, AcpResult};
+use vtcode_commons::line_framing::{JsonRpcFrameError, MAX_JSON_RPC_MESSAGE_BYTES, try_send_jsonrpc_frame};
 use vtcode_commons::sanitizer::{PROVIDER_DIAGNOSTIC_MAX_BYTES, sanitize_provider_diagnostic};
 
 /// Capacity of the bounded write channel. Limits in-flight JSON-RPC messages
 /// to prevent unbounded memory growth when the subprocess is slow.
 const WRITE_CHANNEL_CAPACITY: usize = 64;
-
-/// Maximum size of one newline-delimited JSON-RPC frame received from or sent
-/// to a subprocess. Oversized input is drained before being rejected so the
-/// next frame remains aligned.
-const MAX_JSON_RPC_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 
 type PendingRequestMap = HashMap<String, oneshot::Sender<AcpResult<Value>>>;
 type PendingRequestStore = Arc<StdMutex<PendingRequestMap>>;
@@ -266,17 +262,9 @@ impl StdioTransport {
     }
 
     fn send_raw(&self, payload: Value) -> AcpResult<()> {
-        let text = serde_json::to_string(&payload)?;
-        if text.len() > MAX_JSON_RPC_MESSAGE_BYTES {
-            return Err(AcpError::Internal(format!(
-                "stdio transport JSON-RPC frame exceeds {MAX_JSON_RPC_MESSAGE_BYTES} byte limit"
-            )));
-        }
-        self.write_tx.try_send(text).map_err(|e| match e {
-            mpsc::error::TrySendError::Full(_) => {
-                AcpError::Internal("stdio transport write channel full; subprocess may be slow".into())
-            }
-            mpsc::error::TrySendError::Closed(_) => AcpError::Internal("stdio transport writer channel closed".into()),
+        try_send_jsonrpc_frame(&self.write_tx, &payload).map_err(|error| match error {
+            JsonRpcFrameError::Serialize(source) => AcpError::from(source),
+            other => AcpError::Internal(other.to_string()),
         })
     }
 }

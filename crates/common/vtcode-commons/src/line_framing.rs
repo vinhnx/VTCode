@@ -51,6 +51,62 @@ pub async fn read_bounded_line<R: AsyncBufRead + Unpin>(
     }
 }
 
+/// Maximum size of one newline-delimited JSON-RPC frame sent to or received
+/// from a subprocess. Oversized input is drained before being rejected so the
+/// next frame remains aligned.
+pub const MAX_JSON_RPC_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+
+/// Failure to frame and enqueue one outbound JSON-RPC message.
+///
+/// The `Display` text is the transport-facing message the stdio transports
+/// historically produced; callers map each variant into their own error type.
+#[derive(Debug, thiserror::Error)]
+pub enum JsonRpcFrameError {
+    /// The payload could not be serialised to JSON.
+    #[error(transparent)]
+    Serialize(#[from] serde_json::Error),
+    /// The serialised frame exceeds the byte limit.
+    #[error("stdio transport JSON-RPC frame exceeds {limit} byte limit")]
+    TooLarge {
+        /// Byte limit the frame exceeded.
+        limit: usize,
+    },
+    /// The bounded write channel is full.
+    #[error("stdio transport write channel full; subprocess may be slow")]
+    ChannelFull,
+    /// The bounded write channel's receiver was dropped.
+    #[error("stdio transport writer channel closed")]
+    ChannelClosed,
+}
+
+/// Serialise `payload`, enforce [`MAX_JSON_RPC_MESSAGE_BYTES`], and enqueue
+/// it on `write_tx` without blocking.
+///
+/// # Errors
+/// Returns [`JsonRpcFrameError`] when serialisation fails, the frame exceeds
+/// the byte limit, or the write channel is full or closed.
+pub fn try_send_jsonrpc_frame(
+    write_tx: &tokio::sync::mpsc::Sender<String>,
+    payload: &serde_json::Value,
+) -> Result<(), JsonRpcFrameError> {
+    try_send_jsonrpc_frame_with_limit(write_tx, payload, MAX_JSON_RPC_MESSAGE_BYTES)
+}
+
+fn try_send_jsonrpc_frame_with_limit(
+    write_tx: &tokio::sync::mpsc::Sender<String>,
+    payload: &serde_json::Value,
+    limit: usize,
+) -> Result<(), JsonRpcFrameError> {
+    let text = serde_json::to_string(payload)?;
+    if text.len() > limit {
+        return Err(JsonRpcFrameError::TooLarge { limit });
+    }
+    write_tx.try_send(text).map_err(|error| match error {
+        tokio::sync::mpsc::error::TrySendError::Full(_) => JsonRpcFrameError::ChannelFull,
+        tokio::sync::mpsc::error::TrySendError::Closed(_) => JsonRpcFrameError::ChannelClosed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +221,36 @@ mod tests {
             assert_eq!(error.to_string(), "test read failure");
             assert_eq!(line, b"x");
         }
+    }
+
+    #[test]
+    fn try_send_frame_enqueues_serialised_payload() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let payload = serde_json::json!({"jsonrpc": "2.0", "id": 1});
+        try_send_jsonrpc_frame(&tx, &payload).expect("frame should enqueue");
+        assert_eq!(rx.try_recv().expect("frame should be queued"), payload.to_string());
+    }
+
+    #[test]
+    fn try_send_frame_rejects_oversized_payload_without_enqueueing() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let payload = serde_json::json!({"data": "0123456789"});
+        let error = try_send_jsonrpc_frame_with_limit(&tx, &payload, 4).expect_err("oversized frame");
+        assert_eq!(error.to_string(), "stdio transport JSON-RPC frame exceeds 4 byte limit");
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn try_send_frame_reports_full_and_closed_channels() {
+        let (tx, _rx) = tokio::sync::mpsc::channel(1);
+        tx.try_send("queued".to_string()).expect("first send fits");
+        let payload = serde_json::json!({"id": 2});
+        let error = try_send_jsonrpc_frame(&tx, &payload).expect_err("full channel");
+        assert_eq!(error.to_string(), "stdio transport write channel full; subprocess may be slow");
+
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        drop(rx);
+        let error = try_send_jsonrpc_frame(&tx, &payload).expect_err("closed channel");
+        assert_eq!(error.to_string(), "stdio transport writer channel closed");
     }
 }
