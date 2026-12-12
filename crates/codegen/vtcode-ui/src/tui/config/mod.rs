@@ -146,4 +146,72 @@ mod keyboard_protocol_tests {
 
         assert!(!flags.contains(KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES));
     }
+
+    #[test]
+    fn keyboard_protocol_minimal_mode_reports_only_disambiguation() {
+        let config = KeyboardProtocolConfig {
+            enabled: true,
+            mode: KeyboardProtocolMode::Minimal,
+            disambiguate_escape_codes: true,
+            report_event_types: true,
+            report_alternate_keys: true,
+            report_all_keys: false,
+        };
+
+        let flags = keyboard_protocol_to_flags_for_terminal(&config, true, Some("Ghostty"), Some("xterm-ghostty"));
+
+        assert!(flags.contains(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES));
+        assert!(!flags.contains(KeyboardEnhancementFlags::REPORT_EVENT_TYPES));
+        assert!(!flags.contains(KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS));
+        assert!(!flags.contains(KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES));
+    }
+
+    #[test]
+    fn keyboard_protocol_disabled_yields_no_flags() {
+        let config = KeyboardProtocolConfig {
+            enabled: false,
+            mode: KeyboardProtocolMode::Default,
+            disambiguate_escape_codes: true,
+            report_event_types: true,
+            report_alternate_keys: true,
+            report_all_keys: false,
+        };
+
+        let flags = keyboard_protocol_to_flags_for_terminal(&config, true, Some("Ghostty"), Some("xterm-ghostty"));
+        assert!(flags.is_empty());
+    }
+
+    #[test]
+    fn keyboard_protocol_custom_mode_maps_each_enabled_flag() {
+        let config = KeyboardProtocolConfig {
+            enabled: true,
+            mode: KeyboardProtocolMode::Custom,
+            disambiguate_escape_codes: true,
+            report_event_types: false,
+            report_alternate_keys: true,
+            report_all_keys: false,
+        };
+
+        let flags = keyboard_protocol_to_flags_for_terminal(&config, true, Some("Ghostty"), Some("xterm-ghostty"));
+
+        assert!(flags.contains(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES));
+        assert!(!flags.contains(KeyboardEnhancementFlags::REPORT_EVENT_TYPES));
+        assert!(flags.contains(KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS));
+        assert!(!flags.contains(KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES));
+    }
+
+    #[test]
+    fn keyboard_protocol_default_config_validates() {
+        let config = KeyboardProtocolConfig {
+            enabled: true,
+            mode: KeyboardProtocolMode::Default,
+            disambiguate_escape_codes: true,
+            report_event_types: true,
+            report_alternate_keys: true,
+            report_all_keys: false,
+        };
+
+        // All enum variants are valid; validation always succeeds.
+        config.validate().unwrap();
+    }
 }
