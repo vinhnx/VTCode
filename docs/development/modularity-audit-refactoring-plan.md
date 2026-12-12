@@ -378,3 +378,151 @@ lint (or diff review if unavailable) plus `scripts/check_docs_links.py`.
 | 2026-12-12 | `refactor/modularity-phase0-phase1` | Phase 1.4: desktop response router per family, palette per kind, composer and root render per section; 2 characterization snapshots added; both `#[expect]`s removed                                  | 2253 desktop tests pass                            |
 | 2026-12-12 | `refactor/modularity-phase0-phase1` | Fast gate enforces the tiered ledger (`run_rust_length_enforce`); AGENTS/module-map audit and maintainer notes updated                                                                                | both length gates green; check-dev green           |
 | 2026-12-12 | `refactor/modularity-phase0-phase1` | Deferred follow-ups: Phase 2 runloop decomposition, Phase 4 barrels/god-struct extraction, Phase 5 test-tier sweep, generated model catalog replacing the cap exception                               | tracked in decisions memory                        |
+
+## Re-audit (2026-12-12) — findings and next phases
+
+Re-measured at the branch tip after Phases 0, 1, and 3 landed. The original
+Phase 2/4/5 outlines above stay as the historical record; this section
+supersedes their numbers and adds two new phases found by body-hash
+duplicate scanning (exact normalized bodies, 12+ lines, tracked files only).
+
+Baseline today: ledger 73 entries, all covered; 31 files sit exactly at
+cap and 17 more within 10 lines, so 48 files fail the fast gate on any
+net growth. Test tier: 85 files over the 800 warn line, 48 over 900, and
+12 in the 990-1000 band (`read_reuse.rs` at exactly 1000). Uncovered src
+files over 700 lines: 149, of which 3 sit at exactly 800. Remaining
+cognitive-complexity suppressions: 16 functions, 7,401 lines (was 19 /
+9,428). Model table: 977 lines against the 915+62 exception cap, leaving
+23 lines to the hard 1000 ceiling.
+
+### R1 (P1) Exact-duplicate production helpers — dedup round 2
+
+Body-hash scanning found 25 exact-duplicate groups of 12+ lines. Four are
+production pairs with identical bodies, verified by reading both sides:
+
+| Pair | Locations | Boundary |
+| --- | --- | --- |
+| `pick_accent` / `pick_readable_accent` | `vtcode-ui` `theme/ui_palette.rs:156`, `theme/registry/mod.rs:854` | Keep the registry copy; delete the ui_palette copy (5 callers) |
+| `preserved_*_parts_from_message` + prefix const | `vtcode-core` `conversation.rs:10,223`, `vtcode-llm` `gemini/helpers/{mod.rs:12,request.rs:253}` | Move fn + const into `gemini/wire/parts.rs` beside `parts_from_message_content`; core imports (same pattern as Phase 3.3) |
+| `TtyCapabilities` + `detect()` | `vtcode-core` `utils/tty.rs:27,52`, `vtcode-ui` `tui/utils/tty.rs:27,52` | Single definition in `vtcode-commons` (both crates already depend on it); re-export from both current paths |
+| `send_raw` frame writer (+ size const) | `vtcode-acp` `transport.rs:268`, `vtcode-llm` `copilot/transport.rs:223` | Shared JSON-RPC framing helper in `vtcode-commons`; keep per-crate error types at the edges |
+
+Risk is low: each pair is byte-identical after whitespace normalization, so
+behavior cannot drift between the copies today. The preserved-parts pair is
+the urgent one: the wire-format prefix string exists twice, and if one
+copy changes, preserved Gemini parts silently stop round-tripping.
+
+### R2 (P1) Remaining monoliths outside the runloop
+
+Six suppressed functions sit outside `src/agent/runloop/unified`, and three
+of the four original Phase 1 targets are done, so these are next:
+
+1. vtcode-ui key-event twins: `process_key_with_clipboard_readers` (867,
+   `app/session/events/mod.rs:81`) and `process_key` (685,
+   `session/events.rs:109`). Both take `&mut Session` and start with the
+   same F8 diagnostic toggle; the app copy adds clipboard-reader injection.
+   Split each per key class in place first (the stated reason), pin with
+   the existing session test suites, then evaluate converging the app copy
+   onto the core router with readers. Do not merge in the same change.
+2. `handle_request_inner` (770, `src/cli/desktop_server/dispatch/mod.rs:23`):
+   split per method family into the existing `dispatch/` siblings
+   (`helpers`, `lifecycle`, `output`, `steer`), following the desktop
+   `responses/` precedent. The dispatch table already exists as a match;
+   families own arms, the orchestrator keeps negotiation and errors.
+3. Core quick wins: `execute_skill_with_sub_llm` (262), `execute_tool_dual`
+   (210), `refresh_mcp_tools` (155), `refresh_available_models` (63). One
+   function per commit, same pure-move rules as Phase 1.
+4. `test_generated_model_capability_lookup` (145, vtcode-config tests) is
+   table-driven by design; leave it, or split the preset table into data
+   when the generated catalog (N3) lands.
+
+### R3 (P2) At-cap ledger friction is now the binding constraint
+
+With enforcement on, the 31 exact-at-cap files (including both `vtcode-webmcp`
+modules, four `vtcode-commons` files, `trace.rs`, `codex_app_server/client.rs`,
+and eight runloop files) cannot grow by even one line without a split in
+the same change. Policy for the next phases: any change that touches an
+at-cap file hoists tests or splits a cohesive unit in the same commit, and
+the ledger entry drops if the file lands at or under 800. The 149 uncovered
+files over 700 lines are the watch list; the three at exactly 800
+(`slash_commands/apps.rs`, `session_iteration.rs`, `tool_outcomes/handlers/mod.rs`)
+fail on their next added line.
+
+### R4 (P2) Runloop decomposition (Phase 2, revised numbers)
+
+Unchanged scope, still gated on a maintainer decision overriding the
+standing 2026-10-11 off-limits rule for `src/agent/runloop/unified`
+(122,047 lines in `turn/` alone). Order inside the phase by confidence:
+
+1. `resolve_tool_permission_flow` (`tool_routing/mod.rs`, ~499 lines): split
+   per decision stage preserving deny gates -> allow short-circuits ->
+   auto-review -> ask exactly; add the missing denying-`PreToolUse`-hook
+   order test first (standing gap from the original audit).
+2. `result_handler.rs` `handle_turn_processing_result` (491; file at cap
+   856) and `text_response.rs` `handle_text_response` (498): per-outcome
+   splits; these also relieve R3.
+3. `run_turn_loop` (748), `run_interaction_loop_impl` (717),
+   `execute_llm_request_with_options_impl` (682): per-phase splits behind
+   param structs, following the core `execute_task` precedent; outcome is
+   set before every break, `_matrix_cleanup`-style guards stay in the loop
+   owner. `run_session_setup` (715) and `run_outcome_gate` (564) have no
+   suppression but are the same shape; include them only if touched.
+4. `initialize_session_ui` (480), `run_turn_prep` (344),
+   `hydrate_session_runtime` (284): per-mode/per-stage splits.
+5. Slash-command router: extract the inline planning-toggle logic (~50
+   lines in `outcome_router.rs`) into its family router. No new dispatch
+   table; the two-stage dispatch already exists.
+
+Exit: PTY harness and tool-routing suites green, no `ThreadEvent` diff,
+one function per commit for rollback.
+
+### R5 (P3) Test-tier pressure and test duplication
+
+Test-tier relief from the original Phase 5, with new specifics: split the
+12 files at 990-1000 lines by scenario family when touching neighboring
+production code (`read_reuse.rs` at exactly 1000 first). Consolidate exact
+test duplicates the body scan found: MCP integration tests share identical
+bodies across `mcp_basic_test.rs`, `mcp_integration_test.rs`, and
+`mcp_integration_e2e.rs` (`test_provider_environment_variables` x3,
+`test_mcp_config_defaults` x2, UI-modes x2) into one shared support module
+per crate; same for the duplicated root `llm_*_test.rs` provider tests and
+the duplicate `find_workspace_root` / `init_git_repo` helpers. The
+compaction test suites define well over a hundred stub provider impls;
+a shared test-provider builder in `test_support` would cut most of them,
+but only where the stubs are truly identical — differing doubles stay.
+
+### R6 (P3) Coupling: god structs and barrels (Phase 4, revised)
+
+Field counts today: `DesktopView` 77, `ToolRegistry` 49, `VTCodeConfig` 42,
+`AgentSessionState` 38, `AgentRunner` 28. Sub-state structs already absorb
+much of `DesktopView` (`PalettePanelState`, `ComposerPanelState`), so the
+remaining work is logic extraction, not field shuffling: move feature
+logic clusters out of `view.rs` impl blocks into the feature modules that
+own the state, one cluster per commit, snapshots pinning renders before
+and after. Barrels: `vtcode-core` `lib.rs` carries 51 `pub use` lines
+(not 113 items as first estimated); group through domain modules with flat
+aliases kept one release, exactly as Phase 4 said. Hawk still reports
+4,303 `unnecessary_public` findings in `vtcode-core`; visibility tightening
+is crate-by-crate with publish verification per crate, never a sweep (see
+the hawk gotcha in memory). Do not touch config struct fields.
+
+### Next-phase sequencing
+
+1. N1 = R1 dedup round 2 (days, parallel-safe, do first).
+2. N2 = R2 non-runloop monoliths (ui twins, desktop_server dispatch, core
+   quick wins), each with order/behavior pins first.
+3. N3 = generated model catalog: generate the hand-written
+   `model_id/table` from model data (the OpenRouter
+   `openrouter_metadata()` precedent) into gate-exempt `*.generated.rs`,
+   then delete the 977 exception. Trigger is forced: 23 lines of headroom.
+4. N4 = R4 runloop (needs the maintainer decision; R3 splits ride along).
+5. N5 = R5 test tier (rides along with N2/N4 touches).
+6. N6 = R6 coupling (last, incremental, publish-verified per crate).
+
+Risks: N2 ui twins — clipboard-reader injection points are easy to
+reorder silently, so split in place before any convergence. N3 — generated
+catalog must be byte-stable in CI (`check` builds offline with `--locked`);
+keep the generator in `vtcode-config` build or xtask with a freshness test.
+N4 — same rollback discipline as Phase 1: one function per commit, harness
+suites per step. All phases: preserve public APIs (re-exports at old paths)
+and `ThreadEvent`; behavior changes need their own tests first.
