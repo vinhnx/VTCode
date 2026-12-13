@@ -323,7 +323,7 @@ impl WorktreeReconciler {
             tracing::warn!(error = %e, branch = %branch.as_str(), "Failed to delete branch after merge");
         }
         let wm = WorktreeManager::new(&self.workspace_root);
-        if let Err(e) = wm.remove(worktree_name) {
+        if let Err(e) = wm.remove_disposable(worktree_name) {
             tracing::warn!(error = %e, worktree = %worktree_name, "Failed to remove worktree after merge");
         }
 

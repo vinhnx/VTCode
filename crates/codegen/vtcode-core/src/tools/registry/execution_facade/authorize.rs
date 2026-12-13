@@ -47,7 +47,12 @@ impl ToolRegistry {
                 })
             })
             .unwrap_or(false);
-        let skip_policy_prompt = retry_approved || self.policy_gateway.take_preapproved(&ctx.tool_name).await;
+        // A configured Deny stays authoritative over any minted reservation
+        // or retry approval: approval is not a policy override. The
+        // reservation is only consumed when it actually skips the prompt,
+        // so a denied attempt does not burn a minted token.
+        let skip_policy_prompt = current_policy != crate::tool_policy::ToolPolicy::Deny
+            && (retry_approved || self.policy_gateway.take_preapproved(&ctx.tool_name).await);
 
         let decision = if skip_policy_prompt {
             ToolExecutionDecision::Allowed

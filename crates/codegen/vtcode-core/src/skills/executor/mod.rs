@@ -126,6 +126,17 @@ impl ChildAgentSkillExecutor {
             .await?
         };
         runner.set_quiet(true);
+        // Fork children must not load skills themselves: nested fork
+        // execution has no depth bound in this runtime, so `load_skill`
+        // is unregistered in the child (one fork level maximum). The
+        // child also starts a fresh registry, so parent preapprovals and
+        // completion-verification waivers intentionally do not propagate.
+        // Unregistration (not a policy Deny) because `set_tool_policy`
+        // persists to the workspace config.
+        runner
+            .tool_registry()
+            .unregister_tool(crate::config::constants::tools::LOAD_SKILL)
+            .await?;
         Ok(runner)
     }
 }

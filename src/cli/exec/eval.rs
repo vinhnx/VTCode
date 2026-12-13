@@ -10,6 +10,8 @@ use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use vtcode_core::cli::args::EvalOutputFormat;
 use vtcode_core::cli::input_hardening::validate_agent_safe_text;
@@ -181,8 +183,10 @@ impl vtcode_eval::EvalExecutor for AgentRunnerExecutor {
             .unwrap_or_default()
             .to_owned();
         let root = self.workspace_root.clone();
-        match tokio::task::spawn_blocking(move || vtcode_core::git::WorktreeManager::new(root).remove(&cleanup_name))
-            .await
+        match tokio::task::spawn_blocking(move || {
+            vtcode_core::git::WorktreeManager::new(root).remove_disposable(&cleanup_name)
+        })
+        .await
         {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
@@ -215,6 +219,14 @@ async fn run_eval_task(
         return eval_error(&eval_task.id, start, attempt, format!("Prompt validation failed: {e}"));
     }
 
+    // Evals grade the model via probes + process expectations. Repository
+    // auto-verification (e.g. a whole-workspace `cargo check` detected from
+    // project markers) must not run inside disposable attempt worktrees:
+    // measured at 123s of a 300s task budget, its outcome tracks build-cache
+    // warmth, not model behavior.
+    let mut vt_cfg = vt_cfg.clone();
+    vt_cfg.agent.harness.verification.auto_execute = false;
+
     let model_id = match ModelId::from_config(
         &config.model,
         &config.provider,
@@ -237,7 +249,7 @@ async fn run_eval_task(
         },
         None,
         ThreadBootstrap::new(None),
-        Some(vt_cfg.clone()),
+        Some(vt_cfg),
     )
     .await;
 
@@ -247,7 +259,60 @@ async fn run_eval_task(
     };
 
     runner.enable_full_auto(allowed_tools).await;
+    // Pre-approve declared expected tools that are also allowlisted. Some
+    // tools (e.g. load_skill, risk-scored out of the auto-approval path by
+    // design) stay Prompt-policy, which a quiet eval runner can never
+    // approve interactively. The suite author declaring the expectation
+    // plus the user's allowlist membership is the approval; anything not
+    // in allowed_tools is never pre-approved, and a configured Deny still
+    // wins at the authorize gate (approval is not a policy override).
+    // Tokens are minted against the task budget so long attempts cannot
+    // exhaust a magic small count mid-run.
+    {
+        let registry = runner.tool_registry();
+        let tokens = eval_task.max_tool_calls.unwrap_or(64).clamp(16, 512);
+        for tool in &eval_task.expected_tools {
+            let allowlisted = allowed_tools
+                .iter()
+                .any(|allowed| allowed.trim() == "*" || allowed.trim() == tool.as_str());
+            if allowlisted {
+                for _ in 0..tokens {
+                    registry.mark_tool_preapproved(tool).await;
+                }
+            }
+        }
+    }
     runner.set_quiet(true);
+    // Outcome grading is external (probes + process expectations); waive the
+    // completion-verification freshness gate so repository auto-verifiers
+    // never run inside attempt worktrees (see vt_cfg override above).
+    runner.disable_completion_verification();
+
+    // Capture events as they are recorded so a timed-out or errored attempt
+    // still yields its partial trace. The timeout below drops the execution
+    // future, and with it the events that otherwise exist only on the Ok
+    // result payload; the sink stream is independent of that future.
+    const MAX_CAPTURED_EVENTS: usize = 100_000;
+    let captured_events = Arc::new(Mutex::new(Vec::<ThreadEvent>::new()));
+    let capture_truncated = Arc::new(AtomicBool::new(false));
+    {
+        let captured_events = Arc::clone(&captured_events);
+        let capture_truncated = Arc::clone(&capture_truncated);
+        runner.set_event_handler(move |event| {
+            match captured_events.lock() {
+                Ok(mut buffer) => {
+                    if buffer.len() < MAX_CAPTURED_EVENTS {
+                        buffer.push(event.clone());
+                    } else {
+                        capture_truncated.store(true, Ordering::SeqCst);
+                    }
+                }
+                // Poisoned lock: drop the event but never silently — the
+                // persisted summary must not pretend the trace is complete.
+                Err(_) => capture_truncated.store(true, Ordering::SeqCst),
+            }
+        });
+    }
 
     let ts = task_spec(
         &ExecCommandKind::Eval {
@@ -264,10 +329,14 @@ async fn run_eval_task(
         instructions: Some(ts.instructions.to_string()),
     };
 
+    // Zero internal retries: eval attempts are already independent samples
+    // (pass@k/pass^k), and a whole-task retry inside one attempt doubles
+    // its time budget on transient errors — a prime timeout amplifier at
+    // 25-40s per turn. One attempt must be one execution.
     let exec_result = if let Some(timeout_secs) = eval_task.timeout_secs {
         match tokio::time::timeout(
             Duration::from_secs(timeout_secs),
-            runner.execute_task_with_retry(&task, &[] as &[ContextItem], 1),
+            runner.execute_task_with_retry(&task, &[] as &[ContextItem], 0),
         )
         .await
         {
@@ -278,14 +347,30 @@ async fn run_eval_task(
             )),
         }
     } else {
-        runner.execute_task_with_retry(&task, &[] as &[ContextItem], 1).await
+        runner.execute_task_with_retry(&task, &[] as &[ContextItem], 0).await
     };
     let duration_secs = start.elapsed().as_secs_f64();
-    let trace_events = exec_result
+    // Take (not clone) the capture buffer: on the success path the result
+    // payload wins and this buffer is discarded, so cloning it was waste.
+    let captured_events = {
+        let mut guard = captured_events.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        std::mem::take(&mut *guard)
+    };
+    let trace_capture_note = capture_truncated
+        .load(Ordering::SeqCst)
+        .then_some("trace capture incomplete (event cap reached or lock poisoned)");
+    let result_events: &[ThreadEvent] = exec_result
         .as_ref()
         .ok()
         .map(|result| result.thread_events.as_slice())
         .unwrap_or(&[]);
+    // Prefer the result payload (it passes through lifecycle completion on
+    // `take_events`); fall back to the sink capture for timeout/error runs
+    // whose payload never materialized.
+    let trace_events = trace_events_or_captured(result_events, &captured_events);
+    // The capture note only belongs on runs whose persisted trace actually
+    // came from the sink; a complete result payload needs no caveat.
+    let capture_was_used = result_events.is_empty() && !captured_events.is_empty();
     // No events (errored run): record no trace summary at all. Persisting
     // an empty slice would fabricate an all-zero summary that grading
     // must never mistake for evidence.
@@ -308,13 +393,17 @@ async fn run_eval_task(
 
     // Execution failures carry their message into the report; discarding
     // it left the common production failure paths with no failure reason.
-    let (exec_outcome, exec_error_message) = match &exec_result {
+    let (exec_outcome, mut exec_error_message) = match &exec_result {
         Ok(result) if matches!(result.outcome, TaskOutcome::Success | TaskOutcome::StoppedNoAction) => {
             (RunOutcome::Pass, None)
         }
         Ok(result) => (RunOutcome::Fail, Some(format!("agent finished without success: {:?}", result.outcome))),
         Err(error) => (RunOutcome::Error, Some(error.to_string())),
     };
+    if capture_was_used && let Some(note) = trace_capture_note {
+        tracing::warn!(task_id = %eval_task.id, attempt, "{note}");
+        append_failure_reason(&mut exec_error_message, note.to_string());
+    }
 
     if exec_outcome == RunOutcome::Pass {
         let probes = build_probes(eval_task);
@@ -326,7 +415,12 @@ async fn run_eval_task(
                 cost_usd,
                 duration_secs,
                 attempt,
-                error_message: Some("Environment probes failed after agent claimed success".into()),
+                error_message: Some(match (capture_was_used, trace_capture_note) {
+                    (true, Some(note)) => {
+                        format!("Environment probes failed after agent claimed success; {note}")
+                    }
+                    _ => "Environment probes failed after agent claimed success".to_string(),
+                }),
                 trace_summary,
             };
         }
@@ -341,6 +435,16 @@ async fn run_eval_task(
         attempt,
         error_message: exec_error_message,
         trace_summary,
+    }
+}
+
+/// Trace source for one attempt: the completed result's events win; the
+/// sink capture covers runs whose result never materialized (timeout/error).
+fn trace_events_or_captured<'a>(result_events: &'a [ThreadEvent], captured: &'a [ThreadEvent]) -> &'a [ThreadEvent] {
+    if result_events.is_empty() {
+        captured
+    } else {
+        result_events
     }
 }
 
@@ -549,5 +653,19 @@ mod tests {
         let result = persist_eval_trace(workspace.path(), "task", 1, &[]).await;
         let error = result.expect_err("empty events must not persist as an all-zero trace summary");
         assert!(error.to_string().contains("no trace events"), "{error:#}");
+    }
+
+    #[test]
+    fn trace_events_or_captured_prefers_result_then_falls_back() {
+        let started = |id: &str| {
+            ThreadEvent::ThreadStarted(vtcode_core::exec::events::ThreadStartedEvent { thread_id: id.to_string() })
+        };
+        let result = [started("result")];
+        let captured = [started("captured")];
+        // Completed runs keep the authoritative result payload.
+        assert!(std::ptr::eq(trace_events_or_captured(&result, &captured), result.as_slice()));
+        // Timeout/error runs have no payload: the sink capture is the trace.
+        assert!(std::ptr::eq(trace_events_or_captured(&[], &captured), captured.as_slice()));
+        assert!(trace_events_or_captured(&[], &[]).is_empty());
     }
 }

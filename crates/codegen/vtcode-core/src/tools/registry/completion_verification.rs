@@ -48,6 +48,10 @@ pub(super) struct CompletionVerification {
     required_commands: Vec<String>,
     pending_mutation_sessions: HashSet<String>,
     repeat_recovery_admissions: HashSet<String>,
+    /// Embedder opt-out (eval runs): outcome grading happens externally, so
+    /// pending state must never trigger repository auto-verifiers or fail
+    /// completion. Interactive runs never set this.
+    waived: bool,
 }
 
 impl CompletionVerification {
@@ -209,6 +213,9 @@ impl CompletionVerification {
     }
 
     fn pending(&self) -> bool {
+        if self.waived {
+            return false;
+        }
         if !self.pending_mutation_sessions.is_empty() {
             return true;
         }
@@ -273,6 +280,9 @@ impl ToolRegistry {
     /// True when current-generation evidence satisfies every local obligation.
     pub fn has_current_completion_verification(&self) -> bool {
         let state = self.harness_context.completion_verification.lock();
+        if state.waived {
+            return true;
+        }
         let checks_passed = state.completion_checks_satisfied();
         !state.pending()
             && checks_passed
@@ -345,6 +355,19 @@ impl ToolRegistry {
         self.harness_context.completion_verification.lock().pending()
     }
 
+    /// Waive completion-verification pending state for embedder runs that
+    /// grade outcomes externally (the eval executor). Interactive and
+    /// headless-planning runs must not call this: the freshness invariant
+    /// (terminal exit zero after the latest mutation) stays mandatory there.
+    pub fn waive_completion_verification(&self) {
+        self.harness_context.completion_verification.lock().waived = true;
+    }
+
+    /// Whether completion verification was waived by an embedder (eval).
+    pub fn completion_verification_waived(&self) -> bool {
+        self.harness_context.completion_verification.lock().waived
+    }
+
     /// Share a read-only view of the verification gate without retaining the registry.
     pub fn completion_verification_check(&self) -> impl Fn() -> bool + Send + Sync + 'static {
         let verification = Arc::clone(&self.harness_context.completion_verification);
@@ -403,6 +426,9 @@ impl ToolRegistry {
 
     pub(crate) fn missing_required_completion_verifiers(&self) -> Vec<String> {
         let state = self.harness_context.completion_verification.lock();
+        if state.waived {
+            return Vec::new();
+        }
         state
             .required_commands
             .iter()
@@ -425,6 +451,9 @@ impl ToolRegistry {
 
     pub fn next_required_completion_verifier(&self) -> Option<String> {
         let state = self.harness_context.completion_verification.lock();
+        if state.waived {
+            return None;
+        }
         state
             .required_commands
             .iter()

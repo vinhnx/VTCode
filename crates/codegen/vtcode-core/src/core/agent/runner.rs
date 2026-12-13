@@ -185,6 +185,53 @@ pub struct AgentRunner {
     active_primary_agent: Option<ActivePrimaryAgent>,
 }
 
+/// Register baseline skill tools on the bare runner path: embedders that
+/// construct `AgentRunner` directly (eval, subagents) otherwise get the
+/// skills catalog in the prompt but no `list_skills`/`load_skill` tools to
+/// act on it. The unified interactive runloop builds its own registry and
+/// hydration (richer runtime: catalog notifier over its tool catalog); this
+/// baseline carries a real fork executor so `context: fork` skills keep
+/// child isolation and tool restrictions here too. Exposure still goes
+/// through profile/permission shaping.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Intentional compatibility, platform, or test-only suppression."
+)]
+async fn register_baseline_skill_tools(
+    tool_registry: &ToolRegistry,
+    workspace: &Path,
+    model: &ModelId,
+    api_key: String,
+    vt_cfg: Option<VTCodeConfig>,
+    tool_documentation_mode: crate::config::ToolDocumentationMode,
+    tool_profile: crate::config::ToolProfile,
+    deferred_tool_policy: &crate::tools::handlers::DeferredToolPolicy,
+    anthropic_native_memory_enabled: bool,
+) -> Result<()> {
+    let runtime = crate::tools::skills::SkillToolSessionRuntime::new(
+        Arc::new(tool_registry.clone()),
+        None,
+        tool_documentation_mode,
+        crate::tools::handlers::ToolModelCapabilities::for_model_name(&model.as_str()),
+        None,
+    )
+    .with_fork_executor(Arc::new(crate::skills::executor::ChildAgentSkillExecutor::new(
+        Arc::new(tool_registry.clone()),
+        crate::skills::executor::ForkSkillRuntimeConfig {
+            workspace: workspace.to_path_buf(),
+            model: model.as_str().to_string(),
+            api_key,
+            vt_cfg,
+        },
+    )))
+    .with_tool_profile(tool_profile)
+    .with_deferred_tool_policy(deferred_tool_policy.clone())
+    .with_anthropic_native_memory_enabled(anthropic_native_memory_enabled);
+    crate::tools::skills::register_skill_tools_on_registry(tool_registry, workspace.to_path_buf(), None, runtime)
+        .await
+        .context("Failed to register baseline skill tools")
+}
+
 impl AgentRunner {
     /// Get the selected model for the current turn.
     fn get_selected_model(&self) -> String {
@@ -361,6 +408,18 @@ impl AgentRunner {
         {
             warn!("Failed to initialize dynamic context directories: {}", err);
         }
+        register_baseline_skill_tools(
+            &tool_registry,
+            &workspace,
+            &model,
+            api_key.clone(),
+            Some(session_config.effective().clone()),
+            session_config.effective().agent.tool_documentation_mode,
+            session_config.effective().tools.profile,
+            &deferred_tool_policy,
+            anthropic_native_memory_enabled,
+        )
+        .await?;
         let session_tools_config = crate::tools::handlers::SessionToolsConfig {
             surface: crate::tools::handlers::SessionSurface::AgentRunner,
             capability_level: crate::config::types::CapabilityLevel::CodeSearch,
@@ -569,6 +628,13 @@ impl AgentRunner {
     /// Disable read-only planning workflow for the underlying tool registry.
     pub fn disable_planning(&self) {
         self.tool_registry.disable_planning();
+    }
+
+    /// Waive completion-verification pending state for embedder runs that
+    /// grade outcomes externally (see
+    /// `ToolRegistry::waive_completion_verification`).
+    pub fn disable_completion_verification(&self) {
+        self.tool_registry.waive_completion_verification();
     }
 
     /// Attach a callback that will be invoked for each structured event as it is recorded.

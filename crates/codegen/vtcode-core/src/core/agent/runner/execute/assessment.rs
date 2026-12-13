@@ -39,6 +39,10 @@ pub(super) struct CompletionGate<'a> {
     pub effective_task: &'a Task,
     pub continuation_controller: &'a mut ContinuationController,
     pub verification_recovery_used: &'a mut bool,
+    /// Corrective continuations spent on pending-verification accepts
+    /// (auto_execute off). Separate from `verification_recovery_used`
+    /// (Verify-arm recovery) so the two recoveries cannot starve each other.
+    pub corrective_continuations_used: &'a mut u8,
     pub orchestration_enabled: bool,
     pub revision_rounds_used: &'a mut usize,
     pub max_revision_rounds: usize,
@@ -70,6 +74,7 @@ impl AgentRunner {
             effective_task,
             continuation_controller,
             verification_recovery_used,
+            corrective_continuations_used,
             orchestration_enabled,
             revision_rounds_used,
             max_revision_rounds,
@@ -150,7 +155,13 @@ impl AgentRunner {
                     .assess_completion(effective_task, &runtime.state, self.tool_registry.tracker_adopted_for_request())
                     .await?;
 
-                if self.tool_registry.completion_verification_pending()
+                // `auto_execute = false` disables automatic (default-detected)
+                // verification execution, matching its config contract.
+                // Explicit tracker-required commands still run through the
+                // Verify arm below.
+                let verification_auto_execute = self.config().agent.harness.verification.auto_execute;
+                if verification_auto_execute
+                    && self.tool_registry.completion_verification_pending()
                     && !matches!(assessment, CompletionAssessment::Continue { .. })
                 {
                     let mut commands = match &assessment {
@@ -182,6 +193,61 @@ impl AgentRunner {
                         return Ok(CompletionGateFlow::Break);
                     }
                     assessment = CompletionAssessment::Verify { commands };
+                }
+
+                // Embedder waiver (eval): outcome grading is external, so
+                // tracker/auto verifiers never run on this path.
+                if matches!(assessment, CompletionAssessment::Verify { .. })
+                    && self.tool_registry.completion_verification_waived()
+                {
+                    assessment = CompletionAssessment::Accept;
+                }
+
+                // With auto_execute off, pending verification converts an
+                // accept into a corrective continuation instead of an
+                // instant unverified failure at finalize: the model runs
+                // the verifier itself, and finalize still fails closed if
+                // it never does within the turn budget.
+                if !verification_auto_execute
+                    && *corrective_continuations_used < 2
+                    && self.tool_registry.completion_verification_pending()
+                    && matches!(assessment, CompletionAssessment::Accept | CompletionAssessment::SkipAccept { .. })
+                {
+                    // Bounded corrective continuations: if the model still
+                    // finishes without evidence, finalize fails closed with
+                    // the pending reason instead of looping to max_turns.
+                    *corrective_continuations_used += 1;
+                    let verifier_hint = self
+                        .tool_registry
+                        .missing_required_completion_verifiers()
+                        .into_iter()
+                        .next()
+                        .or_else(|| {
+                            self.config()
+                                .agent
+                                .harness
+                                .verification
+                                .default_verifier_override
+                                .as_deref()
+                                .filter(|command| {
+                                    crate::tools::tool_intent::classify_shell_activity(
+                                        tools::EXEC_COMMAND,
+                                        &json!({"cmd":command}),
+                                    ) == crate::tools::tool_intent::ShellActivity::Verification
+                                })
+                                .map(str::to_owned)
+                        })
+                        .or_else(|| crate::tools::tool_intent::default_verifier_for_workspace(&self._workspace));
+                    let prompt = match verifier_hint {
+                        Some(command) => format!(
+                            "Changed code has no current-generation verifier evidence. Run `{command}` (or an exact verifier for this change), observe terminal exit zero, then finish."
+                        ),
+                        None => "Changed code has no current-generation verifier evidence. Run an exact verifier command for this change, observe terminal exit zero, then finish.".to_string(),
+                    };
+                    assessment = CompletionAssessment::Continue {
+                        reason: self.tool_registry.unverified_completion_reason(),
+                        prompt,
+                    };
                 }
 
                 // Verify requires running verification commands before

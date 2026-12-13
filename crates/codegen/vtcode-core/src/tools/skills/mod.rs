@@ -39,9 +39,7 @@ type SkillMap = Arc<RwLock<HashMap<String, Skill>>>;
 type ToolDefList = Arc<RwLock<Vec<ToolDefinition>>>;
 type ToolChangeNotifier = Arc<dyn Fn(&'static str) + Send + Sync>;
 
-const SKILL_TOOL_PROMPT_PATH: &str = "skills/skill_instructions.md";
-const SKILL_ACTIVATED_STATUS: &str = "Associated tools activated and added to context.";
-const SKILL_ALREADY_ACTIVE_STATUS: &str = "Associated tools were already active.";
+use registration::{SKILL_ACTIVATED_STATUS, SKILL_ALREADY_ACTIVE_STATUS, SKILL_TOOL_PROMPT_PATH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillActivationState {
@@ -493,6 +491,8 @@ fn matches_skill_filters(
     true
 }
 
+mod registration;
+pub use registration::register_skill_tools_on_registry;
 /// Tool to load skill instructions on demand (Progressive Disclosure)
 pub struct LoadSkillTool {
     workspace_root: PathBuf,

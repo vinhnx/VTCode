@@ -40,6 +40,34 @@ async fn load_skill_requires_explicit_approval() {
 }
 
 #[tokio::test]
+async fn register_skill_tools_on_registry_is_replace_safe() {
+    let temp_dir = TempDir::new().expect("temp dir");
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    let runtime = || {
+        SkillToolSessionRuntime::new(
+            Arc::new(registry.clone()),
+            None,
+            ToolDocumentationMode::Full,
+            ToolModelCapabilities::default(),
+            None,
+        )
+    };
+
+    register_skill_tools_on_registry(&registry, temp_dir.path().to_path_buf(), None, runtime())
+        .await
+        .expect("first registration");
+    // Unified hydration re-registers with its richer runtime over the
+    // baseline; duplicate canonical names must replace, not error.
+    register_skill_tools_on_registry(&registry, temp_dir.path().to_path_buf(), None, runtime())
+        .await
+        .expect("re-registration replaces");
+
+    for tool in ["list_skills", "load_skill", "load_skill_resource"] {
+        assert!(registry.has_tool(tool).await, "registry must contain {tool}");
+    }
+}
+
+#[tokio::test]
 async fn skill_tool_descriptions_state_routing_without_prohibitions() {
     let temp_dir = TempDir::new().expect("temp dir");
     let active_skills = Arc::new(RwLock::new(HashMap::new()));

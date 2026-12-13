@@ -361,6 +361,22 @@ async fn report_separates_layer_tokens_from_builtin_total() {
     assert_eq!(report.layer_token_estimate, estimate_token_count(expected_layers));
     assert!(report.layer_token_estimate > 0);
     assert!(report.token_estimate >= report.layer_token_estimate);
+    // Per-section estimates exist, are attributable, and roughly add up
+    // (BPE is not additive across section joins, so allow slack).
+    assert!(!report.section_token_estimates.is_empty());
+    assert!(report.section_token_estimates.iter().all(|(_, tokens)| *tokens > 0));
+    assert!(
+        report
+            .section_token_estimates
+            .iter()
+            .all(|(_, tokens)| *tokens <= report.token_estimate)
+    );
+    let section_sum: u64 = report.section_token_estimates.iter().map(|(_, tokens)| *tokens).sum();
+    assert!(
+        section_sum + 256 >= report.token_estimate && section_sum <= report.token_estimate + 256,
+        "section estimates should roughly add to the total: sections={section_sum} total={}",
+        report.token_estimate
+    );
     assert!(prompt.contains("Workspace override body."));
     assert!(prompt.contains("Workspace append body."));
 }

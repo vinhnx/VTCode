@@ -114,6 +114,12 @@ pub struct SystemPromptReport {
     /// modulo estimator rounding. Zero when the prompt was assembled outside
     /// the layer pipeline.
     pub layer_token_estimate: u64,
+    /// Per-section token estimates of the final composed prompt, in section
+    /// order. The sum approximates `token_estimate` (BPE counts are not
+    /// additive across section joins). Empty when the prompt was assembled
+    /// outside the section pipeline. Exists so prompt-size growth is
+    /// attributable to a section instead of guessed at.
+    pub section_token_estimates: Vec<(&'static str, u64)>,
 }
 
 impl SystemPromptReport {
@@ -132,6 +138,7 @@ impl SystemPromptReport {
             over_budget: token_estimate > max_tokens,
             trimmed_sections: Vec::new(),
             layer_token_estimate: 0,
+            section_token_estimates: Vec::new(),
         }
     }
 
@@ -166,6 +173,7 @@ mod tests {
             over_budget: false,
             trimmed_sections: Vec::new(),
             layer_token_estimate: 0,
+            section_token_estimates: Vec::new(),
         };
         assert!(within.over_budget_warning(1000).is_none());
 
@@ -174,6 +182,7 @@ mod tests {
             over_budget: true,
             trimmed_sections: Vec::new(),
             layer_token_estimate: 0,
+            section_token_estimates: Vec::new(),
         };
         assert_eq!(
             bare.over_budget_warning(1000).expect("warning"),
@@ -185,6 +194,7 @@ mod tests {
             over_budget: true,
             trimmed_sections: Vec::new(),
             layer_token_estimate: 400,
+            section_token_estimates: Vec::new(),
         };
         let warning = layered.over_budget_warning(1000).expect("warning");
         assert!(warning.ends_with("trim_system_prompt. User/workspace prompt layers contribute ~400 of those tokens."));

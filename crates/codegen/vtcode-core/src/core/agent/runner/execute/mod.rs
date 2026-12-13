@@ -85,6 +85,7 @@ impl AgentRunner {
         let max_revision_rounds = setup.max_revision_rounds;
         let mut revision_rounds_used = 0usize;
         let mut verification_recovery_used = false;
+        let mut corrective_continuations_used: u8 = 0;
         let mut should_write_blocked_handoff = false;
         let mut planning_synthesis_required = false;
         let mut planning_recovery = PlanningRecoverySnapshot::default();
@@ -264,6 +265,7 @@ impl AgentRunner {
                         effective_task: &effective_task,
                         continuation_controller: &mut continuation_controller,
                         verification_recovery_used: &mut verification_recovery_used,
+                        corrective_continuations_used: &mut corrective_continuations_used,
                         revision_rounds_used: &mut revision_rounds_used,
                         max_revision_rounds,
                         should_write_blocked_handoff: &mut should_write_blocked_handoff,
@@ -293,6 +295,7 @@ impl AgentRunner {
                         effective_task: &effective_task,
                         continuation_controller: &mut continuation_controller,
                         verification_recovery_used: &mut verification_recovery_used,
+                        corrective_continuations_used: &mut corrective_continuations_used,
                         revision_rounds_used: &mut revision_rounds_used,
                         max_revision_rounds,
                         orchestration_enabled,

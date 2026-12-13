@@ -236,3 +236,103 @@ fn repetitive_read_target_fires_for_file_operation_read_action() {
         }
     }
 }
+
+#[test]
+fn varied_compound_ververification_streak_warns_and_hard_stops() {
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+
+    // The nested-structure verification-thrash shape: each round varies the
+    // compound command, but every segment is read-only verification of the
+    // same target, so the streak must still accumulate.
+    let rounds = [
+        "ls -R notes 2>&1; cat notes/2026/journal.md",
+        "cat notes/2026/journal.md; wc -l notes/2026/journal.md",
+        "git status --porcelain; ls notes/2026",
+        "head -20 notes/2026/journal.md; tail -5 notes/2026/journal.md",
+        "cat notes/2026/journal.md; git status --porcelain",
+        "wc -l notes/2026/journal.md; cat notes/2026/journal.md",
+        "ls notes/2026; head -5 notes/2026/journal.md",
+        "cat notes/2026/journal.md; echo done",
+    ];
+    let mut warning_at = None;
+    let mut hard_stop_at = None;
+    for (index, cmd) in rounds.iter().enumerate() {
+        let message = detector.record_call(tools::EXEC_COMMAND, &json!({"cmd": cmd}));
+        if let Some(message) = &message {
+            if message.contains("Navigation loop detected") && warning_at.is_none() {
+                warning_at = Some(index + 1);
+            }
+            if message.contains(HARD_STOP_PREFIX) && hard_stop_at.is_none() {
+                hard_stop_at = Some(index + 1);
+            }
+        }
+    }
+    assert_eq!(warning_at, Some(4), "warning should fire at the 4th read-only verification");
+    // Either the same-target hard stop (earlier, since every round targets
+    // the same file) or the 7-streak navigation hard stop must terminate it.
+    assert!(
+        hard_stop_at.is_some_and(|at| at <= 7),
+        "hard stop should fire by the 7th read-only verification, got {hard_stop_at:?}"
+    );
+}
+
+#[test]
+fn verification_streak_resets_on_mutation() {
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+    for cmd in ["cat notes/x.md", "ls notes", "wc -l notes/x.md"] {
+        assert!(detector.record_call(tools::EXEC_COMMAND, &json!({"cmd": cmd})).is_none());
+    }
+    // A mutating segment breaks the streak even inside a compound command.
+    assert!(
+        detector
+            .record_call(tools::EXEC_COMMAND, &json!({"cmd": "cat notes/x.md; printf 'x\\n' >> notes/x.md"}))
+            .is_none()
+    );
+    // Fresh streak below the warning threshold.
+    assert!(
+        detector
+            .record_call(tools::EXEC_COMMAND, &json!({"cmd": "cat notes/x.md"}))
+            .is_none()
+    );
+    assert!(detector.record_call(tools::EXEC_COMMAND, &json!({"cmd": "ls notes"})).is_none());
+}
+
+#[test]
+fn cargo_verification_cycle_is_not_a_navigation_streak() {
+    // `cargo check` is verification but not read-only navigation: interleaved
+    // with shell writes it must not accumulate a read streak. (The ABAB
+    // oscillation detector may still warn — that is the correct signal for
+    // a check-fix cycle — but it must never be misreported as navigation.)
+    let mut detector = LoopDetector::with_max_repeated_calls(100);
+    let cargo_args = json!({"cmd": "cargo check -p vtcode-core"});
+    let write_args = json!({"path": "src/main.rs", "content": "fn main() {}"});
+    for _ in 0..3 {
+        for message in [
+            detector.record_call(tools::EXEC_COMMAND, &cargo_args),
+            detector.record_call(tools::WRITE_FILE, &write_args),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            assert!(
+                !message.contains("Navigation loop detected"),
+                "cargo/write cycle must not raise a navigation warning: {message}"
+            );
+        }
+    }
+}
+
+/// Adversarial regression: distinct single-segment probes at the default
+/// identical-call limit of 2 must not hard-stop (argument-blind keys would
+/// have collapsed `grep alpha f` and `grep beta f`).
+#[test]
+fn distinct_single_segment_probes_do_not_identical_hard_stop() {
+    let mut detector = LoopDetector::with_max_repeated_calls(2);
+    for cmd in ["grep alpha notes/x.md", "grep beta notes/x.md", "grep gamma notes/x.md"] {
+        let message = detector.record_call(tools::EXEC_COMMAND, &json!({"cmd": cmd}));
+        assert!(
+            !message.as_deref().is_some_and(|m| m.contains(HARD_STOP_PREFIX)),
+            "distinct probe {cmd:?} must not hard-stop: {message:?}"
+        );
+    }
+}

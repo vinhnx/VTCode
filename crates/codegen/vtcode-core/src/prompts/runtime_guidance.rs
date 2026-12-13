@@ -35,6 +35,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Treat attachments as context, not disk evidence; retain workspace paths.
 - Call `apply_patch` directly, never through a shell; use complete context lines, and never resend an unchanged failed patch.
 - Diagnose failures and change approach. Treat empty searches as evidence, and check an optional tool once.
+- Verify once per change; varied re-runs of one target add no evidence and count as loop-guard repeats. Change approach or state the blocker.
 - For local-model setup, run `/local guide`, report the checked status, and ask before routing to CLI `/local` or Desktop Settings → Local Models.
 - Prefer fewer dependencies; verify exact names and sources to avoid typosquatting.
 - In interfaces you build, decoration must show state or guide action; skip gradient orbs, glow, backdrop blur, pulsing badges on static content, eyebrows above self-naming headers, and cards nested in cards.
@@ -77,7 +78,8 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 /// than prose volume. Raise it only when a new rule is added.
 /// Raised 460 → 520 for the two UI-building rules (measured 506).
 /// Raised 520 → 600 for the badge and container UI rules (measured 590).
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 600;
+/// Raised 600 → 640 for the verify-once anti-thrash rule (measured 620).
+pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 640;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.
@@ -136,6 +138,7 @@ mod tests {
     #[test]
     fn delegated_completion_requires_terminal_status_and_recorded_checks() {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Never claim a check passed unless you ran it"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("Verify once per change"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains(VERIFICATION_OUTCOME_LINE));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("report unverified work as command, evidence, and blocker"));
     }

@@ -130,6 +130,39 @@ async fn headless_completion_reuses_a_fresh_model_run_check() {
     assert!(!harness_events(&result).contains(&HarnessEventKind::VerificationStarted));
     assert!(workspace_root(&temp).join("main.rs").exists());
 }
+
+/// The embedder waiver (`disable_completion_verification`) makes pending
+/// verification inert: a mutation followed by a final answer completes
+/// without the harness running (or demanding) a verifier. Mirrors the
+/// eval-executor contract, where repo auto-verification must not burn
+/// attempt budgets.
+#[tokio::test]
+async fn completion_verification_waiver_skips_pending_gate() {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "completion-waived")).await;
+    runner.disable_completion_verification();
+    runner
+        .enable_full_auto(&[tools::APPLY_PATCH.into(), tools::EXEC_COMMAND.into()])
+        .await;
+    runner.tool_registry.allow_all_tools().await.unwrap();
+    runner.provider_client = Box::new(QueuedProvider::new(vec![
+        tool_call_response(
+            tools::APPLY_PATCH,
+            json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
+        ),
+        text_response("The task is complete."),
+        text_response("The task is complete."),
+    ]));
+    let result = Box::pin(runner.execute_task(&task("Auto execute off", "exec-task"), &[]))
+        .await
+        .unwrap();
+    assert_eq!(result.outcome, TaskOutcome::Success, "{:?}", result.outcome);
+    assert!(!harness_events(&result).contains(&HarnessEventKind::VerificationStarted));
+    assert!(workspace_root(&temp).join("main.rs").exists());
+}
 #[tokio::test]
 async fn headless_completion_verification_allows_one_corrective_pass_then_hands_off() {
     let temp = TempDir::new().unwrap();
@@ -168,4 +201,82 @@ async fn headless_completion_verification_allows_one_corrective_pass_then_hands_
             .contains("unrecognized option")
     );
     assert!(workspace_root(&temp).join("main.rs").exists(), "failed verification retains edits");
+}
+
+/// With `auto_execute = false` (and no waiver), a pending accept becomes a
+/// corrective continuation: the model runs the verifier itself on the next
+/// turn and completes — no harness-auto verification, no instant failure.
+#[tokio::test]
+async fn auto_execute_false_converts_pending_accept_to_corrective_continuation() {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    cfg.agent.harness.verification.auto_execute = false;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "auto-execute-corrective")).await;
+    runner
+        .enable_full_auto(&[tools::APPLY_PATCH.into(), tools::EXEC_COMMAND.into()])
+        .await;
+    runner.tool_registry.allow_all_tools().await.unwrap();
+    runner.provider_client = Box::new(QueuedProvider::new(vec![
+        tool_call_response(
+            tools::APPLY_PATCH,
+            json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
+        ),
+        text_response("The task is complete."),
+        tool_call_response(tools::EXEC_COMMAND, json!({"cmd":"rustc --version"})),
+        text_response("The task is complete."),
+    ]));
+    let result = Box::pin(runner.execute_task(&task("Auto execute corrective", "exec-task"), &[]))
+        .await
+        .unwrap();
+    assert_eq!(result.outcome, TaskOutcome::Success, "{:?}", result.outcome);
+    assert!(result.turns_executed > 1, "corrective continuation must add a turn: {result:?}");
+    assert!(
+        !harness_events(&result).contains(&HarnessEventKind::VerificationStarted),
+        "harness must not auto-run verifiers when auto_execute is off"
+    );
+    assert!(workspace_root(&temp).join("main.rs").exists());
+}
+
+/// The corrective continuation is capped: a model that finishes twice
+/// without verifying fails closed at finalize instead of burning the whole
+/// turn budget on repeated corrective prompts.
+#[tokio::test]
+async fn auto_execute_false_corrective_continuation_is_capped() {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    cfg.agent.harness.verification.auto_execute = false;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "auto-execute-capped")).await;
+    runner
+        .enable_full_auto(&[tools::APPLY_PATCH.into(), tools::EXEC_COMMAND.into()])
+        .await;
+    runner.tool_registry.allow_all_tools().await.unwrap();
+    runner.provider_client = Box::new(QueuedProvider::new(vec![
+        tool_call_response(
+            tools::APPLY_PATCH,
+            json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
+        ),
+        text_response("The task is complete."),
+        text_response("The task is complete."),
+        text_response("The task is complete."),
+    ]));
+    let result = Box::pin(runner.execute_task(&task("Auto execute capped", "exec-task"), &[]))
+        .await
+        .unwrap();
+    // Bounded fail-closed: either the finalize pending gate or the
+    // response-loop guard stops the repeated unverified finish.
+    assert!(
+        result.outcome.description().contains("Verification is still pending")
+            || format!("{:?}", result.outcome).contains("LoopDetected"),
+        "expected fail-closed pending/loop outcome, got: {:?}",
+        result.outcome
+    );
+    assert!(
+        result.turns_executed <= 4,
+        "corrective continuation must be capped, turns_executed={}",
+        result.turns_executed
+    );
 }

@@ -46,6 +46,36 @@ impl std::error::Error for ReasoningEffortUnsupported {}
 
 pub struct ReasoningEffortMapper;
 
+/// Warn once per (provider, model, requested, effective) triple: effort
+/// resolution runs per turn, and an incompatible configured value must not
+/// spam the log every turn of a long session.
+fn warn_effort_resolution_once(
+    provider: &str,
+    model: &str,
+    requested: ReasoningEffortLevel,
+    effective: Option<ReasoningEffortLevel>,
+    message: &str,
+) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static WARNED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    let key = format!("{provider}|{model}|{requested}|{effective:?}");
+    let first = WARNED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .map(|mut warned| warned.insert(key))
+        .unwrap_or(false);
+    if first {
+        tracing::warn!(
+            provider,
+            model,
+            requested = %requested,
+            effective = ?effective,
+            "{message}"
+        );
+    }
+}
+
 impl ReasoningEffortMapper {
     fn supported_levels(provider: &dyn LLMProvider, model: &str) -> &'static [&'static str] {
         if let Some(levels) = crate::provider::catalog_reasoning_efforts(provider.name(), model) {
@@ -79,11 +109,12 @@ impl ReasoningEffortMapper {
     ) -> Result<Option<ReasoningEffortMapping>> {
         let supported = Self::supported_levels(provider, model);
         if supported.is_empty() && requested != ReasoningEffortLevel::None {
-            tracing::warn!(
-                provider = provider.name(),
+            warn_effort_resolution_once(
+                provider.name(),
                 model,
-                requested = %requested,
-                "Route has no reasoning-effort control; omitting the requested effort"
+                requested,
+                None,
+                "Route has no reasoning-effort control; omitting the requested effort",
             );
             return Ok(None);
         }
@@ -105,14 +136,25 @@ impl ReasoningEffortMapper {
     ) -> Option<ReasoningEffortMapping> {
         let supported = Self::supported_levels(provider, model);
         match Self::map(requested, supported, allow_downgrade) {
-            Ok(mapping) => Some(mapping),
-            Err(error) => {
-                tracing::warn!(
-                    provider = provider.name(),
+            Ok(mapping) => {
+                if mapping.degraded() {
+                    warn_effort_resolution_once(
+                        provider.name(),
+                        model,
+                        requested,
+                        Some(mapping.effective),
+                        "Configured reasoning effort is unsupported on this route; using the closest supported level",
+                    );
+                }
+                Some(mapping)
+            }
+            Err(_) => {
+                warn_effort_resolution_once(
+                    provider.name(),
                     model,
-                    requested = %requested,
-                    error = %error,
-                    "Configured reasoning effort is unsupported on this route; omitting it for this request"
+                    requested,
+                    None,
+                    "Configured reasoning effort is unsupported on this route; omitting it for this request",
                 );
                 None
             }

@@ -115,6 +115,33 @@ async fn headless_planning_prompt_preserves_canonical_contract_at_both_densities
     }
 }
 
+/// Regression: bare AgentRunner construction (eval, embedders) must register
+/// the skill tools. Previously only unified-runloop hydration did, so direct
+/// runners got the skills catalog in the prompt with no list_skills/load_skill
+/// tools to act on it — models substituted shell reads of SKILL.md.
+#[tokio::test]
+async fn bare_runner_registers_skill_tools() {
+    let temp = TempDir::new().expect("tempdir");
+    let runner = Box::pin(AgentRunner::new_with_bootstrap(
+        AgentType::Single,
+        ModelId::default(),
+        "test-key".to_string(),
+        temp.path().to_path_buf(),
+        "thread-skill-tools".to_string(),
+        RunnerSettings { reasoning_effort: None, verbosity: None },
+        None,
+        ThreadBootstrap::new(None),
+        Some(VTCodeConfig::default()),
+    ))
+    .await
+    .expect("runner");
+
+    let registry = runner.tool_registry();
+    for tool in [tools::LIST_SKILLS, tools::LOAD_SKILL, tools::LOAD_SKILL_RESOURCE] {
+        assert!(registry.has_tool(tool).await, "bare runner must register {tool}");
+    }
+}
+
 #[tokio::test]
 async fn full_auto_allowlist_retains_explicit_internal_tool_without_advertising_it() {
     let temp = TempDir::new().expect("tempdir");

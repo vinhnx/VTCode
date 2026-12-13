@@ -39,6 +39,22 @@ impl AgentRunner {
             tracing::debug!(provider_client = self.provider_client.name(), turn_model, "Provider debug turn selection");
         }
         let sampling_overrides = self.provider_client.sampling_overrides(turn_model);
+        // The winning effort source (provider sampling overrides, else the
+        // session-configured value) can outlive the route that created it
+        // (e.g. `persistent`, supported on one OpenAI route only): resolve
+        // it leniently so an incompatible configured value omits to the
+        // provider default instead of failing every non-simple turn under
+        // strict resolution downstream.
+        let requested_effort = sampling_overrides.reasoning_effort.or(self.reasoning_effort);
+        let resolved_effort = requested_effort.and_then(|requested| {
+            crate::llm::reasoning_effort::ReasoningEffortMapper::resolve_or_omit(
+                self.provider_client.as_ref(),
+                turn_model,
+                requested,
+                self.config().agent.allow_reasoning_effort_downgrade,
+            )
+            .map(|mapping| mapping.effective)
+        });
         let turn_reasoning = if is_simple_task
             && self
                 .provider_client
@@ -47,7 +63,7 @@ impl AgentRunner {
         {
             Some(ReasoningEffortLevel::Minimal)
         } else {
-            sampling_overrides.reasoning_effort.or(self.reasoning_effort)
+            resolved_effort
         };
         let turn_verbosity = if is_simple_task {
             Some(VerbosityLevel::Low)

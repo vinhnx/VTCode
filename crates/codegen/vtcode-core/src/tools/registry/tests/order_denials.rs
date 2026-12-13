@@ -101,6 +101,23 @@ async fn policy_deny_denies_before_handler() -> Result<()> {
     Ok(())
 }
 
+/// A minted preapproval reservation must not override a configured Deny:
+/// approval is not a policy override (mirrors the ACP gate).
+#[tokio::test]
+async fn policy_deny_beats_preapproval_before_handler() -> Result<()> {
+    let (_temp_dir, registry, calls) = counting_registry().await?;
+    registry.set_tool_policy(ORDER_PROBE_TOOL, ToolPolicy::Deny).await?;
+    registry.mark_tool_preapproved(ORDER_PROBE_TOOL).await;
+
+    let error = registry
+        .execute_tool_ref(ORDER_PROBE_TOOL, &json!({}))
+        .await
+        .expect_err("policy deny must win over a preapproval reservation");
+    assert!(chain_text(&error).contains("denied by policy"), "unexpected denial: {error:#}");
+    assert_eq!(calls.load(Ordering::Relaxed), 0, "handler must not run");
+    Ok(())
+}
+
 #[tokio::test]
 async fn full_auto_allowlist_miss_denies_before_handler() -> Result<()> {
     let (_temp_dir, registry, calls) = counting_registry().await?;

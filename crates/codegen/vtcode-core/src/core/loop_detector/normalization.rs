@@ -40,18 +40,243 @@ pub(super) fn is_write_tool_name(tool_name: &str) -> bool {
     ) || (base_name == tools::UNIFIED_FILE && !tool_name.ends_with("::read"))
 }
 
+/// Split a compound shell command into trimmed segments on `;`, newline,
+/// `|`, `&&`, and `||` boundaries. Borrows slices unless `&&`/`||`
+/// normalization requires an owned copy.
+fn command_segments(command: &str) -> Vec<std::borrow::Cow<'_, str>> {
+    use std::borrow::Cow;
+    if command.contains("&&") || command.contains("||") {
+        let normalized = command.replace("&&", "\n").replace("||", "\n");
+        return normalized
+            .split([';', '\n', '|'])
+            .map(|segment| Cow::<'_, str>::Owned(segment.trim().to_string()))
+            .filter(|segment| !segment.is_empty())
+            .collect();
+    }
+    command
+        .split([';', '\n', '|'])
+        .map(|segment| Cow::<'_, str>::Borrowed(segment.trim()))
+        .filter(|segment| !segment.is_empty())
+        .collect()
+}
+
+/// True when the command contains a segment separator, i.e. is compound.
+fn is_compound_command(command: &str) -> bool {
+    command.contains("&&") || command.contains([';', '\n', '|'])
+}
+
+fn is_shell_assignment(token: &str) -> bool {
+    match token.split_once('=') {
+        Some((key, _)) => {
+            !key.is_empty()
+                && key.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        }
+        None => false,
+    }
+}
+
+fn clean_path_token(token: &str) -> String {
+    token.trim_matches(|c| c == '\'' || c == '"').to_string()
+}
+
+/// Classify one shell segment: read-only verification segments yield their
+/// primary target path (if any) plus a canonical key verb; anything else
+/// (mutating verbs, file redirection, unknown shapes) is `Other`.
+fn segment_readonly(tokens: &[&str]) -> Option<(Option<String>, String)> {
+    if tokens.is_empty() {
+        return None;
+    }
+    // Substitution, process substitution, or backgrounding can hide a
+    // mutation inside an otherwise read-only-looking segment: fail closed.
+    if tokens.iter().any(|token| {
+        token.contains("$(")
+            || token.contains("<(")
+            || token.contains(">(")
+            || token.contains('`')
+            || (token.contains('&') && *token != "2>&1" && !token.contains("&&"))
+    }) {
+        return None;
+    }
+    // Redirection to a file mutates; the stderr dup `2>&1` is benign.
+    if tokens.iter().any(|token| token.contains('>') && *token != "2>&1") {
+        return None;
+    }
+    // Skip leading VAR=val assignments and env/time/nice/sudo prefixes.
+    // Assignments that steer execution (loader/PATH/pager/config hooks)
+    // fail closed instead of being skipped: they can hijack the verb.
+    if tokens.iter().take_while(|token| is_shell_assignment(token)).any(|token| {
+        let key = token.split('=').next().unwrap_or_default();
+        key == "PATH"
+            || key.starts_with("LD_")
+            || key.starts_with("DYLD_")
+            || key.ends_with("_PAGER")
+            || key.ends_with("_CONFIG_PATH")
+            || key.contains("PRELOAD")
+    }) {
+        return None;
+    }
+    let mut start = 0;
+    loop {
+        match tokens.get(start).copied() {
+            Some(token) if is_shell_assignment(token) => start += 1,
+            Some("env") => {
+                start += 1;
+                while start < tokens.len() && is_shell_assignment(tokens[start]) {
+                    start += 1;
+                }
+            }
+            Some("time" | "nice") => start += 1,
+            Some("sudo") if tokens.get(start + 1).is_some_and(|next| !next.starts_with('-')) => start += 1,
+            _ => break,
+        }
+        if start >= tokens.len() {
+            return None;
+        }
+    }
+    // Path-qualified verbs are trusted only from known system dirs; a
+    // workspace-local executable named like a read verb stays unclassified.
+    let verb_token = tokens[start];
+    let verb = match verb_token.rsplit_once('/') {
+        Some((dir, base)) if !base.is_empty() && matches!(dir, "/bin" | "/usr/bin" | "/usr/local/bin") => base,
+        Some(_) => return None,
+        None => verb_token,
+    };
+    let rest = &tokens[start + 1..];
+    let nonflag: Vec<&str> = rest.iter().copied().filter(|token| !token.starts_with('-')).collect();
+    let last_target = || nonflag.last().map(|token| clean_path_token(token));
+    let first_target = || nonflag.first().map(|token| clean_path_token(token));
+    // Discriminating operand for verbs whose first operand is not the
+    // target (grep pattern, head/tail count): keeps distinct compound
+    // probes on one target from collapsing to a single canonical key.
+    let operand_suffix = |target: &Option<String>| -> String {
+        match first_target() {
+            Some(first) if Some(&first) != target.as_ref() => format!(":{first}"),
+            _ => String::new(),
+        }
+    };
+    match verb {
+        "cat" | "wc" | "stat" | "file" | "du" => Some((last_target(), verb.to_string())),
+        "head" | "tail" => {
+            let target = last_target();
+            let key = format!("{verb}{}", operand_suffix(&target));
+            Some((target, key))
+        }
+        "ls" => Some((first_target(), verb.to_string())),
+        "find" => {
+            // Mutating actions (delete/exec/write-out) are not verification.
+            let mutating = rest.iter().any(|token| {
+                token.starts_with("-exec")
+                    || token.starts_with("-ok")
+                    || token.starts_with("-fprint")
+                    || matches!(*token, "-delete" | "-fls")
+            });
+            if mutating {
+                None
+            } else {
+                Some((first_target(), verb.to_string()))
+            }
+        }
+        "grep" => {
+            let target = last_target();
+            let key = format!("{verb}{}", operand_suffix(&target));
+            Some((target, key))
+        }
+        "rg" => {
+            // `--pre` runs an arbitrary preprocessor command.
+            if rest.iter().any(|token| *token == "--pre" || token.starts_with("--pre=")) {
+                None
+            } else {
+                let target = last_target();
+                let key = format!("{verb}{}", operand_suffix(&target));
+                Some((target, key))
+            }
+        }
+        // No `sed` arm: distinct `sed -n '{n}p'` paging reads are legitimate
+        // exploration and must not accumulate the navigation streak.
+        "echo" | "pwd" => Some((None, verb.to_string())),
+        "git" => {
+            // `--output` writes a file; `-c` can inject config (e.g. a
+            // pager command): both fail closed. `-C`/`--no-pager` are inert
+            // prefixes and are skipped to the subcommand.
+            if rest.iter().any(|token| token.starts_with("--output") || *token == "-c") {
+                return None;
+            }
+            let mut index = 0;
+            while let Some(token) = rest.get(index).copied() {
+                match token {
+                    "-C" => index += 2,
+                    "--no-pager" => index += 1,
+                    _ => break,
+                }
+            }
+            match rest.get(index).copied() {
+                Some(sub @ ("status" | "log" | "diff" | "show" | "rev-parse" | "ls-files")) => {
+                    Some((None, format!("git-{sub}")))
+                }
+                _ => None,
+            }
+        }
+        "command" if matches!(rest.first().copied(), Some("-v")) => Some((None, "command-v".to_string())),
+        "which" => Some((None, "which".to_string())),
+        _ => None,
+    }
+}
+
+/// If every segment of a (possibly compound) shell command is read-only
+/// verification, return `(primary_target, canonical_key)`: the first
+/// segment's target path and the `+`-joined segment verbs. Any mutating
+/// or unrecognized segment yields `None`.
+pub(super) fn verification_command_target(command: &str) -> Option<(Option<String>, String)> {
+    let segments = command_segments(command);
+    if segments.is_empty() {
+        return None;
+    }
+    let mut primary: Option<String> = None;
+    let mut keys = Vec::with_capacity(segments.len());
+    for segment in &segments {
+        let tokens: Vec<&str> = segment.split_whitespace().collect();
+        let (target, key) = segment_readonly(&tokens)?;
+        if primary.is_none() {
+            primary = target;
+        }
+        keys.push(key);
+    }
+    Some((primary, keys.join("+")))
+}
+
 /// Canonicalize shell commands for loop detection.
 ///
 /// Collapses semantically equivalent verification and read commands so the
 /// identical-call detector catches patterns like:
 /// - `command -v rg` / `which rg` / `rg --help` → `__verify__:rg`
 /// - `cat file.txt` / `head file.txt` → `__read__:file.txt`
+/// - compound all-read-only verifications (`cat x; wc -l x`) → primary target
 ///
-/// Returns `None` if the command is not a recognized pattern (pass through unchanged).
+/// Returns `None` to hash by raw args. Compound commands are decided by
+/// segment classification alone (see below); single-segment commands keep
+/// the legacy shapes so legitimately distinct probes (`grep a f` vs
+/// `grep b f`) never collapse into one another.
 pub(super) fn canonicalize_command_for_detection(command: &str) -> Option<String> {
     let trimmed = command.trim();
     if trimmed.is_empty() {
         return None;
+    }
+
+    // Compound commands: segment classification decides alone, so a
+    // mutating tail can never hide behind a legacy single-segment prefix
+    // pattern (`which rg; rm x` must not canonicalize as a probe). The key
+    // carries every segment's full normalized tokens, so distinct compound
+    // probes never collapse for identical-call enforcement; varied-shape
+    // thrash on one target is still caught by the navigation/read-target
+    // streaks, which key on `verification_command_target` directly.
+    if is_compound_command(trimmed) {
+        verification_command_target(trimmed)?;
+        let normalized_segments: Vec<String> = command_segments(trimmed)
+            .iter()
+            .map(|segment| segment.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
+        return Some(format!("__compound__:{}", normalized_segments.join(";")));
     }
 
     // Split into tokens, respecting basic quoting
@@ -60,13 +285,32 @@ pub(super) fn canonicalize_command_for_detection(command: &str) -> Option<String
         return None;
     }
 
-    // `command -v <tool>` or `which <tool>`
-    if (tokens[0] == "command" && tokens.len() >= 3 && tokens[1] == "-v") || (tokens[0] == "which" && tokens.len() >= 2)
-    {
-        let tool = if tokens[0] == "command" { tokens[2] } else { tokens[1] };
-        // Strip path prefix (e.g., /usr/bin/rg → rg)
-        let basename = tool.rsplit('/').next().unwrap_or(tool);
-        return Some(format!("__verify__:{basename}"));
+    // Fail closed on hidden-mutation shapes the legacy patterns below
+    // cannot see (redirect tails like `echo x > y --help`): the legacy
+    // shapes only ever describe pure probes.
+    if tokens.iter().any(|token| {
+        (token.contains('&') && *token != "2>&1" && !token.contains("&&"))
+            || token.contains("$(")
+            || token.contains("<(")
+            || token.contains(">(")
+            || token.contains('`')
+            || (token.contains('>') && *token != "2>&1")
+    }) {
+        return None;
+    }
+
+    // `command -v <tool>` or `which <tool>` (flags like `which -a` skipped)
+    if (tokens[0] == "command" && tokens.len() >= 3 && tokens[1] == "-v") || tokens[0] == "which" {
+        let after = if tokens[0] == "command" {
+            &tokens[2..]
+        } else {
+            &tokens[1..]
+        };
+        if let Some(tool) = after.iter().find(|token| !token.starts_with('-')) {
+            // Strip path prefix (e.g., /usr/bin/rg → rg)
+            let basename = tool.rsplit('/').next().unwrap_or(tool);
+            return Some(format!("__verify__:{basename}"));
+        }
     }
 
     // `<tool> --help`, `<tool> -h`, `<tool> --version`, `<tool> -V`
@@ -379,13 +623,19 @@ pub(super) fn read_target_for_tool_call(tool_name: &str, args: &serde_json::Valu
                     return Some(trimmed.to_string());
                 }
             }
-            // Extract from simple cat/head/tail commands (before normalization)
+            // Simple cat/head/tail commands (before normalization), then
+            // compound all-read-only verifications (`cat x; wc -l x`).
             let tokens: Vec<&str> = cmd.split_whitespace().collect();
             if tokens.len() == 2 && matches!(tokens[0], "cat" | "head" | "tail") {
                 let path = tokens[1].trim_matches(|c| c == '\'' || c == '"');
                 if !path.is_empty() {
                     return Some(path.to_string());
                 }
+            }
+            if let Some((Some(target), _)) = verification_command_target(cmd)
+                && !target.is_empty()
+            {
+                return Some(target);
             }
         }
         return None;

@@ -46,7 +46,7 @@ struct LaunchWorktree {
 impl Drop for LaunchWorktree {
     fn drop(&mut self) {
         if self.armed
-            && let Err(error) = crate::git::WorktreeManager::new(&self.root).remove(&self.name)
+            && let Err(error) = crate::git::WorktreeManager::new(&self.root).remove_disposable(&self.name)
         {
             tracing::warn!(%error, worktree = %self.path.display(), "failed to roll back cancelled subagent launch");
         }
@@ -848,7 +848,7 @@ impl SubagentController {
                 .context("invalid owned worktree name")?
                 .to_owned();
             let root = self.config.workspace_root.clone();
-            tokio::task::spawn_blocking(move || crate::git::WorktreeManager::new(root).remove(&name))
+            tokio::task::spawn_blocking(move || crate::git::WorktreeManager::new(root).remove_disposable(&name))
                 .await
                 .context("failed launch worktree cleanup panicked")??;
         }

@@ -90,6 +90,7 @@ pub(crate) async fn read_system_prompt(
     let token_estimate = vtcode_commons::estimate_tokens(&prompt) as u64;
     let over_budget = token_estimate > max_tokens;
     let trimmed_sections = report.trimmed_sections.clone();
+    let section_token_estimates = report.section_token_estimates.clone();
     // Session appendices change the total but not the layer contribution.
     let layer_token_estimate = report.layer_token_estimate;
     ComposedSystemPrompt {
@@ -99,6 +100,7 @@ pub(crate) async fn read_system_prompt(
             over_budget,
             trimmed_sections,
             layer_token_estimate,
+            section_token_estimates,
         },
         subagent_section,
     }

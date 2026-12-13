@@ -106,7 +106,16 @@ pub async fn measure_system_prompt_size(
         over_budget: token_estimate > vtcode_config.agent.max_system_prompt_tokens,
         trimmed_sections: Vec::new(),
         layer_token_estimate: applied_layer_token_estimate(&layers),
+        section_token_estimates: section_token_estimates(&sections),
     }
+}
+
+/// Per-section token estimates for the surviving (post-trim) sections.
+fn section_token_estimates(sections: &[PromptSection]) -> Vec<(&'static str, u64)> {
+    sections
+        .iter()
+        .map(|section| (section.kind.name(), estimate_token_count(&section.text)))
+        .collect()
 }
 
 /// Token estimate of the user/workspace prompt-layer text spliced into the
@@ -313,6 +322,7 @@ pub(super) fn apply_token_budget(
         over_budget: token_estimate > max_tokens,
         trimmed_sections,
         layer_token_estimate,
+        section_token_estimates: section_token_estimates(&sections),
     };
     (text, report)
 }

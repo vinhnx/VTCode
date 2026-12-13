@@ -217,26 +217,13 @@ pub fn open_lock_file_beneath(root: &Path, relative: &Path) -> io::Result<File> 
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "expected a relative lock file path"))?;
     let mut directory = open_directory_beneath(root)?;
     for component in parent_components {
-        directory = open_directory_at(&directory, component)?;
+        directory = open_directory_at_retry(&directory, component)?;
     }
 
     let name = c_string(file_name)?;
-    // SAFETY: `directory` owns a live directory descriptor, `name` is
-    // NUL-terminated, and O_NOFOLLOW prevents replacing the lock with a
-    // symlink while it is opened.
-    let descriptor = unsafe {
-        libc::openat(
-            directory.as_raw_fd(),
-            name.as_ptr(),
-            libc::O_RDWR | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-            0o600,
-        )
-    };
-    if descriptor < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: openat returned a new, uniquely owned descriptor above.
-    let file = unsafe { File::from_raw_fd(descriptor) };
+    // O_NOFOLLOW prevents replacing the lock with a symlink while it is opened.
+    let file =
+        openat_create_retry(&directory, &name, libc::O_RDWR | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.nlink() != 1 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "expected a regular single-link lock file"));
@@ -360,6 +347,35 @@ fn open_directory_beneath(root: &Path) -> io::Result<File> {
     Ok(directory)
 }
 
+/// `openat(O_CREAT)` against a freshly opened dirfd can spuriously fail
+/// with ENOENT on APFS when a concurrent opener creates the same entry
+/// (each caller holds its own dirfd; the entry is visible to path-based
+/// opens immediately but not yet to every dirfd). The entry either exists
+/// or is creatable on the next attempt, so retry ENOENT briefly. Every
+/// other error — including EEXIST under O_EXCL, which is the correct
+/// outcome for the losing creator — surfaces unchanged.
+#[cfg(unix)]
+fn openat_create_retry(directory: &File, name: &std::ffi::CString, flags: libc::c_int) -> io::Result<File> {
+    let mut last_error: Option<io::Error> = None;
+    for _ in 0..50 {
+        // SAFETY: `directory` owns a live descriptor, `name` is
+        // NUL-terminated, and the mode is supplied because O_CREAT is set.
+        let descriptor = unsafe { libc::openat(directory.as_raw_fd(), name.as_ptr(), flags, 0o600) };
+        if descriptor >= 0 {
+            // SAFETY: openat returned a new, uniquely owned descriptor.
+            return Ok(unsafe { File::from_raw_fd(descriptor) });
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::NotFound {
+            return Err(error);
+        }
+        last_error = Some(error);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    Err(last_error
+        .unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "openat create retry exhausted without an error")))
+}
+
 #[cfg(unix)]
 fn open_new_file_beneath(root: &Path, relative: &Path) -> io::Result<File> {
     let components = normal_components(relative, false)?;
@@ -373,14 +389,7 @@ fn open_new_file_beneath(root: &Path, relative: &Path) -> io::Result<File> {
 
     let name = c_string(file_name)?;
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    // SAFETY: `directory` owns a live directory descriptor, `name` is
-    // NUL-terminated, and the mode is supplied because O_CREAT is set.
-    let descriptor = unsafe { libc::openat(directory.as_raw_fd(), name.as_ptr(), flags, 0o600) };
-    if descriptor < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: openat returned a new, uniquely owned descriptor above.
-    Ok(unsafe { File::from_raw_fd(descriptor) })
+    openat_create_retry(&directory, &name, flags)
 }
 
 #[cfg(unix)]
@@ -427,10 +436,32 @@ fn open_or_create_directory_at(parent: &File, component: &std::ffi::OsString) ->
                     return Err(mkdir_error);
                 }
             }
-            open_directory_at(parent, component)
+            open_directory_at_retry(parent, component)
         }
         Err(error) => Err(error),
     }
+}
+
+/// Like [`open_directory_at`] but retries ENOENT briefly: under concurrent
+/// first creation the just-created entry can be invisible to a freshly
+/// opened dirfd on APFS (same race as [`openat_create_retry`]). Only used
+/// on create paths; validation opens keep single-attempt semantics so a
+/// genuinely missing directory still reports NotFound immediately.
+#[cfg(unix)]
+fn open_directory_at_retry(parent: &File, component: &std::ffi::OsString) -> io::Result<File> {
+    let mut last_error: Option<io::Error> = None;
+    for attempt in 0..50 {
+        match open_directory_at(parent, component) {
+            Ok(directory) => return Ok(directory),
+            Err(error) if error.kind() == io::ErrorKind::NotFound && attempt + 1 < 50 => {
+                last_error = Some(error);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_error
+        .unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "open directory retry exhausted without an error")))
 }
 
 fn normal_components(path: &Path, absolute: bool) -> io::Result<Vec<std::ffi::OsString>> {
