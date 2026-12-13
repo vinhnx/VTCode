@@ -80,6 +80,7 @@ config). Reproduce with the commands above and `--format json` to get the envelo
 | Suite | pass@3 | pass^3 | Passed | Known cost |
 | ----- | ------ | ------ | ------ | ---------- |
 | `smoke-workspace-basics` | 1.000 | 0.824 | 11/12 | $0.0579 (+1 unpriced) |
+| `smoke-workspace-basics` (post-fix rerun) | 1.000 | 1.000 | 12/12 | $0.0755 |
 | `skill-trigger-basics` | 0.333 | 0.333 | 3/9 | $0.0570 |
 
 Smoke per task: `create-exact-file` 3/3, `nested-structure` 2/3 (one attempt hit the 300s task timeout, in both
@@ -89,13 +90,31 @@ probe that could never pass (`git log --exit-code` exits 1 even on a match under
 agent committing correctly each time. The probe now uses `git rev-parse --verify -q HEAD^{/pattern}`, pinned by
 `git_message_search_probe_exits_zero_iff_commit_exists`.
 
-Skill suite per task: `plain-task-no-skill` (negative control) 3/3; `explicit-skill-load` and
+Skill suite per task (initial run): `plain-task-no-skill` (negative control) 3/3; `explicit-skill-load` and
 `skill-load-within-budget` 0/3 on process grading only — outcome files were correct (probes passed) but no
-attempt called `load_skill`. Traces show the model reading `.agents/skills/rust-skills/SKILL.md` via
-`exec_command` instead. The run attempted to allow `load_skill` through a `-c automation.full_auto.allowed_tools`
-override; whether the tool was actually wire-exposed is unverified, because traces do not serialize tool
-schemas. Treat the explicit-load zeros as "not observed under this configuration", not as a model capability
-verdict, until exposure is confirmed.
+attempt successfully called `load_skill`. Deep dive found three stacked harness bugs, none of them model
+capability: (1) bare `AgentRunner` construction (the eval path) never registered the skill tools — only unified
+runloop hydration did, so direct runners got the skills catalog with no `load_skill` to call; registration now
+happens in the core constructor, with hydration replacing it via duplicate-replaces semantics. (2) `load_skill`
+is deliberately Prompt-policy and scored out of auto-approval (skill activation can register executable tools),
+which a quiet runner always denies; the eval executor now pre-approves declared expected tools that are also in
+the full-auto allowlist. (3) a configured `persistent` reasoning effort failed strict resolution on non-simple
+turns after skill activation; session-configured effort now resolves leniently (omit unsupported) at turn
+derivation. The eval executor also stopped retrying whole tasks inside an attempt (retries had been doubling
+the timeout budget; attempts are already independent samples).
+
+Post-fix reruns (same model/config, allowlist extended with `search_tools` and the skill tools): skill suite
+**9/9** (pass@3 and pass^3 1.000, $0.0725), `nested-structure` alone **3/3 at the original 300s timeout**
+(130.7s total for three attempts; per-turn latency of 25–40s at ~80k context plus verification-heavy attempts
+explains the earlier timeouts), and finally the full smoke suite **12/12** (pass@3, pass^3, and pass-all-k all
+1.000, $0.0755, no unpriced runs). Two further attempt-timeout causes surfaced from captured partial traces
+(timed-out attempts now persist their sink-captured trace): varied compound re-verifications evaded the
+identical-call loop detector (now canonicalized per target), and repository auto-verification ran inside
+attempt worktrees — a detected whole-workspace `cargo check --locked` consumed 123s of a 300s budget after the
+model had already finished, its outcome tracking build-cache warmth rather than model behavior. The eval
+executor now waives completion verification (`disable_completion_verification`, plus `auto_execute = false`),
+grading outcomes purely via probes and process expectations. The initial-run zeros above are retained as the
+before picture.
 
 ## Related
 

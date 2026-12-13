@@ -46,12 +46,11 @@ totals, repetition, and token/cache usage. Raw prompts, arguments, file contents
 
 ## Measured results
 
-Live baseline on `meta` / `muse-ember-1.1` (2026-12-13, VT Code 0.190.0): `smoke-workspace-basics` 11/12
-(pass@3 1.000, pass^3 0.824, $0.0579 known cost + 1 unpriced attempt; one `nested-structure` attempt timed out
-at 300s in both runs) and `skill-trigger-basics` 3/9 (negative control 3/3; explicit-load tasks 0/3 on process
-grading with correct outcome files — the model read `SKILL.md` via shell instead of calling `load_skill`, and
-wire exposure under the attempted config override is unverified). Full per-task numbers, caveats (including a
-since-fixed impossible `git-commit` probe), and reproduction commands: [eval guide](../../../docs/guides/eval.md#measured-results).
+Live baseline on `meta` / `muse-ember-1.1` (2026-12-13, VT Code 0.190.0): `smoke-workspace-basics` 12/12
+(pass@3 and pass^3 1.000, $0.0755) and `skill-trigger-basics` 9/9 after fixes
+(pass@3/pass^3 1.000, $0.0725; initial run was 3/9 — three stacked harness bugs kept `load_skill` unregistered,
+policy-denied, or reasoning-blocked on the bare-runner eval path, all now fixed). Full per-task numbers, caveats
+(including a since-fixed impossible `git-commit` probe), and reproduction commands: [eval guide](../../../docs/guides/eval.md#measured-results).
 
 ## Usage
 

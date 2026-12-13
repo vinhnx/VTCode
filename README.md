@@ -56,16 +56,16 @@ worktrees and pass only on environment probes plus process grading — never on 
 
 | Suite | pass@3 | pass^3 | Passed | Known cost |
 | ----- | ------ | ------ | ------ | ---------- |
-| `smoke-workspace-basics` | 1.000 | 0.824 | 11/12 | $0.0579 (+1 unpriced) |
-| `skill-trigger-basics` | 0.333 | 0.333 | 3/9 | $0.0570 |
+| `smoke-workspace-basics` | 1.000 | 1.000 | 12/12 | $0.0755 |
+| `skill-trigger-basics` | 1.000 | 1.000 | 9/9 | $0.0725 |
 
 <!-- markdownlint-enable MD060 -->
 
-Smoke: one `nested-structure` attempt timed out at 300s in both runs; all other tasks passed every attempt.
-Skill-trigger: the no-skill negative control passed 3/3, while explicit-load tasks scored 0/3 on process
-grading with correct outcome files — the model read `SKILL.md` via shell instead of calling `load_skill`, and
-wire exposure under the attempted config override is unverified. Treat those zeros as "not observed under this
-configuration", not as a capability verdict.
+Smoke: 12/12 after harness fixes (initially 11/12; remaining timeouts traced to verification thrash evading the
+loop detector, whole-task retries doubling budgets, and repository auto-verification (`cargo check`) running
+inside attempt worktrees). Skill-trigger initially scored 3/9 because three
+stacked harness bugs kept `load_skill` unregistered, policy-denied, or reasoning-blocked on the eval path; after
+fixes it passes 9/9, including the no-skill negative control. See the eval guide for the full diagnosis.
 
 ## Quick start
 

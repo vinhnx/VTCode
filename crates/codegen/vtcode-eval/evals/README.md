@@ -54,15 +54,19 @@ vtcode eval --suite my-suite.json --format json --output report.json
   evidence): `expected_tools` (must have a successful invocation, e.g. `load_skill` for skill-trigger tasks),
   `forbidden_tools` (must not appear — negative controls), `max_turns`, `max_tool_calls`, `max_tokens`,
   `max_cost_usd`. Tool names must be canonical trace vocabulary (`read_file`, `exec_command`, `load_skill`, …);
-  validation rejects padded, wrong-case, or unknown names. Skill-trigger suites need `load_skill` in
-  `[automation.full_auto].allowed_tools` and the named skill (`rust-skills`) available in the workspace.
+  validation rejects padded, wrong-case, or unknown names. Skill-trigger suites need `load_skill` (and
+  `search_tools`, the discovery path under the default profile) in `[automation.full_auto].allowed_tools` and
+  the named skill (`rust-skills`) available in the workspace. The eval executor pre-approves declared expected
+  tools that are allowlisted (some, like `load_skill`, are Prompt-policy by design and a quiet runner cannot
+  approve them interactively).
 
 ## Baseline results
 
-Measured on `meta` / `muse-ember-1.1` (2026-12-13): `smoke-workspace-basics` 11/12 (pass@3 1.000, pass^3 0.824)
-and `skill-trigger-basics` 3/9 (negative control 3/3; explicit-load tasks failed process grading only, with
-correct outcome files). See [Measured results](../../../../docs/guides/eval.md#measured-results) in the eval guide
-for per-task numbers, costs, and caveats.
+Measured on `meta` / `muse-ember-1.1` (2026-12-13): `smoke-workspace-basics` 12/12 (pass@3 and pass^3 1.000)
+and `skill-trigger-basics` 9/9 after harness fixes (initial run 3/9: skill tools were unregistered on the
+bare-runner eval path, then policy-denied, then reasoning-blocked — all fixed). See
+[Measured results](../../../../docs/guides/eval.md#measured-results) in the eval guide for per-task numbers,
+costs, and caveats.
 
 ## Publishing reproducible results
 

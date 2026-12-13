@@ -13,16 +13,17 @@ Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit t
 
 ## Rules
 
-- Conventional Commits (`type(scope): subject`; checked by `scripts/check_commit_msg.py` in CI).
+- Conventional Commits (`type(scope): subject`; checked by `scripts/check_commit_msg.py`).
 - 4-space indentation, `snake_case` fns, `PascalCase` types, `anyhow::Result<T>` + `.with_context()`. See [Rust style adoption matrix](docs/development/rust-style-guide.md) for borrows, `must_use`, API conventions.
 - CI sets `RUSTFLAGS: "-D warnings"` and uses `--locked`. Match locally with `cargo check --locked`.
 - Keep changes surgical: know which files the increment owns. Files dirty from another session are user-owned; do not edit or stage them unless named.
 - Hard ceiling: no tracked text file over 1000 lines (`python3 scripts/check_file_length.py --mode enforce`); generated/vendored outliers go in `scripts/file_length_allowlist.txt` (never first-party without a split plan). Rust: src warn 500/enforce 800, tests 1000; caps ratchet down only.
 - Prefer direct single-agent execution; no orchestrator/worker topologies (forced delegation burns usage limits). Delegate only for independent/parallel work or context isolation.
 - **Typed identity strings**: closed sets and two-way contracts (tool names, wire types, statuses, keystrokes, deeplink verbs, config keys) use the owning enum/const table; single-use grammars stay inline. See [string conventions](docs/development/string-conventions.md).
-- `vtcode-exec-events::ThreadEvent` is the authoritative runtime event contract — do not invent parallel types.
+- `vtcode-exec-events::ThreadEvent` is the authoritative event contract — do not invent parallel types.
+- Verify once per change; varied re-verification of one target counts as loop-guard repeats.
 - Harness config is split across `agent.harness`, `automation.full_auto`, `context.dynamic` — do not add a new top-level harness subsystem.
-- Prefer `compact_str::CompactString` (aliased as `CompactStr` in `vtcode_core::types`) over `String` for small string fields. Use `Cow<'static, str>` for mostly-static return strings.
+- Prefer `compact_str::CompactString` over `String` for small string fields. Use `Cow<'static, str>` for mostly-static returns.
 - **Shape-suffix naming**: encode data shape in names; document a dimension key for feature vectors; promote structured tuples to named structs.
 - No `unwrap`/`expect` in prod code (`scripts/check_no_unwrap_expect_prod.py`); `unsafe` needs a `// SAFETY:` comment (`scripts/check_unsafe_docs.py`).
 - Treat the sandbox/exec boundary as a primary adversarial surface: use sandbox-aware launch paths and add adversarial regression coverage for command injection, path/symlink escape, environment leakage, and fail-closed behavior.
@@ -65,7 +66,7 @@ Durable knowledge lives in `.vtcode/memory/` (gitignored, repo-local): `gotchas.
 ## Build & Verification
 
 - CI: overlap independent setup, keep Cargo steps sharing `target/` sequential, key `Swatinem/rust-cache` per target ([ci-cd](docs/development/ci-cd.md)).
-- Release builds keep `debug-assertions` and `overflow-checks` on: a violated invariant must crash loud. Gate expensive diagnostics behind `#[cfg(debug_assertions)]`.
+- Release builds keep `debug-assertions`/`overflow-checks` on (crash loud on violated invariants); gate expensive diagnostics behind `#[cfg(debug_assertions)]`.
 
 | Change | Command |
 | --- | --- |
@@ -95,4 +96,4 @@ Durable knowledge lives in `.vtcode/memory/` (gitignored, repo-local): `gotchas.
 - LLM providers: use the `adding-llm-providers` skill. The `/model` picker uses `ModelId::all_models()`; `builtin_model_presets()` is used by `ModelsManager`. Both may need updates.
 - New workspace crates: use the `adding-workspace-crate` skill. This affects more than `Cargo.toml`; all workspace path dependencies need `version` fields.
 - Structural code work: native `code_search` for declarations, usages, and paths; `ast-grep` (never `sg`) only as an optional developer tool for AST-shape codemods; `rg` for prose and config. All are developer tools, not runtime deps. GitHub: prefer `gh` over webfetch; on 403 run `unset GITHUB_TOKEN && gh auth switch -u vinhnx` ([root notes](docs/development/maintainer-notes/root.md#skills--special-workflows)).
-- Cap large output with `| head -c 4000`, but never pipe verifier commands (it masks their exit status); in VT Code pass `max_output_tokens`.
+- Cap large output with `| head -c 4000`; never pipe verifier commands (masks exit status); in VT Code use `max_output_tokens`.
