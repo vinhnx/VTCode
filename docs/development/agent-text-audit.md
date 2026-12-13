@@ -327,3 +327,50 @@ deletion of B (all remaining guides + root extras) is still recorded
 for the maintainer: two rounds on three tasks show no measurable gain
 or exploration saving from B text, but also no harm, and the remaining
 guide text is Rules/Gotchas judgment that was not the failing class.
+
+## Addendum (2026-12-13 harness continuation)
+
+Continuation audit against the harness-optimization acceptance criteria
+verified the landed state instead of re-litigating it: shipped prompts
+carry no `MUST`/`IMPORTANT`/`CRITICAL` shouting (pinned by
+`runtime_guidance.rs` tests), delegation is outcome-based, verification
+consolidated at task completion behind the completion-verification gate,
+and structured-reasoning tags are opt-in only
+(`include_structured_reasoning_tags` defaults false, no runtime parser
+consumes them), so no forced-reasoning removal was warranted. Three
+remaining gaps were closed:
+
+- **Remaining budget exposure.** The `[Harness Limits]` section stated
+  static caps only. The unified runner now also renders
+  `tool_wall_clock_remaining_secs` as the final system-prompt line,
+  computed from the same elapsed accounting that enforces the cap
+  (`HarnessTurnState::tool_wall_clock_remaining` minus recorded tool
+  execution, explicit waits excluded; saturates at zero, omitted when
+  unlimited). Trailing placement is load-bearing: the value changes
+  between request iterations, so anywhere earlier it would bust the
+  provider prefix cache for every section after it. Static profiles and
+  the legacy runner path are unchanged, so existing prompt-budget
+  measurements stand.
+- **Skill pointers that only resolved locally.** Tracked docs and the
+  root `AGENTS.md` pointed at five disk-only skills a fresh clone lacks.
+  Those five (`adding-workspace-crate`, `agentic-testing`, `audit-module-agents`,
+  `evaluate-crate`, `vtcode-hawk`) now ship tracked, with `.gitignore`
+  exceptions naming all ten tracked skills; `evaluate-crate` tool names
+  were corrected to VT Code tools, and `audit-module-agents` lost its
+  24-row crate table (the `git ls-files '*AGENTS.md'` listing it duplicated
+  is the truth source) plus its module-map check item. The remaining ten
+  disk skills stay local-only, and tracked pointers to them now say so
+  (`gpui-kit` in `codex-reference-workflow.md`; `read-and-apply` and
+  `charon-rust-analysis` already did).
+- **Stale eval claim.** `prompt-model-evaluation.md` said no paid
+  evaluation had been run; it now points at the published muse-ember-1.1
+  measured results and their caveats.
+
+Deliberately unchanged, with reasons: no new feedback tool (the outcome
+bullet plus `record_decision` already carry friction reports; a
+narrow overlapping tool would violate the generalize-tools criterion);
+no effort-to-prompt-density mapping (no eval evidence yet, so inventing
+one would be speculative scaffolding); token-remaining exposure (no
+accurate per-request remainder is tracked today, and an estimate would
+mislead more than silence). Re-run this audit when the default model
+route changes.

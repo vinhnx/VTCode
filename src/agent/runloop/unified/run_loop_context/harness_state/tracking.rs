@@ -1,6 +1,18 @@
 use super::*;
 
 impl HarnessTurnState {
+    /// Measured remainder of this turn's tool wall-clock budget: the cap
+    /// minus recorded tool execution (explicit waits excluded by
+    /// [`Self::record_tool_wall_clock`]). `None` when the budget is
+    /// unlimited. Saturates at zero once exhausted.
+    pub(crate) fn tool_wall_clock_remaining(&self) -> Option<Duration> {
+        if self.max_tool_wall_clock.is_zero() {
+            None
+        } else {
+            Some(self.max_tool_wall_clock.saturating_sub(self.effective_wall_clock_elapsed()))
+        }
+    }
+
     pub(crate) fn consume_recovery_pass(&mut self) -> bool {
         if !matches!(self.recovery_phase, RecoveryPhase::Pending) {
             return false;

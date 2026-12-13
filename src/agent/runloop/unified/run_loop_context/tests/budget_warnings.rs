@@ -40,9 +40,21 @@ fn harness_state_reports_wall_clock_budget_exhaustion() {
 }
 
 #[test]
+fn tool_wall_clock_remaining_tracks_recorded_execution() {
+    let mut state = HarnessTurnState::new(TurnRunId("run-1".to_string()), TurnId("turn-1".to_string()), 10, 1);
+
+    assert_eq!(state.tool_wall_clock_remaining(), Some(Duration::from_secs(10)));
+    state.record_tool_wall_clock(Duration::from_secs(4), state.tool_clock_checkpoint());
+    assert_eq!(state.tool_wall_clock_remaining(), Some(Duration::from_secs(6)));
+    state.record_tool_wall_clock(Duration::from_secs(9), state.tool_clock_checkpoint());
+    assert_eq!(state.tool_wall_clock_remaining(), Some(Duration::ZERO));
+}
+
+#[test]
 fn zero_tool_wall_clock_budget_is_unlimited() {
     let mut state = HarnessTurnState::new(TurnRunId("run-1".to_string()), TurnId("turn-1".to_string()), 0, 1);
     state.record_tool_wall_clock(Duration::from_secs(10_000), state.tool_clock_checkpoint());
+    assert_eq!(state.tool_wall_clock_remaining(), None);
     assert!(!state.wall_clock_exhausted());
     assert_eq!(state.wall_clock_budget_exhaustion(), None);
     assert_eq!(state.record_wall_clock_exhaustion_notice(), None);

@@ -20,7 +20,7 @@ use vtcode_core::core::agent::harness_kernel::SessionToolCatalogSnapshot;
 use vtcode_core::core::agent::runner::prompt_alignment;
 use vtcode_core::prompts::{
     PromptContext, append_fresh_deferred_tools_prompt_section, append_fresh_harness_limits_section,
-    append_fresh_runtime_tool_prompt_sections_for_model,
+    append_fresh_runtime_tool_prompt_sections_for_model, append_tool_wall_clock_remaining,
 };
 
 use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
@@ -279,6 +279,15 @@ async fn build_prompt_output(
             profiled_await!(prompt_sections::build_few_shot_section(ctx), "prompt_assembly.few_shot")
         }
     };
+
+    // Remaining wall-clock rides last: measured per request iteration from
+    // the same elapsed accounting that enforces the cap, so the value
+    // changes within a turn and must not rewrite the cached prefix.
+    let remaining_wall_clock_secs = ctx
+        .harness_state
+        .tool_wall_clock_remaining()
+        .map(|remaining| remaining.as_secs());
+    append_tool_wall_clock_remaining(&mut system_prompt, remaining_wall_clock_secs);
 
     Ok(PromptAssemblyOutput {
         system_prompt,

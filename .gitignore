@@ -878,6 +878,32 @@ resources/vhs/.vtcode/
 !.agents/plugins/
 .agents/plugins/*
 !.agents/plugins/marketplace.json
+# Tracked project skills ship with a clone; every other .agents/skills
+# entry stays local-only (see docs/development/agent-text-audit.md).
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/adding-workspace-crate/
+!.agents/skills/adding-workspace-crate/**
+!.agents/skills/agentic-testing/
+!.agents/skills/agentic-testing/**
+!.agents/skills/audit-module-agents/
+!.agents/skills/audit-module-agents/**
+!.agents/skills/audit-session/
+!.agents/skills/audit-session/**
+!.agents/skills/crate-ops/
+!.agents/skills/crate-ops/**
+!.agents/skills/evaluate-crate/
+!.agents/skills/evaluate-crate/**
+!.agents/skills/pr-code-review/
+!.agents/skills/pr-code-review/**
+!.agents/skills/rust-skills/
+!.agents/skills/rust-skills/**
+!.agents/skills/vtcode-dev-helper/
+!.agents/skills/vtcode-dev-helper/**
+!.agents/skills/vtcode-hawk/
+!.agents/skills/vtcode-hawk/**
+# Orphaned local note inside a tracked skill; stays machine-local.
+.agents/skills/vtcode-dev-helper/references/
 GEMINI.md
 vtcode.toml
 

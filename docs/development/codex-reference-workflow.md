@@ -75,7 +75,7 @@ version this repository actually pins. Read the dependency from `Cargo.toml` or
 resource's stated release, and re-verify against pinned source or tests when
 they differ. The same rule governs local skills that describe a pinned crate:
 the pinned crate wins over the skill's prose when they disagree, as
-`.agents/skills/gpui-kit/SKILL.md` records for `gpui-kit`.
+the local untracked `.agents/skills/gpui-kit/SKILL.md` records for `gpui-kit`.
 
 Rank confirmed issues as critical, high, medium, or low using their reachable
 impact. Mark unverified suggestions, already-covered behavior, and out-of-scope

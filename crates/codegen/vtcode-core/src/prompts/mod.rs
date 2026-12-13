@@ -31,7 +31,9 @@ pub use guidelines::{
     append_fresh_runtime_tool_prompt_sections_for_model, append_runtime_tool_prompt_sections_for_model,
     append_runtime_tool_prompt_sections_for_profile,
 };
-pub use harness_limits::{append_fresh_harness_limits_section, upsert_harness_limits_section};
+pub use harness_limits::{
+    append_fresh_harness_limits_section, append_tool_wall_clock_remaining, upsert_harness_limits_section,
+};
 pub use resources::{
     PromptTemplate, apply_system_prompt_layers, discover_prompt_templates, expand_prompt_template,
     find_prompt_template, resolve_system_prompt_layers,

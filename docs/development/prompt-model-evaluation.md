@@ -5,8 +5,10 @@ It contains twelve supplied-context cases covering rewriting, continuity summari
 routine work, and difficult reasoning. It is an evaluation dataset, not an executable `vtcode eval` suite: helper
 cases must be sent to their owning prompt, while agent cases need an isolated workspace and their normal tools.
 
-No paid evaluation has been run. Local regressions verify request construction and runtime contracts; they do not
-establish model quality, latency improvements, or dollar savings.
+Published paid runs live in the [eval guide measured results](../guides/eval.md#measured-results) (muse-ember-1.1
+smoke 12/12 and skill-trigger 9/9 after harness fixes, with per-task caveats there). Local regressions verify request
+construction and runtime contracts; they do not by themselves establish model quality, latency improvements, or
+dollar savings.
 
 ## Comparison procedure
 
